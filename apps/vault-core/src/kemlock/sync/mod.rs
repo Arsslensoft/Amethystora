@@ -12,6 +12,7 @@ pub mod engine;
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;
 pub mod items;
+pub mod second;
 pub mod signin;
 pub mod state;
 #[cfg(test)]
@@ -65,6 +66,10 @@ pub mod word {
     pub const MOVE_CHECK: &str = "move-check";
     /// The server stopped the person: the account's second step was refused
     pub const SECOND_STEP_REFUSED: &str = "second-step-refused";
+    /// The server would not start the second step (the account has no such key, or Duo could not be reached)
+    pub const SECOND_STEP_UNAVAILABLE: &str = "second-step-unavailable";
+    /// The server asked the security key to sign for another site than itself
+    pub const KEY_REQUEST_REFUSED: &str = "key-request-refused";
     /// The server sent something that is not the protocol
     pub const BAD_ANSWER: &str = "bad-answer";
     /// This server serves two versions of an item at once (federation): left for the Kemlock app

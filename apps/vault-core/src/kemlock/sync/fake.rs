@@ -41,6 +41,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use openssl::ec::{EcGroup, EcKey};
+use openssl::hash::MessageDigest;
+use openssl::nid::Nid;
+use openssl::pkey::PKey;
 use opaque_ke::{
     CredentialFinalization, CredentialRequest, RegistrationRequest, RegistrationUpload, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup,
 };
@@ -168,6 +172,47 @@ pub enum Attack {
     StaleManifestClaims(u64),
 }
 
+/// A security key of the account, and the key itself as a test holds it: what signs an assertion the way a FIDO2 authenticator does
+/// (ES256 over the authenticator data and the client data hash), so that the server side here can check what the Vault made of it
+#[derive(Clone)]
+pub struct FakeAuthenticator {
+    pub credential_id: Vec<u8>,
+    private_der: Vec<u8>,
+}
+
+impl FakeAuthenticator {
+    pub fn new() -> FakeAuthenticator {
+        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+        let key = PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a pkey");
+        let mut credential_id = vec![0u8; 32];
+        crate::seal::random(&mut credential_id);
+        FakeAuthenticator { credential_id, private_der: key.private_key_to_der().expect("DER") }
+    }
+
+    fn key(&self) -> PKey<openssl::pkey::Private> {
+        PKey::private_key_from_der(&self.private_der).expect("the key reads back")
+    }
+
+    /// What `fido2-assert -G` computes: the authenticator data for the relying party (user presence set) and the signature over it and
+    /// the client data hash
+    pub fn assert(&self, rp_id: &str, client_data_hash: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        let mut data = sha(rp_id.as_bytes()).to_vec();
+        data.push(0x01);
+        data.extend_from_slice(&1u32.to_be_bytes());
+        let key = self.key();
+        let mut signer = openssl::sign::Signer::new(MessageDigest::sha256(), &key).expect("a signer");
+        signer.update(&data).expect("update");
+        signer.update(client_data_hash).expect("update");
+        (data, signer.sign_to_vec().expect("a signature"))
+    }
+}
+
+impl Default for FakeAuthenticator {
+    fn default() -> Self {
+        FakeAuthenticator::new()
+    }
+}
+
 struct LoginState {
     state: ServerLogin<Suite>,
     email: String,
@@ -262,6 +307,14 @@ pub struct FakeAccount {
     pub totp_used: HashSet<String>,
     pub email_code: Option<String>,
     pub email_sent: u32,
+    /// Duo's answer: the `code` and `state` its redirect brings back; `duo_client` is the client kind the prompt was started with
+    pub duo: Option<(String, String)>,
+    pub duo_client: Option<String>,
+    /// A security key, and the challenge of the options it was last asked with
+    pub key: Option<FakeAuthenticator>,
+    key_challenge: Option<Vec<u8>>,
+    /// Method names the account lists that this client does not know
+    pub other_methods: Vec<String>,
     pub recovery: Option<String>,
     /// What `bitwarden/start` says the account's second steps are, when a test wants other than `["totp"]`
     pub bw_two_factor: Option<Vec<String>>,
@@ -279,17 +332,17 @@ pub struct FakeAccount {
 
 impl FakeAccount {
     fn second_step(&self) -> bool {
-        self.totp.is_some() || self.email_code.is_some()
+        !self.methods().is_empty()
     }
 
-    fn methods(&self) -> Vec<&'static str> {
-        let mut methods = Vec::new();
-        if self.totp.is_some() {
-            methods.push("totp");
+    fn methods(&self) -> Vec<String> {
+        let mut methods: Vec<String> = Vec::new();
+        for (on, name) in [(self.totp.is_some(), "totp"), (self.email_code.is_some(), "email"), (self.key.is_some(), "webauthn"), (self.duo.is_some(), "duo")] {
+            if on {
+                methods.push(name.to_string());
+            }
         }
-        if self.email_code.is_some() {
-            methods.push("email");
-        }
+        methods.extend(self.other_methods.iter().cloned());
         methods
     }
 
@@ -429,6 +482,8 @@ pub struct FakeKemlock {
     /// The address requests may come to (the same as the domain, unless a test says otherwise)
     listen: String,
     pub features: Vec<String>,
+    /// A security key's options name this relying party instead of the server's own host: a server asking for another site's signature
+    pub key_rp_override: Option<String>,
     pub seen: Vec<Seen>,
     /// Seconds the server's clock is ahead of this machine's
     pub clock_offset: i64,
@@ -462,6 +517,7 @@ impl FakeKemlock {
         FakeKemlock {
             domain: domain.trim_end_matches('/').to_string(),
             listen: domain.trim_end_matches('/').to_string(),
+            key_rp_override: None,
             features: ["opaque", "dpop", "totp", "sync", "live", "manifest", "device-list", "bitwarden-enrol", "account-keys", "sends"].iter().map(|f| f.to_string()).collect(),
             seen: Vec::new(),
             clock_offset: 0,
@@ -570,6 +626,11 @@ impl FakeKemlock {
             totp_used: HashSet::new(),
             email_code: None,
             email_sent: 0,
+            duo: None,
+            duo_client: None,
+            key: None,
+            key_challenge: None,
+            other_methods: Vec::new(),
             recovery: None,
             bw_two_factor: None,
             password_failures: 0,
@@ -643,6 +704,22 @@ impl FakeKemlock {
         let account = self.account_mut(email);
         account.email_code = Some(code.to_string());
         account.recovery = Some(RECOVERY_CODE.to_string());
+    }
+
+    /// Duo is the account's second step: its redirect brings back this code and state
+    pub fn require_duo(&mut self, email: &str, code: &str, state: &str) {
+        let account = self.account_mut(email);
+        account.duo = Some((code.to_string(), state.to_string()));
+        account.recovery = Some(RECOVERY_CODE.to_string());
+    }
+
+    /// A security key is the account's second step: the key, as a test holds it
+    pub fn require_key(&mut self, email: &str) -> FakeAuthenticator {
+        let key = FakeAuthenticator::new();
+        let account = self.account_mut(email);
+        account.key = Some(key.clone());
+        account.recovery = Some(RECOVERY_CODE.to_string());
+        key
     }
 
     /// Ends every session of the account at its next refresh: its password or security stamp changed
@@ -919,6 +996,10 @@ impl FakeKemlock {
             ("POST", ["auth", "two-factor", "email", "send"]) => self.email_send(request, path),
             ("POST", ["auth", "two-factor", "email"]) => self.two_factor(request, path, "email"),
             ("POST", ["auth", "two-factor", "recovery"]) => self.two_factor(request, path, "recovery"),
+            ("POST", ["auth", "two-factor", "duo"]) => self.two_factor(request, path, "duo"),
+            ("POST", ["auth", "two-factor", "duo", "start"]) => self.duo_start(request, path),
+            ("POST", ["auth", "two-factor", "webauthn", "options"]) => self.key_options(request, path),
+            ("POST", ["auth", "two-factor", "webauthn"]) => self.key_step(request, path),
             ("POST", ["auth", "bitwarden", "start"]) => self.bitwarden_start(request, path),
             ("POST", ["auth", "bitwarden", "finish"]) => self.bitwarden_finish(request, path),
             ("POST", ["auth", "token"]) => self.token(request, path),
@@ -1158,6 +1239,100 @@ impl FakeKemlock {
         Ok(Reply::empty(204))
     }
 
+    fn duo_start(&mut self, request: &Request, path: &str) -> R<Reply> {
+        let jkt = self.proof(request, path, None)?;
+        let body = body_of(request, &["challenge", "client"])?;
+        let at = self.challenge_of(&body, &jkt)?;
+        if self.accounts[at].duo.is_none() {
+            return Err(Reply::problem(401, "unauthorized", "the account has no Duo step"));
+        }
+        let client = body.get("client").and_then(Value::as_str).unwrap_or("web").to_string();
+        self.accounts[at].duo_client = Some(client.clone());
+        Ok(Reply::json(200, json!({"authUrl": format!("https://api-0000.duo.example.test/oauth/v1/authorize?client_id=DI0000&client={client}")})))
+    }
+
+    /// The origin and relying party id a security key's answer is checked against: the server's own address
+    fn relying_party(&self) -> (String, String) {
+        let host = self.domain.split("://").nth(1).unwrap_or("").split(['/', ':']).next().unwrap_or("").to_string();
+        (host, self.domain.clone())
+    }
+
+    fn key_options(&mut self, request: &Request, path: &str) -> R<Reply> {
+        let jkt = self.proof(request, path, None)?;
+        let body = body_of(request, &["challenge"])?;
+        let at = self.challenge_of(&body, &jkt)?;
+        let Some(key) = self.accounts[at].key.clone() else { return Err(Reply::problem(401, "unauthorized", "the account has no security key")) };
+        let mut random = [0u8; 32];
+        crate::seal::random(&mut random);
+        self.accounts[at].key_challenge = Some(random.to_vec());
+        let (rp_id, _) = self.relying_party();
+        let rp_id = self.key_rp_override.clone().unwrap_or(rp_id);
+        Ok(Reply::json(
+            200,
+            json!({"options": {
+                "challenge": b64_encode(&random),
+                "timeout": 60000,
+                "rpId": rp_id,
+                "allowCredentials": [{"type": "public-key", "id": b64_encode(&key.credential_id), "transports": ["usb"]}],
+                "userVerification": "discouraged",
+                "extensions": {"appid": format!("{}/app-id.json", self.domain)},
+            }}),
+        ))
+    }
+
+    /// Checks what a browser's `PublicKeyCredential.toJSON()` holds, the way a relying party does
+    fn key_step(&mut self, request: &Request, path: &str) -> R<Reply> {
+        let jkt = self.proof(request, path, None)?;
+        let body = body_of(request, &["challenge", "credential"])?;
+        let at = self.challenge_of(&body, &jkt)?;
+        if self.accounts[at].second_failures >= 5 {
+            return Err(Self::rate_limited());
+        }
+        let credential = body.get("credential").and_then(Value::as_object).ok_or_else(|| Reply::bad("`credential` is not an object"))?;
+        let (rp_id, origin) = self.relying_party();
+        let expected = self.accounts[at].key_challenge.take();
+        let account = &self.accounts[at];
+        let good = (|| -> Option<bool> {
+            let key = account.key.as_ref()?;
+            let response = credential.get("response")?.as_object()?;
+            let id = b64_decode(credential.get("id")?.as_str()?).ok()?;
+            let raw_id = b64_decode(credential.get("rawId")?.as_str()?).ok()?;
+            let client_bytes = b64_decode(response.get("clientDataJSON")?.as_str()?).ok()?;
+            let data = b64_decode(response.get("authenticatorData")?.as_str()?).ok()?;
+            let signature = b64_decode(response.get("signature")?.as_str()?).ok()?;
+            let client: Value = serde_json::from_slice(&client_bytes).ok()?;
+            let challenge = b64_decode(client.get("challenge")?.as_str()?).ok()?;
+            let signed_ok = {
+                let own = key.key();
+                let mut verifier = openssl::sign::Verifier::new(MessageDigest::sha256(), &own).ok()?;
+                verifier.update(&data).ok()?;
+                verifier.update(&sha(&client_bytes)).ok()?;
+                verifier.verify(&signature).ok()?
+            };
+            Some(
+                credential.get("type").and_then(Value::as_str) == Some("public-key")
+                    && id == key.credential_id
+                    && raw_id == key.credential_id
+                    && client.get("type").and_then(Value::as_str) == Some("webauthn.get")
+                    && client.get("origin").and_then(Value::as_str) == Some(origin.as_str())
+                    && Some(challenge) == expected
+                    && data.len() >= 37
+                    && data[..32] == sha(rp_id.as_bytes())
+                    && data[32] & 1 == 1
+                    && signed_ok,
+            )
+        })()
+        .unwrap_or(false);
+        if !good {
+            self.accounts[at].second_failures += 1;
+            return Err(Reply::problem(401, "unauthorized", "the key's answer is not good"));
+        }
+        self.accounts[at].second_failures = 0;
+        let challenge = text(&body, "challenge")?.to_string();
+        let device = self.challenges.remove(&challenge).map(|c| c.device).unwrap_or_default();
+        Ok(Reply::json(200, self.issue(at, &jkt, &device)))
+    }
+
     fn two_factor(&mut self, request: &Request, path: &str, method: &str) -> R<Reply> {
         let jkt = self.proof(request, path, None)?;
         let body = body_of(request, if method == "totp" { &["challenge", "method", "code"][..] } else { &["challenge", "code", "client"][..] })?;
@@ -1173,6 +1348,7 @@ impl FakeKemlock {
         let good = match method {
             "totp" => account.totp.as_deref() == Some(code.as_str()) && account.totp_used.insert(code.clone()),
             "email" => account.email_sent > 0 && account.email_code.as_deref() == Some(code.as_str()),
+            "duo" => account.duo.as_ref().is_some_and(|(duo_code, state)| format!("{duo_code}|{state}") == code) && account.duo_client.is_some() && account.duo_client.as_deref() == body.get("client").and_then(Value::as_str),
             _ => account.recovery.as_deref() == Some(code.as_str()),
         };
         if !good {
@@ -1183,6 +1359,9 @@ impl FakeKemlock {
         if method == "recovery" {
             account.totp = None;
             account.email_code = None;
+            account.duo = None;
+            account.key = None;
+            account.other_methods.clear();
             account.recovery = None;
         }
         let challenge = text(&body, "challenge")?.to_string();
