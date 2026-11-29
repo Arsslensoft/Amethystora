@@ -249,6 +249,7 @@ const INSTALL_MINUTES = kind === 'live' ? 120 : 75;
 // GNOME setup renames it anaconda.desktop at every start (GNOME Shell's dash wants that name): the session has only that one.
 // Not a glob of *anaconda*: it finds anaconda-webui's anaconda-gnome-control-center.desktop first, which is not the installer
 const LAUNCHER = '/usr/share/applications/anaconda.desktop';
+const LIVEINST_LOG = '/tmp/lab-liveinst.log';
 const FORWARDER = `import socket, sys, threading
 
 def pipe(src, dst):
@@ -279,9 +280,10 @@ const installerLog = async () => (await value('echo "--- anaconda.log"; grep -vE
 async function webInstall() {
   if (kind === 'live') {
     // In the live account's session, in a scope of its own so that it outlives the helper's command: its launcher's entry,
-    // which runs liveinst, which asks polkit to run Anaconda as root, as a click on it does
+    // which runs liveinst, which asks polkit to run Anaconda as root, as a click on it does. liveinst keeps what it was given
+    // for its output for as long as the installer runs, and the helper reads the command's to its end: it writes to a file
     const a = await agent(NAME, { op: 'exec', user: 'liveuser', session: true, timeout: 60,
-      command: `systemd-run --user --scope --unit=lab-liveinst gio launch ${LAUNCHER}` }, 60);
+      command: `systemd-run --user --scope --unit=lab-liveinst gio launch ${LAUNCHER} </dev/null >${LIVEINST_LOG} 2>&1 || { cat ${LIVEINST_LOG} >&2; exit 1; }` }, 60);
     if (!say(a.rc === 0, 'the installer starts from its launcher in the live session', `${decode(a.stderr)}${a.error || ''}`)) return false;
   }
   // The web interface starts after Anaconda's modules, slower under nested virtualization
@@ -296,6 +298,7 @@ async function webInstall() {
       'journalctl -b --no-pager -o cat -n 30 -u webui-cockpit-ws 2>&1; echo "--- /tmp/webui-cockpit-ws.env"; cat /tmp/webui-cockpit-ws.env 2>&1; ' +
       'echo "--- SELinux: $(getenforce 2>&1)"; journalctl -b --no-pager -o cat -t audit -g "avc:.*denied" -n 10 2>&1 | cut -c1-300; ' +
       'echo "--- /tmp/webui-browser.log"; grep -vE "dbus-daemon|^ *$" /tmp/webui-browser.log 2>&1 | tail -n 5; ' +
+      `echo "--- ${LIVEINST_LOG}"; tail -n 10 ${LIVEINST_LOG} 2>&1; ` +
       'journalctl -b --no-pager -n 15 -t polkitd -t pkexec -t liveinst 2>/dev/null', 30))) return false;
   note(`the web interface: cockpit-ws on the installer's port ${port}`);
   await sh('mkdir -p /run/lab');
@@ -340,13 +343,21 @@ async function webInstall() {
     }
   };
   try {
-    // The installer opened on the review, with no way past it, when its Localization module was off (iso/iso.toml)
+    // The installer opened on the review, with no way past it, when its Localization module was off (iso/iso.toml).
+    // The installer ISO's boot entry hands Anaconda the builder's kickstart (osbuild.ks), which makes it an automated
+    // installation, and anaconda-webui opens those on the review: with what the kickstart leaves out, the language and the
+    // disk, marked incomplete, and a link to the first of them, which a person follows
     const ok = await step('the web interface opens on its first page, the language', async () => {
       await b.goto(`http://127.0.0.1:${WEBUI_PORT}/cockpit/@localhost/anaconda-webui/index.html`);
       await b.until(`${b.usable('#installation-next-btn')} && location.hash.startsWith('#/anaconda-screen-')`, 'a page of the installer, with its Next button', 600);
       await b.evaluate("window.labPages = [location.hash]; addEventListener('hashchange', () => labPages.push(location.hash)); true");
       await new Promise((resolve) => setTimeout(resolve, 5000));
-      const at = await b.evaluate('location.hash');
+      let at = await b.evaluate('location.hash');
+      if (kind === 'installer' && at === '#/anaconda-screen-review') {
+        const jump = '#anaconda-screen-review-go-first-incomplete';
+        await b.click(jump, "the review's link to the first step left incomplete (Jump to first incomplete step)", 60);
+        at = await b.until("location.hash !== '#/anaconda-screen-review' && location.hash", 'the first incomplete step', 60);
+      }
       if (at !== '#/anaconda-screen-language') throw new Error(`it opened on ${at}, not on the language page`);
     })
       && await step(`the language page lists the languages, and ${LANGUAGE} is chosen`, async () => {
