@@ -425,6 +425,13 @@ async function webInstall() {
       })
       && await step(`Next leads to the review, which shows ${LANGUAGE} and the disk vda, with no page the ISO hides on the way`, async () => {
         await nextTo('review');
+        // The review checks the configuration first, with an empty page and every button off, and shows what it found after
+        await b.until("!document.querySelector('#anaconda-screen-review-validation-loading') && " +
+          "Boolean(document.querySelector('#anaconda-screen-review-target-system-language, #anaconda-screen-review-incomplete-configuration'))",
+          'the review, once it has checked the configuration', 300);
+        if (await exists('#anaconda-screen-review-incomplete-configuration')) {
+          throw new Error(`the review finds the configuration incomplete: ${await b.evaluate("document.querySelector('#anaconda-screen-review-incomplete-configuration').innerText")}`);
+        }
         const language = await b.evaluate("document.querySelector('#anaconda-screen-review-target-system-language')?.textContent || ''");
         if (!/United Kingdom/.test(language)) throw new Error(`the review's language is ${JSON.stringify(language)}`);
         const review = await b.evaluate("(document.querySelector('[class*=\"wizard__main\"]') || document.body).innerText");
@@ -444,7 +451,10 @@ async function webInstall() {
         if (end !== 'success') throw new Error('the installation failed');
       })
       && await step('Reboot ends the installer', async () => {
-        await b.clickButton('.anaconda-screen-progress-status-success', 'Reboot');
+        // anaconda-webui leaves by itself after an automated installation whose kickstart asks for a reboot: the machine,
+        // under -no-reboot, may be gone before Reboot is clicked
+        await sleep(5000);
+        if (alive()) await b.clickButton('.anaconda-screen-progress-status-success', 'Reboot').catch((error) => { if (alive()) throw error; });
         for (let i = 0; i < 300 && alive(); i++) await sleep(1000);
         if (alive()) throw new Error('the machine still runs five minutes after Reboot');
       });
