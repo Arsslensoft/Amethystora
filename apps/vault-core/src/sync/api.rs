@@ -97,6 +97,9 @@ pub enum Problem {
     ServerSaid(String),
     /// The providers this client offers, of those the account has
     TwoFactor(Vec<u8>),
+    /// A Kemlock Server's second steps: the providers this client does, and the names of the methods it does not know (cleaned), which
+    /// the person is told about and which are never taken for another method
+    TwoFactorSome { providers: Vec<u8>, unsupported: Vec<String> },
     /// Only providers this client does not offer: the API key does not ask
     TwoFactorUnoffered,
     NewDevice,
@@ -147,7 +150,7 @@ impl Problem {
             Problem::RateLimited => "rate-limited",
             Problem::ServerRefused => "server-refused",
             Problem::ServerSaid(_) => "server-said",
-            Problem::TwoFactor(_) => "two-factor",
+            Problem::TwoFactor(_) | Problem::TwoFactorSome { .. } => "two-factor",
             Problem::TwoFactorUnoffered => "two-factor-unoffered",
             Problem::NewDevice => "new-device",
             Problem::Kdf(problem) => problem.name(),
@@ -183,6 +186,7 @@ impl Problem {
         match self {
             Problem::ServerSaid(message) => json!({"message": message}),
             Problem::TwoFactor(providers) => json!({"providers": providers}),
+            Problem::TwoFactorSome { providers, unsupported } => json!({"providers": providers, "unsupported": unsupported}),
             Problem::KdfConfirm(iterations) => json!({"iterations": iterations}),
             Problem::KdfMemoryConfirm(memory) => json!({"memory": memory}),
             Problem::KdfWeakConfirm { memory, iterations } => json!({"memory": memory, "iterations": iterations}),

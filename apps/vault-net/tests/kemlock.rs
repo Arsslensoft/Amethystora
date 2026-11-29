@@ -248,7 +248,7 @@ fn sign_in(net: &mut Net, server: &Server, email: &str, password: &str, settings
         password,
         confirmed: None,
         second: settings.second.map(|(method, code)| signin::Second { method, code }),
-        send_email: false,
+        start: None,
         pinned: None,
         device_id: settings.device_id,
         bitwarden_device: settings.bitwarden_device,
@@ -262,6 +262,7 @@ fn connected(step: Result<Step, Problem>) -> Connected {
     match step {
         Ok(Step::Connected(connected)) => *connected,
         Ok(Step::EmailSent(_)) => panic!("an email's code was asked for"),
+        Ok(Step::Prompt(..)) => panic!("a second step was started"),
         Err(problem) => panic!("not connected: {problem:?}"),
     }
 }

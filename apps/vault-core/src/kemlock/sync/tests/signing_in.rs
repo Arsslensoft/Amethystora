@@ -360,7 +360,7 @@ fn the_real_argon2id_signs_in_too() {
     let address = fake.server();
     let key = DpopKey::generate();
     let real = |password: &str, salt: &[u8], params: &KdfParams| master::master_key(password, salt, params).map_err(|_| Problem::BadResponse);
-    let attempt = Attempt { server: &address, email: EMAIL, password: PASSWORD, confirmed: None, second: None, send_email: false, pinned: None, device_id: None, bitwarden_device: None, opaque_seen: false, dpop: &key };
+    let attempt = Attempt { server: &address, email: EMAIL, password: PASSWORD, confirmed: None, second: None, start: None, pinned: None, device_id: None, bitwarden_device: None, opaque_seen: false, dpop: &key };
     let done = match signin::sign_in(&mut fake, &attempt, &real, &fake::bitwarden_derive) {
         Ok(Step::Connected(done)) => done,
         _ => panic!("not connected"),

@@ -22,7 +22,7 @@ use amethystora_vault_core::kemlock::conv::b64_encode;
 use amethystora_vault_core::kemlock::master::KdfParams;
 use amethystora_vault_core::kemlock::sync::api::{KemApi, ServerConfig, base_of, read_config};
 use amethystora_vault_core::kemlock::sync::dpop::DpopKey;
-use amethystora_vault_core::kemlock::sync::signin::{self, Attempt as SignIn, Connected, Pending, Second, Step};
+use amethystora_vault_core::kemlock::sync::signin::{self, Attempt as SignIn, Connected, Pending, Prompt, Second, Start, Step};
 use amethystora_vault_core::kemlock::sync::state::{Adoption, MoveRecord};
 use amethystora_vault_core::kemlock::Key;
 use amethystora_vault_core::sync::address::Server;
@@ -162,7 +162,8 @@ pub struct KemAttempt<'a> {
     pub password: &'a str,
     pub confirmed: Option<u32>,
     pub second: Option<(&'static str, &'a str)>,
-    pub send_email: bool,
+    /// A second step that starts with a request of the server: the email's code, a security key's request
+    pub start: Option<Start>,
     pub pinned: Option<KdfParams>,
     pub device_id: Option<&'a str>,
     pub bitwarden_device: Option<&'a str>,
@@ -174,6 +175,8 @@ pub struct KemAttempt<'a> {
 pub enum KemStep {
     Connected(Box<Connected>),
     Email(Box<Pending>),
+    /// A security key's request was made
+    Prompt(Box<Pending>, Prompt),
     Problem(Problem),
 }
 
@@ -182,7 +185,10 @@ pub fn connect(http: &mut dyn Http, attempt: KemAttempt<'_>, exe: &Path) -> KemS
     let derive = |password: &str, salt: &[u8], params: &KdfParams| derive_in(exe, password, salt, params);
     let bitwarden = |password: &[u8], email: &str, kdf: &Kdf| bw::derive_for_kemlock(exe, password, email, kdf);
     let result = match (attempt.pending, &attempt.second) {
-        (Some(pending), Some(("email", code))) => signin::finish_email(http, attempt.server, *pending, code, attempt.bitwarden_device),
+        (Some(pending), Some((method @ ("email" | "webauthn"), code))) => signin::finish_pending(http, attempt.server, *pending, Second { method, code }, attempt.bitwarden_device),
+        // What a security key answers belongs to the request that was made for it: with none kept (the five minutes ran out, or
+        // another connection asked), there is nothing to answer to
+        (None, Some(("webauthn", _))) => Err(Problem::LoginExpired),
         (_, _) => {
             let dpop = DpopKey::generate();
             let sign = SignIn {
@@ -191,7 +197,7 @@ pub fn connect(http: &mut dyn Http, attempt: KemAttempt<'_>, exe: &Path) -> KemS
                 password: attempt.password,
                 confirmed: attempt.confirmed,
                 second: attempt.second.map(|(method, code)| Second { method, code }),
-                send_email: attempt.send_email,
+                start: attempt.start,
                 pinned: attempt.pinned,
                 device_id: attempt.device_id,
                 bitwarden_device: attempt.bitwarden_device,
@@ -204,6 +210,7 @@ pub fn connect(http: &mut dyn Http, attempt: KemAttempt<'_>, exe: &Path) -> KemS
     match result {
         Ok(Step::Connected(connected)) => KemStep::Connected(connected),
         Ok(Step::EmailSent(pending)) => KemStep::Email(pending),
+        Ok(Step::Prompt(pending, prompt)) => KemStep::Prompt(pending, prompt),
         Err(problem) => KemStep::Problem(problem),
     }
 }

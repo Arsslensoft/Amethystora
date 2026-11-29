@@ -117,6 +117,8 @@ fn problem_words(name: &str, count: u64) -> (String, bool) {
         "wrong-password-or-server" => (t!("The master password is wrong, or this is not the server the account was set up on."), false),
         "enrol-needs-totp" => (t!("This account was made through Bitwarden's API and its only second step is not an authenticator app. Sign in to its web vault once first."), false),
         "second-step-refused" => (t!("The second step was refused. The code may be wrong or already used."), false),
+        "second-step-unavailable" => (t!("The server would not start that second step. The account may not have it set up, or the service behind it may be down."), false),
+        "key-request-refused" => (t!("The server asked the security key to sign for another site than itself, so nothing was sent to the key."), false),
         "keys-invalid" => (t!("The account's keys on the server do not check out. Nothing was kept."), false),
         "manifest-invalid" | "item-missing" | "item-rolled-back" | "item-resurrected" => (t!("What the server holds does not match what it signed before. Nothing was changed."), false),
         "manifest-rolled-back" => (t!("The server's signed list of items is older than one the vault saw. A server giving an old copy back is what that is, so nothing was changed."), false),
@@ -405,7 +407,7 @@ mod tests {
         for name in [
             "not-kemlock", "server-too-old", "domain-differs", "session-ended", "dpop-refused", "dpop-nonce", "sso-only", "account-refused", "wrong-password-or-server",
             "enrol-needs-totp", "keys-invalid", "keys-changed", "manifest-invalid", "manifest-rolled-back", "item-missing", "item-rolled-back", "item-resurrected", "items-unlisted",
-            "files-bucket", "move-check", "second-step-refused", "bad-answer", "siblings",
+            "files-bucket", "move-check", "second-step-refused", "second-step-unavailable", "key-request-refused", "bad-answer", "siblings",
         ] {
             assert_ne!(problem_words(name, 0).0, generic, "{name}");
         }
