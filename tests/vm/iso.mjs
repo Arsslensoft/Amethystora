@@ -245,9 +245,10 @@ const HIDDEN = kind === 'installer' ? ['network', 'date-time', 'accounts'] : ['a
 const PASSED = ['network', 'date-time', 'installation-source', 'software-selection'];
 // Two hours from the live ISO: the copy it installs is read from the squashed system on a virtual DVD
 const INSTALL_MINUTES = kind === 'live' ? 120 : 75;
-// The live session's Install entry, which runs liveinst. Only that one: anaconda-live also installs
-// anaconda-gnome-control-center.desktop, which a glob of *anaconda* finds first, and which is not the installer
-const LAUNCHER = '/usr/share/applications/liveinst.desktop';
+// The live session's Install entry, which runs liveinst. anaconda-live installs it as liveinst.desktop, and livesys's
+// GNOME setup renames it anaconda.desktop at every start (GNOME Shell's dash wants that name): the session has only that one.
+// Not a glob of *anaconda*: it finds anaconda-webui's anaconda-gnome-control-center.desktop first, which is not the installer
+const LAUNCHER = '/usr/share/applications/anaconda.desktop';
 const FORWARDER = `import socket, sys, threading
 
 def pipe(src, dst):
@@ -284,16 +285,17 @@ async function webInstall() {
     if (!say(a.rc === 0, 'the installer starts from its launcher in the live session', `${decode(a.stderr)}${a.error || ''}`)) return false;
   }
   // The web interface starts after Anaconda's modules, slower under nested virtualization
-  // Its port by ss, or, in a system without ss, the ports cockpit-ws takes (80, 9090 before) once it runs
+  // Its port by ss, or, in a system without ss, the ports cockpit-ws takes (80, 9090 before) once it runs. The installer ISO
+  // is such a system: its builder's runtime cleanup removes ss, and pgrep and pkill with it, so the process is looked for by ps
   const port = await value('for i in $(seq 120); do p="$(ss -Hltnp 2>/dev/null | awk \'/cockpit-ws/ { n = split($4, a, ":"); print a[n]; exit }\')"; ' +
-    'if [ -z "$p" ] && ! command -v ss >/dev/null && pgrep -f cockpit-ws >/dev/null; then for q in 80 9090; do (echo >/dev/tcp/127.0.0.1/$q) 2>/dev/null && { p=$q; break; }; done; fi; ' +
+    'if [ -z "$p" ] && ! command -v ss >/dev/null && ps -C cockpit-ws -o pid= >/dev/null; then for q in 80 9090; do (echo >/dev/tcp/127.0.0.1/$q) 2>/dev/null && { p=$q; break; }; done; fi; ' +
     '[ -n "$p" ] && { echo "$p"; exit; }; sleep 5; done', 660);
   if (!say(/^\d+$/.test(port), 'the installer serves its web interface (cockpit-ws)',
     await value('ps -eo args | grep -E "[c]ockpit|[a]naconda|[l]iveinst|[f]irefox|[w]ebui" | cut -c1-200 | head -n 40; ' +
       'echo "--- listening"; ss -Hltnp 2>&1 | head; echo "--- webui-cockpit-ws"; systemctl status --no-pager -l -n 0 webui-cockpit-ws 2>&1 | head -n 12; ' +
       'journalctl -b --no-pager -o cat -n 30 -u webui-cockpit-ws 2>&1; echo "--- /tmp/webui-cockpit-ws.env"; cat /tmp/webui-cockpit-ws.env 2>&1; ' +
       'echo "--- SELinux: $(getenforce 2>&1)"; journalctl -b --no-pager -o cat -t audit -g "avc:.*denied" -n 10 2>&1 | cut -c1-300; ' +
-      'echo "--- /tmp/webui-browser.log"; tail -n 15 /tmp/webui-browser.log 2>&1; ' +
+      'echo "--- /tmp/webui-browser.log"; grep -vE "dbus-daemon|^ *$" /tmp/webui-browser.log 2>&1 | tail -n 5; ' +
       'journalctl -b --no-pager -n 15 -t polkitd -t pkexec -t liveinst 2>/dev/null', 30))) return false;
   note(`the web interface: cockpit-ws on the installer's port ${port}`);
   await sh('mkdir -p /run/lab');
