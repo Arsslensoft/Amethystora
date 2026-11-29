@@ -22,7 +22,7 @@ use crate::kemlock::sync::api::unix_now;
 use crate::kemlock::sync::dpop::DpopKey;
 use crate::kemlock::sync::engine::{self, Input};
 use crate::kemlock::sync::fake::{self, FakeKemlock};
-use crate::kemlock::sync::signin::{self, Attempt, Connected, Second, Step};
+use crate::kemlock::sync::signin::{self, Attempt, Connected, Second, Start, Step};
 
 pub const EMAIL: &str = "sam@example.test";
 pub const PASSWORD: &str = "a master password for tests";
@@ -43,6 +43,8 @@ pub struct Tweak {
     pub confirmed: Option<u32>,
     pub second: Option<(String, String)>,
     pub send_email: bool,
+    /// Any second step that starts with a request of the server (`send_email` is `Start::Email`)
+    pub start: Option<Start>,
     pub pinned: Option<KdfParams>,
     pub device_id: Option<String>,
     pub bitwarden_device: Option<String>,
@@ -57,7 +59,7 @@ impl Tweak {
             password,
             confirmed: self.confirmed,
             second: self.second.as_ref().map(|(method, code)| Second { method, code }),
-            send_email: self.send_email,
+            start: self.start.or(self.send_email.then_some(Start::Email)),
             pinned: self.pinned,
             device_id: self.device_id.as_deref(),
             bitwarden_device: self.bitwarden_device.as_deref(),
@@ -80,6 +82,7 @@ pub fn connected(step: Result<Step, Problem>) -> Connected {
     match step {
         Ok(Step::Connected(connected)) => *connected,
         Ok(Step::EmailSent(_)) => panic!("an email's code was asked for"),
+        Ok(Step::Prompt(..)) => panic!("a second step was started"),
         Err(problem) => panic!("not connected: {problem:?}"),
     }
 }

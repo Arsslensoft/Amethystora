@@ -1085,3 +1085,34 @@ fn a_kemlock_connection_never_falls_back_to_bitwardens_login_when_the_server_doe
     let status = rig.status();
     assert_eq!((status["backend"].clone(), status["connected"].clone()), (json!("kemlock"), json!(true)), "{status}");
 }
+
+#[test]
+fn a_security_key_is_a_second_step_the_service_starts_and_takes_the_answer_to() {
+    use amethystora_vault_core::kemlock::sync::second;
+    let rig = rig("kem-second", Settings::default());
+    rig.set_up();
+    let key = {
+        let mut kem = rig.kem.lock().unwrap();
+        kem.account_mut(EMAIL).other_methods = vec!["yubikey".into(), "duo".into(), "carrier-pigeon".into()];
+        kem.require_key(EMAIL)
+    };
+    let mut talk = rig.talk();
+    // Every method the vault does, the recovery code last, and the ones it does not do named
+    let asked = talk.ask(rig.connection_request());
+    assert_eq!(asked["problem"], json!("two-factor"), "{asked}");
+    assert_eq!(asked["providers"], json!([7, 8]), "{asked}");
+    assert_eq!(asked["unsupported"], json!(["yubikey", "duo", "carrier-pigeon"]), "{asked}");
+    // A security key: the request comes back for the terminal's key to sign, and its answer, longer than any code, signs in
+    let mut request = rig.connection_request();
+    request["start_second"] = json!("webauthn");
+    let started = talk.ask(request);
+    assert_eq!(started["ok"], json!(true), "{started}");
+    let ask = &started["webauthn"];
+    assert_eq!(ask["rp_id"], json!("127.0.0.1"));
+    let hash = base64::engine::general_purpose::STANDARD.decode(ask["challenge_hash"].as_str().unwrap()).unwrap();
+    let (data, signature) = key.assert("127.0.0.1", &hash);
+    let mut finish = rig.connection_request();
+    finish["two_factor"] = json!({"provider": 7, "code": second::key_answer(&key.credential_id, &data, &signature), "remember": false});
+    let done = talk.ask(finish);
+    assert_eq!((done["ok"].clone(), done["connected"].clone(), done["backend"].clone()), (json!(true), json!(true), json!("kemlock")), "{done}");
+}

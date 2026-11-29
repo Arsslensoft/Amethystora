@@ -274,7 +274,7 @@ impl<'a> KemApi<'a> {
         signed_in(&answer.json()?)
     }
 
-    /// A second step with a code: `method` is `totp`, `email` (after `email_send`) or `recovery`
+    /// A second step with a code: `method` is `totp`, `email` (after `email_send`) or `recovery`. A security key answers through `key_step`.
     pub fn second_step(&mut self, method: &str, challenge: &str, code: &str) -> Result<Tokens, Problem> {
         let (path, body) = match method {
             "totp" => ("/auth/two-factor", json!({"challenge": challenge, "method": "totp", "code": code})),
@@ -283,6 +283,10 @@ impl<'a> KemApi<'a> {
             _ => return Err(Problem::Unsupported),
         };
         let answer = self.json_post(path, &body, Mode::Proof)?;
+        Self::tokens_of_second_step(&answer)
+    }
+
+    fn tokens_of_second_step(answer: &Answer) -> Result<Tokens, Problem> {
         if answer.status == 401 || answer.status == 400 {
             return Err(Problem::Kemlock(word::SECOND_STEP_REFUSED));
         }
@@ -290,6 +294,24 @@ impl<'a> KemApi<'a> {
             return Err(answer.problem());
         }
         tokens(&answer.json()?)
+    }
+
+    /// The request options for the account's security keys (asking again replaces the challenge the server holds)
+    pub fn key_options(&mut self, challenge: &str) -> Result<Value, Problem> {
+        let answer = self.json_post("/auth/two-factor/webauthn/options", &json!({"challenge": challenge}), Mode::Proof)?;
+        if answer.status == 401 || answer.status == 400 {
+            return Err(Problem::Kemlock(word::SECOND_STEP_UNAVAILABLE));
+        }
+        if !answer.ok() {
+            return Err(answer.problem());
+        }
+        answer.json()?.get("options").filter(|options| options.is_object()).cloned().ok_or(Problem::BadResponse)
+    }
+
+    /// A security key's answer, as the `PublicKeyCredential` JSON a browser would send
+    pub fn key_step(&mut self, challenge: &str, credential: &Value) -> Result<Tokens, Problem> {
+        let answer = self.json_post("/auth/two-factor/webauthn", &json!({"challenge": challenge, "credential": credential}), Mode::Proof)?;
+        Self::tokens_of_second_step(&answer)
     }
 
     pub fn email_send(&mut self, challenge: &str) -> Result<(), Problem> {

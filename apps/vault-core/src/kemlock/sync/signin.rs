@@ -20,13 +20,15 @@ use crate::sync::merge::Derive as BitwardenDerive;
 use super::account::{self, Account};
 use super::api::{KemApi, SignedIn, Tokens, read_config, same_domain};
 use super::dpop::DpopKey;
+use super::second;
 use super::state::KemlockState;
 use super::{DEVICE_KIND, DEVICE_NAME, word};
 
 /// Argon2id, made where the service wants it made (a child of its own): the typed password, the account's salt and the settings
 pub type Derive<'a> = dyn Fn(&str, &[u8], &KdfParams) -> Result<Key, Problem> + 'a;
 
-/// A second step the person gave: `totp`, `email` or `recovery`, and the code
+/// A second step the person gave: `totp` or `recovery` and its code, or, for a login that kept what it needed
+/// (`finish_pending`), `email` or `webauthn` (the key's answer, `second::key_answer`)
 pub struct Second<'a> {
     pub method: &'a str,
     pub code: &'a str,
@@ -40,8 +42,9 @@ pub struct Attempt<'a> {
     /// What the person agreed to be made of a key under Kemlock's defaults or over 256 MiB: `confirm_token` of the settings
     pub confirmed: Option<u32>,
     pub second: Option<Second<'a>>,
-    /// Ask for the email's code, and keep what the login holds until it is given
-    pub send_email: bool,
+    /// Start a second step that has to be asked of the server first (the email's code, a security key's request), and
+    /// keep what the login holds until the person gives its answer
+    pub start: Option<Start>,
     /// The settings of an earlier sign-in to this account: asking for less is refused
     pub pinned: Option<KdfParams>,
     /// The device id an earlier sign-in was given
@@ -51,6 +54,13 @@ pub struct Attempt<'a> {
     /// OPAQUE worked for this account on this Vault before: the Bitwarden-hash route is closed
     pub opaque_seen: bool,
     pub dpop: &'a DpopKey,
+}
+
+/// A second step that starts with a request of the server
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Email,
+    Webauthn,
 }
 
 /// What the person confirms for these settings: a heavy key by its memory, a weak one by memory and passes together
@@ -84,12 +94,22 @@ pub struct Pending {
     pub opaque_seen: bool,
     pub enrolled: bool,
     pub born: i64,
+    /// A security key's `clientDataJSON`, which its answer is read with
+    pub client_data: Option<Vec<u8>>,
 }
 
 pub enum Step {
     Connected(Box<Connected>),
     /// The email's code was sent
     EmailSent(Box<Pending>),
+    /// A security key's request was made: what the person is asked to do
+    Prompt(Box<Pending>, Prompt),
+}
+
+/// What the person does for a second step that was started
+pub enum Prompt {
+    /// A security key signs: `second::KeyRequest::ask`
+    Key(Value),
 }
 
 fn kdf_problem(params: &KdfParams) -> Problem {
@@ -140,28 +160,18 @@ fn opaque_login(api: &mut KemApi<'_>, email: &str, master: &Key, device: &Value)
     Ok(Some((logged, signed)))
 }
 
-/// The methods an account asks for as the numbers the window's second step knows (Bitwarden's provider numbers): 0 an authenticator
-/// app, 1 an email's code, 8 a recovery code, which the server takes whatever the account has
+/// The methods an account asks for as the numbers the window's second step knows (Bitwarden's provider numbers, `second`): every one this
+/// client does in the server's order, and the recovery code (8) last, which the server takes whatever the account has
 pub fn providers_of(methods: &[String]) -> Vec<u8> {
-    let mut providers: Vec<u8> = Vec::new();
-    for method in methods {
-        match method.as_str() {
-            "totp" => providers.push(0),
-            "email" => providers.push(1),
-            _ => {}
-        }
-    }
-    providers.push(8);
-    providers
+    second::offered(methods).providers
 }
 
-pub fn method_of(provider: u8) -> Option<&'static str> {
-    match provider {
-        0 => Some("totp"),
-        1 => Some("email"),
-        8 => Some("recovery"),
-        _ => None,
-    }
+pub use second::method_of;
+
+/// What an account's second step asks of the person: the methods this client does, and, if the server names others, those
+fn two_factor_of(methods: &[String]) -> Problem {
+    let second::Offered { providers, unsupported } = second::offered(methods);
+    if unsupported.is_empty() { Problem::TwoFactor(providers) } else { Problem::TwoFactorSome { providers, unsupported } }
 }
 
 /// Signs in. A step that needs the person (a second step, a confirmation) is a `Problem` that says so; the same attempt is made
@@ -209,11 +219,20 @@ pub fn sign_in(http: &mut dyn Http, attempt: &Attempt<'_>, derive: &Derive<'_>, 
 fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secret<64>, params: KdfParams, salt: Vec<u8>, device: Value, signed: SignedIn, opaque_seen: bool, enrolled: bool) -> Result<Step, Problem> {
     let tokens = match signed {
         SignedIn::Tokens(tokens) => tokens,
-        SignedIn::SecondStep { challenge, methods } => match &attempt.second {
-            Some(second) => api.second_step(second.method, &challenge, second.code)?,
-            None if attempt.send_email => {
-                api.email_send(&challenge)?;
-                return Ok(Step::EmailSent(Box::new(Pending {
+        SignedIn::SecondStep { challenge, methods } => match (&attempt.second, attempt.start) {
+            (Some(second), _) => api.second_step(second.method, &challenge, second.code)?,
+            (None, Some(start)) => {
+                let (prompt, client_data) = match start {
+                    Start::Email => {
+                        api.email_send(&challenge)?;
+                        (None, None)
+                    }
+                    Start::Webauthn => {
+                        let request = second::key_request(&api.key_options(&challenge)?, &attempt.server.address)?;
+                        (Some(Prompt::Key(request.ask())), Some(request.client_data))
+                    }
+                };
+                let pending = Box::new(Pending {
                     dpop_hex: attempt.dpop.to_hex(),
                     challenge,
                     master,
@@ -224,9 +243,14 @@ fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export:
                     opaque_seen,
                     enrolled,
                     born: super::api::unix_now(),
-                })));
+                    client_data,
+                });
+                return Ok(match prompt {
+                    None => Step::EmailSent(pending),
+                    Some(prompt) => Step::Prompt(pending, prompt),
+                });
             }
-            None => return Err(Problem::TwoFactor(providers_of(&methods))),
+            (None, None) => return Err(two_factor_of(&methods)),
         },
     };
     finish(api, attempt, master, export, params, salt, tokens, opaque_seen, enrolled)
@@ -234,6 +258,12 @@ fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export:
 
 /// The email's code, for a login that kept what it needed
 pub fn finish_email(http: &mut dyn Http, server: &Server, pending: Pending, code: &str, bitwarden_device: Option<&str>) -> Result<Step, Problem> {
+    finish_pending(http, server, pending, Second { method: "email", code }, bitwarden_device)
+}
+
+/// The answer to a second step that was started (`Attempt::start`): the email's code, or a security key's answer
+/// (`second::key_answer`)
+pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, answer: Second<'_>, bitwarden_device: Option<&str>) -> Result<Step, Problem> {
     const LIFE: i64 = 5 * 60;
     if super::api::unix_now() - pending.born > LIFE {
         return Err(Problem::LoginExpired);
@@ -242,8 +272,16 @@ pub fn finish_email(http: &mut dyn Http, server: &Server, pending: Pending, code
     let mut api = KemApi::new(http, server, &dpop);
     // The nonce is the server's to hand out again by the first refusal
     api.config()?;
-    let tokens = api.second_step("email", &pending.challenge, code)?;
-    let attempt = Attempt { server, email: "", password: "", confirmed: None, second: None, send_email: false, pinned: None, device_id: None, bitwarden_device, opaque_seen: pending.opaque_seen, dpop: &dpop };
+    let tokens = match answer.method {
+        "email" => api.second_step("email", &pending.challenge, answer.code)?,
+        "webauthn" => {
+            let client_data = pending.client_data.as_deref().ok_or(Problem::Unsupported)?;
+            let credential = second::key_credential(client_data, answer.code).ok_or(Problem::Kemlock(word::SECOND_STEP_REFUSED))?;
+            api.key_step(&pending.challenge, &credential)?
+        }
+        _ => return Err(Problem::Unsupported),
+    };
+    let attempt = Attempt { server, email: "", password: "", confirmed: None, second: None, start: None, pinned: None, device_id: None, bitwarden_device, opaque_seen: pending.opaque_seen, dpop: &dpop };
     finish(&mut api, &attempt, pending.master.clone(), pending.export.clone(), pending.params, pending.salt.clone(), tokens, pending.opaque_seen, pending.enrolled)
 }
 

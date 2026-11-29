@@ -1104,6 +1104,8 @@ struct Attempt {
     two_factor: Option<(u8, Zeroizing<String>, bool)>,
     new_device: Option<Zeroizing<String>>,
     email_code: bool,
+    /// A Kemlock second step that is started with a request of the server: `webauthn` (`send_email_code` starts the email's)
+    start_second: Option<amethystora_vault_core::kemlock::sync::signin::Start>,
     resend_device: bool,
     ca: Option<String>,
     pin: Option<String>,
@@ -1128,8 +1130,10 @@ fn attempt(body: &Value) -> Result<Attempt, Value> {
     let two_factor = match body.get("two_factor") {
         None | Some(Value::Null) => None,
         Some(factor) => {
-            let provider = factor.get("provider").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()).filter(|n| matches!(n, 0 | 1 | 3 | 8)).ok_or_else(bad)?;
-            Some((provider, Zeroizing::new(text(factor, "code", 64).ok_or_else(bad)?.to_string()), factor.get("remember") == Some(&json!(true))))
+            let provider = factor.get("provider").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()).filter(|n| matches!(n, 0 | 1 | 3 | 7 | 8)).ok_or_else(bad)?;
+            // A security key's answer is longer than a code
+            let most = if provider == 7 { 8192 } else { 64 };
+            Some((provider, Zeroizing::new(text(factor, "code", most).ok_or_else(bad)?.to_string()), factor.get("remember") == Some(&json!(true))))
         }
     };
     let new_device = match body.get("new_device") {
@@ -1156,6 +1160,11 @@ fn attempt(body: &Value) -> Result<Attempt, Value> {
         two_factor,
         new_device,
         email_code: body.get("send_email_code") == Some(&json!(true)),
+        start_second: match body.get("start_second").and_then(Value::as_str) {
+            None => None,
+            Some("webauthn") => Some(amethystora_vault_core::kemlock::sync::signin::Start::Webauthn),
+            Some(_) => return Err(bad()),
+        },
         resend_device: body.get("resend_device_code") == Some(&json!(true)),
         ca,
         pin,
@@ -1183,6 +1192,8 @@ enum Step {
     Kemlock(Box<amethystora_vault_core::kemlock::sync::signin::Connected>),
     /// A Kemlock login that sent the email's code
     Email(Box<amethystora_vault_core::kemlock::sync::signin::Pending>),
+    /// A Kemlock login that asked for a security key's signature
+    Prompt(Box<amethystora_vault_core::kemlock::sync::signin::Pending>, amethystora_vault_core::kemlock::sync::signin::Prompt),
     Problem(Problem),
 }
 
@@ -1245,7 +1256,7 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
         let kem_opaque = kem_old.as_ref().is_some_and(|state| state.opaque_seen);
         let kem_bitwarden = old.as_ref().and_then(|old| if old.kemlock.is_some() { old.kemlock.as_ref().and_then(|state| state.bitwarden_device.clone()) } else { Some(old.device.clone()) });
         let kem_pending = match &attempt.two_factor {
-            Some((1, _, _)) => service.sync.users.get_mut(&uid).and_then(|user| user.kem_pending.take()).filter(|(address, email, _)| *address == attempt.server.address && *email == attempt.email).map(|(_, _, pending)| pending),
+            Some((1 | 7, _, _)) => service.sync.users.get_mut(&uid).and_then(|user| user.kem_pending.take()).filter(|(address, email, _)| *address == attempt.server.address && *email == attempt.email).map(|(_, _, pending)| pending),
             _ => None,
         };
         let (kem_email, kem_address) = (attempt.email.clone(), attempt.server.address.clone());
@@ -1258,7 +1269,7 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
                 Ok(http) => http,
                 Err(failure) => return Step::Problem(Problem::Net(failure)),
             };
-            let Attempt { server, email, password, api_key, confirmed, two_factor, new_device, email_code, resend_device, .. } = attempt;
+            let Attempt { server, email, password, api_key, confirmed, two_factor, new_device, email_code, start_second, resend_device, .. } = attempt;
             // A new connection goes by the server's own word: a Kemlock Server is signed in to on its own, a Vaultwarden or Bitwarden as ever. A
             // connection that exists stays on its API: a Kemlock one never falls back to Bitwarden's login because a question failed (which would
             // send the master password's Bitwarden hash, the one thing its no-downgrade record is there to stop), and a Bitwarden one moves to
@@ -1272,12 +1283,17 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
             if kemlock {
                 let Ok(text) = std::str::from_utf8(&password) else { return Step::Problem(Problem::BadResponse) };
                 let second = two_factor.as_ref().and_then(|(provider, code, _)| Some((amethystora_vault_core::kemlock::sync::signin::method_of(*provider)?, code.as_str())));
-                let attempt = crate::sync_kemlock::KemAttempt { server: &server, email: &email, password: text, confirmed, second, send_email: email_code, pinned: kem_pinned, device_id: kem_device.as_deref(), bitwarden_device: kem_bitwarden.as_deref(), opaque_seen: kem_opaque, pending: kem_pending };
+                let attempt = crate::sync_kemlock::KemAttempt { server: &server, email: &email, password: text, confirmed, second, start: start_second.or(email_code.then_some(amethystora_vault_core::kemlock::sync::signin::Start::Email)), pinned: kem_pinned, device_id: kem_device.as_deref(), bitwarden_device: kem_bitwarden.as_deref(), opaque_seen: kem_opaque, pending: kem_pending };
                 return match crate::sync_kemlock::connect(&mut http, attempt, &exe) {
                     crate::sync_kemlock::KemStep::Connected(connected) => Step::Kemlock(connected),
                     crate::sync_kemlock::KemStep::Email(pending) => Step::Email(pending),
+                    crate::sync_kemlock::KemStep::Prompt(pending, prompt) => Step::Prompt(pending, prompt),
                     crate::sync_kemlock::KemStep::Problem(problem) => Step::Problem(problem),
                 };
+            }
+            // A security key is a second step of Kemlock's own API: Bitwarden's login here does not do it
+            if start_second.is_some() || two_factor.as_ref().is_some_and(|(provider, _, _)| matches!(provider, 7)) {
+                return Step::Problem(Problem::Unsupported);
             }
             let derive = |password: &[u8], email: &str, kdf: &Kdf| derive_in(&exe, password, email, kdf);
             let pending = match merge::prepare(&mut http, &derive, server.clone(), &email, &password, confirmed, pinned.as_ref(), api_key, device) {
@@ -1313,6 +1329,13 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
                 Step::Email(pending) => {
                     service.sync.users.entry(uid).or_default().kem_pending = Some((kem_address, kem_email, pending));
                     Next::ok()
+                }
+                Step::Prompt(pending, prompt) => {
+                    use amethystora_vault_core::kemlock::sync::signin::Prompt;
+                    service.sync.users.entry(uid).or_default().kem_pending = Some((kem_address, kem_email, pending));
+                    Next::Answer(match prompt {
+                        Prompt::Key(ask) => json!({"ok": true, "webauthn": ask}),
+                    })
                 }
                 Step::Kemlock(connected) => kemlock_connected(service, uid, *connected, &kem_address, &kem_email, ca, pin),
                 Step::Problem(problem) => Next::Answer(problem_answer(&problem)),
