@@ -61,7 +61,9 @@ const say = (ok, what, why = '') => {
   out(`${ok ? 'ok' : 'not ok'} - ${what}`);
   if (!ok) {
     failed++;
-    if (String(why).trim()) out(`  ${String(why).trim().split('\n').slice(-40).join('\n  ')}`);
+    // The first lines say what failed, the last what the installer logged: a long account keeps both, not its middle
+    const lines = String(why).trim().split('\n');
+    if (lines[0]) out(`  ${(lines.length > 60 ? [...lines.slice(0, 20), '…', ...lines.slice(-40)] : lines).join('\n  ')}`);
   }
   return ok;
 };
@@ -349,7 +351,9 @@ async function webInstall() {
     // disk, marked incomplete, and a link to the first of them, which a person follows
     const ok = await step('the web interface opens on its first page, the language', async () => {
       await b.goto(`http://127.0.0.1:${WEBUI_PORT}/cockpit/@localhost/anaconda-webui/index.html`);
-      await b.until(`${b.usable('#installation-next-btn')} && location.hash.startsWith('#/anaconda-screen-')`, 'a page of the installer, with its Next button', 600);
+      // Next is disabled on the review an automated installation opens on, until the steps it marks incomplete are done
+      await b.until(`location.hash.startsWith('#/anaconda-screen-') && (location.hash === '#/anaconda-screen-review' || ${b.usable('#installation-next-btn')})`,
+        'a page of the installer, with its Next button', 600);
       await b.evaluate("window.labPages = [location.hash]; addEventListener('hashchange', () => labPages.push(location.hash)); true");
       await new Promise((resolve) => setTimeout(resolve, 5000));
       let at = await b.evaluate('location.hash');
@@ -361,9 +365,10 @@ async function webInstall() {
       if (at !== '#/anaconda-screen-language') throw new Error(`it opened on ${at}, not on the language page`);
     })
       && await step(`the language page lists the languages, and ${LANGUAGE} is chosen`, async () => {
-        const count = await b.evaluate('document.querySelectorAll(\'[id^="anaconda-screen-language-option-"]\').length');
+        // anaconda-webui's language options: anaconda-screen-language-language-option-{common,alpha}-<locale>
+        const count = await b.evaluate('document.querySelectorAll(\'[id^="anaconda-screen-language-language-option-"]\').length');
         if (!count) throw new Error('the page lists no language');
-        const option = optionOf('anaconda-screen-language', LANGUAGE);
+        const option = optionOf('anaconda-screen-language-language', LANGUAGE);
         if (!(await exists(option))) await b.type('.anaconda-screen-language-language-search input', 'United Kingdom', 'the language search');
         await b.click(option, `the language ${LANGUAGE}`);
         await b.until(`[...document.querySelectorAll(${JSON.stringify(option)})].some((e) => e.matches('.pf-m-selected') || e.querySelector('.pf-m-selected'))`, `${LANGUAGE} shown as chosen`, 30);
