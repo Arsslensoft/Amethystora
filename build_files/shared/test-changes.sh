@@ -41,12 +41,15 @@ case "$1" in
     reset) echo "dconf $*" >>"${LOG}" ;;
 esac
 EOF
-cat >"${ROOT}/bin/flatpak" <<'EOF'
+# Flatpak's history, two days ago in its own form ("Oct 30 09:00:00", no year): the helper keeps a month of it, so a
+# fixed date falls out of the list a month after it was written
+DAY="$(LC_ALL=C date -d '2 days ago' '+%b %d')"
+cat >"${ROOT}/bin/flatpak" <<EOF
 #!/usr/bin/bash
-case "$1" in
-    history) printf 'Oct 30 09:00:00\tuninstall\tapp/org.inkscape.Inkscape/x86_64/stable\nOct 30 09:10:00\tdeploy install\tapp/org.gnome.Maps/x86_64/stable\nOct 30 09:20:00\tuninstall\truntime/org.gnome.Platform/x86_64/49\n' ;;
+case "\$1" in
+    history) printf '${DAY} 09:00:00\\tuninstall\\tapp/org.inkscape.Inkscape/x86_64/stable\\n${DAY} 09:10:00\\tdeploy install\\tapp/org.gnome.Maps/x86_64/stable\\n${DAY} 09:20:00\\tuninstall\\truntime/org.gnome.Platform/x86_64/49\\n' ;;
     list) echo org.gnome.Maps ;;
-    install) echo "flatpak $*" >>"${LOG}" ;;
+    install) echo "flatpak \$*" >>"\${LOG}" ;;
 esac
 EOF
 cat >"${ROOT}/usr/libexec/amethystora-restore" <<EOF
