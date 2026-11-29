@@ -28,10 +28,9 @@ choose. A connection stays on the API it has: one made through Bitwarden's API m
 - **Signing in.** The master password makes a key with Argon2id and proves itself with OPAQUE, so the server never sees it. A key made
   with less work than Kemlock's default (64 MiB, three passes) is shown to you and asked about; far less is refused. Every second step a Kemlock Server has is done: an authenticator
   code, an email code (sent when asked for, and again when you type resend), a security key or passkey (a YubiKey is one too; it is touched, with its PIN asked on
-  the terminal if it wants one, which needs `fido2-tools`), and Duo, which opens its prompt in your browser and takes
-  back the address the browser ends on. You choose among those the account has; the recovery code is the last choice and never the
-  one Enter picks, since it turns the account's second steps off, so it says so first. A second step the vault does not know is named,
-  never taken for another. Single sign-on is not done. An account made through Bitwarden's API is enrolled the first time: the Bitwarden
+  the terminal if it wants one, which needs `fido2-tools`). You choose among those the account has; the recovery code is the last choice and never the
+  one Enter picks, since it turns the account's second steps off, so it says so first. A second step the vault does not know (a YubiKey's
+  one-time codes and Duo among them) is named, never taken for another. Single sign-on is not done. An account made through Bitwarden's API is enrolled the first time: the Bitwarden
   hash of the password is sent once to give it Kemlock keys, and the terminal says so.
 - **The move.** Only when you choose it, items the vault already holds in an account as Bitwarden copies move to Kemlock's own items. They keep
   their ids; the Bitwarden copies are left on the server as they are and are not updated any more, so Bitwarden's apps and browser extension no

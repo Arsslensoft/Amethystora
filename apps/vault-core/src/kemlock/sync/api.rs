@@ -274,13 +274,11 @@ impl<'a> KemApi<'a> {
         signed_in(&answer.json()?)
     }
 
-    /// A second step with a code: `method` is `totp`, `email` (after `email_send`), `duo` (after
-    /// `duo_start`: `<code>|<state>`) or `recovery`. A security key answers through `key_step`.
+    /// A second step with a code: `method` is `totp`, `email` (after `email_send`) or `recovery`. A security key answers through `key_step`.
     pub fn second_step(&mut self, method: &str, challenge: &str, code: &str) -> Result<Tokens, Problem> {
         let (path, body) = match method {
             "totp" => ("/auth/two-factor", json!({"challenge": challenge, "method": "totp", "code": code})),
             "email" => ("/auth/two-factor/email", json!({"challenge": challenge, "code": code})),
-            "duo" => ("/auth/two-factor/duo", json!({"challenge": challenge, "code": code, "client": super::second::DUO_CLIENT})),
             "recovery" => ("/auth/two-factor/recovery", json!({"challenge": challenge, "code": code})),
             _ => return Err(Problem::Unsupported),
         };
@@ -314,18 +312,6 @@ impl<'a> KemApi<'a> {
     pub fn key_step(&mut self, challenge: &str, credential: &Value) -> Result<Tokens, Problem> {
         let answer = self.json_post("/auth/two-factor/webauthn", &json!({"challenge": challenge, "credential": credential}), Mode::Proof)?;
         Self::tokens_of_second_step(&answer)
-    }
-
-    /// Starts Duo's prompt: the address the person is sent to, which is kept to https
-    pub fn duo_start(&mut self, challenge: &str) -> Result<String, Problem> {
-        let answer = self.json_post("/auth/two-factor/duo/start", &json!({"challenge": challenge, "client": super::second::DUO_CLIENT}), Mode::Proof)?;
-        if answer.status == 401 || answer.status == 400 {
-            return Err(Problem::Kemlock(word::SECOND_STEP_UNAVAILABLE));
-        }
-        if !answer.ok() {
-            return Err(answer.problem());
-        }
-        answer.json()?.get("authUrl").and_then(Value::as_str).and_then(super::second::duo_url).ok_or(Problem::BadResponse)
     }
 
     pub fn email_send(&mut self, challenge: &str) -> Result<(), Problem> {

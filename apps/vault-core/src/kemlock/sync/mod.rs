@@ -66,7 +66,7 @@ pub mod word {
     pub const MOVE_CHECK: &str = "move-check";
     /// The server stopped the person: the account's second step was refused
     pub const SECOND_STEP_REFUSED: &str = "second-step-refused";
-    /// The server would not start the second step (the account has no such key, or Duo could not be reached)
+    /// The server would not start the second step (the account has no such key)
     pub const SECOND_STEP_UNAVAILABLE: &str = "second-step-unavailable";
     /// The server asked the security key to sign for another site than itself
     pub const KEY_REQUEST_REFUSED: &str = "key-request-refused";

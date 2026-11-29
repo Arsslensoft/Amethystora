@@ -1,10 +1,10 @@
 //! The second steps of a Kemlock sign-in, as the Vault knows them: which of the server's method names it can do and in what order a
-//! person is offered them, how a choice is read, and the two that need more than a code: a security key or passkey (the assertion
-//! the key signs and the credential the server reads it as) and Duo (the address its prompt ends on). Nothing here talks to the network or to a key: the service asks the server, and a terminal asks the key.
+//! person is offered them, how a choice is read, and the one that needs more than a code: a security key or passkey (the assertion
+//! the key signs and the credential the server reads it as). Nothing here talks to the network or to a key: the service asks the server, and a terminal asks the key.
 //!
 //! The numbers are Bitwarden's provider numbers, which the service's socket already speaks: 0 an authenticator app, 1 an email's
-//! code, 2 Duo, 3 a YubiKey OTP (only Bitwarden's API has it: Kemlock's API does not, so a Kemlock account's `yubikey` is an unsupported name, and the
-//! YubiKey is used as a security key instead), 7 a security key or passkey, 8 the recovery code.
+//! code, 3 a YubiKey OTP (only Bitwarden's API has it: Kemlock's API does not, so a Kemlock account's `yubikey` and `duo` are unsupported names,
+//! and the YubiKey is used as a security key instead), 7 a security key or passkey, 8 the recovery code.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -19,13 +19,9 @@ use super::word;
 
 pub const TOTP: u8 = 0;
 pub const EMAIL: u8 = 1;
-pub const DUO: u8 = 2;
 pub const YUBIKEY: u8 = 3;
 pub const WEBAUTHN: u8 = 7;
 pub const RECOVERY: u8 = 8;
-
-/// What Duo's redirect page is told this client is: a program on a desktop, which the answer is carried back from by a person
-pub const DUO_CLIENT: &str = "desktop";
 
 /// The provider number of a method name a Kemlock Server uses, if this client does it (a YubiKey's OTP is not done: the YubiKey is a
 /// security key)
@@ -33,7 +29,6 @@ pub fn provider_of(name: &str) -> Option<u8> {
     match name {
         "totp" => Some(TOTP),
         "email" => Some(EMAIL),
-        "duo" => Some(DUO),
         "webauthn" => Some(WEBAUTHN),
         "recovery" => Some(RECOVERY),
         _ => None,
@@ -45,7 +40,6 @@ pub fn method_of(provider: u8) -> Option<&'static str> {
     match provider {
         TOTP => Some("totp"),
         EMAIL => Some("email"),
-        DUO => Some("duo"),
         WEBAUTHN => Some("webauthn"),
         RECOVERY => Some("recovery"),
         _ => None,
@@ -96,8 +90,7 @@ pub fn choose(typed: &str, providers: &[u8]) -> Option<u8> {
         match typed.as_str() {
             "authenticator" | "app" | "totp" => Some(TOTP),
             "email" | "mail" => Some(EMAIL),
-            "duo" => Some(DUO),
-            "yubikey" | "otp" => Some(YUBIKEY),
+                "yubikey" | "otp" => Some(YUBIKEY),
             "key" | "security" | "security-key" | "passkey" | "webauthn" | "fido" | "fido2" => Some(WEBAUTHN),
             "recovery" => Some(RECOVERY),
             _ => None,
@@ -222,64 +215,6 @@ pub fn key_credential(client_data: &[u8], answer: &str) -> Option<Value> {
     }))
 }
 
-// --- Duo -----------------------------------------------------------------------------------------------------------------------
-
-/// Duo's prompt address as the server gave it: https and nothing that could be taken for something else, since it is shown and opened
-pub fn duo_url(url: &str) -> Option<String> {
-    let (scheme, _, _, _) = split_url(url)?;
-    (scheme == "https" && url.len() <= 2048 && url.is_ascii() && !url.contains('#')).then(|| url.to_string())
-}
-
-fn percent_decoded(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'%' => {
-                let pair = text.get(at + 1..at + 3)?;
-                out.push(u8::from_str_radix(pair, 16).ok()?);
-                at += 3;
-            }
-            b'+' => {
-                out.push(b' ');
-                at += 1;
-            }
-            other => {
-                out.push(other);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-/// `<code>|<state>`, which answers Duo's prompt, from what a person pasted: that, or the address the browser ended on once Duo was done
-/// (the redirect page's, or the `bitwarden://duo-callback` one), whose `code` and `state` it holds in its query or after its `#`
-pub fn duo_token(pasted: &str) -> Option<String> {
-    let pasted = pasted.trim();
-    if pasted.is_empty() || pasted.len() > 4096 || pasted.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return None;
-    }
-    let valid = |part: &str| !part.is_empty() && part.len() <= 2048 && !part.contains('|');
-    if !pasted.contains("://") && !pasted.contains('?') {
-        let (code, state) = pasted.split_once('|')?;
-        return (valid(code) && valid(state)).then(|| format!("{code}|{state}"));
-    }
-    let (mut code, mut state) = (None, None);
-    for part in pasted.split(['?', '#', '&']) {
-        if let Some((name, value)) = part.split_once('=') {
-            match name {
-                "code" if code.is_none() => code = percent_decoded(value),
-                "state" if state.is_none() => state = percent_decoded(value),
-                _ => {}
-            }
-        }
-    }
-    let (code, state) = (code?, state?);
-    (valid(&code) && valid(&state)).then(|| format!("{code}|{state}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,22 +225,23 @@ mod tests {
 
     #[test]
     fn every_method_the_server_names_is_a_provider_and_the_recovery_code_is_last() {
-        let all = offered(&names(&["totp", "email", "webauthn", "duo"]));
-        assert_eq!(all.providers, vec![TOTP, EMAIL, WEBAUTHN, DUO, RECOVERY]);
+        let all = offered(&names(&["totp", "email", "webauthn"]));
+        assert_eq!(all.providers, vec![TOTP, EMAIL, WEBAUTHN, RECOVERY]);
         assert!(all.unsupported.is_empty());
         // The server's order is kept, and a name twice or the recovery code listed early changes nothing
         assert_eq!(offered(&names(&["recovery", "webauthn", "webauthn", "totp"])).providers, vec![WEBAUTHN, TOTP, RECOVERY]);
-        for provider in [TOTP, EMAIL, DUO, WEBAUTHN, RECOVERY] {
+        for provider in [TOTP, EMAIL, WEBAUTHN, RECOVERY] {
             assert_eq!(provider_of(method_of(provider).unwrap()), Some(provider));
         }
     }
 
     #[test]
-    fn a_yubikeys_otp_is_not_done_and_is_named_as_unsupported() {
-        let only = offered(&names(&["yubikey", "webauthn"]));
+    fn a_yubikeys_otp_and_duo_are_not_done_and_are_named_as_unsupported() {
+        let only = offered(&names(&["yubikey", "duo", "webauthn"]));
         assert_eq!(only.providers, vec![WEBAUTHN, RECOVERY]);
-        assert_eq!(only.unsupported, vec!["yubikey".to_string()]);
+        assert_eq!(only.unsupported, vec!["yubikey".to_string(), "duo".to_string()]);
         assert_eq!(provider_of("yubikey"), None);
+        assert_eq!(provider_of("duo"), None);
         assert_eq!(method_of(YUBIKEY), None);
     }
 
@@ -339,7 +275,6 @@ mod tests {
         assert_eq!(choose("app", &[TOTP, RECOVERY]), Some(TOTP));
         // Bitwarden's login offers a YubiKey's OTP, which is its own
         assert_eq!(choose("yubikey", &[YUBIKEY, RECOVERY]), Some(YUBIKEY));
-        assert_eq!(choose("duo", &[DUO, RECOVERY]), Some(DUO));
         assert_eq!(choose("", &[RECOVERY, TOTP]), Some(TOTP));
     }
 
@@ -444,25 +379,5 @@ mod tests {
         );
         assert_eq!(key_credential(&request.client_data, "not json"), None);
         assert_eq!(key_credential(&request.client_data, &json!({"id": "AQID"}).to_string()), None);
-    }
-
-    #[test]
-    fn duos_prompt_is_an_https_address_and_its_answer_is_the_code_and_the_state() {
-        assert_eq!(duo_url("https://api-1234.duosecurity.com/oauth/v1/authorize?client_id=X&request=Y").as_deref(), Some("https://api-1234.duosecurity.com/oauth/v1/authorize?client_id=X&request=Y"));
-        assert_eq!(duo_url("http://api-1234.duosecurity.com/x"), None);
-        assert_eq!(duo_url("javascript:alert(1)"), None);
-        assert_eq!(duo_url("https://x.example/a b"), None);
-        // `code|state` as it is, or the address the browser ended on, in its query or after its #
-        assert_eq!(duo_token("abc|def").as_deref(), Some("abc|def"));
-        assert_eq!(duo_token("  abc|def\n").as_deref(), Some("abc|def"));
-        assert_eq!(duo_token("https://vault.example.org/duo-redirect-connector.html?client=desktop&code=abc&state=def").as_deref(), Some("abc|def"));
-        assert_eq!(duo_token("https://vault.example.org/#/2fa?code=a%2Bb&state=d%7Cf").as_deref(), None, "a state with a bar would split into three");
-        assert_eq!(duo_token("https://vault.example.org/#/2fa?code=a%2Bb&state=def").as_deref(), Some("a+b|def"));
-        assert_eq!(duo_token("bitwarden://duo-callback?code=abc&state=def").as_deref(), Some("abc|def"));
-        assert_eq!(duo_token("https://vault.example.org/?code=abc"), None);
-        assert_eq!(duo_token("abc"), None);
-        assert_eq!(duo_token("|def"), None);
-        assert_eq!(duo_token("a|b|c"), None);
-        assert_eq!(duo_token(""), None);
     }
 }

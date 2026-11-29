@@ -138,7 +138,6 @@ fn second_step_label(args: &Args, provider: u8) -> String {
     match provider {
         second::TOTP => said(args, "say-sync-provider-app", "Authenticator app", &[]),
         second::EMAIL => said(args, "say-sync-provider-email", "Code sent by email", &[]),
-        second::DUO => said(args, "say-sync-provider-duo", "Duo", &[]),
         second::YUBIKEY => said(args, "say-sync-provider-yubikey", "YubiKey", &[]),
         second::WEBAUTHN => said(args, "say-sync-provider-key", "Security key or passkey", &[]),
         _ => said(args, "say-sync-provider-recovery", "Recovery code (a last resort: it turns off all of the account's second steps)", &[]),
@@ -178,7 +177,7 @@ fn chosen_second_step(args: &Args, talk: &mut Talk, providers: &[u8], unsupporte
     }
 }
 
-/// Starts a second step that needs the server first (the email's code, a security key's request, Duo's prompt): the same sign-in again,
+/// Starts a second step that needs the server first (the email's code, a security key's request): the same sign-in again,
 /// asked to stop there. What it answers, or why not.
 fn start_second(args: &Args, talk: &mut Talk, request: &Value, field: &str, value: Value) -> Result<Value, u8> {
     let mut start = request.clone();
@@ -540,19 +539,6 @@ fn connect(args: &Args) -> Result<(), u8> {
                         eprintln!("{}", said(args, "say-sync-key-touch", "Plug in the security key and touch it when it blinks. If it asks for its PIN, type it here.", &[]));
                         let ask = started["webauthn"].clone();
                         zeroize::Zeroizing::new(kept(&mut talk, || security_key_answer(args, &ask))?)
-                    }
-                    second::DUO => {
-                        let started = start_second(args, &mut talk, &request, "start_second", json!("duo"))?;
-                        // The service kept it to https, ASCII and no spaces: still only printed, and handed to the desktop's opener as one argument
-                        let url: String = started["duo"]["url"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).collect();
-                        if !url.starts_with("https://") {
-                            return Err(1);
-                        }
-                        eprintln!("{}", said(args, "say-sync-duo-open", "Duo asks you to approve this sign-in in your browser. If it did not open, open this address:", &[]));
-                        eprintln!("  {url}");
-                        let _ = std::process::Command::new("xdg-open").arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
-                        let pasted = kept(&mut talk, || plain(&said(args, "say-sync-duo-paste", "When Duo is done, copy the address the browser ended on (or the code and state, as code|state) and paste it here: ", &[]))).ok_or(1u8)?;
-                        zeroize::Zeroizing::new(pasted)
                     }
                     other => {
                         let prompt = match other {

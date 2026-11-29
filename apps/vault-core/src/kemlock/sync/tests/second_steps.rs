@@ -1,6 +1,6 @@
 //! The second steps of a sign-in beyond an authenticator's code: the email's code asked for again, a security key's
-//! assertion (signed here the way an authenticator signs, and checked by the fake server the way a relying party checks it), and Duo's
-//! prompt, each with the request it sends; the methods a server lists that the Vault does not know; and every method at once.
+//! assertion (signed here the way an authenticator signs, and checked by the fake server the way a relying party checks it), each with
+//! the request it sends; the methods a server lists that the Vault does not know; and every method at once.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -158,47 +158,6 @@ fn a_server_that_asks_the_key_to_sign_for_another_site_gets_nothing_signed() {
     assert_eq!(fake.requests_to("two-factor/webauthn") - 1, 0, "no answer went anywhere");
 }
 
-// --- Duo ------------------------------------------------------------------------------------------------------------------------
-
-#[test]
-fn duos_prompt_is_started_with_the_desktop_as_its_client_and_answered_with_what_the_browser_ended_on() {
-    let mut fake = server();
-    fake.require_duo(EMAIL, "duo-code", "duo-state");
-    let address = fake.server();
-    assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {}).err(), Some(Problem::TwoFactor(vec![second::DUO, second::RECOVERY])));
-    let (pending, prompt) = started(&mut fake, Start::Duo).ok().unwrap();
-    let Some(Prompt::Duo(url)) = prompt else { panic!("a Duo address was asked for") };
-    assert!(url.starts_with("https://api-0000.duo.example.test/oauth/v1/authorize?"), "{url}");
-    let start = last_body(&fake, "/auth/two-factor/duo/start");
-    assert_eq!(members(&start), ["challenge", "client"]);
-    assert_eq!(start["client"], json!("desktop"));
-    // The redirect page's address, as pasted
-    let pasted = format!("{BASE}/duo-redirect-connector.html?client=desktop&code=duo-code&state=duo-state");
-    let Ok(Step::Connected(done)) = finish_pending(&mut fake, &address, *pending, answer("duo", &pasted), None) else { panic!("not connected") };
-    assert_eq!(done.state.key_version, 1);
-    let body = last_body(&fake, "/auth/two-factor/duo");
-    assert_eq!(members(&body), ["challenge", "client", "code"]);
-    assert_eq!(body["code"], json!("duo-code|duo-state"));
-    assert_eq!(body["client"], json!("desktop"));
-}
-
-#[test]
-fn what_is_not_duos_answer_is_refused_before_anything_is_sent() {
-    let mut fake = server();
-    fake.require_duo(EMAIL, "duo-code", "duo-state");
-    let address = fake.server();
-    let (pending, _) = started(&mut fake, Start::Duo).ok().unwrap();
-    let sent = fake.requests_to("/auth/two-factor/duo");
-    assert_eq!(finish_pending(&mut fake, &address, *pending, answer("duo", "nothing useful"), None).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
-    assert_eq!(fake.requests_to("/auth/two-factor/duo"), sent, "no answer was sent");
-    // A code and state that Duo did not give
-    let (pending, _) = started(&mut fake, Start::Duo).ok().unwrap();
-    assert_eq!(finish_pending(&mut fake, &address, *pending, answer("duo", "other|state"), None).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
-    // The plain `code|state` is taken too
-    let (pending, _) = started(&mut fake, Start::Duo).ok().unwrap();
-    assert!(matches!(finish_pending(&mut fake, &address, *pending, answer("duo", "duo-code|duo-state"), None), Ok(Step::Connected(_))));
-}
-
 // --- What the server lists ------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -207,8 +166,7 @@ fn every_method_an_account_has_is_offered_in_the_servers_order_with_the_recovery
     fake.require_totp(EMAIL, TOTP_CODE);
     fake.require_email_code(EMAIL, EMAIL_CODE);
     fake.require_key(EMAIL);
-    fake.require_duo(EMAIL, "c", "s");
-    let expected = vec![second::TOTP, second::EMAIL, second::WEBAUTHN, second::DUO, second::RECOVERY];
+    let expected = vec![second::TOTP, second::EMAIL, second::WEBAUTHN, second::RECOVERY];
     assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {}).err(), Some(Problem::TwoFactor(expected)));
 }
 
@@ -216,12 +174,12 @@ fn every_method_an_account_has_is_offered_in_the_servers_order_with_the_recovery
 fn a_method_the_vault_does_not_know_is_named_and_the_recovery_code_is_only_what_the_person_chooses() {
     let mut fake = server();
     fake.require_totp(EMAIL, TOTP_CODE);
-    // A YubiKey's OTP is not done, and is named like any other: the YubiKey is used as a security key instead
-    fake.account_mut(EMAIL).other_methods = vec!["yubikey".into(), "carrier-pigeon".into()];
+    // A YubiKey's OTP and Duo are not done, and are named like any other: the YubiKey is used as a security key instead
+    fake.account_mut(EMAIL).other_methods = vec!["yubikey".into(), "duo".into(), "carrier-pigeon".into()];
     let key = DpopKey::generate();
     assert_eq!(
         sign(&mut fake, EMAIL, PASSWORD, &key, |_| {}).err(),
-        Some(Problem::TwoFactorSome { providers: vec![second::TOTP, second::RECOVERY], unsupported: vec!["yubikey".into(), "carrier-pigeon".into()] })
+        Some(Problem::TwoFactorSome { providers: vec![second::TOTP, second::RECOVERY], unsupported: vec!["yubikey".into(), "duo".into(), "carrier-pigeon".into()] })
     );
     // Nothing the vault does: the recovery code is offered, and it takes naming it to use it
     let mut fake = server();

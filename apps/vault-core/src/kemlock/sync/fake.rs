@@ -307,9 +307,6 @@ pub struct FakeAccount {
     pub totp_used: HashSet<String>,
     pub email_code: Option<String>,
     pub email_sent: u32,
-    /// Duo's answer: the `code` and `state` its redirect brings back; `duo_client` is the client kind the prompt was started with
-    pub duo: Option<(String, String)>,
-    pub duo_client: Option<String>,
     /// A security key, and the challenge of the options it was last asked with
     pub key: Option<FakeAuthenticator>,
     key_challenge: Option<Vec<u8>>,
@@ -337,7 +334,7 @@ impl FakeAccount {
 
     fn methods(&self) -> Vec<String> {
         let mut methods: Vec<String> = Vec::new();
-        for (on, name) in [(self.totp.is_some(), "totp"), (self.email_code.is_some(), "email"), (self.key.is_some(), "webauthn"), (self.duo.is_some(), "duo")] {
+        for (on, name) in [(self.totp.is_some(), "totp"), (self.email_code.is_some(), "email"), (self.key.is_some(), "webauthn")] {
             if on {
                 methods.push(name.to_string());
             }
@@ -626,8 +623,6 @@ impl FakeKemlock {
             totp_used: HashSet::new(),
             email_code: None,
             email_sent: 0,
-            duo: None,
-            duo_client: None,
             key: None,
             key_challenge: None,
             other_methods: Vec::new(),
@@ -703,13 +698,6 @@ impl FakeKemlock {
     pub fn require_email_code(&mut self, email: &str, code: &str) {
         let account = self.account_mut(email);
         account.email_code = Some(code.to_string());
-        account.recovery = Some(RECOVERY_CODE.to_string());
-    }
-
-    /// Duo is the account's second step: its redirect brings back this code and state
-    pub fn require_duo(&mut self, email: &str, code: &str, state: &str) {
-        let account = self.account_mut(email);
-        account.duo = Some((code.to_string(), state.to_string()));
         account.recovery = Some(RECOVERY_CODE.to_string());
     }
 
@@ -996,8 +984,6 @@ impl FakeKemlock {
             ("POST", ["auth", "two-factor", "email", "send"]) => self.email_send(request, path),
             ("POST", ["auth", "two-factor", "email"]) => self.two_factor(request, path, "email"),
             ("POST", ["auth", "two-factor", "recovery"]) => self.two_factor(request, path, "recovery"),
-            ("POST", ["auth", "two-factor", "duo"]) => self.two_factor(request, path, "duo"),
-            ("POST", ["auth", "two-factor", "duo", "start"]) => self.duo_start(request, path),
             ("POST", ["auth", "two-factor", "webauthn", "options"]) => self.key_options(request, path),
             ("POST", ["auth", "two-factor", "webauthn"]) => self.key_step(request, path),
             ("POST", ["auth", "bitwarden", "start"]) => self.bitwarden_start(request, path),
@@ -1239,18 +1225,6 @@ impl FakeKemlock {
         Ok(Reply::empty(204))
     }
 
-    fn duo_start(&mut self, request: &Request, path: &str) -> R<Reply> {
-        let jkt = self.proof(request, path, None)?;
-        let body = body_of(request, &["challenge", "client"])?;
-        let at = self.challenge_of(&body, &jkt)?;
-        if self.accounts[at].duo.is_none() {
-            return Err(Reply::problem(401, "unauthorized", "the account has no Duo step"));
-        }
-        let client = body.get("client").and_then(Value::as_str).unwrap_or("web").to_string();
-        self.accounts[at].duo_client = Some(client.clone());
-        Ok(Reply::json(200, json!({"authUrl": format!("https://api-0000.duo.example.test/oauth/v1/authorize?client_id=DI0000&client={client}")})))
-    }
-
     /// The origin and relying party id a security key's answer is checked against: the server's own address
     fn relying_party(&self) -> (String, String) {
         let host = self.domain.split("://").nth(1).unwrap_or("").split(['/', ':']).next().unwrap_or("").to_string();
@@ -1348,7 +1322,6 @@ impl FakeKemlock {
         let good = match method {
             "totp" => account.totp.as_deref() == Some(code.as_str()) && account.totp_used.insert(code.clone()),
             "email" => account.email_sent > 0 && account.email_code.as_deref() == Some(code.as_str()),
-            "duo" => account.duo.as_ref().is_some_and(|(duo_code, state)| format!("{duo_code}|{state}") == code) && account.duo_client.is_some() && account.duo_client.as_deref() == body.get("client").and_then(Value::as_str),
             _ => account.recovery.as_deref() == Some(code.as_str()),
         };
         if !good {
@@ -1359,7 +1332,6 @@ impl FakeKemlock {
         if method == "recovery" {
             account.totp = None;
             account.email_code = None;
-            account.duo = None;
             account.key = None;
             account.other_methods.clear();
             account.recovery = None;

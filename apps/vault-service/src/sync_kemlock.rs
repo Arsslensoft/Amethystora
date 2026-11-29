@@ -162,7 +162,7 @@ pub struct KemAttempt<'a> {
     pub password: &'a str,
     pub confirmed: Option<u32>,
     pub second: Option<(&'static str, &'a str)>,
-    /// A second step that starts with a request of the server: the email's code, a security key's request, Duo's prompt
+    /// A second step that starts with a request of the server: the email's code, a security key's request
     pub start: Option<Start>,
     pub pinned: Option<KdfParams>,
     pub device_id: Option<&'a str>,
@@ -175,7 +175,7 @@ pub struct KemAttempt<'a> {
 pub enum KemStep {
     Connected(Box<Connected>),
     Email(Box<Pending>),
-    /// A security key's request or Duo's prompt was made
+    /// A security key's request was made
     Prompt(Box<Pending>, Prompt),
     Problem(Problem),
 }
@@ -185,10 +185,10 @@ pub fn connect(http: &mut dyn Http, attempt: KemAttempt<'_>, exe: &Path) -> KemS
     let derive = |password: &str, salt: &[u8], params: &KdfParams| derive_in(exe, password, salt, params);
     let bitwarden = |password: &[u8], email: &str, kdf: &Kdf| bw::derive_for_kemlock(exe, password, email, kdf);
     let result = match (attempt.pending, &attempt.second) {
-        (Some(pending), Some((method @ ("email" | "duo" | "webauthn"), code))) => signin::finish_pending(http, attempt.server, *pending, Second { method, code }, attempt.bitwarden_device),
-        // What a security key or Duo answers belongs to the request that was made for it: with none kept (the five minutes ran out, or
+        (Some(pending), Some((method @ ("email" | "webauthn"), code))) => signin::finish_pending(http, attempt.server, *pending, Second { method, code }, attempt.bitwarden_device),
+        // What a security key answers belongs to the request that was made for it: with none kept (the five minutes ran out, or
         // another connection asked), there is nothing to answer to
-        (None, Some(("duo" | "webauthn", _))) => Err(Problem::LoginExpired),
+        (None, Some(("webauthn", _))) => Err(Problem::LoginExpired),
         (_, _) => {
             let dpop = DpopKey::generate();
             let sign = SignIn {

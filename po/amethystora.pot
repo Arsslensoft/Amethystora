@@ -17864,10 +17864,6 @@ msgid "Code sent by email"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Duo"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "YubiKey"
 msgstr ""
 
@@ -17930,14 +17926,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "The security key could not do that."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Duo asks you to approve this sign-in in your browser. If it did not open, open this address:"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "When Duo is done, copy the address the browser ended on (or the code and state, as code|state) and paste it here: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

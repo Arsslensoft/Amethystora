@@ -28,7 +28,7 @@ use super::{DEVICE_KIND, DEVICE_NAME, word};
 pub type Derive<'a> = dyn Fn(&str, &[u8], &KdfParams) -> Result<Key, Problem> + 'a;
 
 /// A second step the person gave: `totp` or `recovery` and its code, or, for a login that kept what it needed
-/// (`finish_pending`), `email`, `duo` (what the person pasted from Duo) or `webauthn` (the key's answer, `second::key_answer`)
+/// (`finish_pending`), `email` or `webauthn` (the key's answer, `second::key_answer`)
 pub struct Second<'a> {
     pub method: &'a str,
     pub code: &'a str,
@@ -42,7 +42,7 @@ pub struct Attempt<'a> {
     /// What the person agreed to be made of a key under Kemlock's defaults or over 256 MiB: `confirm_token` of the settings
     pub confirmed: Option<u32>,
     pub second: Option<Second<'a>>,
-    /// Start a second step that has to be asked of the server first (the email's code, a security key's request, Duo's prompt), and
+    /// Start a second step that has to be asked of the server first (the email's code, a security key's request), and
     /// keep what the login holds until the person gives its answer
     pub start: Option<Start>,
     /// The settings of an earlier sign-in to this account: asking for less is refused
@@ -61,7 +61,6 @@ pub struct Attempt<'a> {
 pub enum Start {
     Email,
     Webauthn,
-    Duo,
 }
 
 /// What the person confirms for these settings: a heavy key by its memory, a weak one by memory and passes together
@@ -103,7 +102,7 @@ pub enum Step {
     Connected(Box<Connected>),
     /// The email's code was sent
     EmailSent(Box<Pending>),
-    /// A security key's request, or Duo's prompt, was made: what the person is asked to do
+    /// A security key's request was made: what the person is asked to do
     Prompt(Box<Pending>, Prompt),
 }
 
@@ -111,8 +110,6 @@ pub enum Step {
 pub enum Prompt {
     /// A security key signs: `second::KeyRequest::ask`
     Key(Value),
-    /// Duo's prompt, opened at this address
-    Duo(String),
 }
 
 fn kdf_problem(params: &KdfParams) -> Problem {
@@ -234,7 +231,6 @@ fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export:
                         let request = second::key_request(&api.key_options(&challenge)?, &attempt.server.address)?;
                         (Some(Prompt::Key(request.ask())), Some(request.client_data))
                     }
-                    Start::Duo => (Some(Prompt::Duo(api.duo_start(&challenge)?)), None),
                 };
                 let pending = Box::new(Pending {
                     dpop_hex: attempt.dpop.to_hex(),
@@ -265,8 +261,8 @@ pub fn finish_email(http: &mut dyn Http, server: &Server, pending: Pending, code
     finish_pending(http, server, pending, Second { method: "email", code }, bitwarden_device)
 }
 
-/// The answer to a second step that was started (`Attempt::start`): the email's code, a security key's answer (`second::key_answer`) or
-/// what the person pasted from Duo
+/// The answer to a second step that was started (`Attempt::start`): the email's code, or a security key's answer
+/// (`second::key_answer`)
 pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, answer: Second<'_>, bitwarden_device: Option<&str>) -> Result<Step, Problem> {
     const LIFE: i64 = 5 * 60;
     if super::api::unix_now() - pending.born > LIFE {
@@ -278,10 +274,6 @@ pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, an
     api.config()?;
     let tokens = match answer.method {
         "email" => api.second_step("email", &pending.challenge, answer.code)?,
-        "duo" => {
-            let token = second::duo_token(answer.code).ok_or(Problem::Kemlock(word::SECOND_STEP_REFUSED))?;
-            api.second_step("duo", &pending.challenge, &token)?
-        }
         "webauthn" => {
             let client_data = pending.client_data.as_deref().ok_or(Problem::Unsupported)?;
             let credential = second::key_credential(client_data, answer.code).ok_or(Problem::Kemlock(word::SECOND_STEP_REFUSED))?;

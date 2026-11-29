@@ -1087,31 +1087,21 @@ fn a_kemlock_connection_never_falls_back_to_bitwardens_login_when_the_server_doe
 }
 
 #[test]
-fn a_duo_prompt_and_a_security_key_are_second_steps_the_service_starts_and_takes_the_answer_to() {
+fn a_security_key_is_a_second_step_the_service_starts_and_takes_the_answer_to() {
     use amethystora_vault_core::kemlock::sync::second;
     let rig = rig("kem-second", Settings::default());
     rig.set_up();
     let key = {
         let mut kem = rig.kem.lock().unwrap();
-        kem.require_duo(EMAIL, "duo-code", "duo-state");
-        kem.account_mut(EMAIL).other_methods = vec!["yubikey".into(), "carrier-pigeon".into()];
+        kem.account_mut(EMAIL).other_methods = vec!["yubikey".into(), "duo".into(), "carrier-pigeon".into()];
         kem.require_key(EMAIL)
     };
     let mut talk = rig.talk();
-    // Every method the vault does, the recovery code last, and the one it does not know named
+    // Every method the vault does, the recovery code last, and the ones it does not do named
     let asked = talk.ask(rig.connection_request());
     assert_eq!(asked["problem"], json!("two-factor"), "{asked}");
-    assert_eq!(asked["providers"], json!([7, 2, 8]), "{asked}");
-    assert_eq!(asked["unsupported"], json!(["yubikey", "carrier-pigeon"]), "{asked}");
-    // Duo: its address comes back, and something that is not its answer is refused
-    let mut duo = rig.connection_request();
-    duo["start_second"] = json!("duo");
-    let started = talk.ask(duo);
-    assert_eq!(started["ok"], json!(true), "{started}");
-    assert!(started["duo"]["url"].as_str().unwrap().starts_with("https://api-0000.duo.example.test/"), "{started}");
-    let mut wrong = rig.connection_request();
-    wrong["two_factor"] = json!({"provider": 2, "code": "not what Duo gave", "remember": false});
-    assert_eq!(talk.ask(wrong)["problem"], json!("second-step-refused"));
+    assert_eq!(asked["providers"], json!([7, 8]), "{asked}");
+    assert_eq!(asked["unsupported"], json!(["yubikey", "duo", "carrier-pigeon"]), "{asked}");
     // A security key: the request comes back for the terminal's key to sign, and its answer, longer than any code, signs in
     let mut request = rig.connection_request();
     request["start_second"] = json!("webauthn");
