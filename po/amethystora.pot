@@ -17848,7 +17848,96 @@ msgid "This account's key is made with ${m} MiB and ${n} passes, which is less t
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Which second step? Type authenticator, email, yubikey or recovery: "
+msgid "Which one? Type its number or name, or press Enter for the first: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Second steps this account has:"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Authenticator app"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Code sent by email"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Duo"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "YubiKey"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Security key or passkey"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Recovery code (a last resort: it turns off all of the account's second steps)"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "That is not one of the choices."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "This account also has second steps the vault cannot do: ${names}."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "None of this account's second steps is one the vault can do. The only way in from here is the recovery code, which turns off all of the account's second steps. Type recovery to use it, or press Enter to stop: "
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A code was sent to the account's email."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Plug in the security key and touch it when it blinks. If it asks for its PIN, type it here."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The security key's tools (fido2-tools) are not installed."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "No security key is plugged in."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "More than one security key is plugged in. Leave only the one you mean."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This security key is not one of the account's."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The security key was not touched in time."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "That is not the PIN of this security key, or it is blocked."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The security key could not do that."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "Duo asks you to approve this sign-in in your browser. If it did not open, open this address:"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "When Duo is done, copy the address the browser ended on (or the code and state, as code|state) and paste it here: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17880,7 +17969,7 @@ msgid "Code from your authenticator app: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Code sent to your email: "
+msgid "Code sent to your email, or type resend to send it again: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18128,6 +18217,14 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "The second step was refused. The code may be wrong or already used."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server would not start that second step. The account may not have it set up, or the service behind it may be down."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The server asked the security key to sign for another site than itself, so nothing was sent to the key."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

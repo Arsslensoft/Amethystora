@@ -4,8 +4,10 @@
 
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::os::unix::net::UnixStream;
+use std::process::{Command, Stdio};
 
 use amethystora_vault_client::{exchange, MAX_LINE};
+use amethystora_vault_core::kemlock::sync::second;
 use amethystora_vault_core::protocol::encode;
 use serde_json::{json, Value};
 
@@ -129,6 +131,153 @@ fn problem_text(args: &Args, answer: &Value) -> String {
         text.push_str(&format!(" {}", data(message)));
     }
     text
+}
+
+/// What a second step is called when the person is asked to choose
+fn second_step_label(args: &Args, provider: u8) -> String {
+    match provider {
+        second::TOTP => said(args, "say-sync-provider-app", "Authenticator app", &[]),
+        second::EMAIL => said(args, "say-sync-provider-email", "Code sent by email", &[]),
+        second::DUO => said(args, "say-sync-provider-duo", "Duo", &[]),
+        second::YUBIKEY => said(args, "say-sync-provider-yubikey", "YubiKey", &[]),
+        second::WEBAUTHN => said(args, "say-sync-provider-key", "Security key or passkey", &[]),
+        _ => said(args, "say-sync-provider-recovery", "Recovery code (a last resort: it turns off all of the account's second steps)", &[]),
+    }
+}
+
+/// Which second step the person does. The recovery code is listed last and is never what Enter picks while another method exists; a
+/// method the vault does not know is named and never stands in for one it does.
+fn chosen_second_step(args: &Args, talk: &mut Talk, providers: &[u8], unsupported: &[String]) -> Result<u8, u8> {
+    if !unsupported.is_empty() {
+        eprintln!("{}", said(args, "say-sync-unsupported", "This account also has second steps the vault cannot do: {names}.", &[("names", &unsupported.join(", "))]));
+        if unsupported.iter().any(|name| name == "yubikey") {
+            eprintln!("{}", said(args, "say-sync-yubikey-hint", "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way.", &[]));
+        }
+    }
+    match providers {
+        // Only what Bitwarden's login offers, and one thing: nothing to choose
+        [one] if *one != second::RECOVERY => return Ok(*one),
+        [] => return Err(1),
+        _ => {}
+    }
+    let typed = if providers.iter().all(|provider| *provider == second::RECOVERY) {
+        kept(talk, || plain(&said(args, "say-sync-only-recovery", "None of this account's second steps is one the vault can do. The only way in from here is the recovery code, which turns off all of the account's second steps. Type recovery to use it, or press Enter to stop: ", &[])))
+    } else {
+        eprintln!("{}", said(args, "say-sync-provider-intro", "Second steps this account has:", &[]));
+        for (at, provider) in providers.iter().enumerate() {
+            eprintln!("  {}) {}", at + 1, second_step_label(args, *provider));
+        }
+        kept(talk, || plain(&said(args, "say-sync-provider", "Which one? Type its number or name, or press Enter for the first: ", &[])))
+    };
+    match second::choose(&typed.unwrap_or_default(), providers) {
+        Some(provider) => Ok(provider),
+        None => {
+            eprintln!("{}", said(args, "say-sync-provider-bad", "That is not one of the choices.", &[]));
+            Err(1)
+        }
+    }
+}
+
+/// Starts a second step that needs the server first (the email's code, a security key's request, Duo's prompt): the same sign-in again,
+/// asked to stop there. What it answers, or why not.
+fn start_second(args: &Args, talk: &mut Talk, request: &Value, field: &str, value: Value) -> Result<Value, u8> {
+    let mut start = request.clone();
+    if let Some(map) = start.as_object_mut() {
+        map.remove("two_factor");
+    }
+    start[field] = value;
+    let answer = talk.ask(start)?;
+    if answer["ok"] != json!(true) {
+        eprintln!("{}", problem_text(args, &answer));
+        return Err(refusal_code(&answer));
+    }
+    Ok(answer)
+}
+
+/// One of libfido2's tools: what it needs as lines on its standard input, what it printed, or what it said when it failed. Its PIN
+/// question goes to the terminal, which it finds itself.
+fn run_fido(program: &str, argv: &[&str], lines: &[String]) -> Result<Vec<String>, String> {
+    let mut child = Command::new(program).args(argv).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| String::from("spawn"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let input: String = lines.iter().map(|line| format!("{line}\n")).collect();
+        let _ = stdin.write_all(input.as_bytes());
+    }
+    let output = child.wait_with_output().map_err(|_| String::from("spawn"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).split('\n').map(str::to_string).collect())
+}
+
+/// What the server's request for a security key comes to: the key plugged in asked, with `fido2-assert -G`, for each credential the
+/// account's keys hold until it knows one. User presence only: the server asks for no verification, and a key that insists on its PIN
+/// asks for it on this terminal. The answer is what `second::key_answer` makes of it.
+fn security_key_answer(args: &Args, ask: &Value) -> Result<String, u8> {
+    use base64::Engine;
+    let say = |name: &str, otherwise: &str| eprintln!("{}", said(args, name, otherwise, &[]));
+    let (Some(rp_id), Some(hash)) = (ask["rp_id"].as_str(), ask["challenge_hash"].as_str()) else { return Err(1) };
+    let credentials: Vec<&str> = ask["credentials"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if credentials.is_empty() || [rp_id, hash].iter().chain(credentials.iter()).any(|text| text.is_empty() || text.chars().any(char::is_control)) {
+        return Err(1);
+    }
+    let listed = match run_fido("fido2-token", &["-L"], &[]) {
+        Ok(listed) => listed,
+        Err(said) if said == "spawn" => {
+            say("say-sync-key-tools", "The security key's tools (fido2-tools) are not installed.");
+            return Err(6);
+        }
+        Err(_) => {
+            say("say-sync-key-failed", "The security key could not do that.");
+            return Err(1);
+        }
+    };
+    let devices: Vec<&String> = listed.iter().filter(|line| line.contains(": vendor=0x")).collect();
+    let device = match devices.as_slice() {
+        [one] => one.split(": vendor=0x").next().unwrap_or_default().to_string(),
+        [] => {
+            say("say-sync-key-none", "No security key is plugged in.");
+            return Err(1);
+        }
+        _ => {
+            say("say-sync-key-many", "More than one security key is plugged in. Leave only the one you mean.");
+            return Err(1);
+        }
+    };
+    let mut with_pin = false;
+    for credential in credentials {
+        let lines = [hash.to_string(), rp_id.to_string(), credential.to_string()];
+        let mut printed = run_fido("fido2-assert", &["-G", "-t", if with_pin { "pin=true" } else { "up=true" }, device.as_str()], &lines);
+        if let Err(said) = &printed
+            && !with_pin
+            && (said.contains("PIN_REQUIRED") || said.contains("PUAT_REQUIRED"))
+        {
+            with_pin = true;
+            printed = run_fido("fido2-assert", &["-G", "-t", "pin=true", device.as_str()], &lines);
+        }
+        match printed {
+            Ok(printed) => {
+                let Some((authenticator_data, signature)) = second::read_assertion(&printed) else {
+                    say("say-sync-key-failed", "The security key could not do that.");
+                    return Err(1);
+                };
+                let id = base64::engine::general_purpose::STANDARD.decode(credential).map_err(|_| 1u8)?;
+                return Ok(second::key_answer(&id, &authenticator_data, &signature));
+            }
+            Err(said) if said.contains("NO_CREDENTIALS") => {}
+            Err(said) => {
+                if said.contains("ACTION_TIMEOUT") || said.contains("KEEPALIVE_CANCEL") {
+                    say("say-sync-key-timeout", "The security key was not touched in time.");
+                } else if said.contains("PIN_INVALID") || said.contains("PIN_BLOCKED") || said.contains("PIN_AUTH_BLOCKED") {
+                    say("say-sync-key-pin", "That is not the PIN of this security key, or it is blocked.");
+                } else {
+                    say("say-sync-key-failed", "The security key could not do that.");
+                }
+                return Err(1);
+            }
+        }
+    }
+    say("say-sync-key-wrong", "This security key is not one of the account's.");
+    Err(1)
 }
 
 fn marker() -> Option<std::path::PathBuf> {
@@ -370,30 +519,50 @@ fn connect(args: &Args) -> Result<(), u8> {
                 request["confirm_kdf"] = json!(rounds);
             }
             "two-factor" => {
-                let providers: Vec<u64> = answer["providers"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
-                let provider = if providers.len() == 1 {
-                    providers[0]
-                } else {
-                    match kept(&mut talk, || plain(&said(args, "say-sync-provider", "Which second step? Type authenticator, email, yubikey or recovery: ", &[]))).as_deref() {
-                        Some("authenticator") if providers.contains(&0) => 0,
-                        Some("email") if providers.contains(&1) => 1,
-                        Some("yubikey") if providers.contains(&3) => 3,
-                        Some("recovery") if providers.contains(&8) => 8,
-                        _ => return Err(1),
+                let providers: Vec<u8> = answer["providers"].as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|n| u8::try_from(n).ok()).collect();
+                let unsupported: Vec<String> = answer["unsupported"].as_array().into_iter().flatten().filter_map(Value::as_str).map(data).collect();
+                let provider = chosen_second_step(args, &mut talk, &providers, &unsupported)?;
+                let code = match provider {
+                    second::EMAIL => {
+                        start_second(args, &mut talk, &request, "send_email_code", json!(true))?;
+                        eprintln!("{}", said(args, "say-sync-email-sent", "A code was sent to the account's email.", &[]));
+                        loop {
+                            let typed = kept(&mut talk, || read_secret(&said(args, "say-sync-code-email", "Code sent to your email, or type resend to send it again: ", &[]))).ok_or(1u8)?;
+                            if typed.as_str() != "resend" {
+                                break typed;
+                            }
+                            start_second(args, &mut talk, &request, "send_email_code", json!(true))?;
+                            eprintln!("{}", said(args, "say-sync-email-sent", "A code was sent to the account's email.", &[]));
+                        }
+                    }
+                    second::WEBAUTHN => {
+                        let started = start_second(args, &mut talk, &request, "start_second", json!("webauthn"))?;
+                        eprintln!("{}", said(args, "say-sync-key-touch", "Plug in the security key and touch it when it blinks. If it asks for its PIN, type it here.", &[]));
+                        let ask = started["webauthn"].clone();
+                        zeroize::Zeroizing::new(kept(&mut talk, || security_key_answer(args, &ask))?)
+                    }
+                    second::DUO => {
+                        let started = start_second(args, &mut talk, &request, "start_second", json!("duo"))?;
+                        // The service kept it to https, ASCII and no spaces: still only printed, and handed to the desktop's opener as one argument
+                        let url: String = started["duo"]["url"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).collect();
+                        if !url.starts_with("https://") {
+                            return Err(1);
+                        }
+                        eprintln!("{}", said(args, "say-sync-duo-open", "Duo asks you to approve this sign-in in your browser. If it did not open, open this address:", &[]));
+                        eprintln!("  {url}");
+                        let _ = std::process::Command::new("xdg-open").arg(&url).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+                        let pasted = kept(&mut talk, || plain(&said(args, "say-sync-duo-paste", "When Duo is done, copy the address the browser ended on (or the code and state, as code|state) and paste it here: ", &[]))).ok_or(1u8)?;
+                        zeroize::Zeroizing::new(pasted)
+                    }
+                    other => {
+                        let prompt = match other {
+                            second::TOTP => said(args, "say-sync-code-app", "Code from your authenticator app: ", &[]),
+                            second::RECOVERY => said(args, "say-sync-code-recovery", "Recovery code (it turns off the account's second steps): ", &[]),
+                            _ => said(args, "say-sync-code-yubikey", "Touch your YubiKey: ", &[]),
+                        };
+                        kept(&mut talk, || read_secret(&prompt)).ok_or(1u8)?
                     }
                 };
-                if provider == 1 {
-                    let mut ask_code = request.clone();
-                    ask_code["send_email_code"] = json!(true);
-                    talk.ask(ask_code)?;
-                }
-                let prompt = match provider {
-                    0 => said(args, "say-sync-code-app", "Code from your authenticator app: ", &[]),
-                    1 => said(args, "say-sync-code-email", "Code sent to your email: ", &[]),
-                    8 => said(args, "say-sync-code-recovery", "Recovery code (it turns off the account's second steps): ", &[]),
-                    _ => said(args, "say-sync-code-yubikey", "Touch your YubiKey: ", &[]),
-                };
-                let code = kept(&mut talk, || read_secret(&prompt)).ok_or(1u8)?;
                 request["two_factor"] = json!({"provider": provider, "code": code.as_str(), "remember": false});
             }
             "new-device" => loop {
