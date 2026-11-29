@@ -360,7 +360,11 @@ async function webInstall() {
       if (kind === 'installer' && at === '#/anaconda-screen-review') {
         const jump = '#anaconda-screen-review-go-first-incomplete';
         await b.click(jump, "the review's link to the first step left incomplete (Jump to first incomplete step)", 60);
-        at = await b.until("location.hash !== '#/anaconda-screen-review' && location.hash", 'the first incomplete step', 60);
+        // The link moves the wizard with PatternFly's goToStepById, which leaves anaconda-webui's own step, and the
+        // location it keeps from it, on the review: the page it opens is told by what it shows, the language page by its
+        // languages. The location catches up with the next Next
+        at = await b.until("document.querySelector('[id^=\"anaconda-screen-language-language-option-\"]') ? '#/anaconda-screen-language' " +
+          ": location.hash !== '#/anaconda-screen-review' && location.hash", 'the first incomplete step', 60);
       }
       if (at !== '#/anaconda-screen-language') throw new Error(`it opened on ${at}, not on the language page`);
     })
@@ -374,6 +378,19 @@ async function webInstall() {
         await b.until(`[...document.querySelectorAll(${JSON.stringify(option)})].some((e) => e.matches('.pf-m-selected') || e.querySelector('.pf-m-selected'))`, `${LANGUAGE} shown as chosen`, 30);
       })
       && await step(`the keyboard layout ${KEYBOARD} is chosen`, async () => {
+        if (kind === 'live') {
+          // In a GNOME session anaconda-webui has no keyboard dialog of its own: its Change system keyboard layout opens
+          // GNOME Settings (anaconda-gnome-control-center://keyboard), which a browser in the lab cannot follow, and it reads
+          // the session's layouts again whenever its window is focused. The layout is set where Settings sets it, the live
+          // account's input sources, and the page is focused as the person's return to it does
+          const a = await agent(NAME, { op: 'exec', user: 'liveuser', session: true, timeout: 30,
+            command: `gsettings set org.gnome.desktop.input-sources sources "[('xkb', '${KEYBOARD}')]"` }, 30);
+          if (a.rc !== 0) throw new Error(`the live session's input sources: ${decode(a.stderr)}${a.error || ''}`);
+          await b.evaluate("dispatchEvent(new Event('focus')); true");
+          await b.until("/\\bgb\\b|\\bUK\\b|United Kingdom/i.test(document.querySelector('#anaconda-screen-language-selected-keyboards')?.textContent || '')",
+            `${KEYBOARD} shown as the layout`, 60);
+          return;
+        }
         await b.click('#anaconda-screen-language-change-system-keyboard-layout-modal-open-button', 'the button that changes the keyboard layout');
         await b.until(b.usable('#anaconda-screen-language-change-system-keyboard-layout-modal'), 'the keyboard layout dialog', 30);
         const option = optionOf('anaconda-screen-language-keyboard', KEYBOARD);
