@@ -440,7 +440,11 @@ async function webInstall() {
         if (shown.length) throw new Error(`it showed ${shown.join(', ')}`);
       })
       && await step('the erasure confirmed, the installation starts', async () => {
-        await b.click('#anaconda-screen-review-next-confirmation-checkbox', 'the box that confirms erasing the disk');
+        // anaconda-webui renders the confirmation checkbox only when existing partitions will be destroyed or resized;
+        // on a blank disk, Next ("Erase data and install") is already enabled
+        if (await exists('#anaconda-screen-review-next-confirmation-checkbox')) {
+          await b.click('#anaconda-screen-review-next-confirmation-checkbox', 'the box that confirms erasing the disk');
+        }
         await next();
         await b.until(`${onPage('progress')} || Boolean(document.querySelector('[class*="progress-stepper"]'))`, 'the progress page', 120);
       })
