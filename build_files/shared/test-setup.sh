@@ -174,6 +174,7 @@ while read -r key; do
         *":type b") want='["b"]' ;;
         "digest-times:type as" | "later-times:type as") want='["as","times"]' ;;
         "digest-through:type as" | "digest-wait:type as") want='["as","launchers"]' ;;
+        "muted-alerts:type as") want='["as","alerts"]' ;;
         "second-zone:type s") want='["s-zone"]' ;;
         *) want="? ${range}" ;;
     esac
