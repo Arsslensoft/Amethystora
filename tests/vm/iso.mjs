@@ -61,7 +61,9 @@ const say = (ok, what, why = '') => {
   out(`${ok ? 'ok' : 'not ok'} - ${what}`);
   if (!ok) {
     failed++;
-    if (String(why).trim()) out(`  ${String(why).trim().split('\n').slice(-40).join('\n  ')}`);
+    // The first lines say what failed, the last what the installer logged: a long account keeps both, not its middle
+    const lines = String(why).trim().split('\n');
+    if (lines[0]) out(`  ${(lines.length > 60 ? [...lines.slice(0, 20), '…', ...lines.slice(-40)] : lines).join('\n  ')}`);
   }
   return ok;
 };
@@ -245,7 +247,11 @@ const HIDDEN = kind === 'installer' ? ['network', 'date-time', 'accounts'] : ['a
 const PASSED = ['network', 'date-time', 'installation-source', 'software-selection'];
 // Two hours from the live ISO: the copy it installs is read from the squashed system on a virtual DVD
 const INSTALL_MINUTES = kind === 'live' ? 120 : 75;
-const LAUNCHER = 'ls /usr/share/applications/liveinst.desktop /usr/share/applications/*anaconda*.desktop 2>/dev/null | head -n 1';
+// The live session's Install entry, which runs liveinst. anaconda-live installs it as liveinst.desktop, and livesys's
+// GNOME setup renames it anaconda.desktop at every start (GNOME Shell's dash wants that name): the session has only that one.
+// Not a glob of *anaconda*: it finds anaconda-webui's anaconda-gnome-control-center.desktop first, which is not the installer
+const LAUNCHER = '/usr/share/applications/anaconda.desktop';
+const LIVEINST_LOG = '/tmp/lab-liveinst.log';
 const FORWARDER = `import socket, sys, threading
 
 def pipe(src, dst):
@@ -276,18 +282,25 @@ const installerLog = async () => (await value('echo "--- anaconda.log"; grep -vE
 async function webInstall() {
   if (kind === 'live') {
     // In the live account's session, in a scope of its own so that it outlives the helper's command: its launcher's entry,
-    // which runs liveinst, which asks polkit to run Anaconda as root, as a click on it does
+    // which runs liveinst, which asks polkit to run Anaconda as root, as a click on it does. liveinst keeps what it was given
+    // for its output for as long as the installer runs, and the helper reads the command's to its end: it writes to a file
     const a = await agent(NAME, { op: 'exec', user: 'liveuser', session: true, timeout: 60,
-      command: `d="$(${LAUNCHER})" && systemd-run --user --scope --unit=lab-liveinst gio launch "$d"` }, 60);
+      command: `systemd-run --user --scope --unit=lab-liveinst gio launch ${LAUNCHER} </dev/null >${LIVEINST_LOG} 2>&1 || { cat ${LIVEINST_LOG} >&2; exit 1; }` }, 60);
     if (!say(a.rc === 0, 'the installer starts from its launcher in the live session', `${decode(a.stderr)}${a.error || ''}`)) return false;
   }
   // The web interface starts after Anaconda's modules, slower under nested virtualization
-  // Its port by ss, or, in a system without ss, the ports cockpit-ws takes (80, 9090 before) once it runs
+  // Its port by ss, or, in a system without ss, the ports cockpit-ws takes (80, 9090 before) once it runs. The installer ISO
+  // is such a system: its builder's runtime cleanup removes ss, and pgrep and pkill with it, so the process is looked for by ps
   const port = await value('for i in $(seq 120); do p="$(ss -Hltnp 2>/dev/null | awk \'/cockpit-ws/ { n = split($4, a, ":"); print a[n]; exit }\')"; ' +
-    'if [ -z "$p" ] && ! command -v ss >/dev/null && pgrep -f cockpit-ws >/dev/null; then for q in 80 9090; do (echo >/dev/tcp/127.0.0.1/$q) 2>/dev/null && { p=$q; break; }; done; fi; ' +
+    'if [ -z "$p" ] && ! command -v ss >/dev/null && ps -C cockpit-ws -o pid= >/dev/null; then for q in 80 9090; do (echo >/dev/tcp/127.0.0.1/$q) 2>/dev/null && { p=$q; break; }; done; fi; ' +
     '[ -n "$p" ] && { echo "$p"; exit; }; sleep 5; done', 660);
   if (!say(/^\d+$/.test(port), 'the installer serves its web interface (cockpit-ws)',
-    await value('ps -eo args | grep -E "[c]ockpit|[a]naconda|[l]iveinst|[f]irefox" | cut -c1-200 | head; ss -Hltnp 2>/dev/null | head; ' +
+    await value('ps -eo args | grep -E "[c]ockpit|[a]naconda|[l]iveinst|[f]irefox|[w]ebui" | cut -c1-200 | head -n 40; ' +
+      'echo "--- listening"; ss -Hltnp 2>&1 | head; echo "--- webui-cockpit-ws"; systemctl status --no-pager -l -n 0 webui-cockpit-ws 2>&1 | head -n 12; ' +
+      'journalctl -b --no-pager -o cat -n 30 -u webui-cockpit-ws 2>&1; echo "--- /tmp/webui-cockpit-ws.env"; cat /tmp/webui-cockpit-ws.env 2>&1; ' +
+      'echo "--- SELinux: $(getenforce 2>&1)"; journalctl -b --no-pager -o cat -t audit -g "avc:.*denied" -n 10 2>&1 | cut -c1-300; ' +
+      'echo "--- /tmp/webui-browser.log"; grep -vE "dbus-daemon|^ *$" /tmp/webui-browser.log 2>&1 | tail -n 5; ' +
+      `echo "--- ${LIVEINST_LOG}"; tail -n 10 ${LIVEINST_LOG} 2>&1; ` +
       'journalctl -b --no-pager -n 15 -t polkitd -t pkexec -t liveinst 2>/dev/null', 30))) return false;
   note(`the web interface: cockpit-ws on the installer's port ${port}`);
   await sh('mkdir -p /run/lab');
@@ -332,24 +345,52 @@ async function webInstall() {
     }
   };
   try {
-    // The installer opened on the review, with no way past it, when its Localization module was off (iso/iso.toml)
+    // The installer opened on the review, with no way past it, when its Localization module was off (iso/iso.toml).
+    // The installer ISO's boot entry hands Anaconda the builder's kickstart (osbuild.ks), which makes it an automated
+    // installation, and anaconda-webui opens those on the review: with what the kickstart leaves out, the language and the
+    // disk, marked incomplete, and a link to the first of them, which a person follows
     const ok = await step('the web interface opens on its first page, the language', async () => {
       await b.goto(`http://127.0.0.1:${WEBUI_PORT}/cockpit/@localhost/anaconda-webui/index.html`);
-      await b.until(`${b.usable('#installation-next-btn')} && location.hash.startsWith('#/anaconda-screen-')`, 'a page of the installer, with its Next button', 600);
+      // Next is disabled on the review an automated installation opens on, until the steps it marks incomplete are done
+      await b.until(`location.hash.startsWith('#/anaconda-screen-') && (location.hash === '#/anaconda-screen-review' || ${b.usable('#installation-next-btn')})`,
+        'a page of the installer, with its Next button', 600);
       await b.evaluate("window.labPages = [location.hash]; addEventListener('hashchange', () => labPages.push(location.hash)); true");
       await new Promise((resolve) => setTimeout(resolve, 5000));
-      const at = await b.evaluate('location.hash');
+      let at = await b.evaluate('location.hash');
+      if (kind === 'installer' && at === '#/anaconda-screen-review') {
+        const jump = '#anaconda-screen-review-go-first-incomplete';
+        await b.click(jump, "the review's link to the first step left incomplete (Jump to first incomplete step)", 60);
+        // The link moves the wizard with PatternFly's goToStepById, which leaves anaconda-webui's own step, and the
+        // location it keeps from it, on the review: the page it opens is told by what it shows, the language page by its
+        // languages. The location catches up with the next Next
+        at = await b.until("document.querySelector('[id^=\"anaconda-screen-language-language-option-\"]') ? '#/anaconda-screen-language' " +
+          ": location.hash !== '#/anaconda-screen-review' && location.hash", 'the first incomplete step', 60);
+      }
       if (at !== '#/anaconda-screen-language') throw new Error(`it opened on ${at}, not on the language page`);
     })
       && await step(`the language page lists the languages, and ${LANGUAGE} is chosen`, async () => {
-        const count = await b.evaluate('document.querySelectorAll(\'[id^="anaconda-screen-language-option-"]\').length');
+        // anaconda-webui's language options: anaconda-screen-language-language-option-{common,alpha}-<locale>
+        const count = await b.evaluate('document.querySelectorAll(\'[id^="anaconda-screen-language-language-option-"]\').length');
         if (!count) throw new Error('the page lists no language');
-        const option = optionOf('anaconda-screen-language', LANGUAGE);
+        const option = optionOf('anaconda-screen-language-language', LANGUAGE);
         if (!(await exists(option))) await b.type('.anaconda-screen-language-language-search input', 'United Kingdom', 'the language search');
         await b.click(option, `the language ${LANGUAGE}`);
         await b.until(`[...document.querySelectorAll(${JSON.stringify(option)})].some((e) => e.matches('.pf-m-selected') || e.querySelector('.pf-m-selected'))`, `${LANGUAGE} shown as chosen`, 30);
       })
       && await step(`the keyboard layout ${KEYBOARD} is chosen`, async () => {
+        if (kind === 'live') {
+          // In a GNOME session anaconda-webui has no keyboard dialog of its own: its Change system keyboard layout opens
+          // GNOME Settings (anaconda-gnome-control-center://keyboard), which a browser in the lab cannot follow, and it reads
+          // the session's layouts again whenever its window is focused. The layout is set where Settings sets it, the live
+          // account's input sources, and the page is focused as the person's return to it does
+          const a = await agent(NAME, { op: 'exec', user: 'liveuser', session: true, timeout: 30,
+            command: `gsettings set org.gnome.desktop.input-sources sources "[('xkb', '${KEYBOARD}')]"` }, 30);
+          if (a.rc !== 0) throw new Error(`the live session's input sources: ${decode(a.stderr)}${a.error || ''}`);
+          await b.evaluate("dispatchEvent(new Event('focus')); true");
+          await b.until("/\\bgb\\b|\\bUK\\b|United Kingdom/i.test(document.querySelector('#anaconda-screen-language-selected-keyboards')?.textContent || '')",
+            `${KEYBOARD} shown as the layout`, 60);
+          return;
+        }
         await b.click('#anaconda-screen-language-change-system-keyboard-layout-modal-open-button', 'the button that changes the keyboard layout');
         await b.until(b.usable('#anaconda-screen-language-change-system-keyboard-layout-modal'), 'the keyboard layout dialog', 30);
         const option = optionOf('anaconda-screen-language-keyboard', KEYBOARD);
@@ -384,6 +425,13 @@ async function webInstall() {
       })
       && await step(`Next leads to the review, which shows ${LANGUAGE} and the disk vda, with no page the ISO hides on the way`, async () => {
         await nextTo('review');
+        // The review checks the configuration first, with an empty page and every button off, and shows what it found after
+        await b.until("!document.querySelector('#anaconda-screen-review-validation-loading') && " +
+          "Boolean(document.querySelector('#anaconda-screen-review-target-system-language, #anaconda-screen-review-incomplete-configuration'))",
+          'the review, once it has checked the configuration', 300);
+        if (await exists('#anaconda-screen-review-incomplete-configuration')) {
+          throw new Error(`the review finds the configuration incomplete: ${await b.evaluate("document.querySelector('#anaconda-screen-review-incomplete-configuration').innerText")}`);
+        }
         const language = await b.evaluate("document.querySelector('#anaconda-screen-review-target-system-language')?.textContent || ''");
         if (!/United Kingdom/.test(language)) throw new Error(`the review's language is ${JSON.stringify(language)}`);
         const review = await b.evaluate("(document.querySelector('[class*=\"wizard__main\"]') || document.body).innerText");
@@ -392,7 +440,11 @@ async function webInstall() {
         if (shown.length) throw new Error(`it showed ${shown.join(', ')}`);
       })
       && await step('the erasure confirmed, the installation starts', async () => {
-        await b.click('#anaconda-screen-review-next-confirmation-checkbox', 'the box that confirms erasing the disk');
+        // anaconda-webui renders the confirmation checkbox only when existing partitions will be destroyed or resized;
+        // on a blank disk, Next ("Erase data and install") is already enabled
+        if (await exists('#anaconda-screen-review-next-confirmation-checkbox')) {
+          await b.click('#anaconda-screen-review-next-confirmation-checkbox', 'the box that confirms erasing the disk');
+        }
         await next();
         await b.until(`${onPage('progress')} || Boolean(document.querySelector('[class*="progress-stepper"]'))`, 'the progress page', 120);
       })
@@ -403,7 +455,10 @@ async function webInstall() {
         if (end !== 'success') throw new Error('the installation failed');
       })
       && await step('Reboot ends the installer', async () => {
-        await b.clickButton('.anaconda-screen-progress-status-success', 'Reboot');
+        // anaconda-webui leaves by itself after an automated installation whose kickstart asks for a reboot: the machine,
+        // under -no-reboot, may be gone before Reboot is clicked
+        await sleep(5000);
+        if (alive()) await b.clickButton('.anaconda-screen-progress-status-success', 'Reboot').catch((error) => { if (alive()) throw error; });
         for (let i = 0; i < 300 && alive(); i++) await sleep(1000);
         if (alive()) throw new Error('the machine still runs five minutes after Reboot');
       });
@@ -440,7 +495,7 @@ try {
     // The live session, as it starts from the ISO
     const session = await value('for i in $(seq 120); do pgrep -u liveuser -x gnome-shell >/dev/null && break; sleep 5; done; pgrep -u liveuser -x gnome-shell', 660);
     say(session !== '', 'the live session starts, signed in as the live account', await value('loginctl list-sessions --no-legend; systemctl --failed --no-pager --plain'));
-    say(await yes('test -e /usr/share/applications/liveinst.desktop || ls /usr/share/applications/*anaconda*.desktop >/dev/null 2>&1'),
+    say(await yes(`test -e ${LAUNCHER}`),
       'the installer has its launcher in the live session');
     const store = await value('podman images --format "{{.Repository}}:{{.Tag}} {{.ReadOnly}}"', 120);
     say(store.split('\n').includes(`${FOLLOWS} true`), 'the image to install is in the live system, read-only', store);
