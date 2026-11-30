@@ -6533,3 +6533,7 @@ msgstr "Des mots de tous les jours comme « corbeille » ou « gestionnaire de t
 #: usr/libexec/amethystora-control-list
 msgid "“pdf from last week” or “big videos” finds files by their kind, date and size, from GNOME's own file index."
 msgstr "« pdf de la semaine dernière » ou « grosses vidéos » trouve les fichiers par type, date et taille, dans l’index de fichiers de GNOME."
+
+#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
+msgid "Donate"
+msgstr "Faire un don"

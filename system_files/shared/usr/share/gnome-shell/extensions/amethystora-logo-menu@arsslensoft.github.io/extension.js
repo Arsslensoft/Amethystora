@@ -36,6 +36,8 @@ const entries = () => [
     {label: _('Terminal'), argv: ['xdg-terminal-exec']},
     null,
     {label: _('Containers'), app: 'com.ranfdev.DistroShelf.desktop'},
+    null,
+    {label: _('Donate'), uri: 'https://amethystora.org/donate'},
 ];
 
 const LogoMenu = GObject.registerClass(
@@ -67,6 +69,8 @@ class LogoMenu extends PanelMenu.Button {
             const item = this.menu.addAction(entry.label, () => {
                 if (entry.argv)
                     Util.spawn(entry.argv);
+                else if (entry.uri)
+                    Gio.AppInfo.launch_default_for_uri(entry.uri, global.create_app_launch_context(0, -1));
                 else
                     apps.lookup_app(entry.app)?.activate();
             });
