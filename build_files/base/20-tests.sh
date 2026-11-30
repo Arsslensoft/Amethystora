@@ -83,10 +83,13 @@ done
 # It retries until it gets through, without holding up the boot while it waits or downloads
 grep -qx "Type=exec" /usr/lib/systemd/system/flatpak-preinstall.service
 grep -qx "StartLimitIntervalSec=0" /usr/lib/systemd/system/flatpak-preinstall.service
+grep -qx "Wants=network-online.target" /usr/lib/systemd/system/flatpak-preinstall.service && false
 # ...and tells the sessions already there about the apps it put in, which flatpak run as root cannot: the
 # ones that start over D-Bus did not open until the next login (25-every-app.sh on a new machine)
 grep -q "flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses" /usr/lib/systemd/system/flatpak-preinstall.service
 test -x /usr/libexec/amethystora-reload-session-buses
+test -x /usr/libexec/amethystora-boot-stamp
+test -x /usr/lib/NetworkManager/dispatcher.d/90-amethystora-flatpak-preinstall
 
 # Firefox is the browser: Fedora's package, in the image, and so not on the Flatpak list as well
 test -f /usr/share/applications/org.mozilla.firefox.desktop
@@ -2493,8 +2496,10 @@ grep -q "^VERSION=\"$(. /usr/lib/os-release && echo "${VERSION_ID}") dracut-" <<
 grep -E 'lib/modules/[^/]+/(extra|updates)/.*\.ko' <<<"${INITRAMFS_FILES}" | grep -v '/nvidia' && false
 # The image's kernel settings are the system's to apply, where ame security kernel off can mask them
 grep -q 'usr/lib/sysctl.d/60-amethystora-hardening.conf' <<<"${INITRAMFS_FILES}" && false
+grep -q 'usr/lib/sysctl.d/60-amethystora-network.conf' <<<"${INITRAMFS_FILES}" && false
 # ...which the system still has, os-release, modules-load.d and its kernel settings as they were
 test -f /usr/lib/sysctl.d/60-amethystora-hardening.conf
+test -f /usr/lib/sysctl.d/60-amethystora-network.conf
 cmp /etc/os-release /usr/lib/os-release
 if compgen -G "/usr/lib/modules/*/extra/v4l2loopback" >/dev/null; then grep -rqsx v4l2loopback /usr/lib/modules-load.d; fi
 # Its status is anyone's to ask, and the update is mounted for the restart only by the person at the machine
@@ -4041,6 +4046,7 @@ test -x /usr/libexec/amethystora-signed-updates
 grep -q "enforce-container-sigpolicy" /usr/libexec/amethystora-signed-updates
 grep -vE "^[[:space:]]*#" /usr/libexec/amethystora-signed-updates | grep -q -- "--mutate-in-place" && false
 grep -q "^After=network-online.target$" /usr/lib/systemd/system/amethystora-signed-updates.service
+grep -q "^Wants=network-online.target$" /usr/lib/systemd/system/amethystora-signed-updates.service && false
 # ...and runs as uupd's unit does, so that bootc enters install_t itself: as a system service it copies itself
 # into /tmp to re-execute, which ame security noexec-temp makes fail
 grep -qx "SELinuxContext=system_u:unconfined_r:unconfined_t:s0" /usr/lib/systemd/system/amethystora-signed-updates.service
@@ -4866,6 +4872,8 @@ done
 # `ame security input-remapper` is how someone who remaps keys turns it on.
 rpm -q input-remapper >/dev/null
 [[ "$(systemctl is-enabled input-remapper.service 2>/dev/null)" == "enabled" ]] && false
+test ! -e /usr/lib/udev/rules.d/99-input-remapper.rules
+test -f /usr/share/amethystora/input-remapper/99-input-remapper.rules
 # The same for Android apps, whose container runs as root, and for the sched-ext CPU schedulers, which
 # replace the kernel's own: installed, and off until `ame apps android` or `ame system scheduler`. Games
 # reach gamemoded through its portal, from Steam's sandbox (ame apps gaming).
@@ -5176,7 +5184,7 @@ for unit in amethystora-security-watch amethystora-clamav-scan amethystora-clama
 done
 grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is APP_INTEGRITY on$" \
     /usr/lib/systemd/system/amethystora-integrity.service
-for unit in auditd.service audit-rules.service clamav-freshclam.service clamd@.service; do
+for unit in auditd.service audit-rules.service clamav-freshclam.service clamav-freshclam-once.service clamd@.service; do
     grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is " "/usr/lib/systemd/system/${unit}.d/10-amethystora.conf"
 done
 test -x /usr/libexec/amethystora-hardening
@@ -5326,7 +5334,8 @@ for unit in amethystora-clamav-scan amethystora-lynis-audit; do
 done
 grep -q "^ExecStart=/usr/libexec/amethystora-lynis-audit$" \
     /usr/lib/systemd/system/amethystora-lynis-audit.service
-test -L /etc/systemd/user/graphical-session.target.wants/amethystora-security-alert.service
+test -L /etc/systemd/user/graphical-session.target.wants/amethystora-security-alert.timer
+test ! -L /etc/systemd/user/graphical-session.target.wants/amethystora-security-alert.service
 # clamd not starting is the likeliest reason a machine is not being scanned, and a Requires= on it would
 # cancel this job rather than fail it, which runs no OnFailure at all. The scan has to reach the script.
 # clamd runs on demand: the scan wants its socket, which starts clamd as clamdscan connects.
@@ -5536,12 +5545,18 @@ case "${IMAGE_NAME}" in
     *-nvidia-lts) [[ "$(modinfo -F license "${NVIDIA_KO}")" == "NVIDIA" ]] ;;
     *) [[ -z "${NVIDIA_KO}" ]] ;;
 esac
-# ...which write podman's CDI description of the card at every start (ame dev gpu asks for it): the toolkit's refresh service and the path
-# unit that starts it again after a driver change are both enabled
+# ...which write podman's CDI description of the card off the boot path (ame dev gpu asks for it): the toolkit's path
+# unit and post-boot timer are enabled, docker/podman pull it on demand, and multi-user.target does not stall on it.
 if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
-    for unit in nvidia-cdi-refresh.service nvidia-cdi-refresh.path; do
+    for unit in nvidia-cdi-refresh.path amethystora-nvidia-cdi-refresh.timer; do
         systemctl is-enabled -q "${unit}"
     done
+    [[ "$(systemctl is-enabled nvidia-cdi-refresh.service 2>/dev/null)" == "enabled" ]] && false
+    for unit in docker.service podman.socket; do
+        grep -qx "Wants=nvidia-cdi-refresh.service" "/usr/lib/systemd/system/${unit}.d/20-amethystora-nvidia-cdi.conf"
+    done
+    grep -q '^add_drivers+=' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf
+    grep -qE 'force_drivers|nvidia_peermem|nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && false
 fi
 # ...whose services are skipped where the driver is not loaded, rather than restarted until the machine is degraded
 if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
@@ -5925,14 +5940,23 @@ bash /ctx/build_files/shared/test-repo-pin.sh
 
 # Swapped-out memory: lzo-rle, with zstd for what stays unused (zram-generator.conf.d, and the hourly timer below)
 grep -qx 'compression-algorithm = lzo-rle zstd' /usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf
+grep -qx 'zram-size = min(ram, 16384)' /usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf
 # ...repacked by the timer's helper, and tailscaled run only once chosen or joined, each against stand-ins; and the
 # session's small helpers (the greeting, Super+Return's terminal, the repository, a notice's Ask the agent, the buses)
 bash /ctx/build_files/shared/test-zram-recompress.sh
+bash /ctx/build_files/shared/test-boot-stamp.sh
+bash /ctx/build_files/shared/test-boot-perf.sh
+bash /ctx/build_files/shared/test-clamav-scan.sh
 bash /ctx/build_files/shared/test-tailscale.sh
 bash /ctx/build_files/shared/test-session-helpers.sh
 
+# Boot-slowing services stay off multi-user.target
+[[ "$(systemctl is-enabled clamav-freshclam.service 2>/dev/null)" == "enabled" ]] && false
+[[ "$(systemctl is-enabled fedora-atomic-desktop-mandb-update.service 2>/dev/null)" == "masked" ]]
+
 IMPORTANT_UNITS=(
-    clamav-freshclam.service
+    amethystora-freshclam.timer
+    amethystora-mandb-update.timer
     clamd@scan.socket
     amethystora-clamd-idle.timer
     fail2ban.service

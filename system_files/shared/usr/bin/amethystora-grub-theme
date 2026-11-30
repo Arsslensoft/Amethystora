@@ -97,14 +97,22 @@ write_user_cfg() {
     cat >>"${staged}" <<EOF
 ${BEGIN_MARK}
 # Written by amethystora-grub-theme. Undo with: sudo amethystora-grub-theme remove
-insmod all_video
-insmod gfxterm
-insmod gfxmenu
-insmod png
-terminal_output gfxterm
-loadfont \$prefix/themes/${THEME}/font16.pf2
-set theme=\$prefix/themes/${THEME}/theme.txt
-export theme
+# After a healthy boot (boot_success=1 set by grub-boot-success.timer), hide the menu and skip
+# loading GRUB video drivers and PNG artwork for fast boots. A failed boot, menu_show_once_timeout,
+# or setting menu_auto_hide=0 in grubenv loads the full themed menu.
+if [ "\${boot_success}" = "1" -a "\${boot_indeterminate}" != "1" -a -z "\${menu_show_once_timeout}" -a "\${menu_auto_hide}" != "0" ]; then
+  set timeout_style=hidden
+  set timeout=0
+else
+  insmod all_video
+  insmod gfxterm
+  insmod gfxmenu
+  insmod png
+  terminal_output gfxterm
+  loadfont \$prefix/themes/${THEME}/font16.pf2
+  set theme=\$prefix/themes/${THEME}/theme.txt
+  export theme
+fi
 ${END_MARK}
 EOF
 

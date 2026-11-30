@@ -44,6 +44,13 @@ if mountpoint -q /mnt/sysimage/boot; then mount -o remount,rw /mnt/sysimage/boot
 ostree admin instutil set-kargs --sysroot=/mnt/sysimage --merge rhgb quiet ${keymap:+"vconsole.keymap=${keymap}"}
 if mountpoint -q /mnt/sysimage/boot; then mount -o remount,ro /mnt/sysimage/boot; fi
 mkdir -p "${deploy}/var/lib/amethystora" && touch "${deploy}/var/lib/amethystora/new-installation"
+# Ensure standard Btrfs installs enable transparent zstd:1 compression (matching sealed installs)
+if [ -f "${deploy}/etc/fstab" ]; then
+    awk 'NF >= 4 && $1 !~ /^#/ && $3 == "btrfs" && $4 !~ /(^|,)compress(=|,|$)/ { $4 = $4 ",compress=zstd:1" } { print }' \
+        "${deploy}/etc/fstab" >"${deploy}/etc/fstab.new"
+    cp "${deploy}/etc/fstab.new" "${deploy}/etc/fstab"
+    rm -f "${deploy}/etc/fstab.new"
+fi
 # /var/log first, which Anaconda makes only after this, to copy its logs into: made then, it would take
 # /var's label, and journald could not keep the journal in it
 mkdir -p "${deploy}/var/log"

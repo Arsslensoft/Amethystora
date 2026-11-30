@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the manual page database weekly, ten minutes after boot
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1w
+AccuracySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -17,7 +17,7 @@ DECOY="${HOME_DIR}/.ssh/id_backup"
 # Every unit a security feature runs, and the families the plan names
 UNITS=(auditd.service audit-rules.service amethystora-audit-rules.service amethystora-sensor.service
     amethystora-security-watch.service amethystora-security-realtime.service amethystora-lynis-audit.service
-    clamd@scan.service clamav-freshclam.service amethystora-clamd-idle.service amethystora-clamav-scan.service
+    clamd@scan.service clamav-freshclam.service clamav-freshclam-once.service amethystora-clamd-idle.service amethystora-clamav-scan.service
     amethystora-clamav-onaccess.service amethystora-yara.service amethystora-ips.service amethystora-ips-rules.service
     amethystora-dns-names.service amethystora-behaviour.service amethystora-integrity.service)
 PATTERNS=('amethystora-security-*.service' 'amethystora-clamav-*.service' 'amethystora-lynis-*.service')

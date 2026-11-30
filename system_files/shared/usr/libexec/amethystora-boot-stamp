@@ -1,0 +1,183 @@
+#!/usr/bin/bash
+# Stamp-gates slow boot-time generators so they run once per OS deployment or whenever their inputs change,
+# instead of blocking every boot (bootc-update-ca-trust, bootc-update-crypto-policies, dconf-update,
+# bootloader-update, flatpak-preinstall, libvirt-workaround, system-setup).
+#
+#   amethystora-boot-stamp check <target>   exit 0 when <target> needs to run, 1 when up to date
+#   amethystora-boot-stamp stamp <target>   record the current fingerprint after <target> succeeds
+#   amethystora-boot-stamp hash <target>    print the current fingerprint (for debugging and tests)
+#
+# AMETHYSTORA_BOOT_STAMP_ROOT is a stand-in root for build_files/shared/test-boot-stamp.sh.
+
+set -euo pipefail
+
+ROOT="${AMETHYSTORA_BOOT_STAMP_ROOT:-}"
+STAMP_DIR="${ROOT}/var/lib/amethystora/boot-stamps"
+
+usage() {
+    echo "usage: ${0##*/} check|stamp|hash <target>" >&2
+    exit 64
+}
+
+# Print os-release identity lines (changes on every image update / deployment).
+os_id() {
+    local rel="${ROOT}/usr/lib/os-release"
+    if [[ -r "${rel}" ]]; then
+        cat "${rel}"
+    else
+        echo "no-os-release"
+    fi
+}
+
+# Deterministic metadata listing of every file/symlink under PATHS (exists or not).
+tree_meta() {
+    local p
+    for p in "$@"; do
+        if [[ -e "${p}" || -L "${p}" ]]; then
+            find "${p}" -printf '%P\t%y\t%s\t%T@\t%l\n' 2>/dev/null | LC_ALL=C sort
+        else
+            printf 'MISSING:%s\n' "${p}"
+        fi
+    done
+}
+
+# Deterministic content hash of matching files (small config/list files).
+files_content() {
+    local p
+    for p in "$@"; do
+        if [[ -f "${p}" ]]; then
+            printf 'FILE:%s\n' "${p#"${ROOT}"}"
+            cat "${p}"
+            printf '\n'
+        fi
+    done
+}
+
+# Returns 0 if outputs expected from <target> are already present; 1 forces a run even if a stamp exists.
+outputs_present() {
+    case "$1" in
+        ca-trust)
+            [[ -s "${ROOT}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem" ]]
+            ;;
+        crypto-policies)
+            [[ -s "${ROOT}/etc/crypto-policies/state/current" ]]
+            ;;
+        dconf)
+            local d db
+            for d in "${ROOT}"/etc/dconf/db/*.d; do
+                [[ -d "${d}" ]] || continue
+                db="${d%.d}"
+                [[ -f "${db}" ]] || return 1
+            done
+            return 0
+            ;;
+        bootloader)
+            return 0
+            ;;
+        flatpak-preinstall)
+            return 0
+            ;;
+        libvirt-workaround)
+            return 0
+            ;;
+        system-setup)
+            # A new installation marker or missing versioning state always runs the setup hooks.
+            [[ ! -e "${ROOT}/var/lib/amethystora/new-installation" ]] || return 1
+            [[ -f "${ROOT}/root/.local/share/amethystora/setup_versioning.json" ]]
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+fingerprint() {
+    local target="$1"
+    {
+        case "${target}" in
+            ca-trust)
+                os_id
+                tree_meta "${ROOT}/etc/pki/ca-trust/source"
+                ;;
+            crypto-policies)
+                os_id
+                files_content "${ROOT}/etc/crypto-policies/config"
+                tree_meta "${ROOT}/etc/crypto-policies/local.d" "${ROOT}/etc/crypto-policies/policies"
+                ;;
+            dconf)
+                os_id
+                tree_meta "${ROOT}/etc/dconf/profile"
+                local d
+                for d in "${ROOT}"/etc/dconf/db/*.d; do
+                    if [[ -d "${d}" ]]; then
+                        tree_meta "${d}"
+                    fi
+                done
+                ;;
+            bootloader)
+                os_id
+                tree_meta "${ROOT}/boot/bootupd-state.json"
+                ;;
+            flatpak-preinstall)
+                local f
+                for f in "${ROOT}"/usr/share/flatpak/preinstall.d/*.preinstall "${ROOT}"/etc/flatpak/preinstall.d/*.preinstall; do
+                    if [[ -f "${f}" ]]; then
+                        files_content "${f}"
+                    fi
+                done
+                ;;
+            libvirt-workaround)
+                os_id
+                ;;
+            system-setup)
+                local hooks="${AMETHYSTORA_SYSTEM_HOOKS_DIR:-${ROOT}/usr/share/amethystora/system-setup.hooks.d}"
+                os_id
+                tree_meta "${hooks}" "${ROOT}/usr/lib/amethystora/setup-services/libsetup.sh"
+                ;;
+            *)
+                echo "${0##*/}: unknown target: ${target}" >&2
+                return 64
+                ;;
+        esac
+    } | sha256sum | cut -d' ' -f1
+}
+
+ACTION="${1:-}"
+TARGET="${2:-}"
+[[ -n "${ACTION}" && -n "${TARGET}" ]] || usage
+
+case "${TARGET}" in
+    ca-trust | crypto-policies | dconf | bootloader | flatpak-preinstall | libvirt-workaround | system-setup) ;;
+    *)
+        echo "${0##*/}: unknown target: ${TARGET}" >&2
+        exit 64
+        ;;
+esac
+
+STAMP="${STAMP_DIR}/${TARGET}.stamp"
+
+case "${ACTION}" in
+    hash)
+        fingerprint "${TARGET}"
+        ;;
+    check)
+        # Missing outputs or missing/mismatched stamp -> exit 0 (unit should run).
+        outputs_present "${TARGET}" || exit 0
+        [[ -r "${STAMP}" ]] || exit 0
+        want="$(fingerprint "${TARGET}")"
+        have="$(head -n1 "${STAMP}" 2>/dev/null || true)"
+        [[ "${have}" == "${want}" ]] && exit 1
+        exit 0
+        ;;
+    stamp)
+        want="$(fingerprint "${TARGET}")"
+        mkdir -p "${STAMP_DIR}"
+        tmp="$(mktemp "${STAMP_DIR}/.${TARGET}.XXXXXX")"
+        printf '%s\n' "${want}" >"${tmp}"
+        chmod 0644 "${tmp}"
+        mv -f "${tmp}" "${STAMP}"
+        ;;
+    *)
+        usage
+        ;;
+esac

@@ -59,6 +59,11 @@ if [[ "${staged}" == "containerPolicy" ]]; then
 fi
 
 echo "Updates of ${booted} are not signature-checked. Staging the switch to checked updates."
+# Only this rare unsigned-origin path needs the network; wait on demand instead of pulling
+# network-online.target into every boot transaction.
+if [[ -z "${AMETHYSTORA_SIGNED_UPDATES_NO_WAIT:-}" ]] && command -v nm-online >/dev/null; then
+    nm-online -q -t 60 || true
+fi
 if [[ "${layered}" == "true" ]]; then
     echo "This machine has layered packages, so the switch goes through rpm-ostree to keep them."
     rpm-ostree rebase "ostree-image-signed:docker://${booted}"
