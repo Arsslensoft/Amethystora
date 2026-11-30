@@ -2872,24 +2872,12 @@ msgid "Its action was changed other than through ame security duress, so it will
 msgstr "Su acción se cambió de otra forma que con ame security duress, así que no se ejecutará"
 
 #: usr/libexec/amethystora-security-status
-msgid "A duress finger was enrolled again or removed, so its action will not run"
-msgstr "Se volvió a registrar o se quitó un dedo de coacción, así que su acción no se ejecutará"
-
-#: usr/libexec/amethystora-security-status
 msgid "Its service is not running, so it would run nothing"
 msgstr "Su servicio no se está ejecutando, así que no ejecutaría nada"
 
 #: usr/libexec/amethystora-security-status
 msgid "Set it up again with:"
 msgstr "Vuelva a configurarlo con:"
-
-#: usr/libexec/amethystora-security-status
-msgid "Duress finger"
-msgstr "Dedo de coacción"
-
-#: usr/libexec/amethystora-security-status
-msgid "The duress finger would not run its action"
-msgstr "El dedo de coacción no ejecutaría su acción"
 
 #: usr/libexec/amethystora-security-status
 msgid "Duress password"

@@ -45,7 +45,6 @@ This document provides essential information for coding agents working with the 
   - `shared/` - Common build utilities and helper scripts
 - `branding/` - Source of the artwork; `node branding/generate.mjs` draws it, and `node branding/icons.mjs` the icon packs (see The icon packs)
 - `iso/` - `iso.toml`, the bootc-image-builder configuration of the installer ISO; `product/`, which `build-iso.yml` adds to the ISO as `images/product.img`: the installer's Amethystora look (a stylesheet and artwork drawn by `branding/generate.mjs`), crash reporting (libreport files that send crash reports to Amethystora's issue tracker instead of Fedora's Bugzilla) the Anaconda profile that keeps Fedora's installer settings although the installer's os-release says `generic`, and, from Fedora 45, whose installer is Anaconda's web interface, the hiding of the network, date and account pages whose modules `iso.toml` turns off, and an os-release the workflow writes that names the image as it names itself (keeping `ID`, `ID_LIKE` and `VERSION_ID`, which Anaconda picks its profile and kickstart version by); `installer-packages.py`, which lists what the installer is made of; and `live/`, the live system of the live ISO: a `Containerfile` built `FROM` the published image with `build.sh`, which adds Fedora's live boot, live session and Anaconda's web installer, a copy of the image for an offline install (`installer.ks`), a profile for the image's own os-release ID, and the boot menu Titanoboa reads (`iso.yaml`)
-- `packaging/` - Packages Amethystora rebuilds, each in its folder with a README: `fprintd/` is Fedora's fprintd with the duress finger's patches, built in the fprintd layer (see Build layers). Renovate looks for a new fprintd release every Monday. The `.patch` files are kept byte for byte (`.gitattributes`, and the pre-commit whitespace hooks skip them)
 - `po/` - The gettext catalogs of the shell programs that are translated, the security report and the app permissions (text domain `amethystora`): `amethystora.pot`, which `node build_files/shared/check-translations.js --write --po po system_files/shared` writes from the scripts, and one `<language>.po` each, which `14-security.sh` compiles into `/usr/share/locale`
 - `tests/vm/` - The VM lab: a privileged container with QEMU, KVM, Secure Boot firmware, a TPM and the build's
   tools. `run.sh` builds the last commit, installs it onto a disk, boots it and runs `suites/` in it; an MCP
@@ -862,7 +861,7 @@ only, and the program passes the entry the event holds. `test-security-switches.
 feature gets its switch with it, off by default, and a category: the app's Settings page shows the switches by
 the `group` each helper gives them (`GROUP` in both), a category a page, whose ids and words are `categories()`
 in `apps/security/src/page.rs`. Its **Under duress** page only starts `ame security duress` steps in a terminal
-and reads nothing, so that it looks the same whether an account has a duress finger or not.
+and reads nothing, so that it looks the same whether an account has a duress password or not.
 
 **What the desktop shows of it** (`plans/beyond/spec-r4-privacy.md`). Amethystora UI's shield reads
 `/var/lib/amethystora/security/report.json`, which the watcher writes `root:wheel 0640` for it, and the settings through
@@ -1037,33 +1036,24 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   open and a child logs in at any hour; and it labels google-authenticator's new secret file only under a
   name the module no longer uses, so every login with a code fails. Neither shows in a build:
   `tests/vm/suites/83-logins.sh` makes each login as a person would.
-- **`ame security duress`** (off by default) sets up a duress finger: one more finger that unlocks at the
-  login and lock screens (`duress=allow` in `fingerprint-auth`), is refused at sudo, polkit and the text
-  consoles (`duress=deny` in `system-auth`), and runs the owner's action as root either way, once per boot.
-  pam_fprintd tells the finger apart only in the image's own fprintd build (`packaging/fprintd`, built in
-  the fprintd layer): upstream's `VerifyFingerMatched` signal and its signals sent only to the
-  claiming client, both unreleased after 1.94.5, plus Amethystora's patches to pam_fprintd (the duress finger, and signals taken from fprintd's own connection only). The feature
-  `with-duress-fingerprint` is the per-machine switch: `08-hardening.sh` turns the link to `system-auth` and
-  `fingerprint-auth` in the vendor `local`, `sssd` and `winbind` profiles into copies with one `{if}` each,
-  so that with it off authselect writes the same bytes as before, and `amethystora-domain-logins` keeps it
-  through a join or a leave. Under SELinux, GDM's and polkit's PAM may neither start a unit nor read
-  fprintd's prints, so the module only reads `/etc/amethystora/duress.d/fingers` and sends `Run(uid)`,
-  without waiting, to `amethystora-duress-service`, which runs from boot while the feature is on and has
-  `/usr/libexec/amethystora-duress run UID SOURCE` check the sums of that source's action and of the print
-  before anything runs. **A duress password** is the same feature for a typed password: the per-machine
-  switch `with-duress-password` adds one `pam_exec.so ... /usr/libexec/amethystora-duress-pam` line after
-  `pam_unix` (before faillock's authfail) in `system-auth` and `password-auth`, in all three vendor
-  profiles, marked `{include if}` so that with it off authselect writes the same bytes as before (a false
-  `{if}` leaves an empty line). That helper
-  reads only `/etc/amethystora/duress.d/passwords` (`UID` and a yescrypt hash, never the password), decides
-  allow or deny from `PAM_SERVICE` (only `gdm-password`, the login and the lock screen, unlocks; everywhere
-  else is refused like a wrong password), and sends `RunPassword(uid)` (the finger sends `Run(uid)`). **The
-  finger and the password each have their own function**: each runs its own script, `action-fingerprint` or
-  `action-password` (an unrestricted root-level script, `env -i` but no time limit, with `DURESS_SOURCE` set),
-  fires once per boot on its own, and is reported under its own check (`duress-finger`, `duress-password`);
-  they share only the folder, the log, the service (`Run`/`RunPassword`) and the switch surface, and either
-  feature turns the service on. A duress password needs no fingerprint reader. **Nothing may reveal whether an
-  account has a duress finger or password**: no key in `security.conf`, nothing in the journal
+- **`ame security duress`** (off by default) sets up a duress password: one more password that unlocks at
+  the login and lock screens, is refused at sudo, polkit and the text consoles like a wrong password, and runs
+  the owner's action as root either way, once per boot. The per-machine switch `with-duress-password` adds one
+  `pam_exec.so ... /usr/libexec/amethystora-duress-pam` line after `pam_unix` (before faillock's authfail) in
+  `system-auth` and `password-auth`, in the vendor `local`, `sssd` and `winbind` profiles, marked
+  `{include if}` so that with it off authselect writes the same bytes as before (a false `{if}` leaves an empty
+  line), and `amethystora-domain-logins` keeps it through a join or a leave. That helper reads only
+  `/etc/amethystora/duress.d/passwords` (`UID` and a yescrypt hash, never the password), decides allow or deny
+  from `PAM_SERVICE` (only `gdm-password`, the login and the lock screen, unlocks; everywhere else is refused
+  like a wrong password), and sends `RunPassword(uid)`, without waiting, to `amethystora-duress-service`: under
+  SELinux, GDM's and polkit's PAM may not start a unit, so the service runs from boot while the feature is on,
+  and has `/usr/libexec/amethystora-duress run UID password` check the sum of `action-password` (an
+  unrestricted root-level script, `env -i` but no time limit, with `DURESS_SOURCE` set) before anything runs.
+  It is reported under its own check (`duress-password`). Fingerprint login itself is Fedora's own fprintd and
+  pam_fprintd, unchanged: Amethystora once rebuilt fprintd for a duress finger and no longer does, and the
+  service's `ExecStartPre` (`amethystora-duress retire-finger`) takes away what that finger left on a machine
+  that had one (its authselect feature `with-duress-fingerprint`, its fingers and action). **Nothing may reveal
+  whether an account has a duress password**: no key in `security.conf`, nothing in the journal
   (`LogLevelMax=emerg`), one file for every account, the report and `status.json` silent until something keeps
   an action from running, and the agent skills told never to touch or mention it.
 
@@ -2604,7 +2594,7 @@ terms. `NOTICE` is where each of those is named, and `20-tests.sh` checks what f
   compiled into it: they ship in `usr/share/licenses/falco/bundled`, at the versions its release pins,
   and NOTICE names them. Its probe is passed on under MIT (`driver-MIT.txt`).
 - **A file the ISOs change says so.** `iso/live/build.sh` marks each Anaconda file it edits, and NOTICE
-  names the changes, as it does for GNOME Tour, fprintd and Solaar.
+  names the changes, as it does for GNOME Tour and Solaar.
 
 ## Configuration Files
 
@@ -2663,12 +2653,11 @@ name, the values `layers/lib.sh` gives beside it and the key of the layer under 
 
 | Layer | Made by | Key, besides its files | Shared by |
 |---|---|---|---|
-| `amethystora-fprintd` | `build-fprintd.sh`: `/out`, three packages | base digest | all six |
 | `amethystora-cargo` | the crates from crates.io, compiled | `Cargo.lock`, every `Cargo.toml`, ISO week | all six |
 | `amethystora-apps` | `build-apps.sh`: `/out`, and Node with its own libraries, on scratch | base digest | all six |
 | `amethystora-assets` | the `make` halves of `09-fonts.sh`, `09-emoji.sh`, `11-gtk-theme.sh` (`/out`) | base digest | all six |
 | `amethystora-kernel` | `prepare.sh`, then `03-install-kernel-akmods.sh`, then `03-sign-evdi.sh` | base, akmods digests, kernel, stream, module key, epoch | a flavor |
-| `amethystora-packages` | `layers/packages.sh`: 04, the missing-command index, 05, the build tools, source packages, debranding | kernel's, fprintd's | a flavor |
+| `amethystora-packages` | `layers/packages.sh`: 04, the missing-command index, 05, the build tools, source packages, debranding | kernel's | a flavor |
 | `amethystora-packages-dx` | `layers/packages-dx.sh`: the repositories off, 00-dx, source packages, debranding | packages' | a flavor's dx |
 
 - **Freshness.** The kernel and packages layers install from repositories, so their key carries an epoch: the UTC
@@ -2680,12 +2669,12 @@ name, the values `layers/lib.sh` gives beside it and the key of the layer under 
   `org.amethystora.layer=<name>:<tag>` (`push-layers` signs with it, `layer_find` verifies with `-a`), so that a digest
   Amethystora signed for another layer or tag, which anyone who can write the package could point a tag at, is built
   here instead; layers signed before it was added are rebuilt once. A build without the release module key takes
-  the release key's packages layer first. `AMETHYSTORA_LAYERS` is `fprintd`, `shared` (cargo, apps, assets),
+  the release key's packages layer first. `AMETHYSTORA_LAYERS` is `shared` (cargo, apps, assets),
   `flavor` (kernel, packages, packages-dx) or `fetch` (pull, build nothing), and stops after them; unset, it finds or
   builds what the image needs and goes on. Every layer built is listed in `/tmp/amethystora-layers-built`. After an
   image builds, the older tags of the layers it used are untagged, so that a prune reclaims them.
-- **In CI** (`reusable-build.yml`): a `plan` job works out the epoch; where `PUBLISH` holds, `layers (fprintd)`, then
-  `layers (<flavor>)` for each flavor, and `layers (apps, assets)` beside them build what is new, and
+- **In CI** (`reusable-build.yml`): a `plan` job works out the epoch; where `PUBLISH` holds, `layers (<flavor>)` for
+  each flavor, and `layers (apps, assets)` beside them build what is new, and
   `.github/actions/push-layers` pushes, signs and verifies it; each image job pulls them in `Fetch layers` (a login,
   no build) before its build step, which still has no token. Pull requests build what they do not find on GHCR and
   publish nothing. `clean.yml` deletes old layers. The layers are packages of their own on GHCR, linked to the

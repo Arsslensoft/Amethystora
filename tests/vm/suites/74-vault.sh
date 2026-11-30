@@ -391,7 +391,7 @@ if (($? != 0)) && is_closed; then ok "a wrong vault password opens nothing"; els
 open_by_password
 skip "the security key as a way in: no FIDO2 device in the lab (cargo holds the slot against stand-ins, as Notes' passkeys)"
 
-# The fingerprint, on libfprint's virtual reader, as suite 84 sets it up: a lab-only SELinux rule for its socket and a finger enrolled
+# The fingerprint, on libfprint's virtual reader: a lab-only SELinux rule for its socket and a finger enrolled
 READER=/var/lib/fprint/vmlab-reader
 reader_send() {
     python3 - "$1" "${READER}" <<'PY'

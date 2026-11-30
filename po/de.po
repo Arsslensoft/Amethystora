@@ -2874,24 +2874,12 @@ msgid "Its action was changed other than through ame security duress, so it will
 msgstr "Seine Aktion wurde anders als über ame security duress geändert, daher wird sie nicht ausgeführt"
 
 #: usr/libexec/amethystora-security-status
-msgid "A duress finger was enrolled again or removed, so its action will not run"
-msgstr "Ein Zwangsfinger wurde neu registriert oder entfernt, daher wird seine Aktion nicht ausgeführt"
-
-#: usr/libexec/amethystora-security-status
 msgid "Its service is not running, so it would run nothing"
 msgstr "Sein Dienst läuft nicht, daher würde nichts ausgeführt"
 
 #: usr/libexec/amethystora-security-status
 msgid "Set it up again with:"
 msgstr "Neu einrichten mit:"
-
-#: usr/libexec/amethystora-security-status
-msgid "Duress finger"
-msgstr "Zwangsfinger"
-
-#: usr/libexec/amethystora-security-status
-msgid "The duress finger would not run its action"
-msgstr "Der Zwangsfinger würde seine Aktion nicht ausführen"
 
 #: usr/libexec/amethystora-security-status
 msgid "Duress password"

@@ -54,60 +54,7 @@ jobs:
 
   # The build's layers (plans/done/PLAN-build-layers.md), built once here when their keys are new, pushed to GHCR and
   # signed, for the six image jobs to pull. Only where the images publish: elsewhere each image job builds what it
-  # does not find, and publishes nothing. fprintd first, which the flavors' packages layers take
-  layers-fprintd:
-    name: layers (fprintd)
-    needs: [plan]
-    if: >-
-      ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' ||
-      (inputs.stream_name == 'beta' && github.ref == 'refs/heads/beta')) }}
-    runs-on: ubuntu-26.04
-    environment: release
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Maximize build space
-        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6 # master
-
-      - name: Install Just
-        uses: ./.github/actions/install-just
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-        with:
-          install-dir: /usr/local/bin
-          use-sudo: true
-
-      # The build step as the image's: no token, the module key as a file
-      - name: Build layers
-        shell: bash
-        env:
-          # The module key is the kernel layer's alone (the flavor jobs)
-          AKMODS_PRIVKEY: ""
-          EPOCH: ${{ needs.plan.outputs.epoch }}
-          LAYERS: fprintd
-        run: |
-          key_file="$(mktemp -p "${RUNNER_TEMP}")"
-          trap 'rm -f "${key_file}"' EXIT
-          if [[ -n "${AKMODS_PRIVKEY}" ]]; then
-            printenv AKMODS_PRIVKEY > "${key_file}"
-          elif [[ "${LAYERS}" == flavor ]]; then
-            echo "::error::AKMODS_PRIVKEY secret missing: the published kernel layer needs it"
-            exit 1
-          fi
-          sudo rm -f /tmp/amethystora-layers-built
-          sudo env AKMODS_PRIVKEY_FILE="${key_file}" AMETHYSTORA_LAYERS="${LAYERS}" AMETHYSTORA_PACKAGES_EPOCH="${EPOCH}" \
-               $(command -v just) build-ghcr "${{ inputs.brand_name }}" "${{ inputs.stream_name }}" main "${{ inputs.kernel_pin }}"
-
-      - name: Push and sign layers
-        uses: ./.github/actions/push-layers
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          signing-key: ${{ secrets.SIGNING_SECRET }}
-
+  # does not find, and publishes nothing
   layers-shared:
     name: layers (apps, assets)
     needs: [plan]
@@ -163,7 +110,7 @@ jobs:
 
   layers-flavor:
     name: layers (${{ matrix.image_flavor }})
-    needs: [plan, layers-fprintd]
+    needs: [plan]
     if: >-
       ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' ||
       (inputs.stream_name == 'beta' && github.ref == 'refs/heads/beta')) }}
@@ -659,7 +606,7 @@ jobs:
     name: Check all ${{ inputs.stream_name }} builds successful
     if: always()
     runs-on: ubuntu-latest
-    needs: [layers-fprintd, layers-shared, layers-flavor, build_container]
+    needs: [layers-shared, layers-flavor, build_container]
     permissions: {}
     steps:
       - name: Check Jobs

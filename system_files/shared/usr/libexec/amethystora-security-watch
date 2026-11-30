@@ -1553,9 +1553,9 @@ drift() {
     # image's, which realmd set through amethystora-domain-logins, and pam_winbind's settings realmd
     # writes. That is the image's setup for a domain: a feature turned off, or a file edited by hand, is not.
     /usr/libexec/amethystora-domain-logins check && domain=true
-    # The duress finger's feature added last to the image's own, every file as authselect wrote it
+    # The duress password's feature added last to the image's own, every file as authselect wrote it
     /usr/libexec/amethystora-duress authselect && duress=true
-    # ...and the guest login's feature (ame security guest-login), with or without the duress ones, as authselect writes it
+    # ...and the guest login's feature (ame security guest-login), with or without the duress password's, as authselect writes it
     /usr/libexec/amethystora-hardening is-on guest-login && /usr/libexec/amethystora-guest authselect && duress=true
     # What the owner turned off with the prevention switches (ame security kernel, firewall, lockout...):
     # exactly the files the switch writes, which amethystora-hardening names, and nothing in between
@@ -1605,7 +1605,7 @@ drift() {
         [[ "${domain}" == true && ( "${rel}" =~ ^authselect/[^/]+$ || "${rel}" == security/pam_winbind.conf ) ]] &&
             continue
         [[ "${duress}" == true && "${rel}" =~ ^authselect/[^/]+$ ]] && continue
-        # The duress finger's own folder, whose sums duress_status checks: a line here would name the files
+        # The duress password's own folder, whose sums duress_status checks: a line here would name the files
         # in it to everyone who reads the report
         [[ "${rel}" == amethystora/duress.d/* ]] && continue
         # One-time codes for SSH exactly as amethystora-ssh-codes sets them, and nothing in between
@@ -1963,7 +1963,7 @@ network_status() {
 # next one that does not); "off" there means what it found is unread, which it has said already.
 WATCHED_CHECKS='["signed-updates","lockdown","automatic-updates","audit-log","audit-rules","fail2ban",
 "firewall","network","image-settings","rootkit","virus-scan-schedule","settings-audit","security-watcher","selinux",
-"duress-finger","duress-password","empower"]'
+"duress-password","empower"]'
 
 # Whether a switch's own command made a change since the last run (amethystora-security-config note), for any
 # of the names given: then that change was the person at the machine, and is recorded rather than said
@@ -2233,26 +2233,18 @@ disk_unlock_status() {
     jq -n --argjson tpm "${tpm}" --argjson pin "${pin}" '{$tpm, $pin}'
 }
 
-# --- The duress finger and password -----------------------------------------------------------------------
+# --- The duress password ----------------------------------------------------------------------------------
 
-# What keeps a duress action from running, from amethystora-duress, which only root can ask: its folder open,
-# its action changed or gone, a duress finger's print written again, its service stopped. The finger and the
-# password each have their own action, so each is reported on its own ({fingerprint, password}), with only
-# the kinds, never which account (the report is world-readable); a source is null while it works or is off,
-# and the whole thing is null while neither feature is on, so the report says nothing of a duress that works.
-duress_source_kinds() {
-    local out
-    [[ "$(/usr/libexec/amethystora-duress "status-$1")" == on ]] || { echo null; return; }
-    if out="$(/usr/libexec/amethystora-duress check "$1" 2>/dev/null)"; then
-        echo null
-    else
-        cut -d' ' -f1 <<<"${out}" | sort -u | jq -R . | jq -sc .
-    fi
-}
+# What keeps the duress action from running, from amethystora-duress, which only root can ask: its folder open,
+# its action changed or gone, its service stopped ({password}), with only the kinds, never which account (the
+# report is world-readable); null while it works or is off, so the report says nothing of a duress that works.
 duress_status() {
+    local out password=null
     [[ "$(/usr/libexec/amethystora-duress status)" == on ]] || { echo null; return; }
-    jq -nc --argjson fingerprint "$(duress_source_kinds fingerprint)" \
-        --argjson password "$(duress_source_kinds password)" '{$fingerprint, $password}'
+    if ! out="$(/usr/libexec/amethystora-duress check password 2>/dev/null)"; then
+        password="$(cut -d' ' -f1 <<<"${out}" | sort -u | jq -R . | jq -sc .)"
+    fi
+    jq -nc --argjson password "${password}" '{$password}'
 }
 
 # --- What only an account can see ------------------------------------------------------------------------

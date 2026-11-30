@@ -704,7 +704,7 @@ mod tests {
             "git -c credential.helper=amethystora -C /tmp credential get",
             "git-credential-amethystora get",
             "/usr/bin/docker-credential-amethystora get",
-            "cat /etc/amethystora/duress.d/fingers",
+            "cat /etc/amethystora/duress.d/passwords",
             "tee /etc/sudoers.d/agent",
             "cp rule /etc/polkit-1/rules.d/00.rules",
             "sed -i s/act/off/ /etc/amethystora/agent.conf",
