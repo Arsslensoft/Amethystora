@@ -41,13 +41,13 @@ ame security fingerprint remove   # Remove all fingers: forget every one
 passphrase at boot, and the keyring, which a sign-in by finger leaves locked until an app needs it. The readers that
 work are listed at [fprint.freedesktop.org](https://fprint.freedesktop.org/supported-devices.html).
 
-## A duress finger or password
+## A duress password
 
-A duress finger, or a duress password, is a second way to unlock the machine, for when someone makes you unlock it in
-front of them. At the login screen and the lock screen it unlocks the machine like your usual finger or password, so
-nothing looks different. At `sudo`, administrator prompts, the text consoles and over SSH it is refused, as a finger or
-a password that did not match, so it never hands over administrator rights. Either way, an action you chose beforehand
-runs as root, once until the next start.
+A duress password is a second way to unlock the machine, for when someone makes you unlock it in front of them. At the
+login screen and the lock screen it unlocks the machine like your usual password, so nothing looks different. At
+`sudo`, administrator prompts, the text consoles and over SSH it is refused, as a password that did not match, so it
+never hands over administrator rights. Either way, an action you chose beforehand runs as root, once until the next
+start.
 
 Set it up in the Security app, **Settings**, **Under duress**, whose every step opens in a terminal, or:
 
@@ -57,33 +57,24 @@ ame security duress
 
 ### Setting it up
 
-- **Set up a duress finger** needs an ordinary finger enrolled first, and a free place for one more on the reader. It
-  enrols one more finger, has you touch the reader with it and with another finger to check that the reader tells them
-  apart, and asks what its action should be.
 - **Set up a duress password** asks for a second password, only yours and different from the one you log in with, and
-  asks the same.
-- The finger and the password **each have their own action**. Change either later with **Change the duress finger's
-  action** or **Change the duress password's action**.
+  asks what its action should be. Change it later with **Change the duress password's action**.
 - An action is one of: an alert sent to an address of yours (an [ntfy.sh](https://ntfy.sh) topic only you know, for
   example), the disk's key taken out of the TPM so that the next start asks for the passphrase
   ([Unlock the disk with the TPM](disk-encryption.md#unlock-the-disk-with-the-tpm)), power off ten minutes later, or a
   script of your own, which it shows you before it keeps it. None of the examples erases anything, but the action is an
   ordinary root script and yours to write, so it can do whatever root can.
-- **Test my duress finger** says which finger a touch matched and never runs the action.
-- **Remove my duress finger** and **Remove my duress password** forget yours (removing the finger asks whether to take
-  it off the reader too, or keep it as an ordinary finger). **Turn off for everyone** forgets every account's and both
-  actions, keeping the fingers as ordinary ones.
+- **Remove my duress password** forgets yours. **Turn off for everyone** forgets every account's and the action.
 
 ### What it needs and what it cannot do
 
-A duress finger needs a reader that compares a touch with every enrolled finger at once, which most readers built into
-laptops do; the setup says so when yours does not. A duress password needs no reader.
+A duress password needs no fingerprint reader. Fingerprint login works as before, but a finger is never a duress
+credential: Amethystora no longer has a duress finger, and a machine that had one forgets it after the update, its
+finger kept as an ordinary one.
 
-Nothing about either reaches the journal or the Security report while it works, and the setup lives in a folder only
-root can read. The security watcher checks each: when an action, or a duress finger's print, changes other than through
-`ame security duress`, that action no longer runs, and the report and a notification say so under its own heading.
-Enrolling the finger again, or **Remove all fingers** in `ame security fingerprint`, removes a duress finger too; set it
-up again afterwards.
+Nothing about it reaches the journal or the Security report while it works, and the setup lives in a folder only root
+can read. The security watcher checks it: when the action changes other than through `ame security duress`, it no
+longer runs, and the report and a notification say so.
 
 It cannot stop anyone asking for your usual password instead, help against a copy of the disk made before, or hide from
 someone who already has root on this machine. In many places, destroying data while compelled by the authorities is an

@@ -2995,9 +2995,9 @@ impl Security {
         ));
         // Says nothing of whether this account has one, as the report does not
         tiles.push(self.category_tile(
-            "fingerprint",
+            "lock",
             &t!("Under duress"),
-            &t!("A finger or a password that unlocks this machine as usual when someone makes you, and runs an action you chose."),
+            &t!("A password that unlocks this machine as usual when someone makes you, and runs an action you chose."),
             "",
             "settings/duress".into(),
         ));
@@ -3075,24 +3075,13 @@ impl Security {
         row.upcast()
     }
 
-    /// The duress finger and password: every step in a terminal, and nothing read, so that the page looks the same
+    /// The duress password: every step in a terminal, and nothing read, so that the page looks the same
     /// whether this account has one or not
     fn duress_page(&self) -> gtk::Widget {
-        let finger = list_card(vec![
-            self.duress_row(
-                &t!("Set up a duress finger"),
-                &t!("Enrols one more finger on the reader, checks with a touch of each that the reader tells it from your others, and asks for its action. It needs an ordinary finger enrolled first, and a reader that compares a touch with every finger at once."),
-                &t!("Set up…"),
-                "setup",
-            ),
-            self.duress_row(&t!("Test my duress finger"), &t!("Touch the reader once: it says whether that was the duress finger, and never runs the action."), &t!("Test…"), "test"),
-            self.duress_row(&t!("Change the duress finger's action"), &t!("Shows the new action in full before it is kept."), &t!("Change…"), "action-fingerprint"),
-            self.duress_row(&t!("Remove my duress finger"), &t!("It stops running the action, and you choose whether it stays on the reader as an ordinary finger."), &t!("Remove…"), "remove"),
-        ]);
         let password = list_card(vec![
             self.duress_row(
                 &t!("Set up a duress password"),
-                &t!("A second password, only yours, typed twice and kept only as a hash, then its action. It needs no fingerprint reader. Keep it different from your login password: the same one never runs the action."),
+                &t!("A second password, only yours, typed twice and kept only as a hash, then its action. Keep it different from your login password: the same one never runs the action."),
                 &t!("Set up…"),
                 "setup-password",
             ),
@@ -3101,7 +3090,7 @@ impl Security {
         ]);
         let everyone = list_card(vec![self.duress_row(
             &t!("Turn off for everyone"),
-            &t!("Forgets every account's duress finger, password and both actions. The fingers stay, as ordinary ones."),
+            &t!("Forgets every account's duress password and the action."),
             &t!("Turn off…"),
             "off",
         )]);
@@ -3109,7 +3098,7 @@ impl Security {
             self.settings_back(),
             page_head(
                 &t!("Under duress"),
-                &t!("A duress finger or password unlocks this machine at the login screen and the lock screen like your own, so nothing looks different. At sudo, administrator prompts, a text console and over SSH it is refused, as one that did not match. Either way the action you chose runs as root, once until the next start, and nothing about it reaches the journal. Each step opens in a terminal and asks for an administrator's password; this page shows nothing about whether you have one."),
+                &t!("A duress password unlocks this machine at the login screen and the lock screen like your own, so nothing looks different. At sudo, administrator prompts, a text console and over SSH it is refused, as one that did not match. Either way the action you chose runs as root, once until the next start, and nothing about it reaches the journal. Each step opens in a terminal and asks for an administrator's password; this page shows nothing about whether you have one."),
             )
             .upcast(),
             callout(
@@ -3119,10 +3108,9 @@ impl Security {
                 None,
             )
             .upcast(),
-            section(&t!("Duress finger"), &finger, None).upcast(),
             section(&t!("Duress password"), &password, None).upcast(),
             section(&t!("Every account"), &everyone, None).upcast(),
-            actions(vec![self.manual_link(&t!("Duress in the manual"), "logins#a-duress-finger-or-password").upcast()]).upcast(),
+            actions(vec![self.manual_link(&t!("Duress in the manual"), "logins#a-duress-password").upcast()]).upcast(),
         ];
         Self::page(children)
     }

@@ -4435,35 +4435,27 @@ cmp -s "${SSH_TEST}/sshd.pam" /etc/pam.d/sshd
 test ! -e "${SSH_DROP_IN}"
 rm -rf "${SSH_TEST}"
 
-# The duress finger (ame security duress): off, its service not enabled, and no folder. The image's
-# authselect profiles take its feature in the two files 08-hardening.sh copied and in no other, and the
-# feature, tried on the image's own /etc/authselect, adds the option to those two lines only and comes off
-# leaving every file as it was.
+# The duress password (ame security duress): off, its service not enabled, and no folder. The image's
+# authselect profiles take its feature in the two files 08-hardening.sh copied and in no other. The duress
+# finger is gone: fprintd is Fedora's own, and no profile knows the finger's feature.
 DURESS=/usr/libexec/amethystora-duress
 test -x "${DURESS}"
-# ...on the image's own fprintd (packaging/fprintd), whose source package travels with it
-"${DURESS}" supported
-[[ "$(rpm -q --queryformat '%{RELEASE}\n' fprintd fprintd-pam | grep -c '\.amethystora\.')" == 2 ]]
-test -s "/usr/src/amethystora/$(rpm -q --queryformat '%{SOURCERPM}' fprintd-pam)"
-# ...whose pam_fprintd takes fprintd's signals from fprintd's own connection (0008): a rebase that drops it fails here
-grep -q GetNameOwner /usr/lib64/security/pam_fprintd.so
+[[ "$(rpm -q --queryformat '%{RELEASE}\n' fprintd fprintd-pam | grep -c '\.amethystora\.')" == 0 ]]
+grep -rq 'with-duress-fingerprint' /usr/share/authselect && false
 test -x /usr/libexec/amethystora-duress-service
 python3 -m py_compile /usr/libexec/amethystora-duress-service
 [[ "$("${DURESS}" status)" == off ]]
 [[ "$(systemctl is-enabled amethystora-duress.service 2>/dev/null)" == "enabled" ]] && false
 test ! -e /etc/amethystora/duress.d
 grep -qx "LogLevelMax=emerg" /usr/lib/systemd/system/amethystora-duress.service
+grep -qx "ExecStartPre=-/usr/libexec/amethystora-duress retire-finger" /usr/lib/systemd/system/amethystora-duress.service
 test -f /usr/share/dbus-1/system.d/org.amethystora.Duress.conf
+grep -q 'send_member="Run"' /usr/share/dbus-1/system.d/org.amethystora.Duress.conf && false
 for example in /usr/share/amethystora/duress/examples/*; do bash -n "${example}"; done
 for profile in local sssd winbind; do
     for file in /usr/share/authselect/vendor/"${profile}"/*; do
         case "${file##*/}" in
-            fingerprint-auth)
-                [[ "$(grep -c 'with-duress-fingerprint' "${file}")" == 1 ]] ;;
-            system-auth)
-                [[ "$(grep -c 'with-duress-fingerprint' "${file}")" == 1 ]]
-                [[ "$(grep -c 'with-duress-password' "${file}")" == 1 ]] ;;
-            password-auth)
+            system-auth | password-auth)
                 [[ "$(grep -c 'with-duress-password' "${file}")" == 1 ]] ;;
             nsswitch.conf) ;;
             *) [[ -L "${file}" ]] ;;
@@ -4471,20 +4463,6 @@ for profile in local sssd winbind; do
     done
 done
 authselect check >/dev/null
-DURESS_TEST="$(mktemp -d)"
-cp -a /etc/authselect "${DURESS_TEST}/before"
-authselect enable-feature with-duress-fingerprint >/dev/null
-[[ "$("${DURESS}" status)" == on ]]
-[[ "$("${DURESS}" status-fingerprint)" == on ]]
-grep -qE "^auth[[:space:]]+sufficient[[:space:]]+pam_fprintd\.so duress=deny$" /etc/pam.d/system-auth
-grep -qE "^auth[[:space:]]+\[success=done default=bad\][[:space:]]+pam_fprintd\.so duress=allow$" /etc/pam.d/fingerprint-auth
-[[ "$(diff -r "${DURESS_TEST}/before" /etc/authselect | grep -c '^[<>]')" == 5 ]]
-authselect check >/dev/null
-# (the helper's own `authselect` drift check reads /usr/etc/authselect, this image's committed /etc, which
-# exists only at runtime, not during the build; the VM suite exercises it there)
-authselect disable-feature with-duress-fingerprint >/dev/null
-diff -r "${DURESS_TEST}/before" /etc/authselect
-rm -rf "${DURESS_TEST}"
 
 # The duress password (ame security duress): off by default, and when turned on it adds one pam_exec line
 # after pam_unix in system-auth and password-auth and nowhere else, coming off leaving every file as it was.
@@ -4542,7 +4520,7 @@ grep -q '^\$6\$' <<<"${DURESS_SHA512}"
 printf '%s %s\n' "$(id -u)" "${DURESS_SHA512}" >"${DURESS_PW_DIR}/passwords"
 chmod 0600 "${DURESS_PW_DIR}/passwords"
 [[ "$(duress_act swordfish gdm-password)" == 1 ]]
-# a file readable by others is ignored, as pam_fprintd ignores a loose finger file
+# a file readable by others is ignored
 printf '%s %s\n' "$(id -u)" "${DURESS_HASH}" >"${DURESS_PW_DIR}/passwords"
 chmod 0644 "${DURESS_PW_DIR}/passwords"
 [[ "$(duress_act swordfish gdm-password)" == 1 ]]
@@ -4559,10 +4537,8 @@ done
 # one line added to each of the two files, and the feature to authselect.conf
 [[ "$(diff -r "${DURESS_PW_TEST}/before" /etc/authselect | grep -c '^[<>]')" == 3 ]]
 authselect check >/dev/null
-# both features on at once still leave a valid stack and come off cleanly
-authselect enable-feature with-duress-fingerprint >/dev/null
-authselect check >/dev/null
-authselect disable-feature with-duress-fingerprint >/dev/null
+# (the helper's own `authselect` drift check reads /usr/etc/authselect, this image's committed /etc, which
+# exists only at runtime, not during the build; the VM suite exercises it there)
 authselect disable-feature with-duress-password >/dev/null
 diff -r "${DURESS_PW_TEST}/before" /etc/authselect
 rm -rf "${DURESS_PW_TEST}"

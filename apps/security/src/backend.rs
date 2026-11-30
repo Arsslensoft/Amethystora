@@ -26,7 +26,7 @@
 //! hands over a key and one of the values this program read for it, and nothing else. Each switch names
 //! its category, and the page shows a category at a time.
 //!
-//! A duress finger or password is set up, tested and removed by `ame security duress` in a terminal, one of
+//! A duress password is set up and removed by `ame security duress` in a terminal, one of
 //! its own steps a button. Nothing is read for it: the window says no more than the report does, which is
 //! nothing about whether an account has one.
 //!
@@ -592,7 +592,7 @@ pub fn change(switches: Option<&Switches>, kind: Kind, key: &str, value: &str, a
 }
 
 /// The steps of `ame security duress` a button starts, by the recipe's own names for them
-pub const DURESS_STEPS: [&str; 8] = ["setup", "test", "action-fingerprint", "remove", "setup-password", "action-password", "remove-password", "off"];
+pub const DURESS_STEPS: [&str; 4] = ["setup-password", "action-password", "remove-password", "off"];
 
 pub fn duress_command(step: &str) -> Option<Vec<String>> {
     DURESS_STEPS.contains(&step).then(|| [AME, "security", "duress", step].iter().map(|arg| arg.to_string()).collect())
@@ -1616,6 +1616,7 @@ mod tests {
         assert_eq!(change_command(None, Kind::Setting, "VIRUS_SCAN", "off", ""), None);
         assert_eq!(duress_command("setup-password"), Some(vec![AME.into(), "security".into(), "duress".into(), "setup-password".into()]));
         assert_eq!(duress_command("forget"), None);
+        assert_eq!(duress_command("setup"), None);
         assert_eq!(duress_command(""), None);
     }
 

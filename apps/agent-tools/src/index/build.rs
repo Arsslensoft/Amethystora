@@ -5,7 +5,7 @@
 //! dump of the recipes), the header of every Amethystora helper, every Amethystora unit with what starts it
 //! and whether the image enables it, the security switches with their values, and Control's entries.
 //!
-//! Nothing about the duress finger or password goes in: no passage that names it.
+//! Nothing about the duress password goes in: no passage that names it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -485,8 +485,8 @@ mod tests {
     #[test]
     fn leaves_duress_out_and_reads_the_golden_set() {
         let passage = |text: &str| Passage { id: "x".into(), title: "t".into(), kind: "manual".into(), path: String::new(), text: text.into() };
-        assert!(!kept(&passage("A Duress finger")));
-        assert!(kept(&passage("A finger")));
+        assert!(!kept(&passage("A Duress password")));
+        assert!(kept(&passage("A password")));
         // The other tools' names leave with their sentence, and nothing else does
         assert_eq!(unnamed("Templates come first.\n\n`import` also reads the YAML files Apx writes for its stacks.\nThen more."),
             "Templates come first.\n\nThen more.");

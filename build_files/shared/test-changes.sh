@@ -165,7 +165,7 @@ printf '[Trash Info]\nPath=%s\nDeletionDate=%s\n' "${HOME}/Documents/caf%E9.txt"
 printf '[Trash Info]\nPath=%s\nDeletionDate=%s\n' "${HOME}/Documents/Vanished.txt" "$(date '+%Y-%m-%dT%H:%M:%S')" >"${TRASH}/info/vanished.txt.trashinfo"
 cat >"${ROOT}/var/lib/amethystora/security/events.json" <<EOF
 [{"id":"1-0","time":$((NOW - 50)),"level":"quiet","key":"settings","text":"lockdown was turned off, of what the image enforces"},
- {"id":"1-1","time":$((NOW - 40)),"level":"quiet","key":"settings","text":"the duress finger changed"},
+ {"id":"1-1","time":$((NOW - 40)),"level":"quiet","key":"settings","text":"the duress password changed"},
  {"id":"1-2","time":$((NOW - 30)),"level":"critical","key":"processes","text":"not a setting"}]
 EOF
 

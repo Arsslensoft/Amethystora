@@ -60,9 +60,8 @@ if [[ "${1:-}" == --print ]]; then
 fi
 
 mapfile -t FEATURES < <(features "${IMAGE_CONF}")
-# The duress finger and password are the owner's switches (amethystora-duress), not the image's: joining or
-# leaving keeps them as they were, and the sssd and winbind profiles take them as local does (08-hardening.sh)
-grep -qx with-duress-fingerprint "${CONF}" 2>/dev/null && FEATURES+=(with-duress-fingerprint)
+# The duress password is the owner's switch (amethystora-duress), not the image's: joining or leaving keeps it
+# as it was, and the sssd and winbind profiles take it as local does (08-hardening.sh)
 grep -qx with-duress-password "${CONF}" 2>/dev/null && FEATURES+=(with-duress-password)
 # ...as is the guest login's (amethystora-guest), which keeps the guest's empty password to the login screen
 grep -qx with-guest-login "${CONF}" 2>/dev/null && FEATURES+=(with-guest-login)

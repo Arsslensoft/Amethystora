@@ -360,7 +360,7 @@ systemctl start amethystora-security-watch.service
 same "11 report.json is root:wheel 0640" "$(stat -c '%U:%G %a' "${REPORT}" 2>&1)" "root:wheel 640"
 # A check failing, and a duress check failing beside it, written as the watcher writes the file
 jq -n '[{id: "firewall", state: "ok", text: "The firewall is on"}, {id: "backup-runs", state: "check", text: "Backups: none for 9 days"},
-    {id: "duress-finger", state: "check", text: "The duress finger would not run its action"}]' >"${REPORT}.new"
+    {id: "duress-password", state: "check", text: "The duress password would not run its action"}]' >"${REPORT}.new"
 chgrp wheel "${REPORT}.new" && chmod 0640 "${REPORT}.new" && mv -f "${REPORT}.new" "${REPORT}"
 ev "Main.panel.statusArea.quickSettings.menu.open(false); 'open'" >/dev/null
 refreshed() { [[ "$(st ".shield.refreshed")" -ge 1 && "$(st ".shield.state")" != '"none"' ]]; }

@@ -9,8 +9,8 @@
 #   amethystora-guest status     on, off, or broken (the switch is on and a part is missing)
 #   amethystora-guest files      the files in /etc that enable writes, one "path<TAB>file" a line, for the watcher
 #   amethystora-guest expected PATH   what enable writes at /etc/PATH
-#   amethystora-guest authselect      whether /etc/authselect is the image's own with with-guest-login (and either
-#                                     duress feature) turned on, every file as authselect writes it
+#   amethystora-guest authselect      whether /etc/authselect is the image's own with with-guest-login (and the
+#                                     duress password's feature) turned on, every file as authselect writes it
 #   amethystora-guest prepare|cleanup  run by the guest's user manager as root as it starts and after it stops
 #
 # What makes it forget, and keeps it to the login screen:
@@ -268,7 +268,7 @@ cleanup() {
 }
 
 # /etc/authselect as authselect writes it for the image's profile, the image's features and with-guest-login, with
-# either duress feature too: the watcher then takes the PAM files as the image's own
+# the duress password's feature too: the watcher then takes the PAM files as the image's own
 authselect_written() {
     [[ -f "${IMAGE_CONF}" && -f "${CONF}" ]] || return 1
     grep -qx "${FEATURE}" "${CONF}" || return 1
@@ -276,7 +276,7 @@ authselect_written() {
     profile="$(grep -vE '^[[:space:]]*(#|$)' "${CONF}" | head -n1)"
     [[ "${profile}" == "$(grep -vE '^[[:space:]]*(#|$)' "${IMAGE_CONF}" | head -n1)" ]] || return 1
     cmp -s <(grep -vE '^[[:space:]]*(#|$)' "${CONF}" | tail -n +2 |
-        grep -vxE "${FEATURE}|with-duress-fingerprint|with-duress-password") \
+        grep -vxE "${FEATURE}|with-duress-password") \
         <(grep -vE '^[[:space:]]*(#|$)' "${IMAGE_CONF}" | tail -n +2) || return 1
     local -a current
     mapfile -t current < <(grep -vE '^[[:space:]]*(#|$)' "${CONF}" | tail -n +2)

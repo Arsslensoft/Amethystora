@@ -41,7 +41,7 @@ The second level needs the first.
 
 ### What it may never do
 
-Whatever you allow, the agent may never do anything about a duress finger or password, loosen a security setting or
+Whatever you allow, the agent may never do anything about a duress password, loosen a security setting or
 turn on one that sends something away, delete from a backup or a snapshot, erase a disk, turn the AUR on, or change its
 own lock or root mode. It names such a command, and you run it yourself. It runs a security command only when you ask, and
 only one that turns protection on.
