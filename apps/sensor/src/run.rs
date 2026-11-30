@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use libbpf_rs::{Map, MapCore, MapFlags, MapHandle, RingBufferBuilder};
 
+use crate::coalesce::{CoalesceKey, JournalCoalescer};
 use crate::event::{self, Event};
 use crate::plan::{self, Kind};
 use crate::record::Record;
@@ -54,6 +55,9 @@ const JOB_QUEUE: usize = 256;
 const FOUND_QUEUE: usize = 1024;
 /// The most folders the loop records in one turn, so that it goes back to the ring buffer.
 const APPLY_PER_TURN: usize = 1024;
+/// Coalescing window and table cap for identical journal lines.
+const COALESCE_WINDOW: Duration = Duration::from_secs(5);
+const COALESCE_MAX: usize = 256;
 
 /// Runs the sensor, or just probes it (load and attach every program, then stop) for the generator.
 pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
@@ -138,6 +142,7 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
     let mut serial = (std::process::id() as u64) << 16;
     let mut drops_said = 0u64;
     let mut last_beat: Option<Instant> = None;
+    let mut coalescer = JournalCoalescer::new(COALESCE_WINDOW, COALESCE_MAX);
     loop {
         ring.poll(Duration::from_millis(500))?;
         let batch: Vec<Vec<u8>> = queue.borrow_mut().drain(..).collect();
@@ -147,6 +152,11 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
         if last_beat.is_none_or(|t| t.elapsed() >= HEARTBEAT_EVERY) {
             last_beat = Some(Instant::now());
             beat(&dropped, &mut drops_said, &busy, &mut reg);
+        }
+        if let Some(j) = &journal {
+            for line in coalescer.flush_expired(Instant::now()) {
+                let _ = j.send(&line);
+            }
         }
         for _ in 0..APPLY_PER_TURN {
             match found_rx.try_recv() {
@@ -179,7 +189,17 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
                     eprintln!("amethystora-sensor: writing a record: {e}");
                 }
                 if let Some(j) = &journal {
-                    let _ = j.send(&journal_line(&rec));
+                    let object = journal_object(&rec);
+                    let line = journal_line(&rec, &object);
+                    let key = CoalesceKey {
+                        keys: rec.keys,
+                        uid: rec.uid,
+                        comm: rec.comm.clone(),
+                        object,
+                    };
+                    for out in coalescer.push(key, line, Instant::now()) {
+                        let _ = j.send(&out);
+                    }
                 }
                 reg.register_new_dir(&ev, &rec, &job_tx);
             }
@@ -187,12 +207,8 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
     }
 }
 
-/// A short, readable copy of an event for the journal, at authpriv.notice, which the Logs app's Security
-/// view reads (SYSLOG_FACILITY=10). The watcher reads the full audit record from the sensor's own log; this
-/// is only so the raw journal view is not left empty where the sensor stands in for the audit rules.
-fn journal_line(rec: &Record) -> Vec<u8> {
-    let key = crate::keys::names_of(rec.keys).first().copied().unwrap_or("sensor");
-    let object = if !rec.dir.is_empty() {
+fn journal_object(rec: &Record) -> Vec<u8> {
+    if !rec.dir.is_empty() {
         let mut v = rec.dir.clone();
         v.push(b'/');
         v.extend_from_slice(&rec.name);
@@ -203,12 +219,19 @@ fn journal_line(rec: &Record) -> Vec<u8> {
         rec.module.clone()
     } else {
         rec.name.clone()
-    };
+    }
+}
+
+/// A short, readable copy of an event for the journal, at authpriv.notice, which the Logs app's Security
+/// view reads (SYSLOG_FACILITY=10). The watcher reads the full audit record from the sensor's own log; this
+/// is only so the raw journal view is not left empty where the sensor stands in for the audit rules.
+fn journal_line(rec: &Record, object: &[u8]) -> Vec<u8> {
+    let key = crate::keys::names_of(rec.keys).first().copied().unwrap_or("sensor");
     // authpriv (10) * 8 + notice (5) = 85
     let mut line = format!("<85>amethystora-sensor[{}]: {key}: ", std::process::id()).into_bytes();
     // A path or name is untrusted text; keep only printable bytes here (the full record keeps the kernel's
     // hex form). The watcher's own text filter handles what reaches a person.
-    for &b in &object {
+    for &b in object {
         line.push(if (0x20..0x7f).contains(&b) { b } else { b'?' });
     }
     line.extend_from_slice(
@@ -386,24 +409,40 @@ impl Registry {
     }
 
     /// A watched folder and every folder below it (writes or reads), to MAX_DEPTH.
+    /// Lists children directly through each already-open directory fd and opens subfolders via
+    /// relative `openat`, avoiding a second open + full VFS path walk per folder during boot.
     #[allow(clippy::too_many_arguments)]
     fn register_tree(&mut self, path: &[u8], w: u32, r: u32, e: u32, flags: u32, depth: u32, dirs: &Map, bss: &Map) {
-        if self.register_folder(path, w, r, e, flags, dirs, bss).is_none() || depth == 0 {
-            return;
-        }
-        // Its subfolders, not through a link. read_dir opens the folder (a self open), which is why the
-        // folder's own inode was captured in register_folder first.
-        let os = std::ffi::OsStr::from_bytes(path);
-        let Ok(entries) = fs::read_dir(os) else {
+        let Some((id, _)) = self.register_folder(path, w, r, e, flags, dirs, bss) else {
             return;
         };
-        for entry in entries.flatten() {
-            match entry.file_type() {
-                Ok(ft) if ft.is_dir() && !ft.is_symlink() => {
-                    let child = entry.path().as_os_str().as_bytes().to_vec();
-                    self.register_tree(&child, w, r, e, flags, depth - 1, dirs, bss);
-                }
-                _ => {}
+        if depth == 0 {
+            return;
+        }
+        self.register_subfolders(id, path, w, r, e, flags, depth - 1, dirs, bss);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn register_subfolders(&mut self, parent_id: u32, parent_path: &[u8], w: u32, r: u32, e: u32, flags: u32, depth: u32, dirs: &Map, bss: &Map) {
+        let (parent_raw, children) = {
+            let Some(parent) = self.folders.get(&parent_id) else {
+                return;
+            };
+            (parent.fd.as_raw_fd(), subfolders(&parent.fd, MAX_FOLDERS as usize))
+        };
+        for name in children {
+            let Some((fd, inode)) = open_folder_at(parent_raw, &name, bss) else {
+                continue;
+            };
+            let mut child_path = Vec::with_capacity(parent_path.len() + 1 + name.len());
+            child_path.extend_from_slice(parent_path);
+            child_path.push(b'/');
+            child_path.extend_from_slice(&name);
+            let Some((child_id, _)) = self.register_found(child_path.clone(), fd, inode, w, r, e, flags, dirs) else {
+                continue;
+            };
+            if depth > 0 {
+                self.register_subfolders(child_id, &child_path, w, r, e, flags, depth - 1, dirs, bss);
             }
         }
     }
@@ -418,13 +457,15 @@ impl Registry {
     /// Records an opened folder under its inode, within the budget.
     #[allow(clippy::too_many_arguments)]
     fn register_found(&mut self, path: Vec<u8>, fd: OwnedFd, inode: u64, w: u32, r: u32, e: u32, flags: u32, dirs: &Map) -> Option<(u32, u64)> {
-        let id = if let Some(&id) = self.by_inode.get(&inode) {
+        let (id, changed) = if let Some(&id) = self.by_inode.get(&inode) {
             let rec = self.folders.get_mut(&id).unwrap();
+            let before = (rec.write_keys, rec.read_keys, rec.exec_keys, rec.flags);
             rec.write_keys |= w;
             rec.read_keys |= r;
             rec.exec_keys |= e;
             rec.flags |= flags;
-            id
+            let after = (rec.write_keys, rec.read_keys, rec.exec_keys, rec.flags);
+            (id, after != before)
         } else {
             if self.next_id >= MAX_FOLDERS {
                 self.note_full("table".to_string());
@@ -440,12 +481,14 @@ impl Registry {
             self.next_id += 1;
             self.by_inode.insert(inode, id);
             self.folders.insert(id, FolderRec { fd, path, write_keys: w, read_keys: r, exec_keys: e, flags });
-            id
+            (id, true)
         };
-        let rec = &self.folders[&id];
-        let mut val = Vec::with_capacity(20);
-        val.extend_from_slice(&rec.id_bytes(id));
-        let _ = dirs.update(&inode.to_ne_bytes(), &val, MapFlags::ANY);
+        if changed {
+            let rec = &self.folders[&id];
+            let mut val = Vec::with_capacity(20);
+            val.extend_from_slice(&rec.id_bytes(id));
+            let _ = dirs.update(&inode.to_ne_bytes(), &val, MapFlags::ANY);
+        }
         Some((id, inode))
     }
 
@@ -639,6 +682,23 @@ fn open_folder(path: &[u8], bss: &Map) -> Option<(OwnedFd, u64)> {
     let cpath = CString::new(path).ok()?;
     let fd = unsafe {
         libc::open(cpath.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+    };
+    if fd < 0 {
+        return None;
+    }
+    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
+    Some((owned, registered_inode(bss)?))
+}
+
+/// Opens a direct child subfolder relative to an already-open parent descriptor during boot registration.
+fn open_folder_at(parent: RawFd, name: &[u8], bss: &Map) -> Option<(OwnedFd, u64)> {
+    let cname = CString::new(name).ok()?;
+    let fd = unsafe {
+        libc::openat(
+            parent,
+            cname.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
     };
     if fd < 0 {
         return None;

@@ -21,9 +21,20 @@ if [ "${HOOKS_VERBOSE}" == "true" ] ; then
 	set -x
 fi
 
+# Fast path: when neither the OS deployment nor the hooks directory changed since the last completed run
+# (and no new-installation marker is waiting), skip spawning every hook script just to exit on version-script.
+BOOT_STAMP="${AMETHYSTORA_BOOT_STAMP:-/usr/libexec/amethystora-boot-stamp}"
+if [ -x "${BOOT_STAMP}" ] && ! AMETHYSTORA_SYSTEM_HOOKS_DIR="${SYSTEM_HOOKS_DIRECTORY}" "${BOOT_STAMP}" check system-setup; then
+	exit 0
+fi
+
 if [ -d "${SYSTEM_HOOKS_DIRECTORY}" ] ; then
-	for script in $SYSTEM_HOOKS_DIRECTORY/* ; do
-		bash $script
+	for script in "${SYSTEM_HOOKS_DIRECTORY}"/* ; do
+		[ -f "${script}" ] || continue
+		bash "${script}"
 	done
 fi
 
+if [ -x "${BOOT_STAMP}" ]; then
+	AMETHYSTORA_SYSTEM_HOOKS_DIR="${SYSTEM_HOOKS_DIRECTORY}" "${BOOT_STAMP}" stamp system-setup || true
+fi

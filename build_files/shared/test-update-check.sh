@@ -17,11 +17,21 @@ for tool in rpm-ostree bootc skopeo; do
     cat >"${T}/bin/${tool}" <<STANDIN
 #!/usr/bin/bash
 case "\$*" in
-    "status --json") cat "${T}/${tool}.status" ;;
+    "status --json")
+        [[ ! -s "${T}/${tool}.status.err" ]] || cat "${T}/${tool}.status.err" >&2
+        cat "${T}/${tool}.status"
+        exit "\$(cat "${T}/${tool}.status.code" 2>/dev/null || echo 0)"
+        ;;
     "status --format=json") cat "${T}/${tool}.status"; exit "\$(cat "${T}/${tool}.status.code" 2>/dev/null || echo 0)" ;;
     "upgrade --check") cat "${T}/${tool}.check"; exit "\$(cat "${T}/${tool}.check.code")" ;;
-    *--raw*) cat "${T}/${tool}.raw" ;;
-    inspect*) cat "${T}/${tool}.inspect" ;;
+    *--raw*)
+        [[ ! -s "${T}/${tool}.raw.err" ]] || cat "${T}/${tool}.raw.err" >&2
+        cat "${T}/${tool}.raw"
+        ;;
+    inspect*)
+        [[ ! -s "${T}/${tool}.inspect.err" ]] || cat "${T}/${tool}.inspect.err" >&2
+        cat "${T}/${tool}.inspect"
+        ;;
     *) echo "\${0##*/}: not a stand-in for \$*" >&2; exit 64 ;;
 esac
 STANDIN
@@ -148,4 +158,19 @@ grep -q -- '--msgid An update is waiting Packages you added to the system have n
     fail "the notice does not say which packages: $(cat "${T}/said" 2>/dev/null)"
 "${HELPER}" notify
 [[ "$(wc -l <"${T}/said")" == 1 ]] || fail "the same update was said twice"
+
+# --- Warnings on stderr from rpm-ostree or skopeo must not break JSON parsing ------------------------------------
+echo 'notice: checking ostree repository' >"${T}/rpm-ostree.status.err"
+echo 'time="2026-11-29" level=warning msg="transient notice"' >"${T}/skopeo.inspect.err"
+unset TRIGGER_UNIT
+"${HELPER}" check || fail "stderr notices corrupted JSON parsing: $(cat "${FOUND}" 2>/dev/null)"
+jq -e '.error == null and .booted == "booted1"' "${FOUND}" >/dev/null ||
+    fail "stderr notices broke available.json: $(cat "${FOUND}")"
+# On actual failure, stderr is captured as the error message
+echo 'error: daemon unreachable' >"${T}/rpm-ostree.status.err"
+echo 1 >"${T}/rpm-ostree.status.code"
+"${HELPER}" check 2>/dev/null && fail "failing rpm-ostree status succeeded"
+jq -e '.error == "error: daemon unreachable"' "${FOUND}" >/dev/null ||
+    fail "stderr failure message was not recorded: $(cat "${FOUND}")"
+rm -f "${T}/rpm-ostree.status.err" "${T}/rpm-ostree.status.code" "${T}/skopeo.inspect.err"
 exit 0

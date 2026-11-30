@@ -15,13 +15,18 @@
 
 set -uo pipefail
 
-FINDINGS=/var/log/amethystora-clamav-findings.log
+FINDINGS="${AMETHYSTORA_CLAMAV_FINDINGS:-/var/log/amethystora-clamav-findings.log}"
+CONFIG_HELPER="${AMETHYSTORA_CLAMAV_CONFIG:-/usr/libexec/amethystora-security-config}"
+SIG_AGE_HELPER="${AMETHYSTORA_CLAMAV_SIG_AGE:-/usr/libexec/amethystora-clamav-signature-age}"
+YARA_HELPER="${AMETHYSTORA_CLAMAV_YARA:-/usr/libexec/amethystora-yara}"
+TEXT_HELPER="${AMETHYSTORA_CLAMAV_TEXT:-/usr/libexec/amethystora-security-text}"
+QUARANTINE_HELPER="${AMETHYSTORA_CLAMAV_QUARANTINE:-/usr/libexec/amethystora-quarantine}"
 
 # Whether to scan at all (ExecCondition=, --check): never while VIRUS_SCAN=off in
 # /etc/amethystora/security.conf, and while it is manual, only when somebody asked rather than the weekly
 # timer. systemd names what started the unit in TRIGGER_UNIT.
 wanted() {
-    case "$(/usr/libexec/amethystora-security-config VIRUS_SCAN)" in
+    case "$("${CONFIG_HELPER}" VIRUS_SCAN)" in
         off) return 1 ;;
         manual) [[ "${TRIGGER_UNIT:-}" != amethystora-clamav-scan.timer ]] ;;
         *) [[ "${TRIGGER_UNIT:-}" != amethystora-clamav-scan.timer ]] || on_mains ;;
@@ -46,14 +51,14 @@ if [[ "${1:-}" == --check ]]; then
     exit
 fi
 if ! wanted; then
-    echo "Not scanning: VIRUS_SCAN in /etc/amethystora/security.conf says $(/usr/libexec/amethystora-security-config VIRUS_SCAN)."
+    echo "Not scanning: VIRUS_SCAN in /etc/amethystora/security.conf says $("${CONFIG_HELPER}" VIRUS_SCAN)."
     exit 0
 fi
 
 # A scan is only worth as much as the signatures behind it, and nothing else checks them: freshclam is a
 # daemon that stays active whether or not its downloads ever reach the network, so a machine can scan
 # with year-old signatures every Sunday and look exactly like a machine that is clean.
-SIGNATURE_AGE="$(/usr/libexec/amethystora-clamav-signature-age)"
+SIGNATURE_AGE="$("${SIG_AGE_HELPER}")"
 case $? in
     0)
         STALE_SIGNATURES=0
@@ -64,7 +69,7 @@ case $? in
         echo "proves nothing: check whether this machine can reach the network."
         ;;
     *)
-        echo "No virus signatures in /var/lib/clamav: clamav-freshclam.service has never finished a"
+        echo "No virus signatures in /var/lib/clamav: clamav-freshclam has never finished a"
         echo "download, so there is nothing to scan with."
         exit 2
         ;;
@@ -75,9 +80,16 @@ esac
 # passes the descriptor, because clamd runs as its own user and cannot read into home directories.
 # Directories left out of the scan are set as ExcludePath in /etc/clamd.d/scan.conf.
 TARGETS=()
-for target in /var/home /var/roothome /tmp /var/tmp; do
-    [[ -d "${target}" ]] && TARGETS+=("${target}")
-done
+if [[ -n "${AMETHYSTORA_CLAMAV_TARGETS:-}" ]]; then
+    read -ra _raw_targets <<<"${AMETHYSTORA_CLAMAV_TARGETS}"
+    for target in "${_raw_targets[@]}"; do
+        [[ -d "${target}" ]] && TARGETS+=("${target}")
+    done
+else
+    for target in /var/home /var/roothome /tmp /var/tmp; do
+        [[ -d "${target}" ]] && TARGETS+=("${target}")
+    done
+fi
 [[ ${#TARGETS[@]} -gt 0 ]] || exit 0
 
 OUTPUT="$(clamdscan --fdpass --multiscan --infected "${TARGETS[@]}" 2>&1)"
@@ -87,21 +99,23 @@ STATUS=$?
 STOPPED=0
 grep -E '^(ERROR: |LibClamAV Error: File tree walk aborted)' <<<"${OUTPUT}" | grep -qv '^ERROR: Could not connect' && STOPPED=1
 EARLY="The scan stopped before it finished, so the rest was not scanned. It found only what is listed here."
-# clamd counts a socket or a pipe (an X server's in /tmp/.X11-unix, an agent's) as an error, and clamdscan then
-# exits 2 as if nothing could be scanned: such a file holds nothing to scan, so a scan whose only errors are those
-# ended as it would have without them
-UNSUPPORTED=': Not supported file type$'
-if [[ ${STATUS} -eq 2 && ${STOPPED} -eq 0 ]] &&
-    [[ "$(sed -n 's/^Total errors: //p' <<<"${OUTPUT}")" == "$(grep -c "${UNSUPPORTED}" <<<"${OUTPUT}")" ]]; then
-    [[ "$(sed -n 's/^Infected files: //p' <<<"${OUTPUT}")" == 0 ]] && STATUS=0 || STATUS=1
+# clamd counts sockets, pipes, broken symlinks, and transient vanished files in active workspaces or /tmp
+# as per-file errors, causing clamdscan to exit 2 even when every scannable file completed cleanly.
+# Treat exit 2 as clean (or exit 1 if malware was found) when the scan was not aborted and every counted
+# error is one of these benign per-file cases.
+BENIGN_ERROR=': (Not supported file type|No such file or directory|Can'\''t open file or directory|Can'\''t access file|File path check failure: No such file or directory|Empty file)(\.? ERROR)?$'
+TOTAL_ERRORS="$(sed -n 's/^Total errors: //p' <<<"${OUTPUT}" | tail -n1)"
+BENIGN_COUNT="$(grep -Ec "${BENIGN_ERROR}" <<<"${OUTPUT}" || true)"
+if [[ ${STATUS} -eq 2 && ${STOPPED} -eq 0 && -n "${TOTAL_ERRORS}" && "${TOTAL_ERRORS}" == "${BENIGN_COUNT}" ]]; then
+    [[ "$(sed -n 's/^Infected files: //p' <<<"${OUTPUT}" | tail -n1)" == 0 ]] && STATUS=0 || STATUS=1
 fi
 # What is written to the journal and the findings log, which `ame security scan` shows in a terminal: a file
 # name is whatever somebody called a file, so it is made safe to show first, and libclamav's own warnings and the
-# files it could not read are left out, which would push a finding off the screen. The paths acted on are the
+# benign per-file messages are left out, which would push a finding off the screen. The paths acted on are the
 # real ones, read from OUTPUT itself.
 # A YARA rule's match names the rule's author, as its licence asks (amethystora-yara).
-SHOWN="$(grep -v -e '^LibClamAV Warning: ' -e "${UNSUPPORTED}" <<<"${OUTPUT}" | /usr/libexec/amethystora-yara credit |
-    /usr/libexec/amethystora-security-text --lines --max 1000)"
+SHOWN="$(grep -Ev -e '^LibClamAV Warning: ' -e "${BENIGN_ERROR}" <<<"${OUTPUT}" | "${YARA_HELPER}" credit |
+    "${TEXT_HELPER}" --lines --max 1000)"
 
 case "${STATUS}" in
     0)
@@ -114,15 +128,15 @@ case "${STATUS}" in
     1)
         # Findings. The journal entry is what shows up in `systemctl status`, the file is what
         # `ame security scan` reads, and both say what was done to each file, if anything was.
-        MODE="$(/usr/libexec/amethystora-security-config ON_DETECTION)"
+        MODE="$("${CONFIG_HELPER}" ON_DETECTION)"
         FOUND=()
         while IFS= read -r line; do
             [[ "${line}" =~ ^(/.*):\ [^\ ]+\ FOUND$ ]] && FOUND+=("${BASH_REMATCH[1]}")
         done <<<"${OUTPUT}"
         DONE=""
         if [[ "${MODE}" != report && ${#FOUND[@]} -gt 0 ]]; then
-            DONE="$(/usr/libexec/amethystora-quarantine act "${FOUND[@]}" |
-                awk -F'\t' '{ print "  " $1 ": " $3 }' | /usr/libexec/amethystora-security-text --lines --max 1000)"
+            DONE="$("${QUARANTINE_HELPER}" act "${FOUND[@]}" |
+                awk -F'\t' '{ print "  " $1 ": " $3 }' | "${TEXT_HELPER}" --lines --max 1000)"
         fi
         echo "Infected files found. On detection: ${MODE}."
         [[ "${STOPPED}" -eq 0 ]] || echo "${EARLY}"

@@ -138,6 +138,14 @@ if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
 
     # Install Nvidia RPMs
     IMAGE_NAME="${BASE_IMAGE_NAME}" AKMODNV_PATH="/tmp/akmods-rpms" MULTILIB=0 /tmp/akmods-rpms/ublue-os/nvidia-install.sh
+    # Replace upstream's force_drivers with add_drivers and drop server/CUDA-only modules (nvidia_peermem,
+    # nvidia_uvm) from the initramfs: force_drivers packed every GPU vendor's firmware and ran serial modprobe
+    # in dracut-pre-udev (~7.8s stall before udevd even starts, with nvidia_peermem failing on desktops).
+    # add_drivers lets udev load only the driver matching present PCI hardware in parallel with storage/TPM init.
+    cat >/usr/lib/dracut/dracut.conf.d/99-nvidia.conf <<'EOF'
+# Amethystora (03-install-kernel-akmods.sh): load only GPU drivers matching present PCI hardware via udev.
+add_drivers+=" i915 amdgpu nvidia nvidia_drm nvidia_modeset "
+EOF
     rm -f /usr/share/vulkan/icd.d/nouveau_icd.*.json
     ln -sf libnvidia-ml.so.1 /usr/lib64/libnvidia-ml.so
     # Where NVIDIA's driver is not loaded (no NVIDIA card, a card this flavor's driver does not drive, Secure Boot
@@ -145,6 +153,15 @@ if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
     for unit in nvidia-persistenced.service nvidia-cdi-refresh.service; do
         mkdir -p "/usr/lib/systemd/system/${unit}.d"
         printf '[Unit]\nConditionPathExists=/sys/module/nvidia\n' >"/usr/lib/systemd/system/${unit}.d/10-amethystora-driver.conf"
+    done
+    # Take nvidia-cdi-refresh.service off multi-user.target so boot does not stall ~630 ms or wake a D3cold dGPU.
+    # Container runtimes (docker/podman) pull it on demand, and 17-cleanup.sh enables amethystora-nvidia-cdi-refresh.timer
+    # to refresh /var/run/cdi/nvidia.yaml shortly after boot for rootless podman and `ame dev gpu`.
+    systemctl disable nvidia-cdi-refresh.service
+    for unit in docker.service podman.socket; do
+        mkdir -p "/usr/lib/systemd/system/${unit}.d"
+        printf '[Unit]\nWants=nvidia-cdi-refresh.service\nAfter=nvidia-cdi-refresh.service\n' \
+            >"/usr/lib/systemd/system/${unit}.d/20-amethystora-nvidia-cdi.conf"
     done
     mkdir -p /usr/lib/bootc/kargs.d
     tee /usr/lib/bootc/kargs.d/00-nvidia.toml <<EOF

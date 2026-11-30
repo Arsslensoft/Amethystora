@@ -6,7 +6,7 @@ Documentation=man:clamdscan(1)
 # machine is not being scanned, so it has to reach the scan itself, which reports it and fails properly.
 # The socket starts clamd as clamdscan connects, and amethystora-clamd-idle.timer stops it afterwards.
 Wants=clamd@scan.socket
-After=clamd@scan.socket clamav-freshclam.service
+After=clamd@scan.socket clamav-freshclam-once.service clamav-freshclam.service
 # Nothing was scanned, or something was found. Either way, say so to whoever is logged in.
 OnFailure=amethystora-scan-alert@%n.service
 

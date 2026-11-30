@@ -47,16 +47,23 @@ done
 # `ame security kernel off` masks them in /etc: applied in the initramfs, which has no /etc of the machine's,
 # they could never be turned off, and kexec_load_disabled and unprivileged_bpf_disabled cannot go back
 mv /usr/lib/sysctl.d/60-amethystora-hardening.conf "${HIDDEN}/"
+if [[ -f /usr/lib/sysctl.d/60-amethystora-network.conf ]]; then
+    mv /usr/lib/sysctl.d/60-amethystora-network.conf "${HIDDEN}/"
+fi
 
 export DRACUT_NO_XATTR=1
 # Never multipath, which no image's initramfs had: dx's packages bring its tools (device-mapper-multipath), and they are
-# installed before this now (the packages-dx layer, plans/done/PLAN-build-layers.md), where they came after it before
+# installed before this now (the packages-dx layer, plans/done/PLAN-build-layers.md), where they came after it before.
+# Additional unused modules (SAN/network root, FIPS, debug trackers) are pruned in 55-amethystora-lean.conf.
 /usr/bin/dracut --no-hostonly --kver "$QUALIFIED_KERNEL" --reproducible -v \
     --add "${DRACUT_MODULES[*]}" --omit multipath -f "/lib/modules/$QUALIFIED_KERNEL/initramfs.img"
 chmod 0600 "/lib/modules/$QUALIFIED_KERNEL/initramfs.img"
 
 mv -f "${HIDDEN}/os-release" /etc/os-release
 mv "${HIDDEN}/60-amethystora-hardening.conf" /usr/lib/sysctl.d/
+if [[ -f "${HIDDEN}/60-amethystora-network.conf" ]]; then
+    mv "${HIDDEN}/60-amethystora-network.conf" /usr/lib/sysctl.d/
+fi
 find "${HIDDEN}" -name '*.conf' -exec mv -t /usr/lib/modules-load.d/ {} +
 rmdir "${HIDDEN}"
 
