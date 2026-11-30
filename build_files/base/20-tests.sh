@@ -5120,7 +5120,8 @@ test -x /usr/libexec/amethystora-quarantine
 [[ "$(/usr/libexec/amethystora-security-config REALTIME)" == off ]]
 grep -q "^ON_DETECTION=report$" /etc/amethystora/security.conf
 for script in amethystora-clamav-scan amethystora-clamav-onaccess; do
-    grep -q "/usr/libexec/amethystora-quarantine act" "/usr/libexec/${script}"
+    grep -q "/usr/libexec/amethystora-quarantine" "/usr/libexec/${script}"
+    grep -qE '(/usr/libexec/amethystora-quarantine|"\$\{QUARANTINE_HELPER\}") act' "/usr/libexec/${script}"
 done
 # The helper scans each file again itself before it acts, whoever called it, and acts from inside the file's
 # own folder, so an account swapping a folder or the file for a link cannot point root anywhere else
