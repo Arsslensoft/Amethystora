@@ -19,8 +19,8 @@ pub const SECURITY: &str = "amethystora-security";
 pub const PAGES: [&str; 2] = ["wrong", "changed"];
 
 /// What Security's command line opens: its pages and Settings' categories (`openable` in apps/security/src/backend.rs)
-const SECURITY_PAGES: [&str; 17] = [
-    "scan", "network", "apps", "containers", "events", "settings", "settings/watching", "settings/audit", "settings/detection", "settings/scans", "settings/network", "settings/logins",
+const SECURITY_PAGES: [&str; 18] = [
+    "checks", "scan", "network", "apps", "containers", "events", "settings", "settings/watching", "settings/audit", "settings/detection", "settings/scans", "settings/network", "settings/logins",
     "settings/devices", "settings/apps", "settings/system", "settings/notices", "settings/away",
 ];
 

@@ -14,7 +14,10 @@ pub fn icon(name: &str, size: i32) -> Icon {
 pub fn data(name: &str) -> &'static IconData {
     match name {
         "shield" => &SHIELD,
+        "shield-check" => &SHIELD_CHECK,
         "shield-alert" => &SHIELD_ALERT,
+        "search" => &SEARCH,
+        "close" => &CLOSE,
         "scan" => &SCAN,
         "book" => &BOOK,
         "refresh" => &REFRESH,
@@ -28,6 +31,8 @@ pub fn data(name: &str) -> &'static IconData {
         "arrow-right" => &ARROW_RIGHT,
         "arrow-left" => &ARROW_LEFT,
         "chevron" => &CHEVRON,
+        "chevron-down" => &CHEVRON_DOWN,
+        "chevron-up" => &CHEVRON_UP,
         "terminal" => &TERMINAL,
         "copy" => &COPY,
         "key" => &KEY,
@@ -60,6 +65,29 @@ static SHIELD: IconData = IconData {
     view: 24.0,
     shapes: &[
         Shape { d: "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z", fill: false, stroke: true, width: None },
+    ],
+};
+
+static SHIELD_CHECK: IconData = IconData {
+    view: 24.0,
+    shapes: &[
+        Shape { d: "M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z", fill: false, stroke: true, width: None },
+        Shape { d: "M8.5 12l2.5 2.5 4.5-5", fill: false, stroke: true, width: None },
+    ],
+};
+
+static SEARCH: IconData = IconData {
+    view: 24.0,
+    shapes: &[
+        Shape { d: "M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0z", fill: false, stroke: true, width: None },
+        Shape { d: "M15.5 15.5L20 20", fill: false, stroke: true, width: None },
+    ],
+};
+
+static CLOSE: IconData = IconData {
+    view: 24.0,
+    shapes: &[
+        Shape { d: "M6 6l12 12M18 6L6 18", fill: false, stroke: true, width: None },
     ],
 };
 
@@ -160,6 +188,20 @@ static CHEVRON: IconData = IconData {
     view: 24.0,
     shapes: &[
         Shape { d: "M9 6l6 6-6 6", fill: false, stroke: true, width: None },
+    ],
+};
+
+static CHEVRON_DOWN: IconData = IconData {
+    view: 24.0,
+    shapes: &[
+        Shape { d: "M6 9l6 6 6-6", fill: false, stroke: true, width: None },
+    ],
+};
+
+static CHEVRON_UP: IconData = IconData {
+    view: 24.0,
+    shapes: &[
+        Shape { d: "M6 15l6-6 6 6", fill: false, stroke: true, width: None },
     ],
 };
 

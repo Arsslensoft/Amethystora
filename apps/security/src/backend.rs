@@ -87,7 +87,7 @@ pub const HISTORY_LENGTH: usize = 20;
 pub const FINDINGS_KEPT: usize = 500;
 
 /// The pages `amethystora-security PAGE` opens, besides the overview
-pub const PAGES: [&str; 6] = ["scan", "network", "apps", "containers", "events", "settings"];
+pub const PAGES: [&str; 7] = ["checks", "scan", "network", "apps", "containers", "events", "settings"];
 /// The Settings page's categories, which `amethystora-security settings/CATEGORY` opens (the shield in the top bar opens
 /// the one a line is about). Never the Under duress page, whose page must look the same whatever an account has.
 pub const CATEGORIES: [&str; 11] =

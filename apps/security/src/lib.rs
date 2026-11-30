@@ -8,11 +8,13 @@ mod icons;
 mod page;
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use amethystora_ui::adw::prelude::*;
 use amethystora_ui::app::{self, App, Shell, Spec};
+use amethystora_ui::ui::Pause;
 use amethystora_ui::{gdk, gio, glib, gtk, t};
 
 use backend::{Entry, Events, Found, Inventory, Label, Network, Permissions, Report, Scanner, Signatures, Switches};
@@ -98,6 +100,9 @@ pub(crate) const EVENTS_AT_ONCE: usize = 50;
 #[derive(Default)]
 pub(crate) struct PageState {
     pub page: String,
+    pub search: String,
+    pub expanded_sections: HashMap<String, bool>,
+    pub expanded_details: HashSet<String>,
     pub events_shown: usize,
     pub report: Option<Report>,
     pub scanner: Option<Scanner>,
@@ -150,13 +155,17 @@ pub struct Security {
     opened: Cell<bool>,
     /// How many columns the grids have: three, then two and one in a narrow window
     columns: Cell<i32>,
+    /// The search field is being emptied by the window itself
+    clearing: Cell<bool>,
+    search_pause: Pause,
 }
 
 impl App for Security {
-    /// `amethystora-security scan` opens the virus scanner, `amethystora-security network` network protection,
-    /// `amethystora-security apps` what each app can reach, `amethystora-security containers` what is installed
-    /// outside Flatpak, `amethystora-security events` what the watcher found, `amethystora-security settings`
-    /// every switch, and `amethystora-security settings/CATEGORY` one category of them
+    /// `amethystora-security checks` opens the checks, `amethystora-security scan` the virus scanner,
+    /// `amethystora-security network` network protection, `amethystora-security apps` what each app can reach,
+    /// `amethystora-security containers` what is installed outside Flatpak, `amethystora-security events` what the
+    /// watcher found, `amethystora-security settings` every switch, and `amethystora-security settings/CATEGORY` one
+    /// category of them
     fn open(&self, args: &[String]) {
         let page = args.iter().find(|arg| !arg.starts_with('-')).filter(|page| backend::openable(page)).cloned();
         if !self.opened.replace(true) {
@@ -166,6 +175,7 @@ impl App for Security {
             glib::spawn_future_local(async move { this.reload().await });
         } else if let Some(page) = page {
             self.state.borrow_mut().notice.clear();
+            self.clear_search_text();
             self.show(&page, None);
         }
     }
@@ -204,11 +214,14 @@ impl Security {
             machine_bus: RefCell::new(None),
             opened: Cell::new(false),
             columns: Cell::new(3),
+            clearing: Cell::new(false),
+            search_pause: Pause::default(),
         });
         this.history.replace(backend::load_history(&this.home));
         shell.window.set_title(Some(&t!("Amethystora Security")));
         shell.window.set_content(Some(&this.frame.root));
         this.narrow();
+        this.keys();
         this.drops();
         // Nothing has the keyboard's focus until it is used, as on the page: otherwise the first command one can
         // select text in would take it, and show its caret
@@ -283,6 +296,62 @@ impl Security {
                 }
             });
         }
+    }
+
+    /// Ctrl+F or / focuses the search box; Escape clears an active search
+    fn keys(&self) {
+        let keys = gtk::EventControllerKey::new();
+        let me = self.me.clone();
+        keys.connect_key_pressed(move |controller, key, _, modifiers| {
+            let Some(this) = me.upgrade() else { return glib::Propagation::Proceed };
+            let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
+            let typing = controller
+                .widget()
+                .and_then(|window| window.root())
+                .and_then(|root| root.focus())
+                .is_some_and(|focus| focus.is::<gtk::Text>());
+            if (ctrl && matches!(key, gdk::Key::f | gdk::Key::F)) || (key == gdk::Key::slash && !ctrl && !typing) {
+                this.frame.search.grab_focus();
+                this.frame.search.select_region(0, -1);
+                return glib::Propagation::Stop;
+            }
+            if key == gdk::Key::Escape && !this.state.borrow().search.is_empty() {
+                this.clear_search();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        self.shell.window.add_controller(keys);
+    }
+
+    pub(crate) fn clear_search_text(&self) {
+        self.search_pause.cancel();
+        self.state.borrow_mut().search.clear();
+        self.clearing.set(true);
+        self.frame.search.set_text("");
+        self.clearing.set(false);
+        self.frame.search_clear.set_visible(false);
+    }
+
+    pub(crate) fn clear_search(&self) {
+        self.clear_search_text();
+        self.render();
+    }
+
+    pub(crate) fn searched(self: &Rc<Self>, text: &str) {
+        if self.clearing.get() {
+            return;
+        }
+        let query = text.trim().to_string();
+        self.frame.search_clear.set_visible(!text.is_empty());
+        self.state.borrow_mut().search = query.clone();
+        self.search_pause.cancel();
+        if query.is_empty() {
+            self.render();
+            return;
+        }
+        let this = self.clone();
+        self.search_pause.after_typing(move || this.render());
     }
 
     // --- Dropping files -------------------------------------------------------------------------------------
