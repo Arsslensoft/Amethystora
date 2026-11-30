@@ -14,6 +14,7 @@ use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::i18n::{self, DateStyle, ListKind};
 use amethystora_ui::icon::Icon;
 use amethystora_ui::ui::{self, Bar};
+use amethystora_ui::glib::Unichar;
 use amethystora_ui::{adw, gdk, glib, gtk, process, t};
 use gtk::prelude::*;
 
@@ -62,11 +63,13 @@ impl Badge {
     }
 }
 
-/// The sidebar, the page beside it, and the zone a file is dropped on
+/// The sidebar, the search bar, the page beside it, and the zone a file is dropped on
 pub(crate) struct Frame {
     pub root: gtk::Overlay,
     pub view: gtk::Box,
     pub scroller: gtk::ScrolledWindow,
+    pub search: gtk::Text,
+    pub search_clear: gtk::Button,
     pub nav: Vec<(&'static str, NavButton, Badge)>,
     pub terminal: gtk::Label,
     pub drop: gtk::Label,
@@ -84,6 +87,7 @@ impl Frame {
         let mut buttons = Vec::new();
         for (page, icon_name, text) in [
             ("overview", "shield", t!("Overview")),
+            ("checks", "shield-check", t!("Checks")),
             ("scan", "scan", t!("Virus scan")),
             ("network", "globe", t!("Network")),
             ("apps", "apps", t!("Apps")),
@@ -98,6 +102,7 @@ impl Frame {
             button.button.connect_clicked(move |_| {
                 if let Some(this) = weak.upgrade() {
                     this.state.borrow_mut().notice.clear();
+                    this.clear_search_text();
                     this.show(page, None);
                 }
             });
@@ -112,11 +117,54 @@ impl Frame {
         let code = terminal.last_child().and_downcast::<gtk::Label>().expect("the command under the words");
         sidebar.foot.append(&terminal);
 
+        // The search field at the top of the window, with the window controls beside it
+        let placeholder = t!("Search features, apps, events, containers…");
+        let search = gtk::Text::builder().accessible_role(gtk::AccessibleRole::TextBox).placeholder_text(&placeholder).hexpand(true).build();
+        search.update_property(&[gtk::accessible::Property::Label(&placeholder)]);
+        let clear_label = t!("Clear search");
+        let search_clear = gtk::Button::builder().child(&icons::icon("close", 14)).css_classes(["plain", "search-clear"]).visible(false).tooltip_text(&clear_label).build();
+        search_clear.update_property(&[gtk::accessible::Property::Label(&clear_label)]);
+        let field = ui::hbox(8, &["search"]);
+        field.append(&icons::icon("search", 17));
+        field.append(&search);
+        field.append(&search_clear);
+        let field_clamp = adw::Clamp::builder().maximum_size(360).tightening_threshold(360).child(&field).build();
+        field_clamp.set_valign(gtk::Align::Center);
+        let topbar = ui::hbox(0, &["topbar"]);
+        let spacer = ui::hbox(0, &[]);
+        spacer.set_hexpand(true);
+        topbar.append(&spacer);
+        topbar.append(&field_clamp);
+        let controls = frame::controls();
+        controls.set_valign(gtk::Align::Center);
+        topbar.append(&controls);
+        search.connect_changed({
+            let weak = me.clone();
+            move |text| {
+                if let Some(this) = weak.upgrade() {
+                    this.rc().searched(&text.text());
+                }
+            }
+        });
+        search_clear.connect_clicked({
+            let weak = me.clone();
+            move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.clear_search();
+                    this.frame.search.grab_focus();
+                }
+            }
+        });
+
         let view = ui::vbox(0, &["view"]);
         view.set_vexpand(true);
         let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&view).build();
         scroller.add_css_class("main");
-        let layout = frame::with_sidebar(&sidebar.root, &scroller, 264, true);
+        let main = ui::vbox(0, &[]);
+        main.set_vexpand(true);
+        main.append(&topbar);
+        main.append(&scroller);
+        let layout = frame::with_sidebar(&sidebar.root, &main, 264, false);
 
         let drop = ui::line(&t!("Drop to scan"), &["drop"]);
         drop.set_xalign(0.5);
@@ -126,7 +174,7 @@ impl Frame {
         let root = gtk::Overlay::new();
         root.set_child(Some(&layout));
         root.add_overlay(&drop);
-        Frame { root, view, scroller, nav: buttons, terminal: code, drop, shown: Default::default() }
+        Frame { root, view, scroller, search, search_clear, nav: buttons, terminal: code, drop, shown: Default::default() }
     }
 }
 
@@ -394,6 +442,106 @@ fn ellipsized(text: &str, classes: &[&str]) -> gtk::Label {
     label
 }
 
+/// Letters without their accents, in lower case, so that search finds "écran" by "ecran"
+pub(crate) fn plain(text: &str) -> String {
+    glib::normalize(text, glib::NormalizeMode::Default).chars().filter(|c| !c.is_mark()).collect::<String>().to_lowercase()
+}
+
+fn matches_words(parts: &[&str], words: &[String]) -> bool {
+    if words.is_empty() {
+        return true;
+    }
+    let hay = plain(&parts.join(" "));
+    words.iter().all(|word| hay.contains(word.as_str()))
+}
+
+/// Splits a multi-sentence or long description into a short first sentence and optional remaining detail text
+pub(crate) fn split_short_sentence(text: &str) -> (String, Option<String>) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return (String::new(), None);
+    }
+    if let Some(dot) = trimmed.find(". ") {
+        let first = &trimmed[..=dot];
+        let rest = trimmed[dot + 2..].trim();
+        if first.chars().count() <= 92 && !rest.is_empty() {
+            return (first.to_string(), Some(rest.to_string()));
+        }
+    }
+    if trimmed.chars().count() > 84 {
+        for sep in [", but ", ": ", "; ", ", and ", ", so ", ", which "] {
+            if let Some(pos) = trimmed.find(sep) {
+                let chars = trimmed[..pos].chars().count();
+                if (18..=82).contains(&chars) {
+                    let head = trimmed[..pos].trim_end_matches('.');
+                    return (format!("{head}."), Some(trimmed.to_string()));
+                }
+            }
+        }
+        if trimmed.chars().count() > 92 {
+            let mut end = 0;
+            for (idx, (byte_pos, ch)) in trimmed.char_indices().enumerate() {
+                if idx > 78 && ch == ' ' {
+                    break;
+                }
+                end = byte_pos + ch.len_utf8();
+            }
+            let cut = trimmed[..end].trim_end_matches([',', ';', ':', '.']);
+            return (format!("{cut}…"), Some(trimmed.to_string()));
+        }
+    }
+    (trimmed.to_string(), None)
+}
+
+/// A short one-sentence summary for a check row, plus any longer text reserved for "See details"
+fn short_check_summary(check: &Check) -> (String, Option<String>) {
+    let custom = match check.id.as_str() {
+        "sends-countme" => Some(t!("Counts this machine once a week on Fedora's mirror list.")),
+        "sends-connectivity-check" => Some(t!("Checks fedoraproject.org to detect logins and internet access.")),
+        "sends-network-reach" => Some(t!("Pings your router only while a network menu is open.")),
+        "sends-location" => Some(t!("Uses BeaconDB Wi-Fi lookup when an app asks where you are.")),
+        "sends-weather" => Some(t!("Fetches weather forecasts for the place chosen in Weather.")),
+        "sends-auto-updates" => Some(t!("Checks ghcr.io, Flathub, Homebrew and container registries daily.")),
+        "sends-update-check" => Some(t!("Checks once a day whether a newer system image is waiting.")),
+        "sends-flatpak" => Some(t!("Flathub counts apps when they are installed or updated.")),
+        "sends-firmware-metadata" => Some(t!("Fetches the daily firmware update list from LVFS.")),
+        "sends-firmware-sharing" => Some(t!("Shares downloaded firmware updates on the local network.")),
+        "sends-clock" => Some(t!("Keeps the system clock set from network time servers.")),
+        "sends-homebrew-analytics" => Some(t!("Homebrew command and package analytics are turned off.")),
+        "sends-tailscale" => Some(t!("Stays connected to Tailscale's coordination server and your tailnet.")),
+        "sends-containers" => Some(t!("Each container checks its distribution's mirrors daily.")),
+        "sends-captions" => Some(t!("Speech models were downloaded once; captions run locally.")),
+        "sends-vault-logos" => Some(t!("Fetches website icons for visible authenticator accounts.")),
+        "sends-vault-sync" => Some(t!("Syncs encrypted vault items with your server while unlocked.")),
+        "sends-warp" => Some(t!("Uses Magic Wormhole servers only when you send a file in Warp.")),
+        "sends-translate" => Some(t!("Translation models were downloaded once; translation runs locally.")),
+        "sends-camera" => Some(t!("Camera model was downloaded once; video stays on this machine.")),
+        "sends-photos" => Some(t!("Photo search model was downloaded once; photos stay local.")),
+        "sends-firefox" => Some(t!("Uses Firefox's own Privacy & Security data settings.")),
+        _ => None,
+    };
+    if let Some(short) = custom {
+        let extra = (!check.text.is_empty() && check.text != short).then(|| check.text.clone());
+        return (short, extra);
+    }
+    split_short_sentence(&check.text)
+}
+
+/// Maps non-duplicate "Off unless you turn it on" checks from the report into Settings categories
+pub(crate) fn optional_category(id: &str) -> Option<&'static str> {
+    match id {
+        // Already represented as switches or dedicated Settings categories
+        "on-detection" | "realtime" | "network-protection" | "site-checking" | "pull-key" | "guest-login" | "backup-store" | "ransomware-protection" => None,
+        "security-key" | "fingerprint" | "ssh-codes" | "private-folder" => Some("logins"),
+        "usb-protection" | "key-remapping" => Some("devices"),
+        "encrypted-dns" | "network-address" => Some("network"),
+        "browser-protection" => Some("apps"),
+        "browser-privacy" => Some("away"),
+        "disk-unlock" | "backups" => Some("system"),
+        _ => Some("system"),
+    }
+}
+
 // --- Words ------------------------------------------------------------------------------------------------------
 
 fn time(seconds: f64) -> String {
@@ -529,29 +677,6 @@ fn groups() -> [(&'static str, String); 5] {
         ("scans", t!("Scans")),
         ("sends", t!("What this machine sends by itself")),
     ]
-}
-
-fn tile_icon(id: &str) -> &'static str {
-    match id {
-        "security-key" => "key",
-        "fingerprint" => "fingerprint",
-        "ssh-codes" => "terminal",
-        "backups" => "archive",
-        "ransomware-protection" => "history",
-        "disk-unlock" => "chip",
-        "usb-protection" => "plug",
-        "private-folder" => "folder",
-        "pull-key" => "key",
-        "browser-protection" | "browser-privacy" => "monitor",
-        "site-checking" => "scan",
-        "key-remapping" => "keyboard",
-        "on-detection" => "file-alert",
-        "realtime" => "activity",
-        "network-protection" => "globe",
-        "encrypted-dns" => "lock",
-        "network-address" => "wifi",
-        _ => "shield",
-    }
 }
 
 /// What was done with what a scan found, as a heading: the weekly scan's paragraph says the same in sentences
@@ -806,30 +931,35 @@ fn value_words(value: &str) -> String {
     }
 }
 
-/// The Settings page's categories, which amethystora-security-config and amethystora-hardening give their switches:
-/// the id, the icon, and what it holds
+/// The Settings page's categories, which amethystora-security-config, amethystora-hardening and optional protections
+/// group their switches under: the id, the icon, the title, and a short one-sentence summary
 fn categories() -> [(&'static str, &'static str, String, String); 11] {
     [
-        ("watching", "activity", t!("The security watcher"), t!("What it reads every 15 minutes, or as it happens: the journal, the settings against the image's, programs open to the network, and what each session finds first.")),
-        ("audit", "history", t!("What the audit log records"), t!("The kernel's own record of changes to accounts, to who may become root, to what starts by itself and to the drivers, which the watcher reads.")),
-        ("detection", "shield-alert", t!("Looking for new threats"), t!("Programs, secrets, memory and snapshots watched for what an attacker does. Off as the image ships: a profile above turns them on in one step.")),
-        ("scans", "scan", t!("Virus scans"), t!("When ClamAV and the settings audit run, the YARA rules they scan with, and what is done with what they find.")),
-        ("network", "globe", t!("Network"), t!("The firewall, how this machine shows itself on a network, its clock, and network protection's look at the traffic.")),
-        ("logins", "key", t!("Logins"), t!("Wrong passwords, logins over SSH, and a screen left locked.")),
-        ("devices", "plug", t!("Devices"), t!("What Bluetooth, the webcam, FireWire, virtual keyboards and the drives you plug in may do.")),
-        ("apps", "apps", t!("Apps and updates"), t!("What Flatpak apps can reach, which apps, extensions and packages may be installed, and the signature every update must carry.")),
-        ("system", "chip", t!("Kernel and boot"), t!("The kernel's settings and arguments, the drivers that may not load, the boot menu's password, and what a crash leaves behind.")),
-        ("notices", "info", t!("What is said"), t!("Which findings become a notification.")),
-        ("away", "arrow-right", t!("What leaves this machine"), t!("What it sends by itself, and the features that send something to somebody else, each explained before it is turned on.")),
+        ("watching", "activity", t!("The security watcher"), t!("Reads the journal, settings drift, and open ports.")),
+        ("audit", "history", t!("What the audit log records"), t!("Kernel records of changes to accounts, sudo, startup, and drivers.")),
+        ("detection", "shield-alert", t!("Looking for new threats"), t!("Watches programs, secrets, memory, and snapshots for attacker behaviour.")),
+        ("scans", "scan", t!("Virus scans"), t!("ClamAV schedule, YARA rules, settings audit, and detection actions.")),
+        ("network", "globe", t!("Network"), t!("Firewall, encrypted DNS, MAC addresses, and traffic inspection.")),
+        ("logins", "key", t!("Logins"), t!("Security keys, fingerprints, SSH codes, private folder, and lockouts.")),
+        ("devices", "plug", t!("Devices"), t!("USB protection, Bluetooth, webcam, FireWire, and key remapping.")),
+        ("apps", "apps", t!("Apps and updates"), t!("Flatpak sandbox, browser protection, extensions, and signed updates.")),
+        ("system", "chip", t!("Kernel and boot"), t!("Kernel hardening, TPM disk unlock, daily backups, and boot password.")),
+        ("notices", "info", t!("What is said"), t!("Which findings show a desktop notification.")),
+        ("away", "arrow-right", t!("What leaves this machine"), t!("Telemetry controls and features that contact external services.")),
     ]
 }
 
-/// How many of a category's switches are on, of how many
-fn on_count(switches: &Switches, group: &str) -> (usize, usize) {
+/// How many of a category's switches and optional protections are on, of how many
+fn on_count(switches: &Switches, report: Option<&backend::Report>, group: &str) -> (usize, usize) {
     let settings: Vec<&Setting> = switches.settings.iter().filter(|e| e.group == group).collect();
     let hardening: Vec<&Hardening> = switches.hardening.iter().filter(|e| e.group == group).collect();
-    let on = settings.iter().filter(|e| e.value != "off" && e.value != "none").count() + hardening.iter().filter(|e| e.state == "on").count();
-    (on, settings.len() + hardening.len())
+    let optional: Vec<&Check> = report
+        .map(|r| r.checks.iter().filter(|c| c.group == "optional" && optional_category(&c.id) == Some(group)).collect())
+        .unwrap_or_default();
+    let on = settings.iter().filter(|e| e.value != "off" && e.value != "none").count()
+        + hardening.iter().filter(|e| e.state == "on").count()
+        + optional.iter().filter(|c| c.state == "on").count();
+    (on, settings.len() + hardening.len() + optional.len())
 }
 
 /// What a switch costs while it is on, from systemd's accounting: memory now, or its last run
@@ -857,6 +987,7 @@ fn cost_text(cost: Option<&backend::Cost>) -> String {
 /// The sidebar entry each page is under
 fn nav_of(page: &str) -> &'static str {
     match page {
+        "checks" => "checks",
         "scan" | "scanning" | "result" => "scan",
         "network" => "network",
         page if page == "apps" || page.starts_with("apps/") => "apps",
@@ -1008,12 +1139,195 @@ impl Security {
         if mode.is_empty() { "report".into() } else { mode }
     }
 
+    // --- Collapsible sections and inline details ---------------------------------------------------------------
+
+    fn section_open(&self, key: &str, default_open: bool) -> bool {
+        self.state.borrow().expanded_sections.get(key).copied().unwrap_or(default_open)
+    }
+
+    /// An inline "See details" / "Hide details" toggle and its revealer, remembered across reloads
+    fn details_revealer(&self, key: &str, items: Vec<gtk::Widget>) -> (gtk::Button, gtk::Revealer) {
+        let open = self.state.borrow().expanded_details.contains(key);
+        let detail_box = ui::vbox(4, &["details-box"]);
+        for item in items {
+            detail_box.append(&item);
+        }
+        let transition = if ui::animations_on() { gtk::RevealerTransitionType::SlideDown } else { gtk::RevealerTransitionType::None };
+        let revealer = gtk::Revealer::builder().transition_type(transition).transition_duration(160).reveal_child(open).child(&detail_box).build();
+        let see_text = t!("See details");
+        let hide_text = t!("Hide details");
+        let words = ui::line(if open { &hide_text } else { &see_text }, &[]);
+        let down = icons::icon("chevron-down", 14);
+        let up = icons::icon("chevron-up", 14);
+        down.set_visible(!open);
+        up.set_visible(open);
+        let content_box = ui::hbox(4, &["content"]);
+        content_box.append(&words);
+        content_box.append(&down);
+        content_box.append(&up);
+        let button = gtk::Button::builder().child(&content_box).css_classes(["plain", "details-toggle"]).halign(gtk::Align::Start).build();
+        button.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+        let (weak, key, rev, words_ref, down_ref, up_ref) = (self.me.clone(), key.to_string(), revealer.clone(), words.clone(), down.clone(), up.clone());
+        button.connect_clicked(move |btn| {
+            let next = !rev.reveals_child();
+            if let Some(this) = weak.upgrade() {
+                let mut state = this.state.borrow_mut();
+                if next {
+                    state.expanded_details.insert(key.clone());
+                } else {
+                    state.expanded_details.remove(&key);
+                }
+            }
+            rev.set_reveal_child(next);
+            words_ref.set_label(if next { &hide_text } else { &see_text });
+            down_ref.set_visible(!next);
+            up_ref.set_visible(next);
+            btn.update_state(&[gtk::accessible::State::Expanded(Some(next))]);
+        });
+        (button, revealer)
+    }
+
+    /// A page heading with a short one-sentence lead and optional expandable details
+    fn page_head_details(&self, key: &str, title: &str, lead: &str, details: &[String]) -> gtk::Box {
+        let head = page_head(title, lead);
+        let items: Vec<gtk::Widget> = details.iter().filter(|d| !d.is_empty()).map(|d| ui::limit(&wrapping(d, &["p", "soft"]), 640).upcast()).collect();
+        if !items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(key, items);
+            head.append(&toggle);
+            head.append(&revealer);
+        }
+        head
+    }
+
+    /// A collapsible card (group of checks or Settings category), collapsed by default unless `default_open`
+    fn collapsible_card(
+        &self,
+        key: &str,
+        icon_name: Option<&str>,
+        title: &str,
+        subtitle: Option<&str>,
+        badge_pill: Option<gtk::Widget>,
+        body: &impl IsA<gtk::Widget>,
+        default_open: bool,
+    ) -> gtk::Box {
+        let open = self.section_open(key, default_open);
+        let card = ui::vbox(0, &["group", "card"]);
+        card.set_overflow(gtk::Overflow::Hidden);
+        let head = ui::hbox(12, &[]);
+        if let Some(icon_name) = icon_name {
+            let square = tinted(&["tile-icon", "tone", "accent"], icons::icon(icon_name, 19));
+            square.set_valign(gtk::Align::Center);
+            head.append(&square);
+        }
+        let words = ui::vbox(2, &["grow"]);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        words.append(&wrapping(title, &["h3"]));
+        if let Some(sub) = subtitle.filter(|s| !s.is_empty()) {
+            words.append(&wrapping(sub, &["collapsible-sub"]));
+        }
+        head.append(&words);
+        if let Some(badge_pill) = badge_pill {
+            badge_pill.set_valign(gtk::Align::Center);
+            head.append(&badge_pill);
+        }
+        let down = icons::icon("chevron-down", 18);
+        let up = icons::icon("chevron-up", 18);
+        down.add_css_class("collapsible-chevron");
+        up.add_css_class("collapsible-chevron");
+        down.set_valign(gtk::Align::Center);
+        up.set_valign(gtk::Align::Center);
+        down.set_visible(!open);
+        up.set_visible(open);
+        head.append(&down);
+        head.append(&up);
+        let toggle = gtk::Button::builder().child(&head).css_classes(["plain", "collapsible-head"]).hexpand(true).build();
+        toggle.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+        let transition = if ui::animations_on() { gtk::RevealerTransitionType::SlideDown } else { gtk::RevealerTransitionType::None };
+        let revealer = gtk::Revealer::builder().transition_type(transition).transition_duration(180).reveal_child(open).child(body).build();
+        let (weak, key, rev, down_ref, up_ref) = (self.me.clone(), key.to_string(), revealer.clone(), down.clone(), up.clone());
+        toggle.connect_clicked(move |btn| {
+            let next = !rev.reveals_child();
+            if let Some(this) = weak.upgrade() {
+                this.state.borrow_mut().expanded_sections.insert(key.clone(), next);
+            }
+            rev.set_reveal_child(next);
+            down_ref.set_visible(!next);
+            up_ref.set_visible(next);
+            btn.update_state(&[gtk::accessible::State::Expanded(Some(next))]);
+        });
+        card.append(&toggle);
+        card.append(&revealer);
+        card
+    }
+
+    /// A collapsible page section with uppercase heading, optional note, and chevron, collapsed by default unless `default_open`
+    fn collapsible_section(&self, key: &str, title: &str, body: &impl IsA<gtk::Widget>, note: Option<&str>, default_open: bool) -> gtk::Box {
+        let open = self.section_open(key, default_open);
+        let wrap = ui::vbox(8, &["section"]);
+        let head = ui::hbox(12, &["section-head"]);
+        let h2 = wrapping(&title.to_uppercase(), &["h2"]);
+        h2.set_hexpand(true);
+        h2.set_valign(gtk::Align::Center);
+        head.append(&h2);
+        if let Some(note) = note.filter(|note| !note.is_empty()) {
+            let note_label = wrapping(note, &["section-note"]);
+            note_label.set_valign(gtk::Align::Center);
+            head.append(&note_label);
+        }
+        let down = icons::icon("chevron-down", 16);
+        let up = icons::icon("chevron-up", 16);
+        down.add_css_class("collapsible-chevron");
+        up.add_css_class("collapsible-chevron");
+        down.set_valign(gtk::Align::Center);
+        up.set_valign(gtk::Align::Center);
+        down.set_visible(!open);
+        up.set_visible(open);
+        head.append(&down);
+        head.append(&up);
+        let toggle = gtk::Button::builder().child(&head).css_classes(["plain", "section-toggle"]).hexpand(true).build();
+        toggle.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+        let transition = if ui::animations_on() { gtk::RevealerTransitionType::SlideDown } else { gtk::RevealerTransitionType::None };
+        let revealer = gtk::Revealer::builder().transition_type(transition).transition_duration(180).reveal_child(open).child(body).build();
+        let (weak, key, rev, down_ref, up_ref) = (self.me.clone(), key.to_string(), revealer.clone(), down.clone(), up.clone());
+        toggle.connect_clicked(move |btn| {
+            let next = !rev.reveals_child();
+            if let Some(this) = weak.upgrade() {
+                this.state.borrow_mut().expanded_sections.insert(key.clone(), next);
+            }
+            rev.set_reveal_child(next);
+            down_ref.set_visible(!next);
+            up_ref.set_visible(next);
+            btn.update_state(&[gtk::accessible::State::Expanded(Some(next))]);
+        });
+        wrap.append(&toggle);
+        wrap.append(&revealer);
+        wrap
+    }
+
+    /// Expands or collapses a set of collapsible keys in one click
+    fn expand_all_link(&self, keys: Vec<String>) -> gtk::Button {
+        let all_open = !keys.is_empty() && keys.iter().all(|k| self.section_open(k, false));
+        let label = if all_open { t!("Collapse all") } else { t!("Expand all") };
+        self.link_button(&label, None, true, true, move |this| {
+            let next = !all_open;
+            {
+                let mut state = this.state.borrow_mut();
+                for key in &keys {
+                    state.expanded_sections.insert(key.clone(), next);
+                }
+            }
+            this.render();
+        })
+    }
+
     // --- Navigation --------------------------------------------------------------------------------------------
 
     pub(crate) fn render_nav(&self) {
         let state = self.state.borrow();
         let history = self.history.borrow();
         let current = nav_of(&state.page);
+        let searching = !state.search.is_empty();
         self.frame.terminal.set_label(recipe(&state.page));
         let items = attention_items(&state, &history);
         let machine = state.scanner.as_ref().map(|s| &s.machine);
@@ -1022,7 +1336,7 @@ impl Security {
         let blocked = recent_blocks(state.network.as_ref());
         let count = |n: f64| (n > 0.0).then(|| i18n::number(n));
         for (page, button, badge) in &self.frame.nav {
-            button.set_current(*page == current);
+            button.set_current(!searching && *page == current);
             match *page {
                 "overview" => {
                     let tone = if items.iter().any(|item| item.tone() == "off") { "off" } else { "check" };
@@ -1037,7 +1351,7 @@ impl Security {
                     let leaving = state.permissions.as_ref().map(|p| p.apps.iter().filter(|a| leaves(a)).count()).unwrap_or(0);
                     badge.set(count(leaving as f64).as_deref(), false, "off");
                 }
-                "settings" | "events" => badge.set(None, false, ""),
+                "checks" | "settings" | "events" => badge.set(None, false, ""),
                 _ if busy => badge.set(None, true, "busy"),
                 _ => badge.set(count(findings as f64).as_deref(), false, "off"),
             }
@@ -1045,15 +1359,27 @@ impl Security {
     }
 
     pub(crate) fn render(&self) {
-        let page = self.state.borrow().page.clone();
+        let shown_key = {
+            let state = self.state.borrow();
+            if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
+        };
         let adjustment = self.frame.scroller.vadjustment();
-        let keep = if *self.frame.shown.borrow() == page { adjustment.value() } else { 0.0 };
+        let keep = if *self.frame.shown.borrow() == shown_key { adjustment.value() } else { 0.0 };
+        // Keep focus in the search box while typing; if focus was inside the old page view, release it before clearing
+        let window = &self.shell.window;
+        if gtk::prelude::GtkWindowExt::focus(window).is_some_and(|focus| focus.is_ancestor(&self.frame.view)) {
+            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
+        }
         *self.live.borrow_mut() = Live::default();
         let built = self.build();
         self.render_nav();
         ui::clear(&self.frame.view);
         self.frame.view.append(&built);
-        self.frame.shown.replace(self.state.borrow().page.clone());
+        let updated_key = {
+            let state = self.state.borrow();
+            if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
+        };
+        self.frame.shown.replace(updated_key);
         adjustment.set_value(keep);
         // ...and once the new page has been measured, and is long enough again, its lists filling in
         let frames = std::cell::Cell::new(0);
@@ -1065,8 +1391,15 @@ impl Security {
     }
 
     fn build(&self) -> gtk::Widget {
-        let page = self.state.borrow().page.clone();
+        let (page, searching) = {
+            let state = self.state.borrow();
+            (state.page.clone(), !state.search.is_empty())
+        };
+        if searching {
+            return self.search_view();
+        }
         match page.as_str() {
+            "checks" => self.checks_page(),
             "scan" => self.scan_page(),
             "scanning" => self.scanning_page(),
             "result" => self.result_page(),
@@ -1084,6 +1417,7 @@ impl Security {
     }
 
     pub(crate) fn show(&self, page: &str, result: Option<Shown>) {
+        self.clear_search_text();
         {
             let mut state = self.state.borrow_mut();
             state.page = page.to_string();
@@ -1108,19 +1442,23 @@ impl Security {
         (!notice.is_empty()).then(|| self::notice(&notice).upcast())
     }
 
-    // --- Overview -----------------------------------------------------------------------------------------------
+    // --- Overview and Checks ------------------------------------------------------------------------------------
+
+    fn loading_view(&self) -> gtk::Widget {
+        let loading = ui::vbox(0, &["loading"]);
+        let height = self.shell.window.height().max(self.shell.window.default_height());
+        loading.set_size_request(-1, (height as f64 * 0.7) as i32);
+        let text = ui::line(&t!("Checking this machine…"), &[]);
+        text.set_halign(gtk::Align::Center);
+        text.set_valign(gtk::Align::Center);
+        text.set_vexpand(true);
+        loading.append(&text);
+        loading.upcast()
+    }
 
     fn overview_page(&self) -> gtk::Widget {
         let Some(report) = self.state.borrow().report.clone() else {
-            let loading = ui::vbox(0, &["loading"]);
-            let height = self.shell.window.height().max(self.shell.window.default_height());
-            loading.set_size_request(-1, (height as f64 * 0.7) as i32);
-            let text = ui::line(&t!("Checking this machine…"), &[]);
-            text.set_halign(gtk::Align::Center);
-            text.set_valign(gtk::Align::Center);
-            text.set_vexpand(true);
-            loading.append(&text);
-            return loading.upcast();
+            return self.loading_view();
         };
         let items = attention_items(&self.state.borrow(), &self.history.borrow());
         let on = report.checks.iter().filter(|c| c.group != "optional" && c.state == "ok").count();
@@ -1143,6 +1481,7 @@ impl Security {
             summary = error.clone();
         }
         let mut children: Vec<gtk::Widget> = vec![self.hero(&report, &headline, &summary, tone, items.len()).upcast()];
+        children.push(self.overview_strip(&report, on).upcast());
         if !items.is_empty() {
             let stack = ui::vbox(12, &["stack"]);
             for item in &items {
@@ -1151,15 +1490,42 @@ impl Security {
                     Item::Finding(entry) => self.finding_card(entry),
                 });
             }
-            children.push(section(&t!("Needs your attention"), &stack, None).upcast());
-        }
-        if let Some(groups) = self.groups_section(&report, !items.is_empty()) {
-            children.push(groups.upcast());
-        }
-        if let Some(optional) = self.optional_section(&report) {
-            children.push(optional.upcast());
+            let count_note = i18n::number(items.len() as f64);
+            children.push(self.collapsible_section("overview:attention", &t!("Needs your attention"), &stack, Some(&count_note), true).upcast());
         }
         Self::page(children)
+    }
+
+    fn overview_strip(&self, report: &backend::Report, on: usize) -> gtk::Box {
+        let (scanner, permissions) = {
+            let state = self.state.borrow();
+            (state.scanner.clone(), state.permissions.clone())
+        };
+        let checks_value = t!("{count} on", count = on);
+        let sig_value = signatures_text(scanner.as_ref().and_then(|s| s.signatures.as_ref()));
+        let sig_tone = if scanner.as_ref().and_then(|s| s.signatures.as_ref()).is_some_and(|s| !s.stale) { "ok" } else { "info" };
+        let net_mode = match report.settings.network.as_str() {
+            "block" => ("ok", t!("Blocking")),
+            "watch" => ("ok", t!("Watching")),
+            _ => ("info", t!("Off")),
+        };
+        let (apps_tone, apps_value) = match &permissions {
+            Some(p) => {
+                let leaving = p.apps.iter().filter(|a| leaves(a)).count();
+                if leaving > 0 {
+                    ("off", t!("{count, plural, one {# leaves sandbox} other {# leave sandbox}}", count = leaving))
+                } else {
+                    ("ok", t!("{count, plural, one {# checked} other {# checked}}", count = p.apps.len()))
+                }
+            }
+            None => ("info", t!("Reading…")),
+        };
+        self.strip(vec![
+            Self::strip_cell("ok", "shield-check", &t!("Checks"), &checks_value),
+            Self::strip_cell(sig_tone, "scan", &t!("Signatures"), &sig_value),
+            Self::strip_cell(net_mode.0, "globe", &t!("Network"), &net_mode.1),
+            Self::strip_cell(apps_tone, "apps", &t!("Apps"), &apps_value),
+        ])
     }
 
     fn emblem(tone: &str, count: usize) -> gtk::Overlay {
@@ -1225,6 +1591,9 @@ impl Security {
         let checked = ui::line(&t!("Checked at {time}", time = time(report.checked)), &["faint", "small-type"]);
         checked.set_halign(end);
         side.append(&checked);
+        let see_checks = self.link_button(&t!("See all checks"), Some("arrow-right"), false, true, |this| this.show("checks", None));
+        see_checks.set_halign(end);
+        side.append(&see_checks);
         if under {
             side.set_margin_top(10);
             text.append(&side);
@@ -1247,29 +1616,43 @@ impl Security {
         let head = ui::vbox(4, &["attention-head"]);
         let title = ui::wrap(10, 10, &["attention-title"]);
         title.append(&pill(&if check.state == "off" { t!("Off") } else { t!("Check") }, &check.state, false, false));
-        let h3 = wrapping(&check.text, &["h3"]);
+        let h3 = wrapping(&check.title, &["h3"]);
         h3.set_valign(gtk::Align::Center);
         title.append(&h3);
         head.append(&title);
+        let (short, extra_text) = split_short_sentence(&check.text);
+        head.append(&ui::limit(&wrapping(&short, &["p"]), 640));
+        let mut detail_items: Vec<gtk::Widget> = Vec::new();
+        if let Some(extra) = extra_text {
+            detail_items.push(ui::limit(&wrapping(&extra, &["p", "soft"]), 640).upcast());
+        }
         for line in &lines {
-            head.append(&ui::limit(&wrapping(line, &["p", "soft"]), 640));
+            detail_items.push(ui::limit(&wrapping(line, &["p", "soft"]), 640).upcast());
         }
         if weekly {
-            head.append(&ui::limit(
-                &wrapping(
-                    &t!(
-                        "{detection, select, quarantine {What it found was moved to quarantine.} delete {What it found was deleted.} other {Nothing was deleted, quarantined or moved.}} What it found is in a log only an administrator can read, so seeing it asks for your password.",
-                        detection = self.detection()
+            detail_items.push(
+                ui::limit(
+                    &wrapping(
+                        &t!(
+                            "{detection, select, quarantine {What it found was moved to quarantine.} delete {What it found was deleted.} other {Nothing was deleted, quarantined or moved.}} What it found is in a log only an administrator can read, so seeing it asks for your password.",
+                            detection = self.detection()
+                        ),
+                        &["p", "soft"],
                     ),
-                    &["p", "soft"],
-                ),
-                640,
-            ));
+                    640,
+                )
+                .upcast(),
+            );
+        }
+        if let (Some(command), false) = (&check.command, weekly) {
+            detail_items.push(command_block(&lead, command).upcast());
+        }
+        if !detail_items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("attention:{}", check.id), detail_items);
+            head.append(&toggle);
+            head.append(&revealer);
         }
         body.append(&head);
-        if let (Some(command), false) = (&check.command, weekly) {
-            body.append(&command_block(&lead, command));
-        }
         let mut buttons: Vec<gtk::Widget> = Vec::new();
         if check.command.is_some() {
             let id = check.id.clone();
@@ -1355,26 +1738,41 @@ impl Security {
     }
 
     fn check_row(&self, check: &Check) -> gtk::Box {
-        let (lines, _) = explain(check);
+        let (lines, lead) = explain(check);
+        let (short, extra_text) = short_check_summary(check);
         let row = ui::hbox(12, &["row"]);
-        let dot = dot(if check.state == "ok" { "ok" } else { "info" });
+        let dot_tone = if check.state == "ok" || (check.group == "sends" && check.state == "off") { "ok" } else { "info" };
+        let dot = dot(dot_tone);
         dot.set_valign(gtk::Align::Start);
         row.append(&dot);
         let text = ui::vbox(2, &["row-text"]);
         text.set_hexpand(true);
-        let title = ui::hbox(0, &["row-title-line"]);
+        let title = ui::hbox(8, &["row-title-line"]);
         let name = wrapping(&check.title, &["row-title"]);
         name.set_valign(gtk::Align::Center);
         title.append(&name);
         if check.accepted {
             title.append(&pill(&t!("Accepted"), "", true, false));
+        } else if check.group == "sends" {
+            let sends_word = if check.state == "on" { t!("On") } else { t!("Off") };
+            title.append(&pill(&sends_word, "", true, false));
         }
         text.append(&title);
-        text.append(&wrapping(&check.text, &["row-detail"]));
-        if !lines.is_empty() {
-            text.append(&wrapping(&lines.join(" "), &["row-detail"]));
+        if !short.is_empty() {
+            text.append(&wrapping(&short, &["row-detail"]));
         }
-        if check.command.is_some() {
+        let mut detail_items: Vec<gtk::Widget> = Vec::new();
+        if let Some(extra) = extra_text {
+            detail_items.push(wrapping(&extra, &["row-detail"]).upcast());
+        }
+        for line in &lines {
+            detail_items.push(wrapping(line, &["row-detail"]).upcast());
+        }
+        if let Some(cmd) = &check.command {
+            let cmd_line = if lead.is_empty() { cmd.clone() } else { format!("{lead} {cmd}") };
+            let cmd_label = wrapping(&cmd_line, &["row-detail", "mono"]);
+            cmd_label.set_direction(gtk::TextDirection::Ltr);
+            detail_items.push(cmd_label.upcast());
             let id = check.id.clone();
             let label = if check.switched_off {
                 t!("Turn it back on")
@@ -1383,121 +1781,68 @@ impl Security {
             } else {
                 t!("Run it now")
             };
-            text.append(&self.link_button(&label, None, false, true, move |this| backend::run_check(this.state.borrow().report.as_ref(), &id)));
+            detail_items.push(self.link_button(&label, None, false, true, move |this| backend::run_check(this.state.borrow().report.as_ref(), &id)).upcast());
         }
         if check.accepted {
             let id = check.id.clone();
-            text.append(&self.link_button(&t!("Show it again"), None, false, true, move |this| backend::accept(this.state.borrow().report.as_ref(), &id, true)));
+            detail_items.push(self.link_button(&t!("Show it again"), None, false, true, move |this| backend::accept(this.state.borrow().report.as_ref(), &id, true)).upcast());
+        }
+        if !detail_items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("check:{}", check.id), detail_items);
+            text.append(&toggle);
+            text.append(&revealer);
         }
         row.append(&text);
         row
     }
 
-    fn groups_section(&self, report: &backend::Report, attention: bool) -> Option<gtk::Box> {
+    fn checks_page(&self) -> gtk::Widget {
+        let Some(report) = self.state.borrow().report.clone() else {
+            return self.loading_view();
+        };
         let rows_of = |group: &str| report.checks.iter().filter(|c| c.group == group && !needs_attention(c)).cloned().collect::<Vec<Check>>();
-        // Each group across the page, its rows two by two: cards of a few rows and of many, side by side in a grid,
-        // left rows of gaps under the shorter ones
         let columns = self.columns.get().clamp(1, 2) as usize;
-        let cards = ui::vbox(16, &["groups"]);
-        let mut any = false;
+        let cards = ui::vbox(14, &["groups"]);
+        let mut group_keys: Vec<String> = Vec::new();
         for (group, title) in groups() {
             let rows = rows_of(group);
             if rows.is_empty() {
                 continue;
             }
-            let on = rows.iter().filter(|c| c.state == "ok").count();
-            let card = ui::vbox(0, &["group", "card"]);
-            card.set_overflow(gtk::Overflow::Hidden);
-            let head = ui::hbox(8, &["group-head"]);
-            let h3 = wrapping(&title, &["h3"]);
-            h3.set_hexpand(true);
-            h3.set_valign(gtk::Align::Center);
-            head.append(&h3);
-            if on > 0 {
-                head.append(&pill(&t!("{count} on", count = on), "ok", true, false));
-            }
-            card.append(&head);
+            let key = format!("checks:{group}");
+            group_keys.push(key.clone());
+            let badge_widget: Option<gtk::Widget> = if group == "sends" {
+                let sending = rows.iter().filter(|c| c.state == "on").count();
+                Some(pill(&t!("{count} on", count = sending), "", true, false).upcast())
+            } else {
+                let on = rows.iter().filter(|c| c.state == "ok").count();
+                (on > 0).then(|| pill(&t!("{count} on", count = on), "ok", true, false).upcast())
+            };
             let grid = gtk::Grid::builder().column_homogeneous(true).build();
             for (at, check) in rows.iter().enumerate() {
                 grid.attach(&self.check_row(check), (at % columns) as i32, (at / columns) as i32, 1, 1);
             }
-            // The last line of rows is drawn across the card even when it has one row only
             if rows.len() % columns != 0 {
                 grid.attach(&ui::vbox(0, &["row"]), (columns - 1) as i32, (rows.len() / columns) as i32, 1, 1);
             }
-            card.append(&grid);
-            cards.append(&card);
-            any = true;
+            cards.append(&self.collapsible_card(&key, None, &title, None, badge_widget, &grid, false));
         }
-        if !any {
-            return None;
+        let head_row = ui::hbox(16, &[]);
+        let head = page_head(&t!("Checks"), &t!("What is on across updates, watching, apps, scans, and what this machine sends."));
+        head.set_hexpand(true);
+        head_row.append(&head);
+        if !group_keys.is_empty() {
+            let expand = self.expand_all_link(group_keys);
+            expand.set_valign(gtk::Align::End);
+            head_row.append(&expand);
         }
-        // What the machine sends is information, on or off, so it does not count against "everything else is on"
-        let all_on = groups().iter().filter(|(group, _)| *group != "sends").all(|(group, _)| rows_of(group).iter().all(|c| c.state == "ok"));
-        let title = if attention {
-            if all_on { t!("Everything else is on") } else { t!("Everything else") }
+        let mut children: Vec<gtk::Widget> = vec![head_row.upcast()];
+        if cards.first_child().is_some() {
+            children.push(cards.upcast());
         } else {
-            t!("What is on")
-        };
-        Some(section(&title, &cards, None))
-    }
-
-    fn optional_section(&self, report: &backend::Report) -> Option<gtk::Box> {
-        let optional: Vec<&Check> = report.checks.iter().filter(|c| c.group == "optional").collect();
-        if optional.is_empty() {
-            return None;
+            children.push(empty(&t!("No checks reported.")).upcast());
         }
-        let mut tiles: Vec<gtk::Widget> = optional
-            .iter()
-            .map(|check| {
-                let unavailable = check.state == "unavailable";
-                let state_text = if unavailable {
-                    check.details.first().filter(|d| !d.is_empty()).cloned().unwrap_or_else(|| t!("Not available here"))
-                } else if check.state == "on" {
-                    t!("On")
-                } else {
-                    t!("Off")
-                };
-                let tile = ui::vbox(12, &["tile", "card"]);
-                let square = tinted(&["tile-icon", "tone", "accent"], icons::icon(tile_icon(&check.id), 20));
-                square.set_halign(gtk::Align::Start);
-                tile.append(&square);
-                let text = ui::vbox(4, &["tile-text"]);
-                text.set_vexpand(true);
-                text.append(&wrapping(&check.title, &["h3"]));
-                text.append(&wrapping(&check.text, &["p"]));
-                tile.append(&text);
-                let foot = ui::hbox(8, &["tile-foot"]);
-                let state = wrapping(&state_text, &["tile-state", check.state.as_str()]);
-                state.set_hexpand(true);
-                state.set_valign(gtk::Align::Center);
-                foot.append(&state);
-                let id = check.id.clone();
-                let label = if check.state == "on" { t!("Change…") } else { t!("Set up…") };
-                let button = self.button(&label, Opts { small: true, disabled: unavailable, ..Default::default() }, move |this| {
-                    backend::run_check(this.state.borrow().report.as_ref(), &id)
-                });
-                button.set_valign(gtk::Align::Center);
-                foot.append(&button);
-                tile.append(&foot);
-                tile.upcast()
-            })
-            .collect();
-        let inside = ui::vbox(12, &[]);
-        let text = ui::vbox(4, &["tile-text"]);
-        text.set_vexpand(true);
-        text.append(&wrapping(&t!("What each one does"), &["tile-title"]));
-        text.append(&wrapping(&t!("And how to undo it, in the Security page of the manual."), &["tile-note"]));
-        inside.append(&text);
-        let link = ui::hbox(0, &["link", "content"]);
-        link.append(&icons::icon("book", 16));
-        link.append(&ui::line(&t!("Open the manual"), &[]));
-        link.set_halign(gtk::Align::Start);
-        inside.append(&link);
-        let manual = gtk::Button::builder().child(&inside).css_classes(["plain", "tile", "manual-tile"]).build();
-        manual.connect_clicked(|_| process::manual("security"));
-        tiles.push(manual.upcast());
-        Some(section(&t!("Off unless you turn it on"), &self.grid(tiles, "tiles", true), Some(&t!("Setting one up opens it in a terminal"))))
+        Self::page(children)
     }
 
     // --- Virus scan -------------------------------------------------------------------------------------------------
@@ -1511,7 +1856,7 @@ impl Security {
         // VIRUS_SCAN=off: nothing scans, and nothing holds the signatures, until its owner turns it on
         let blocked = off || scanner.as_ref().is_none_or(|s| s.signatures.is_none()) || busy;
         let mut children: Vec<gtk::Widget> =
-            vec![page_head(&t!("Virus scan"), &format!("{} {}", t!("ClamAV compares your files with known malware."), scan_lead(&self.detection()))).upcast()];
+            vec![self.page_head_details("scan:head", &t!("Virus scan"), &t!("ClamAV compares your files with known malware."), &[scan_lead(&self.detection())]).upcast()];
         children.extend(self.notice_widget());
         if off {
             let turn = self.button(&t!("Turn it on…"), Opts { icon: Some("terminal"), primary: true, ..Default::default() }, |this| {
@@ -1573,8 +1918,8 @@ impl Security {
                 })
                 .upcast()],
         );
-        children.push(section(&t!("Scan"), &self.grid(vec![home.upcast(), pick.upcast(), machine.upcast()], "choices", true), None).upcast());
-        children.push(section(&t!("Recent scans"), &self.recent_list(), None).upcast());
+        children.push(self.collapsible_section("scan:choices", &t!("Scan"), &self.grid(vec![home.upcast(), pick.upcast(), machine.upcast()], "choices", true), None, true).upcast());
+        children.push(self.collapsible_section("scan:recent", &t!("Recent scans"), &self.recent_list(), None, false).upcast());
         Self::page(children)
     }
 
@@ -2279,11 +2624,9 @@ impl Security {
         // Something wrong with it comes with its own way into the manual
         let attention = check.as_ref().is_some_and(needs_attention);
         let lead = match mode.as_str() {
-            "watch" => t!("Suricata inspects every connection this machine makes and receives, and says what it recognises. Nothing is blocked yet."),
-            "block" => t!("Suricata inspects every connection this machine makes and receives, and cuts off the ones to known malware, command servers and exploits."),
-            _ => t!(
-                "Suricata can inspect every connection this machine makes and receives, and cut off the ones to known malware, command servers and exploits. It is off."
-            ),
+            "watch" => t!("Suricata inspects connections and logs rule matches without blocking."),
+            "block" => t!("Suricata inspects connections and blocks malware, command servers, and exploits."),
+            _ => t!("Suricata can inspect connections for malware, command servers, and exploits."),
         };
         let mut children: Vec<gtk::Widget> = vec![page_head(&t!("Network protection"), &lead).upcast()];
         children.extend(self.notice_widget());
@@ -2292,12 +2635,20 @@ impl Security {
             let turn = self.button(&t!("Turn it on…"), Opts { icon: Some("terminal"), primary: true, ..Default::default() }, |this| {
                 backend::run_check(this.state.borrow().report.as_ref(), "network-protection")
             });
+            let extra_box = ui::vbox(8, &[]);
+            let (toggle, revealer) = self.details_revealer(
+                "network:watching",
+                vec![ui::limit(&wrapping(&t!("Whatever goes wrong with network protection, connections go on uninspected rather than stop."), &["p", "soft"]), 640).upcast()],
+            );
+            extra_box.append(&toggle);
+            extra_box.append(&revealer);
+            extra_box.append(&actions(vec![turn.upcast()]));
             children.push(
                 callout(
                     "info",
                     &t!("Start by watching"),
-                    &t!("Watching blocks nothing, and a week of it shows what blocking would get in the way of. Whatever goes wrong with network protection, connections go on uninspected rather than stop."),
-                    Some(actions(vec![turn.upcast()]).upcast()),
+                    &t!("Watching blocks nothing while showing what rules match."),
+                    Some(extra_box.upcast()),
                 )
                 .upcast(),
             );
@@ -2306,7 +2657,7 @@ impl Security {
             children.push(self.attention_card(check).upcast());
         }
         let note = network.as_ref().filter(|n| !n.events.is_empty()).map(|_| t!("Allowing a rule asks for your password"));
-        children.push(section(&t!("Blocked and noticed"), &self.network_list(network.as_ref()), note.as_deref()).upcast());
+        children.push(self.collapsible_section("network:events", &t!("Blocked and noticed"), &self.network_list(network.as_ref()), note.as_deref(), false).upcast());
         let mut buttons: Vec<gtk::Widget> = Vec::new();
         if mode != "off" {
             buttons.push(
@@ -2377,6 +2728,15 @@ impl Security {
         row
     }
 
+    fn reach_widget(reach: &backend::Reach) -> adw::WrapBox {
+        let line = ui::wrap(8, 8, &["small-text", "container-line", "reach-line"]);
+        line.append(&wrapping(&reach.text, &["reach", reach_tone(&reach.id)]));
+        if reach.granted {
+            line.append(&pill(&t!("Granted here"), "", true, false));
+        }
+        line
+    }
+
     fn app_row(&self, app: &backend::App) -> gtk::Box {
         let tone = if leaves(app) {
             "off"
@@ -2395,13 +2755,14 @@ impl Security {
         let id = wrapping(&app.app, &["small-text"]);
         id.set_direction(gtk::TextDirection::Ltr);
         words.append(&id);
-        for reach in &app.reaches {
-            let line = ui::wrap(8, 8, &["small-text", "container-line", "reach-line"]);
-            line.append(&wrapping(&reach.text, &["reach", reach_tone(&reach.id)]));
-            if reach.granted {
-                line.append(&pill(&t!("Granted here"), "", true, false));
-            }
-            words.append(&line);
+        if let Some(first) = app.reaches.first() {
+            words.append(&Self::reach_widget(first));
+        }
+        if app.reaches.len() > 1 {
+            let extra: Vec<gtk::Widget> = app.reaches[1..].iter().map(|r| Self::reach_widget(r).upcast()).collect();
+            let (toggle, revealer) = self.details_revealer(&format!("app:{}", app.app), extra);
+            words.append(&toggle);
+            words.append(&revealer);
         }
         row.append(&words);
         if app.user_overrides {
@@ -2441,10 +2802,7 @@ impl Security {
         } else if !plugin.enabled {
             words.append(&wrapping(&t!("Off: it does not run"), &["small-text"]));
         }
-        if plugin.granted.is_empty() {
-            words.append(&wrapping(&t!("It reaches nothing outside its sandbox"), &["small-text"]));
-        }
-        for perm in &plugin.granted {
+        let perm_widget = |perm: &str| {
             let line = ui::wrap(8, 8, &["small-text", "container-line", "reach-line"]);
             let shown = wrapping(perm, &["reach", if perm.starts_with("network=") || perm.starts_with("files=") { "check" } else { "plain" }]);
             shown.set_direction(gtk::TextDirection::Ltr);
@@ -2452,11 +2810,32 @@ impl Security {
             if plugin.blocked && perm.starts_with("network=") {
                 line.append(&pill(&t!("Blocked"), "", true, false));
             }
-            words.append(&line);
+            line
+        };
+        if plugin.granted.is_empty() {
+            words.append(&wrapping(&t!("It reaches nothing outside its sandbox"), &["small-text"]));
+        } else if let Some(first) = plugin.granted.first() {
+            words.append(&perm_widget(first));
+        }
+        let mut extra: Vec<gtk::Widget> = Vec::new();
+        if plugin.granted.len() > 1 {
+            for perm in &plugin.granted[1..] {
+                extra.push(perm_widget(perm).upcast());
+            }
         }
         if plugin.blocked && backend::has_network(plugin) {
-            let back = wrapping(&t!("Give its network back with {command}, which an administrator approves", command = format!("ame plugin unblock {}", plugin.id)), &["small-text"]);
-            words.append(&back);
+            extra.push(
+                wrapping(
+                    &t!("Give its network back with {command}, which an administrator approves", command = format!("ame plugin unblock {}", plugin.id)),
+                    &["small-text"],
+                )
+                .upcast(),
+            );
+        }
+        if !extra.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("plugin:{}", plugin.id), extra);
+            words.append(&toggle);
+            words.append(&revealer);
         }
         row.append(&words);
         let buttons = ui::vbox(6, &[]);
@@ -2508,11 +2887,30 @@ impl Security {
                 list_card_filling(values, move |app| Some(me.upgrade()?.app_row(app).upcast()))
             }
         };
-        let mut children: Vec<gtk::Widget> = vec![page_head(
+        let plugins = data.as_ref().map(|d| d.plugins.clone()).unwrap_or_default();
+        let networked: Vec<&backend::App> = apps.iter().filter(|app| app.network || app.network_blocked).collect();
+        let mut section_keys: Vec<String> = Vec::new();
+        if !plugins.is_empty() {
+            section_keys.push("apps:plugins".into());
+        }
+        section_keys.push("apps:reach".into());
+        if !networked.is_empty() {
+            section_keys.push("apps:network".into());
+        }
+        let head_row = ui::hbox(16, &[]);
+        let head = self.page_head_details(
+            "apps:head",
             &t!("Apps"),
-            &t!("What each Flatpak app can reach beyond its sandbox without asking you: what it asked for itself, and what was granted on this machine. What an app asks for through a portal, such as a file you choose for it, is asked each time and is not listed."),
-        )
-        .upcast()];
+            &t!("What each Flatpak app and plugin can reach beyond its sandbox."),
+            &[t!("Portal requests, such as choosing a file when asked, prompt you each time and are not listed here.")],
+        );
+        head.set_hexpand(true);
+        head_row.append(&head);
+        let expand = self.expand_all_link(section_keys);
+        expand.set_valign(gtk::Align::End);
+        head_row.append(&expand);
+
+        let mut children: Vec<gtk::Widget> = vec![head_row.upcast()];
         children.extend(self.notice_widget());
         if let Some(id) = focus {
             let found = apps.iter().find(|app| app.app == id);
@@ -2534,7 +2932,7 @@ impl Security {
                     list_card(rows)
                 }
             };
-            children.push(section(&title, &shown, None).upcast());
+            children.push(self.collapsible_section(&format!("apps:focus:{id}"), &title, &shown, None, true).upcast());
         }
         if !leaving.is_empty() {
             let title = if leaving.len() == 1 {
@@ -2546,39 +2944,41 @@ impl Security {
                 callout(
                     "check",
                     &title,
-                    &t!("Whatever runs in it can do anything you can. If you did not mean it to, change it in Flatseal, or take back what you granted."),
+                    &t!("Change permissions in Flatseal or take back what you granted if this was unintended."),
                     None,
                 )
                 .upcast(),
             );
         }
-        let plugins = data.as_ref().map(|d| d.plugins.clone()).unwrap_or_default();
         if !plugins.is_empty() {
             children.push(
-                section(
+                self.collapsible_section(
+                    "apps:plugins",
                     &t!("Plugins"),
                     &{
                         let me = self.me.clone();
                         list_card_filling(plugins, move |plugin| Some(me.upgrade()?.plugin_row(plugin).upcast()))
                     },
                     Some(&t!("Taking back or blocking needs no password")),
+                    false,
                 )
                 .upcast(),
             );
         }
         let checked = (!apps.is_empty()).then(|| t!("{count, plural, one {# app checked} other {# apps checked}}", count = apps.len()));
-        children.push(section(&t!("What apps can reach"), &list, checked.as_deref()).upcast());
-        let networked: Vec<&backend::App> = apps.iter().filter(|app| app.network || app.network_blocked).collect();
+        children.push(self.collapsible_section("apps:reach", &t!("What apps can reach"), &list, checked.as_deref(), false).upcast());
         if !networked.is_empty() {
             children.push(
-                section(
+                self.collapsible_section(
+                    "apps:network",
                     &t!("Network"),
                     &{
                         let me = self.me.clone();
                         let values: Vec<backend::App> = networked.iter().map(|app| (*app).clone()).collect();
                         list_card_filling(values, move |app| Some(me.upgrade()?.app_network_row(app).upcast()))
                     },
-                    Some(&t!("An app without the network cannot send anything it reads. From its next start.")),
+                    Some(&t!("Takes effect from the app's next start")),
+                    false,
                 )
                 .upcast(),
             );
@@ -2640,8 +3040,11 @@ impl Security {
             about.push(t!("a home folder of its own"));
         }
         words.append(&wrapping(&about.join(" · "), &["small-text"]));
-        for line in &lines {
-            words.append(&wrapping(line, &["small-text", "container-line"]));
+        if !lines.is_empty() {
+            let detail_widgets: Vec<gtk::Widget> = lines.iter().map(|line| wrapping(line, &["small-text", "container-line"]).upcast()).collect();
+            let (toggle, revealer) = self.details_revealer(&format!("container:{}", container.name), detail_widgets);
+            words.append(&toggle);
+            words.append(&revealer);
         }
         row.append(&words);
         let state = pill(&if container.status == "running" { t!("Running") } else { t!("Stopped") }, "", true, false);
@@ -2661,11 +3064,14 @@ impl Security {
             }
             Some(_) => list_card(containers.iter().map(|c| self.container_row(c).upcast()).collect()),
         };
-        let mut children: Vec<gtk::Widget> = vec![page_head(
-            &t!("Containers"),
-            &t!("What is installed outside Flatpak: software from other distributions, each in a container amepkg made, upgraded every day. Containers are not a sandbox: what runs in one runs as you, with your home folder, your display, your sound and your session bus."),
-        )
-        .upcast()];
+        let mut children: Vec<gtk::Widget> = vec![self
+            .page_head_details(
+                "containers:head",
+                &t!("Containers"),
+                &t!("Software from other distributions managed by amepkg."),
+                &[t!("Containers are not a sandbox: what runs in one runs as you, with your home folder, display, sound, and session bus.")],
+            )
+            .upcast()];
         if !behind.is_empty() {
             let title = if behind.len() == 1 {
                 t!("{name} has not been upgraded for two weeks", name = isolate(&behind[0].name))
@@ -2682,16 +3088,14 @@ impl Security {
                 callout(
                     "info",
                     &t!("The AUR is on"),
-                    &t!(
-                        "Packages from it are built from scripts nobody reviews, and are never upgraded unattended: each waits for you to read what changed. {command} turns it off.",
-                        command = "ame apps aur"
-                    ),
+                    &t!("AUR packages wait for your review before upgrading; {command} turns the AUR off.", command = "ame apps aur"),
                     None,
                 )
                 .upcast(),
             );
         }
-        children.push(section(&t!("Installed outside Flatpak"), &list, None).upcast());
+        let count_note = (!containers.is_empty()).then(|| i18n::number(containers.len() as f64));
+        children.push(self.collapsible_section("containers:list", &t!("Installed outside Flatpak"), &list, count_note.as_deref(), false).upcast());
         let mut buttons: Vec<gtk::Widget> = Vec::new();
         if !containers.is_empty() {
             // Upgrading asks the containers' package managers, whose output is worth reading, so in a terminal
@@ -2768,10 +3172,16 @@ impl Security {
         row.append(&mark);
         let words = ui::vbox(1, &["grow"]);
         words.set_hexpand(true);
-        words.append(&wrapping(&event.text, &["strong", "event-text"]));
+        let (short, extra) = split_short_sentence(&event.text);
+        words.append(&wrapping(&short, &["strong", "event-text"]));
         let facts = wrapping(&facts.join(" · "), &["small-text"]);
         facts.set_direction(gtk::TextDirection::Ltr);
         words.append(&facts);
+        if let Some(extra) = extra {
+            let (toggle, revealer) = self.details_revealer(&format!("event:{}", event.id), vec![wrapping(&extra, &["small-text"]).upcast()]);
+            words.append(&toggle);
+            words.append(&revealer);
+        }
         row.append(&words);
         if !buttons.is_empty() {
             let side = ui::hbox(6, &["event-actions"]);
@@ -2803,23 +3213,25 @@ impl Security {
             }
         };
         let count = data.as_ref().filter(|d| !d.events.is_empty()).map(|d| t!("{count, plural, one {# event} other {# events}}", count = d.events.len()));
-        let mut children: Vec<gtk::Widget> = vec![
-            page_head(
+        let found_body = ui::vbox(12, &[]);
+        found_body.append(&list);
+        if data.as_ref().is_some_and(|data| data.events.len() > shown) {
+            found_body.append(&actions(vec![self
+                .button(&t!("Show more"), Opts::default(), |this| {
+                    this.state.borrow_mut().events_shown += crate::EVENTS_AT_ONCE;
+                    this.render();
+                })
+                .upcast()]));
+        }
+        let children: Vec<gtk::Widget> = vec![
+            self.page_head_details(
+                "events:head",
                 &t!("Events"),
-                &t!("What the security watcher found, newest first: changes to accounts, to who may become root, to what starts by itself and to the security settings, programs that read the keyboard or listen on the network, and checks that turned bad. Each says which account it is about and which part of the watcher found it. If you made the change, or installed something that did, there is nothing to do."),
+                &t!("Security findings recorded by the watcher, newest first."),
+                &[t!("Records changes to accounts, root access, startup items, security settings, keyboard readers, network listeners, and failed checks.")],
             )
             .upcast(),
-            section(&t!("Found"), &list, count.as_deref()).upcast(),
-        ];
-        if data.as_ref().is_some_and(|data| data.events.len() > shown) {
-            children.push(actions(vec![self.button(&t!("Show more"), Opts::default(), |this| {
-                this.state.borrow_mut().events_shown += crate::EVENTS_AT_ONCE;
-                this.render();
-            })
-            .upcast()])
-            .upcast());
-        }
-        children.push(
+            self.collapsible_section("events:found", &t!("Found"), &found_body, count.as_deref(), false).upcast(),
             actions(vec![
                 // Seeing them in a terminal marks them read, after the administrator's password
                 self.button(&t!("Mark them read, in a terminal"), Opts { icon: Some("terminal"), ..Default::default() }, |_| {
@@ -2829,7 +3241,7 @@ impl Security {
                 self.manual_link(&t!("The security watcher in the manual"), "security-watcher").upcast(),
             ])
             .upcast(),
-        );
+        ];
         Self::page(children)
     }
 
@@ -2837,17 +3249,29 @@ impl Security {
 
     fn switch_row(&self, entry: &Setting) -> gtk::Box {
         let cost = cost_text(entry.cost.as_ref());
+        let (short, extra_text) = split_short_sentence(&entry.text);
         let row = ui::hbox(18, &["list-row", "switch-row"]);
         let words = ui::vbox(3, &["grow"]);
         words.set_hexpand(true);
         words.append(&wrapping(&entry.title, &["strong"]));
-        words.append(&wrapping(&entry.text, &["small-text"]));
+        if !short.is_empty() {
+            words.append(&wrapping(&short, &["small-text"]));
+        }
+        let mut detail_items: Vec<gtk::Widget> = Vec::new();
+        if let Some(extra) = extra_text {
+            detail_items.push(wrapping(&extra, &["small-text"]).upcast());
+        }
         // What it sends to somebody else, said here as well as before it is turned on
         if let Some(explain) = &entry.explain {
-            words.append(&wrapping(explain, &["small-text", "faint"]));
+            detail_items.push(wrapping(explain, &["small-text", "faint"]).upcast());
         }
         if !cost.is_empty() {
-            words.append(&wrapping(&cost, &["small-text", "faint"]));
+            detail_items.push(wrapping(&cost, &["small-text", "faint"]).upcast());
+        }
+        if !detail_items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("setting:{}", entry.key), detail_items);
+            words.append(&toggle);
+            words.append(&revealer);
         }
         row.append(&words);
         let values: Vec<(String, String)> = entry.allowed.iter().map(|value| (value.clone(), value_words(value))).collect();
@@ -2863,11 +3287,18 @@ impl Security {
     /// A prevention switch: on or off, or one of its levels (kernel: off, standard, strict)
     fn enforced_row(&self, entry: &Hardening) -> gtk::Box {
         let on = entry.state == "on";
+        let (short, extra_text) = split_short_sentence(&entry.text);
         let row = ui::hbox(18, &["list-row", "switch-row"]);
         let words = ui::vbox(3, &["grow"]);
         words.set_hexpand(true);
         words.append(&wrapping(&entry.title, &["strong"]));
-        words.append(&wrapping(&entry.text, &["small-text"]));
+        if !short.is_empty() {
+            words.append(&wrapping(&short, &["small-text"]));
+        }
+        let mut detail_items: Vec<gtk::Widget> = Vec::new();
+        if let Some(extra) = extra_text {
+            detail_items.push(wrapping(&extra, &["small-text"]).upcast());
+        }
         for item in entry.arguments.iter().flatten() {
             let line = ui::wrap(8, 8, &["small-text", "container-line"]);
             let argument = ui::line(&item.argument, &["mono"]);
@@ -2884,7 +3315,12 @@ impl Security {
                 link.set_valign(gtk::Align::Center);
                 line.append(&link);
             }
-            words.append(&line);
+            detail_items.push(line.upcast());
+        }
+        if !detail_items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("hardening:{}", entry.name), detail_items);
+            words.append(&toggle);
+            words.append(&revealer);
         }
         row.append(&words);
         if let Some(levels) = &entry.levels {
@@ -2895,7 +3331,12 @@ impl Security {
             });
             group.set_valign(gtk::Align::Start);
             row.append(&group);
-        } else if entry.arguments.is_none() {
+        } else if let Some(args) = &entry.arguments {
+            let on_args = args.iter().filter(|a| a.state == "on").count();
+            let badge = pill(&t!("{count} on", count = on_args), if on_args > 0 { "ok" } else { "" }, true, false);
+            badge.set_valign(gtk::Align::Start);
+            row.append(&badge);
+        } else {
             let side = ui::hbox(10, &["switch-side"]);
             side.set_valign(gtk::Align::Start);
             side.append(&pill(&if on { t!("On") } else { t!("Off") }, if on { "ok" } else { "" }, false, false));
@@ -2910,98 +3351,263 @@ impl Security {
         row
     }
 
-    /// A category's switches: what watches and records, which a profile sets, then what the image enforces, then the
-    /// stricter ones, each under its own heading when there are more kinds than one
-    fn category_sections(&self, switches: &Switches, group: &str) -> Vec<gtk::Widget> {
+    /// An "Off unless you turn it on" protection from the report, placed in its matching Settings category
+    fn optional_row(&self, check: &Check) -> gtk::Box {
+        let on = check.state == "on";
+        let unavailable = check.state == "unavailable";
+        let (lines, lead) = explain(check);
+        let (short, extra_text) = split_short_sentence(&check.text);
+        let row = ui::hbox(18, &["list-row", "switch-row"]);
+        let words = ui::vbox(3, &["grow"]);
+        words.set_hexpand(true);
+        words.append(&wrapping(&check.title, &["strong"]));
+        if !short.is_empty() {
+            words.append(&wrapping(&short, &["small-text"]));
+        }
+        let mut detail_items: Vec<gtk::Widget> = Vec::new();
+        if let Some(extra) = extra_text {
+            detail_items.push(wrapping(&extra, &["small-text"]).upcast());
+        }
+        for line in &lines {
+            detail_items.push(wrapping(line, &["small-text", "faint"]).upcast());
+        }
+        if let Some(cmd) = &check.command {
+            let cmd_line = if lead.is_empty() { cmd.clone() } else { format!("{lead} {cmd}") };
+            let cmd_label = wrapping(&cmd_line, &["small-text", "mono", "faint"]);
+            cmd_label.set_direction(gtk::TextDirection::Ltr);
+            detail_items.push(cmd_label.upcast());
+        }
+        let mpage = manual_page(&check.id);
+        if mpage != "security" {
+            detail_items.push(
+                self.link_button(&t!("{check} in the manual", check = check.title.as_str()), Some("book"), true, true, move |_| process::manual(mpage)).upcast(),
+            );
+        }
+        if !detail_items.is_empty() {
+            let (toggle, revealer) = self.details_revealer(&format!("optional:{}", check.id), detail_items);
+            words.append(&toggle);
+            words.append(&revealer);
+        }
+        row.append(&words);
+        let side = ui::hbox(10, &["switch-side"]);
+        side.set_valign(gtk::Align::Start);
+        let (state_text, state_tone) = if on {
+            (t!("On"), "ok")
+        } else if unavailable {
+            (t!("Not available here"), "check")
+        } else {
+            (t!("Off"), "")
+        };
+        side.append(&pill(&state_text, state_tone, false, false));
+        if check.command.is_some() && !unavailable {
+            let id = check.id.clone();
+            let label = if on { t!("Change…") } else { t!("Turn on…") };
+            let button = self.button(&label, Opts { small: true, icon: Some("terminal"), ..Default::default() }, move |this| {
+                backend::run_check(this.state.borrow().report.as_ref(), &id)
+            });
+            button.set_valign(gtk::Align::Center);
+            side.append(&button);
+        }
+        row.append(&side);
+        row
+    }
+
+    fn category_rows(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> (Vec<gtk::Widget>, Vec<gtk::Widget>, Vec<gtk::Widget>) {
         let watching: Vec<gtk::Widget> = switches.settings.iter().filter(|e| e.group == group).map(|e| self.switch_row(e).upcast()).collect();
         let enforced: Vec<gtk::Widget> =
             switches.hardening.iter().filter(|e| e.group == group && e.default != "off").map(|e| self.enforced_row(e).upcast()).collect();
-        let stricter: Vec<gtk::Widget> =
+        let mut optional: Vec<gtk::Widget> =
             switches.hardening.iter().filter(|e| e.group == group && e.default == "off").map(|e| self.enforced_row(e).upcast()).collect();
-        let kinds = [&watching, &enforced, &stricter].iter().filter(|rows| !rows.is_empty()).count();
+        if let Some(report) = report {
+            for check in report.checks.iter().filter(|c| c.group == "optional" && optional_category(&c.id) == Some(group)) {
+                optional.push(self.optional_row(check).upcast());
+            }
+        }
+        (watching, enforced, optional)
+    }
+
+    /// Inline body for a collapsible Settings category card
+    fn category_card_body(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> gtk::Box {
+        let (watching, enforced, optional) = self.category_rows(switches, report, group);
+        let kinds = [&watching, &enforced, &optional].iter().filter(|rows| !rows.is_empty()).count();
+        let body = ui::vbox(0, &["collapsible-body"]);
+        let add_part = |title: String, rows: Vec<gtk::Widget>| {
+            if rows.is_empty() {
+                return;
+            }
+            if kinds >= 2 {
+                body.append(&wrapping(&title.to_uppercase(), &["category-subhead"]));
+            }
+            for row in rows {
+                body.append(&row);
+            }
+        };
+        add_part(t!("What watches and records"), watching);
+        add_part(t!("What the image enforces"), enforced);
+        add_part(t!("Off unless you turn it on"), optional);
+        body
+    }
+
+    /// A category's switches on its dedicated sub-page (`settings/<group>`)
+    fn category_sections(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> Vec<gtk::Widget> {
+        let (watching, enforced, optional) = self.category_rows(switches, report, group);
+        let kinds = [&watching, &enforced, &optional].iter().filter(|rows| !rows.is_empty()).count();
         if kinds < 2 {
-            return vec![list_card(watching.into_iter().chain(enforced).chain(stricter).collect()).upcast()];
+            let all: Vec<gtk::Widget> = watching.into_iter().chain(enforced).chain(optional).collect();
+            return vec![self.collapsible_section(&format!("cat:{group}:all"), &t!("Switches"), &list_card(all), None, false).upcast()];
         }
         let mut sections: Vec<gtk::Widget> = Vec::new();
         if !watching.is_empty() {
-            sections.push(section(&t!("What watches and records"), &list_card(watching), Some(&t!("A profile sets these"))).upcast());
+            sections.push(
+                self.collapsible_section(&format!("cat:{group}:watching"), &t!("What watches and records"), &list_card(watching), Some(&t!("A profile sets these")), false)
+                    .upcast(),
+            );
         }
         if !enforced.is_empty() {
-            sections.push(section(&t!("What the image enforces"), &list_card(enforced), Some(&t!("No profile changes these"))).upcast());
+            sections.push(
+                self.collapsible_section(&format!("cat:{group}:enforced"), &t!("What the image enforces"), &list_card(enforced), Some(&t!("No profile changes these")), false)
+                    .upcast(),
+            );
         }
-        if !stricter.is_empty() {
-            sections.push(section(&t!("Stricter, off unless you turn them on"), &list_card(stricter), Some(&t!("Each costs something a desktop may need"))).upcast());
+        if !optional.is_empty() {
+            sections.push(
+                self.collapsible_section(&format!("cat:{group}:optional"), &t!("Off unless you turn it on"), &list_card(optional), None, false)
+                    .upcast(),
+            );
         }
         sections
     }
 
-    /// A tile on the Settings page that opens a page of its own
-    fn category_tile(&self, icon: &str, title: &str, text: &str, state: &str, page: String) -> gtk::Widget {
-        let tile = ui::vbox(12, &["tile", "card"]);
-        let square = tinted(&["tile-icon", "tone", "accent"], icons::icon(icon, 20));
-        square.set_halign(gtk::Align::Start);
-        tile.append(&square);
-        let words = ui::vbox(4, &["tile-text"]);
-        words.set_vexpand(true);
-        words.append(&wrapping(title, &["h3"]));
-        words.append(&wrapping(text, &["p"]));
-        tile.append(&words);
-        let foot = ui::hbox(8, &["tile-foot"]);
-        let state = wrapping(state, &["tile-state"]);
-        state.set_hexpand(true);
-        state.set_valign(gtk::Align::Center);
-        foot.append(&state);
-        let button = self.button(&t!("Open"), Opts { small: true, ..Default::default() }, move |this| this.show(&page, None));
-        button.update_property(&[gtk::accessible::Property::Label(&t!("Open {category}", category = title))]);
-        button.set_valign(gtk::Align::Center);
-        foot.append(&button);
-        tile.append(&foot);
-        tile.upcast()
-    }
-
-    fn settings_page(&self) -> gtk::Widget {
-        let switches = self.state.borrow().switches.clone();
-        let mut sections: Vec<gtk::Widget> = Vec::new();
-        let mut tiles: Vec<gtk::Widget> = Vec::new();
-        match &switches {
-            None => sections.push(empty(&t!("Reading…")).upcast()),
-            Some(switches) if switches.error.is_some() && switches.settings.is_empty() => sections.push(empty(switches.error.as_deref().unwrap_or("")).upcast()),
-            Some(switches) => {
-                for (group, icon, title, text) in categories() {
-                    let (on, count) = on_count(switches, group);
-                    if count > 0 {
-                        let state = t!("{on} of {count} on", on = i18n::number(on as f64), count = i18n::number(count as f64));
-                        tiles.push(self.category_tile(icon, &title, &text, &state, format!("settings/{group}")));
-                    }
-                }
-            }
-        }
-        // The hourly snapshots, which the overview's tile turns on, and the folders they leave out
-        let snapshots_on = self.state.borrow().report.as_ref().and_then(|report| report.checks.iter().find(|c| c.id == "ransomware-protection")).is_some_and(|c| c.state == "on");
-        let left_out = self.state.borrow().snapshot_excludes.as_ref().map(|list| list.excluded.iter().filter(|e| e.left_out).count()).unwrap_or(0);
-        let snapshots_state = if !snapshots_on {
+    /// Inline body and header state for Ransomware protection on the Settings page
+    fn snapshots_card_body(&self) -> (String, bool, gtk::Box) {
+        let (check, list) = {
+            let state = self.state.borrow();
+            (
+                state.report.as_ref().and_then(|report| report.checks.iter().find(|c| c.id == "ransomware-protection")).cloned(),
+                state.snapshot_excludes.clone().unwrap_or_default(),
+            )
+        };
+        let on = check.as_ref().is_some_and(|c| c.state == "on");
+        let unavailable = check.as_ref().is_some_and(|c| c.state == "unavailable") || (check.is_some() && !list.possible && !on);
+        let left_out = list.excluded.iter().filter(|e| e.left_out).count();
+        let state_text = if !on {
             t!("Off")
         } else if left_out == 0 {
             t!("On")
         } else {
             t!("{count, plural, one {On, # folder left out} other {On, # folders left out}}", count = left_out as f64)
         };
-        tiles.push(self.category_tile(
-            "history",
+        let body = ui::vbox(0, &["collapsible-body"]);
+        let toggle_row = ui::hbox(18, &["list-row", "switch-row"]);
+        let words = ui::vbox(3, &["grow"]);
+        words.set_hexpand(true);
+        words.append(&wrapping(&t!("Hourly home snapshots"), &["strong"]));
+        let desc = if unavailable {
+            t!("The home folders are not on a btrfs subvolume of their own.")
+        } else {
+            t!("Read-only hourly snapshots of home folders kept for two weeks.")
+        };
+        words.append(&wrapping(&desc, &["small-text"]));
+        if let Some(full) = check.as_ref().map(|c| c.text.clone()).filter(|s| !s.is_empty() && *s != desc) {
+            let (toggle, revealer) = self.details_revealer("snapshots:card-desc", vec![wrapping(&full, &["small-text", "faint"]).upcast()]);
+            words.append(&toggle);
+            words.append(&revealer);
+        }
+        toggle_row.append(&words);
+        let switch = if on {
+            self.button(&t!("Turn off…"), Opts { small: true, icon: Some("terminal"), ..Default::default() }, |_| backend::ransomware(false))
+        } else {
+            self.button(&t!("Turn on…"), Opts { small: true, icon: Some("terminal"), primary: true, disabled: unavailable, ..Default::default() }, |_| backend::ransomware(true))
+        };
+        switch.set_valign(gtk::Align::Start);
+        toggle_row.append(&switch);
+        body.append(&toggle_row);
+        if !list.excluded.is_empty() {
+            body.append(&wrapping(&t!("Left out of the snapshots").to_uppercase(), &["category-subhead"]));
+            for entry in &list.excluded {
+                body.append(&self.left_out_row(entry));
+            }
+        }
+        let foot = ui::hbox(0, &["collapsible-foot"]);
+        let leave = self.button(&t!("Leave a folder out…"), Opts { small: true, icon: Some("terminal"), disabled: !list.possible, ..Default::default() }, |this| this.choose_left_out());
+        foot.append(&actions(vec![
+            leave.upcast(),
+            self.manual_link(&t!("Ransomware protection in the manual"), "viruses#ransomware-protection").upcast(),
+        ]));
+        body.append(&foot);
+        (state_text, on, body)
+    }
+
+    fn settings_page(&self) -> gtk::Widget {
+        let (switches, report) = {
+            let state = self.state.borrow();
+            (state.switches.clone(), state.report.clone())
+        };
+        let cards = ui::vbox(12, &["groups"]);
+        let mut card_keys: Vec<String> = Vec::new();
+        match &switches {
+            None => cards.append(&empty(&t!("Reading…"))),
+            Some(switches) if switches.error.is_some() && switches.settings.is_empty() => cards.append(&empty(switches.error.as_deref().unwrap_or(""))),
+            Some(switches) => {
+                for (group, icon, title, text) in categories() {
+                    let (on, count) = on_count(switches, report.as_ref(), group);
+                    if count > 0 {
+                        let key = format!("settings:cat:{group}");
+                        card_keys.push(key.clone());
+                        let state = t!("{on} of {count} on", on = i18n::number(on as f64), count = i18n::number(count as f64));
+                        let badge: gtk::Widget = pill(&state, if on > 0 { "ok" } else { "" }, true, false).upcast();
+                        let body = self.category_card_body(switches, report.as_ref(), group);
+                        cards.append(&self.collapsible_card(&key, Some(icon), &title, Some(&text), Some(badge), &body, false));
+                    }
+                }
+            }
+        }
+        // Ransomware protection and its excluded folders, inline and expandable
+        let (snapshots_state, snapshots_on, snapshots_body) = self.snapshots_card_body();
+        let snap_key = "settings:cat:snapshots".to_string();
+        card_keys.push(snap_key.clone());
+        let snap_badge: gtk::Widget = pill(&snapshots_state, if snapshots_on { "ok" } else { "" }, true, false).upcast();
+        cards.append(&self.collapsible_card(
+            &snap_key,
+            Some("history"),
             &t!("Ransomware protection"),
-            &t!("A read-only snapshot of the home folders every hour, and the folders it leaves out to save disk space."),
-            &snapshots_state,
-            "settings/snapshots".into(),
+            Some(&t!("Hourly read-only snapshots of home folders and excluded folders.")),
+            Some(snap_badge),
+            &snapshots_body,
+            false,
         ));
-        // Says nothing of whether this account has one, as the report does not
-        tiles.push(self.category_tile(
-            "lock",
+        // Under duress: says nothing of whether this account has a duress password
+        let duress_key = "settings:cat:duress".to_string();
+        card_keys.push(duress_key.clone());
+        let duress_body = self.duress_card_body();
+        cards.append(&self.collapsible_card(
+            &duress_key,
+            Some("lock"),
             &t!("Under duress"),
-            &t!("A password that unlocks this machine as usual when someone makes you, and runs an action you chose."),
-            "",
-            "settings/duress".into(),
+            Some(&t!("A password that unlocks normally while running an action you chose.")),
+            None,
+            &duress_body,
+            false,
         ));
-        sections.push(section(&t!("By what it is about"), &self.grid(tiles, "tiles", true), None).upcast());
+
+        let head_row = ui::hbox(16, &[]);
+        let head = self.page_head_details(
+            "settings:head",
+            &t!("Settings"),
+            &t!("Every security feature is a switch you can adjust."),
+            &[
+                t!("Off costs nothing: nothing runs, nothing is downloaded, and nothing is logged. Changes open in a terminal and show what will change first."),
+                t!("Edited by hand, {file} takes effect at the next restart, even from a text console when the desktop does not start.", file = "/etc/amethystora/security.conf"),
+            ],
+        );
+        head.set_hexpand(true);
+        head_row.append(&head);
+        if !card_keys.is_empty() {
+            let expand = self.expand_all_link(card_keys);
+            expand.set_valign(gtk::Align::End);
+            head_row.append(&expand);
+        }
+
         let profile = switches.as_ref().map(|s| s.profile.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| "custom".into());
         let profiles: Vec<(String, String)> = vec![("light".into(), t!("Light")), ("balanced".into(), t!("Balanced")), ("thorough".into(), t!("Thorough"))];
         let choose = self.segmented(&t!("Profile"), &profiles, &profile, |this, name| {
@@ -3013,32 +3619,39 @@ impl Security {
         let defaults = self.button(&t!("Back to the defaults…"), Opts { icon: Some("terminal"), disabled: profile == "default", ..Default::default() }, |this| {
             backend::change(this.state.borrow().switches.as_ref(), Kind::Profile, "default", "", "")
         });
-        let mut children: Vec<gtk::Widget> = vec![
-            page_head(
-                &t!("Settings"),
-                &t!("Every security feature is a switch, in case one makes this machine slower or gets in your way. Off costs nothing: nothing runs, nothing is downloaded and nothing is said, and the audit log follows at the next restart. A change opens in a terminal, which says what it changes before it does it."),
-            )
-            .upcast(),
+        let profile_extra = ui::vbox(8, &[]);
+        let (prof_toggle, prof_rev) = self.details_revealer(
+            "settings:profile",
+            vec![
+                ui::limit(
+                    &wrapping(
+                        &t!("Light records the cheapest checks, Balanced adds secret-access and multi-step detection, and Thorough turns every threat detector on. Profiles never touch enforced defaults or optional protections."),
+                        &["p", "soft"],
+                    ),
+                    640,
+                )
+                .upcast(),
+            ],
+        );
+        profile_extra.append(&prof_toggle);
+        profile_extra.append(&prof_rev);
+        profile_extra.append(&actions(vec![choose.upcast(), off.upcast(), defaults.upcast()]));
+
+        let children: Vec<gtk::Widget> = vec![
+            head_row.upcast(),
             callout(
                 "info",
                 &t!(
                     "{profile, select, off {Everything that can be off is off} default {Every switch is as the image ships it} light {The light profile: the cheapest ways to catch new threats} balanced {The balanced profile} thorough {The thorough profile: everything that looks for new threats} other {Some switches are changed from how the image ships them}}",
                     profile = profile.as_str()
                 ),
-                &t!("A profile sets what looks for new threats in one step: light records and says the cheapest, balanced adds secrets read and the chains of steps, thorough turns everything on. None of them turns on what sends something to somebody else, and none touches what the image enforces from the start, below, or what you turned on yourself in the overview."),
-                Some(actions(vec![choose.upcast(), off.upcast(), defaults.upcast()]).upcast()),
+                &t!("Set threat-detection switches in one step without turning on telemetry."),
+                Some(profile_extra.upcast()),
             )
             .upcast(),
+            cards.upcast(),
+            actions(vec![self.manual_link(&t!("Switches in the manual"), "security-switches#switches").upcast()]).upcast(),
         ];
-        children.extend(sections);
-        children.push(
-            wrapping(
-                &t!("Edited by hand, {file} takes effect at the next restart, even from a text console when the desktop does not start.", file = "/etc/amethystora/security.conf"),
-                &["faint", "small-type"],
-            )
-            .upcast(),
-        );
-        children.push(actions(vec![self.manual_link(&t!("Switches in the manual"), "security-switches#switches").upcast()]).upcast());
         Self::page(children)
     }
 
@@ -3049,24 +3662,32 @@ impl Security {
     /// One category's switches, a page of their own
     fn category_page(&self, group: &str) -> gtk::Widget {
         let Some((_, _, title, text)) = categories().into_iter().find(|(id, ..)| *id == group) else { return self.settings_page() };
-        let switches = self.state.borrow().switches.clone();
+        let (switches, report) = {
+            let state = self.state.borrow();
+            (state.switches.clone(), state.report.clone())
+        };
         let mut children: Vec<gtk::Widget> = vec![self.settings_back(), page_head(&title, &text).upcast()];
         match &switches {
             None => children.push(empty(&t!("Reading…")).upcast()),
             Some(switches) if switches.error.is_some() && switches.settings.is_empty() => children.push(empty(switches.error.as_deref().unwrap_or("")).upcast()),
-            Some(switches) => children.extend(self.category_sections(switches, group)),
+            Some(switches) => children.extend(self.category_sections(switches, report.as_ref(), group)),
         }
         children.push(actions(vec![self.manual_link(&t!("Switches in the manual"), "security-switches#switches").upcast()]).upcast());
         Self::page(children)
     }
 
     /// A step of `ame security duress`, in a terminal
-    fn duress_row(&self, title: &str, text: &str, label: &str, step: &'static str) -> gtk::Widget {
+    fn duress_row(&self, title: &str, text: &str, detail: Option<&str>, label: &str, step: &'static str) -> gtk::Widget {
         let row = ui::hbox(18, &["list-row", "switch-row"]);
         let words = ui::vbox(3, &["grow"]);
         words.set_hexpand(true);
         words.append(&wrapping(title, &["strong"]));
         words.append(&wrapping(text, &["small-text"]));
+        if let Some(detail) = detail.filter(|d| !d.is_empty()) {
+            let (toggle, revealer) = self.details_revealer(&format!("duress:{step}"), vec![wrapping(detail, &["small-text", "faint"]).upcast()]);
+            words.append(&toggle);
+            words.append(&revealer);
+        }
         row.append(&words);
         let button = self.button(label, Opts { icon: Some("terminal"), small: true, ..Default::default() }, move |_| backend::duress(step));
         button.update_property(&[gtk::accessible::Property::Label(title)]);
@@ -3075,41 +3696,63 @@ impl Security {
         row.upcast()
     }
 
-    /// The duress password: every step in a terminal, and nothing read, so that the page looks the same
-    /// whether this account has one or not
-    fn duress_page(&self) -> gtk::Widget {
-        let password = list_card(vec![
+    fn duress_items(&self) -> (Vec<gtk::Widget>, gtk::Widget) {
+        let setup_detail = t!("Keep it different from your login password: the same one never runs the action.");
+        let password = vec![
             self.duress_row(
                 &t!("Set up a duress password"),
-                &t!("A second password, only yours, typed twice and kept only as a hash, then its action. Keep it different from your login password: the same one never runs the action."),
+                &t!("Choose a second password stored only as a hash and pick its action."),
+                Some(&setup_detail),
                 &t!("Set up…"),
                 "setup-password",
             ),
-            self.duress_row(&t!("Change the duress password's action"), &t!("Shows the new action in full before it is kept."), &t!("Change…"), "action-password"),
-            self.duress_row(&t!("Remove my duress password"), &t!("Your login password is not touched."), &t!("Remove…"), "remove-password"),
-        ]);
-        let everyone = list_card(vec![self.duress_row(
+            self.duress_row(&t!("Change the duress password's action"), &t!("Shows the new action in full before it is kept."), None, &t!("Change…"), "action-password"),
+            self.duress_row(&t!("Remove my duress password"), &t!("Your login password is not touched."), None, &t!("Remove…"), "remove-password"),
+        ];
+        let everyone = self.duress_row(
             &t!("Turn off for everyone"),
             &t!("Forgets every account's duress password and the action."),
+            None,
             &t!("Turn off…"),
             "off",
-        )]);
+        );
+        (password, everyone)
+    }
+
+    fn duress_card_body(&self) -> gtk::Box {
+        let (password, everyone) = self.duress_items();
+        let body = ui::vbox(0, &["collapsible-body"]);
+        for row in password {
+            body.append(&row);
+        }
+        body.append(&wrapping(&t!("Every account").to_uppercase(), &["category-subhead"]));
+        body.append(&everyone);
+        let foot = ui::hbox(0, &["collapsible-foot"]);
+        foot.append(&actions(vec![self.manual_link(&t!("Duress in the manual"), "logins#a-duress-password").upcast()]));
+        body.append(&foot);
+        body
+    }
+
+    /// The duress password: every step in a terminal, and nothing read, so that the page looks the same
+    /// whether this account has one or not
+    fn duress_page(&self) -> gtk::Widget {
+        let (password, everyone) = self.duress_items();
+        let password_card = list_card(password);
+        let everyone_card = list_card(vec![everyone]);
         let children: Vec<gtk::Widget> = vec![
             self.settings_back(),
-            page_head(
+            self.page_head_details(
+                "duress:head",
                 &t!("Under duress"),
-                &t!("A duress password unlocks this machine at the login screen and the lock screen like your own, so nothing looks different. At sudo, administrator prompts, a text console and over SSH it is refused, as one that did not match. Either way the action you chose runs as root, once until the next start, and nothing about it reaches the journal. Each step opens in a terminal and asks for an administrator's password; this page shows nothing about whether you have one."),
+                &t!("A duress password unlocks this machine normally while running an action you chose."),
+                &[
+                    t!("At sudo, administrator prompts, text consoles, and SSH it is refused. This page never reads or shows whether you have one."),
+                    t!("It cannot protect a prior disk copy or hide its setup from root, and destroying data under compulsion may be an offence."),
+                ],
             )
             .upcast(),
-            callout(
-                "info",
-                &t!("What it cannot do"),
-                &t!("It cannot stop anyone asking for your password instead, nor help against a copy of the disk made before, and anyone with root on this machine can read how it is set up. In many places, destroying data while compelled by the authorities is an offence of its own. What the action does is yours to decide: none of the examples destroys anything."),
-                None,
-            )
-            .upcast(),
-            section(&t!("Duress password"), &password, None).upcast(),
-            section(&t!("Every account"), &everyone, None).upcast(),
+            self.collapsible_section("duress:password", &t!("Duress password"), &password_card, None, false).upcast(),
+            self.collapsible_section("duress:everyone", &t!("Every account"), &everyone_card, None, false).upcast(),
             actions(vec![self.manual_link(&t!("Duress in the manual"), "logins#a-duress-password").upcast()]).upcast(),
         ];
         Self::page(children)
@@ -3167,9 +3810,13 @@ impl Security {
         let unavailable = check.as_ref().is_some_and(|c| c.state == "unavailable") || (check.is_some() && !list.possible && !on);
         let mut children: Vec<gtk::Widget> = vec![
             self.settings_back(),
-            page_head(
+            self.page_head_details(
+                "snapshots:head",
                 &t!("Ransomware protection"),
-                &t!("Every hour, a read-only snapshot of every home folder on this machine, which ransomware running as you cannot change or delete. Kept: every snapshot from the last day, and one a day for two weeks. A snapshot holds on to what was deleted or changed since, so the snapshots cost disk space, most of it for folders that change a lot."),
+                &t!("Read-only hourly snapshots of every home folder on this machine."),
+                &[
+                    t!("Keeps every snapshot from the last day and one a day for two weeks. Leaving out large changing folders such as games or virtual machines saves disk space."),
+                ],
             )
             .upcast(),
         ];
@@ -3185,13 +3832,20 @@ impl Security {
         } else {
             t!("Off")
         };
-        let tone = "info";
-        let text = if unavailable {
+        let raw_text = if unavailable {
             t!("The home folders are not on a btrfs subvolume of their own, so they cannot be snapshotted.")
         } else {
             check.as_ref().map(|c| c.text.clone()).unwrap_or_default()
         };
-        children.push(callout(tone, &title, &text, Some(actions(vec![switch.upcast()]).upcast())).upcast());
+        let (short_text, extra_text) = split_short_sentence(&raw_text);
+        let extra_box = ui::vbox(8, &[]);
+        if let Some(extra) = extra_text {
+            let (toggle, revealer) = self.details_revealer("snapshots:state", vec![ui::limit(&wrapping(&extra, &["p", "soft"]), 640).upcast()]);
+            extra_box.append(&toggle);
+            extra_box.append(&revealer);
+        }
+        extra_box.append(&actions(vec![switch.upcast()]));
+        children.push(callout("info", &title, &short_text, Some(extra_box.upcast())).upcast());
         let mut rows: Vec<gtk::Widget> = list.excluded.iter().map(|entry| self.left_out_row(entry).upcast()).collect();
         if rows.is_empty() {
             rows.push(empty(&t!("Nothing is left out: every folder of your home is in the snapshots.")).upcast());
@@ -3201,14 +3855,273 @@ impl Security {
         let leave = self.button(&t!("Leave a folder out…"), Opts { icon: Some("terminal"), disabled: !list.possible, ..Default::default() }, |this| this.choose_left_out());
         body.append(&actions(vec![leave.upcast()]));
         children.push(
-            section(
+            self.collapsible_section(
+                "snapshots:excluded",
                 &t!("Left out of the snapshots"),
                 &body,
-                Some(&t!("For a folder that changes a lot and is rebuilt or downloaded again anyway: games, containers, virtual machines. What changes in it is not kept, so ransomware that encrypts it can be undone only from a backup. Each change asks for an administrator's password, and the apps using the folder must be closed first.")),
+                Some(&t!("Changes ask for an administrator's password")),
+                true,
             )
             .upcast(),
         );
         children.push(actions(vec![self.manual_link(&t!("Ransomware protection in the manual"), "viruses#ransomware-protection").upcast()]).upcast());
+        Self::page(children)
+    }
+
+    // --- Global search across features, checks, apps, plugins, containers, network, events, and scans -------------
+
+    fn search_view(&self) -> gtk::Widget {
+        let (query, report, switches, permissions, inventory, network, events, scanner, excludes) = {
+            let state = self.state.borrow();
+            (
+                state.search.clone(),
+                state.report.clone(),
+                state.switches.clone(),
+                state.permissions.clone(),
+                state.inventory.clone(),
+                state.network.clone(),
+                state.events.clone(),
+                state.scanner.clone(),
+                state.snapshot_excludes.clone(),
+            )
+        };
+        let history = self.history.borrow().clone();
+        let attention = attention_items(&self.state.borrow(), &history);
+        let words: Vec<String> = plain(&query).split_whitespace().map(str::to_string).collect();
+        let mut sections: Vec<gtk::Widget> = Vec::new();
+
+        // 1. Urgent items needing attention
+        let mut urgent_rows: Vec<gtk::Widget> = Vec::new();
+        for item in &attention {
+            match item {
+                Item::Check(check) => {
+                    let details = check.details.join(" ");
+                    let cmd = check.command.as_deref().unwrap_or("");
+                    if matches_words(&[&check.title, &check.text, &check.id, &check.group, &details, cmd], &words) {
+                        urgent_rows.push(self.attention_card(check).upcast());
+                    }
+                }
+                Item::Finding(entry) => {
+                    let ftitle = Self::finding_title(entry);
+                    let targets = entry.targets.join(" ");
+                    let sigs = entry.found.iter().map(|f| format!("{} {}", f.path, f.signature)).collect::<Vec<_>>().join(" ");
+                    if matches_words(&[&ftitle, &targets, &sigs, "virus scan malware"], &words) {
+                        urgent_rows.push(self.finding_card(entry).upcast());
+                    }
+                }
+            }
+        }
+        if !urgent_rows.is_empty() {
+            let stack = ui::vbox(12, &["stack"]);
+            for row in urgent_rows {
+                stack.append(&row);
+            }
+            sections.push(section(&t!("Needs your attention"), &stack, None).upcast());
+        }
+
+        // 2. Features & switches (Settings + optional protections + ransomware + duress)
+        let cat_names: std::collections::HashMap<&str, String> = categories().into_iter().map(|(id, _, title, _)| (id, title)).collect();
+        let mut feature_hits: Vec<(usize, gtk::Widget)> = Vec::new();
+        if let Some(switches) = &switches {
+            for entry in &switches.settings {
+                let cat = cat_names.get(entry.group.as_str()).map(String::as_str).unwrap_or("");
+                let explain_str = entry.explain.as_deref().unwrap_or("");
+                if matches_words(&[&entry.title, &entry.key, &entry.text, explain_str, cat, &entry.value], &words) {
+                    let rank = if matches_words(&[&entry.title, &entry.key], &words) { 0 } else { 1 };
+                    feature_hits.push((rank, self.switch_row(entry).upcast()));
+                }
+            }
+            for entry in &switches.hardening {
+                let cat = cat_names.get(entry.group.as_str()).map(String::as_str).unwrap_or("");
+                let args = entry.arguments.iter().flatten().map(|a| a.argument.as_str()).collect::<Vec<_>>().join(" ");
+                if matches_words(&[&entry.title, &entry.name, &entry.text, &args, cat], &words) {
+                    let rank = if matches_words(&[&entry.title, &entry.name], &words) { 0 } else { 1 };
+                    feature_hits.push((rank, self.enforced_row(entry).upcast()));
+                }
+            }
+        }
+        if let Some(report) = &report {
+            for check in report.checks.iter().filter(|c| c.group == "optional" && optional_category(&c.id).is_some()) {
+                let cat = optional_category(&check.id).and_then(|g| cat_names.get(g)).map(String::as_str).unwrap_or("");
+                let details = check.details.join(" ");
+                let cmd = check.command.as_deref().unwrap_or("");
+                if matches_words(&[&check.title, &check.id, &check.text, &details, cmd, cat], &words) {
+                    let rank = if matches_words(&[&check.title, &check.id], &words) { 0 } else { 1 };
+                    feature_hits.push((rank, self.optional_row(check).upcast()));
+                }
+            }
+        }
+        let excluded_names = excludes.as_ref().map(|l| l.excluded.iter().map(|e| e.rel.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+        if matches_words(&[&t!("Ransomware protection"), &t!("Hourly home snapshots"), "ransomware snapshot btrfs", &excluded_names], &words) {
+            let (snap_state, snap_on, snap_body) = self.snapshots_card_body();
+            let badge: gtk::Widget = pill(&snap_state, if snap_on { "ok" } else { "" }, true, false).upcast();
+            let card = self.collapsible_card(
+                "search:snapshots",
+                Some("history"),
+                &t!("Ransomware protection"),
+                Some(&t!("Hourly read-only snapshots of home folders and excluded folders.")),
+                Some(badge),
+                &snap_body,
+                true,
+            );
+            feature_hits.push((0, card.upcast()));
+        }
+        // Static duress actions — reads nothing from disk
+        if matches_words(&[&t!("Under duress"), &t!("Set up a duress password"), "duress password coercion unlock"], &words) {
+            let (password, everyone) = self.duress_items();
+            for row in password {
+                feature_hits.push((0, row));
+            }
+            feature_hits.push((1, everyone));
+        }
+        feature_hits.sort_by_key(|(rank, _)| *rank);
+        let feature_total = feature_hits.len();
+        if !feature_hits.is_empty() {
+            let rows: Vec<gtk::Widget> = feature_hits.into_iter().take(30).map(|(_, w)| w).collect();
+            let note = i18n::number(feature_total as f64);
+            sections.push(section(&t!("Settings"), &list_card(rows), Some(&note)).upcast());
+        }
+
+        // 3. Checks
+        if let Some(report) = &report {
+            let group_names: std::collections::HashMap<&str, String> = groups().into_iter().collect();
+            let mut check_rows: Vec<gtk::Widget> = Vec::new();
+            for check in report.checks.iter().filter(|c| c.group != "optional" && !needs_attention(c)) {
+                let gtitle = group_names.get(check.group.as_str()).map(String::as_str).unwrap_or("");
+                let (short, _) = short_check_summary(check);
+                let details = check.details.join(" ");
+                let cmd = check.command.as_deref().unwrap_or("");
+                if matches_words(&[&check.title, &short, &check.text, &check.id, gtitle, &details, cmd], &words) {
+                    check_rows.push(self.check_row(check).upcast());
+                }
+            }
+            if !check_rows.is_empty() {
+                let note = i18n::number(check_rows.len() as f64);
+                sections.push(section(&t!("Checks"), &list_card(check_rows), Some(&note)).upcast());
+            }
+        }
+
+        // 4. Apps and plugins
+        if let Some(perms) = &permissions {
+            let mut app_rows: Vec<gtk::Widget> = Vec::new();
+            for plugin in &perms.plugins {
+                let granted = plugin.granted.join(" ");
+                if matches_words(&[&plugin.name, &plugin.id, &granted, "plugin plugins"], &words) {
+                    app_rows.push(self.plugin_row(plugin).upcast());
+                }
+            }
+            for app in &perms.apps {
+                let reaches = app.reaches.iter().map(|r| format!("{} {}", r.id, r.text)).collect::<Vec<_>>().join(" ");
+                let net_tag = if app.network_blocked { "network blocked" } else if app.network { "network" } else { "" };
+                if matches_words(&[&app.name, &app.app, &reaches, net_tag, "flatpak sandbox"], &words) {
+                    if !app.reaches.is_empty() {
+                        app_rows.push(self.app_row(app).upcast());
+                    } else if app.network || app.network_blocked {
+                        app_rows.push(self.app_network_row(app).upcast());
+                    } else {
+                        app_rows.push(self.app_row(app).upcast());
+                    }
+                }
+            }
+            let app_total = app_rows.len();
+            if !app_rows.is_empty() {
+                let shown: Vec<gtk::Widget> = app_rows.into_iter().take(25).collect();
+                let note = i18n::number(app_total as f64);
+                sections.push(section(&t!("Apps"), &list_card(shown), Some(&note)).upcast());
+            }
+        }
+
+        // 5. Containers
+        if let Some(inv) = &inventory {
+            let mut container_rows: Vec<gtk::Widget> = Vec::new();
+            for c in &inv.containers {
+                let apps = c.exported_apps.join(" ");
+                let pkgs = c.packages.join(" ");
+                let aur = c.aur_packages.join(" ");
+                let files = c.files.join(" ");
+                let bins = c.exported_bins.join(" ");
+                if matches_words(&[&c.name, &c.template, &c.status, &apps, &pkgs, &aur, &files, &bins, "container containers amepkg"], &words) {
+                    container_rows.push(self.container_row(c).upcast());
+                }
+            }
+            if !container_rows.is_empty() {
+                let note = i18n::number(container_rows.len() as f64);
+                sections.push(section(&t!("Containers"), &list_card(container_rows), Some(&note)).upcast());
+            }
+        }
+
+        // 6. Network alerts
+        if let Some(net) = network.as_ref().filter(|n| n.readable) {
+            let mut net_rows: Vec<gtk::Widget> = Vec::new();
+            for ev in &net.events {
+                if matches_words(&[&ev.signature, &ev.host, &ev.src, &ev.dest, &ev.port, &ev.sid, &ev.action, "network suricata"], &words) {
+                    net_rows.push(self.network_row(ev, &net.allowed).upcast());
+                }
+            }
+            let net_total = net_rows.len();
+            if !net_rows.is_empty() {
+                let shown: Vec<gtk::Widget> = net_rows.into_iter().take(25).collect();
+                let note = i18n::number(net_total as f64);
+                sections.push(section(&t!("Network"), &list_card(shown), Some(&note)).upcast());
+            }
+        }
+
+        // 7. Watcher events
+        if let Some(ev_data) = events.as_ref().filter(|e| e.readable) {
+            let mut ev_rows: Vec<gtk::Widget> = Vec::new();
+            for ev in &ev_data.events {
+                if matches_words(&[&ev.text, &ev.account, &ev.key, &ev.tactic, &ev.level, "event events watcher"], &words) {
+                    ev_rows.push(self.event_row(ev, ev_data.triage).upcast());
+                }
+            }
+            let ev_total = ev_rows.len();
+            if !ev_rows.is_empty() {
+                let shown: Vec<gtk::Widget> = ev_rows.into_iter().take(25).collect();
+                let note = i18n::number(ev_total as f64);
+                sections.push(section(&t!("Events"), &list_card(shown), Some(&note)).upcast());
+            }
+        }
+
+        // 8. Scans
+        let mut scan_rows: Vec<gtk::Widget> = Vec::new();
+        if let Some(sc) = &scanner {
+            if matches_words(&[&t!("The whole machine"), &t!("Weekly scan"), "weekly scan clamav whole machine"], &words) {
+                scan_rows.push(self.machine_row(&sc.machine).upcast());
+            }
+        }
+        for entry in &history {
+            let sname = scan_name(&entry.label);
+            let targets = entry.targets.join(" ");
+            let found = entry.found.iter().map(|f| format!("{} {}", f.path, f.signature)).collect::<Vec<_>>().join(" ");
+            if matches_words(&[&sname, &entry.status, &targets, &found, "scan"], &words) {
+                scan_rows.push(self.entry_row(entry).upcast());
+            }
+        }
+        if !scan_rows.is_empty() {
+            let shown: Vec<gtk::Widget> = scan_rows.into_iter().take(15).collect();
+            sections.push(section(&t!("Recent scans"), &list_card(shown), None).upcast());
+        }
+
+        let mut children: Vec<gtk::Widget> = Vec::new();
+        if report.is_none() {
+            children.push(wrapping(&t!("Checking this machine…"), &["soft", "small-type"]).upcast());
+        }
+        if sections.is_empty() {
+            let empty_card = ui::vbox(10, &["card", "search-empty"]);
+            let title = wrapping(&t!("Nothing matches “{query}”.", query = query.trim()), &["h3"]);
+            title.set_halign(gtk::Align::Center);
+            title.set_justify(gtk::Justification::Center);
+            empty_card.append(&title);
+            let clear = self.button(&t!("Clear search"), Opts::default(), |this| {
+                this.clear_search();
+                this.frame.search.grab_focus();
+            });
+            clear.set_halign(gtk::Align::Center);
+            empty_card.append(&clear);
+            children.push(empty_card.upcast());
+        } else {
+            children.extend(sections);
+        }
         Self::page(children)
     }
 }
@@ -3224,7 +4137,9 @@ mod tests {
         assert_eq!(app_name("A (on b) c"), "A (on b) c");
         assert_eq!(basename("/var/home/ana/x.exe"), "x.exe");
         assert_eq!(basename("/"), "/");
+        assert_eq!(nav_of("checks"), "checks");
         assert_eq!(nav_of("scanning"), "scan");
+        assert_eq!(recipe("checks"), "ame security status");
         assert_eq!(recipe("containers"), "amepkg containers list");
         assert_eq!(manual_page("key-db"), "hardware#secure-boot");
         assert_eq!(manual_page("whatever"), "security");
@@ -3232,7 +4147,8 @@ mod tests {
     }
 
     #[test]
-    fn opens_every_category_but_duress() {
+    fn opens_checks_and_every_category_but_duress() {
+        assert!(backend::openable("checks"));
         let ids: Vec<&str> = categories().iter().map(|(id, ..)| *id).collect();
         assert_eq!(ids, backend::CATEGORIES.to_vec());
         for id in ids {
@@ -3242,6 +4158,47 @@ mod tests {
         assert!(!backend::openable("settings/duress"));
         assert!(!backend::openable("settings/"));
         assert!(!backend::openable("result"));
+    }
+
+    #[test]
+    fn maps_optional_items_to_settings_categories() {
+        assert_eq!(optional_category("usb-protection"), Some("devices"));
+        assert_eq!(optional_category("key-remapping"), Some("devices"));
+        assert_eq!(optional_category("security-key"), Some("logins"));
+        assert_eq!(optional_category("encrypted-dns"), Some("network"));
+        assert_eq!(optional_category("browser-protection"), Some("apps"));
+        assert_eq!(optional_category("browser-privacy"), Some("away"));
+        assert_eq!(optional_category("disk-unlock"), Some("system"));
+        // Duplicates already covered by switches or dedicated categories are skipped
+        assert_eq!(optional_category("ransomware-protection"), None);
+        assert_eq!(optional_category("network-protection"), None);
+        assert_eq!(optional_category("pull-key"), None);
+    }
+
+    #[test]
+    fn shortens_sentences_and_normalizes_search() {
+        assert_eq!(plain("Écran Réseau"), "ecran reseau");
+        let words = vec!["ecran".to_string(), "usb".to_string()];
+        assert!(matches_words(&["Écran verrouillé", "USB device protection"], &words));
+        assert!(!matches_words(&["Écran verrouillé"], &words));
+
+        let (short, extra) = split_short_sentence("Updates install by themselves. The last one finished today.");
+        assert_eq!(short, "Updates install by themselves.");
+        assert_eq!(extra.as_deref(), Some("The last one finished today."));
+
+        let (short_single, extra_single) = split_short_sentence("No firmware update is waiting");
+        assert_eq!(short_single, "No firmware update is waiting");
+        assert!(extra_single.is_none());
+
+        let sends = Check {
+            id: "sends-countme".into(),
+            group: "sends".into(),
+            text: "Once a week at most, Fedora's mirror list is told this is Amethystora, which Fedora version and image it runs.".into(),
+            ..Default::default()
+        };
+        let (sends_short, sends_extra) = short_check_summary(&sends);
+        assert!(sends_short.chars().count() < 80);
+        assert!(sends_extra.is_some());
     }
 
     #[test]
