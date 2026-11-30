@@ -11712,7 +11712,7 @@ msgid "Done. X11 is taken back from them with their overrides, and /dev/uinput a
 msgstr ""
 
 #. Translators: a choice in a menu: to start Android
-#: usr/share/amethystora/just/apps.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hello.js
+#: usr/share/amethystora/just/apps.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hello.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js
 msgid "Start"
 msgstr ""
 
@@ -20503,12 +20503,20 @@ msgstr ""
 msgid "%s muted until %s"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+msgid "\"%s\" muted forever"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/meeting.js
 msgid "Later"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
 msgid "Mute %s for an hour"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+msgid "Mute this alert forever"
 msgstr ""
 
 #. Translators: the heading of the notifications that wait, with how many
@@ -20531,6 +20539,16 @@ msgstr ""
 #. Translators: the heading of the notifications that wait, with how many
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/privacy.js
 msgid "Unmute"
+msgstr ""
+
+#. Translators: the heading of the notifications that wait, with how many
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+msgid "%s · Muted forever"
+msgstr ""
+
+#. Translators: the heading of the notifications that wait, with how many
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+msgid "Muted forever"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/media.js
@@ -21275,6 +21293,14 @@ msgid "%d min"
 msgid_plural "%d min"
 msgstr[0] ""
 msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js
+msgid "Custom (e.g. 15 min, tea 4 min)"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js
+msgid "Start custom timer"
+msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js
 msgid "Timer running: %s"

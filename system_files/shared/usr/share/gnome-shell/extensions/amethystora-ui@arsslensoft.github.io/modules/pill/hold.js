@@ -498,6 +498,8 @@ export class Hold {
 
     // Whether a banner may show now: what always passes, and what the profile lets through while nothing else holds
     _lets(notification) {
+        if (this._later?.isAlertMuted(notification) && !notification.forFeedback)
+            return false;
         if (passes(notification))
             return true;
         if (this._reason !== null || this._later?.muteOf(notification) || this._forDigest(notification))
@@ -600,7 +602,7 @@ export class Hold {
         for (const notification of [...tray._notificationQueue ?? []])
             this._requested(notification);
         const shown = tray._notification;
-        if (shown && this._later?.muteOf(shown) && !passes(shown)) {
+        if (shown && ((this._later?.muteOf(shown) && !passes(shown)) || (this._later?.isAlertMuted(shown) && !shown.forFeedback))) {
             this._requested(shown, true);
             tray._expireNotification?.();
         }

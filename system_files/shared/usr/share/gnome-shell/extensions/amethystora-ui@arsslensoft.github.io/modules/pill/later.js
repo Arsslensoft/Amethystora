@@ -50,6 +50,23 @@ export function appOf(source) {
     return {key: id ? `app:${id.replace(/\.desktop$/, '')}` : `name:${name}`, name, gicon: app?.get_icon?.() ?? source.icon ?? null};
 }
 
+// An alert type's identity for permanent muting: app key + title with numbers collapsed to '#'
+function alertInfo(notification) {
+    const title = plain(notification?.title, 120);
+    if (!title)
+        return null;
+    const app = appOf(notification?.source);
+    const pattern = title.replace(/\d+/g, '#');
+    const appKey = app?.key ?? 'title';
+    return {
+        id: `${appKey}::${pattern}`,
+        appKey,
+        appName: app?.name ?? '',
+        title,
+        gicon: notification?.gicon ?? app?.gicon ?? null,
+    };
+}
+
 // "HH:MM" today (or the day `days` on) as ms since the epoch
 function at(time, days = 0) {
     const [h, m] = time.split(':').map(Number);
@@ -105,11 +122,16 @@ export class Later {
         }
         this._list = new LaterList(this);
         this._list.enable();
+        this._settings.connectObject('changed::muted-alerts', () => {
+            this._list?.refresh();
+            this._changed?.();
+        }, this);
         this._tick();
     }
 
     // forget: the key was turned off, or the extension off without a lock: nothing waits any more
     disable(forget = false) {
+        this._settings.disconnectObject(this);
         if (this._unlockedId)
             GLib.source_remove(this._unlockedId);
         this._unlockedId = 0;
@@ -264,11 +286,55 @@ export class Later {
     }
 
     get muting() {
-        return store.muted.size > 0;
+        return store.muted.size > 0 || this.mutedAlerts.length > 0;
     }
 
     get muted() {
         return [...store.muted].sort((a, b) => a[1].until - b[1].until);
+    }
+
+    get mutedAlerts() {
+        const list = [];
+        for (const raw of this._settings.get_strv('muted-alerts')) {
+            try {
+                const entry = JSON.parse(raw);
+                if (entry?.id && entry?.title)
+                    list.push(entry);
+            } catch {
+                // Ignore malformed entries
+            }
+        }
+        return list;
+    }
+
+    isAlertMuted(notification) {
+        const info = alertInfo(notification);
+        return info ? this.mutedAlerts.some(e => e.id === info.id) : false;
+    }
+
+    muteAlertForever(notification) {
+        const info = alertInfo(notification);
+        if (!info)
+            return;
+        const current = this.mutedAlerts;
+        if (!current.some(e => e.id === info.id)) {
+            const next = [...current, {id: info.id, appKey: info.appKey, appName: info.appName, title: info.title}];
+            this._settings.set_strv('muted-alerts', next.map(e => JSON.stringify(e)));
+        }
+        this._list?.refresh();
+        this._changed?.();
+        this._notice(_('"%s" muted forever').format(plain(info.title, 40)), 'notifications-disabled-symbolic',
+            SAID, '', null, {label: _('Undo'), run: () => this.unmuteAlert(info.id)});
+    }
+
+    unmuteAlert(id) {
+        const current = this.mutedAlerts;
+        const next = current.filter(e => e.id !== id);
+        if (next.length === current.length)
+            return;
+        this._settings.set_strv('muted-alerts', next.map(e => JSON.stringify(e)));
+        this._list?.refresh();
+        this._changed?.();
     }
 
     // A banner the mute held
@@ -399,6 +465,7 @@ export class Later {
         banner.setActionArea(column);
 
         const app = appOf(notification.source);
+        const alert = alertInfo(notification);
         const decorated = {banner, notification, row, line, ours, column, choices, made, open: false};
         this._decorated = decorated;
         decorated.later = this._button(_('Later'), () => this._toggleChoices());
@@ -409,11 +476,20 @@ export class Later {
             decorated.muteRow = this._button(muteLabel, () => this.mute(notification));
             ours.add_child(decorated.muteRow);
         }
+        if (alert) {
+            const foreverLabel = _('Mute this alert forever');
+            decorated.muteForeverRow = this._button(foreverLabel, () => this.muteAlertForever(notification));
+            ours.add_child(decorated.muteForeverRow);
+        }
         for (const choice of this.choices())
             choices.add_child(this._button(choice.label, () => this.snooze(notification, choice.id), false));
         if (muteLabel) {
             decorated.muteChoice = this._button(muteLabel, () => this.mute(notification), false);
             choices.add_child(decorated.muteChoice);
+        }
+        if (alert) {
+            decorated.muteForeverChoice = this._button(_('Mute this alert forever'), () => this.muteAlertForever(notification), false);
+            choices.add_child(decorated.muteForeverChoice);
         }
         this._arrange(decorated);
         notification.connectObject(
@@ -441,6 +517,10 @@ export class Later {
             decorated.muteRow.visible = own <= 1;
         if (decorated.muteChoice)
             decorated.muteChoice.visible = own > 1;
+        if (decorated.muteForeverRow)
+            decorated.muteForeverRow.visible = own === 0;
+        if (decorated.muteForeverChoice)
+            decorated.muteForeverChoice.visible = own > 0;
         decorated.ours.visible = own < 3;
         decorated.choices.visible = decorated.open || own >= 3;
     }
@@ -522,6 +602,11 @@ export class Later {
     muteForTest(title) {
         this.mute(this.find(title));
         return this.muting;
+    }
+
+    muteAlertForeverForTest(title) {
+        this.muteAlertForever(this.find(title));
+        return this.mutedAlerts.length > 0;
     }
 
     // Its time is now: it comes back as at its time
@@ -630,7 +715,8 @@ class LaterList {
         box.destroy_all_children();
         const waiting = this._later.waiting;
         const muted = this._later.muted;
-        box.visible = waiting.length + muted.length > 0;
+        const mutedAlerts = this._later.mutedAlerts;
+        box.visible = waiting.length + muted.length + mutedAlerts.length > 0;
         if (!box.visible || !this._dateMenu?.menu.isOpen)
             return;
         if (waiting.length > 0) {
@@ -642,7 +728,7 @@ class LaterList {
                     () => this._later.returnNow(notification)));
             }
         }
-        if (muted.length > 0) {
+        if (muted.length > 0 || mutedAlerts.length > 0) {
             box.add_child(this._heading(_('Muted')));
             for (const [key, entry] of muted) {
                 const until = timeOfDay(new Date(entry.until));
@@ -651,6 +737,11 @@ class LaterList {
                     ? ngettext('Muted until %s · %d held', 'Muted until %s · %d held', held).format(until, held)
                     : _('Muted until %s').format(until);
                 box.add_child(this._row(entry.gicon, entry.name, text, _('Unmute'), () => this._later.unmute(key, true)));
+            }
+            for (const entry of mutedAlerts) {
+                const text = entry.appName ? _('%s · Muted forever').format(entry.appName) : _('Muted forever');
+                box.add_child(this._row(null, plain(entry.title, 80), text, _('Unmute'),
+                    () => this._later.unmuteAlert(entry.id)));
             }
         }
     }

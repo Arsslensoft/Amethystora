@@ -59,6 +59,11 @@
       <summary>This evening and tomorrow morning</summary>
       <description>When Later's "This evening" and "Tomorrow morning" come back, as HH:MM on the 24-hour clock, in that order. A missing or bad one takes its default.</description>
     </key>
+    <key name="muted-alerts" type="as">
+      <default>[]</default>
+      <summary>Permanently muted alert types</summary>
+      <description>Alert types muted forever from a notification banner, each as a JSON object {id, appKey, appName, title}.</description>
+    </key>
     <key name="meeting-mirror" type="b">
       <default>true</default>
       <summary>How do I look and sound?</summary>
