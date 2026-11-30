@@ -863,7 +863,16 @@ case "${1:-}" in
                     [[ ${#keys[@]} -eq 0 ]] || echo "The terminal on $2 starts without ${keys[*]}: its agents use the profile's own login." >&2
                 fi
                 cd "${folder}"
-                exec xdg-terminal-exec env "${keys[@]/#/--unset=}" AMETHYSTORA_AGENT_PROFILE_PIN="$2" "${exports[@]}" "${SHELL:-/usr/bin/bash}"
+                cmd=(env "${keys[@]/#/--unset=}" "AMETHYSTORA_AGENT_PROFILE_PIN=$2" "${exports[@]}" "${SHELL:-/usr/bin/bash}")
+                if [[ -n ${TMUX:-} ]] && command -v tmux >/dev/null; then
+                    exec tmux split-window -c "${folder}" "${cmd[@]}"
+                elif [[ -n ${KITTY_WINDOW_ID:-} && -n ${KITTY_LISTEN_ON:-} ]] && command -v kitty >/dev/null; then
+                    exec kitty @ launch --location=split --cwd="${folder}" "${cmd[@]}"
+                elif command -v systemd-run >/dev/null; then
+                    exec systemd-run --user --collect --quiet "--working-directory=${folder}" -- xdg-terminal-exec "${cmd[@]}"
+                else
+                    nohup xdg-terminal-exec "${cmd[@]}" </dev/null >/dev/null 2>&1 &
+                fi
                 ;;
             *) exec "${TOOLS}" profile "$@" ;;
         esac
