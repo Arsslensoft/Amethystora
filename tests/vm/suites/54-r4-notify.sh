@@ -97,7 +97,7 @@ cleanup() {
         systemctl start upower.service >/dev/null 2>&1
     fi
     user_bus systemctl --user stop 'vmlab-notify-*' 'app-gnome-org.gnome.TextEditor-4242.scope' >/dev/null 2>&1
-    for key in later later-times whats-new; do gs reset "${PILL}" "${key}"; done
+    for key in later later-times muted-alerts whats-new; do gs reset "${PILL}" "${key}"; done
     gs reset "${TODAY}" getting-set
     for key in battery-details busy-app; do gs reset "${POWER}" "${key}"; done
     rm -rf "${WORK}"
@@ -124,7 +124,7 @@ done
 check "2 no banner from before" no_banner
 notify -a Notes "Pay the electricity bill" "Due today"
 check "2 a banner with none of its own" wait_for 20 banner_is "Pay the electricity bill"
-same "2 Later and Mute Notes in its row" "$(later .banner)" '["Later","Mute Notes for an hour"]'
+same "2 Later and Mute Notes in its row" "$(later .banner)" '["Later","Mute Notes for an hour","Mute this alert forever"]'
 expire
 notify -a Notes -A one=One -A two=Two "Two buttons" body
 check "2 a banner with two of its own" wait_for 20 banner_is "Two buttons"
