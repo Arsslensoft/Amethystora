@@ -6533,3 +6533,7 @@ msgstr "Alltägliche Wörter wie „Papierkorb“ oder „Task-Manager“ führe
 #: usr/libexec/amethystora-control-list
 msgid "“pdf from last week” or “big videos” finds files by their kind, date and size, from GNOME's own file index."
 msgstr "„pdf letzte woche“ oder „große videos“ findet Dateien nach Art, Datum und Größe, aus GNOMEs eigenem Dateiindex."
+
+#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
+msgid "Donate"
+msgstr "Spenden"

@@ -6531,3 +6531,7 @@ msgstr "Palabras de todos los días como «papelera» o «administrador de tarea
 #: usr/libexec/amethystora-control-list
 msgid "“pdf from last week” or “big videos” finds files by their kind, date and size, from GNOME's own file index."
 msgstr "«pdf de la semana pasada» o «vídeos grandes» encuentra archivos por tipo, fecha y tamaño, en el índice de archivos de GNOME."
+
+#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
+msgid "Donate"
+msgstr "Donar"
