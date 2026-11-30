@@ -244,6 +244,15 @@
   font-feature-settings: "tnum";
 }
 .amethystora-pill-timer-buttons { spacing: 6px; }
+.amethystora-pill-timer-custom { spacing: 6px; }
+.amethystora-pill-timer-entry {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-feature-settings: "tnum";
+  background-color: rgba(255, 255, 255, 0.08);
+}
 .amethystora-pill-timer-button {
   height: 32px;
   padding: 0 10px;

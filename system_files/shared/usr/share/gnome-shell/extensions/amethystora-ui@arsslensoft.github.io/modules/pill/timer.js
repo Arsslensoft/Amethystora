@@ -19,10 +19,30 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {buttonRow, cardButton, retire} from './clock.js';
 import {clock, spoken, timeOfDay} from './text.js';
+import {readTimer} from '../search/timer.js';
 
 // Minutes of the four buttons, and the most a timer runs
 const MINUTES = [1, 5, 10, 25];
 const LONGEST = 99 * 60;
+
+// Parse "15", "1:30", "45 sec", "tea 4 min" into {name, seconds}, or null
+function parseCustomTimer(text) {
+    const typed = String(text ?? '').trim();
+    if (!typed)
+        return null;
+    const parts = /^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(typed);
+    if (parts) {
+        const total = parts[3] !== undefined
+            ? Number(parts[1]) * 3600 + Number(parts[2]) * 60 + Number(parts[3])
+            : Number(parts[1]) * 60 + Number(parts[2]);
+        return total >= 1 && total <= LONGEST ? {name: '', seconds: total} : null;
+    }
+    if (/^\d+(?:\.\d+)?$/.test(typed)) {
+        const seconds = Math.round(Number(typed) * 60);
+        return seconds >= 1 && seconds <= LONGEST ? {name: '', seconds} : null;
+    }
+    return readTimer(typed);
+}
 
 // The timers that run, across the module being turned off and on: when each ends (ms since the epoch), how long it was
 // set for (s), when it was started (ms), how much was left when it was paused (s, or null), and its name ('' for none).
@@ -449,6 +469,41 @@ export class Timer {
         for (const button of this._buttons)
             buttons.add_child(button);
         this._row.add_child(buttons);
+        const custom = new St.BoxLayout({style_class: 'amethystora-pill-timer-custom'});
+        this._customEntry = new St.Entry({
+            style_class: 'amethystora-pill-timer-entry',
+            hint_text: _('Custom (e.g. 15 min, tea 4 min)'),
+            can_focus: true,
+            x_expand: true,
+        });
+        this._customStart = new St.Button({
+            style_class: 'amethystora-pill-timer-button',
+            label: _('Start'),
+            can_focus: true,
+            reactive: false,
+            opacity: 128,
+            accessible_name: _('Start custom timer'),
+        });
+        const syncCustom = () => {
+            const valid = !!parseCustomTimer(this._customEntry.text);
+            this._customStart.reactive = valid;
+            this._customStart.opacity = valid ? 255 : 128;
+        };
+        const startCustom = () => {
+            const parsed = parseCustomTimer(this._customEntry.text);
+            if (!parsed)
+                return;
+            this.start(parsed.seconds, parsed.name);
+            this._customEntry.text = '';
+            syncCustom();
+            Main.panel.statusArea.dateMenu?.menu.close();
+        };
+        this._customEntry.clutter_text.connect('text-changed', syncCustom);
+        this._customEntry.clutter_text.connect('activate', startCustom);
+        this._customStart.connect('clicked', startCustom);
+        custom.add_child(this._customEntry);
+        custom.add_child(this._customStart);
+        this._row.add_child(custom);
         box.add_child(this._row);
         this._updateRow();
         // Its words are brought up to date as the calendar opens, since no tick may be running
