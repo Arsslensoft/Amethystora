@@ -355,16 +355,17 @@ unsafe fn say(
     let mut list = [&message as *const PamMessage];
     let mut responses: *mut PamResponse = null_mut();
     let rc = unsafe { conv(1, list.as_mut_ptr(), &mut responses, appdata) };
-    let answer = if responses.is_null() {
-        None
-    } else {
-        let text = unsafe { (*responses).resp };
+    let answer = match unsafe { responses.as_ref() } {
+        None => None,
+        Some(response) => {
+        let text = response.resp;
         unsafe { libc::free(responses.cast()) };
         // Never Secret(null): its drop would read it
         if text.is_null() {
             None
         } else {
             Some(Secret(text))
+        }
         }
     };
     if rc != PAM_SUCCESS {
@@ -390,12 +391,14 @@ unsafe fn ask(conv: ConvFn, appdata: *mut c_void, cue: Option<&CStr>) -> (Prompt
 /// The module's line in polkit-1, once `check` has found the image's own setup
 pub unsafe fn authenticate(pamh: *mut PamHandle, flags: c_int, setup: &Setup) -> c_int {
     let mut item: *const c_void = null();
-    if unsafe { pam_get_item(pamh, PAM_CONV, &mut item) } != PAM_SUCCESS || item.is_null() {
+    if unsafe { pam_get_item(pamh, PAM_CONV, &mut item) } != PAM_SUCCESS {
         return PAM_CONV_ERR;
     }
-    let (Some(conv), appdata) = (unsafe { (*item.cast::<PamConv>()).conv }, unsafe {
-        (*item.cast::<PamConv>()).appdata_ptr
-    }) else {
+    // None for a null item: the program's conversation is read only through `as_ref`
+    let Some(conversation) = (unsafe { item.cast::<PamConv>().as_ref() }) else {
+        return PAM_CONV_ERR;
+    };
+    let (Some(conv), appdata) = (conversation.conv, conversation.appdata_ptr) else {
         return PAM_CONV_ERR;
     };
 

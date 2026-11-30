@@ -110,8 +110,11 @@ unsafe fn read_and_keep(pamh: *mut PamHandle) -> Option<Setup> {
 /// What the `check` line read, or system-auth read now when it did not run
 unsafe fn kept(pamh: *mut PamHandle) -> Option<Setup> {
     let mut data: *const c_void = std::ptr::null();
-    if unsafe { pam_get_data(pamh, DATA.as_ptr(), &mut data) } == PAM_SUCCESS && !data.is_null() {
-        return unsafe { (*data.cast::<Option<Setup>>()).clone() };
+    // `as_ref` is None for a null pointer: what libpam left is read only through it
+    if unsafe { pam_get_data(pamh, DATA.as_ptr(), &mut data) } == PAM_SUCCESS
+        && let Some(setup) = unsafe { data.cast::<Option<Setup>>().as_ref() }
+    {
+        return setup.clone();
     }
     unsafe { read_and_keep(pamh) }
 }
