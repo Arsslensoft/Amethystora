@@ -89,7 +89,7 @@ DOCK=org.gnome.shell.extensions.amethystora-ui.dock
 DOCK_KEYS=(magnify magnify-amount launch indicator recent previews edge screens autohide workspace-apps updating folders stacks icon-size)
 # The live pill's keys amethystora-setup's PILL_KEYS takes (test-setup.sh holds the list to the schema)
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
-PILL_KEYS=(live privacy-dots glow quiet quiet-night digest digest-times later later-times whats-new meetings meeting-mirror digest-through digest-wait saving-data two-at-once weight timer-feel moving stay-awake hello drop-targets music-see music-bars removable-writes printing get-through second-zone)
+PILL_KEYS=(live privacy-dots glow quiet quiet-night digest digest-times later later-times muted-alerts whats-new meetings meeting-mirror digest-through digest-wait saving-data two-at-once weight timer-feel moving stay-awake hello drop-targets music-see music-bars removable-writes printing get-through second-zone)
 # Quick settings' keys amethystora-setup's QUICK_KEYS takes: the tiles' order and the ones put away
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
 QUICK_KEYS=(tile-order tile-hidden sounding-apps send-to-tv)

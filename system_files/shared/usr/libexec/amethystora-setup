@@ -178,7 +178,7 @@ DOCK_KEYS='{
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 PILL_KEYS='{
     "live": ["b"], "privacy-dots": ["b"], "glow": ["b"], "quiet": ["b"], "quiet-night": ["b"],
-    "digest": ["b"], "digest-times": ["as", "times"], "later": ["b"], "later-times": ["as", "times"], "whats-new": ["b"],
+    "digest": ["b"], "digest-times": ["as", "times"], "later": ["b"], "later-times": ["as", "times"], "muted-alerts": ["as", "alerts"], "whats-new": ["b"],
     "meetings": ["b"], "meeting-mirror": ["b"],
     "digest-through": ["as", "launchers"], "digest-wait": ["as", "launchers"],
     "saving-data": ["b"],
