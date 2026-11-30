@@ -926,7 +926,7 @@ profile NAME="":
     sudo "${config}" profile "${name}"
     # Each unit reads its key as it starts, so a restart starts or stops it, and the rules and YARA sets are
     # fetched, or taken away, at once
-    sudo systemctl restart clamav-freshclam.service clamd@scan.socket amethystora-clamav-onaccess.service \
+    sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
         amethystora-behaviour.service || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
@@ -1447,11 +1447,18 @@ input-remapper ACTION="":
             echo "$(gettext "The service runs as root and reads every input device on this machine, which is every key typed into every application, password prompts included. That is what remapping a key needs, and it is why this is off unless you ask for it.")"
             gum confirm "$(gettext "Turn key remapping on?")" || exit 0
             sudo /usr/libexec/amethystora-security-config note key-remapping on
+            if [[ -f /usr/share/amethystora/input-remapper/99-input-remapper.rules ]]; then
+                sudo install -Dpm0644 /usr/share/amethystora/input-remapper/99-input-remapper.rules \
+                    /etc/udev/rules.d/99-input-remapper.rules
+                sudo udevadm control --reload-rules
+            fi
             sudo systemctl enable --now input-remapper.service
             echo "$(gettext "On. Map keys in the Input Remapper application.")"
             ;;
         "${turn_off}" | off)
             sudo /usr/libexec/amethystora-security-config note key-remapping off
+            sudo rm -f /etc/udev/rules.d/99-input-remapper.rules
+            sudo udevadm control --reload-rules
             sudo systemctl disable --now input-remapper.service
             echo "$(gettext "Off. Saved mappings stay on disk and come back if you turn it on again.")"
             ;;

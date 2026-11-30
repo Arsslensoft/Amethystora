@@ -29,6 +29,26 @@ say() {
     notify-send --app-name=Amethystora --urgency="${1}" --icon=dialog-warning "${2}" "${3}"
 }
 
+# Check cheaply whether there is actually anything to notify about before waiting on the session
+# notifications bus: clean logins skip gdbus and exit immediately.
+SIGNATURE_AGE="$(/usr/libexec/amethystora-clamav-signature-age)"
+SIGNATURE_STATUS=$?
+STAMP="${STATE}/secure-boot-notified"
+
+HAS_FINDINGS=0
+[[ -s /var/log/amethystora-clamav-findings.log ]] && HAS_FINDINGS=1
+HAS_EVENTS=0
+[[ -s /var/log/amethystora-security-events.new ]] && HAS_EVENTS=1
+NEED_SB=0
+if [[ ! -e "${STAMP}" ]] && command -v mokutil >/dev/null &&
+    mokutil --sb-state 2>/dev/null | grep -qi "disabled"; then
+    NEED_SB=1
+fi
+
+if [[ "${HAS_FINDINGS}" -eq 0 && "${SIGNATURE_STATUS}" -ne 2 && "${HAS_EVENTS}" -eq 0 && "${NEED_SB}" -eq 0 ]]; then
+    exit 0
+fi
+
 # graphical-session.target is reached before GNOME Shell has taken the notification name on the session
 # bus, and a notify-send that arrives first is simply lost. Wait for the name rather than for a guessed
 # number of seconds; the timeout is there so a session without one still ends.
@@ -41,10 +61,7 @@ command -v gdbus >/dev/null &&
 # Deliberately quiet about a machine with no signatures at all: that is true of every machine for the
 # first few minutes after it is installed, and by the time it means something the weekly scan has
 # already failed and said so.
-SIGNATURE_AGE="$(/usr/libexec/amethystora-clamav-signature-age)"
-SIGNATURE_STATUS=$?
-
-if [[ -s /var/log/amethystora-clamav-findings.log ]]; then
+if [[ "${HAS_FINDINGS}" -eq 1 ]]; then
     # Critical notifications stay on screen in GNOME until they are dismissed
     say critical "The last virus scan found something" \
         "See it, and what was done about it, with: ame security scan"
@@ -54,7 +71,7 @@ elif [[ "${SIGNATURE_STATUS}" -eq 2 ]]; then
 fi
 
 # What the security watcher noticed and nobody has read yet, for the same reason and in the same way
-if [[ -s /var/log/amethystora-security-events.new ]]; then
+if [[ "${HAS_EVENTS}" -eq 1 ]]; then
     say normal "The security watcher noticed something" \
         "A change to accounts, to what starts by itself or to a security setting. See it with: ame security events"
 fi
@@ -68,9 +85,7 @@ fi
 # Only ever said when Secure Boot is there and switched off. A machine with no EFI at all, or one where
 # mokutil cannot read the firmware variables, says nothing: a notification that might be wrong is worse
 # than none, and `ame security status` reports the real state whenever it is asked.
-STAMP="${STATE}/secure-boot-notified"
-if [[ ! -e "${STAMP}" ]] && command -v mokutil >/dev/null &&
-    mokutil --sb-state 2>/dev/null | grep -qi "disabled"; then
+if [[ "${NEED_SB}" -eq 1 ]]; then
     mkdir -p "${STATE}" && : >"${STAMP}"
     say normal "Secure Boot is off on this machine" \
         "Without it, the kernel's own protections can be bypassed by booting another kernel. Turning it on: ame security status"

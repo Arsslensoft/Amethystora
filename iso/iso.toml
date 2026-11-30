@@ -29,6 +29,11 @@ contents = """
 set -e
 bootc switch --mutate-in-place --enforce-container-sigpolicy --transport registry @IMAGE@:stable
 mkdir -p /var/lib/amethystora && touch /var/lib/amethystora/new-installation
+if [ -f /etc/fstab ]; then
+    awk 'NF >= 4 && $1 !~ /^#/ && $3 == "btrfs" && $4 !~ /(^|,)compress(=|,|$)/ { $4 = $4 ",compress=zstd:1" } { print }' /etc/fstab >/etc/fstab.new
+    cp /etc/fstab.new /etc/fstab
+    rm -f /etc/fstab.new
+fi
 if [ -e /usr/lib/bootc/kargs.d/00-nvidia.toml ] && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
     mokutil --timeout -1 || :
     { echo amethystora; echo amethystora; } | mokutil --import /usr/share/amethystora/secure-boot/*.der || :

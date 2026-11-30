@@ -38,6 +38,23 @@ AMETHYSTORA_ZRAM_SYS="${T}/none" "${HELPER}" || fail "a machine with no zram dev
 errors="$("${HELPER}" 2>&1 >/dev/null)" || fail "the run failed: ${errors}"
 [[ "$(cat "${AMETHYSTORA_ZRAM_SYS}/zram0/recompress")" == type=idle ]] || fail "zram0 was not repacked"
 [[ "$(cat "${AMETHYSTORA_ZRAM_SYS}/zram0/idle")" == all ]] || fail "zram0's pages were not marked"
+
+# Verify both type=huge and type=idle are written in order using a FIFO stand-in
+mkdir -p "${T}/fifo/zram0"
+echo 8589934592 >"${T}/fifo/zram0/disksize"
+printf '#1: lzo-rle [zstd] \n' >"${T}/fifo/zram0/recomp_algorithm"
+mkfifo "${T}/fifo/zram0/recompress"
+: >"${T}/fifo/zram0/idle"
+(
+    read -r first <"${T}/fifo/zram0/recompress"
+    read -r second <"${T}/fifo/zram0/recompress"
+    printf '%s\n%s\n' "${first}" "${second}" >"${T}/fifo/seen"
+) &
+reader=$!
+AMETHYSTORA_ZRAM_SYS="${T}/fifo" "${HELPER}" || fail "FIFO recompress run failed"
+wait "${reader}"
+[[ "$(cat "${T}/fifo/seen")" == $'type=huge\ntype=idle' ]] ||
+    fail "expected type=huge then type=idle, got: $(cat "${T}/fifo/seen")"
 for dev in zram1 zram2; do
     [[ ! -s "${AMETHYSTORA_ZRAM_SYS}/${dev}/recompress" && ! -s "${AMETHYSTORA_ZRAM_SYS}/${dev}/idle" ]] ||
         fail "${dev} was touched"

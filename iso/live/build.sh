@@ -179,10 +179,10 @@ mv "${webui}/index.css.gz.new" "${webui}/index.css.gz"
 # shutdown: the apps come with the first boot of the installed system
 systemctl disable uupd.timer flatpak-preinstall.service fwupd-refresh.timer amethystora-gpu-check.timer \
     amethystora-signed-updates.service amethystora-clamav-scan.timer amethystora-lynis-audit.timer \
-    amethystora-security-watch.timer clamav-freshclam.service clamd@scan.service rpm-ostree-countme.service \
-    brew-setup.service
+    amethystora-security-watch.timer amethystora-freshclam.timer clamav-freshclam.service clamd@scan.service \
+    amethystora-mandb-update.timer rpm-ostree-countme.service brew-setup.service
 systemctl --global disable amethystora-pkg-upgrade.timer amethystora-update-alert.service \
-    amethystora-security-alert.service
+    amethystora-security-alert.timer amethystora-security-alert.service
 # ...and bootupd, which finds no boot disk to update in a session started from a stick, and fails
 systemctl mask bootloader-update.service
 

@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# Trigger flatpak-preinstall.service promptly when a network connection comes up on a fresh machine
+# whose preinstall lists have not yet been applied (instead of waiting for RestartSec backoff).
+
+case "${2:-}" in
+    up | connectivity-change) ;;
+    *) exit 0 ;;
+esac
+
+if [[ "${2}" == connectivity-change && "${CONNECTIVITY_STATE:-}" != FULL ]]; then
+    exit 0
+fi
+
+[[ -x /usr/libexec/amethystora-boot-stamp ]] || exit 0
+/usr/libexec/amethystora-boot-stamp check flatpak-preinstall || exit 0
+systemctl is-enabled --quiet flatpak-preinstall.service 2>/dev/null || exit 0
+systemctl start --no-block flatpak-preinstall.service 2>/dev/null || true

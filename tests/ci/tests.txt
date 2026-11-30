@@ -43,6 +43,8 @@ integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
 integration	bash $CTX/build_files/shared/test-bookmarks.sh
 integration	bash $CTX/build_files/shared/test-boot-guard.sh
+integration	bash $CTX/build_files/shared/test-boot-perf.sh
+integration	bash $CTX/build_files/shared/test-boot-stamp.sh
 integration	bash $CTX/build_files/shared/test-brand.sh
 integration	bash $CTX/build_files/shared/test-bring-over.sh /usr/libexec/amethystora-bring-over
 integration	bash $CTX/build_files/shared/test-browser-policy.sh
@@ -50,6 +52,7 @@ integration	bash $CTX/build_files/shared/test-camera.sh
 integration	bash $CTX/build_files/shared/test-captions.sh
 integration	bash $CTX/build_files/shared/test-changes-uninstall.sh
 integration	bash $CTX/build_files/shared/test-changes.sh
+integration	bash $CTX/build_files/shared/test-clamav-scan.sh
 integration	bash $CTX/build_files/shared/test-clipboard.sh
 integration	bash $CTX/build_files/shared/test-control-list-separators.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh

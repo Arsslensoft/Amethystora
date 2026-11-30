@@ -1,7 +1,9 @@
 [Unit]
 Description=Preinstall Flatpaks
+# Passive ordering only (no Wants=network-online.target) so boot never stalls on NetworkManager-wait-online.
+# Offline boots retry with backoff, and 90-amethystora-flatpak-preinstall restarts this unit as soon as
+# a network connection comes up.
 After=network-online.target
-Wants=network-online.target
 ConditionPathExists=/usr/bin/flatpak
 Documentation=man:flatpak-preinstall(1)
 # A machine fresh from the ISO is often offline until someone joins a Wi-Fi network in GNOME Initial
@@ -11,9 +13,10 @@ StartLimitIntervalSec=0
 [Service]
 # Not oneshot: the boot neither waits for the download nor, offline, for the retries
 Type=exec
-# ...and once the apps are in, every session's D-Bus reads their services, or the ones that start over D-Bus
-# would not open in a session that was there before them (amethystora-reload-session-buses)
-ExecStart=/usr/bin/bash -c '/usr/bin/flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses'
+# Skip immediately when the current preinstall.d lists were already applied; once new apps are installed,
+# every session's D-Bus reads their services, or D-Bus-activated apps would not open until the next login.
+ExecStart=/usr/bin/bash -c '/usr/libexec/amethystora-boot-stamp check flatpak-preinstall || exit 0; /usr/bin/flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses'
+ExecStartPost=-/usr/libexec/amethystora-boot-stamp stamp flatpak-preinstall
 RemainAfterExit=true
 Restart=on-failure
 RestartSec=30

@@ -9,7 +9,12 @@ for dev in "${AMETHYSTORA_ZRAM_SYS:-/sys/block}"/zram*; do
     [[ -e "${dev}/recompress" && "$(cat "${dev}/disksize" 2>/dev/null)" != 0 ]] || continue
     # The second algorithm is the one in brackets on the line for priority 1
     grep -q '^#1: .*\[' "${dev}/recomp_algorithm" 2>/dev/null || continue
-    echo type=idle >"${dev}/recompress" || echo "${dev##*/}: could not recompress" >&2
-    echo all >"${dev}/idle" || echo "${dev##*/}: could not mark pages unused" >&2
+    # Recompress huge pages first (pages lzo-rle could not shrink below ~3 KiB that sit uncompressed
+    # 1:1 in RAM), then recompress remaining idle pages with zstd.
+    recomp_err=0
+    echo type=huge >"${dev}/recompress" 2>/dev/null || recomp_err=1
+    echo type=idle >"${dev}/recompress" 2>/dev/null || recomp_err=1
+    [[ "${recomp_err}" -eq 0 ]] || echo "${dev##*/}: could not recompress" >&2
+    echo all >"${dev}/idle" 2>/dev/null || echo "${dev##*/}: could not mark pages unused" >&2
 done
 exit 0

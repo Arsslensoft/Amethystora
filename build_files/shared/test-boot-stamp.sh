@@ -1,0 +1,130 @@
+#!/usr/bin/bash
+# amethystora-boot-stamp against a stand-in root: each target needs a run on first boot, skips once stamped,
+# invalidates when /usr/lib/os-release or its specific inputs change, and re-runs if an expected output is missing.
+# Also tests amethystora-system-setup's fast-path skip and re-run on hook change.
+# Run by 20-tests.sh and the Integration workflow; HELPER names another copy.
+
+set -euo pipefail
+
+HELPER="${HELPER:-/usr/libexec/amethystora-boot-stamp}"
+SETUP="${SETUP:-/usr/bin/amethystora-system-setup}"
+T="$(mktemp -d)"
+trap 'rm -rf "${T}"' EXIT
+export AMETHYSTORA_BOOT_STAMP_ROOT="${T}/root"
+R="${AMETHYSTORA_BOOT_STAMP_ROOT}"
+
+fail() {
+    echo "test-boot-stamp: $*" >&2
+    exit 1
+}
+
+needs_run() { "${HELPER}" check "$1"; }
+stamp() { "${HELPER}" stamp "$1"; }
+
+mkdir -p \
+    "${R}/usr/lib/amethystora/setup-services" \
+    "${R}/etc/pki/ca-trust/source/anchors" \
+    "${R}/etc/pki/ca-trust/extracted/pem" \
+    "${R}/etc/crypto-policies/local.d" \
+    "${R}/etc/crypto-policies/policies" \
+    "${R}/etc/crypto-policies/state" \
+    "${R}/etc/dconf/profile" \
+    "${R}/etc/dconf/db/distro.d" \
+    "${R}/boot" \
+    "${R}/usr/share/flatpak/preinstall.d" \
+    "${R}/etc/flatpak/preinstall.d" \
+    "${R}/usr/share/amethystora/system-setup.hooks.d" \
+    "${R}/root/.local/share/amethystora" \
+    "${R}/var/lib/amethystora"
+
+printf 'ID=amethystora\nBUILD_ID=20261129.1\n' >"${R}/usr/lib/os-release"
+echo "bundle" >"${R}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
+echo "DEFAULT" >"${R}/etc/crypto-policies/config"
+echo "DEFAULT" >"${R}/etc/crypto-policies/state/current"
+echo "user-db:user" >"${R}/etc/dconf/profile/user"
+echo "[org/gnome/desktop]" >"${R}/etc/dconf/db/distro.d/01-test"
+echo "compiled" >"${R}/etc/dconf/db/distro"
+echo '{"version":1}' >"${R}/boot/bootupd-state.json"
+printf '[Flatpak Preinstall org.gnome.Calculator]\nBranch=stable\n' >"${R}/usr/share/flatpak/preinstall.d/amethystora.preinstall"
+echo '# libsetup' >"${R}/usr/lib/amethystora/setup-services/libsetup.sh"
+echo '{}' >"${R}/root/.local/share/amethystora/setup_versioning.json"
+
+# --- Every target runs initially, then skips once stamped ---
+for target in ca-trust crypto-policies dconf bootloader flatpak-preinstall libvirt-workaround system-setup; do
+    needs_run "${target}" || fail "${target} did not want to run on first boot"
+    stamp "${target}"
+    needs_run "${target}" && fail "${target} still wanted to run after stamping"
+done
+
+# --- ca-trust: adding a custom anchor or deleting extracted bundle invalidates stamp ---
+echo "CERT" >"${R}/etc/pki/ca-trust/source/anchors/corp.crt"
+needs_run ca-trust || fail "ca-trust did not notice a new anchor certificate"
+stamp ca-trust
+needs_run ca-trust && fail "ca-trust did not settle after re-stamping"
+rm -f "${R}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
+needs_run ca-trust || fail "ca-trust did not notice missing extracted bundle"
+echo "bundle" >"${R}/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
+needs_run ca-trust && fail "ca-trust should skip once output is back"
+
+# --- crypto-policies: changing config or missing state invalidates stamp ---
+echo "FUTURE" >"${R}/etc/crypto-policies/config"
+needs_run crypto-policies || fail "crypto-policies did not notice config change"
+stamp crypto-policies
+rm -f "${R}/etc/crypto-policies/state/current"
+needs_run crypto-policies || fail "crypto-policies did not notice missing state"
+echo "FUTURE" >"${R}/etc/crypto-policies/state/current"
+
+# --- dconf: adding a keyfile or deleting compiled db invalidates stamp ---
+echo "[org/gnome/shell]" >"${R}/etc/dconf/db/distro.d/02-extra"
+needs_run dconf || fail "dconf did not notice new distro.d keyfile"
+stamp dconf
+rm -f "${R}/etc/dconf/db/distro"
+needs_run dconf || fail "dconf did not notice missing compiled db"
+echo "compiled" >"${R}/etc/dconf/db/distro"
+
+# --- flatpak-preinstall: modifying a preinstall list invalidates stamp ---
+printf '[Flatpak Preinstall org.gnome.Loupe]\nBranch=stable\n' >>"${R}/usr/share/flatpak/preinstall.d/amethystora.preinstall"
+needs_run flatpak-preinstall || fail "flatpak-preinstall did not notice changed preinstall list"
+stamp flatpak-preinstall
+needs_run flatpak-preinstall && fail "flatpak-preinstall did not settle after re-stamping"
+
+# --- OS deployment update invalidates all OS-keyed targets ---
+printf 'ID=amethystora\nBUILD_ID=20261130.1\n' >"${R}/usr/lib/os-release"
+for target in ca-trust crypto-policies dconf bootloader libvirt-workaround system-setup; do
+    needs_run "${target}" || fail "${target} did not invalidate after os-release update"
+    stamp "${target}"
+done
+
+# --- system-setup: new-installation marker forces run, and runner skips hooks when stamped ---
+touch "${R}/var/lib/amethystora/new-installation"
+needs_run system-setup || fail "system-setup did not notice new-installation marker"
+rm -f "${R}/var/lib/amethystora/new-installation"
+
+HOOKS="${T}/hooks"
+mkdir -p "${HOOKS}"
+cat >"${HOOKS}/10-count.sh" <<EOF
+#!/usr/bin/bash
+echo ran >>"${T}/runs"
+EOF
+chmod +x "${HOOKS}/10-count.sh"
+cat >"${T}/setup.json" <<EOF
+{"system-hooks-directory": "${HOOKS}", "verbose": "false"}
+EOF
+
+SETUP_CONFIG_FILE="${T}/setup.json" AMETHYSTORA_BOOT_STAMP="${HELPER}" bash "${SETUP}"
+[[ "$(wc -l <"${T}/runs")" == 1 ]] || fail "system-setup did not run hook on first run"
+SETUP_CONFIG_FILE="${T}/setup.json" AMETHYSTORA_BOOT_STAMP="${HELPER}" bash "${SETUP}"
+[[ "$(wc -l <"${T}/runs")" == 1 ]] || fail "system-setup did not skip hooks on unchanged second run"
+cat >"${HOOKS}/20-second.sh" <<EOF
+#!/usr/bin/bash
+echo two >>"${T}/runs"
+EOF
+chmod +x "${HOOKS}/20-second.sh"
+SETUP_CONFIG_FILE="${T}/setup.json" AMETHYSTORA_BOOT_STAMP="${HELPER}" bash "${SETUP}"
+[[ "$(wc -l <"${T}/runs")" == 3 ]] || fail "system-setup did not re-run after a new hook was added"
+
+# --- Unknown actions and targets exit 64 ---
+if "${HELPER}" bogus ca-trust 2>/dev/null; then fail "unknown action succeeded"; fi
+if "${HELPER}" check no-such-target 2>/dev/null; then fail "unknown target succeeded"; fi
+
+echo "test-boot-stamp: ok"

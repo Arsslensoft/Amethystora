@@ -1,0 +1,16 @@
+[Unit]
+Description=Update ClamAV virus signatures off the boot path
+Documentation=man:freshclam(1)
+
+[Timer]
+# Runs clamav-freshclam-once.service after boot and every 6 hours instead of keeping a long-running
+# freshclam daemon that pulls Wants=network-online.target into every boot transaction.
+Unit=clamav-freshclam-once.service
+OnBootSec=90s
+OnUnitActiveSec=6h
+AccuracySec=2min
+RandomizedDelaySec=60s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

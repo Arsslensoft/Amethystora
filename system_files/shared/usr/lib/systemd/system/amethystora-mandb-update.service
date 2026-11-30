@@ -1,0 +1,12 @@
+[Unit]
+Description=Update the manual page database off the boot path
+ConditionPathIsReadWrite=/var
+ConditionPathIsMountPoint=/sysroot
+
+[Service]
+Type=oneshot
+Environment=MAN_NO_LOCALE_WARNING=1
+ExecStart=/usr/bin/mandb -q
+Nice=19
+IOSchedulingClass=idle
+IOWeight=10

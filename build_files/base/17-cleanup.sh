@@ -23,8 +23,9 @@ rm -f /usr/share/gnome/autostart/libcanberra-login-sound.desktop
 systemctl --global enable podman-auto-update.timer
 systemctl --global enable amethystora-user-setup.service
 # Says at login what the scheduled scans found while nobody was logged in, which would otherwise sit
-# in a log file until somebody thought to look
-systemctl --global enable amethystora-security-alert.service
+# in a log file until somebody thought to look. Started by a short timer after graphical-session.target
+# so login is never held up waiting for D-Bus notifications or mokutil.
+systemctl --global enable amethystora-security-alert.timer
 # Upgrades every account's amethystora-pkg containers once a day. It holds back the way uupd's automatic
 # updates do, and does nothing for an account that has never made one.
 systemctl --global enable amethystora-pkg-upgrade.timer
@@ -81,7 +82,13 @@ systemctl enable amethystora-zram-recompress.timer
 # build's rsync would skip.
 ln -sf amethystora-pkg /usr/bin/amepkg
 systemctl enable brew-setup.service
-systemctl enable clamav-freshclam.service
+# Update ClamAV signatures via timer (clamav-freshclam-once.service) instead of running the long-lived
+# freshclam daemon on every boot, which pulled Wants=network-online.target into the boot critical path.
+systemctl disable clamav-freshclam.service
+systemctl enable amethystora-freshclam.timer
+# nfs-client.target pulls gssproxy and remote-fs-pre.target into every boot even when no NFS mounts exist;
+# systemd-fstab-generator handles /etc/fstab NFS mounts dynamically when configured.
+systemctl disable nfs-client.target || true
 # clamd starts through its socket when something scans, and stops when nothing does (clamd@.socket)
 systemctl enable clamd@scan.socket
 systemctl enable amethystora-clamd-idle.timer
@@ -93,8 +100,14 @@ systemctl enable fail2ban.service
 systemctl enable amethystora-flatpak-remotes.service
 # input-remapper is installed but not enabled: it runs as root and reads every key pressed on every
 # input device, which is a keylogger by any other name and is wanted only by people who remap keys.
-# `ame security input-remapper` turns it on for them.
+# Move its udev rule out of /usr/lib/udev/rules.d so udev-trigger does not spawn 20+ failing Python
+# autoload processes on every boot while the service is off. `ame security input-remapper` installs/removes it.
 systemctl disable input-remapper.service
+if [[ -f /usr/lib/udev/rules.d/99-input-remapper.rules ]]; then
+    install -Dpm0644 /usr/lib/udev/rules.d/99-input-remapper.rules \
+        /usr/share/amethystora/input-remapper/99-input-remapper.rules
+    rm -f /usr/lib/udev/rules.d/99-input-remapper.rules
+fi
 # The same for Android apps, whose container runs as root (ame apps android), and for the sched-ext CPU
 # schedulers, which replace the kernel's own (ame system scheduler). Waydroid's unit is masked, not disabled:
 # its D-Bus service (id.waydro.Container) would start it as root for any account that calls it, and its Stop,
@@ -126,6 +139,16 @@ systemctl mask passim.service
 # .timer keeps the cache fresh daily, after boot.
 systemctl mask fedora-atomic-desktop-appstream-cache-refresh.service
 systemctl enable amethystora-appstream-refresh.timer
+# Same for mandb-update: running `mandb -q` on every boot added ~600 ms of I/O contention during
+# multi-user.target. Move it to a post-boot/weekly timer.
+systemctl mask fedora-atomic-desktop-mandb-update.service
+systemctl enable amethystora-mandb-update.timer
+# On NVIDIA images, refresh the CDI spec via post-boot timer (and container runtime drop-ins) instead of
+# stalling multi-user.target and waking a D3cold dGPU on every boot.
+if [[ -f /usr/lib/bootc/kargs.d/00-nvidia.toml ]]; then
+    systemctl disable nvidia-cdi-refresh.service
+    systemctl enable amethystora-nvidia-cdi-refresh.timer
+fi
 systemctl enable rpm-ostree-countme.timer
 systemctl enable tailscaled.service
 systemctl enable amethystora-system-setup.service
