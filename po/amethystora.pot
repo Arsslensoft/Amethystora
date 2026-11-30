@@ -51,17 +51,14 @@ msgstr ""
 msgid "${title}: ${COMMAND} (${reason})"
 msgstr ""
 
-#. Translators: the state of a check in the terminal, in a column seven letters wide: keep it short
 #: usr/libexec/amethystora-security-status usr/libexec/amethystora-gpu-compute
 msgid "ok"
 msgstr ""
 
-#. Translators: the state of a check in the terminal, in a column seven letters wide: keep it short
 #: usr/libexec/amethystora-security-status
 msgid "check"
 msgstr ""
 
-#. Translators: the state of a check in the terminal, in a column seven letters wide: keep it short
 #: usr/libexec/amethystora-security-status usr/libexec/amethystora-plugins usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/card.js
 msgid "off"
 msgstr ""
@@ -6100,7 +6097,6 @@ msgstr ""
 msgid "Type ame agent profile add NAME in a terminal, with a name of letters, digits and dashes. Then sign in with ame agent profile login NAME and give it a folder with ame agent profile use NAME."
 msgstr ""
 
-#. Translators: a choice about the private folder, which is closed: open it.
 #: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js apps/connect/src/plugins.rs apps/connect/src/transfers.rs
 msgid "Open"
 msgstr ""
@@ -11445,7 +11441,6 @@ msgstr ""
 msgid "Show as QR code"
 msgstr ""
 
-#. Translators: a choice about the private folder, which is open: close it.
 #: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/qr.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/lights.js
 msgid "Close"
 msgstr ""
@@ -15271,13 +15266,11 @@ msgstr ""
 msgid "At next reboot, the blue MOK manager screen appears (QWERTY keyboard layout)."
 msgstr ""
 
-#. Translators: the quoted words are the blue screen's own buttons, which are not translated.
 #: usr/share/amethystora/just/security.just
 #, sh-format
 msgid "Select \"Enroll MOK\", then \"Continue\", \"Yes\", and type \"${ENROLLMENT_PASSWORD}\" as the password."
 msgstr ""
 
-#. Translators: a level of kernel lockdown, the stricter one (confidentiality), as a menu choice.
 #: usr/share/amethystora/just/security.just
 msgid "Strict"
 msgstr ""
@@ -15397,7 +15390,6 @@ msgstr ""
 msgid "Last checked: ${when}"
 msgstr ""
 
-#. Translators: the number that decides the plural is the one of deployments (the system's installed copies).
 #: usr/share/amethystora/just/security.just
 #, sh-format
 msgid "The system: ${files} files, in ${deployments} deployment"
@@ -19959,12 +19951,10 @@ msgstr ""
 msgid "Pasted as plain text"
 msgstr ""
 
-#. Translators: something smaller than the size or share shown, such as "< 1 kB"
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/meters/format.js
 msgid "< %s"
 msgstr ""
 
-#. Translators: a processor's speed, such as "3.4 GHz"
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/meters/format.js
 msgid "%s GHz"
 msgstr ""
@@ -21074,12 +21064,10 @@ msgstr ""
 msgid "%d h %d min"
 msgstr ""
 
-#. Translators: the time of day on a 12-hour and on a 24-hour clock, as GLib.DateTime.format takes it
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/text.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/remindProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/timesProvider.js
 msgid "%l:%M %p"
 msgstr ""
 
-#. Translators: the time of day on a 12-hour and on a 24-hour clock, as GLib.DateTime.format takes it
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/text.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/remindProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/timesProvider.js
 msgid "%H:%M"
 msgstr ""
