@@ -574,7 +574,7 @@ for command in $(grep -oE "argv: \['[^']+'" "${LOGO_MENU_EXTENSION}/extension.js
     command -v "${command}" >/dev/null
 done
 mapfile -t LOGO_MENU_LABELS < <(grep -oE "_\('[^']+'\)" "${LOGO_MENU_EXTENSION}/extension.js" | cut -d "'" -f 2)
-[[ "${#LOGO_MENU_LABELS[@]}" == 11 ]]
+[[ "${#LOGO_MENU_LABELS[@]}" == 12 ]]
 for po in /ctx/po/*.po; do
     mo="/usr/share/locale/$(basename "${po}" .po)/LC_MESSAGES/amethystora.mo"
     python3 -c 'import gettext, sys

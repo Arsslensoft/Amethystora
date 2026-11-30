@@ -12,7 +12,7 @@ source "$(dirname "$0")/lib.sh"
 UUID=amethystora-logo-menu@arsslensoft.github.io
 OWN=/run/vmlab-26
 HOME_DIR="/var/home/${TEST_USER}"
-ENTRIES='About this computer|Manual|Something’s wrong|What changed|-|Settings|Software centre|-|Extensions|System monitor|Terminal|-|Containers'
+ENTRIES='About this computer|Manual|Something’s wrong|What changed|-|Settings|Software centre|-|Extensions|System monitor|Terminal|-|Containers|-|Donate'
 
 if ! wait_for 300 has_session; then
     skip "no session for ${TEST_USER} (10-account.sh)"
