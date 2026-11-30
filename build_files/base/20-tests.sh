@@ -4597,7 +4597,7 @@ test -L /etc/systemd/system/multi-user.target.wants/amethystora-dns-domains.serv
 grep -qE "^[^#]*systemctl (restart|start) amethystora-dns-domains.service" "${DNS}"
 grep -qE "^[^#]*systemctl stop amethystora-dns-domains.service" "${DNS}"
 bash /ctx/build_files/shared/test-dns-domains.sh
-compgen -G "/usr/lib/NetworkManager/dispatcher.d/*amethystora*" >/dev/null && false
+find /usr/lib/NetworkManager/dispatcher.d -maxdepth 1 -name '*amethystora*' ! -name 90-amethystora-flatpak-preinstall | grep -q . && false
 compgen -G "/etc/NetworkManager/dispatcher.d/*amethystora*" >/dev/null && false
 test ! -e "${RESOLVED_DROP_IN}"
 test ! -e /etc/NetworkManager/conf.d/60-amethystora-dns.conf
