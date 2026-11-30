@@ -11427,6 +11427,10 @@ msgid "System monitor"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
+msgid "Donate"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
 msgid "Logo menu"
 msgstr ""
 
