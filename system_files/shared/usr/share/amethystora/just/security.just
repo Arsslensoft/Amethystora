@@ -120,14 +120,11 @@ fingerprint ACTION="":
             gum confirm "$(eval_gettext "Remove every finger enrolled for \${USER}?")" || exit 0
             fprintd-delete "${USER}"
             echo "$(gettext "Removed. Sign in with your password.")"
-            if [[ "$(/usr/libexec/amethystora-duress status-fingerprint)" == on ]]; then
-                echo "$(gettext "A duress finger is gone with the others. Set one up again with: ame security duress")"
-            fi
             ;;
         *) exit 0 ;;
     esac
 
-# A duress finger or password: one that unlocks at the login screen, is refused at sudo, and runs your action
+# A duress password: one that unlocks at the login screen, is refused at sudo, and runs your action
 [positional-arguments]
 duress ACTION="":
     #!/usr/bin/bash
@@ -135,70 +132,26 @@ duress ACTION="":
     # shellcheck source=/dev/null
     source gettext.sh
     action="${1:-}"
-    # Its state is root's alone: /etc/amethystora/duress.d and the authselect features with-duress-fingerprint
-    # and with-duress-password (/usr/libexec/amethystora-duress), and deliberately no key in
-    # /etc/amethystora/security.conf, which anyone may read. Nothing shown to a person made to unlock the
-    # machine should say which account has one.
+    # Its state is root's alone: /etc/amethystora/duress.d and the authselect feature with-duress-password
+    # (/usr/libexec/amethystora-duress), and deliberately no key in /etc/amethystora/security.conf, which
+    # anyone may read. Nothing shown to a person made to unlock the machine should say which account has one.
     duress=/usr/libexec/amethystora-duress
-    identify=(/usr/libexec/amethystora-duress-service identify "${USER}")
-    setup_finger="$(gettext "Set up a duress finger")"
     setup_password="$(gettext "Set up a duress password")"
-    test_finger="$(gettext "Test my duress finger")"
-    change_finger="$(gettext "Change the duress finger's action")"
     change_password="$(gettext "Change the duress password's action")"
-    remove_finger="$(gettext "Remove my duress finger")"
     remove_password="$(gettext "Remove my duress password")"
     turn_off_all="$(gettext "Turn off for everyone")"
     cancel="$(gettext "Cancel")"
-    # A finger's name in the session's language (fprintd's own names are the ones typed)
-    finger_name() {
-        case "$1" in
-            right-index-finger) gettext "right index finger" ;;
-            left-index-finger) gettext "left index finger" ;;
-            right-thumb) gettext "right thumb" ;;
-            left-thumb) gettext "left thumb" ;;
-            right-middle-finger) gettext "right middle finger" ;;
-            left-middle-finger) gettext "left middle finger" ;;
-            right-ring-finger) gettext "right ring finger" ;;
-            left-ring-finger) gettext "left ring finger" ;;
-            right-little-finger) gettext "right little finger" ;;
-            left-little-finger) gettext "left little finger" ;;
-            *) echo "${1//-/ }" ;;
-        esac
-    }
     if [[ "$("${duress}" status)" == on ]]; then
         echo "$(gettext "Duress protection is on on this machine.")"
     else
         echo "$(gettext "Duress protection is off on this machine.")"
     fi
     if [[ -z "${action}" ]]; then
-        action="$(gum choose --header "$(gettext "Duress finger or password")" \
-            "${setup_finger}" "${setup_password}" \
-            "${test_finger}" \
-            "${change_finger}" "${change_password}" \
-            "${remove_finger}" "${remove_password}" \
+        action="$(gum choose --header "$(gettext "Duress password")" \
+            "${setup_password}" "${change_password}" "${remove_password}" \
             "${turn_off_all}" "${cancel}")"
     fi
-    # Touch the reader once and say which enrolled finger it matched, never running the action
-    touch_once() {
-        echo "$1" >&2
-        "${identify[@]}" | sed -n 's/^matched=//p'
-    }
-    # The fingers the reader has enrolled, for the finger actions only; a duress password needs no reader
-    finger_list() {
-        if ! "${duress}" supported; then
-            echo "$(gettext "This image's fingerprint service cannot tell one finger from another, which a duress finger needs.")"
-            exit 1
-        fi
-        local listed
-        listed="$(timeout 30 fprintd-list "${USER}" 2>&1 || true)"
-        if [[ -z "${listed}" ]] || grep -qi "no devices" <<<"${listed}"; then
-            echo "$(gettext "This machine has no fingerprint reader that fprintd can use.")"
-            exit 1
-        fi
-        mapfile -t fingers < <(sed -n 's/^ *- #[0-9]*: *//p' <<<"${listed}")
-    }
-    # The warning both set-up paths show first: what a duress credential cannot do
+    # The warning the set-up shows first: what a duress password cannot do
     limits() {
         echo "$(gettext "It cannot stop anyone asking for your password instead, nor help against a copy of the disk made before, and anyone with root on this machine can read how it is set up.")"
         echo "$(gettext "In many places, destroying data while compelled by the authorities is an offence of its own.")"
@@ -206,20 +159,13 @@ duress ACTION="":
         echo
     }
     choose_action() {
-        local src="$1" header question choice file url address='^https://[A-Za-z0-9._~:/?#@!&()*+,;=%-]+$'
+        local choice file url address='^https://[A-Za-z0-9._~:/?#@!&()*+,;=%-]+$'
         local send_alert take_key power_off own_script
         send_alert="$(gettext "Send an alert to an address of mine")"
         take_key="$(gettext "Take the disk's key out of the TPM")"
         power_off="$(gettext "Power off ten minutes later")"
         own_script="$(gettext "Run a script of my own")"
-        if [[ "${src}" == fingerprint ]]; then
-            header="$(gettext "What should the duress finger do?")"
-            question="$(gettext "Use this as the duress finger's action?")"
-        else
-            header="$(gettext "What should the duress password do?")"
-            question="$(gettext "Use this as the duress password's action?")"
-        fi
-        choice="$(gum choose --header "${header}" "${send_alert}" \
+        choice="$(gum choose --header "$(gettext "What should the duress password do?")" "${send_alert}" \
             "${take_key}" "${power_off}" "${own_script}" "${cancel}")"
         file="$(mktemp)"
         case "${choice}" in
@@ -251,58 +197,11 @@ duress ACTION="":
         echo
         printf '%s' "${content}"
         echo
-        gum confirm "${question}" || exit 0
+        gum confirm "$(gettext "Use this as the duress password's action?")" || exit 0
         sudo /usr/libexec/amethystora-security-config note duress action
-        printf '%s' "${content}" | sudo "${duress}" action "${src}" -
+        printf '%s' "${content}" | sudo "${duress}" action password -
     }
     case "${action}" in
-        "${setup_finger}" | setup)
-            finger_list
-            echo "$(gettext "A duress finger is one more finger, enrolled like the others. At the login screen and the lock screen it unlocks the machine as any finger does. At sudo, at password prompts and at a text console it is refused, as a finger that did not match. Either way the action you choose runs, as root, once until the next start, and nothing about it reaches the journal.")"
-            echo
-            limits
-            if [[ ${#fingers[@]} -eq 0 ]]; then
-                echo "$(gettext "Enroll an ordinary finger first, with: ame security fingerprint add")"
-                exit 1
-            fi
-            # A reader that cannot identify compares a touch with one finger it chose itself, never the duress one.
-            # fprintd does that with a single finger enrolled on any reader, so only two or more tell; with one,
-            # the two touches after enrolling decide.
-            if [[ ${#fingers[@]} -gt 1 ]] && ! "${identify[@]}" --selected | grep -qx "selected=any"; then
-                echo "$(gettext "This reader cannot tell one finger from another, so it cannot have a duress finger.")"
-                exit 1
-            fi
-            if ! /usr/libexec/amethystora-duress-service has-signal; then
-                echo "$(gettext "The fingerprint service does not say which finger matched, so it cannot have a duress finger.")"
-                exit 1
-            fi
-            gum confirm "$(eval_gettext "Set up a duress finger for \${USER}?")" || exit 0
-            mapfile -t free < <(printf '%s\n' right-index-finger left-index-finger right-thumb left-thumb \
-                right-middle-finger left-middle-finger right-ring-finger left-ring-finger right-little-finger \
-                left-little-finger | grep -vxF -f <(printf '%s\n' "${fingers[@]}"))
-            [[ ${#free[@]} -gt 0 ]] || { echo "$(gettext "Every finger is enrolled already: remove one first.")"; exit 1; }
-            finger="$(gum choose --header "$(gettext "Which finger? Pick one you would not use by habit.")" "${free[@]}")"
-            [[ -n "${finger}" ]] || exit 0
-            name="$(finger_name "${finger}")"
-            echo "$(eval_gettext "Touch the reader with your \${name} again and again, a little differently each time, until it says the enrolment is complete.")"
-            fprintd-enroll -f "${finger}" "${USER}"
-            matched="$(touch_once "$(eval_gettext "Now touch the reader once with your \${name}.")")"
-            other="$(touch_once "$(gettext "And once with one of your other fingers.")")"
-            if [[ "${matched}" != "${finger}" || -z "${other}" || "${other}" == "${finger}" ]]; then
-                echo "$(eval_gettext "The reader did not tell the two apart, so the \${name} stays an ordinary finger.")"
-                gum confirm "$(eval_gettext "Remove the \${name} again?")" && fprintd-delete "${USER}" -f "${finger}"
-                exit 1
-            fi
-            sudo /usr/libexec/amethystora-security-config note duress on
-            sudo "${duress}" set "${USER}" "${finger}"
-            if ! sudo test -f /etc/amethystora/duress.d/action-fingerprint; then
-                choose_action fingerprint
-            fi
-            sudo "${duress}" on
-            # Translators: "Test my duress finger" is a choice of the menu of ame security duress; use its translation here.
-            echo "$(gettext "Set up. Test it with: ame security duress, Test my duress finger, which never runs the action.")"
-
-            ;;
         "${setup_password}" | setup-password)
             echo "$(gettext "A duress password is a second password, only yours. At the login screen and the lock screen it unlocks the machine like your real one. At sudo, at administrator prompts, at a text console and over SSH it is refused, as a wrong password. Either way the action you choose runs, as root, once until the next start, and nothing about it reaches the journal.")"
             echo
@@ -322,43 +221,13 @@ duress ACTION="":
             sudo /usr/libexec/amethystora-security-config note duress password
             printf '%s' "${pw}" | sudo "${duress}" set-password "${USER}"
             if ! sudo test -f /etc/amethystora/duress.d/action-password; then
-                choose_action password
+                choose_action
             fi
             sudo "${duress}" on-password
             echo "$(gettext "Set up. Choose something you would not type by habit, and keep it different from your login password: a duress password the same as your real one never runs the action.")"
             ;;
-        "${test_finger}" | test)
-            finger="$(sudo "${duress}" finger "${USER}")"
-            [[ -n "${finger}" ]] || { echo "$(eval_gettext "\${USER} has no duress finger.")"; exit 0; }
-            matched="$(touch_once "$(gettext "Touch the reader once, with the duress finger or another.")")"
-            if [[ "${matched}" == "${finger}" ]]; then
-                echo "$(gettext "That was your duress finger: the login screen would let you in and run the action.")"
-            elif [[ -n "${matched}" ]]; then
-                name="$(finger_name "${matched}")"
-                echo "$(eval_gettext "That was an ordinary finger (\${name}).")"
-            else
-                echo "$(gettext "That finger did not match any of yours.")"
-            fi
-            problems="$(sudo "${duress}" check fingerprint || true)"
-            [[ -z "${problems}" ]] || { echo "$(gettext "But the action would not run now:")"; echo "${problems}"; }
-            ;;
-        "${change_finger}" | action-fingerprint)
-            choose_action fingerprint
-            ;;
         "${change_password}" | action-password)
-            choose_action password
-            ;;
-        "${remove_finger}" | remove)
-            finger="$(sudo "${duress}" finger "${USER}")"
-            [[ -n "${finger}" ]] || { echo "$(eval_gettext "\${USER} has no duress finger.")"; exit 0; }
-            sudo /usr/libexec/amethystora-security-config note duress off
-            sudo "${duress}" unset "${USER}"
-            name="$(finger_name "${finger}")"
-            if gum confirm "$(eval_gettext "Delete the \${name} from the reader too? Otherwise it stays as an ordinary finger.")"; then
-                fprintd-delete "${USER}" -f "${finger}"
-            fi
-            [[ -n "$(sudo "${duress}" accounts)" ]] || sudo "${duress}" off
-            echo "$(gettext "Removed.")"
+            choose_action
             ;;
         "${remove_password}" | remove-password)
             if ! sudo "${duress}" has-password "${USER}"; then
@@ -371,7 +240,7 @@ duress ACTION="":
             echo "$(gettext "Removed.")"
             ;;
         "${turn_off_all}" | off)
-            gum confirm "$(gettext "Forget every account's duress finger, password and both actions? The fingers stay, as ordinary ones.")" || exit 0
+            gum confirm "$(gettext "Forget every account's duress password and its action?")" || exit 0
             sudo /usr/libexec/amethystora-security-config note duress off
             sudo "${duress}" forget
             echo "$(gettext "Turned off.")"

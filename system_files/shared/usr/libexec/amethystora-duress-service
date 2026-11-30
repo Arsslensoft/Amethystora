@@ -1,24 +1,14 @@
 #!/usr/bin/python3
-# Amethystora's duress service: the root service the login path tells when an account's duress credential
-# matched. pam_fprintd calls Run(uid) for a duress finger (packaging/fprintd, its duress=allow|deny);
-# amethystora-duress-pam calls RunPassword(uid) for a duress password. It owns org.amethystora.Duress on the
-# system bus, which only root may call (/usr/share/dbus-1/system.d/org.amethystora.Duress.conf), and hands
-# each to `amethystora-duress run UID SOURCE`, which checks everything again before it runs that source's
-# action. The finger and the password each run their own action.
+# Amethystora's duress service: the root service the login path tells when an account's duress password
+# matched. amethystora-duress-pam calls RunPassword(uid). It owns org.amethystora.Duress on the system bus,
+# which only root may call (/usr/share/dbus-1/system.d/org.amethystora.Duress.conf), and hands each call to
+# `amethystora-duress run UID password`, which checks everything again before it runs the action.
 #
-# It runs from boot for as long as either feature is on. Under SELinux, GDM, the lock screen and polkit's
+# It runs from boot for as long as the feature is on. Under SELinux, GDM, the lock screen and polkit's
 # helper may send a message to an unconfined service, but none of them may start a unit. A unit started
 # at that moment would also say so in the journal.
 #
 #   amethystora-duress-service                       the service (amethystora-duress.service)
-#   amethystora-duress-service identify USER         claim the reader for USER and print what fprintd says
-#                                                    of one touch: selected=, matched= and result= lines
-#   amethystora-duress-service identify USER --selected
-#                                                    only the finger it compares the touch with, untouched
-#   amethystora-duress-service has-signal            whether fprintd names the finger that matched
-#
-# identify and has-signal run as the account itself, or as root for another one. fprintd sends what it
-# says of a touch only to the client that claimed the reader.
 
 import os
 import signal
@@ -27,14 +17,10 @@ import sys
 
 from gi.repository import Gio, GLib
 
-FPRINT = 'net.reactivated.Fprint'
 HELPER = '/usr/libexec/amethystora-duress'
 NAME = 'org.amethystora.Duress'
-# Run is the duress finger's (pam_fprintd calls it), RunPassword the duress password's (amethystora-duress-pam
-# calls it): each runs its own action, so the finger and the password each have their own function
-SOURCES = {'Run': 'fingerprint', 'RunPassword': 'password'}
+SOURCES = {'RunPassword': 'password'}
 XML = '''<node><interface name="org.amethystora.Duress">
-<method name="Run"><arg type="u" name="uid" direction="in"/></method>
 <method name="RunPassword"><arg type="u" name="uid" direction="in"/></method>
 </interface></node>'''
 
@@ -62,75 +48,12 @@ def serve():
     sys.exit(1)
 
 
-def device(bus):
-    manager = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, FPRINT,
-                                     '/net/reactivated/Fprint/Manager', FPRINT + '.Manager', None)
-    path = manager.call_sync('GetDefaultDevice', None, Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
-    return Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, None, FPRINT, path,
-                                  FPRINT + '.Device', None)
-
-
-def has_signal():
-    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    reader = device(bus)
-    xml = bus.call_sync(FPRINT, reader.get_object_path(), 'org.freedesktop.DBus.Introspectable', 'Introspect',
-                        None, GLib.VariantType('(s)'), Gio.DBusCallFlags.NONE, 10000, None).unpack()[0]
-    sys.exit(0 if 'name="VerifyFingerMatched"' in xml else 1)
-
-
-def identify(user, selected_only):
-    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-    reader = device(bus)
-    seen = {}
-    loop = GLib.MainLoop()
-
-    def on_signal(proxy, sender, name, params):
-        if name == 'VerifyFingerSelected':
-            seen['selected'] = params[0]
-            if selected_only:
-                loop.quit()
-        elif name == 'VerifyFingerMatched':
-            seen['matched'] = params[0]
-        elif name == 'VerifyStatus':
-            result, done = params.unpack()
-            if done:
-                seen['result'] = result
-                loop.quit()
-            else:
-                print('Not read well (%s): touch the reader again.' % result, file=sys.stderr)
-
-    def call(method, *args):
-        signature = '(' + 's' * len(args) + ')'
-        return reader.call_sync(method, GLib.Variant(signature, args) if args else None,
-                                Gio.DBusCallFlags.NONE, 10000, None)
-
-    reader.connect('g-signal', on_signal)
-    call('Claim', user)
-    try:
-        call('VerifyStart', 'any')
-        GLib.timeout_add_seconds(30, loop.quit)
-        loop.run()
-        try:
-            call('VerifyStop')
-        except GLib.Error:
-            pass
-    finally:
-        call('Release')
-    for key in ('selected', 'matched', 'result'):
-        print('%s=%s' % (key, seen.get(key, '')))
-
-
 def main(argv):
     try:
         if len(argv) == 1:
             serve()
-        elif argv[1] == 'has-signal' and len(argv) == 2:
-            has_signal()
-        elif argv[1] == 'identify' and len(argv) in (3, 4) and argv[3:] in ([], ['--selected']):
-            identify(argv[2], argv[3:] == ['--selected'])
         else:
-            print('usage: %s [identify USER [--selected] | has-signal]' % os.path.basename(argv[0]),
-                  file=sys.stderr)
+            print('usage: %s' % os.path.basename(argv[0]), file=sys.stderr)
             sys.exit(64)
     except GLib.Error as error:
         print('%s: %s' % (os.path.basename(argv[0]), error.message), file=sys.stderr)

@@ -116,14 +116,14 @@ mod tests {
     #[test]
     fn factors_follow_the_setup() {
         let setup = Setup {
-            fingerprint: Some(vec!["duress=deny".into()]),
+            fingerprint: Some(vec!["timeout=10".into()]),
             security_key: None,
             duress_password: false,
         };
         let on = factors(&setup);
         assert_eq!(on.len(), 1);
         assert_eq!(on[0].0, Factor::Fingerprint);
-        assert_eq!(on[0].1, ["duress=deny".to_string()]);
+        assert_eq!(on[0].1, ["timeout=10".to_string()]);
         assert!(factors(&Setup::default()).is_empty());
         assert!(
             Factor::SecurityKey

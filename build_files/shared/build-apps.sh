@@ -14,7 +14,8 @@ echo "::group:: ===$(basename "$0")==="
 
 set -eoux pipefail
 
-# The toolchain and the libraries' headers from Fedora's own repositories alone (build-fprintd.sh says why).
+# The toolchain and the libraries' headers from Fedora's own repositories alone: the base image also has
+# negativo17's, which outranks Fedora's.
 # clang, bpftool, libbpf-devel and kernel-devel (for vmlinux.h) build amethystora-sensor's BPF object; the
 # sensor links Fedora's libbpf, which the image itself carries, so nothing of libbpf is vendored. pam-devel is for
 # pam_amethystora_any.so, which links the image's own libpam.

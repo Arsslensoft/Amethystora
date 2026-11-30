@@ -156,26 +156,6 @@ authselect enable-feature with-faillock
 test -e /usr/lib64/security/pam_fprintd.so
 authselect enable-feature with-fingerprint
 
-# The duress finger (`ame security duress`, /usr/libexec/amethystora-duress): the feature
-# with-duress-fingerprint, which the owner turns on per machine, adds pam_fprintd's duress option
-# (packaging/fprintd) to its line in fingerprint-auth, where GDM and the lock screen ask for a finger, and in
-# system-auth, where sudo, polkit and the text consoles do. The vendor profiles the base image made link each
-# file to the default profile's; these two become copies with that one change, in local and in the two
-# profiles a domain join selects (amethystora-domain-logins). With the feature off, authselect writes what
-# it wrote before, to the byte.
-for profile in local sssd winbind; do
-    for file in fingerprint-auth:allow system-auth:deny; do
-        default="/usr/share/authselect/default/${profile}/${file%%:*}"
-        vendor="/usr/share/authselect/vendor/${profile}/${file%%:*}"
-        [[ -L "${vendor}" && "$(readlink "${vendor}")" == "${default}" ]]
-        [[ "$(grep -cE '[[:space:]]pam_fprintd\.so([[:space:]]|$)' "${default}")" -eq 1 ]]
-        rm "${vendor}"
-        sed -E "s/([[:space:]])pam_fprintd\.so([[:space:]]|$)/\1{if \"with-duress-fingerprint\":pam_fprintd.so duress=${file#*:}|pam_fprintd.so}\2/" \
-            "${default}" >"${vendor}"
-        [[ "$(grep -c 'with-duress-fingerprint' "${vendor}")" -eq 1 ]]
-    done
-done
-
 # The duress password (`ame security duress`, /usr/libexec/amethystora-duress): the feature
 # with-duress-password, which the owner turns on per machine, adds one pam_exec line after pam_unix in
 # system-auth and password-auth, where every password is checked. The helper /usr/libexec/amethystora-duress-pam
@@ -184,8 +164,9 @@ done
 # faillock's authfail, so a let-in duress login records no failure. It ends in {include if}, as authselect's
 # own optional lines do, which leaves the whole line out when the feature is off: a false {if} would leave an
 # empty line instead, and every profile written again (a domain joined and left) would differ from the
-# image's. The finger step above already made system-auth a real vendor file; password-auth is still a
-# symlink here.
+# image's. The vendor profiles the base image made link each file to the default profile's; these two become
+# copies with that one line added, in local and in the two profiles a domain join selects
+# (amethystora-domain-logins).
 DURESS_PAM_LINE='auth [success=done default=ignore] pam_exec.so quiet expose_authtok /usr/libexec/amethystora-duress-pam'
 for profile in local sssd winbind; do
     for file in system-auth password-auth; do

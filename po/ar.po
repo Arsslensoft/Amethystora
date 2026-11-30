@@ -3008,24 +3008,12 @@ msgid "Its action was changed other than through ame security duress, so it will
 msgstr "غُيّر إجراؤه بغير ame security duress، فلن يعمل"
 
 #: usr/libexec/amethystora-security-status
-msgid "A duress finger was enrolled again or removed, so its action will not run"
-msgstr "أُعيد تسجيل إصبع الإكراه أو أُزيل، فلن يعمل إجراؤه"
-
-#: usr/libexec/amethystora-security-status
 msgid "Its service is not running, so it would run nothing"
 msgstr "خدمته لا تعمل، فلن يشغّل شيئًا"
 
 #: usr/libexec/amethystora-security-status
 msgid "Set it up again with:"
 msgstr "أعد إعداده بالأمر:"
-
-#: usr/libexec/amethystora-security-status
-msgid "Duress finger"
-msgstr "إصبع الإكراه"
-
-#: usr/libexec/amethystora-security-status
-msgid "The duress finger would not run its action"
-msgstr "لن يشغّل إصبع الإكراه إجراءه"
 
 #: usr/libexec/amethystora-security-status
 msgid "Duress password"

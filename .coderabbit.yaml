@@ -28,7 +28,6 @@ reviews:
     - "!system_files/shared/usr/share/amethystora/manual/*/**"
     - "!system_files/shared/usr/share/icons/**"
     - "!**/*.png"
-    - "!packaging/**/*.patch"
     - "!apps/Cargo.lock"
   pre_merge_checks:
     # The author cannot set a failing check aside

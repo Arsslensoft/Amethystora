@@ -1596,10 +1596,6 @@ msgid "Its action was changed other than through ame security duress, so it will
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
-msgid "A duress finger was enrolled again or removed, so its action will not run"
-msgstr ""
-
-#: usr/libexec/amethystora-security-status
 msgid "Its service is not running, so it would run nothing"
 msgstr ""
 
@@ -1607,15 +1603,7 @@ msgstr ""
 msgid "Set it up again with:"
 msgstr ""
 
-#: usr/libexec/amethystora-security-status
-msgid "Duress finger"
-msgstr ""
-
-#: usr/libexec/amethystora-security-status
-msgid "The duress finger would not run its action"
-msgstr ""
-
-#: usr/libexec/amethystora-security-status
+#: usr/libexec/amethystora-security-status usr/share/amethystora/just/security.just
 msgid "Duress password"
 msgstr ""
 
@@ -15103,31 +15091,11 @@ msgid "Removed. Sign in with your password."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "A duress finger is gone with the others. Set one up again with: ame security duress"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Set up a duress finger"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
 msgid "Set up a duress password"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "Test my duress finger"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Change the duress finger's action"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
 msgid "Change the duress password's action"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Remove my duress finger"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -15144,14 +15112,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/security.just
 msgid "Duress protection is off on this machine."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Duress finger or password"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "This image's fingerprint service cannot tell one finger from another, which a duress finger needs."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -15183,19 +15143,7 @@ msgid "Run a script of my own"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "What should the duress finger do?"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Use this as the duress finger's action?"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
 msgid "What should the duress password do?"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Use this as the duress password's action?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -15219,56 +15167,7 @@ msgid "The action, which runs as root:"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "A duress finger is one more finger, enrolled like the others. At the login screen and the lock screen it unlocks the machine as any finger does. At sudo, at password prompts and at a text console it is refused, as a finger that did not match. Either way the action you choose runs, as root, once until the next start, and nothing about it reaches the journal."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Enroll an ordinary finger first, with: ame security fingerprint add"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "This reader cannot tell one finger from another, so it cannot have a duress finger."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "The fingerprint service does not say which finger matched, so it cannot have a duress finger."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "Set up a duress finger for ${USER}?"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Every finger is enrolled already: remove one first."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Which finger? Pick one you would not use by habit."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "Now touch the reader once with your ${name}."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "And once with one of your other fingers."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "The reader did not tell the two apart, so the ${name} stays an ordinary finger."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "Remove the ${name} again?"
-msgstr ""
-
-#. Translators: "Test my duress finger" is a choice of the menu of ame security duress; use its translation here.
-#: usr/share/amethystora/just/security.just
-msgid "Set up. Test it with: ame security duress, Test my duress finger, which never runs the action."
+msgid "Use this as the duress password's action?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -15303,42 +15202,11 @@ msgstr ""
 
 #: usr/share/amethystora/just/security.just
 #, sh-format
-msgid "${USER} has no duress finger."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "Touch the reader once, with the duress finger or another."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "That was your duress finger: the login screen would let you in and run the action."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "That was an ordinary finger (${name})."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "That finger did not match any of yours."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-msgid "But the action would not run now:"
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
-msgid "Delete the ${name} from the reader too? Otherwise it stays as an ordinary finger."
-msgstr ""
-
-#: usr/share/amethystora/just/security.just
-#, sh-format
 msgid "${USER} has no duress password."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "Forget every account's duress finger, password and both actions? The fingers stay, as ordinary ones."
+msgid "Forget every account's duress password and its action?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just

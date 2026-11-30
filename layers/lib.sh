@@ -6,11 +6,10 @@
 # layer under it. A layer is used from localhost if it is there, else pulled from GHCR by digest once its signature
 # checks out against cosign.pub, else built here. AMETHYSTORA_LAYERS picks what runs:
 #   (unset)  every layer the image needs, found or built, then the image
-#   fprintd  fprintd, then stop (CI's first layers job)
 #   shared   the crates, the apps and the assets, then stop (CI's shared layers job)
 #   apps     the crates and the apps alone, then stop (the Unit workflow's Rust job: building the apps layer runs the
 #            crates' tests, and a layer found was built, and so tested, from the same files)
-#   flavor   fprintd, the kernel and both packages layers of the flavor, then stop (CI's flavor jobs)
+#   flavor   the kernel and both packages layers of the flavor, then stop (CI's flavor jobs)
 #   fetch    find the image's layers and build none, then stop (CI's image jobs, with a login to GHCR)
 # Every layer built is added to /tmp/amethystora-layers-built, "NAME TAG" a line, for CI to push and sign.
 #
@@ -100,16 +99,6 @@ layer_use() {
 
 # --- The shared layers, built once for all six images ----------------------------------------------------------
 
-FPRINTD_REF=""
-layers_fprintd() {
-    local tag
-    tag="${fedora_version}-$(layer_key layers/fprintd.Containerfile "base=${base_image_sha}")" || return 1
-    layer_find amethystora-fprintd "${tag}" ||
-        layer_build amethystora-fprintd "${tag}" layers/fprintd.Containerfile "" --layers=false || return 1
-    layer_use amethystora-fprintd "${tag}"
-    FPRINTD_REF="${LAYER_REF}"
-}
-
 APPS_REF=""
 layers_apps() {
     local tag cargo_tag cargo_image=scratch
@@ -171,7 +160,7 @@ layers_tags() {
     kernel_key="$(layer_key layers/kernel.Containerfile "base=${base_image_sha}" "akmods=${akmods_sha}" \
         "nvidia=${akmods_nvidia_sha}" "akmods-flavor=${akmods_flavor}" "kernel=${kernel_release}" \
         "stream=${tag}" "image=${FLAVOR_NAME}" "module-key=${kind}" "epoch=${EPOCH}")" || return 1
-    packages_key="$(layer_key layers/packages.Containerfile "kernel=${kernel_key}" "fprintd=${FPRINTD_REF##*:}")" || return 1
+    packages_key="$(layer_key layers/packages.Containerfile "kernel=${kernel_key}")" || return 1
     KERNEL_TAG="${prefix}-${kernel_key}"
     PACKAGES_TAG="${prefix}-${packages_key}"
     PACKAGES_DX_TAG="${prefix}-$(layer_key layers/packages-dx.Containerfile "packages=${packages_key}")" || return 1
@@ -204,7 +193,7 @@ layers_packages() {
         fi
         layer_use amethystora-kernel "${KERNEL_TAG}"
         layer_build amethystora-packages "${PACKAGES_TAG}" layers/packages.Containerfile "" --layers=false \
-            --build-arg "KERNEL_IMAGE=localhost/amethystora-kernel:${KERNEL_TAG}" --build-arg "FPRINTD_IMAGE=${FPRINTD_REF}" \
+            --build-arg "KERNEL_IMAGE=localhost/amethystora-kernel:${KERNEL_TAG}" \
             --build-arg "IMAGE_NAME=${FLAVOR_NAME}" --build-arg "UBLUE_IMAGE_TAG=${tag}" || return 1
     fi
     layer_use amethystora-packages "${PACKAGES_TAG}"
@@ -219,13 +208,10 @@ layers_packages() {
     PACKAGES_REF="${LAYER_REF}"
 }
 
-# Every layer AMETHYSTORA_LAYERS asks for. Sets FPRINTD_REF, APPS_REF, ASSETS_REF and PACKAGES_REF
+# Every layer AMETHYSTORA_LAYERS asks for. Sets APPS_REF, ASSETS_REF and PACKAGES_REF
 layers_run() {
     : >>"${LAYERS_BUILT}"
     case "${AMETHYSTORA_LAYERS:-}" in
-        fprintd)
-            layers_fprintd || return 1
-            ;;
         shared)
             layers_apps || return 1
             layers_assets || return 1
@@ -234,24 +220,21 @@ layers_run() {
             layers_apps || return 1
             ;;
         flavor)
-            layers_fprintd || return 1
             layers_packages || return 1
             ;;
         fetch)
             # Whatever is published is pulled; the image's build makes the rest
-            layers_fprintd || true
             layers_apps || true
             layers_assets || true
-            [[ -z "${FPRINTD_REF}" ]] || layers_packages || true
+            layers_packages || true
             ;;
         "")
-            layers_fprintd || return 1
             layers_apps || return 1
             layers_assets || return 1
             layers_packages || return 1
             ;;
         *)
-            echo "AMETHYSTORA_LAYERS is fprintd, shared, apps, flavor, fetch or empty, not ${AMETHYSTORA_LAYERS}" >&2
+            echo "AMETHYSTORA_LAYERS is shared, apps, flavor, fetch or empty, not ${AMETHYSTORA_LAYERS}" >&2
             return 1
             ;;
     esac

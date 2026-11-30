@@ -4,8 +4,7 @@
 # password typed is an account's duress password, it asks the org.amethystora.Duress service to start the
 # owner's action; then at the graphical login and the lock screen (gdm-password) it lets the login through,
 # and everywhere else (sudo, polkit, the text consoles, SSH) it is refused exactly as a wrong password. It
-# reads only /etc/amethystora/duress.d/passwords, root's and readable by nobody else, as pam_fprintd reads
-# the duress finger. Nothing about it is ever written where a person could read it: no stdout, no journal.
+# reads only /etc/amethystora/duress.d/passwords, root's and readable by nobody else. Nothing about it is ever written where a person could read it: no stdout, no journal.
 #
 # pam_exec runs it as root in the auth phase, with PAM_USER and PAM_SERVICE in the environment and the typed
 # password on stdin (expose_authtok). Exit 0 lets the login through (the pam line is
@@ -73,7 +72,7 @@ def read_password():
 
 def stored_hash(uid):
     # UID's duress password hash from DIR/passwords, or None. The folder and the file must be root's and
-    # unreadable by anyone else, or the file is ignored, exactly as pam_fprintd treats the finger file.
+    # unreadable by anyone else, or the file is ignored.
     try:
         dfd = os.open(DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
@@ -106,7 +105,7 @@ def stored_hash(uid):
 
 
 def fire(uid):
-    # Ask the service to start the duress password's own action (RunPassword, not the finger's Run), without
+    # Ask the service to start the duress password's action (RunPassword), without
     # waiting and without starting it. Whether anything listens must change neither the timing nor the
     # screen, so every outcome is swallowed.
     try:

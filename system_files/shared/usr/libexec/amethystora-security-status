@@ -1443,10 +1443,9 @@ fi
 
 # A duress credential is never shown while it works: whoever was made to unlock the machine may be shown this
 # report next. The watcher, which alone may read its folder, names only what keeps an action from running
-# (amethystora-duress check), and never whose credential it is. The finger and the password each have their
-# own action, so each is reported on its own, with its own title.
+# (amethystora-duress check), and never whose credential it is.
 duress_report() {
-    # $1 the key in .duress (fingerprint|password), $2 the check id, $3 the title, $4 the sentence
+    # $1 the key in .duress (password), $2 the check id, $3 the title, $4 the sentence
     local key="$1" id="$2" title="$3" sentence="$4" problem
     local -a details=()
     while read -r problem; do
@@ -1454,7 +1453,6 @@ duress_report() {
             folder-open) details+=("$(gettext "Its folder can be read by more than root, so it is ignored")") ;;
             action-missing) details+=("$(gettext "Its action is gone")") ;;
             action-changed) details+=("$(gettext "Its action was changed other than through ame security duress, so it will not run")") ;;
-            print-changed) details+=("$(gettext "A duress finger was enrolled again or removed, so its action will not run")") ;;
             service-stopped) details+=("$(gettext "Its service is not running, so it would run nothing")") ;;
         esac
     done < <(jq -r --arg k "${key}" '.duress[$k] // [] | .[]' "${WATCH_STATUS}" 2>/dev/null)
@@ -1463,7 +1461,6 @@ duress_report() {
         report watching "${id}" check "${title}" "${sentence}" "${details[@]}" "$(gettext "Set it up again with:")"
     fi
 }
-duress_report fingerprint duress-finger "$(gettext "Duress finger")" "$(gettext "The duress finger would not run its action")"
 duress_report password duress-password "$(gettext "Duress password")" "$(gettext "The duress password would not run its action")"
 
 COMMAND="ame security ssh-codes"

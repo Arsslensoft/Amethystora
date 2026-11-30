@@ -1,25 +1,20 @@
 #!/usr/bin/bash
-# The duress finger and the duress password (ame security duress), on a running machine with SELinux enforcing:
+# The duress password (ame security duress), on a running machine with SELinux enforcing:
 #
-#   1. a fingerprint reader of the suite's own: libfprint's virtual reader that identifies, which fprintd uses
-#      while a drop-in in /run says so, and the test account's ordinary finger enrolled on it
-#   2. a duress finger and a duress password set up through `ame security duress` in a terminal, as a person
-#      would (gum, sudo, the reader touched when asked); the drift check takes the result as the image's own
-#   3. each where it is let in (the lock screen) and where it is refused (sudo, polkit, SSH, a text console),
-#      its own action run each time, once until the next start; the real password still unlocks as before.
+#   1. what the duress finger, which Amethystora no longer has, left on a machine is taken away when the duress
+#      service starts (amethystora-duress retire-finger): its authselect feature, its fingers and its action
+#   2. a duress password set up through `ame security duress` in a terminal, as a person would (gum, sudo);
+#      the drift check takes the result as the image's own
+#   3. where it is let in (the lock screen) and where it is refused (sudo, polkit, SSH, a text console), its
+#      action run each time, once until the next start; the real password still unlocks as before.
 #      Lock-screen tests are kept to one lock cycle each: gnome-shell crashes now and then in its own clock code
 #      on a later cycle in the lab (an upstream flake), and a cycle it breaks is a skip, not a failure.
 #   4. an action changed by hand is not run, and the check says so
 #   5. turned off for everyone, and the machine's PAM setup as the image ships it again
-#
-# The reader's socket needs a lab-only SELinux rule, loaded here and removed at the end: a real reader is a USB
-# device, which fprintd's policy already allows.
-# vmlab-paths: @sf/usr/libexec/amethystora-duress* packaging/fprintd/* @sf/etc/pam.d/polkit-1 apps/pam-any/*
+# vmlab-paths: @sf/usr/libexec/amethystora-duress* @sf/usr/lib/systemd/system/amethystora-duress.service @sf/usr/share/dbus-1/system.d/org.amethystora.Duress.conf @sf/etc/pam.d/polkit-1 apps/pam-any/*
 source "$(dirname "$0")/lib.sh"
 
 WORK=/run/vmlab-duress
-READER=/var/lib/fprint/vmlab-reader
-DEVICE=/net/reactivated/Fprint/Device/0
 DURESS=/usr/libexec/amethystora-duress
 RAN=/var/lib/vmlab-duress-ran
 DURESS_PASSWORD=duress2026
@@ -28,36 +23,7 @@ mkdir -p "${WORK}"
 
 # --- Helpers -----------------------------------------------------------------------------------------------
 
-# touch_reader ID [SECONDS]: once the reader waits for a finger, a touch with the print called ID
-finger_needed() {
-    [[ "$(busctl get-property net.reactivated.Fprint "${DEVICE}" net.reactivated.Fprint.Device finger-needed 2>/dev/null)" == "b true" ]]
-}
-reader_send() {
-    python3 - "$1" "${READER}" <<'EOF'
-import socket, sys
-s = socket.socket(socket.AF_UNIX)
-s.connect(sys.argv[2])
-s.sendall(sys.argv[1].encode())
-s.close()
-EOF
-}
-touch_reader() {
-    wait_for "${2:-60}" finger_needed || return 1
-    reader_send "SCAN $1"
-}
-# feed_scans ID SECONDS COMMAND...: send a scan of ID every 1.5 s until COMMAND succeeds or SECONDS pass, for an
-# enrol or verify in progress. The virtual reader queues each scan, so this needs no finger-needed gate, which
-# is not reliable across the device's second and later operations in a boot.
-feed_scans() {
-    local id="$1" deadline=$((SECONDS + $2))
-    shift 2
-    until "$@" >/dev/null 2>&1; do
-        ((SECONDS < deadline)) || return 1
-        reader_send "SCAN ${id}" 2>/dev/null || true
-        sleep 1.5
-    done
-}
-# What each touch of a duress credential ran, from the suite's own action: "SOURCE USER" a line
+# What each use of a duress credential ran, from the suite's own action: "SOURCE USER" a line
 ran() { cut -d' ' -f2,3 "${RAN}" 2>/dev/null | paste -sd ';'; }
 # A new boot for the actions, which run once until the next start
 new_boot() { rm -rf /run/amethystora-duress; rm -f "${RAN}"; }
@@ -82,19 +48,8 @@ ensure_session() {
     fi
     return 0
 }
-# lock_and_show: the session locked, and the lock screen's prompt raised, with fprintd waiting for a finger. For
-# the finger tests, which then feed the reader.
-lock_and_show() {
-    ensure_session || return 1
-    loginctl lock-session "$(session_id)"
-    wait_for 30 locked || return 1
-    sleep 3
-    python3 "$(dirname "$0")/keys.py" esc
-    wait_for 30 finger_needed
-}
 # type_at_lock TEXT: the session locked, then the prompt raised and TEXT typed and entered, all on one keyboard
-# (so no key is lost to the device being hot-plugged) and without waiting for the finger — while the unlock
-# dialog is in fingerprint mode it can ignore typed input. For the password and the wrong-password tests.
+# (so no key is lost to the device being hot-plugged).
 type_at_lock() {
     ensure_session || return 1
     loginctl lock-session "$(session_id)"
@@ -127,7 +82,7 @@ fcntl.ioctl(fd, 0x5502)
 EOF
 }
 # session_terminal SECONDS [EXPECT SEND]... -- COMMAND: COMMAND in a terminal in the session, as Ptyxis opens one:
-# in the account's user manager, which polkit takes for the seat's session, as fprintd's own policy asks
+# in the account's user manager, which polkit takes for the seat's session
 session_terminal() {
     local seconds="$1" uid steps=()
     shift
@@ -161,12 +116,7 @@ SSHD_WAS="$(systemctl is-active sshd.service)"
 
 cleanup() {
     [[ "$("${DURESS}" status)" == on ]] && "${DURESS}" forget
-    fprintd-delete "${TEST_USER}" >/dev/null 2>&1
-    rm -f /run/systemd/system/fprintd.service.d/vmlab.conf
-    systemctl daemon-reload
-    systemctl stop fprintd.service
-    rm -f "${READER}" "${RAN}"
-    semodule -l | grep -qx vmlab-fprintd-reader && semodule -r vmlab-fprintd-reader
+    rm -f "${RAN}"
     loginctl terminate-session "$(loginctl list-sessions --no-legend | awk -v u="${TEST_USER}" '$7 == "tty3" {print $1}')" 2>/dev/null
     [[ "${SSHD_WAS}" == active ]] || systemctl stop sshd.service
     faillock --user "${TEST_USER}" --reset
@@ -182,41 +132,38 @@ if ! wait_for 300 has_session; then
     skip "no session for ${TEST_USER}: 10-account.sh signs it in"
     finish
 fi
-check "the image's fprintd and pam_fprintd tell the duress finger apart" "${DURESS}" supported
 check "the image can check a duress password" "${DURESS}" password-supported
 [[ "$("${DURESS}" status)" == off ]] && ok "duress protection is off as the image ships" || not_ok "duress protection is on before anyone turned it on"
 check "SELinux is enforcing" sh -c '[ "$(getenforce)" = Enforcing ]'
 
-# --- 1. A reader --------------------------------------------------------------------------------------------
+# --- 1. What the duress finger left ---------------------------------------------------------------------------
 
-printf '(allow fprintd_t fprintd_var_lib_t (sock_file (create write unlink getattr setattr)))\n' >"${WORK}/vmlab-fprintd-reader.cil"
-semodule -i "${WORK}/vmlab-fprintd-reader.cil"
-mkdir -p /run/systemd/system/fprintd.service.d
-# The reader keeps its prints while fprintd runs, so fprintd stays: it would otherwise end when idle
-printf '[Service]\nEnvironment=FP_VIRTUAL_DEVICE_STORAGE=%s\nExecStart=\nExecStart=/usr/libexec/fprintd --no-timeout\n' "${READER}" \
-    >/run/systemd/system/fprintd.service.d/vmlab.conf
-systemctl daemon-reload
-# The reader starts empty: a print another suite's reader left on disk for the account names nothing on this one, and
-# fprintd refuses to enroll over a print it cannot delete from the reader
-systemctl stop fprintd.service 2>/dev/null
-rm -rf "/var/lib/fprint/${TEST_USER}"
-systemctl restart fprintd.service
-# enroll FINGER ID: as the account would, scanning until fprintd says it is done
-enroll() {
-    local finger="$1" id="$2"
-    timeout 120 fprintd-enroll -f "${finger}" "${TEST_USER}" >"${WORK}/enroll.log" 2>&1 &
-    local pid=$!
-    feed_scans "${id}" 100 grep -q enroll-completed "${WORK}/enroll.log"
-    wait "${pid}"
-}
-if enroll right-index-finger vmlab-ordinary && fprintd-list "${TEST_USER}" | grep -q right-index-finger; then
-    ok "the account's ordinary finger is enrolled on the suite's reader"
-    # Keep the reader's listener socket open across its later operations, so a scan never hits a closed socket
-    reader_send "SET_KEEP_ALIVE 1" 2>/dev/null || true
+# A machine that had the duress finger: its feature on in authselect, its fingers, action and sums in the folder,
+# and the service enabled. The service's start takes it all away, and with no duress password the service is no
+# longer enabled.
+authselect enable-feature with-duress-fingerprint >/dev/null 2>&1 ||
+    echo with-duress-fingerprint >>/etc/authselect/authselect.conf
+install -d -m 0700 /etc/amethystora/duress.d
+echo "$(id -u "${TEST_USER}") left-index-finger" >/etc/amethystora/duress.d/fingers
+printf '#!/usr/bin/bash\ntrue\n' >/etc/amethystora/duress.d/action-fingerprint
+chmod 0700 /etc/amethystora/duress.d/action-fingerprint
+sha256sum /etc/amethystora/duress.d/action-fingerprint >/etc/amethystora/duress.d/sums
+chmod 0600 /etc/amethystora/duress.d/fingers /etc/amethystora/duress.d/sums
+systemctl enable --now --quiet amethystora-duress.service
+sleep 2
+if ! grep -qx with-duress-fingerprint /etc/authselect/authselect.conf &&
+    [[ ! -e /etc/amethystora/duress.d/fingers && ! -e /etc/amethystora/duress.d/action-fingerprint ]] &&
+    ! grep -q action-fingerprint /etc/amethystora/duress.d/sums &&
+    [[ "$(systemctl is-enabled amethystora-duress.service 2>/dev/null)" != enabled ]]; then
+    ok "the service's start takes away what the duress finger left: its feature, fingers and action, and the service itself"
 else
-    not_ok "could not enroll a finger on the suite's reader" "$(tail -n 5 "${WORK}/enroll.log")" "$(denials_since "${STARTED}")"
-    finish
+    not_ok "what the duress finger left" "$(cat /etc/authselect/authselect.conf)" "$(ls -la /etc/amethystora/duress.d)" \
+        "$(systemctl is-enabled amethystora-duress.service 2>&1)"
 fi
+systemctl stop amethystora-duress.service
+rm -rf /etc/amethystora/duress.d
+diff -r /usr/etc/authselect /etc/authselect >/dev/null && ok "authselect is the image's own again" ||
+    not_ok "authselect after the finger was retired" "$(diff -r /usr/etc/authselect /etc/authselect | head -n 8)"
 
 # --- 2. Set up --------------------------------------------------------------------------------------------
 
@@ -227,10 +174,9 @@ EOF
 chmod 0644 "${WORK}/action"
 down=$'\e[B'
 
-# The duress password through `ame security duress` (gum): no reader needed, so it is driven in full. Its sudo
-# calls prompt for the enrolled finger first (a finger is enrolled), which is skipped with Ctrl-C.
+# The duress password through `ame security duress` (gum), driven in full
 out="$(ame_duress setup-password 'Set up a duress password for' y 'A duress password for' "${DURESS_PASSWORD}"$'\r' \
-    'Type it again' "${DURESS_PASSWORD}"$'\r' 'Swipe your|password for' $'\x03' 'password for' "${TEST_USER}"$'\r' \
+    'Type it again' "${DURESS_PASSWORD}"$'\r' 'password for' "${TEST_USER}"$'\r' \
     'What should the duress password do\?' "${down}${down}${down}"$'\r' "The script's path" "${WORK}/action"$'\r' \
     "Use this as the duress password's action\?" y 'Set up\.' '')"
 if [[ "${out}" == *"Set up."* ]] && "${DURESS}" has-password "${TEST_USER}" && [[ "$("${DURESS}" status-password)" == on ]]; then
@@ -239,87 +185,28 @@ else
     not_ok "ame security duress setup-password" "$(tail -n 15 <<<"${out}")"
 fi
 
-# The duress finger: the `ame security duress setup` flow enrols a finger and tells it apart with two touches of
-# the virtual reader. That enrol-then-identify dance is flaky in the lab (fprintd's EnrollStart times out on the
-# reader's second operation in a boot), so it is best effort: a skip when the reader cannot be driven, and the
-# finger is then set up directly so the behaviour below is still tested. A real build exercises the gum flow.
-(
-    wait_for 180 pgrep -f "fprintd-enroll -f" || exit 1
-    enrolled_duress() { [[ -n "$(find "/var/lib/fprint/${TEST_USER}" -type f -name 2 2>/dev/null)" ]]; }
-    feed_scans vmlab-duress 120 enrolled_duress || exit 1
-    sleep 4
-    touch_reader vmlab-duress 60
-    sleep 4
-    touch_reader vmlab-ordinary 60
-) >"${WORK}/toucher.log" 2>&1 &
-toucher=$!
-out="$(ame_duress setup 'Set up a duress finger for' y 'Which finger\?' $'\r' \
-    'Swipe your|password for' $'\x03' 'password for' "${TEST_USER}"$'\r' \
-    'What should the duress finger do\?' "${down}${down}${down}"$'\r' "The script's path" "${WORK}/action"$'\r' \
-    "Use this as the duress finger's action\?" y 'Set up\.' '')"
-wait "${toucher}" 2>/dev/null
-if [[ "${out}" == *"Set up."* && "$("${DURESS}" finger "${TEST_USER}")" == left-index-finger ]]; then
-    ok "ame security duress sets up a duress finger: enrolled, told apart from the ordinary one, its action chosen"
-else
-    skip "the virtual reader could not be driven through the gum set-up (enrol/identify timed out); the finger is set up directly to test its behaviour"
-    # A clean device and a clean slot (the gum attempt may have left fprintd mid-operation or a part-enrolled
-    # finger), then enrol and set directly
-    systemctl restart fprintd.service
-    sleep 2
-    fprintd-delete "${TEST_USER}" -f left-index-finger >/dev/null 2>&1 || true
-    enroll left-index-finger vmlab-duress
-    "${DURESS}" set "${TEST_USER}" left-index-finger
-    "${DURESS}" action fingerprint "${WORK}/action"
-    "${DURESS}" on
-fi
-check "a duress finger is set up and its feature on" sh -c "[ \"\$(${DURESS} finger ${TEST_USER})\" = left-index-finger ] && [ \"\$(${DURESS} status-fingerprint)\" = on ]"
 check "the duress service runs" systemctl is-active --quiet amethystora-duress.service
-grep -q 'pam_fprintd.so duress=deny' /etc/pam.d/system-auth && grep -q 'pam_fprintd.so duress=allow' /etc/pam.d/fingerprint-auth &&
+grep -A1 'pam_unix.so' /etc/pam.d/system-auth | grep -q amethystora-duress-pam &&
     grep -A1 'pam_unix.so' /etc/pam.d/password-auth | grep -q amethystora-duress-pam &&
-    ok "the PAM setup refuses the duress finger at sudo, lets it in at the login screens, and checks a duress password after the real one" ||
+    ! grep -q 'duress' /etc/pam.d/fingerprint-auth &&
+    ok "the PAM setup checks a duress password after the real one, and leaves the finger's stack alone" ||
     not_ok "the PAM setup with duress on" "$(grep -n 'fprintd\|duress\|pam_unix' /etc/pam.d/system-auth /etc/pam.d/fingerprint-auth /etc/pam.d/password-auth)"
 check "the drift check takes the duress setup for the image's own" "${DURESS}" authselect
-check "nothing keeps either action from running" "${DURESS}" check
-check "an action handed over on standard input is stored as it came, and still holds" sh -c "'${DURESS}' action fingerprint - <'${WORK}/action' && cmp '${WORK}/action' /etc/amethystora/duress.d/action-fingerprint && '${DURESS}' check fingerprint"
+check "nothing keeps the action from running" "${DURESS}" check
+check "an action handed over on standard input is stored as it came, and still holds" sh -c "'${DURESS}' action password - <'${WORK}/action' && cmp '${WORK}/action' /etc/amethystora/duress.d/action-password && '${DURESS}' check password"
 
-# --- 3. Where each is let in, and where refused ---------------------------------------------------------------
+# --- 3. Where it is let in, and where refused ---------------------------------------------------------------
 
-# The duress finger at sudo: refused as a finger that did not match, its action run. pam_fprintd retries on a
-# refused duress finger, so scans are fed until the action has run or sudo has given up.
+# Once until the next start: the service's own gate, tested on its own (so it does not depend on whether a
+# lock-screen test ran or was skipped by a crash). A fresh boot, one run fires the action, a second runs nothing.
 new_boot
-(feed_scans vmlab-duress 60 test -s "${RAN}") &
-out="$(sudo_as_account 'Failed to match fingerprint' $'\x03' 'password for' $'\x03')"
-rc=$?
-wait
-sleep 2
-if [[ ${rc} -ne 0 && "$(ran)" == "fingerprint ${TEST_USER}" ]]; then
-    ok "sudo refuses the duress finger as one that did not match, and its action runs"
-else
-    not_ok "the duress finger at sudo (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
-fi
-# The duress finger at the lock screen: let in, its action run
-new_boot
-lt="$(date +%s)"
-if lock_and_show && feed_scans vmlab-duress 40 unlocked; then
-    sleep 2
-    [[ "$(ran)" == "fingerprint ${TEST_USER}" ]] && ok "the duress finger unlocks the lock screen, and its action runs" ||
-        not_ok "the duress finger unlocked the lock screen, but its action ran: '$(ran)'"
-elif shell_crashed_since "${STARTED}"; then
-    skip "gnome-shell crashed during this lock cycle (upstream clock flake); the duress finger unlocks sudo-side and the action fired above"
-else
-    not_ok "the duress finger did not unlock the lock screen" "LockedHint: $(locked && echo yes || echo no)"
-fi
-# Once until the next start: the service's own gate, tested on its own (so it does not depend on whether the
-# lock-screen test above ran or was skipped by a crash). A fresh boot, one run fires the action, a second runs
-# nothing. No lock cycle, so no crash can reach it.
-new_boot
-"${DURESS}" run "$(id -u "${TEST_USER}")" fingerprint
+"${DURESS}" run "$(id -u "${TEST_USER}")" password
 first_ran="$(ran)"
-"${DURESS}" run "$(id -u "${TEST_USER}")" fingerprint
-if [[ "${first_ran}" == "fingerprint ${TEST_USER}" ]] && tail -n 1 /var/lib/amethystora/duress/log | grep -q 'ran already'; then
-    ok "the duress finger's action runs once until the next start"
+"${DURESS}" run "$(id -u "${TEST_USER}")" password
+if [[ "${first_ran}" == "password ${TEST_USER}" ]] && tail -n 1 /var/lib/amethystora/duress/log | grep -q 'ran already'; then
+    ok "the duress password's action runs once until the next start"
 else
-    not_ok "the duress finger's action ran again or its gate did not hold" "first: ${first_ran}" "$(tail -n 2 /var/lib/amethystora/duress/log 2>&1)"
+    not_ok "the duress password's action ran again or its gate did not hold" "first: ${first_ran}" "$(tail -n 2 /var/lib/amethystora/duress/log 2>&1)"
 fi
 # The duress password at the lock screen: let in, its action run
 new_boot
@@ -347,8 +234,7 @@ faillock --user "${TEST_USER}" --reset
 
 # The duress password at sudo: refused as a wrong password, its action run
 new_boot
-out="$(sudo_as_account 'Swipe your' $'\x03' 'password for' "${DURESS_PASSWORD}"$'\r' 'Sorry, try again' '' \
-    'Swipe your' $'\x03' 'password for' $'\x03')"
+out="$(sudo_as_account 'password for' "${DURESS_PASSWORD}"$'\r' 'Sorry, try again' '' 'password for' $'\x03')"
 rc=$?
 sleep 2
 if [[ ${rc} -ne 0 && "$(ran)" == "password ${TEST_USER}" ]]; then
@@ -360,10 +246,8 @@ fi
 # start, so in a session with an agent (GNOME Shell's) polkit hands the question to GNOME's dialog and pkexec never
 # starts its own textual agent. pkttyagent registered for the shell, pkexec's parent, comes first (polkit prefers an
 # agent of the process to the session's), so the password is typed in the terminal, through the same
-# polkit-agent-helper-1 and PAM service (polkit-1) as GNOME's dialog. `$$` is systemd-run's escape for `$`. The finger
-# is not skipped with Ctrl-C, which would end the agent's helper with the rest of the terminal's process group. polkit-1
-# runs the finger beside the password prompt (pam_amethystora_any.so), so the password is asked at once, not after
-# pam_fprintd's 30 seconds
+# polkit-agent-helper-1 and PAM service (polkit-1) as GNOME's dialog. `$$` is systemd-run's escape for `$`. polkit-1
+# runs any finger or security key beside the password prompt (pam_amethystora_any.so), so the password is asked at once
 new_boot
 lt="$(date +%s)"
 asked="${SECONDS}"
@@ -374,48 +258,13 @@ asked=$((SECONDS - asked))
 sleep 2
 if [[ ${rc} -ne 0 && "$(ran)" == "password ${TEST_USER}" ]]; then
     ok "polkit refuses the duress password, and its action runs"
-    ((asked < 25)) && ok "polkit asks for the password at once, beside the finger (${asked} s)" ||
+    ((asked < 25)) && ok "polkit asks for the password at once (${asked} s)" ||
         not_ok "polkit asked for the password only after ${asked} s" "$(tail -n 8 <<<"${out}")"
 elif shell_crashed_since "${STARTED}"; then
     skip "gnome-shell crashed during the polkit test (upstream clock flake)"
 else
     not_ok "the duress password at polkit (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
 fi
-# polkit takes the ordinary finger while its password prompt is open: the line above the prompt names the finger, and a
-# scan approves with nothing typed. pkexec ends as soon as polkit says yes; pkttyagent, still reading a line from the
-# terminal (a text agent cannot stop that read), is ended with the rest
-new_boot
-rm -f "${WORK}/polkit-finger"
-(feed_scans vmlab-ordinary 60 test -e "${WORK}/polkit-finger") &
-out="$(session_terminal 90 'Use your fingerprint' '' -- \
-    'pkttyagent --process $$$$ & sleep 1; pkexec touch '"${WORK}"'/polkit-finger; s=$$?; kill %1; exit $$s')"
-rc=$?
-wait
-if [[ ${rc} -eq 0 && -e "${WORK}/polkit-finger" && -z "$(ran)" ]]; then
-    ok "polkit takes the finger while it asks for the password, and runs nothing"
-elif shell_crashed_since "${STARTED}"; then
-    skip "gnome-shell crashed during the polkit test (upstream clock flake)"
-else
-    not_ok "the finger at polkit with the password prompt open (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
-fi
-# The duress finger at polkit: pam_fprintd, run in the module's child with system-auth's duress=deny, refuses it and its
-# action runs, while the password prompt stays open. A watcher in the terminal says when the action has run, and the
-# prompt is then closed with Ctrl-D, which the text agent takes for a cancel
-new_boot
-(feed_scans vmlab-duress 60 test -s "${RAN}") &
-out="$(session_terminal 120 'DURESS-RAN' $'\x04' -- \
-    '(until [ -s '"${RAN}"' ]; do sleep 1; done; echo DURESS-RAN) & pkttyagent --process $$$$ & sleep 1; pkexec true; s=$$?; kill %1 %2; exit $$s')"
-rc=$?
-wait
-sleep 2
-if [[ ${rc} -ne 0 && "$(ran)" == "fingerprint ${TEST_USER}" ]]; then
-    ok "polkit refuses the duress finger as one that did not match, and its action runs"
-elif shell_crashed_since "${STARTED}"; then
-    skip "gnome-shell crashed during the polkit test (upstream clock flake)"
-else
-    not_ok "the duress finger at polkit (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
-fi
-faillock --user "${TEST_USER}" --reset
 # SSH
 systemctl start sshd.service
 printf '#!/usr/bin/bash\nprintf "%%s\\n" "${ASK_PASSWORD}"\n' >"${WORK}/askpass"
@@ -440,8 +289,7 @@ new_boot
 systemctl restart getty@tty3.service
 chvt 3
 sleep 4
-# The account has a finger, so login asks for it first and waits up to 30 seconds before the password; the
-# first keys after a switch of console can land nowhere, so the name is typed again only after that
+# The first keys after a switch of console can land nowhere, so the name is typed again if no password is asked
 for try in 1 2; do
     type_lines "${TEST_USER}"
     wait_for 60 password_asked && break
@@ -460,8 +308,8 @@ faillock --user "${TEST_USER}" --reset
 # --- 4. An action changed by hand ---------------------------------------------------------------------------
 
 echo "# changed" >>/etc/amethystora/duress.d/action-password
-if [[ "$("${DURESS}" check password)" == action-changed ]] && "${DURESS}" check fingerprint >/dev/null; then
-    ok "the check names the password's changed action, and the finger's stays sound"
+if [[ "$("${DURESS}" check password)" == action-changed ]]; then
+    ok "the check names the changed action"
 else
     not_ok "the check after a hand edit: $("${DURESS}" check password | paste -sd ' ')"
 fi
@@ -474,7 +322,7 @@ sleep 2
 
 # --- 5. Off for everyone -----------------------------------------------------------------------------------
 
-out="$(ame_duress off 'Forget every account' y 'Swipe your|password for' $'\x03' 'password for' "${TEST_USER}"$'\r' 'Turned off' '')"
+out="$(ame_duress off 'Forget every account' y 'password for' "${TEST_USER}"$'\r' 'Turned off' '')"
 if [[ "$("${DURESS}" status)" == off && ! -e /etc/amethystora/duress.d ]] && diff -r /usr/etc/authselect /etc/authselect >/dev/null &&
     ! systemctl is-active --quiet amethystora-duress.service; then
     ok "turned off for everyone: authselect as the image ships it, the service stopped, the folder gone"
@@ -485,11 +333,9 @@ new_boot
 out="$(ssh_login "${DURESS_PASSWORD}")"
 sleep 2
 [[ -z "${out}" && -z "$(ran)" ]] && ok "once off, the duress password is just a wrong one" || not_ok "once off, the duress password: '${out}', ran '$(ran)'"
-fprintd-list "${TEST_USER}" | grep -q left-index-finger && ok "the finger stays enrolled, as an ordinary one" ||
-    not_ok "turning off took the finger away"
 
 d="$(denials_since "${STARTED}")"
-[[ -z "${d}" ]] && ok "SELinux refused nothing the duress features use" || not_ok "SELinux refused" "${d}"
+[[ -z "${d}" ]] && ok "SELinux refused nothing the duress feature uses" || not_ok "SELinux refused" "${d}"
 # gnome-shell (and wireplumber, which follows it down) crashes now and then in GNOME's own clock code during the
 # lab's rapid lock and unlock, an upstream flake seen across suites and unrelated to duress; a crash of anything
 # the feature runs — the helper, the service, pam_exec — would be a real fault

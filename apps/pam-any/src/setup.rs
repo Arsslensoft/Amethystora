@@ -26,7 +26,7 @@ const DURESS_PASSWORD: [&str; 3] = [
 /// The image's local setup, as far as polkit-1 needs to know it
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Setup {
-    /// pam_fprintd's arguments when the fingerprint is on (`duress=deny` with a duress finger)
+    /// pam_fprintd's arguments when the fingerprint is on (whatever authselect wrote)
     pub fingerprint: Option<Vec<String>>,
     /// pam_u2f's arguments when security keys are on (`cue`)
     pub security_key: Option<Vec<String>>,
@@ -229,9 +229,9 @@ mod tests {
     #[test]
     fn the_arguments_are_taken_as_written() {
         let duress =
-            "auth        sufficient                                   pam_fprintd.so duress=deny";
+            "auth        sufficient                                   pam_fprintd.so timeout=10";
         let setup = parse(&image(&[duress, U2F], &[])).unwrap();
-        assert_eq!(setup.fingerprint, args(&["duress=deny"]));
+        assert_eq!(setup.fingerprint, args(&["timeout=10"]));
         let more = "auth sufficient pam_u2f.so cue pinverification=0 authfile=/etc/u2f_mappings";
         assert_eq!(
             parse(&image(&[more], &[])).unwrap().security_key,
