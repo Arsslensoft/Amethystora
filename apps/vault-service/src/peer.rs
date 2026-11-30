@@ -5,6 +5,8 @@ use std::fs;
 use std::mem;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 
+use amethystora_vault_core::store::{MOST_CHAIN, MOST_LINK};
+
 // Not in the libc crate for every target it builds for
 const SO_PEERPIDFD: libc::c_int = 77;
 
@@ -62,15 +64,62 @@ impl Peer {
     /// it starts the same. Nothing else is taken for a name, not a Flatpak's app ID from its cgroup either: the account chooses
     /// that too, since any program can start itself in a scope called anything. Every prompt says "a program calling itself".
     pub fn program(&self) -> String {
-        let comm = fs::read_to_string(format!("/proc/{}/comm", self.pid)).unwrap_or_default();
-        let comm = comm.trim_end_matches('\n');
-        let first = fs::read(format!("/proc/{}/cmdline", self.pid)).unwrap_or_default();
-        let first = first.split(|byte| *byte == 0).next().unwrap_or_default();
-        let first = String::from_utf8_lossy(first);
-        let base = first.rsplit('/').next().unwrap_or_default();
-        let name = if !comm.is_empty() && base.starts_with(comm) { base } else { comm };
-        clean(name, 100)
+        name_of(self.pid)
     }
+
+    /// The program and what started it, nearest first: up to `MOST_CHAIN` names, through the parents that are the same account's,
+    /// and never `systemd` or what has no parent. As much a program's own word as `program`, and as easily said by another: what
+    /// the SSH agent shows in a prompt and on the Vault's SSH access page, and the only thing a key's trusted programs are
+    /// matched against (`ssh.rs`).
+    pub fn lineage(&self) -> Vec<String> {
+        let mut chain = vec![self.program()];
+        let mut pid = self.pid;
+        while chain.len() < MOST_CHAIN {
+            let Some(parent) = parent_of(pid) else { break };
+            if parent <= 1 || owner_of(parent) != Some(self.uid) {
+                break;
+            }
+            let name = name_of(parent);
+            if name.is_empty() || name == "systemd" {
+                break;
+            }
+            chain.push(name);
+            pid = parent;
+        }
+        chain
+    }
+}
+
+/// What joins a chain's names where a person reads it: the program, and then what started it. `clean` never lets it through, so
+/// a name cannot hold one and pass for a chain.
+pub const STARTED_BY: &str = " ← ";
+
+/// A chain as a prompt and the window show it
+pub fn shown(chain: &[String]) -> String {
+    chain.iter().map(|name| clean(name, MOST_LINK)).collect::<Vec<_>>().join(STARTED_BY)
+}
+
+fn name_of(pid: i32) -> String {
+    let comm = fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    let comm = comm.trim_end_matches('\n');
+    let first = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    let first = first.split(|byte| *byte == 0).next().unwrap_or_default();
+    let first = String::from_utf8_lossy(first);
+    let base = first.rsplit('/').next().unwrap_or_default();
+    let name = if !comm.is_empty() && base.starts_with(comm) { base } else { comm };
+    clean(name, MOST_LINK)
+}
+
+/// Field 4 of `stat`, the second after the name, which ends at the last parenthesis
+fn parent_of(pid: i32) -> Option<i32> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_ascii_whitespace().nth(1)?.parse().ok()
+}
+
+/// The real uid, from `status`
+fn owner_of(pid: i32) -> Option<u32> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    status.lines().find_map(|line| line.strip_prefix("Uid:"))?.split_ascii_whitespace().next()?.parse().ok()
 }
 
 /// Punctuation beyond ASCII's: the marks of the scripts people write in, and not the invisible ones (no line or paragraph
@@ -120,12 +169,20 @@ mod tests {
         assert!(peer.alive());
         assert!(peer.start_time().is_some());
         assert!(!peer.program().is_empty());
+        // This test's own process, and the harness that started it, which is the same account's
+        let lineage = peer.lineage();
+        assert_eq!(lineage[0], peer.program());
+        assert!((1..=MOST_CHAIN).contains(&lineage.len()), "{lineage:?}");
+        assert!(lineage.iter().all(|name| !name.is_empty() && name != "systemd"), "{lineage:?}");
     }
 
     #[test]
     fn a_program_goes_on_a_prompt_without_its_tricks() {
         assert_eq!(clean("  ssh\n\u{1b}[31m\u{202e}x ", 100), "ssh[31mx");
         assert_eq!(clean("abcdef", 3), "abc");
+        // A name cannot pass for a chain
+        assert_eq!(clean("ssh ← git", 100), "ssh git");
+        assert_eq!(shown(&["ssh".into(), "git ← x".into()]), "ssh ← git x");
     }
 
     #[test]

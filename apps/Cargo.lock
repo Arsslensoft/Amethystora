@@ -223,6 +223,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-pam-any"
+version = "1.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "amethystora-phone"
 version = "1.0.0"
 dependencies = [

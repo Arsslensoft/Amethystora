@@ -17,8 +17,10 @@ use serde_json::{json, Value};
 
 use amethystora_vault_core::protocol::{encode, Refusal};
 
+use amethystora_vault_core::protocol::Approval;
+
 use crate::outside::{say, Action};
-use crate::peer::{clean, Peer};
+use crate::peer::{clean, shown, Peer};
 use crate::plugs::{keys, work};
 use crate::service::{Next, Reuse, Service};
 
@@ -153,7 +155,7 @@ pub fn request(service: &mut Service, peer: &Rc<Peer>, conn: &mut Conn, frame: &
         Some((&SIGN_REQUEST, rest)) => {
             let mut reader = Reader(rest);
             match (reader.string(), reader.string(), reader.u32()) {
-                (Some(blob), Some(data), Some(flags)) if reader.0.is_empty() => sign(service, peer.uid, conn.forwarded.clone(), blob.to_vec(), data.to_vec(), flags),
+                (Some(blob), Some(data), Some(flags)) if reader.0.is_empty() => sign(service, peer, conn.forwarded.clone(), blob.to_vec(), data.to_vec(), flags),
                 _ => Next::refuse(Refusal::BadRequest),
             }
         }
@@ -237,23 +239,154 @@ fn purpose(data: &[u8], blob: &[u8]) -> Purpose {
     if shaped { Purpose::Login } else { Purpose::Other }
 }
 
-fn sign(service: &mut Service, uid: u32, forwarded: Option<String>, blob: Vec<u8>, data: Vec<u8>, flags: u32) -> Next {
+/// One request to sign, as the Vault's SSH access page lists it. Kept in memory only, with what is open: closing forgets it.
+#[derive(Clone, Debug)]
+pub struct Access {
+    pub seq: u64,
+    /// Seconds since 1970
+    pub at: u64,
+    pub vault: String,
+    pub id: String,
+    pub key: String,
+    /// The program and what started it, as `Peer::lineage` read them: their own word, which proves nothing
+    pub program: Vec<String>,
+    pub purpose: &'static str,
+    /// A message's namespace, or a forwarded connection's host key
+    pub detail: String,
+    pub forwarded: bool,
+    pub outcome: Outcome,
+    pub how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Asked and not answered yet, or never answered: the client went, or the vault closed
+    Pending,
+    Allowed,
+    Refused,
+}
+
+/// How it came to be allowed, or what was going to decide it
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    Asked,
+    /// A yes still in its window, or a key set to ask once while open
+    Remembered,
+    /// The key never asks
+    NeverAsks,
+    /// One of the key's trusted programs, for a login from this computer
+    Trusted,
+}
+
+impl Access {
+    pub fn json(&self, trusted: bool) -> Value {
+        let outcome = match self.outcome {
+            Outcome::Pending => "pending",
+            Outcome::Allowed => "allowed",
+            Outcome::Refused => "refused",
+        };
+        let how = match self.how {
+            How::Asked => "asked",
+            How::Remembered => "remembered",
+            How::NeverAsks => "never-asks",
+            How::Trusted => "trusted",
+        };
+        json!({
+            "seq": self.seq,
+            "at": self.at,
+            "vault": self.vault,
+            "id": self.id,
+            "key": self.key,
+            "program": self.program,
+            "shown": shown(&self.program),
+            "purpose": self.purpose,
+            "detail": self.detail,
+            "forwarded": self.forwarded,
+            "outcome": outcome,
+            "how": how,
+            "trusted": trusted,
+            // Only a login from this computer is ever let through by trust: a message or a forwarded connection always asks
+            "trustable": self.trustable(),
+            "suggested": suggested(&self.program),
+        })
+    }
+
+    pub fn trustable(&self) -> bool {
+        !self.forwarded && self.purpose == "login"
+    }
+}
+
+/// What starts a program and says nothing of which one it is: a terminal's shell, a multiplexer. A trust is the program alone when
+/// it was started by one of these, and the program and what started it otherwise (`ssh` from `git`).
+const STARTERS: &[&str] = &["sh", "bash", "dash", "zsh", "fish", "ksh", "tcsh", "csh", "nu", "xonsh", "elvish", "tmux", "screen", "zellij", "sudo", "run0", "env", "flatpak-spawn"];
+
+/// The chain "Allow program" trusts for a request from this chain
+pub fn suggested(program: &[String]) -> Vec<String> {
+    match program {
+        [] => Vec::new(),
+        [only] => vec![only.clone()],
+        [first, parent, ..] if STARTERS.contains(&parent.as_str()) => vec![first.clone()],
+        [first, parent, ..] => vec![first.clone(), parent.clone()],
+    }
+}
+
+/// Whether a trusted chain covers a request's: the same names from the program up, as many as the trust has
+pub fn covers(trust: &[String], program: &[String]) -> bool {
+    !trust.is_empty() && program.starts_with(trust)
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
+}
+
+fn sign(service: &mut Service, peer: &Rc<Peer>, forwarded: Option<String>, blob: Vec<u8>, data: Vec<u8>, flags: u32) -> Next {
+    let uid = peer.uid;
     let found = service.listed(uid, KIND).into_iter().find(|entry| blob_of(&entry.meta).as_deref() == Some(&blob[..]));
     let Some((id, key_type)) = found.map(|entry| (entry.id.clone(), entry.meta["type"].as_str().unwrap_or_default().to_string())) else {
         return Next::refuse(Refusal::Refused);
     };
     // Before anybody is asked: `ssh-rsa` is SHA-1, and a request for it gets no prompt
     let Some((format, digest)) = scheme(&key_type, flags) else { return Next::refuse(Refusal::Refused) };
+    let Ok((vault, approval, key_name)) = service.locate(uid, KIND, &id, None) else { return Next::refuse(Refusal::Refused) };
     let item = id.clone();
+    let program = peer.lineage();
+    let purpose = purpose(&data, &blob);
+    let purpose_name = match purpose {
+        Purpose::Login => "login",
+        Purpose::Message(_) => "message",
+        Purpose::Other => "other",
+    };
     // A login from here may be remembered for the window. Anything else asks every time: a message is signed for whoever asks, and a
     // forwarded connection is another computer's.
-    let (message, detail, reuse) = match (forwarded, purpose(&data, &blob)) {
+    let is_forwarded = forwarded.is_some();
+    let (message, detail, reuse) = match (forwarded, purpose) {
         (Some(host), _) => (say::SIGN_FORWARDED, host, Reuse::Never),
         (None, Purpose::Login) => (say::SIGN, String::new(), Reuse::For(WINDOW)),
         (None, Purpose::Message(namespace)) => (say::SIGN_MESSAGE, namespace, Reuse::Never),
         (None, Purpose::Other) => (say::SIGN_OTHER, String::new(), Reuse::Never),
     };
-    service.with_window(uid, KIND, &item, Action::Use, message, &detail, reuse, move |service, vault| {
+    let mut access = Access {
+        seq: 0,
+        at: now(),
+        vault: vault.clone(),
+        id: id.clone(),
+        key: key_name,
+        program: program.clone(),
+        purpose: purpose_name,
+        detail: detail.clone(),
+        forwarded: is_forwarded,
+        outcome: Outcome::Pending,
+        how: if approval == Approval::Never { How::NeverAsks } else { How::Remembered },
+    };
+    // Trust lets a login from this computer through unasked, and nothing else: never a message, never a forwarded connection. Only
+    // while the account's sessions are unlocked, as a prompt would be.
+    let trusted = access.trustable() && service.trusted(uid, &vault, &id).iter().any(|trust| covers(trust, &program));
+    if trusted {
+        access.how = How::Trusted;
+    }
+    let seq = service.note_access(uid, access);
+    let go = move |service: &mut Service, vault: &str| -> Next {
+        service.settle_access(uid, seq, Outcome::Allowed);
         let held = match keys::read_key(service, uid, vault, &id) {
             Ok(held) => held,
             Err(next) => return next,
@@ -261,7 +394,35 @@ fn sign(service: &mut Service, uid: u32, forwarded: Option<String>, blob: Vec<u8
         let program = service.config.worker.clone();
         let request = json!({"job": "sign-message", "type": key_type, "key": *held.key, "digest": digest, "data": encode(&data)});
         Next::work(move || work::run(&program, &request), move |_, _, answer: Value| signed_answer(format, &answer))
-    })
+    };
+    if trusted {
+        return Next::WhenUnlocked {
+            then: Box::new(move |service, _, unlocked| {
+                if unlocked {
+                    go(service, &vault)
+                } else {
+                    service.settle_access(uid, seq, Outcome::Refused);
+                    Next::refuse(Refusal::Closed)
+                }
+            }),
+        };
+    }
+    match service.with_window(uid, KIND, &item, Action::Use, message, &detail, reuse, go) {
+        Next::Approve { mut ask, then } => {
+            service.asked_access(uid, seq);
+            ask.program = Some(shown(&program));
+            Next::Approve {
+                ask,
+                then: Box::new(move |service, peer, yes| {
+                    if !yes {
+                        service.settle_access(uid, seq, Outcome::Refused);
+                    }
+                    then(service, peer, yes)
+                }),
+            }
+        }
+        other => other,
+    }
 }
 
 /// How this type of key signs: the signature's name in SSH, and the digest OpenSSL is told to use
@@ -351,6 +512,26 @@ mod tests {
         for answer in [json!({"ok": false, "why": "refused"}), json!({"ok": true}), json!({"ssh": "*"}), json!(null)] {
             assert_eq!(reply(&answer), [0, 0, 0, 1, FAILURE]);
         }
+    }
+
+    #[test]
+    fn a_trust_covers_the_same_names_from_the_program_up() {
+        let chain = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert!(covers(&chain(&["ssh"]), &chain(&["ssh", "git", "code"])));
+        assert!(covers(&chain(&["ssh", "git"]), &chain(&["ssh", "git", "code"])));
+        assert!(!covers(&chain(&["ssh", "git"]), &chain(&["ssh", "bash"])));
+        assert!(!covers(&chain(&["ssh", "git"]), &chain(&["ssh"])));
+        assert!(!covers(&chain(&["git"]), &chain(&["ssh", "git"])));
+        assert!(!covers(&[], &chain(&["ssh"])));
+    }
+
+    #[test]
+    fn allowing_a_program_started_from_a_shell_trusts_the_program_alone() {
+        let chain = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert_eq!(suggested(&chain(&["ssh", "bash", "ptyxis-agent"])), chain(&["ssh"]));
+        assert_eq!(suggested(&chain(&["ssh", "git", "code"])), chain(&["ssh", "git"]));
+        assert_eq!(suggested(&chain(&["ssh"])), chain(&["ssh"]));
+        assert!(suggested(&[]).is_empty());
     }
 
     #[test]

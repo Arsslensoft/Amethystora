@@ -4567,6 +4567,63 @@ authselect disable-feature with-duress-password >/dev/null
 diff -r "${DURESS_PW_TEST}/before" /etc/authselect
 rm -rf "${DURESS_PW_TEST}"
 
+# polkit's prompt takes the fingerprint, a security key or the password at the same time (AGENTS.md, Logins): the
+# module 13-apps.sh installs, linked against the image's libpam, and the polkit-1 in /etc that names it in place of
+# Fedora's, which includes system-auth for all four. Its first line jumps to system-auth itself (the last auth line)
+# whenever system-auth is not the image's own setup; the rest of the file is Fedora's.
+PAM_ANY=/usr/lib64/security/pam_amethystora_any.so
+[[ "$(stat -c '%U %a' "${PAM_ANY}")" == "root 755" ]]
+ldd "${PAM_ANY}" | grep -q 'libpam\.so\.0'
+grep -qxE 'auth[[:space:]]+include[[:space:]]+system-auth' /usr/lib/pam.d/polkit-1
+grep -qxE 'auth[[:space:]]+\[success=ignore default=10\][[:space:]]+pam_amethystora_any\.so check' /etc/pam.d/polkit-1
+[[ "$(grep -cE '^auth[[:space:]].*pam_amethystora_any\.so' /etc/pam.d/polkit-1)" == 3 ]]
+[[ "$(grep -E '^auth[[:space:]]' /etc/pam.d/polkit-1 | tail -n 1 | tr -s ' ')" == "auth substack system-auth" ]]
+for kind in account password session; do
+    grep -qxE "${kind}[[:space:]]+include[[:space:]]+system-auth" /etc/pam.d/polkit-1
+done
+# ...while system-auth stays authselect's, the image's local setup with both factors, which the module takes over
+grep -qs pam_amethystora_any /etc/pam.d/system-auth /etc/pam.d/password-auth /etc/authselect/* && false
+[[ "$(awk '$1 == "auth" { $1 = $1; print }' /etc/pam.d/system-auth)" == "auth required pam_env.so
+auth required pam_faildelay.so delay=2000000
+auth required pam_faillock.so preauth silent
+auth sufficient pam_fprintd.so
+auth sufficient pam_u2f.so cue
+auth sufficient pam_unix.so nullok
+auth required pam_faillock.so authfail
+auth required pam_deny.so" ]]
+# The module's own reading of system-auth, through a PAM handle as polkit-1 calls it: `check` then
+# `duress-password-off`, 0 for yes and 25 (PAM_IGNORE) for no. It takes over the image's setup with and without the
+# duress finger, the duress password and the guest login, and leaves anything else (two-factor keys, no empty
+# passwords) to system-auth; every feature comes off again as it was.
+pam_any() {
+    python3 -I - "$@" <<'PY'
+import ctypes, sys
+pam = ctypes.CDLL("libpam.so.0")
+module = ctypes.CDLL("/usr/lib64/security/pam_amethystora_any.so")
+class Conv(ctypes.Structure):
+    _fields_ = [("conv", ctypes.c_void_p), ("appdata_ptr", ctypes.c_void_p)]
+conv, handle = Conv(None, None), ctypes.c_void_p()
+assert pam.pam_start(b"other", b"root", ctypes.byref(conv), ctypes.byref(handle)) == 0
+answers = []
+for mode in sys.argv[1:]:
+    argv = (ctypes.c_char_p * 1)(mode.encode())
+    answers.append(str(module.pam_sm_authenticate(handle, 0, 1, argv)))
+pam.pam_end(handle, 0)
+print(" ".join(answers))
+PY
+}
+[[ "$(pam_any check duress-password-off)" == "0 0" ]]
+PAM_ANY_TEST="$(mktemp -d)"
+cp -a /etc/authselect "${PAM_ANY_TEST}/before"
+for step in "enable with-duress-fingerprint:0 0" "enable with-duress-password:0 25" "enable with-guest-login:0 25" \
+    "disable with-duress-fingerprint:0 25" "disable with-duress-password:0 0" "disable with-guest-login:0 0" \
+    "enable with-pam-u2f-2fa:25 25" "disable with-pam-u2f-2fa:0 0" "enable without-nullok:25 25" "disable without-nullok:0 0"; do
+    authselect "${step%% *}-feature" "$(cut -d' ' -f2 <<<"${step%%:*}")" >/dev/null
+    [[ "$(pam_any check duress-password-off)" == "${step#*:}" ]]
+done
+diff -r "${PAM_ANY_TEST}/before" /etc/authselect
+rm -rf "${PAM_ANY_TEST}"
+
 # Encrypted DNS (ame security dns) and a different address on each network (ame security mac): off, and
 # when on, exactly the files their helpers write, which NetworkManager reads as meant. On and off are
 # tried here, where neither systemd-resolved nor NetworkManager runs, and /etc has to come back as it was.

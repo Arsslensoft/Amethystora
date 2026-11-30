@@ -14,7 +14,7 @@
 #
 # The reader's socket needs a lab-only SELinux rule, loaded here and removed at the end: a real reader is a USB
 # device, which fprintd's policy already allows.
-# vmlab-paths: @sf/usr/libexec/amethystora-duress* packaging/fprintd/*
+# vmlab-paths: @sf/usr/libexec/amethystora-duress* packaging/fprintd/* @sf/etc/pam.d/polkit-1 apps/pam-any/*
 source "$(dirname "$0")/lib.sh"
 
 WORK=/run/vmlab-duress
@@ -361,21 +361,61 @@ fi
 # starts its own textual agent. pkttyagent registered for the shell, pkexec's parent, comes first (polkit prefers an
 # agent of the process to the session's), so the password is typed in the terminal, through the same
 # polkit-agent-helper-1 and PAM service (polkit-1) as GNOME's dialog. `$$` is systemd-run's escape for `$`. The finger
-# is not skipped with Ctrl-C, which would end the agent's helper with the rest of the terminal's process group:
-# pam_fprintd gives up after its 30 seconds and the password is asked
+# is not skipped with Ctrl-C, which would end the agent's helper with the rest of the terminal's process group. polkit-1
+# runs the finger beside the password prompt (pam_amethystora_any.so), so the password is asked at once, not after
+# pam_fprintd's 30 seconds
 new_boot
 lt="$(date +%s)"
+asked="${SECONDS}"
 out="$(session_terminal 120 'Password' "${DURESS_PASSWORD}"$'\r' -- \
     'pkttyagent --process $$$$ & sleep 1; pkexec true; s=$$?; kill %1; exit $$s')"
 rc=$?
+asked=$((SECONDS - asked))
 sleep 2
 if [[ ${rc} -ne 0 && "$(ran)" == "password ${TEST_USER}" ]]; then
     ok "polkit refuses the duress password, and its action runs"
+    ((asked < 25)) && ok "polkit asks for the password at once, beside the finger (${asked} s)" ||
+        not_ok "polkit asked for the password only after ${asked} s" "$(tail -n 8 <<<"${out}")"
 elif shell_crashed_since "${STARTED}"; then
     skip "gnome-shell crashed during the polkit test (upstream clock flake)"
 else
     not_ok "the duress password at polkit (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
 fi
+# polkit takes the ordinary finger while its password prompt is open: the line above the prompt names the finger, and a
+# scan approves with nothing typed. pkexec ends as soon as polkit says yes; pkttyagent, still reading a line from the
+# terminal (a text agent cannot stop that read), is ended with the rest
+new_boot
+rm -f "${WORK}/polkit-finger"
+(feed_scans vmlab-ordinary 60 test -e "${WORK}/polkit-finger") &
+out="$(session_terminal 90 'Use your fingerprint' '' -- \
+    'pkttyagent --process $$$$ & sleep 1; pkexec touch '"${WORK}"'/polkit-finger; s=$$?; kill %1; exit $$s')"
+rc=$?
+wait
+if [[ ${rc} -eq 0 && -e "${WORK}/polkit-finger" && -z "$(ran)" ]]; then
+    ok "polkit takes the finger while it asks for the password, and runs nothing"
+elif shell_crashed_since "${STARTED}"; then
+    skip "gnome-shell crashed during the polkit test (upstream clock flake)"
+else
+    not_ok "the finger at polkit with the password prompt open (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
+fi
+# The duress finger at polkit: pam_fprintd, run in the module's child with system-auth's duress=deny, refuses it and its
+# action runs, while the password prompt stays open. A watcher in the terminal says when the action has run, and the
+# prompt is then closed with Ctrl-D, which the text agent takes for a cancel
+new_boot
+(feed_scans vmlab-duress 60 test -s "${RAN}") &
+out="$(session_terminal 120 'DURESS-RAN' $'\x04' -- \
+    '(until [ -s '"${RAN}"' ]; do sleep 1; done; echo DURESS-RAN) & pkttyagent --process $$$$ & sleep 1; pkexec true; s=$$?; kill %1 %2; exit $$s')"
+rc=$?
+wait
+sleep 2
+if [[ ${rc} -ne 0 && "$(ran)" == "fingerprint ${TEST_USER}" ]]; then
+    ok "polkit refuses the duress finger as one that did not match, and its action runs"
+elif shell_crashed_since "${STARTED}"; then
+    skip "gnome-shell crashed during the polkit test (upstream clock flake)"
+else
+    not_ok "the duress finger at polkit (${rc}): ran '$(ran)'" "$(tail -n 8 <<<"${out}")"
+fi
+faillock --user "${TEST_USER}" --reset
 # SSH
 systemctl start sshd.service
 printf '#!/usr/bin/bash\nprintf "%%s\\n" "${ASK_PASSWORD}"\n' >"${WORK}/askpass"

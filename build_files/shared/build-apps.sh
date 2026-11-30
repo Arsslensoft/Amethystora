@@ -16,10 +16,11 @@ set -eoux pipefail
 
 # The toolchain and the libraries' headers from Fedora's own repositories alone (build-fprintd.sh says why).
 # clang, bpftool, libbpf-devel and kernel-devel (for vmlinux.h) build amethystora-sensor's BPF object; the
-# sensor links Fedora's libbpf, which the image itself carries, so nothing of libbpf is vendored.
+# sensor links Fedora's libbpf, which the image itself carries, so nothing of libbpf is vendored. pam-devel is for
+# pam_amethystora_any.so, which links the image's own libpam.
 dnf5 -y install --repo=fedora --repo=updates --setopt=install_weak_deps=False \
     rust cargo gcc gtk4-devel libadwaita-devel jq nodejs clang llvm bpftool libbpf-devel kernel-devel libseccomp-devel \
-    mutter-devel
+    mutter-devel pam-devel
 # The Vault: the openssl crate (keys and certificates, in the one short-lived child that loads libcrypto) builds against
 # openssl-devel, and its tests hold the work to what other programs make of it: openssl, osslsigncode, pdfsig and pdftotext
 # (poppler-utils), certutil (nss-tools), ssh-keygen, oathtool, qrencode, a JDK for jarsigner and a private dbus-daemon
@@ -103,6 +104,9 @@ cargo build --release --locked -p amethystora-vault-service -p amethystora-vault
 # introspection, linked against the image's own Mutter (whose libraries carry GNOME's major version), and its typelib,
 # compiled from the hand-written GIR against Mutter's
 cargo build --release --locked -p amethystora-glass
+# polkit's prompt with the fingerprint, a security key and the password at the same time (etc/pam.d/polkit-1): a PAM module,
+# loaded into polkit's root helper, with nothing in it but libc
+cargo build --release --locked -p amethystora-pam-any
 MUTTER_API="$(pkg-config --list-package-names | sed -n 's/^mutter-clutter-\([0-9]*\)$/\1/p' | sort -n | tail -n 1)"
 [[ -n "${MUTTER_API}" ]]
 sed -e "s|@LIBRARY@|/usr/lib64/amethystora/libamethystora_glass.so|" -e "s|@MUTTER@|${MUTTER_API}|g" \
@@ -121,6 +125,7 @@ for program in amethystora-agent-tools amethystora-agent-root amethystora-clipbo
 done
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/libamethystora_vault_pkcs11.so" /out/libamethystora_vault_pkcs11.so
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/libamethystora_glass.so" /out/libamethystora_glass.so
+install -Dpm0755 "${CARGO_TARGET_DIR}/release/libpam_amethystora_any.so" /out/pam_amethystora_any.so
 install -Dpm0644 /tmp/AmethystoraGlass-1.typelib /out/AmethystoraGlass-1.typelib
 # The service holds every open vault's keys and must never map libcrypto (its memory is 8 MB, and libcrypto parses what it is
 # given): the openssl crate is the work child's and the command line's alone
@@ -137,13 +142,13 @@ ldd "${CARGO_TARGET_DIR}/release/amethystora-sensor" | grep -q 'libbpf\.so\.1' |
 # it), with its licence, and the licence and notice files it ships: most are MIT or Apache-2.0, whose
 # terms ask for their notices to travel with the program
 cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-move -p amethystora-plugin-host \
-    -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -e normal --prefix none --format '{p}' |
+    -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -p amethystora-pam-any -e normal --prefix none --format '{p}' |
     sed -n 's/^\([^ ]*\) v\([^ ]*\)\( (\*)\)\{0,1\}$/\1\t\2/p' | sort -u >/tmp/built.tsv
 cargo metadata --locked --format-version 1 >/tmp/metadata.json
 jq -r '.packages[] | select(.source != null)
     | [.name, .version, (.license // "see its licence file"), (.repository // ""), (.manifest_path | sub("/Cargo.toml$"; ""))]
     | @tsv' /tmp/metadata.json | sort -u >/tmp/packages.tsv
-printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the move, the plugin host, the Vault and the glass: name, version, licence, source\n' \
+printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the move, the plugin host, the Vault, the glass and the polkit PAM module: name, version, licence, source\n' \
     >/out/licenses/CRATES
 missing=()
 while IFS=$'\t' read -r name version licence repository folder; do

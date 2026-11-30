@@ -1,0 +1,26 @@
+#%PAM-1.0
+# Amethystora's polkit-1 (Fedora's in /usr/lib/pam.d includes system-auth for all four, and this file takes its place).
+# An administrator's prompt, GNOME's dialog among them, takes the fingerprint, a security key or the password at the same
+# time, where system-auth asks for each in turn and the password only works once the other two have given up.
+#
+# The first line asks pam_amethystora_any.so whether system-auth's auth lines are the image's own local setup, with the
+# fingerprint and the security key each on or off as `ame security` left them. When they are, the eleven lines after it are
+# that setup again, with the finger and the key run beside the password prompt (the module reads their lines and arguments
+# from system-auth, so one turned off is never run); when they are not (a domain joined, two-factor keys, a line added by
+# hand), it skips those eleven to the last line, which is system-auth itself, asked in turn as before.
+# AGENTS.md (Logins) says more. The line counts matter: default=10 on the first line lands on the substack.
+auth       [success=ignore default=10]                 pam_amethystora_any.so check
+auth       requisite                                   pam_succeed_if.so quiet user != amethystora-guest
+auth       required                                    pam_env.so
+auth       required                                    pam_faildelay.so delay=2000000
+auth       required                                    pam_faillock.so preauth silent
+auth       [success=done ignore=ignore default=bad]    pam_amethystora_any.so
+auth       sufficient                                  pam_unix.so use_first_pass nullok
+auth       [success=1 default=ignore]                  pam_amethystora_any.so duress-password-off
+auth       [success=done default=ignore]               pam_exec.so quiet expose_authtok /usr/libexec/amethystora-duress-pam
+auth       required                                    pam_faillock.so authfail
+auth       requisite                                   pam_deny.so
+auth       substack                                    system-auth
+account    include                                     system-auth
+password   include                                     system-auth
+session    include                                     system-auth

@@ -205,3 +205,62 @@ pub fn export(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Ne
         Next::work(move || work::run(&program, &request), |_, _, answer: Value| Next::Answer(answer))
     }))
 }
+
+// --- The SSH agent's record and trusted programs ----------------------------------------------------------------------------
+
+/// What the agent was asked with what is open, and which programs each key trusts. Reads no secret and asks nothing, as `list`.
+pub fn ssh_access(service: &mut Service, peer: &Rc<Peer>, _: &Value) -> Result<Next, Refusal> {
+    must_be_open(service, peer.uid)?;
+    Ok(Next::Answer(json!({"ok": true, "events": service.accesses(peer.uid), "trust": service.all_trust(peer.uid)})))
+}
+
+/// `program`: a chain of names, each one `clean` would leave as it is, so that what is stored is what a prompt showed
+fn chain_of(body: &Value) -> Result<Vec<String>, Refusal> {
+    let names = body.get("program").and_then(Value::as_array).ok_or(Refusal::BadRequest)?;
+    let chain: Vec<String> = names.iter().map(|name| name.as_str().map(str::to_string)).collect::<Option<_>>().ok_or(Refusal::BadRequest)?;
+    let clean = chain.iter().all(|name| crate::peer::clean(name, amethystora_vault_core::store::MOST_LINK) == *name);
+    if amethystora_vault_core::store::trust_shaped(&chain) && clean { Ok(chain) } else { Err(Refusal::BadRequest) }
+}
+
+/// An SSH key of an open vault, and its name: no other key is ever used by the agent, so no other is trusted
+fn ssh_key(service: &mut Service, uid: u32, body: &Value) -> Result<(String, String, String), Refusal> {
+    let id = item_id(body)?;
+    let (vault, _, name) = service.locate(uid, KIND_KEY, &id, vault_of(body)?.as_deref())?;
+    let is_ssh = service.store_of(uid, &vault)?.entry(KIND_KEY, &id).is_some_and(|entry| entry.meta["key_kind"] == json!("ssh"));
+    if is_ssh { Ok((vault, id, name)) } else { Err(Refusal::Refused) }
+}
+
+/// Lets programs that call themselves this sign logins from this computer with the key without a prompt. It loosens the key, so it
+/// always asks, whatever the key's setting, and the sentence names the programs.
+pub fn ssh_trust(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    let chain = chain_of(body)?;
+    let (vault, id, name) = ssh_key(service, uid, body)?;
+    if service.trusted(uid, &vault, &id).contains(&chain) {
+        return Ok(Next::ok());
+    }
+    if service.trusted(uid, &vault, &id).len() >= amethystora_vault_core::store::MOST_TRUSTED {
+        return Ok(refuse_with("too-many", None));
+    }
+    let shown = crate::peer::shown(&chain);
+    Ok(Next::approve_with(Action::Use, say::TRUST_PROGRAM, &name, &shown, move |service, peer| match service.change_trust(peer.uid, &vault, &id, &chain, true) {
+        Ok(()) => {
+            service.touch(peer.uid);
+            Next::ok()
+        }
+        Err(trouble) => Next::trouble(trouble),
+    }))
+}
+
+/// Takes a program's trust away: the key asks it again, so nothing is asked
+pub fn ssh_untrust(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    let chain = chain_of(body)?;
+    let (vault, id, _) = ssh_key(service, uid, body)?;
+    Ok(match service.change_trust(uid, &vault, &id, &chain, false) {
+        Ok(()) => Next::ok(),
+        Err(trouble) => Next::trouble(trouble),
+    })
+}

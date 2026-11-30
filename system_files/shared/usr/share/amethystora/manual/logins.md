@@ -41,6 +41,11 @@ ame security fingerprint remove   # Remove all fingers: forget every one
 passphrase at boot, and the keyring, which a sign-in by finger leaves locked until an app needs it. The readers that
 work are listed at [fprint.freedesktop.org](https://fprint.freedesktop.org/supported-devices.html).
 
+An administrator prompt (the dialog that asks for your password to change a setting or install something) takes your
+finger, a security key or your password at the same time: use whichever you have, or type the password straight away,
+without waiting for the reader or the key to give up. A key that needs its PIN typed does not work there; type your
+password instead. `sudo` and the text consoles still ask for the finger, then the key, then the password.
+
 ## A duress finger or password
 
 A duress finger, or a duress password, is a second way to unlock the machine, for when someone makes you unlock it in
