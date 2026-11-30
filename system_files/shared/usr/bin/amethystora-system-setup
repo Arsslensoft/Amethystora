@@ -38,4 +38,3 @@ fi
 if [ -x "${BOOT_STAMP}" ]; then
 	AMETHYSTORA_SYSTEM_HOOKS_DIR="${SYSTEM_HOOKS_DIRECTORY}" "${BOOT_STAMP}" stamp system-setup || true
 fi
-
