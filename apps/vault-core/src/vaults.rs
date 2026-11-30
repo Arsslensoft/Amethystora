@@ -380,7 +380,7 @@ impl Draft {
         }
         let created = now();
         let password = self.password_record.as_ref().map(record_nonce);
-        let meta = Meta { name: self.name.clone(), hidden: self.hidden, first: self.first, password: password.clone(), recovery: record_nonce(&self.recovery_record), created };
+        let meta = Meta { name: self.name.clone(), hidden: self.hidden, first: self.first, password: password.clone(), recovery: record_nonce(&self.recovery_record), created, trust: Default::default() };
         let store = Store::create(&account.folder_of(&self.id), &self.id, self.key.copy(), meta)?;
         if let Some(record) = &self.password_record {
             account.file.passwords.push(encode_record(record));

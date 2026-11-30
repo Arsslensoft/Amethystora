@@ -20,10 +20,11 @@ answer for itself: GNOME's own, answered with your fingerprint or your account's
 
 ![Approve, then fill](media/vault-approve-fill.webm)
 
-> A program calling itself ssh asks to sign with "work server" from Amethystora Vault.
+> A program calling itself ssh ← git ← code asks to sign with "work server" from Amethystora Vault.
 
-The name is what the program calls itself. It proves nothing, and the Vault never uses it to skip a question. If something you
-did not start asks, say no.
+The name is what the program calls itself, and for an SSH key, what started it: here `ssh`, started by `git`, started by
+`code`. It proves nothing, and the Vault never uses it to skip a question, unless you trusted that program with that SSH key
+yourself ([SSH access](#ssh-access)). If something you did not start asks, say no.
 
 - **The prompt is yours.** Over SSH, or from a session not at the screen, the answer is always no. Say no three times in a
   minute to one program and it is not asked again for a minute.
@@ -91,6 +92,24 @@ to close counts as closed: it fails closed.
 unasked. The list of names needs an open vault and no approval. Taking a secret *out* (a key, a PFX file, every backup code, a
 QR code) always asks every time, whatever the setting. Backup codes come one at a time, and the next one asks again once you
 have marked one used.
+
+### SSH access
+
+**SSH access**, in the sidebar, lists every request to sign with one of your SSH keys since the vault opened, newest first:
+which key, which program asked and what started it, whether it was a login, a signed commit or message, or a connection
+forwarded from another computer, and how it ended. Closing the vault clears the list; it is never written to the disk.
+
+Beside a login from this computer, **Allow program** trusts that program with that key. The Vault asks you first, every time.
+From then on it logs in to servers with that key without a prompt, while the vault is open and your screen is unlocked. The
+program is matched by name: the program, and what started it unless that was a shell (`ssh` started by `git` is trusted as
+`ssh ← git`; `ssh` typed in a terminal, as `ssh`).
+
+- **A name proves nothing.** Any program of your account could call itself `ssh` and start itself from something called `git`.
+  Trust only what you run yourself, on a key you would not mind being used for logins while the vault is open.
+- **Trust covers logins and nothing else.** Signing a commit or a message, and a connection forwarded from another computer,
+  still ask every time.
+- **The key's own view** lists its trusted programs under **Trusted programs**. **Remove** takes one away at once, without a
+  question. Removing the key removes its trust. Trust stays on this computer: sync never carries it.
 
 ### The recovery key
 

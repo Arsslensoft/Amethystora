@@ -17359,6 +17359,10 @@ msgid "A program calling itself $(program) asks to sign something that is not a 
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to let programs calling themselves $(detail) log in to servers with “$(item)” from Amethystora Vault without asking you."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program), on a connection forwarded from another computer (host key $(detail)), asks to sign with “$(item)” from Amethystora Vault."
 msgstr ""
 

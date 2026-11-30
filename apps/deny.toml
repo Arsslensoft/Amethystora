@@ -47,4 +47,8 @@ ignore = [
     # crypto-bigint 0.5 comes in through opaque-ke 4 and voprf 0.5 (elliptic-curve 0.13) for the Vault's Kemlock sign-in, which runs on
     # ristretto255 through curve25519-dalek and never reaches crypto-bigint's arithmetic. Drop this when opaque-ke 5 is released.
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint via opaque-ke 4, unused arithmetic (ristretto255 is dalek's)" },
+    # curve25519-dalek 4.1.3, also through opaque-ke 4 and voprf 0.5, which has no fixed 4.x: its AVX-512 backend is chosen only
+    # when built with a nightly compiler, and the apps layer builds with Fedora's stable Rust, so it runs the serial or AVX2 one.
+    # 5.x is on the fixed release. Drop this when opaque-ke 5 is released.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via opaque-ke 4; AVX-512 backend needs nightly, built on stable" },
 ]

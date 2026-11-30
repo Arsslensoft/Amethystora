@@ -570,7 +570,12 @@ if [[ -n "${PUBLIC}" ]]; then
     rc=$?
     if ((rc == 0)); then ok "ssh logs in to a real sshd with the key that only the vault holds"; else not_ok "ssh did not log in with the vault's key (${rc})" "$(tail -n 8 <<<"${out}")"; fi
     like "...and the prompt names ssh" "${out}" "A program calling itself ssh"
+    like "...and what started it" "${out}" "A program calling itself ssh ← "
+    ACCESS="$(sock '{"v":1,"op":"ssh-access"}')"
+    like "SSH access lists the login, allowed by the person" "${ACCESS}" '"outcome":"allowed"'
+    like "...as a login from this computer, which may be trusted" "${ACCESS}" '"trustable":true'
     lock_it
+    unlike "closing the vault forgets what asked" "$(sock '{"v":1,"op":"ssh-access"}')" '"events"'
     like "a closed vault gives an empty list" "$(as_tester env SSH_AUTH_SOCK="${AGENT}" ssh-add -L 2>&1)" "The agent has no identities"
     if as_tester env SSH_AUTH_SOCK="${AGENT}" "${SSH[@]}" 2>/dev/null; then not_ok "ssh logged in with the vault closed"; else ok "a closed vault signs nothing: ssh is refused"; fi
     open_by_password

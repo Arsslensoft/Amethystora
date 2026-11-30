@@ -541,9 +541,10 @@ impl Outside for Desktop {
             return;
         }
         let pidfd = peer.pidfd.as_ref().and_then(|pidfd| pidfd.try_clone().ok());
-        let program = peer.program();
+        let program = ask.program.clone().unwrap_or_else(|| peer.program());
         let item = clean(&ask.item, 100);
-        let detail = clean(&ask.detail, 100);
+        // A chain of programs keeps the arrows `shown` put between its names, and nothing else gets one
+        let detail = ask.detail.split(crate::peer::STARTED_BY).take(amethystora_vault_core::store::MOST_CHAIN).map(|part| clean(part, 100)).collect::<Vec<_>>().join(crate::peer::STARTED_BY);
         let mut body = Writer::default();
         // The subject: (sa{sv}), the process, with what keeps its number its own
         body.align(8);

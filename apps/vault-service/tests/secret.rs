@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use amethystora_vault_core::keys::import_openssh;
 use amethystora_vault_core::protocol::encode;
-use common::{start, Folder, Running};
+use common::{start, Folder, Running, why};
 use serde_json::{json, Value};
 
 const PASSWORD: &str = "correct horse battery";
@@ -2508,4 +2508,103 @@ fn the_aws_block_goes_and_every_other_line_stays_as_it_was() {
     let inode = std::fs::metadata(person.at(".aws/config")).unwrap().ino();
     assert_eq!(person.says(&["helpers", "aws", "off"]).0, 0);
     assert_eq!(std::fs::metadata(person.at(".aws/config")).unwrap().ino(), inode);
+}
+
+/// The SSH access page's record, and a program trusted with a key: a login from this computer goes through unasked, and nothing else does
+#[test]
+fn a_trusted_program_logs_in_unasked_and_nothing_else_does() {
+    use amethystora_vault_service::outside::say;
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-trust");
+    let folder = Folder::new("agent-trust-keys");
+    running.set_up(PASSWORD);
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    let id = import(&running, "deploy", &file, b"", "ask");
+    let login = login_data(&public);
+    let mut here = connect(&running);
+
+    // Asked, and the prompt names the program and what started it, as the page does
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0))[0], 14);
+    assert_eq!(asked(&running), 1);
+    let ask = last_ask(&running);
+    assert_eq!(ask.message, say::SIGN);
+    let shown = ask.program.clone().expect("the agent says which programs ask");
+    let access = running.ask(json!({"op": "ssh-access"}));
+    let event = &access["events"][0];
+    assert_eq!(event["key"], json!("deploy"));
+    assert_eq!(event["id"], json!(id));
+    assert_eq!(event["purpose"], json!("login"));
+    assert_eq!(event["outcome"], json!("allowed"));
+    assert_eq!(event["how"], json!("asked"));
+    assert_eq!(event["shown"], json!(shown));
+    assert_eq!(event["trustable"], json!(true));
+    assert_eq!(event["trusted"], json!(false));
+    let program = event["suggested"].clone();
+
+    // A no is kept as one
+    running.outside.said.lock().unwrap().refuse = true;
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0)), [5]);
+    running.outside.said.lock().unwrap().refuse = false;
+    assert_eq!(running.ask(json!({"op": "ssh-access"}))["events"][0]["outcome"], json!("refused"));
+
+    // Trusting always asks, and names the programs
+    let before = asked(&running);
+    assert_eq!(running.ask(json!({"op": "ssh-trust", "id": id, "program": program}))["ok"], json!(true));
+    assert_eq!(asked(&running), before + 1);
+    let ask = last_ask(&running);
+    assert_eq!(ask.message, say::TRUST_PROGRAM);
+    assert_eq!(ask.item, "deploy");
+    // Again is nothing new, and asks nothing
+    assert_eq!(running.ask(json!({"op": "ssh-trust", "id": id, "program": program}))["ok"], json!(true));
+    assert_eq!(asked(&running), before + 1);
+    let trust = running.ask(json!({"op": "ssh-access"}))["trust"].clone();
+    assert_eq!(trust[0]["id"], json!(id));
+    assert_eq!(trust[0]["programs"][0]["program"], program);
+
+    // A login now goes through unasked, on a key set to ask every time
+    let before = asked(&running);
+    for _ in 0..2 {
+        assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0))[0], 14);
+    }
+    assert_eq!(asked(&running), before);
+    let event = running.ask(json!({"op": "ssh-access"}))["events"][0].clone();
+    assert_eq!((event["how"].clone(), event["outcome"].clone(), event["trusted"].clone()), (json!("trusted"), json!("allowed"), json!(true)));
+
+    // Never while the screen is locked
+    running.outside.said.lock().unwrap().locked = true;
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0)), [5]);
+    running.outside.said.lock().unwrap().locked = false;
+
+    // A message is not a login: it asks
+    assert_eq!(exchange(&mut here, &sign_request(&public, &sshsig_data("git"), 0))[0], 14);
+    assert_eq!(asked(&running), before + 1);
+    assert_eq!(running.ask(json!({"op": "ssh-access"}))["events"][0]["trustable"], json!(false));
+    // Nor is a forwarded connection, whatever calls itself what
+    let mut there = connect(&running);
+    assert_eq!(exchange(&mut there, &bind_request(1)), [6]);
+    assert_eq!(exchange(&mut there, &sign_request(&public, &login, 0))[0], 14);
+    assert_eq!(asked(&running), before + 2);
+
+    // Taken away, it asks again, and taking away asks nothing
+    assert_eq!(running.ask(json!({"op": "ssh-untrust", "id": id, "program": program}))["ok"], json!(true));
+    assert_eq!(asked(&running), before + 2);
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0))[0], 14);
+    assert_eq!(asked(&running), before + 3);
+    assert_eq!(running.ask(json!({"op": "ssh-access"}))["trust"], json!([]));
+
+    // What a chain may be: names as a prompt shows them, one to four
+    for bad in [json!([]), json!(["a ← b"]), json!(["", "x"]), json!(["a", "b", "c", "d", "e"]), json!("ssh"), json!([1])] {
+        assert_eq!(why(&running.ask(json!({"op": "ssh-trust", "id": id, "program": bad}))), "bad-request", "{bad}");
+    }
+
+    // Removing the key takes its trust with it
+    assert_eq!(running.ask(json!({"op": "ssh-trust", "id": id, "program": program}))["ok"], json!(true));
+    assert_eq!(running.ask(json!({"op": "remove", "kind": "key", "id": id}))["ok"], json!(true));
+    assert_eq!(running.ask(json!({"op": "ssh-access"}))["trust"], json!([]));
+
+    // And closing forgets the record
+    assert_eq!(running.ask(json!({"op": "lock"}))["ok"], json!(true));
+    assert_eq!(why(&running.ask(json!({"op": "ssh-access"}))), "closed");
 }

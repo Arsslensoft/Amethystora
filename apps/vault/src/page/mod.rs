@@ -5,6 +5,7 @@
 //! `closed` by any answer, on coming back to the front, and from one deadline a little after the service's idle time, which is the
 //! only timer it has while nothing is shown.
 
+mod access;
 mod add;
 mod auth;
 mod browser;
@@ -51,6 +52,7 @@ pub enum Section {
     Protected,
     Sync,
     Vaults,
+    Access,
     Browser,
 }
 
@@ -66,12 +68,13 @@ impl Section {
             Section::Protected => "protected",
             Section::Sync => "sync",
             Section::Vaults => "vaults",
+            Section::Access => "ssh-access",
             Section::Browser => "browser",
         }
     }
 
     fn from_name(name: &str) -> Option<Section> {
-        NAV.iter().map(|(section, _, _)| *section).chain([Section::Vaults, Section::Browser]).find(|section| section.name() == name)
+        NAV.iter().map(|(section, _, _)| *section).chain([Section::Vaults, Section::Access, Section::Browser]).find(|section| section.name() == name)
     }
 
     fn words(self) -> String {
@@ -84,6 +87,7 @@ impl Section {
             Section::Protected => t!("Protected files"),
             Section::Sync => t!("Sync"),
             Section::Vaults => t!("Your vaults"),
+            Section::Access => t!("SSH access"),
             Section::Browser => t!("In your browser"),
         }
     }
@@ -679,8 +683,8 @@ impl Vault {
             nav.append(&button.button);
             self.nav.borrow_mut().push((section, button, count));
         }
-        // Apart from what the vault holds: the vaults themselves, and the browser
-        for (at, (section, glyph)) in [(Section::Vaults, "vaults"), (Section::Browser, "globe")].into_iter().enumerate() {
+        // Apart from what the vault holds: the vaults themselves, what asked for an SSH key, and the browser
+        for (at, (section, glyph)) in [(Section::Vaults, "vaults"), (Section::Access, "shield"), (Section::Browser, "globe")].into_iter().enumerate() {
             let button = NavButton::new(icon(glyph, 17), &section.words(), 10);
             button.button.update_property(&[gtk::accessible::Property::Label(&section.words())]);
             let weak = self.me.clone();
@@ -829,6 +833,7 @@ impl Vault {
             Section::Protected => protect::Protected::new(&this),
             Section::Sync => sync::SyncPage::new(&this),
             Section::Vaults => vaults::Vaults::new(&this),
+            Section::Access => access::Access::new(&this),
             Section::Browser => browser::Browser::new(&this),
         };
         self.main.add_named(&page.widget(), Some(section.name()));
@@ -836,6 +841,12 @@ impl Vault {
         page.reload();
         self.pages.borrow_mut().insert(section, page.clone());
         page
+    }
+
+    /// Goes to a page and shows one item in it, once its list has it
+    pub fn select_in(&self, section: Section, id: &str) {
+        self.go(section);
+        self.page(section).select(id);
     }
 
     pub fn go(&self, section: Section) {

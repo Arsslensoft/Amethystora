@@ -35,6 +35,9 @@ pub struct Ask {
     pub item: String,
     /// One more thing a sentence may say, as `$(detail)`: where a forwarded connection comes from, or what a message is for
     pub detail: String,
+    /// What `$(program)` says in the place of the program's own name: the SSH agent's chain of it and what started it, so that a
+    /// prompt says `ssh ← git ← code` and not only `ssh`. Names the programs gave themselves, cleaned, as `program` is.
+    pub program: Option<String>,
 }
 
 /// The sentences of an approval, each listed for the translators in vault.just
@@ -61,6 +64,7 @@ pub mod say {
     pub const SIGN: &str = "A program calling itself $(program) asks to sign with “$(item)” from Amethystora Vault.";
     pub const SIGN_MESSAGE: &str = "A program calling itself $(program) asks to sign a message for “$(detail)”, not a login, with “$(item)” from Amethystora Vault.";
     pub const SIGN_OTHER: &str = "A program calling itself $(program) asks to sign something that is not a login with “$(item)” from Amethystora Vault.";
+    pub const TRUST_PROGRAM: &str = "A program calling itself $(program) asks to let programs calling themselves $(detail) log in to servers with “$(item)” from Amethystora Vault without asking you.";
     pub const SIGN_FORWARDED: &str = "A program calling itself $(program), on a connection forwarded from another computer (host key $(detail)), asks to sign with “$(item)” from Amethystora Vault.";
     pub const SYNC_CONNECT: &str = "A program calling itself $(program) asks to connect Amethystora Vault to the server and account “$(item)”. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.";
     pub const SYNC_CONNECT_CA: &str = "A program calling itself $(program) asks to connect Amethystora Vault to “$(item)”, trusting the certificate with that fingerprint for this connection. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.";

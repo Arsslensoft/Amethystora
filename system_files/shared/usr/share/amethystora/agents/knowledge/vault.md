@@ -49,8 +49,14 @@ The manual's page is `vault.md` (`amethystora-manual vault`); point to its secti
   made at setup opens the vault, and a new way in can be made after. Without it, the vault's files cannot be opened. Do
   not try to get round that, and do not suggest removing the service's files.
 - **"A prompt says a program calling itself X asks to use ..."** That is the Vault asking the person, as it should.
-  X is what the program calls itself, which proves nothing. If the person did not start it, they say no. Over SSH, or from
-  a session that is not at the screen, the answer is always no.
+  X is what the program calls itself, which proves nothing; for an SSH key it is a chain, `ssh ← git`, the program and what
+  started it. If the person did not start it, they say no. Over SSH, or from a session that is not at the screen, the answer
+  is always no.
+- **"Can ssh stop asking every time?"** In the Vault window, **SSH access** lists what asked; **Allow program** beside a login
+  trusts that program with that key (the Vault asks first), and the key's **Trusted programs** takes it back. Trust is by name
+  only, covers logins from this computer and nothing else (commit signing and forwarded connections still ask), and only while
+  the vault is open and the screen unlocked. The person does it in the window; never suggest it for a key they would not want
+  used without a prompt.
 - **"The vault closed by itself."** By design: it closes when the screen locks, when the computer sleeps, at logout, and after
   15 minutes without use (a setting), and when its service stops. `ame vault open` opens it again (the person runs it).
 - **"The SSH agent lists nothing."** A closed vault gives an empty list. Open the vault, and a new login picks up

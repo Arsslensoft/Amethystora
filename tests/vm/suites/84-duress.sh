@@ -11,7 +11,7 @@
 #      on a later cycle in the lab (an upstream flake), and a cycle it breaks is a skip, not a failure.
 #   4. an action changed by hand is not run, and the check says so
 #   5. turned off for everyone, and the machine's PAM setup as the image ships it again
-# vmlab-paths: @sf/usr/libexec/amethystora-duress* @sf/usr/lib/systemd/system/amethystora-duress.service @sf/usr/share/dbus-1/system.d/org.amethystora.Duress.conf
+# vmlab-paths: @sf/usr/libexec/amethystora-duress* @sf/usr/lib/systemd/system/amethystora-duress.service @sf/usr/share/dbus-1/system.d/org.amethystora.Duress.conf @sf/etc/pam.d/polkit-1 apps/pam-any/*
 source "$(dirname "$0")/lib.sh"
 
 WORK=/run/vmlab-duress
@@ -246,15 +246,20 @@ fi
 # start, so in a session with an agent (GNOME Shell's) polkit hands the question to GNOME's dialog and pkexec never
 # starts its own textual agent. pkttyagent registered for the shell, pkexec's parent, comes first (polkit prefers an
 # agent of the process to the session's), so the password is typed in the terminal, through the same
-# polkit-agent-helper-1 and PAM service (polkit-1) as GNOME's dialog. `$$` is systemd-run's escape for `$`
+# polkit-agent-helper-1 and PAM service (polkit-1) as GNOME's dialog. `$$` is systemd-run's escape for `$`. polkit-1
+# runs any finger or security key beside the password prompt (pam_amethystora_any.so), so the password is asked at once
 new_boot
 lt="$(date +%s)"
+asked="${SECONDS}"
 out="$(session_terminal 120 'Password' "${DURESS_PASSWORD}"$'\r' -- \
     'pkttyagent --process $$$$ & sleep 1; pkexec true; s=$$?; kill %1; exit $$s')"
 rc=$?
+asked=$((SECONDS - asked))
 sleep 2
 if [[ ${rc} -ne 0 && "$(ran)" == "password ${TEST_USER}" ]]; then
     ok "polkit refuses the duress password, and its action runs"
+    ((asked < 25)) && ok "polkit asks for the password at once (${asked} s)" ||
+        not_ok "polkit asked for the password only after ${asked} s" "$(tail -n 8 <<<"${out}")"
 elif shell_crashed_since "${STARTED}"; then
     skip "gnome-shell crashed during the polkit test (upstream clock flake)"
 else

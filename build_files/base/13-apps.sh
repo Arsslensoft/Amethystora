@@ -73,6 +73,9 @@ install -Dpm0755 /apps-stage/out/libamethystora_vault_pkcs11.so /usr/lib64/ameth
 # names the library by this path
 install -Dpm0755 /apps-stage/out/libamethystora_glass.so /usr/lib64/amethystora/libamethystora_glass.so
 install -Dpm0644 /apps-stage/out/AmethystoraGlass-1.typelib /usr/lib64/girepository-1.0/AmethystoraGlass-1.typelib
+# polkit's prompt takes the fingerprint, a security key or the password at the same time: the PAM module that
+# etc/pam.d/polkit-1 names, beside the system's own modules (AGENTS.md, Logins)
+install -Dpm0755 /apps-stage/out/pam_amethystora_any.so /usr/lib64/security/pam_amethystora_any.so
 # What git and docker look for on their PATH, under the names they look for, to have a login from the vault (ame vault helpers)
 install -Dpm0755 /apps-stage/out/git-credential-amethystora /usr/bin/git-credential-amethystora
 install -Dpm0755 /apps-stage/out/docker-credential-amethystora /usr/bin/docker-credential-amethystora

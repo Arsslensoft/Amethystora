@@ -1056,6 +1056,24 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   whether an account has a duress password**: no key in `security.conf`, nothing in the journal
   (`LogLevelMax=emerg`), one file for every account, the report and `status.json` silent until something keeps
   an action from running, and the agent skills told never to touch or mention it.
+- **An administrator's prompt takes the finger, a security key or the password at once.** `system-auth` asks for each
+  in turn, so GNOME's polkit dialog took a password only after pam_fprintd and pam_u2f had each waited and given up.
+  `/etc/pam.d/polkit-1` (in `system_files`, in place of Fedora's in `/usr/lib/pam.d`, which includes `system-auth`)
+  runs `pam_amethystora_any.so` (`apps/pam-any`, built in the apps layer, which installs pam-devel, and put in
+  `/usr/lib64/security` by `13-apps.sh`): each factor in a child of its own beside the password prompt. `system-auth`
+  stays the one switch: the module reads its `pam_fprintd.so` and `pam_u2f.so` lines, arguments and all, and never runs a
+  factor whose line is gone. It takes over only when `system-auth`'s auth lines are the image's own local setup, with or without the guest
+  login and the duress password; anything else (a domain, two-factor keys, systemd-homed, `without-nullok`, a hand
+  edit) makes its `check` line jump to `auth substack system-auth`, asked in turn as before. The lines it jumps over are
+  that setup again, so faillock counts a wrong or cancelled password as before and a locked account is refused even a
+  finger; a line the image adds to `system-auth` needs its place in `setup.rs` and in `polkit-1` (the crate's tests and
+  `20-tests.sh` hold the three together). A child that succeeds sends the helper's thread SIGUSR1, handled without
+  SA_RESTART, every 200 ms until it is killed, which breaks the helper's `fgets()` on its standard input (polkit 127's
+  `polkitagenthelper-pam.c`); every child is killed and reaped and the signals put back before the module answers, and
+  what was typed goes only to `PAM_AUTHTOK` and is wiped. A text agent (`pkttyagent`, pkexec's own) cannot stop its
+  read of the terminal, so there a finger lets the command go on while the agent still waits for Enter. sudo, the
+  consoles and SSH keep `system-auth` in turn. `84-duress.sh` checks that polkit asks for the (duress) password at
+  once.
 
 ### The Updates app
 
@@ -1216,7 +1234,8 @@ approval**: those two halves are the whole design, and every rule below serves o
   `auth_self` (`auth_admin` for `.admin`), **no `yes`, no `keep`, no rule that lets anyone through**. A forced ask records no yes, so the item
   asks again; the service never asks while the account's session is locked (the dialog would show over the lock screen) and cancels what is pending on
   lock, sleep and a client hanging up. The name in a prompt is what the program calls itself (`comm` and `cmdline[0]`, a Flatpak's app id from its
-  cgroup): it proves nothing and is never used to skip an approval. Every `# N_` line of `vault.just` must equal a `say` sentence, which is how the
+  cgroup): it proves nothing and is never used to skip an approval, with one exception the person makes (the maintainer's choice of
+  2026-11-30): **an SSH key's trusted programs** (below). Every `# N_` line of `vault.just` must equal a `say` sentence, which is how the
   prompts are translated (the service says them in English, polkit's gettext domain `amethystora` translates).
 - **The rules that must hold.** The service never links libcrypto (8 MB resident, no parser in the process that holds every vault's key: keys, X.509 and
   PKCS#12 run in `amethystora-vault-work`, one job each, which confines itself first, `confine.rs`: Landlock lets it read only `/usr`, `/etc`, `/dev`, `/proc`
@@ -1243,6 +1262,17 @@ approval**: those two halves are the whole design, and every rule below serves o
   the plain original is unlinked, not wiped, and snapshots and backups keep it). `amethystora-agent` wraps an agent whose login is protected in `ame vault run`
   unless the agent's tools are at level 2 with a root mode, where it starts the agent without the login and says why. `apps/vault-service/src/tools.rs`'s list of
   variables that steer programs is the only thing that keeps a secret out of `LD_PRELOAD`: extend it, never shorten it.
+- **SSH access and trusted programs** (2026-11-30): the agent's prompts name the chain of the program and what started it (`Peer::lineage`,
+  up to four names of the same account, never `systemd`, joined by `peer::STARTED_BY`, ` ← `, which `clean` never lets into a name), as
+  `Ask::program`. Every sign request is kept, in memory only, in the account's session (`ssh::Access`, at most `MOST_ACCESS`, gone when
+  the vault closes, a removed vault's with it) for the window's **SSH access** page (`ssh-access`). **Allow program** there trusts a chain
+  with one SSH key (`ssh-trust`, always asked, `say::TRUST_PROGRAM`; `ssh-untrust` takes it away and asks nothing); the key's view lists and
+  removes them. Trust is kept in the vault's sealed `Meta::trust`, never in an item, so no `put` writes it and sync never carries it,
+  and removing the key removes it. **It lets through a login from this computer and nothing else**: never a message (SSHSIG), never
+  something that is not a login, never a forwarded connection, and only while the account's sessions are unlocked (`WhenUnlocked`). A
+  trusted chain is the program and its parent, or the program alone when the parent is a shell (`ssh::STARTERS`). It is matched by
+  name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing else may skip an
+  approval by name.
 - **Sync** is Bitwarden's protocol, written clean-room from `plans/vault-sync/spec-*.md` (never Bitwarden's or Vaultwarden's code), off until connected, only while
   the vault is open, and only through `amethystora-vault-net` (own user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The
   connection and its links are items of the first vault (`SERVICE_ONLY`); the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's

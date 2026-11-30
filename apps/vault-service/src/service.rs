@@ -5,7 +5,7 @@
 //! The account is always the kernel's word (`Peer`), and picks the only vaults a request can touch.
 
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,6 +25,7 @@ use amethystora_vault_core::vaults::{self, Account, Background, Draft, MAX_SLOTS
 
 use crate::outside::{say, Action, Ask, Event, Outside};
 use crate::peer::Peer;
+use crate::ssh::{self, Outcome};
 
 /// A setup's recovery key can wait this long to be typed back
 const DRAFT_PATIENCE: Duration = Duration::from_secs(15 * 60);
@@ -101,7 +102,7 @@ impl Next {
     /// `approve` for a sentence with a `$(detail)` in it
     pub fn approve_with(action: Action, message: &'static str, item: &str, detail: &str, then: impl FnOnce(&mut Service, &Rc<Peer>) -> Next + 'static) -> Next {
         Next::Approve {
-            ask: Ask { action, message, item: item.to_string(), detail: detail.to_string() },
+            ask: Ask { action, message, item: item.to_string(), detail: detail.to_string(), program: None },
             then: Box::new(move |service, peer, yes| if yes { then(service, peer) } else { Next::refuse(Refusal::Refused) }),
         }
     }
@@ -134,7 +135,13 @@ struct Session {
     idle: Duration,
     /// What the account's folder takes on the disk, counted when it was first opened and kept up to date by what is written
     used: u64,
+    /// What the SSH agent was asked while this was open, newest last, for the SSH access page: in memory only, and gone at closing
+    access: VecDeque<ssh::Access>,
+    next_access: u64,
 }
+
+/// How many requests to sign the SSH access page keeps
+pub const MOST_ACCESS: usize = 200;
 
 pub struct Service {
     pub config: Config,
@@ -683,6 +690,8 @@ impl Service {
             last_use: Instant::now(),
             idle: Duration::from_secs(u64::from(idle) * 60),
             used: account.as_ref().map_or(0, Account::disk_use),
+            access: VecDeque::new(),
+            next_access: 1,
         });
         session.vaults.retain(|open| open.id() != store.id());
         if crate::sync::is_connected(&store) {
@@ -1005,6 +1014,7 @@ impl Service {
             // What was approved in it goes with it
             let prefix = format!("{id}/");
             session.approved.retain(|approved, _| !approved.starts_with(&prefix));
+            session.access.retain(|access| access.vault != id);
             let empty = session.vaults.is_empty();
             if empty {
                 service.close(uid);
@@ -1161,6 +1171,102 @@ impl Service {
         })
     }
 
+    // --- The SSH agent's record and trust (`ssh.rs`) ------------------------------------------------------------------------
+
+    /// Keeps a request to sign for the SSH access page, and says which it is: nothing is kept with no vault open
+    pub(crate) fn note_access(&mut self, uid: u32, mut access: ssh::Access) -> u64 {
+        let Some(session) = self.sessions.get_mut(&uid) else { return 0 };
+        access.seq = session.next_access;
+        session.next_access += 1;
+        if session.access.len() >= MOST_ACCESS {
+            session.access.pop_front();
+        }
+        let seq = access.seq;
+        session.access.push_back(access);
+        seq
+    }
+
+    fn access_mut(&mut self, uid: u32, seq: u64) -> Option<&mut ssh::Access> {
+        self.sessions.get_mut(&uid)?.access.iter_mut().rev().find(|access| access.seq == seq)
+    }
+
+    pub(crate) fn settle_access(&mut self, uid: u32, seq: u64, outcome: Outcome) {
+        if let Some(access) = self.access_mut(uid, seq) {
+            access.outcome = outcome;
+        }
+    }
+
+    /// It went to a person
+    pub(crate) fn asked_access(&mut self, uid: u32, seq: u64) {
+        if let Some(access) = self.access_mut(uid, seq) {
+            access.how = ssh::How::Asked;
+        }
+    }
+
+    /// What was asked of the agent with what is open, newest first, each saying whether its program is trusted with its key now
+    pub(crate) fn accesses(&self, uid: u32) -> Vec<Value> {
+        let Some(session) = self.sessions.get(&uid) else { return Vec::new() };
+        session
+            .access
+            .iter()
+            .rev()
+            .map(|access| {
+                let trusted = access.trustable() && self.trusted(uid, &access.vault, &access.id).iter().any(|trust| ssh::covers(trust, &access.program));
+                access.json(trusted)
+            })
+            .collect()
+    }
+
+    /// The programs trusted with this key, in its vault's meta
+    pub(crate) fn trusted(&self, uid: u32, vault: &str, id: &str) -> &[Vec<String>] {
+        self.sessions
+            .get(&uid)
+            .and_then(|session| session.vaults.iter().find(|store| store.id() == vault))
+            .and_then(|store| store.meta.trust.get(id))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Every open vault's trust, by key, for the page and the key's own view: `[{vault, id, programs}]`
+    pub(crate) fn all_trust(&self, uid: u32) -> Vec<Value> {
+        let Some(session) = self.sessions.get(&uid) else { return Vec::new() };
+        let mut out = Vec::new();
+        for store in session.vaults.iter().rev() {
+            for (id, chains) in &store.meta.trust {
+                if store.entry(protocol::KIND_KEY, id).is_some() {
+                    let programs: Vec<Value> = chains.iter().map(|chain| json!({"program": chain, "shown": crate::peer::shown(chain)})).collect();
+                    out.push(json!({"vault": store.id(), "id": id, "programs": programs}));
+                }
+            }
+        }
+        out
+    }
+
+    /// Adds or takes away one trusted chain of a key, and writes the vault's meta. What asks first is the caller's to say.
+    pub(crate) fn change_trust(&mut self, uid: u32, vault: &str, id: &str, chain: &[String], add: bool) -> Result<(), Trouble> {
+        let store = self.store_of(uid, vault).map_err(|_| Trouble::NotFound)?;
+        let mut chains = store.meta.trust.get(id).cloned().unwrap_or_default();
+        let had = chains.iter().any(|held| held == chain);
+        if add == had {
+            return Ok(());
+        }
+        if add {
+            if chains.len() >= amethystora_vault_core::store::MOST_TRUSTED {
+                return Err(Trouble::Full);
+            }
+            chains.push(chain.to_vec());
+        } else {
+            chains.retain(|held| held != chain);
+        }
+        let before = store.meta.trust.clone();
+        if chains.is_empty() {
+            store.meta.trust.remove(id);
+        } else {
+            store.meta.trust.insert(id.to_string(), chains);
+        }
+        // What is in memory is what is on the disk, or nothing changed
+        store.write_meta().inspect_err(|_| store.meta.trust = before)
+    }
+
     /// What the open vaults list of this kind, last opened first, for what speaks for the service rather than on its socket: no
     /// approval, and not a use, so that asking cannot keep a vault from closing
     pub fn listed(&self, uid: u32, kind: &str) -> Vec<&Entry> {
@@ -1299,7 +1405,14 @@ impl Service {
             return self.closed_or_not_set_up(uid);
         }
         let (kind_there, id_there) = (kind.clone(), id.clone());
-        self.with_approval(uid, &kind_there, &id_there, Action::Use, say::REMOVE_ITEM, true, move |service, vault| match service.write_in(uid, vault, &kind, &id, 0, |store| store.remove(&kind, &id)) {
+        self.with_approval(uid, &kind_there, &id_there, Action::Use, say::REMOVE_ITEM, true, move |service, vault| match service.write_in(uid, vault, &kind, &id, 0, |store| {
+            store.remove(&kind, &id)?;
+            // The programs trusted with a key go with it: a new key by the same id trusts nobody
+            if kind == protocol::KIND_KEY && store.meta.trust.remove(&id).is_some() {
+                store.write_meta()?;
+            }
+            Ok(())
+        }) {
             Ok(()) => {
                 // An approval was for that item: a new one by the same name is another
                 service.forget_approved(uid, vault, &kind, &id);
