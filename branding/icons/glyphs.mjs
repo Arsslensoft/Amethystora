@@ -403,6 +403,15 @@ export const DRAW = {
     store: ({ink, soft}) => line('M94 104V84a34 34 0 0 1 68 0v20', soft, 13) +
         `<path d="M58 96h140l-10 104a16 16 0 0 1-16 14H84a16 16 0 0 1-16-14z" fill="${ink}" stroke="${ink}" stroke-width="6" stroke-linejoin="round"/>` +
         `<circle cx="94" cy="128" r="9" fill="${soft}"/><circle cx="162" cy="128" r="9" fill="${soft}"/>`,
+    bazaar: ({ink, soft, over = ink}) => `<rect x="56" y="192" width="16" height="24" rx="8" fill="${ink}"/><rect x="184" y="192" width="16" height="24" rx="8" fill="${ink}"/>` +
+        `<rect x="44" y="84" width="168" height="118" rx="16" fill="${ink}"/>` +
+        `<rect x="60" y="108" width="136" height="60" rx="10" fill="${soft}"/>` +
+        `<path d="M74 160l14-24a5 5 0 0 1 8.6 0l14 24a5 5 0 0 1-4.3 7.5H78.3a5 5 0 0 1-4.3-7.5z" fill="${over}"/>` +
+        `<rect x="114" y="118" width="28" height="28" rx="6" fill="${over}"/>` +
+        `<circle cx="164" cy="146" r="15" fill="${over}"/>` +
+        line('M58 184h140', soft, 9) +
+        `<path d="M48 42h160a12 12 0 0 1 12 12v28a18.4 16 0 0 1-36.8 0 18.4 16 0 0 1-36.8 0 18.4 16 0 0 1-36.8 0 18.4 16 0 0 1-36.8 0 18.4 16 0 0 1-36.8 0V54a12 12 0 0 1 12-12z" fill="${ink}"/>` +
+        `<path d="M72.8 42h36.8v40a18.4 16 0 0 1-36.8 0zM146.4 42h36.8v40a18.4 16 0 0 1-36.8 0z" fill="${soft}"/>`,
     broom: ({ink, soft}) => `<g transform="rotate(28 128 128) translate(128 128) scale(0.9) translate(-128 -128)"><rect x="120" y="28" width="16" height="104" rx="8" fill="${ink}"/>` +
         `<path d="M92 128h72l22 92H70z" fill="${ink}" stroke="${ink}" stroke-width="8" stroke-linejoin="round"/>` +
         line('M86 152h84', soft, 8) + line('M102 178l-5 32M128 178v32M154 178l5 32', soft, 7) + '</g>',
