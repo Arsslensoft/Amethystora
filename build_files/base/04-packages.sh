@@ -285,6 +285,15 @@ ExcludePath ^/var/lib/containers/
 ExcludePath ^/var/home/[^/]+/\.cache/
 ExcludePath ^/var/home/[^/]+/\.var/app/[^/]+/cache/
 ExcludePath ^/var/home/[^/]+/\.local/share/containers/
+ExcludePath ^/var/home/[^/]+/\.local/share/Trash/
+ExcludePath ^/var/home/[^/]+/\.local/share/Steam/
+ExcludePath ^/var/home/[^/]+/\.local/share/libvirt/
+ExcludePath ^/var/home/[^/]+/\.cargo/
+ExcludePath ^/var/home/[^/]+/\.rustup/
+ExcludePath /node_modules/
+ExcludePath /\.git/objects/
+ExcludePath /target/(debug|release)/
+ExcludePath \.(qcow2|img|vmdk|vdi|iso)$
 ExcludePath ^/var/home/\.snapshots/
 
 # Amethystora: real-time scanning, read by clamonacc (amethystora-clamav-onaccess.service), which runs

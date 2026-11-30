@@ -1,2 +1,13 @@
+# Its manifest asks for X11 alone and sets XDG_SESSION_TYPE=x11, and the image's global override takes X11 from every
+# app (/etc/flatpak/overrides/global): Electron then finds no display and exits before it opens a window, so a click on
+# it does nothing. Electron speaks Wayland, so it is given the Wayland socket and told the session is Wayland instead of
+# being handed X11 back
+[Context]
+sockets=wayland;
+
+[Environment]
+XDG_SESSION_TYPE=wayland
+ELECTRON_OZONE_PLATFORM_HINT=wayland
+
 [Session Bus Policy]
 org.freedesktop.Flatpak=talk

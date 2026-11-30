@@ -92,6 +92,22 @@ failed() {
     exit 1
 }
 
+# Run a JSON-producing command with stdout and stderr separated so warnings on stderr never corrupt jq input.
+# Prints stdout on success; on non-zero exit records the last non-empty stderr (or stdout) line via failed().
+run_json() {
+    local err out msg
+    err="$(mktemp)"
+    if out="$("$@" 2>"${err}")"; then
+        rm -f "${err}"
+        printf '%s\n' "${out}"
+        return 0
+    fi
+    msg="$(last_line "$(cat "${err}" 2>/dev/null)")"
+    [[ -n "${msg}" ]] || msg="$(last_line "${out}")"
+    rm -f "${err}"
+    failed "${msg}"
+}
+
 # The registry's image against the one running: {"version", "built", "digest"} when they differ, null when not
 image_update() {
     local reference="$1" installed="$2" image info top raw arch new
@@ -100,7 +116,7 @@ image_update() {
         ostree-unverified-registry:*) image="${reference#*:}" ;;
         *) failed "$(eval_gettext "This machine follows \${reference}, which is not an image in a registry.")" ;;
     esac
-    info="$(skopeo inspect --retry-times 3 --no-tags "docker://${image}" 2>&1)" || failed "$(last_line "${info}")"
+    info="$(run_json skopeo inspect --retry-times 3 --no-tags "docker://${image}")" || exit 1
     top="$(jq -r '.Digest // ""' <<<"${info}")"
     [[ -n "${top}" ]] || failed "$(gettext "The registry did not say which image is the newest.")"
     if [[ "${top}" == "${installed}" ]]; then
@@ -108,7 +124,7 @@ image_update() {
         return
     fi
     # A list of images, one per architecture: the one for this machine is the one installed, or the new one
-    raw="$(skopeo inspect --retry-times 3 --raw "docker://${image}" 2>&1)" || failed "$(last_line "${raw}")"
+    raw="$(run_json skopeo inspect --retry-times 3 --raw "docker://${image}")" || exit 1
     case "$(uname -m)" in
         x86_64) arch=amd64 ;;
         aarch64) arch=arm64 ;;
@@ -134,7 +150,7 @@ check() {
         exit 0
     fi
     local status booted out code cached system packages driver
-    status="$(rpm-ostree status --json 2>&1)" || failed "$(last_line "${status}")"
+    status="$(run_json rpm-ostree status --json)" || exit 1
     booted="$(jq -c '[.deployments[] | select(.booted)][0] // empty' <<<"${status}")"
     [[ -n "${booted}" ]] || failed "$(gettext "rpm-ostree did not say which system is running.")"
     BOOTED="$(jq -r '.checksum // ""' <<<"${booted}")"

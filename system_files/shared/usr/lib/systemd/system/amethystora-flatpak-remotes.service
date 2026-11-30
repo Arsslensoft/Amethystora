@@ -1,5 +1,6 @@
 [Unit]
 Description=Remove Fedora flatpak repositories
+ConditionPathExists=!/var/lib/flatpak/.fedora-initialized
 Before=flatpak-preinstall.service
 Before=flatpak-system-helper.service
 # Make sure we run before the Fedora service if it exists

@@ -1626,6 +1626,9 @@ drift() {
         # External screens' brightness, exactly as ame desktop screen-brightness on copies it (the report says it is on)
         [[ "${rel}" == udev/rules.d/60-amethystora-ddc.rules ]] &&
             cmp -s "${etc}" /usr/share/amethystora/ddc/60-amethystora-ddc.rules && continue
+        # Input Remapper's autoload rule, copied into /etc only when ame security input-remapper on enables it
+        [[ "${rel}" == udev/rules.d/99-input-remapper.rules ]] &&
+            cmp -s "${etc}" /usr/share/amethystora/input-remapper/99-input-remapper.rules && continue
         [[ "${rel}" == modules-load.d/amethystora-ddc.conf ]] &&
             cmp -s "${etc}" /usr/share/amethystora/ddc/amethystora-ddc.conf && continue
         if [[ ! -e "${usr}" && ! -L "${usr}" ]]; then

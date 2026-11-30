@@ -56,11 +56,12 @@ if ame dev gpu >/dev/null 2>&1; then not_ok "it refuses to run as root"; else ok
 # --- The NVIDIA images: the CDI description is the image's job ------------------------------------------------------------
 FLAVOR="$(jq -r '."image-flavor"' "${INFO}")"
 if [[ "${FLAVOR}" == nvidia-* ]]; then
-    for unit in nvidia-cdi-refresh.service nvidia-cdi-refresh.path; do
+    for unit in nvidia-cdi-refresh.path amethystora-nvidia-cdi-refresh.timer; do
         same "${unit} is enabled" "$(systemctl is-enabled "${unit}" 2>&1)" enabled
     done
-    same "the refresh is skipped where the driver is not loaded, not restarted until the machine is degraded" \
-        "$(systemctl show -P ConditionResult nvidia-cdi-refresh.service)" "$([[ -d /sys/module/nvidia ]] && echo yes || echo no)"
+    same "nvidia-cdi-refresh.service is off the boot path" "$(systemctl is-enabled nvidia-cdi-refresh.service 2>&1)" disabled
+    check "nvidia-cdi-refresh.service skips when driver is absent" \
+        grep -qx "ConditionPathExists=/sys/module/nvidia" /usr/lib/systemd/system/nvidia-cdi-refresh.service.d/10-amethystora-driver.conf
     check "nvidia-ctk is there to list the description" command -v nvidia-ctk
 else
     skip "not an NVIDIA image (flavor ${FLAVOR}): the CDI refresh is theirs"

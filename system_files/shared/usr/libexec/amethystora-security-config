@@ -129,7 +129,7 @@ declare -A APPLIES=(
     [DEV_HOOKS]="run"
     [APP_INTEGRITY]="run"
     [PLUGINS]="run"
-    [VIRUS_SCAN]="restart:clamav-freshclam.service restart:clamd@scan.socket restart:amethystora-clamav-onaccess.service"
+    [VIRUS_SCAN]="restart:amethystora-freshclam.timer restart:clamd@scan.socket restart:amethystora-clamav-onaccess.service"
     [REALTIME_SCAN]="restart:amethystora-clamav-onaccess.service"
     [ON_DETECTION]="now" [SETTINGS_AUDIT]="now" [NOTIFY]="now"
     [NETWORK]="restart:amethystora-ips.service restart:amethystora-security-realtime.service run"

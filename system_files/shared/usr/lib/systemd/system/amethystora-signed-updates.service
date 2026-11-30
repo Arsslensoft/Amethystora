@@ -5,9 +5,11 @@ Documentation=man:bootc-switch(8)
 ConditionPathExists=/run/ostree-booted
 # A sealed image has no origin to switch: every pull it makes is checked against policy.json itself
 ConditionPathExists=!/usr/share/amethystora/sealed
-# Staging the switch fetches the image's signature from the registry. Nothing waits on this unit, so
-# waiting for the network here delays nothing else.
-Wants=network-online.target
+# Do NOT pull Wants=network-online.target into the boot transaction: doing so makes remote-fs.target
+# (which has passive After=network-online.target) wait on NetworkManager-wait-online, stalling
+# systemd-user-sessions and GDM by ~7s online (30s+ offline). The local bootc status check needs no
+# network and exits immediately on signed systems; the script waits for network only when an unsigned
+# origin actually needs to stage a switch.
 After=network-online.target
 
 [Service]

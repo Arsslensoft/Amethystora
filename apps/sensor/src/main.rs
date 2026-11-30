@@ -13,6 +13,7 @@
 //!   amethystora-sensor --records    read JSON events on stdin and write their audit records to stdout, with
 //!                                   no BPF, so the record writer can be tested against ausearch
 
+mod coalesce;
 mod config;
 mod event;
 mod keys;

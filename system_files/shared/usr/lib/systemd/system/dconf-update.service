@@ -4,7 +4,9 @@ Documentation=https://github.com/coreos/rpm-ostree/issues/1944
 
 [Service]
 Type=oneshot
+ExecCondition=/usr/libexec/amethystora-boot-stamp check dconf
 ExecStart=/usr/bin/dconf update
+ExecStartPost=-/usr/libexec/amethystora-boot-stamp stamp dconf
 
 [Install]
 WantedBy=multi-user.target

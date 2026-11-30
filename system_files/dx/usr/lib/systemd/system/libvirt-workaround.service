@@ -2,12 +2,15 @@
 Description=Workaround to relabel libvirt files and directories
 ConditionPathIsDirectory=/var/lib/libvirt/
 After=local-fs.target
+Before=virtqemud.service libvirtd.service
 
 [Service]
 Type=oneshot
+ExecCondition=/usr/libexec/amethystora-boot-stamp check libvirt-workaround
 ExecStart=-/usr/sbin/restorecon -R /var/log/libvirt/
 ExecStart=-/usr/sbin/restorecon -R /var/lib/libvirt/
+ExecStartPost=-/usr/libexec/amethystora-boot-stamp stamp libvirt-workaround
 RemainAfterExit=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=virtqemud.service libvirtd.service

@@ -30,6 +30,10 @@ check "no per-syscall audit rule loaded when the sensor covers identity" sh -c '
 check "the console is not asked its size at boot" grep -qwF systemd.tty.term.console=dumb /proc/cmdline
 check "the system setup ran its console step" wait_for 60 jq -e '.version.system."console-query" == "1"' \
     /root/.local/share/amethystora/setup_versioning.json
+check "network stack uses BBR congestion control" sh -c '[[ "$(sysctl -n net.ipv4.tcp_congestion_control)" == bbr ]]'
+check "network stack uses Fair Queue qdisc" sh -c '[[ "$(sysctl -n net.core.default_qdisc)" == fq ]]'
+check "dirty page writeback limits are set in bytes" sh -c '[[ "$(sysctl -n vm.dirty_bytes)" == 268435456 && "$(sysctl -n vm.dirty_background_bytes)" == 67108864 ]]'
+check "boot units do not pull Wants=network-online.target" sh -c '! systemctl list-dependencies --plain multi-user.target | grep -qx network-online.target'
 dumps="$(coredumpctl list --no-legend --no-pager 2>/dev/null)"
 if [[ -z "${dumps}" ]]; then ok "nothing crashed"; else not_ok "something crashed" "${dumps}"; fi
 finish

@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh NVIDIA CDI specification off the boot path
+ConditionPathExists=/sys/module/nvidia
+
+[Timer]
+Unit=nvidia-cdi-refresh.service
+OnBootSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
