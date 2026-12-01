@@ -70,6 +70,9 @@ die() {
 
 need_root() {
     [[ ${EUID} -eq 0 ]] || die "this needs root: sudo ${0##*/} $*"
+    # Every command that needs root changes what browsers read: noted first, so that the security watcher records the
+    # writes in /etc and /var/lib/flatpak that follow as this switch's own rather than saying them
+    [[ -n "${ROOT}" ]] || /usr/libexec/amethystora-security-config note browser "${1//[^a-z]/}" >/dev/null 2>&1 || true
 }
 
 # Whether a policy file is one this script wrote. Chromium's goes by its name, Firefox's by its mark

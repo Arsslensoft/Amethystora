@@ -63,7 +63,9 @@ driver_changed() {
         [[ -n "$(modinfo -F srcversion "${file}")" &&
             "$(modinfo -F srcversion "${file}"; modinfo -F version "${file}")" == \
             "$(modinfo -F srcversion "${new}" 2>/dev/null; modinfo -F version "${new}" 2>/dev/null)" ]] || return 0
-    done </proc/modules
+    # The list read straight through: `read` from /proc/modules seeks back after each line, and a module loaded
+    # meanwhile moves every line under it (amethystora-security-status says more)
+    done < <(cat /proc/modules)
     return 1
 }
 

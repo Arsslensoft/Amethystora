@@ -142,9 +142,14 @@ if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
     # nvidia_uvm) from the initramfs: force_drivers packed every GPU vendor's firmware and ran serial modprobe
     # in dracut-pre-udev (~7.8s stall before udevd even starts, with nvidia_peermem failing on desktops).
     # add_drivers lets udev load only the driver matching present PCI hardware in parallel with storage/TPM init.
+    # nouveau is left out: the kargs below blacklist it in the initramfs too (rd.driver.blacklist), so it never
+    # loads there, yet plymouth's drm module packed it with its GSP firmware, ~100 MB already xz-compressed that
+    # zstd cannot shrink, a third of a 300 MB initramfs GRUB reads at every boot and /boot keeps per deployment.
     cat >/usr/lib/dracut/dracut.conf.d/99-nvidia.conf <<'EOF'
 # Amethystora (03-install-kernel-akmods.sh): load only GPU drivers matching present PCI hardware via udev.
 add_drivers+=" i915 amdgpu nvidia nvidia_drm nvidia_modeset "
+# nouveau is blacklisted on this image (rd.driver.blacklist=nouveau): neither it nor its firmware goes in
+omit_drivers+=" nouveau "
 EOF
     rm -f /usr/share/vulkan/icd.d/nouveau_icd.*.json
     ln -sf libnvidia-ml.so.1 /usr/lib64/libnvidia-ml.so

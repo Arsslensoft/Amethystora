@@ -19,6 +19,7 @@ use amethystora_ui::app::{self, App, Shell, Spec};
 use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::i18n::{self, DateStyle};
 use amethystora_ui::icon::{Icon, IconData, Shape};
+use amethystora_ui::keep;
 use amethystora_ui::{glib, gtk, process, t, ui};
 
 use backend::{Change, Changes, Found, Topic};
@@ -48,19 +49,20 @@ fn icon(data: &'static IconData, size: i32) -> Icon {
 }
 
 /// What a look came to: being read, or read
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum Look {
     Reading,
     Read(Option<Found>),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum List {
     None,
     Reading,
     Read(Option<Rc<Changes>>),
 }
 
+#[derive(Debug)]
 struct Page {
     page: &'static str,
     topics: Vec<Topic>,
@@ -82,6 +84,11 @@ pub struct Help {
     wrong_nav: NavButton,
     changed_nav: NavButton,
     content: gtk::Box,
+    scroller: gtk::ScrolledWindow,
+    /// What the page was last drawn from, and which page it was: the same again is not drawn again, and the same
+    /// page drawn again keeps where it was scrolled to and the focus
+    drawn: amethystora_ui::keep::Drawn,
+    shown: Cell<&'static str>,
 }
 
 impl App for Help {
@@ -101,10 +108,11 @@ impl App for Help {
             let state = self.state.borrow();
             (state.page, state.topic.clone())
         };
+        // Read again quietly: what is on the page stays until the new answer takes its place
         if page == "changed" {
-            self.read_changes();
+            self.read_changes(true);
         } else if !topic.is_empty() {
-            self.look_at(&topic);
+            self.look_at(&topic, true);
         }
     }
 }
@@ -149,6 +157,9 @@ impl Help {
             wrong_nav,
             changed_nav,
             content,
+            scroller,
+            drawn: Default::default(),
+            shown: Cell::new(""),
         });
         for (button, page) in [(&this.wrong_nav.button, "wrong"), (&this.changed_nav.button, "changed")] {
             let weak = this.me.clone();
@@ -178,7 +189,7 @@ impl Help {
         };
         self.shell.window.set_title(Some(&if page == "changed" { t!("What changed") } else { t!("Something's wrong") }));
         if page == "changed" && unread {
-            self.read_changes();
+            self.read_changes(false);
         } else {
             self.render();
         }
@@ -186,12 +197,15 @@ impl Help {
 
     // --- Something's wrong --------------------------------------------------------------------------------------------
 
-    fn look_at(&self, topic: &str) {
+    /// `quiet`, the answer on the page stays there until the new one comes
+    fn look_at(&self, topic: &str, quiet: bool) {
         {
             let mut state = self.state.borrow_mut();
             state.topic = topic.to_string();
-            state.look = Some(Look::Reading);
-            state.said = None;
+            if !quiet {
+                state.look = Some(Look::Reading);
+                state.said = None;
+            }
         }
         self.render();
         let (weak, topic) = (self.me.clone(), topic.to_string());
@@ -224,7 +238,7 @@ impl Help {
                 state.topic.clone()
             };
             // What it finds now is the proof, so it looks again and says that under what was done
-            this.look_at(&topic);
+            this.look_at(&topic, false);
             let said = if ok { t!("Done. It looked again:") } else if last.is_empty() { t!("That did not work.") } else { last };
             this.state.borrow_mut().said = Some((!ok, said));
             this.render();
@@ -246,7 +260,7 @@ impl Help {
             let weak = self.me.clone();
             let row = ui::button(&topic.label, None, if id == chosen { &["plain", "topic", "current"] } else { &["plain", "topic"] }, move || {
                 if let Some(this) = weak.upgrade() {
-                    this.look_at(&id);
+                    this.look_at(&id, false);
                 }
             });
             list.append(&row);
@@ -306,8 +320,12 @@ impl Help {
 
     // --- What changed -------------------------------------------------------------------------------------------------
 
-    fn read_changes(&self) {
-        self.state.borrow_mut().list = List::Reading;
+    /// `quiet`, the list on the page stays there until it has been read again
+    fn read_changes(&self, quiet: bool) {
+        let shown = matches!(self.state.borrow().list, List::Read(Some(_)));
+        if !(quiet && shown) {
+            self.state.borrow_mut().list = List::Reading;
+        }
         self.render();
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
@@ -339,7 +357,8 @@ impl Help {
                     None => (true, t!("That did not work.")),
                 });
             }
-            this.read_changes();
+            // The list where it was, the change undone in it
+            this.read_changes(true);
         });
     }
 
@@ -435,14 +454,24 @@ impl Help {
     }
 
     fn render(&self) {
-        ui::clear(&self.content);
         let page = self.state.borrow().page;
         self.wrong_nav.set_current(page == "wrong");
         self.changed_nav.set_current(page == "changed");
+        // "Today" and "Yesterday" follow the clock, to the minute
+        if !self.drawn.changed(&(&*self.state.borrow(), (i18n::now() / 60.0).floor())) {
+            return;
+        }
+        let kept = keep::keep(&self.scroller, &self.content);
+        ui::clear(&self.content);
         if page == "changed" {
             self.changed_page();
         } else {
             self.wrong_page();
+        }
+        if self.shown.replace(page) == page {
+            kept.restore();
+        } else {
+            kept.restart();
         }
     }
 }

@@ -84,6 +84,12 @@ done
 grep -qx "Type=exec" /usr/lib/systemd/system/flatpak-preinstall.service
 grep -qx "StartLimitIntervalSec=0" /usr/lib/systemd/system/flatpak-preinstall.service
 grep -qx "Wants=network-online.target" /usr/lib/systemd/system/flatpak-preinstall.service && false
+# ...which nothing else holds up either: neither uupd's timer nor dnf's cache timer pulls network-online.target into
+# every boot, and the update waits for the network itself when it runs (17-cleanup.sh)
+systemctl cat uupd.timer | grep -qE '^(Wants|Requires)=.*network-online' && false
+systemctl cat uupd.service | grep -qx "Wants=network-online.target"
+[[ "$(systemctl is-enabled dnf-makecache.timer 2>/dev/null)" == masked ]]
+test ! -e /etc/systemd/system/timers.target.wants/dnf-makecache.timer
 # ...and tells the sessions already there about the apps it put in, which flatpak run as root cannot: the
 # ones that start over D-Bus did not open until the next login (25-every-app.sh on a new machine)
 grep -q "flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses" /usr/lib/systemd/system/flatpak-preinstall.service
@@ -201,10 +207,79 @@ if not (o.font_size == 11.0 and o.update_check_interval == 0): raise SystemExit(
 # IBus does not take first (Ctrl+Shift+I), and / on the keypad searches too (terminal.md)
 if not (o.enabled_layouts[0] == "splits" and o.show_hyperlink_targets == "always"): raise SystemExit((o.enabled_layouts, o.show_hyperlink_targets))
 maps = {x.definition for v in o.keyboard_modes[""].keymap.values() for x in v}
-if not {"launch --cwd=current --location=split", "new_tab_with_cwd"} <= maps: raise SystemExit(maps)
+kitten = "kitten /usr/lib/amethystora/kitty/profile_window.py"
+if not {f"{kitten} split", f"{kitten} tab", f"{kitten} os-window"} <= maps: raise SystemExit(maps)
 keys = o.keyboard_modes[""].keymap
 if not any(k.key == ord("i") and k.mods == 5 and "unicode_input" in x.definition for k, v in keys.items() for x in v): raise SystemExit("Ctrl+Shift+I")
 if not any(k.key == 57410 and k.mods == 5 and x.definition == "search_scrollback" for k, v in keys.items() for x in v): raise SystemExit("Ctrl+Shift+keypad /")'
+# ...through the kitten that keeps a terminal's agent profile (agent-profiles.md#two-at-once): a plain window gets the
+# very actions the keys had; a window kitty started with the profile's variables gives them, as kitty keeps them, to
+# the new one, in the folder in front, the window an overlay is over included; a variable only taken away, a clone's
+# or a name that is not a profile's is no profile; a profile removed since opens nothing; and a program in front that
+# sees another place at its folder's path (a sandbox's own /tmp) leaves the new one in the shell's
+python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /usr/lib/amethystora/kitty/profile_window.py
+kitty +runpy 'import sys; exec(sys.stdin.read(), {})' <<'EOF'
+import os, runpy, tempfile
+import kitty.launch
+from kitty.child import Child, set_default_env
+from kitty.options.utils import DELETE_ENV_VAR
+home = tempfile.mkdtemp()
+os.makedirs(home + "/.local/share/amethystora/agent-profiles/work")
+os.environ["HOME"] = home
+os.environ.pop("AMETHYSTORA_AGENT_PROFILE_PIN", None)
+k = runpy.run_path("/usr/lib/amethystora/kitty/profile_window.py")
+h = k["handle_result"]
+if not h.no_ui: raise SystemExit("the kitten shows a window of its own")
+calls = []
+kitty.launch.launch = lambda boss, opts, rest, base_env=None: calls.append(("profile", opts.cwd, opts.location, opts.type, opts.source_window, opts.add_to_session, rest, base_env))
+class W:
+    def __init__(self, id, env, clone=""):
+        self.id, self.child = id, Child(["bash"], "/", env=env)
+        self.child.is_clone_launch = clone
+class Away:
+    env, is_clone_launch, pid, cwd, current_cwd = {}, "", 1, "/start", "/shell"
+    pid_for_cwd = os.getpid()
+work = {"AMETHYSTORA_AGENT_PROFILE_PIN": "work", "CLAUDE_CONFIG_DIR": home + "/w/.claude", "ANTHROPIC_API_KEY": DELETE_ENV_VAR}
+windows = {1: W(1, {}), 2: W(2, dict(work)), 3: W(3, {"AMETHYSTORA_AGENT_PROFILE_PIN": DELETE_ENV_VAR}), 4: W(4, dict(work), "1"),
+           5: W(5, {"AMETHYSTORA_AGENT_PROFILE_PIN": "-work"}), 6: W(6, {"AMETHYSTORA_AGENT_PROFILE_PIN": "gone"}), 7: W(7, {}), 8: W(8, {})}
+windows[7].child = Away()
+# A program in front that cannot be looked at (here one that is gone): kitty decides, as before
+windows[8].child = Away()
+windows[8].child.pid_for_cwd = 2 ** 31 - 1
+class Boss:
+    def __init__(self, front=None):
+        self.window_for_dispatch, self.active_window_for_cwd, self.window_id_map = None, front, windows
+    def launch(self, *a): calls.append(("launch",) + a)
+    def new_tab_with_cwd(self): calls.append(("tab",))
+    def new_os_window_with_cwd(self): calls.append(("os-window",))
+    def show_error(self, title, msg): calls.append(("error", msg))
+def run(id, where="split", front=None):
+    del calls[:]
+    h(["profile_window.py", where], None, id, Boss(front))
+    return calls[:]
+plain = [("launch", "--cwd=current", "--location=split")]
+for id in (1, 3, 4, 5, 99):
+    if run(id) != plain or run(id, "tab") != [("tab",)] or run(id, "os-window") != [("os-window",)]: raise SystemExit((id, calls))
+for where, location, kind in (("split", "split", "window"), ("tab", "default", "tab"), ("os-window", "default", "os-window")):
+    if run(2, where) != [("profile", "current", location, kind, "id:2", ".", [], work)]: raise SystemExit(calls)
+# The keys reach the kitten with the overlay in front (window 9), whose window is the profile's
+if run(9, front=windows[2]) != [("profile", "current", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
+if [c[0] for c in run(6)] != ["error"]: raise SystemExit(calls)
+set_default_env({"AMETHYSTORA_AGENT_PROFILE_PIN": "work"})
+if run(1) != plain: raise SystemExit(calls)
+set_default_env({"AMETHYSTORA_AGENT_PROFILE_PIN": "gone"})
+if [c[0] for c in run(1)] != ["error"]: raise SystemExit(calls)
+set_default_env()
+os.chdir("/")
+if run(7) != plain or run(8) != plain or run(8, "tab") != [("tab",)]: raise SystemExit(calls)
+away = tempfile.mkdtemp()
+os.chdir(away)
+os.rmdir(away)
+# ...and the new one stays in the window's session, as the actions put theirs
+moved = ("launch", "--cwd=/shell", "--source-window=id:7", "--add-to-session=.")
+if run(7) != [moved + ("--location=split",)] or run(7, "tab") != [moved + ("--type=tab",)]: raise SystemExit(calls)
+os.chdir("/")
+EOF
 
 # Time and the terminal (plans/ui-ideas/spec-time.md). kitty says when a long command ends while its window is behind
 # (its own setting), and reads the options `ame desktop` writes for the account last, which user-setup makes for
@@ -1392,11 +1467,19 @@ test ! -e /usr/lib/udev/rules.d/90-amethystora-pull-key.rules
 grep -q 'pull_key_rule_as_written' /usr/libexec/amethystora-security-watch
 grep -qx 'ExecCondition=/usr/libexec/amethystora-security-config --is PULL_KEY lock poweroff' /usr/lib/systemd/system/amethystora-pull-key.service
 bash /ctx/build_files/shared/test-pull-key.sh
-# What the snapshots and the backup leave out: root's list of subvolumes and the account's own patterns, each changed by one
-# helper; the list ships empty (no file), the watcher accepts it in /etc, and both recipes hand their words to the helpers
+# What the snapshots and the backup leave out: root's list of folders left out where they are and the account's own patterns,
+# each changed by one helper; the list ships empty (no file), the watcher accepts it in /etc, and both recipes hand their words
+# to the helpers. How often the snapshots are taken and the space they hold are amethystora-snapshot-settings', the timer's own
+# every hour until it is changed. What an earlier version left in its folder of root's goes back at the next start
 test -x /usr/libexec/amethystora-snapshot-exclude
+test -x /usr/libexec/amethystora-snapshot-settings
 test -x /usr/libexec/amethystora-backup-exclude
 test ! -e /etc/amethystora/snapshot-excludes
+test ! -e /etc/systemd/system/amethystora-home-snapshot.timer.d
+grep -qx 'OnCalendar=hourly' /usr/lib/systemd/system/amethystora-home-snapshot.timer
+[[ "$(systemctl is-enabled amethystora-snapshot-exclude-recover.service)" == enabled ]]
+grep -qx 'ConditionPathExists=|/var/home/.amethystora-snapshot-exclude' /usr/lib/systemd/system/amethystora-snapshot-exclude-recover.service
+grep -qx 'ExecStart=/usr/libexec/amethystora-snapshot-exclude recover --at-boot' /usr/lib/systemd/system/amethystora-snapshot-exclude-recover.service
 grep -q 'amethystora/snapshot-excludes' /usr/libexec/amethystora-security-watch
 grep -q '^ransomware ACTION="" \*MORE:' /usr/share/amethystora/just/security.just
 grep -q 'exec /usr/libexec/amethystora-backup-exclude' /usr/share/amethystora/just/backup.just
@@ -3641,6 +3724,14 @@ grep -qxF "startup *ARGS:" /usr/share/amethystora/just/apps.just
 test -x /usr/libexec/amethystora-startup
 grep -qF 'HIDDEN = "[Desktop Entry]\nHidden=true\n"' /usr/libexec/amethystora-startup
 grep -q "hidden_autostart" /usr/libexec/amethystora-security-watch
+# Only what is serious and new is said: each finding once, normal ones at most hourly, a key in ~/.ssh and the Vault's
+# SSH files by their content (test-security-watch.sh plants each)
+grep -q "^REPEAT_QUIET=" /usr/libexec/amethystora-security-watch
+grep -q "^NOTIFY_EVERY=3600" /usr/libexec/amethystora-security-watch
+grep -q "^vault_as_written()" /usr/libexec/amethystora-security-watch
+# Each log is read once a run, not once for each key; /proc/modules is read through cat, never seeked line by line
+grep -q "^audit_extract()" /usr/libexec/amethystora-security-watch
+grep -q 'done < <(cat /proc/modules)' /usr/libexec/amethystora-security-status
 grep -qF "[SECURITY, \`apps/\${id}\`]" "${UI_EXTENSION}/modules/appgrid/looks.js"
 grep -qE "ame security|amethystora-security-config|hardening" "${UI_EXTENSION}/modules/appgrid/looks.js" && false
 # Templates seeded once, never executable; Downloads tidied by a user timer nobody has enabled
@@ -3691,6 +3782,8 @@ grep -qx 'Type=exec' /usr/lib/systemd/system/amethystora-start-times.service
 grep -qx 'RemainAfterExit=yes' /usr/lib/systemd/system/amethystora-start-times.service
 grep -qx 'PrivateNetwork=yes' /usr/lib/systemd/system/amethystora-start-times.service
 grep -qx 'RuntimeDirectoryPreserve=yes' /usr/lib/systemd/system/amethystora-start-times.service
+# ...with no line this systemd ignores and says so at every boot (CPUAccounting=, since 258)
+[[ -z "$(systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-start-times.service 2>&1)" ]]
 test ! -e /usr/lib/systemd/system/amethystora-start-times.timer
 grep -q '^start-times CHOICE="":' /usr/share/amethystora/just/system.just
 # The Manual's moving cards: each clip a page shows is a WebM of at most 300 KB with its PNG poster of at most 40 KB,
@@ -3753,6 +3846,22 @@ grep -qF "get('workspaces')?.arriving?.(window)" "${UI_EXTENSION}/modules/motion
 "${NODE[@]}" /ctx/build_files/shared/test-sets.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-flat-battery.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-desk-layouts.mjs
+# The Super card's section of the app in front (windows/appkeys.js): every file of shortcuts the image ships is one the card
+# takes, and kitty's keys are those the image's kitty.conf sets (appkeysdata.js, which has no GNOME in it, under node);
+# the files are read asynchronously, never in the shell's main loop
+for file in /usr/share/amethystora/shortcuts/*.json; do
+    jq -e 'if has("same-as") then (.["same-as"] | type == "string")
+        else (.shortcuts | type == "array" and length > 0 and all(.label | type == "string")) end' "${file}" >/dev/null ||
+        { echo "${file} is not a list of shortcuts"; exit 1; }
+done
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/windows/appkeysdata.js" && false
+[[ -z "$(grep -nE '[a-z0-9]_sync\(|file_get_contents|load_contents\(' "${UI_EXTENSION}/modules/windows/appkeys.js")" ]]
+# ...and opens no settings a file of the account's names, nor a schema that needs a path (GLib would end the shell): the
+# checks come before the one place it makes a settings object
+[[ "$(grep -c 'new Gio.Settings' "${UI_EXTENSION}/modules/windows/appkeys.js")" == 1 ]]
+awk '/settingsOf\(found, true\) !== schemaId/ { a = NR } /schema\.get_path\(\) === null/ { b = NR }
+    /new Gio\.Settings/ { c = NR } END { exit !(a && b && a < c && b < c) }' "${UI_EXTENSION}/modules/windows/appkeys.js"
+"${NODE[@]}" /ctx/build_files/shared/test-app-shortcuts.mjs /usr/share/amethystora/shortcuts /etc/xdg/kitty/kitty.conf
 # Keep (plans/ui-ideas/r7/spec-keep.md): put a workspace away (R7-34), charged by the time you leave (R7-70), start from your backup (R7-55) and back up to
 # your other computer (R7-35). What is private is sealed in the Vault and never written in the clear (the stand-in Vault in test-vault-stand-in.py really
 # encrypts); the data of the first two has no GNOME in it and is checked under node; the backup's tests run the real restic and rclone over loopback
@@ -3954,6 +4063,11 @@ test -f /usr/lib/systemd/system/clamd@.service.d/10-amethystora.conf
 # the fixed origin keys are registered with) before 1.4.0, or when it is not root-owned or is writable.
 grep -qE "^auth\s+sufficient\s+pam_u2f\.so" /etc/pam.d/system-auth
 grep -q "^origin = pam://amethystora$" /etc/security/pam_u2f.conf
+# ...and its line while it waits for a touch says what to do, where sudo and the text consoles ask the key (the login and
+# lock screens' own, in the system's language, is pam_amethystora_any.so's, checked with gdm-password-auth-substack below)
+grep -qx "cue_prompt = Touch your security key" /etc/security/pam_u2f.conf
+grep -qE "^auth\s+sufficient\s+pam_u2f\.so(\s.*)?\scue(\s|$)" /etc/pam.d/system-auth
+grep -qE "^auth\s+sufficient\s+pam_u2f\.so(\s.*)?\scue(\s|$)" /etc/pam.d/password-auth
 [[ "$(stat -c '%U %a' /etc/security/pam_u2f.conf)" == "root 644" ]]
 [[ "$(printf '%s\n' 1.4.0 "$(rpm -q --queryformat '%{VERSION}' pam-u2f)" | sort -V | head -n1)" == 1.4.0 ]]
 
@@ -4582,13 +4696,52 @@ conv, handle = Conv(None, None), ctypes.c_void_p()
 assert pam.pam_start(b"other", b"root", ctypes.byref(conv), ctypes.byref(handle)) == 0
 answers = []
 for mode in sys.argv[1:]:
-    argv = (ctypes.c_char_p * 1)(mode.encode())
-    answers.append(str(module.pam_sm_authenticate(handle, 0, 1, argv)))
+    words = mode.encode().split()
+    argv = (ctypes.c_char_p * len(words))(*words)
+    answers.append(str(module.pam_sm_authenticate(handle, 0, len(words), argv)))
 pam.pam_end(handle, 0)
 print(" ".join(answers))
 PY
 }
 [[ "$(pam_any check duress-password-off)" == "0 0" ]]
+# The login and lock screens (gdm-password, through GDM's gdm-password-auth-substack, which the image's in /etc replaces)
+# ask for the password before the security key, so that a right password signs in at once and the key's line comes after
+# Enter, where GNOME Shell does not fade it. Its first line jumps to password-auth itself, the last but one auth line,
+# whenever password-auth is not the image's own setup; the rest is GDM's file.
+GDM_AUTH=/etc/pam.d/gdm-password-auth-substack
+# GDM's own, which the image's shadows: whatever a GDM update changes in it has to be carried into the image's by hand,
+# so any change fails here (its lines with comments and blank lines left out, and spaces made single)
+[[ "$(sed -e 's/#.*//' /usr/lib/pam.d/gdm-password-auth-substack | awk 'NF { $1 = $1; print }')" == "auth include password-auth
+auth required pam_deny.so
+password include password-auth
+password required pam_deny.so" ]]
+grep -qxE 'auth[[:space:]]+substack[[:space:]]+gdm-password-auth-substack' /usr/lib/pam.d/gdm-password
+[[ "$(awk '$1 == "auth" { $1 = $1; print }' "${GDM_AUTH}")" == "auth [success=ignore default=9] pam_amethystora_any.so check password-auth
+auth required pam_env.so
+auth required pam_faildelay.so delay=2000000
+auth required pam_faillock.so preauth silent
+auth sufficient pam_unix.so nullok
+auth [success=1 default=ignore] pam_amethystora_any.so duress-password-off password-auth
+auth [success=done default=ignore] pam_exec.so quiet expose_authtok /usr/libexec/amethystora-duress-pam
+auth sufficient pam_amethystora_any.so security-key password-auth
+auth required pam_faillock.so authfail
+auth requisite pam_deny.so
+auth include password-auth
+auth required pam_deny.so" ]]
+[[ "$(awk '$1 == "password" { $1 = $1; print }' "${GDM_AUTH}")" == "password include password-auth
+password required pam_deny.so" ]]
+# ...the setup it takes over being password-auth with the key, which it reads from there
+[[ "$(awk '$1 == "auth" { $1 = $1; print }' /etc/pam.d/password-auth)" == "auth required pam_env.so
+auth required pam_faildelay.so delay=2000000
+auth required pam_faillock.so preauth silent
+auth sufficient pam_u2f.so cue
+auth sufficient pam_unix.so nullok
+auth required pam_faillock.so authfail
+auth required pam_deny.so" ]]
+[[ "$(pam_any 'check password-auth' 'duress-password-off password-auth')" == "0 0" ]]
+# The key's line is pam_u2f's own answer: root has no registered key, which pam_u2f calls PAM_AUTHINFO_UNAVAIL (9)
+[[ "$(pam_any 'check password-auth' 'security-key password-auth')" == "0 9" ]]
+[[ "$(pam_any 'check /etc/shadow' 'security-key /etc/shadow')" == "3 3" ]]
 PAM_ANY_TEST="$(mktemp -d)"
 cp -a /etc/authselect "${PAM_ANY_TEST}/before"
 for step in "enable with-duress-password:0 25" "enable with-guest-login:0 25" \
@@ -4596,6 +4749,8 @@ for step in "enable with-duress-password:0 25" "enable with-guest-login:0 25" \
     "enable with-pam-u2f-2fa:25 25" "disable with-pam-u2f-2fa:0 0" "enable without-nullok:25 25" "disable without-nullok:0 0"; do
     authselect "${step%% *}-feature" "$(cut -d' ' -f2 <<<"${step%%:*}")" >/dev/null
     [[ "$(pam_any check duress-password-off)" == "${step#*:}" ]]
+    # gdm-password-auth-substack's reading of password-auth, which carries the guest login's two lines, answers the same
+    [[ "$(pam_any 'check password-auth' 'duress-password-off password-auth')" == "${step#*:}" ]]
 done
 diff -r "${PAM_ANY_TEST}/before" /etc/authselect
 rm -rf "${PAM_ANY_TEST}"
@@ -5591,6 +5746,10 @@ if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
     done
     grep -q '^add_drivers+=' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf
     grep -qE 'force_drivers|nvidia_peermem|nvidia_uvm' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf && false
+    # nouveau, blacklisted here, stays out of the initramfs with its ~100 MB of GSP firmware
+    grep -qx 'omit_drivers+=" nouveau "' /usr/lib/dracut/dracut.conf.d/99-nvidia.conf
+    grep -q 'drm/nouveau/nouveau\.ko' <<<"${INITRAMFS_FILES}" && false
+    grep -qE 'firmware/nvidia/[^/]+/gsp/gsp-' <<<"${INITRAMFS_FILES}" && false
 fi
 # ...whose services are skipped where the driver is not loaded, rather than restarted until the machine is degraded
 if [[ "${IMAGE_NAME}" =~ nvidia ]]; then

@@ -30,6 +30,9 @@ pub struct SyncPage {
     note: gtk::Label,
     /// What the server cannot hold, said under the kinds
     caution: gtk::Box,
+    /// What the page was last drawn from: read again the same (a choice that came back as it was), it is left as it is,
+    /// with an address being typed in it
+    drawn: amethystora_ui::keep::Drawn,
     me: std::cell::RefCell<std::rc::Weak<SyncPage>>,
 }
 
@@ -162,7 +165,7 @@ impl SyncPage {
         page.append(&conflicts);
         page.append(&widgets::p(&t!("The server sees only encrypted items, but it can try to trick an app. Use a server you trust, and keep your most sensitive items Off."), &["soft", "small"]));
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(SyncPage { vault: vault.clone(), root, head_chip, server, conflicts, columns, kinds, note, caution, me: std::cell::RefCell::new(std::rc::Weak::new()) });
+        let this = Rc::new(SyncPage { vault: vault.clone(), root, head_chip, server, conflicts, columns, kinds, note, caution, drawn: Default::default(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         this.idle_kinds();
         this
@@ -193,12 +196,16 @@ impl SyncPage {
             words.set_hexpand(true);
             row.append(&words);
             let current = status["kinds"][word].as_str().unwrap_or("off").to_string();
-            let vault = self.vault.clone();
+            let (vault, page) = (self.vault.clone(), self.me.borrow().clone());
             row.append(&widgets::seg(&[("off", t!("Off")), ("on", t!("On"))], &current, move |value| {
-                let (vault, value) = (vault.clone(), value.to_string());
+                let (vault, page, value) = (vault.clone(), page.clone(), value.to_string());
                 glib::spawn_future_local(async move {
                     if let Err(trouble) = vault.call(json!({"op": "sync-kind", "kind": word, "choice": value})).await {
                         vault.say(&trouble.words());
+                    }
+                    // The choice clicked shows already: drawn again whatever comes back, so that one refused is put back
+                    if let Some(page) = page.upgrade() {
+                        page.drawn.forget();
                     }
                     vault.reload_current();
                 });
@@ -331,19 +338,26 @@ impl Page for SyncPage {
         vault.clone().spawn(async move |_| {
             let status = vault.call(json!({"op": "sync-status"})).await;
             let Some(page) = weak.upgrade() else { return };
-            match status {
-                Ok(status) if status["connected"] == json!(true) => {
+            let connected = status.as_ref().ok().filter(|status| status["connected"] == json!(true));
+            if !page.drawn.changed(&connected.map(|status| &status.0)) {
+                return;
+            }
+            // Drawn again where it was scrolled to, with the focus on the same choice
+            let kept = amethystora_ui::keep::keep(&page.root, &page.root);
+            match connected {
+                Some(status) => {
                     page.head_chip.set_label(&t!("Connected"));
                     page.head_chip.add_css_class("ok");
-                    page.connected(&status);
-                    page.connected_kinds(&status);
+                    page.connected(status);
+                    page.connected_kinds(status);
                 }
-                _ => {
+                None => {
                     page.head_chip.set_label(&t!("Not connected"));
                     page.head_chip.remove_css_class("ok");
                     page.not_connected();
                 }
             }
+            kept.restore();
         });
     }
 

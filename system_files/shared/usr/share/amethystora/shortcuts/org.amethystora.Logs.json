@@ -1,0 +1,14 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>f", "label": "Search"},
+    {"keys": "j", "label": "Next entry"},
+    {"keys": "k", "label": "Previous entry"},
+    {"keys": "Escape", "label": "Close the entry"},
+    {"keys": "Home", "label": "The top of the list"},
+    {"keys": "End", "label": "The end of the list"},
+    {"keys": "<Control>r", "label": "Read again"},
+    {"keys": "<Control>equal", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"},
+    {"keys": "<Control>0", "label": "Actual size"}
+  ]
+}

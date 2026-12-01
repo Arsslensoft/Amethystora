@@ -26,3 +26,8 @@ Primero muestra lo que haría, y solo hace las partes que elija: cambiar a la mi
 Homebrew; volver a crear los contenedores e instalar lo que había en ellos; volver a activar las
 extensiones; poner el tema. `ame restore-setup <snapshot>` elige una configuración anterior. Sus
 archivos en sí se recuperan con restic.
+
+Las [instantáneas](viruses.md#ransomware-protection) se activan y desactivan en Seguridad, que Copias de
+seguridad abre. La página **Estado** de Copias de seguridad dice con qué frecuencia se toman y el espacio
+que ocupan, y cambia ambas cosas, y las carpetas que excluyen, cada una en una terminal que pide la
+contraseña de un administrador.

@@ -33,7 +33,7 @@ pub fn main() -> glib::ExitCode {
 }
 
 /// What the page keeps between drawings, as update.js's `state`
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct PageState {
     status: Option<Status>,
     /// "Update now" was pressed and the update has not been seen yet
@@ -84,6 +84,8 @@ pub struct Updates {
     // --- What update.js kept ------------------------------------------------------------------------------
     state: RefCell<PageState>,
     live: RefCell<page::Live>,
+    /// What the page was last drawn from: read again the same, it is not drawn again
+    drawn: amethystora_ui::keep::Drawn,
     /// What tells the window that automatic updates were switched, an update staged or found waiting, elsewhere
     follow: RefCell<Option<Rc<amethystora_ui::live::Live>>>,
 }
@@ -138,6 +140,7 @@ impl Updates {
             send_timer: RefCell::new(None),
             state: RefCell::new(PageState::default()),
             live: RefCell::new(page::Live::default()),
+            drawn: Default::default(),
             follow: RefCell::new(None),
         });
         shell.window.set_title(Some(&amethystora_ui::t!("Amethystora Updates")));
@@ -216,7 +219,7 @@ impl Updates {
         self.state.borrow_mut().loaded = backend::now();
         let status = self.status().await;
         self.state.borrow_mut().status = Some(status);
-        self.render();
+        self.refresh();
         let wanted = std::mem::take(&mut self.state.borrow_mut().wants_update);
         if wanted && self.hero_kind() != "running" {
             self.rc().start_update();

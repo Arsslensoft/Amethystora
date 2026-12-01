@@ -538,9 +538,18 @@ msgid "They are taken every hour. See why the last ones were not with:"
 msgstr "Se toman cada hora. Vea por qué no se tomaron las últimas con:"
 
 #: usr/libexec/amethystora-security-status
+msgid "They are taken on the schedule chosen with ame security ransomware frequency. See why the last ones were not with:"
+msgstr "Se toman con la frecuencia elegida con ame security ransomware frequency. Vea por qué no se tomaron las últimas con:"
+
+#: usr/libexec/amethystora-security-status
 #, sh-format
 msgid "The home folders are snapshotted every hour. The latest is from ${AT}"
 msgstr "Se toma una instantánea de las carpetas personales cada hora. La última es de las ${AT}"
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "The home folders are snapshotted on the schedule chosen. The latest is from ${AT}"
+msgstr "Se toman instantáneas de las carpetas personales con la frecuencia elegida. La última es de las ${AT}"
 
 #: usr/libexec/amethystora-security-status
 #, sh-format
@@ -644,6 +653,11 @@ msgstr "Un archivo normal en /dev, donde solo debe haber dispositivos: ${file}"
 #, sh-format
 msgid "The kernel module ${name} did not come with this image"
 msgstr "El módulo del núcleo ${name} no vino con esta imagen"
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "The kernel module ${name} is loaded but hidden from /sys/module"
+msgstr "El módulo del kernel ${name} está cargado pero oculto en /sys/module"
 
 #: usr/libexec/amethystora-security-status
 #, sh-format
@@ -5978,6 +5992,10 @@ msgstr "Responder"
 msgid "Dismiss"
 msgstr "Descartar"
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/media.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/touch/ring.js usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Back"
+msgstr "Atrás"
+
 #: apps/connect/src/plugins.rs
 #, python-brace-format
 msgid "Missed call from {caller}"
@@ -6504,6 +6522,10 @@ msgstr "También entiende tipos de archivo, fechas y tamaños."
 msgid "Home"
 msgstr "Carpeta personal"
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json
+msgid "Lock"
+msgstr "Bloquear"
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
 msgid "Holding Super"
 msgstr "Manteniendo Super"
@@ -6511,6 +6533,282 @@ msgstr "Manteniendo Super"
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
 msgid "Let go and it disappears. Control has every shortcut."
 msgstr "Suelta y desaparece. Control tiene todos los atajos."
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "PgUp"
+msgstr "RePág"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "PgDn"
+msgstr "AvPág"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Backspace"
+msgstr "Retroceso"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Return"
+msgstr "Intro"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Delete"
+msgstr "Supr"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Home"
+msgstr "Inicio"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "End"
+msgstr "Fin"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Tab"
+msgstr "Tab"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Split"
+msgstr "Dividir"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "New splits, tabs and windows open in this folder; from a terminal of an agent profile, on the same profile."
+msgstr "Las divisiones, pestañas y ventanas nuevas se abren en esta carpeta; desde una terminal de un perfil de agente, en el mismo perfil."
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "New splits, tabs and windows open in this folder."
+msgstr "Las divisiones, pestañas y ventanas nuevas se abren en esta carpeta."
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Nautilus.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "New tab"
+msgstr "Pestaña nueva"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Close the tab"
+msgstr "Cerrar la pestaña"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Previous tab"
+msgstr "Pestaña anterior"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Next tab"
+msgstr "Pestaña siguiente"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "One split at a time, and back"
+msgstr "Una división a la vez, y volver"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Search what scrolled past"
+msgstr "Buscar en lo que ya pasó"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Paste"
+msgstr "Pegar"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "A character by its name"
+msgstr "Un carácter por su nombre"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Bigger text"
+msgstr "Texto más grande"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Smaller text"
+msgstr "Texto más pequeño"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Last command's output"
+msgstr "Salida de la última orden"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Open a link from the keyboard"
+msgstr "Abrir un enlace con el teclado"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Text size back"
+msgstr "Restablecer el tamaño del texto"
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Scrollback in a pager"
+msgstr "Historial en un paginador"
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Full screen"
+msgstr "Pantalla completa"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Security.json
+msgid "Clear the search"
+msgstr "Borrar la búsqueda"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json
+msgid "Read again"
+msgstr "Volver a leer"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Zoom in"
+msgstr "Ampliar"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Zoom out"
+msgstr "Reducir"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Actual size"
+msgstr "Tamaño real"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Next entry"
+msgstr "Entrada siguiente"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Previous entry"
+msgstr "Entrada anterior"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Close the entry"
+msgstr "Cerrar la entrada"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "The top of the list"
+msgstr "Principio de la lista"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "The end of the list"
+msgstr "Final de la lista"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Manual.json
+msgid "Forward"
+msgstr "Adelante"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "New note"
+msgstr "Nota nueva"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Tasks"
+msgstr "Tareas"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Editor, preview or both"
+msgstr "Editor, vista previa o ambos"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Bold"
+msgstr "Negrita"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Italic"
+msgstr "Cursiva"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Link"
+msgstr "Enlace"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Vault.json
+msgid "Add"
+msgstr "Añadir"
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Find"
+msgstr "Buscar"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Type a location"
+msgstr "Escribir una ubicación"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "New folder"
+msgstr "Carpeta nueva"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Move to the trash"
+msgstr "Mover a la papelera"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Preview"
+msgstr "Vista previa"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Hidden files"
+msgstr "Archivos ocultos"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "The folder above"
+msgstr "La carpeta superior"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "List view"
+msgstr "Vista de lista"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Grid view"
+msgstr "Vista de cuadrícula"
+
+#: usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Every tab"
+msgstr "Todas las pestañas"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "New document"
+msgstr "Documento nuevo"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Save"
+msgstr "Guardar"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Save as"
+msgstr "Guardar como"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Find and replace"
+msgstr "Buscar y reemplazar"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Go to a line"
+msgstr "Ir a una línea"
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Close the document"
+msgstr "Cerrar el documento"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "The address bar"
+msgstr "La barra de direcciones"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Reopen a closed tab"
+msgstr "Reabrir una pestaña cerrada"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Find in the page"
+msgstr "Buscar en la página"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Reload"
+msgstr "Recargar"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Bookmark the page"
+msgstr "Añadir la página a marcadores"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "New private window"
+msgstr "Ventana privada nueva"
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Developer tools"
+msgstr "Herramientas de desarrollo"
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
 msgid "Emoji"
@@ -6532,6 +6830,133 @@ msgstr "Palabras de todos los días como «papelera» o «administrador de tarea
 msgid "“pdf from last week” or “big videos” finds files by their kind, date and size, from GNOME's own file index."
 msgstr "«pdf de la semana pasada» o «vídeos grandes» encuentra archivos por tipo, fecha y tamaño, en el índice de archivos de GNOME."
 
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Notes"
+msgstr "Notas"
+
 #: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
 msgid "Donate"
 msgstr "Donar"
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your fingerprint or security key, or type your password"
+msgstr "Use su huella digital o su llave de seguridad, o escriba su contraseña"
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your fingerprint, or type your password"
+msgstr "Use su huella digital, o escriba su contraseña"
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your security key, or type your password"
+msgstr "Use su llave de seguridad, o escriba su contraseña"
+
+#: apps/pam-any/src/key.rs
+msgid "Touch your security key"
+msgstr "Toque su llave de seguridad"
+
+#: usr/share/amethystora/just/security.just
+msgid "At the login and lock screens, type your password, or press Enter with the box empty and touch the key when asked."
+msgstr "En las pantallas de inicio de sesión y de bloqueo, escriba su contraseña, o pulse Intro con el campo vacío y toque la llave cuando se le pida."
+
+#: usr/share/amethystora/just/security.just
+msgid "Leaving a folder out of the snapshots saves the disk space they keep for what changes in it, such as games, containers and virtual machines. From now on, what changes in it is not kept: ransomware that encrypts it can be undone only from a backup."
+msgstr "Excluir una carpeta de las instantáneas ahorra el espacio en disco que guardan para lo que cambia en ella, como juegos, contenedores y máquinas virtuales. A partir de ahora no se conserva lo que cambie en ella: un ransomware que la cifre solo se puede deshacer desde una copia de seguridad."
+
+#: usr/share/amethystora/just/security.just
+msgid "The folder stays where it is, and you go on using it as before: nothing is moved or copied, so it takes a moment whatever uses it. The snapshots already taken keep it as it was, for up to two weeks."
+msgstr "La carpeta se queda donde está y la sigue usando como antes: no se mueve ni se copia nada, así que lleva un momento, la use lo que la use. Las instantáneas ya tomadas la conservan como estaba, durante hasta dos semanas."
+
+#: usr/share/amethystora/just/security.just
+msgid "This folder holds more than 100 000 files. Each snapshot leaves them out by deleting them from its own copy, which takes a while every time, at idle priority: Backups and ame security ransomware frequency say how long the latest took."
+msgstr "Esta carpeta contiene más de 100 000 archivos. Cada instantánea los excluye borrándolos de su propia copia, lo que lleva un rato cada vez, con la prioridad más baja: Copias de seguridad y ame security ransomware frequency dicen cuánto tardó la última."
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Leave ${folder} out of the snapshots?"
+msgstr "¿Excluir ${folder} de las instantáneas?"
+
+#: usr/share/amethystora/just/security.just
+msgid "The next snapshot keeps the folder again. One that an earlier version made a subvolume of its own becomes a plain folder again, with the same files, and nothing may use it meanwhile: close the apps that do first."
+msgstr "La próxima instantánea vuelve a conservar la carpeta. Una que una versión anterior convirtió en un subvolumen propio vuelve a ser una carpeta normal, con los mismos archivos, y nada puede usarla mientras tanto: cierre antes las aplicaciones que la usen."
+
+#: usr/share/amethystora/just/security.just
+msgid "every 15 minutes"
+msgstr "cada 15 minutos"
+
+#: usr/share/amethystora/just/security.just
+msgid "every 30 minutes"
+msgstr "cada 30 minutos"
+
+#: usr/share/amethystora/just/security.just
+msgid "every hour"
+msgstr "cada hora"
+
+#: usr/share/amethystora/just/security.just
+msgid "every 2 hours"
+msgstr "cada 2 horas"
+
+#: usr/share/amethystora/just/security.just
+msgid "every 4 hours"
+msgstr "cada 4 horas"
+
+#: usr/share/amethystora/just/security.just
+msgid "every 6 hours"
+msgstr "cada 6 horas"
+
+#: usr/share/amethystora/just/security.just
+msgid "every 12 hours"
+msgstr "cada 12 horas"
+
+#: usr/share/amethystora/just/security.just
+msgid "once a day"
+msgstr "una vez al día"
+
+#: usr/share/amethystora/just/security.just
+msgid "More often keeps more of what changes in a day, and costs only the disk space of what changes in between. Less often loses more of the hours before ransomware struck. Which are kept stays the same: every one from the last day, and one a day for two weeks."
+msgstr "Con más frecuencia se conserva más de lo que cambia en un día, y solo cuesta el espacio en disco de lo que cambia entre una y otra. Con menos frecuencia se pierden más horas de las anteriores al ataque del ransomware. Las que se conservan siguen siendo las mismas: todas las del último día, y una al día durante dos semanas."
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Leaving the folders out took ${took} seconds in the latest snapshot, and each snapshot takes about that long again, at idle priority."
+msgstr "Excluir las carpetas llevó ${took} segundos en la última instantánea, y cada instantánea vuelve a tardar más o menos lo mismo, con la prioridad más baja."
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Snapshot the home folders ${often} from now on?"
+msgstr "¿Tomar instantáneas de las carpetas personales ${often} a partir de ahora?"
+
+#: usr/share/amethystora/just/security.just
+msgid "btrfs can count the disk space each snapshot holds alone, which deleting it would free, and all of them together. It does so with quota groups, which cost a little time on the whole disk whenever a snapshot is taken or deleted. Counting everything the first time takes a while."
+msgstr "btrfs puede contar el espacio en disco que ocupa cada instantánea por sí sola, que es lo que liberaría borrarla, y el de todas juntas. Lo hace con grupos de cuotas, que cuestan un poco de tiempo en todo el disco cada vez que se toma o se borra una instantánea. Contarlo todo la primera vez lleva un rato."
+
+#: usr/share/amethystora/just/security.just
+msgid "Measure the space the snapshots hold?"
+msgstr "¿Medir el espacio que ocupan las instantáneas?"
+
+#: usr/share/amethystora/just/security.just
+msgid "Change how often"
+msgstr "Cambiar la frecuencia"
+
+#: usr/share/amethystora/just/security.just
+msgid "How often? (15min, 30min, hourly, 2h, 4h, 6h, 12h or daily)"
+msgstr "¿Con qué frecuencia? (15min, 30min, hourly, 2h, 4h, 6h, 12h o daily)"
+
+#: usr/share/amethystora/just/security.just
+msgid "Every hour, or as often as ame security ransomware frequency says, a read-only snapshot of every home folder on this machine. Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can write: changing or deleting one takes root. Kept: every snapshot from the last day, and one a day for two weeks."
+msgstr "Cada hora, o con la frecuencia que indique ame security ransomware frequency, una instantánea de solo lectura de cada carpeta personal de este equipo. Un ransomware que se ejecute como usted puede cifrar todo lo que usted puede escribir, y una instantánea no es algo que usted pueda escribir: cambiarla o borrarla requiere root. Se conservan todas las instantáneas del último día, y una al día durante dos semanas."
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Copy"
+msgstr "Copiar"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "History"
+msgstr "Historial"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/dialogs.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/folders.js usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Rename"
+msgstr "Renombrar"
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/menus.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "New window"
+msgstr "Ventana nueva"

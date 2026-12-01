@@ -12,3 +12,7 @@
 //pki
 # tuned writes the module options of its profile when it applies one
 /etc/modprobe.d/tuned.conf
+# semanage takes its locks, which it opens for writing, whenever it is asked anything (podman, container-selinux
+# and setroubleshoot ask it): a lock is no setting
+/etc/selinux/targeted/semanage.read.LOCK
+/etc/selinux/targeted/semanage.trans.LOCK

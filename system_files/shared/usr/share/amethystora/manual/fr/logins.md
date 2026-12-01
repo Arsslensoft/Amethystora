@@ -13,8 +13,15 @@ ame security key
 Choisissez **Add a fingerprint key** pour un modèle à empreinte digitale, afin que la clé vérifie votre
 empreinte et pas seulement un contact. La clé a d’abord besoin d’un code PIN, et un modèle à empreinte
 digitale d’un doigt enregistré : définissez-les dans Firefox à l’adresse `about:webauthn`, ou avec
-`ykman fido fingerprints add` sur une YubiKey Bio. Enregistrez une deuxième clé en secours. Votre mot de
-passe continue de fonctionner chaque fois qu’aucune clé enregistrée n’est branchée.
+`ykman fido fingerprints add` sur une YubiKey Bio. Enregistrez une deuxième clé en secours. La clé ou le mot
+de passe, l’un ou l’autre seul, suffit : la clé n’est jamais une étape de plus après le mot de passe.
+
+Aux écrans de connexion et de verrouillage, saisissez votre mot de passe comme d’habitude : s’il est juste,
+vous êtes connecté aussitôt. Pour utiliser la clé à la place, appuyez sur Entrée avec le champ du mot de passe
+vide : *Touchez votre clé de sécurité* s’affiche, et un contact vous connecte. La même ligne suit un mot de
+passe erroné quand une clé enregistrée est branchée. Sans clé enregistrée branchée, rien ne l’attend. `sudo`
+et les consoles texte demandent d’abord la clé : quand une clé enregistrée est branchée, ils affichent
+*Touch your security key* et attendent le contact, ou que la clé abandonne, avant le mot de passe.
 
 ## Connexion par empreinte digitale
 

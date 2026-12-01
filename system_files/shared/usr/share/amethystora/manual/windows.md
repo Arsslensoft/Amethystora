@@ -15,7 +15,7 @@ see [Tiling](tiling.md); for floating windows, [the classic layout](classic-layo
 | `Super+Alt+P` | Keep the window on top, or let it go |
 | `Super+Alt+T` | Reopen the app you just closed |
 | `Super+Alt` and scroll | See through a window, when see-through windows are on |
-| Hold `Super` | The main shortcuts, and numbers on the dock |
+| Hold `Super` | The main shortcuts, those of the app you are in, and numbers on the dock |
 | `` Super+` `` | Switch between the windows of the app you are in |
 
 The three lights on the right of every title bar minimise, maximise and close the window: amber, green and red in

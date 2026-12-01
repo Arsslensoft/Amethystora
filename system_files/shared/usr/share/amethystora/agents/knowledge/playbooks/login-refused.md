@@ -4,12 +4,15 @@
 The account is locked after wrong passwords; the right password is refused at login, the lock screen or
 `sudo`; a text console or SSH login is refused at some hours; SSH asks for a code, says "Too many
 authentication failures", or does not connect; a finger or security key is ignored; a domain account
-cannot log in.
+cannot log in; the login or lock screen spins after the password, waiting for a security key.
 
 ## Look
 - `state security`, and `state security-settings` filtered by `lockout`, `failed-logins` or
   `ssh-settings`: whether a switch was changed.
-- `logs` with grep `pam_faillock|pam_malcontent|authentication failure|Too many`.
+- `logs` with grep `pam_faillock|pam_malcontent|authentication failure|Too many`; with a key, the
+  audit line's `grantors=` (`pam_u2f` or `pam_amethystora_any` for the key, `pam_unix` for the password).
+- `cat /etc/pam.d/gdm-password-auth-substack /etc/security/pam_u2f.conf`, and whether the user has
+  `~/.config/Yubico/u2f_keys`.
 - `sudo faillock --user NAME` (root), `id NAME` (is `wheel` there?), `ame security addresses` (root),
   `/usr/libexec/amethystora-ssh-codes status`, `systemctl is-active sshd.service`, `timedatectl`,
   `realm list`, `sudo semodule -l | grep amethystora-pam` (root).
@@ -32,8 +35,14 @@ cannot log in.
    Tailscale. Tell: `sshd.service` inactive, or a refused or timed-out connection.
 7. **sudo itself.** Not an administrator ("not in the sudoers file"), or `su`: root has no password.
 8. **Fingerprint or security key.** No finger enrolled, or an unsupported reader; a key's
-   `~/.config/Yubico/u2f_keys` copied without its SELinux label; with a key plugged in, sudo waits for a
-   touch.
+   `~/.config/Yubico/u2f_keys` copied without its SELinux label; with a key plugged in, sudo and the text
+   consoles show "Touch your security key" and wait for a touch, or for the key to give up (about half a
+   minute), before the password. The key and the password are each enough alone, never both. The login
+   and lock screens ask for the password first (`/etc/pam.d/gdm-password-auth-substack`), and the key
+   only after an empty or wrong one, with "Touch your security key" in the system's language. If they
+   instead spin with no line after the password, that file is missing or password-auth is not the image's
+   setup (a domain, two-factor keys, a hand edit), so GDM falls back to password-auth, which waits for the
+   key first. Tell: the file, and `pam_amethystora_any`'s `check password-auth` (20-tests.sh's call).
 9. **The image's SELinux module missing.** Without `amethystora-pam`, every SSH code fails and the hours
    are not enforced. Tell: `semodule -l` lacks it.
 10. **Domain accounts.** sssd down, the domain left, or a clock more than five minutes off, which
@@ -54,7 +63,10 @@ cannot log in.
    `sudo firewall-cmd --add-service=ssh` (root), which opens SSH on every network joined.
 7. An administrator makes the account one in Settings › System › Users; use `sudo`, never `su`.
 8. `ame security fingerprint` or `ame security key` (the user's finger or key), or
-   `restorecon -R ~/.config/Yubico`.
+   `restorecon -R ~/.config/Yubico`. To sign in with the key alone at the login or lock screen: Enter
+   with the password box empty, then touch. A missing `gdm-password-auth-substack` or `pam_u2f.conf` is
+   the image's: `sudo cp -a /usr/etc/pam.d/gdm-password-auth-substack /etc/pam.d/` (root), the same for
+   `/usr/etc/security/pam_u2f.conf`. Never edit `/etc/pam.d` or `authselect` by hand.
 9. `sudo semodule -i /usr/share/selinux/packages/amethystora-pam.cil` (root): the image's own module.
 10. `sudo systemctl restart sssd.service` (root); else the user runs `realm leave` and
     `realm join DOMAIN` (root). Never `authselect select`.

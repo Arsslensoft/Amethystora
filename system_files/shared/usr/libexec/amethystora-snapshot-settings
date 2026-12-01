@@ -1,0 +1,338 @@
+#!/usr/bin/bash
+# How often the snapshots of the home folders are taken, and how much disk space they hold (ame security ransomware
+# frequency, ame security ransomware sizes): read by anyone, changed by root.
+#
+#   amethystora-snapshot-settings show [--json]     how often, and the space each snapshot and all of them hold
+#   amethystora-snapshot-settings frequency VALUE   15min, 30min, hourly, 2h, 4h, 6h, 12h or daily (root)
+#   amethystora-snapshot-settings sizes on|off      measure that space, with btrfs quota groups (root)
+#   amethystora-snapshot-settings group             the quota group a new snapshot joins, while they are measured
+#   amethystora-snapshot-settings every             how many seconds apart they are taken, and nothing else
+#
+# How often is a drop-in for amethystora-home-snapshot.timer in /etc, which only this writes and whose second line
+# says the value; without one the timer's own, every hour, holds. What is said is what systemd has, the timer's
+# effective OnCalendar= with every drop-in counted: the value whose interval it has, or "custom" when another file
+# made it something else. More often keeps more of what changes in a day and
+# costs only the disk space of what changes in between; less often loses more of the hours before ransomware struck.
+# Which are kept does not change: every snapshot of the last day, and the first of each day for two weeks.
+#
+# What a snapshot takes on the disk is only what nothing else holds any more: what was deleted or changed since, that
+# neither the home folders nor another snapshot still have. btrfs knows it only while quota groups are on, which cost
+# a little time whenever a snapshot is taken or deleted, so they are off until asked for. Then a snapshot's exclusive
+# bytes are what deleting it alone would free, and those of the group 1/100, which every snapshot joins, what deleting
+# all of them would. Both are read from /sys/fs/btrfs/<uuid>/qgroups, which anyone may read, and said only while btrfs
+# counts them as right: right after they are turned on, while btrfs counts everything once, they are "measuring",
+# never a number that is not right yet. Simple quotas (btrfs quota enable -s) count who wrote a block rather than who
+# still holds it, so they would say every snapshot takes nothing: with those on, nothing is said either. sizes off
+# turns quota groups off only when sizes on turned them on (/var/lib/amethystora/snapshot-sizes says so).
+#
+# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_TIMER_DIR, AMETHYSTORA_SNAPSHOT_SYSFS, AMETHYSTORA_SNAPSHOT_SIZES,
+# AMETHYSTORA_SNAPSHOT_PRUNED and AMETHYSTORA_SNAPSHOT_TEST are for build_files/shared/test-snapshot-exclude.sh, which runs
+# against stand-ins: with the last one set nothing is changed in systemd, and the btrfs, systemctl and systemd-analyze on
+# the PATH are the test's.
+
+set -euo pipefail
+
+HOMES="${AMETHYSTORA_SNAPSHOT_HOMES:-/var/home}"
+SNAPSHOTS="${HOMES}/.snapshots"
+TIMER=amethystora-home-snapshot.timer
+DROPIN_DIR="${AMETHYSTORA_SNAPSHOT_TIMER_DIR:-/etc/systemd/system/${TIMER}.d}"
+DROPIN="${DROPIN_DIR}/50-amethystora-frequency.conf"
+SIZES="${AMETHYSTORA_SNAPSHOT_SIZES:-/var/lib/amethystora/snapshot-sizes}"
+# How long the latest snapshot took to leave the folders out, as amethystora-home-snapshot writes it
+PRUNED="${AMETHYSTORA_SNAPSHOT_PRUNED:-/var/lib/amethystora/snapshot-pruned}"
+TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
+GROUP=1/100
+NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$'
+# The values, in order, and what each is for systemd and in seconds
+FREQUENCIES=(15min 30min hourly 2h 4h 6h 12h daily)
+declare -A CALENDAR=([15min]='*:0/15' [30min]='*:0/30' [hourly]=hourly [2h]='0/2:00' [4h]='0/4:00' [6h]='0/6:00' [12h]='0/12:00' [daily]=daily)
+declare -A SECONDS_OF=([15min]=900 [30min]=1800 [hourly]=3600 [2h]=7200 [4h]=14400 [6h]=21600 [12h]=43200 [daily]=86400)
+declare -A WORDS=([15min]="every 15 minutes" [30min]="every 30 minutes" [hourly]="every hour" [2h]="every 2 hours"
+    [4h]="every 4 hours" [6h]="every 6 hours" [12h]="every 12 hours" [daily]="once a day")
+
+usage() {
+    local IFS='|'
+    echo "usage: amethystora-snapshot-settings show [--json] | frequency ${FREQUENCIES[*]} | sizes on|off | group | every" >&2
+    exit 64
+}
+
+fail() {
+    echo "$*" >&2
+    exit 1
+}
+
+need_root() {
+    [[ "${EUID}" -eq 0 ]] || fail "This needs root: run it as  ame security ransomware $*"
+}
+
+# The value the drop-in says, or the timer's own
+written() {
+    local value=""
+    [[ -f "${DROPIN}" ]] && value="$(sed -n 's/^# frequency=\([a-z0-9]*\)$/\1/p' "${DROPIN}" | head -n 1)"
+    [[ -n "${value}" && -n "${CALENDAR[${value}]+set}" ]] || value=hourly
+    printf '%s' "${value}"
+}
+
+# Seconds between two times a calendar expression elapses, or nothing. Worked out in UTC, which has no summer time: the
+# interval a schedule is meant to have, never a day of 23 or 25 hours read as another schedule, and the two times are then
+# the "Next elapse" and "Iteration #2" lines themselves (systemd adds "(in UTC)" lines only for another zone)
+interval_of() {
+    TZ=UTC systemd-analyze calendar --iterations=2 -- "$1" 2>/dev/null | sed -nE 's/^ *(Next elapse|Iteration #2): //p' |
+        head -n 2 | TZ=UTC date -f - +%s 2>/dev/null | awk 'NR == 1 { first = $1 } NR == 2 && $1 > first { print $1 - first }'
+}
+
+# "value<TAB>seconds" as systemd has the timer: its effective OnCalendar=, every drop-in counted. Without systemd to ask
+# (the test's stand-ins), what the drop-in says
+frequency_now() {
+    local written_value calendars seconds="" each value
+    written_value="$(written)"
+    calendars="$(systemctl show -p TimersCalendar --value "${TIMER}" 2>/dev/null | grep -o 'OnCalendar=[^;]*' | sed -e 's/^OnCalendar=//' -e 's/ *$//' || true)"
+    if [[ -z "${calendars}" ]]; then
+        printf '%s\t%s' "${written_value}" "${SECONDS_OF[${written_value}]}"
+        return
+    fi
+    # Several expressions: the shortest gap between them stands for all, and it is custom
+    while IFS= read -r each; do
+        each="$(interval_of "${each}")"
+        [[ "${each}" =~ ^[0-9]+$ ]] || continue
+        [[ -z "${seconds}" || "${each}" -lt "${seconds}" ]] && seconds="${each}"
+    done <<<"${calendars}"
+    [[ -n "${seconds}" ]] || seconds="${SECONDS_OF[${written_value}]}"
+    value=custom
+    if [[ "$(grep -c . <<<"${calendars}")" == 1 ]]; then
+        if [[ "${SECONDS_OF[${written_value}]}" == "${seconds}" ]]; then
+            value="${written_value}"
+        else
+            for each in "${FREQUENCIES[@]}"; do
+                [[ "${SECONDS_OF[${each}]}" == "${seconds}" ]] && value="${each}" && break
+            done
+        fi
+    fi
+    printf '%s\t%s' "${value}" "${seconds}"
+}
+
+# "seconds<TAB>files" the latest snapshot took to leave the folders out, or nothing
+pruned() {
+    local seconds files
+    read -r seconds files _ 2>/dev/null <"${PRUNED}" || return 0
+    [[ "${seconds}" =~ ^[0-9]+$ && "${files}" =~ ^[0-9]+$ ]] && printf '%s\t%s' "${seconds}" "${files}"
+    return 0
+}
+
+# The file system's own folder in /sys, where its quota groups are
+sysfs() {
+    if [[ -n "${AMETHYSTORA_SNAPSHOT_SYSFS:-}" ]]; then
+        printf '%s' "${AMETHYSTORA_SNAPSHOT_SYSFS}"
+        return
+    fi
+    local uuid
+    uuid="$(findmnt -no UUID -T "${HOMES}" 2>/dev/null | head -n 1)"
+    [[ "${uuid}" =~ ^[0-9a-f-]+$ ]] && printf '/sys/fs/btrfs/%s' "${uuid}"
+}
+
+# off, simple, measuring or ready: whether btrfs counts what each snapshot holds alone, and has counted it
+sizes_state() {
+    local qgroups
+    qgroups="$(sysfs)/qgroups"
+    [[ -d "${qgroups}" ]] || { echo off; return; }
+    [[ "$(cat "${qgroups}/mode" 2>/dev/null || echo qgroup)" == squota ]] && { echo simple; return; }
+    [[ "$(cat "${qgroups}/inconsistent" 2>/dev/null || echo 0)" == 1 ]] && { echo measuring; return; }
+    echo ready
+}
+
+# A number of bytes from /sys, or null
+bytes() {
+    local value
+    value="$(cat "$1" 2>/dev/null || true)"
+    if [[ "${value}" =~ ^[0-9]+$ ]]; then printf '%s' "${value}"; else printf null; fi
+}
+
+# "name<TAB>bytes or null" for each snapshot, oldest first
+snapshot_sizes() {
+    local state="$1" dir id qgroups
+    qgroups="$(sysfs)/qgroups"
+    for dir in "${SNAPSHOTS}"/*; do
+        [[ "${dir##*/}" =~ ${NAME} && -d "${dir}" ]] || continue
+        if [[ "${state}" == ready ]] && id="$(btrfs inspect-internal rootid -- "${dir}" 2>/dev/null)" && [[ "${id}" =~ ^[0-9]+$ ]]; then
+            printf '%s\t%s\n' "${dir##*/}" "$(bytes "${qgroups}/0_${id}/exclusive")"
+        else
+            printf '%s\tnull\n' "${dir##*/}"
+        fi
+    done
+}
+
+cmd_show() {
+    local json=false frequency every state total=null rows group=false here=false group_here=false took seconds="" files=""
+    [[ "${1:-}" == --json ]] && json=true
+    IFS=$'\t' read -r frequency every <<<"$(frequency_now)"
+    sizes_says enabled && here=true
+    sizes_says group && group_here=true
+    took="$(pruned)"
+    [[ -n "${took}" ]] && IFS=$'\t' read -r seconds files <<<"${took}"
+    state="$(sizes_state)"
+    [[ -d "$(sysfs)/qgroups/${GROUP/\//_}" ]] && group=true
+    [[ "${state}" == ready && "${group}" == true ]] && total="$(bytes "$(sysfs)/qgroups/${GROUP/\//_}/exclusive")"
+    rows="$(snapshot_sizes "${state}")"
+    if [[ "${json}" == true ]]; then
+        jq -n --arg frequency "${frequency}" --argjson every "${every}" --arg state "${state}" \
+            --argjson total "${total}" --argjson group "${group}" --argjson here "${here}" --argjson group_here "${group_here}" --arg rows "${rows}" \
+            --arg seconds "${seconds}" --arg files "${files}" \
+            --argjson frequencies "$(printf '%s\n' "${FREQUENCIES[@]}" | jq -Rsc 'split("\n") | map(select(. != ""))')" '
+            {version: 1, $frequency, $every, $frequencies,
+             pruned: (if $seconds == "" then null else {seconds: ($seconds | tonumber), files: ($files | tonumber)} end),
+             sizes: {$state, on: $group, $total, enabled_here: $here, $group_here},
+             snapshots: [$rows | split("\n")[] | select(. != "") | split("\t") | {id: .[0], exclusive: (.[1] | fromjson)}]}'
+        return
+    fi
+    if [[ "${frequency}" == custom ]]; then
+        echo "Snapshots taken:  every ${every} seconds, as a timer drop-in other than this one says"
+    else
+        echo "Snapshots taken:  ${WORDS[${frequency}]} (${frequency})"
+    fi
+    [[ -n "${seconds}" ]] && echo "Leaving out:      ${files} files took ${seconds} s in the latest snapshot"
+    case "${state}" in
+        off) echo "Space they hold:  not measured. Measure it with: ame security ransomware sizes on" ;;
+        simple) echo "Space they hold:  not known: simple quotas are on, which cannot tell what a snapshot holds alone" ;;
+        measuring) echo "Space they hold:  being measured, which takes a while the first time" ;;
+        ready)
+            if [[ "${total}" != null ]]; then
+                echo "Space they hold:  $(numfmt --to=si --suffix=B "${total}") all together, which deleting every one would free"
+            fi
+            while IFS=$'\t' read -r id size; do
+                [[ -n "${id}" && "${size}" != null ]] || continue
+                printf '  %s   %s\n' "${id}" "$(numfmt --to=si --suffix=B "${size}")"
+            done <<<"${rows}"
+            ;;
+    esac
+}
+
+cmd_frequency() {
+    [[ $# -eq 1 && -n "${CALENDAR[${1:-x}]+set}" ]] || usage
+    need_root frequency "$1"
+    local value="$1" tmp
+    if [[ "${value}" == hourly ]]; then
+        rm -f -- "${DROPIN}"
+        rmdir -- "${DROPIN_DIR}" 2>/dev/null || true
+    else
+        mkdir -p -- "${DROPIN_DIR}"
+        tmp="$(mktemp "${DROPIN}.XXXXXX")"
+        printf '%s\n' "# How often the home folders are snapshotted: ame security ransomware frequency" \
+            "# frequency=${value}" "[Timer]" "OnCalendar=" "OnCalendar=${CALENDAR[${value}]}" >"${tmp}"
+        chmod 0644 -- "${tmp}"
+        mv -f -- "${tmp}" "${DROPIN}"
+    fi
+    if [[ -z "${TEST}" ]]; then
+        systemctl daemon-reload
+        # A running timer works out its next time again only when it is started again
+        if systemctl is-enabled --quiet "${TIMER}" 2>/dev/null; then
+            systemctl restart "${TIMER}"
+        fi
+        /usr/libexec/amethystora-security-config note snapshot-frequency "${value}" >/dev/null 2>&1 || true
+    fi
+    echo "The home folders are snapshotted ${WORDS[${value}]} from now on."
+    warn_cost "${value}"
+}
+
+# Every snapshot leaves the folders out again by deleting them from its own copy: when the latest took long, taking them
+# more often than every hour takes that again each time, which is said
+warn_cost() {
+    local took seconds files
+    took="$(pruned)"
+    [[ -n "${took}" ]] || return 0
+    IFS=$'\t' read -r seconds files <<<"${took}"
+    if [[ "${SECONDS_OF[$1]}" -lt 3600 && "${seconds}" -ge 60 ]]; then
+        echo "Leaving the folders out took ${seconds} seconds (${files} files) in the latest snapshot, and each snapshot takes about that long again, at idle priority. Leaving out a folder with fewer files, or snapshotting less often, takes less."
+    fi
+}
+
+cmd_sizes() {
+    [[ $# -eq 1 && ( "$1" == on || "$1" == off ) ]] || usage
+    need_root sizes "$1"
+    local state dir id
+    [[ -n "${TEST}" || ( "$(stat -f -c %T "${HOMES}" 2>/dev/null)" == btrfs && "$(stat -c %i "${HOMES}" 2>/dev/null)" == 256 ) ]] ||
+        fail "The home folders are not on a btrfs subvolume of their own, so there are no snapshots to measure."
+    state="$(sizes_state)"
+    if [[ "$1" == off ]]; then
+        sizes_off
+        return
+    fi
+    [[ "${state}" != simple ]] || fail "Simple quotas are on, which cannot tell what a snapshot holds alone, so the snapshots cannot be measured."
+    mkdir -p -- "${SIZES%/*}"
+    if [[ "${state}" == off ]]; then
+        btrfs quota enable "${HOMES}"
+        remember enabled
+    elif [[ ! -e "${SIZES}" ]]; then
+        remember already
+    fi
+    # Turning quota groups on starts btrfs counting everything once; a group assigned meanwhile, and a count asked for
+    # while that one runs (which btrfs refuses), would leave a total marked right that is not. So that count is waited
+    # for first
+    echo "btrfs is counting what is on the disk, which takes a while the first time..."
+    btrfs quota rescan -W "${HOMES}" >/dev/null 2>&1 || true
+    if [[ ! -d "$(sysfs)/qgroups/${GROUP/\//_}" ]]; then
+        btrfs qgroup create "${GROUP}" "${HOMES}"
+        remember group
+    fi
+    # The snapshots taken before join the group too, and btrfs counts again, in the background
+    for dir in "${SNAPSHOTS}"/*; do
+        [[ "${dir##*/}" =~ ${NAME} && -d "${dir}" ]] || continue
+        id="$(btrfs inspect-internal rootid -- "${dir}" 2>/dev/null)" || continue
+        btrfs qgroup assign --no-rescan "0/${id}" "${GROUP}" "${HOMES}" >/dev/null 2>&1 || true
+    done
+    if ! btrfs quota rescan "${HOMES}" >/dev/null; then
+        echo "btrfs did not start counting again, so their size says \"being measured\" until it does: sudo btrfs quota rescan ${HOMES}" >&2
+    fi
+    echo "The snapshots are measured from now on. Until btrfs has counted them, their size says \"being measured\"."
+}
+
+# What measuring them here did, one word a line in SIZES: enabled (turned quota groups on) or already (they were on), and
+# group (made the group of all the snapshots). Stopping undoes only that
+sizes_says() {
+    grep -qx -- "$1" "${SIZES}" 2>/dev/null
+}
+
+remember() {
+    sizes_says "$1" || echo "$1" >>"${SIZES}"
+}
+
+sizes_off() {
+    local dir id said
+    if sizes_says enabled; then
+        btrfs quota disable "${HOMES}" || fail "btrfs quota groups could not be turned off, so the snapshots are still measured."
+        rm -f -- "${SIZES}"
+        echo "The snapshots are not measured any more, and btrfs quota groups are off again."
+        return
+    fi
+    if sizes_says group && [[ -d "$(sysfs)/qgroups/${GROUP/\//_}" ]]; then
+        # Its members leave it first: btrfs keeps a group that still has some
+        for dir in "${SNAPSHOTS}"/*; do
+            [[ "${dir##*/}" =~ ${NAME} && -d "${dir}" ]] || continue
+            id="$(btrfs inspect-internal rootid -- "${dir}" 2>/dev/null)" || continue
+            btrfs qgroup remove --no-rescan "0/${id}" "${GROUP}" "${HOMES}" >/dev/null 2>&1 || true
+        done
+        btrfs qgroup destroy "${GROUP}" "${HOMES}" >/dev/null ||
+            fail "The group of all the snapshots, ${GROUP}, could not be removed, so they are still added up: look at it with  sudo btrfs qgroup show -pc ${HOMES}"
+        # The quota groups that stay are counted again without it
+        btrfs quota rescan "${HOMES}" >/dev/null 2>&1 || echo "btrfs did not start counting again: sudo btrfs quota rescan ${HOMES}" >&2
+        said="The snapshots are not added up any more. btrfs quota groups were on before they were measured here, so they stay on, and each snapshot's own size with them."
+    else
+        said="The snapshots are not measured here any more. btrfs quota groups and the group of all the snapshots were set up by another choice, so they stay as they are."
+    fi
+    rm -f -- "${SIZES}"
+    echo "${said}"
+}
+
+# The group a new snapshot joins, or nothing while they are not measured
+cmd_group() {
+    [[ "$(sizes_state)" != off && "$(sizes_state)" != simple && -d "$(sysfs)/qgroups/${GROUP/\//_}" ]] && echo "${GROUP}"
+    return 0
+}
+
+case "${1:-}" in
+    show) shift; cmd_show "$@" ;;
+    frequency) shift; cmd_frequency "$@" ;;
+    sizes) shift; cmd_sizes "$@" ;;
+    group) shift; cmd_group "$@" ;;
+    every) shift; [[ $# -eq 0 ]] || usage; frequency_now | cut -f2 ;;
+    *) usage ;;
+esac

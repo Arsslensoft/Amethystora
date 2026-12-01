@@ -618,6 +618,10 @@ impl Points {
             self.store.item(*at).and_downcast::<glib::BoxedAnyObject>().is_some_and(|boxed| matches!(&*boxed.borrow::<Slot>(), Slot::Moment { point, .. } if point.id == id))
         });
         if let Some(at) = at {
+            // Scrolled by the app: a place still held after the timeline was read again lets go
+            if let Some(adjustment) = self.view.vadjustment() {
+                amethystora_ui::keep::release(&adjustment);
+            }
             self.view.scroll_to(at, gtk::ListScrollFlags::NONE, None);
         }
     }

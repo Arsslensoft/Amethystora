@@ -1,0 +1,11 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>n", "label": "Add"},
+    {"keys": "<Control>f", "label": "Find"},
+    {"keys": "<Control>l", "label": "Lock"},
+    {"keys": "<Control>r", "label": "Read again"},
+    {"keys": "<Control>equal", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"},
+    {"keys": "<Control>0", "label": "Actual size"}
+  ]
+}

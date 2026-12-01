@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use amethystora_ui::gem::{Gem, Motion};
 use amethystora_ui::i18n::{self, DateStyle, Piece};
+use amethystora_ui::keep;
 use amethystora_ui::ui::{self, Bar};
 use amethystora_ui::{adw, frame, gtk, process, t, t_parts};
 use gtk::prelude::*;
@@ -26,6 +27,8 @@ pub struct Live {
     pub steps: Option<gtk::Box>,
     pub step_nodes: HashMap<String, StepNodes>,
     pub log: Option<(gtk::Label, gtk::ScrolledWindow)>,
+    /// Where the updater's log was scrolled to when the page was drawn again, unless at its end, which it follows
+    pub log_top: Option<f64>,
 }
 
 pub struct StepNodes {
@@ -885,9 +888,13 @@ impl Updates {
             }
         }
         let adjustment = scroller.vadjustment();
-        let at_end = adjustment.upper() - adjustment.value() - adjustment.page_size() < 24.0;
+        // A log drawn again stays where it was read, unless that was its end, which it goes on following
+        let kept = self.live.borrow_mut().log_top.take().filter(|_| adjustment.upper() <= 0.0);
+        let at_end = kept.is_none() && adjustment.upper() - adjustment.value() - adjustment.page_size() < 24.0;
         label.set_label(&lines.join("\n"));
-        if at_end {
+        if let Some(top) = kept {
+            keep::hold(&adjustment, top);
+        } else if at_end {
             let scroller = scroller.clone();
             gtk::glib::idle_add_local_once(move || {
                 let adjustment = scroller.vadjustment();
@@ -1012,8 +1019,61 @@ impl Updates {
         frame.upcast()
     }
 
+    /// Whether anything the page is drawn from but the time it was read changed since it was last drawn, which it now is
+    /// drawn from: the clock to the minute, in the session's time zone, which its days and times follow
+    fn drawn_changed(&self) -> bool {
+        let state = self.state.borrow();
+        let crate::PageState {
+            status,
+            starting,
+            notice,
+            switching,
+            keeping,
+            kept,
+            confirming,
+            restarting,
+            details,
+            checking_firmware,
+            arming,
+            looking,
+            wants_update,
+            loaded: _,
+        } = &*state;
+        let now = backend::now();
+        self.drawn.changed(&(
+            (status, starting, notice, switching, keeping, kept, confirming, restarting),
+            (details, checking_firmware, arming, looking, wants_update),
+            (&*self.update.borrow(), (now / 60.0).floor(), i18n::date(now, DateStyle::Time)),
+        ))
+    }
+
+    /// Drawn again after the machine was read again (the window back in front, a change heard): only if what the page
+    /// shows changed, and then where it was
+    pub(crate) fn refresh(&self) {
+        if self.drawn_changed() {
+            self.draw();
+        }
+    }
+
+    /// Drawn again after something done in it, which may have changed what its widgets show; where it was
     pub(crate) fn render(&self) {
-        *self.live.borrow_mut() = Live::default();
+        self.drawn_changed();
+        self.draw();
+    }
+
+    fn draw(&self) {
+        // Where the page and the updater's log were scrolled to, and the focus if it is in the page
+        let kept = self.view.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>().map(|scroller| keep::keep(&scroller, &self.view));
+        let log_top = self.live.borrow().log.as_ref().map(|(_, scroller)| scroller.vadjustment()).filter(|log| log.upper() - log.value() - log.page_size() >= 24.0).map(|log| keep::place(&log));
+        *self.live.borrow_mut() = Live { log_top, ..Live::default() };
+        self.fill();
+        self.live.borrow_mut().log_top = None;
+        if let Some(kept) = kept {
+            kept.restore();
+        }
+    }
+
+    fn fill(&self) {
         ui::clear(&self.view);
         self.view.set_css_classes(&["page"]);
         if self.state.borrow().status.is_none() {

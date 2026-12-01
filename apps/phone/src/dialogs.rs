@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use amethystora_ui::{gio, glib, gtk, process, t, ui};
+use amethystora_ui::{gio, glib, gtk, keep, process, t, ui};
 use gtk::prelude::*;
 
 use crate::cli::Sending;
@@ -110,6 +110,13 @@ impl Phone {
     }
 
     pub(crate) fn render_dialog(&self) {
+        self.draw_dialog(true);
+        // What it shows of the phones, as drawing it left it (a phone chosen that has gone is not chosen any more)
+        self.dialog_drawn.changed(&self.dialog_phones());
+    }
+
+    /// The layer drawn, with the focus on its first button or field when `focus_first`
+    fn draw_dialog(&self, focus_first: bool) {
         if let Some(layer) = self.dialog_layer.take() {
             self.parts.root.remove_overlay(&layer);
         }
@@ -156,8 +163,45 @@ impl Phone {
         self.parts.root.add_overlay(&layer);
         behind.update_state(&[gtk::accessible::State::Hidden(true)]);
         self.dialog_layer.replace(Some(layer.upcast()));
-        if let Some(focus) = focus {
+        if let Some(focus) = focus.filter(|_| focus_first) {
             focus.grab_focus();
+        }
+    }
+
+    /// What the open dialog shows of the phones: their names, and whether the one it is about is there
+    fn dialog_phones(&self) -> String {
+        let phone = |id: &str| self.link.device(id).map(|d| format!("{:?}", (d.title(), &d.kind, d.paired, d.connected)));
+        let dialog = self.state.borrow().dialog.clone();
+        match dialog {
+            Some(Dialog::Send(st)) => {
+                let sendable: Vec<String> = model::sendable(&self.link.devices()).iter().map(|d| format!("{:?}", (&d.id, d.title(), &d.kind))).collect();
+                let chosen = st.borrow().device.clone();
+                format!("{:?}", (sendable, chosen.as_deref().map(phone)))
+            }
+            Some(Dialog::Reply(st)) => {
+                let device = st.borrow().device.clone();
+                format!("{:?}", phone(&device))
+            }
+            Some(Dialog::Text { device, .. }) | Some(Dialog::Unpair(device)) => format!("{:?}", phone(&device)),
+            None => String::new(),
+        }
+    }
+
+    /// The phones changed under the open dialog in what it shows: drawn again where it was scrolled to, with the focus
+    /// where the person had it rather than on its first button, and what is typed in it kept by its state
+    fn refresh_dialog(&self) {
+        if !self.dialog_drawn.changed(&self.dialog_phones()) {
+            return;
+        }
+        let old = self.dialog_layer.borrow().clone().and_downcast::<gtk::ScrolledWindow>();
+        let focus = old.as_ref().and_then(keep::Focus::take);
+        let top = old.as_ref().map_or(0.0, |layer| keep::place(&layer.vadjustment()));
+        self.draw_dialog(false);
+        self.dialog_drawn.changed(&self.dialog_phones());
+        let Some(layer) = self.dialog_layer.borrow().clone().and_downcast::<gtk::ScrolledWindow>() else { return };
+        keep::hold(&layer.vadjustment(), top);
+        if let Some(focus) = focus {
+            focus.give_back(&layer);
         }
     }
 
@@ -176,10 +220,10 @@ impl Phone {
             Some(Dialog::Send(st)) => {
                 let choosing = st.borrow().phase == Phase::Choosing;
                 if choosing {
-                    self.render_dialog();
+                    self.refresh_dialog();
                 }
             }
-            Some(Dialog::Reply(_)) | Some(Dialog::Text { .. }) | Some(Dialog::Unpair(_)) => self.render_dialog(),
+            Some(Dialog::Reply(_)) | Some(Dialog::Text { .. }) | Some(Dialog::Unpair(_)) => self.refresh_dialog(),
             None => {}
         }
     }

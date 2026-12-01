@@ -1,0 +1,28 @@
+{
+  "name": "kitty",
+  "config": "kitty",
+  "shortcuts": [
+    {"label": "Split", "actions": ["kitten profile_window.py split"], "note": "New splits, tabs and windows open in this folder; from a terminal of an agent profile, on the same profile."},
+    {"label": "Split", "actions": ["launch --location=split"], "note": "New splits, tabs and windows open in this folder."},
+    {"label": "Split", "keys": "kitty_mod+enter", "actions": ["new_window", "new_window_with_cwd"]},
+    {"label": "New tab", "actions": ["kitten profile_window.py tab"], "note": "New splits, tabs and windows open in this folder; from a terminal of an agent profile, on the same profile."},
+    {"label": "New tab", "keys": "kitty_mod+t", "actions": ["new_tab", "new_tab_with_cwd"]},
+    {"label": "New window", "actions": ["kitten profile_window.py os-window"], "note": "New splits, tabs and windows open in this folder; from a terminal of an agent profile, on the same profile."},
+    {"label": "New window", "keys": "kitty_mod+n", "actions": ["new_os_window", "new_os_window_with_cwd"]},
+    {"label": "Close the tab", "keys": "kitty_mod+q", "actions": ["close_tab"]},
+    {"label": "Previous tab", "keys": ["kitty_mod+left", "ctrl+shift+tab"], "actions": ["previous_tab"]},
+    {"label": "Next tab", "keys": ["kitty_mod+right", "ctrl+tab"], "actions": ["next_tab"]},
+    {"label": "One split at a time, and back", "keys": "kitty_mod+l", "actions": ["next_layout", "toggle_layout stack"]},
+    {"label": "Search what scrolled past", "keys": "kitty_mod+slash", "actions": ["search_scrollback"]},
+    {"label": "Copy", "keys": "kitty_mod+c", "actions": ["copy_to_clipboard", "copy_or_interrupt", "copy_and_clear_or_interrupt"]},
+    {"label": "Paste", "keys": "kitty_mod+v", "actions": ["paste_from_clipboard"]},
+    {"label": "A character by its name", "keys": "kitty_mod+u", "actions": ["kitten unicode_input"]},
+    {"label": "Bigger text", "keys": ["kitty_mod+equal", "kitty_mod+plus", "kitty_mod+kp_add"], "actions": ["change_font_size +*"]},
+    {"label": "Smaller text", "keys": ["kitty_mod+minus", "kitty_mod+kp_subtract"], "actions": ["change_font_size -*"]},
+    {"label": "Last command's output", "keys": "kitty_mod+g", "actions": ["show_last_command_output"]},
+    {"label": "Open a link from the keyboard", "keys": "kitty_mod+e", "actions": ["open_url_with_hints"]},
+    {"label": "Text size back", "keys": "kitty_mod+backspace", "actions": ["change_font_size 0"]},
+    {"label": "Scrollback in a pager", "keys": "kitty_mod+h", "actions": ["show_scrollback"]},
+    {"label": "Full screen", "keys": "kitty_mod+f11", "actions": ["toggle_fullscreen"]}
+  ]
+}

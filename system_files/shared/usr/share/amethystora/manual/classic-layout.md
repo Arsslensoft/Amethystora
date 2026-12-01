@@ -29,7 +29,11 @@ tiling layout the keys switch as GNOME does. `ame desktop windows switcher off` 
 
 Hold `Super` for a second, without another key, and a card shows the common shortcuts, as they are set on
 this machine, your own changes included, with numbers on the dock: `Alt` and a number opens the app in that place.
-Let go and they fade. A quick press of `Super` still opens the overview. [Control](control.md)'s Keyboard page has
+Under them, with its icon and name, are the shortcuts of the app you were in: kitty's as its `kitty.conf` sets
+them, a key you mapped yourself in `~/.config/kitty/kitty.conf` included, Ptyxis's as its own settings have
+them, and those of Files, Firefox, Text Editor and the Amethystora apps. Each app's list is a small file in `/usr/share/amethystora/shortcuts`, named
+after the app's ID or its window class; a file of the same name in `~/.config/amethystora/shortcuts` takes its
+place, and one there for another app adds it. Let go and they fade. A quick press of `Super` still opens the overview. [Control](control.md)'s Keyboard page has
 every shortcut. `ame desktop windows hold-super 1500` waits a
 second and a half; `off` turns it off. This works in both layouts.
 

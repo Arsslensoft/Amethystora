@@ -26,3 +26,8 @@ la même image, via `ame system rebase`, qui n’accepte que des images signées
 applications et les paquets Homebrew ; recréer les conteneurs et y réinstaller ce qu’ils contenaient ;
 réactiver les extensions ; appliquer le thème. `ame restore-setup <snapshot>` choisit une configuration
 plus ancienne. Vos fichiers eux-mêmes reviennent avec restic.
+
+Les [instantanés](viruses.md#ransomware-protection) s’activent et se désactivent dans Sécurité, que
+Sauvegardes ouvre. La page **État** de Sauvegardes indique leur fréquence et l’espace qu’ils occupent, et
+permet de changer les deux, ainsi que les dossiers qu’ils excluent, chaque fois dans un terminal qui
+demande le mot de passe d’un administrateur.

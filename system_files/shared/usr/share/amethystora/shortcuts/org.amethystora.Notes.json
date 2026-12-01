@@ -1,0 +1,16 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>n", "label": "New note"},
+    {"keys": "<Control>f", "label": "Search"},
+    {"keys": "<Control>1", "label": "Notes"},
+    {"keys": "<Control>2", "label": "Tasks"},
+    {"keys": "<Control>e", "label": "Editor, preview or both"},
+    {"keys": "<Control>b", "label": "Bold"},
+    {"keys": "<Control>i", "label": "Italic"},
+    {"keys": "<Control>k", "label": "Link"},
+    {"keys": "<Control>l", "label": "Lock"},
+    {"keys": "<Control>comma", "label": "Settings"},
+    {"keys": "<Control>equal", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"}
+  ]
+}

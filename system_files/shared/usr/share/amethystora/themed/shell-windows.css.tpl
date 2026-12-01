@@ -65,8 +65,13 @@
 #uiGroup .amethystora-windows-switcher-empty,
 #uiGroup .amethystora-windows-switcher-footer-text,
 #uiGroup .amethystora-windows-card-heading,
-#uiGroup .amethystora-windows-card-footer-text {
+#uiGroup .amethystora-windows-card-footer-text,
+#uiGroup .amethystora-windows-card-app-name {
   color: rgba({{ foreground_rgb }}, 0.75);
+}
+
+#uiGroup .amethystora-windows-card-app {
+  border-color: rgba({{ foreground_rgb }}, 0.16);
 }
 
 #uiGroup .amethystora-windows-switcher-thumb {

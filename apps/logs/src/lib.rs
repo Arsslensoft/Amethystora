@@ -157,6 +157,11 @@ pub struct Logs {
     list_top: Cell<f64>,
     list_page: Cell<f64>,
     list_restoring: Cell<bool>,
+    /// What the range select and the access callout were last drawn from: the overview read again the same, as the
+    /// window coming back to the front reads it, draws neither again
+    overview_drawn: amethystora_ui::keep::Drawn,
+    /// The entry the open entry's panel shows, which keeps where it was scrolled to while it is the same one
+    detail_shown: RefCell<Rc<str>>,
 }
 
 impl App for Logs {
@@ -227,6 +232,8 @@ impl Logs {
             list_top: Cell::new(0.0),
             list_page: Cell::new(0.0),
             list_restoring: Cell::new(false),
+            overview_drawn: Default::default(),
+            detail_shown: RefCell::new("".into()),
         });
         shell.window.set_title(Some(&t!("Amethystora Logs")));
         shell.window.set_content(Some(&this.parts.root));
@@ -716,10 +723,11 @@ impl Logs {
 
     async fn refresh_overview(&self) {
         let overview = Journal::overview().await;
+        let changed = self.overview_drawn.changed(&overview);
         self.state.borrow_mut().overview = Some(overview);
         self.render_nav();
-        // The list of boots and who may read what are part of the view
-        if self.state.borrow().page == PageKind::Logs {
+        // The list of boots and who may read what are part of the view, drawn again only when they changed
+        if changed && self.state.borrow().page == PageKind::Logs {
             self.render_range();
             self.render_access();
         }

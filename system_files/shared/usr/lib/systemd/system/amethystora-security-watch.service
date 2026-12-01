@@ -22,6 +22,10 @@ ExecStart=/usr/libexec/amethystora-security-watch
 TimeoutStartSec=10min
 Nice=19
 IOSchedulingClass=idle
+# A check in the background: the machine's own work comes first (the cgroup's idle weight, beside Nice), and a
+# run that grows big is made to give memory back rather than ended
+CPUWeight=idle
+MemoryHigh=768M
 # Not PrivateNetwork=, whose namespace has no listening sockets to list, nor ProtectKernelModules=,
 # which hides /usr/lib/modules, the list the report tells the image's own modules from others by
 ProtectClock=yes

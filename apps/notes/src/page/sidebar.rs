@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use amethystora_ui::{brand, gdk, glib, gtk, i18n, process, t, ui};
+use amethystora_ui::{brand, gdk, glib, gtk, i18n, keep, process, t, ui};
 use gtk::prelude::*;
 use serde_json::Value;
 
@@ -261,15 +261,15 @@ impl Notes {
     }
 
     pub fn render_nav(&self) {
-        let scroll = self.nav_scroll.vadjustment().value();
+        // Where the sidebar was scrolled to, and the focus if it is in it, given back once it is drawn again
+        let kept = keep::keep(&self.nav_scroll, &self.nav);
         ui::clear(&self.nav);
         let mode = self.ui.borrow().mode;
         let items = if mode == Mode::Tasks { self.tasks_nav() } else { self.notes_nav() };
         for item in items {
             self.nav.append(&item);
         }
-        let adjustment = self.nav_scroll.vadjustment();
-        glib::idle_add_local_once(move || adjustment.set_value(scroll));
+        kept.restore();
         for (at, button) in self.mode_buttons.iter().enumerate() {
             let current = (at == 0 && mode == Mode::Notes) || (at == 1 && mode == Mode::Tasks);
             widgets::set_class(button, "current", current);

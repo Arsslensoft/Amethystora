@@ -8,7 +8,7 @@
 # a stale and a failed backup, the agent, setting up, Security, and opening it on a folder as Files does.
 # `bootc install to-disk` makes no home subvolume, so phase 1 makes one, as the installer would have, and
 # restarts.
-# vmlab-paths: @ui/modules/pill/moving.js apps/backups/* @sf/usr/libexec/amethystora-restore @sf/usr/libexec/amethystora-backup* @sf/usr/libexec/amethystora-home-snapshot @sf/usr/libexec/amethystora-snapshot-exclude@sf/*just/backup.just @sf/usr/share/user-tmpfiles.d/amethystora-restore.conf @sf/usr/libexec/amethystora-changes @sf/usr/libexec/amethystora-start-from-backup @sf/usr/lib/amethystora/backup-secrets.sh @sf/usr/lib/systemd/user/amethystora-backup-* @sf/usr/lib/firewalld/services/amethystora-backup-store.xml
+# vmlab-paths: @ui/modules/pill/moving.js apps/backups/* @sf/usr/libexec/amethystora-restore @sf/usr/libexec/amethystora-backup* @sf/usr/libexec/amethystora-home-snapshot @sf/usr/libexec/amethystora-snapshot-exclude @sf/usr/libexec/amethystora-snapshot-settings @sf/usr/lib/systemd/system/amethystora-snapshot-exclude-recover.service @sf/*just/backup.just @sf/*just/security.just @sf/usr/share/user-tmpfiles.d/amethystora-restore.conf @sf/usr/libexec/amethystora-changes @sf/usr/libexec/amethystora-start-from-backup @sf/usr/lib/amethystora/backup-secrets.sh @sf/usr/lib/systemd/user/amethystora-backup-* @sf/usr/lib/firewalld/services/amethystora-backup-store.xml
 source "$(dirname "$0")/lib.sh"
 cd /
 
@@ -221,12 +221,14 @@ S1="$(snapshot)"
 check "a snapshot holds the test files" test -f "${SNAPSHOTS}/${S1}/${TEST_USER}/Documents/report.txt"
 
 # A folder left out of the snapshots (amethystora-snapshot-exclude, as `ame security ransomware exclude add` runs it under
-# sudo): a subvolume of its own with the same files, owner and label, empty in the next snapshot, listed for the account,
-# changed only by root, refused while the account holds it, and a plain folder again with its files after remove
+# sudo): left where it is, the same folder with the same files, owner and label, even while a program of the account is in
+# it; empty in the next snapshot, which no writable snapshot outlives; listed for the account, changed only by root, and in
+# the next snapshot again after remove, with what was written meanwhile
 EXCLUDE=/usr/libexec/amethystora-snapshot-exclude
 TESTER_UID="$(id -u "${TEST_USER}")"
 in_home 'mkdir -p Games/Library && printf "save 1\n" >Games/Library/save.dat'
 label_before="$(stat -c %C "${HOME_DIR}/Games")"
+inode_before="$(stat -c %i "${HOME_DIR}/Games")"
 # The security watcher reads each hour's changes from the snapshots (SNAPSHOT_WATCH): a folder taken out of them, or put back,
 # moves its files out of or into them, which must never read as a wiper deleting the account's files. Real btrfs send, not a dump
 EVENTS=/var/log/amethystora-security-events.jsonl
@@ -242,28 +244,33 @@ no_wiper() {
     found="$(tail -n +"$((events_at + 1))" "${EVENTS}" 2>/dev/null | jq -c 'select(.key == "snapshot-watch" and .level == "critical")')"
     [[ -z "${found}" ]] || { echo "${found}"; return 1; }
 }
-check "a folder of the home is left out of the snapshots" env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" add "${HOME_DIR}/Games"
-check "it is a subvolume of its own" test "$(stat -c %i "${HOME_DIR}/Games")" = 256
+as_tester bash -c 'cd ~/Games && exec sleep 120' &
+holder=$!
+wait_for 10 pgrep -u "${TEST_USER}" -x sleep >/dev/null
+check "a folder of the home is left out of the snapshots, while a program is in it" env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" add "${HOME_DIR}/Games"
+kill "${holder}" 2>/dev/null; pkill -u "${TEST_USER}" -x sleep 2>/dev/null; wait "${holder}" 2>/dev/null
+check "it is the same folder where it was" test "$(stat -c %i "${HOME_DIR}/Games")" = "${inode_before}"
+check "not a subvolume" test "$(stat -c %i "${HOME_DIR}/Games")" != 256
 check "with its files" grep -qx "save 1" "${HOME_DIR}/Games/Library/save.dat"
 check "the account's, with the label it had" test "$(stat -c '%U %C' "${HOME_DIR}/Games")" = "${TEST_USER} ${label_before}"
 check "and the account can write to it" in_home 'printf "save 2\n" >Games/Library/save.dat'
+check "nothing was moved into a folder of root's" test ! -e /var/home/.amethystora-snapshot-exclude
 check "the list names it" grep -qxF "${HOME_DIR}/Games" /etc/amethystora/snapshot-excludes
 S_OUT="$(snapshot)"
 check "the next snapshot has it empty" test -z "$(ls -A "${SNAPSHOTS}/${S_OUT}/${TEST_USER}/Games" 2>&1)"
 check "and still has everything else" test -f "${SNAPSHOTS}/${S_OUT}/${TEST_USER}/Documents/report.txt"
+check "read-only" test "$(btrfs property get -ts "${SNAPSHOTS}/${S_OUT}" ro)" = "ro=true"
+check "and the writable one it was made from is gone" test -z "$(ls -A "${SNAPSHOTS}/.taking" 2>/dev/null)"
+check "which no account can open" test "$(stat -c %U:%a "${SNAPSHOTS}/.taking")" = root:700
+check "the live folder kept what the snapshot left out" grep -qx "save 2" "${HOME_DIR}/Games/Library/save.dat"
 check "the watcher reads 401 files leaving the snapshots" timeout 600 /usr/libexec/amethystora-security-watch
 check "as no wiper's" no_wiper
-check "the account lists its own" sh -c "runuser -u '${TEST_USER}' -- '${EXCLUDE}' list --json | jq -e '.excluded == [{path: \"${HOME_DIR}/Games\", rel: \"Games\", left_out: true}]'"
+check "the account lists its own" sh -c "runuser -u '${TEST_USER}' -- '${EXCLUDE}' list --json | jq -e '.excluded == [{path: \"${HOME_DIR}/Games\", rel: \"Games\", left_out: true, kind: \"folder\"}]'"
 check "the account cannot change it" sh -c "! runuser -u '${TEST_USER}' -- '${EXCLUDE}' add '${HOME_DIR}/Documents' 2>/dev/null"
 check "the report says a folder is left out" sh -c "runuser -u '${TEST_USER}' -- /usr/libexec/amethystora-security-status --json |
     jq -e '.checks[] | select(.id == \"home-snapshots\") | .details | any(test(\"left out\"))'"
-as_tester bash -c 'cd ~/Documents && exec sleep 120' &
-holder=$!
-wait_for 10 pgrep -u "${TEST_USER}" -x sleep >/dev/null
-check "a folder a program of the account is in is refused" sh -c "! env SUDO_UID='${TESTER_UID}' '${EXCLUDE}' add '${HOME_DIR}/Documents' >/dev/null 2>&1 && test \"\$(stat -c %i '${HOME_DIR}/Documents')\" != 256"
-kill "${holder}" 2>/dev/null; pkill -u "${TEST_USER}" -x sleep 2>/dev/null; wait "${holder}" 2>/dev/null
 check "it is snapshotted again" env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" remove "${HOME_DIR}/Games"
-check "a plain folder again" test "$(stat -c %i "${HOME_DIR}/Games")" != 256
+check "still the same folder" test "$(stat -c %i "${HOME_DIR}/Games")" = "${inode_before}"
 check "with what was written while it was left out" grep -qx "save 2" "${HOME_DIR}/Games/Library/save.dat"
 check "off the list" sh -c "! grep -qxF '${HOME_DIR}/Games' /etc/amethystora/snapshot-excludes"
 S_IN="$(snapshot)"
@@ -272,6 +279,93 @@ check "the watcher reads them coming back" timeout 600 /usr/libexec/amethystora-
 check "as no wiper's either" no_wiper
 /usr/libexec/amethystora-security-config set SNAPSHOT_WATCH "${watch_before:-off}" >/dev/null
 in_home 'rm -rf Games'
+
+# A folder an earlier version made a subvolume, on a real disk: listed as one, and snapshotted again as a plain folder with
+# its files and label, made by the account itself, with no subvolume left beside it
+in_home 'btrfs subvolume create Old >/dev/null && mkdir -p Old/sub && printf "old\n" >Old/sub/a.txt'
+label_before="$(stat -c %C "${HOME_DIR}/Old")"
+echo "${HOME_DIR}/Old" >>/etc/amethystora/snapshot-excludes
+check "an earlier version's subvolume is listed as one" sh -c "runuser -u '${TEST_USER}' -- '${EXCLUDE}' list --json | jq -e '.excluded[] | select(.rel == \"Old\") | .kind == \"subvolume\"'"
+check "it is snapshotted again" env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" remove "${HOME_DIR}/Old"
+check "a plain folder now" test "$(stat -c %i "${HOME_DIR}/Old")" != 256
+check "with its files, the account's, and its label" sh -c "grep -qx old '${HOME_DIR}/Old/sub/a.txt' && test \"\$(stat -c '%U %C' '${HOME_DIR}/Old')\" = '${TEST_USER} ${label_before}'"
+check "and nothing left beside it" test ! -e "${HOME_DIR}/.Old.amethystora-plain"
+in_home 'rm -rf Old'
+
+# What an earlier version left in its folder of root's, on a real disk: the folder goes back to where the journal's record of
+# the command says it came from, its half-made copy beside it (a plain folder, never a subvolume the snapshots skip), both the
+# account's, and the folder of root's goes; the unit that does it at every start then has nothing to do
+STAGE=/var/home/.amethystora-snapshot-exclude
+# sudo's own record of the command, as the earlier version's run left it: the folder is not there yet, so the helper refuses
+# and lists nothing, and sudo has logged the command all the same. Then one the account forges, later, which must not count:
+# only sudo's and pkexec's own lines name where a folder came from
+check "a folder that is not there is refused" sh -c "! sudo /usr/libexec/amethystora-snapshot-exclude add '${HOME_DIR}/Moved' >/dev/null 2>&1"
+check "and not listed" sh -c "! grep -qF '${HOME_DIR}/Moved' /etc/amethystora/snapshot-excludes"
+sleep 1
+runuser -u "${TEST_USER}" -- logger -t sudo "  ${TEST_USER} : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/libexec/amethystora-snapshot-exclude add ${HOME_DIR}/Forged"
+sleep 2
+in_home 'mkdir -p Moved/inner && printf "moved\n" >Moved/inner/f.txt'
+install -d -m 0700 -o root -g root "${STAGE}" "${STAGE}/vmlab1"
+mv -T "${HOME_DIR}/Moved" "${STAGE}/vmlab1/old"
+btrfs subvolume create "${STAGE}/vmlab1/new" >/dev/null && cp -a --reflink=always "${STAGE}/vmlab1/old/inner" "${STAGE}/vmlab1/new/"
+chown "${TEST_USER}:" "${STAGE}/vmlab1/new"
+check "the unit that puts it back at every start runs while there is something to" systemctl start amethystora-snapshot-exclude-recover.service
+check "the folder is where it was" grep -qx moved "${HOME_DIR}/Moved/inner/f.txt"
+check "the account's" test "$(stat -c %U "${HOME_DIR}/Moved")" = "${TEST_USER}"
+check "its copy beside it" sh -c "ls -d '${HOME_DIR}/Moved (copy, recovered '*')' && grep -qx moved '${HOME_DIR}/Moved (copy, recovered '*')/inner/f.txt'"
+check "a plain folder, not a subvolume the snapshots would skip" sh -c "test \"\$(stat -c %i '${HOME_DIR}/Moved (copy, recovered '*')')\" != 256"
+check "and the folder of root's is gone" test ! -e "${STAGE}"
+check "the forged record decided nothing" test ! -e "${HOME_DIR}/Forged"
+check "the unit has nothing to do from then on, and succeeds" sh -c "systemctl start amethystora-snapshot-exclude-recover.service && systemctl show -p Result --value amethystora-snapshot-exclude-recover.service | grep -qx success"
+# What cannot be put back (nobody's home holds it) stays where it is: the unit still succeeds, says so in the journal, and the
+# account's list says something is out of reach, which Backups shows
+install -d -m 0700 -o root -g root "${STAGE}" "${STAGE}/vmlab2"
+install -d -m 0700 -o 4242 -g 4242 "${STAGE}/vmlab2/old"
+check "the unit succeeds over what it cannot put back" systemctl restart amethystora-snapshot-exclude-recover.service
+check "which stays where it is" test -d "${STAGE}/vmlab2/old"
+check "and the journal says so" sh -c "journalctl -u amethystora-snapshot-exclude-recover.service -n 20 --no-pager | grep -q 'stays in ${STAGE}'"
+check "and the account's list" sh -c "runuser -u '${TEST_USER}' -- '${EXCLUDE}' list --json | jq -e '.stranded'"
+rm -rf "${STAGE}"
+in_home 'rm -rf Moved "Moved (copy, recovered "*")"'
+
+# How often, from `ame security ransomware frequency`: a drop-in the timer takes at once, which the Backups window reads,
+# and the timer's own again for every hour
+SETTINGS=/usr/libexec/amethystora-snapshot-settings
+check "every 6 hours" "${SETTINGS}" frequency 6h
+check "the timer takes it" sh -c "systemctl show -p TimersCalendar --value amethystora-home-snapshot.timer | grep -q '0/6:00'"
+check "still on" systemctl is-active --quiet amethystora-home-snapshot.timer
+check "the account reads it" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.frequency == \"6h\" and .every == 21600'"
+check "every hour again" "${SETTINGS}" frequency hourly
+check "with no drop-in left" sh -c "test ! -e /etc/systemd/system/amethystora-home-snapshot.timer.d/50-amethystora-frequency.conf && systemctl show -p TimersCalendar --value amethystora-home-snapshot.timer | grep -qv '0/6:00'"
+
+# The space they hold, from `ame security ransomware sizes on`: being measured until btrfs has counted, then a number for each
+# snapshot and for all of them, which the account reads; a snapshot taken then joins the group; and quota groups go again
+check "the snapshots are measured" "${SETTINGS}" sizes on
+wait_for 300 sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.sizes.state == \"ready\"'" >/dev/null
+check "each snapshot's size, and all of them" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '(.sizes.total | type) == \"number\" and (.snapshots | length > 0) and all(.snapshots[]; (.exclusive | type) == \"number\")'"
+S_SIZED="$(snapshot)"
+check "a snapshot taken then is measured too" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.snapshots[] | select(.id == \"${S_SIZED}\") | (.exclusive | type) == \"number\"'"
+check "not measured any more" "${SETTINGS}" sizes off
+check "and quota groups are off again" sh -c "! btrfs qgroup show /var/home >/dev/null 2>&1"
+
+# What leaving a folder out costs each snapshot, measured: 200 000 files deleted from the snapshot's copy each time, which
+# the journal and the settings say, and taking them every 15 minutes then says so
+# Nothing earlier in this suite is left on the list: the snapshot below leaves out exactly the one folder
+check "nothing is left out before it" sh -c "runuser -u '${TEST_USER}' -- '${EXCLUDE}' list --json | jq -e '.excluded == []'"
+in_home 'mkdir -p Many && cd Many && for d in $(seq 1 200); do mkdir "$d" && (cd "$d" && seq -f "f%g" 1 1000 | xargs touch); done'
+env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" add "${HOME_DIR}/Many" >/dev/null
+S_MANY="$(snapshot)"
+check "the snapshot leaves 200 000 files out" test -z "$(ls -A "${SNAPSHOTS}/${S_MANY}/${TEST_USER}/Many" 2>&1)"
+ok "leaving them out took $(cut -d' ' -f1 /var/lib/amethystora/snapshot-pruned 2>/dev/null) s of that snapshot"
+check "the journal says how long" sh -c "journalctl -u amethystora-home-snapshot.service -n 20 --no-pager | grep -qE 'Left 1 folder\\(s\\) out of ${S_MANY}: 2002[0-9]{2} files, in [0-9]+ s'"
+check "and the account reads it" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.pruned.files >= 200000'"
+if [[ "$(cut -d' ' -f1 /var/lib/amethystora/snapshot-pruned)" -ge 60 ]]; then
+    check "every 15 minutes says what it costs" sh -c "'${SETTINGS}' frequency 15min | grep -q 'seconds (2002'"
+    "${SETTINGS}" frequency hourly >/dev/null
+fi
+env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" remove "${HOME_DIR}/Many" >/dev/null
+in_home 'rm -rf Many'
+
 
 # What the backup leaves out is the account's own: ame backup exclude, which the Status page runs too
 check "ame backup exclude add leaves a folder of the home out" as_tester ame backup exclude add "${HOME_DIR}/Videos"
@@ -699,6 +793,18 @@ check "Back to the image's list takes the account's own away" atspi click "Back 
 check "which is gone" wait_for 30 test ! -e "${HOME_DIR}/.config/amethystora/backup-excludes"
 check "Leave a folder out… opens a folder dialog" atspi click "Leave a folder out…" button
 check "named for the backup" dialog_shows amethystora-backups "Leave a folder out of the backup"
+# ...and the snapshots' own: how often and the space they hold, said and changed there, and the folder left out where it is,
+# each change in a terminal where the recipe says what it costs and sudo asks
+check "the Status page says how often the snapshots are taken" atspi wait 30 "How often"
+check "and the space they hold" atspi wait 30 "Space they hold"
+check "Measure their size… opens the recipe in a terminal" atspi click "Measure their size…" button
+check "which asks to measure them" wait_for 60 pgrep -u "${TEST_USER}" -f 'ransomware sizes on'
+pkill -u "${TEST_USER}" -f 'ransomware sizes on' 2>/dev/null
+check "Include again opens the recipe in a terminal" atspi click "Include ~/Games in the snapshots again" button
+check "which asks to snapshot it again" wait_for 60 pgrep -u "${TEST_USER}" -f 'ransomware exclude remove'
+pkill -u "${TEST_USER}" -f 'ransomware exclude remove' 2>/dev/null
+check "Leave a folder out of the snapshots… opens a folder dialog" atspi click "Leave a folder out of the snapshots…" button
+check "named for the snapshots" dialog_shows amethystora-backups "Leave a folder out of the snapshots"
 
 # Security's Ransomware protection page: the folders the snapshots leave out, each offered back in a terminal (where the recipe
 # says what it costs and sudo asks), the folder dialog, and the Settings tile's count

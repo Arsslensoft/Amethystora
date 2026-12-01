@@ -26,3 +26,8 @@ wechseln, über `ame system rebase`, das nur signierte Abbilder annimmt; die App
 installieren; die Container neu erstellen und installieren, was darin war; die Erweiterungen wieder
 einschalten; das Thema setzen. `ame restore-setup <snapshot>` wählt eine ältere Einrichtung. Ihre Dateien
 selbst holen Sie mit restic zurück.
+
+Die [Schnappschüsse](viruses.md#ransomware-protection) werden in „Sicherheit“ ein- und ausgeschaltet, das
+Sicherungen öffnet. Die Seite **Status** in Sicherungen zeigt, wie oft sie erstellt werden und wie viel
+Platz sie belegen, und ändert beides sowie die Ordner, die sie auslassen, jeweils in einem Terminal, das
+nach dem Passwort eines Administrators fragt.

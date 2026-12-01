@@ -14,8 +14,16 @@ Wählen Sie **Add a fingerprint key** für ein Modell mit Fingerabdruck, damit d
 Fingerabdruck prüft und nicht nur eine Berührung. Der Schlüssel braucht zuerst eine PIN, und ein Modell mit
 Fingerabdruck einen registrierten Finger: Legen Sie beides in Firefox unter `about:webauthn` fest oder auf
 einem YubiKey Bio mit `ykman fido fingerprints add`.
-Registrieren Sie einen zweiten Schlüssel als Ersatz. Ihr Passwort funktioniert weiterhin, sobald kein
-registrierter Schlüssel eingesteckt ist.
+Registrieren Sie einen zweiten Schlüssel als Ersatz. Der Schlüssel oder das Passwort genügt, jedes für sich
+allein: Der Schlüssel ist nie ein weiterer Schritt nach dem Passwort.
+
+Geben Sie am Anmelde- und am Sperrbildschirm wie gewohnt Ihr Passwort ein; ein richtiges meldet Sie sofort an.
+Um stattdessen den Schlüssel zu verwenden, drücken Sie bei leerem Passwortfeld die Eingabetaste: *Berühren Sie
+Ihren Sicherheitsschlüssel* erscheint, und eine Berührung meldet Sie an. Dieselbe Zeile folgt auf ein falsches
+Passwort, wenn ein registrierter Schlüssel eingesteckt ist. Ohne eingesteckten registrierten Schlüssel wartet
+nichts auf ihn. `sudo` und die Textkonsolen fragen zuerst nach dem Schlüssel: Ist ein registrierter Schlüssel
+eingesteckt, zeigen sie *Touch your security key* und warten auf die Berührung, oder bis der Schlüssel aufgibt,
+bevor sie nach dem Passwort fragen.
 
 ## Anmeldung per Fingerabdruck
 

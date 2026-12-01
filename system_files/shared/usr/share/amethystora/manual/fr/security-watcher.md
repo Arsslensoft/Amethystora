@@ -40,3 +40,15 @@ ame security events
 
 `ame security events now` regarde d’abord. Si c’est vous qui avez fait la modification, ou installé
 quelque chose qui l’a faite, il n’y a rien à faire.
+
+Une même découverte n’est signalée qu’une fois : de nouveau dans les 30 jours (un jour, pour une
+découverte critique), elle est seulement enregistrée, marquée comme répétée. Un fichier réécrit avec un
+autre contenu est une nouvelle découverte, et une modification des comptes, de `sudo` ou des modules du
+noyau est signalée à chaque fois. Une notification arrive au plus une fois par heure, avec tout ce qui a
+été trouvé depuis ; une découverte critique arrive aussitôt. Ce qui ne démarre rien (une clé écrite dans
+`~/.ssh`, un fichier retiré de votre dossier personnel, un programme recompilé depuis un projet, les
+propres paramètres SSH du Vault, des fichiers qu’un checkout git a retirés) est enregistré, pas signalé.
+Un fichier de démarrage réécrit avec ce qu’il contenait déjà est enregistré, et tout ajout y est signalé
+; une nouvelle ligne qui y télécharge et exécute quelque chose, ou prend la place de `sudo`, est critique
+quel que soit son auteur, et de nouveau chaque fois qu’elle revient. Ce que contenaient vos fichiers de
+démarrage quand la veille les a lus pour la première fois sert de point de départ.

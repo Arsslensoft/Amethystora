@@ -1,0 +1,22 @@
+[Unit]
+Description=Put back the folders an interrupted snapshot exclusion left out of reach
+Documentation=file:///usr/share/amethystora/manual/viruses.md
+# Earlier versions of amethystora-snapshot-exclude moved a folder into this folder of root's while they made it a
+# subvolume, and one stopped half way left it there; a folder being made a plain folder again may have stopped after its
+# swap. Skipped on every machine with neither that folder nor a list of folders left out
+ConditionPathExists=|/var/home/.amethystora-snapshot-exclude
+ConditionPathExists=|/etc/amethystora/snapshot-excludes
+RequiresMountsFor=/var/home
+# Where each came from is in the journal's record of the command that moved it
+After=local-fs.target systemd-journald.service
+
+[Service]
+Type=oneshot
+# Each thing is put back into its owner's home by a rename, never over anything. What cannot be stays where it is, safe,
+# and is said in the journal and by the list, which Backups shows: the unit does not fail at every start over it
+ExecStart=/usr/libexec/amethystora-snapshot-exclude recover --at-boot
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

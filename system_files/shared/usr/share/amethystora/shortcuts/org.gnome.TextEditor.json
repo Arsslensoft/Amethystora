@@ -1,0 +1,16 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>t", "label": "New document"},
+    {"keys": "<Control>o", "label": "Open"},
+    {"keys": "<Control>s", "label": "Save"},
+    {"keys": "<Control><Shift>s", "label": "Save as"},
+    {"keys": "<Control>f", "label": "Find"},
+    {"keys": "<Control>h", "label": "Find and replace"},
+    {"keys": "<Control>i", "label": "Go to a line"},
+    {"keys": "<Control>w", "label": "Close the document"},
+    {"keys": "<Control>n", "label": "New window"},
+    {"keys": "<Control>plus", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"},
+    {"keys": "<Control>0", "label": "Actual size"}
+  ]
+}

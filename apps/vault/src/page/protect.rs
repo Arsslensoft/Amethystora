@@ -95,6 +95,8 @@ pub struct Protected {
     rows: gtk::Box,
     agent: gtk::Label,
     agent_button: gtk::Button,
+    /// What the list was last drawn from: read again the same, it is left as it is
+    drawn: amethystora_ui::keep::Drawn,
     me: std::cell::RefCell<std::rc::Weak<Protected>>,
 }
 
@@ -144,7 +146,7 @@ impl Protected {
         agent_card.append(&agent_row);
         page.append(&agent_card);
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(Protected { vault: vault.clone(), root, rows, agent, agent_button, me: std::cell::RefCell::new(std::rc::Weak::new()) });
+        let this = Rc::new(Protected { vault: vault.clone(), root, rows, agent, agent_button, drawn: Default::default(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         this
     }
@@ -167,6 +169,11 @@ impl Protected {
     }
 
     fn draw(&self, protected: &[Value], found: &[PathBuf]) {
+        if !self.drawn.changed(&(protected, found)) {
+            return;
+        }
+        // Drawn again where it was scrolled to, with the focus where it was
+        let kept = amethystora_ui::keep::keep(&self.root, &self.rows);
         ui::clear(&self.rows);
         let home = palette::home();
         for item in protected {
@@ -190,6 +197,7 @@ impl Protected {
         if protected.is_empty() && found.is_empty() {
             self.rows.append(&widgets::p(&t!("Nothing to protect was found in the usual places."), &["soft"]));
         }
+        kept.restore();
     }
 
     /// `ame vault ssh status` says whether it is on, and a press opens a terminal for the other

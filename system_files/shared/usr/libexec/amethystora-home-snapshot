@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # Ransomware protection (amethystora-home-snapshot.timer, turned on with `ame
-# security ransomware`): a read-only btrfs snapshot of the home folders, every hour.
+# security ransomware`): a read-only btrfs snapshot of the home folders, every hour unless `ame security
+# ransomware frequency` chose another (amethystora-snapshot-settings, a drop-in for the timer).
 #
 # Ransomware running as a user encrypts everything that user can write, and a read-only snapshot is not
 # something any user can write: changing one or deleting one takes root. Each snapshot keeps the
@@ -13,15 +14,37 @@
 #
 # What this does not survive is ransomware that has root, which can delete snapshots like anything
 # else. That is what an append-only backup somewhere else is for (ame backup).
+#
+# The folders left out (amethystora-snapshot-exclude, /etc/amethystora/snapshot-excludes) stay where they
+# are, plain folders their owners go on using. A btrfs snapshot cannot skip a path, so while any is listed
+# the snapshot is first taken writable, in .snapshots/.taking, which only root can open, so that no
+# account reaches it while it can be written; each listed folder is emptied in it, never following a link
+# on the way, and the snapshot kept is a read-only snapshot of that one, made at its own name in one step
+# (a read-only subvolume cannot be renamed). The writable one is then deleted, which frees nothing the
+# kept one holds. A run stopped half way leaves only a writable snapshot there, which the next deletes.
+#
+# While the snapshots are measured (ame security ransomware sizes), each joins the quota group whose
+# exclusive bytes are what all of them hold together (amethystora-snapshot-settings group).
+#
+# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_SNAPSHOT_SETTINGS, AMETHYSTORA_SNAPSHOT_PRUNED
+# and AMETHYSTORA_SNAPSHOT_HOME_LINK are for build_files/shared/test-snapshot-exclude.sh, with a btrfs of its own on the
+# PATH and AMETHYSTORA_SNAPSHOT_TEST set.
 
 set -euo pipefail
 
-HOMES=/var/home
+HOMES="${AMETHYSTORA_SNAPSHOT_HOMES:-/var/home}"
 SNAPSHOTS="${HOMES}/.snapshots"
+TAKING="${SNAPSHOTS}/.taking"
+LIST="${AMETHYSTORA_SNAPSHOT_EXCLUDES:-/etc/amethystora/snapshot-excludes}"
+SETTINGS="${AMETHYSTORA_SNAPSHOT_SETTINGS:-/usr/libexec/amethystora-snapshot-settings}"
+# How long the latest snapshot took to leave the folders out, and how many files that was, for ame security ransomware
+# frequency and Backups to say: deleting them from the snapshot's own copy is what leaving a folder out costs each time
+PRUNED="${AMETHYSTORA_SNAPSHOT_PRUNED:-/var/lib/amethystora/snapshot-pruned}"
+TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
 KEEP_DAYS=14
 
 # Only a btrfs subvolume can be snapshotted, and the root directory of one is always inode 256
-if [[ "$(stat -f -c %T "${HOMES}")" != btrfs || "$(stat -c %i "${HOMES}")" != 256 ]]; then
+if [[ -z "${TEST}" && ( "$(stat -f -c %T "${HOMES}")" != btrfs || "$(stat -c %i "${HOMES}")" != 256 ) ]]; then
     echo "${HOMES} is not a btrfs subvolume of its own, so it cannot be snapshotted." >&2
     exit 1
 fi
@@ -29,9 +52,76 @@ fi
 # Readable by everyone, as /var/home is: each home inside a snapshot keeps its own permissions
 mkdir -p -m 0755 "${SNAPSHOTS}"
 
+# The folders left out, inside the homes and relative to them (account/folder), one a line, each once, read as
+# amethystora-snapshot-exclude reads them: a slash at the end, or /home where that is a link to the homes, the same
+left_out() {
+    [[ -f "${LIST}" && ! -L "${LIST}" ]] || return 0
+    local alias="" link="${AMETHYSTORA_SNAPSHOT_HOME_LINK:-/home}"
+    [[ "$(realpath -e "${link}" 2>/dev/null)" == "${HOMES}" && "${link}" != "${HOMES}" ]] && alias="${link}"
+    LC_ALL=C grep -v '[[:cntrl:]]' "${LIST}" | sed -e 's#/*$##' -e "${alias:+s#^${alias}/#${HOMES}/#}" |
+        grep -E "^${HOMES}/[^/]+/." | sed -e "s#^${HOMES}/##" | awk '!seen[$0]++' || true
+}
+
+# REL emptied in the writable snapshot SNAP, its folder itself kept, as a subvolume would have left it. Every
+# folder on the way must be a folder in the snapshot, not a link: what is not there is not in it either
+empty_in() {
+    local at="$1" part
+    local -a parts
+    IFS=/ read -r -a parts <<<"$2"
+    for part in "${parts[@]}"; do
+        [[ -n "${part}" && "${part}" != . && "${part}" != .. ]] || return 0
+        at="${at}/${part}"
+        [[ -d "${at}" && ! -L "${at}" ]] || return 0
+    done
+    local count
+    if ! count="$(find "${at}" -xdev -mindepth 1 -delete -print | wc -l)"; then
+        echo "Part of ${HOMES}/$2 could not be left out of the snapshot ${NAME}." >&2
+    fi
+    REMOVED=$((REMOVED + ${count:-0}))
+}
+REMOVED=0
+
 NOW="$(date +%s)"
 NAME="$(date -d "@${NOW}" +%Y-%m-%d_%H%M)"
-[[ -e "${SNAPSHOTS}/${NAME}" ]] || btrfs subvolume snapshot -r "${HOMES}" "${SNAPSHOTS}/${NAME}"
+
+# What a run stopped half way left: writable snapshots, never anyone's files
+if [[ -e "${TAKING}" || -L "${TAKING}" ]]; then
+    if [[ ! -d "${TAKING}" || -L "${TAKING}" || "$(stat -c %u:%a -- "${TAKING}")" != 0:700 ]]; then
+        echo "${TAKING} is not root's own folder: look at what it is, then remove it." >&2
+        exit 1
+    fi
+    for dir in "${TAKING}"/*; do
+        if [[ -d "${dir}" ]]; then btrfs subvolume delete "${dir}" >/dev/null; fi
+    done
+fi
+
+if [[ ! -e "${SNAPSHOTS}/${NAME}" ]]; then
+    GROUP=()
+    group="$("${SETTINGS}" group 2>/dev/null || true)"
+    if [[ -n "${group:-}" ]]; then GROUP=(-i "${group}"); fi
+    mapfile -t OUT < <(left_out)
+    if [[ ${#OUT[@]} -eq 0 ]]; then
+        FROM="${HOMES}"
+        rm -f "${PRUNED}"
+    else
+        [[ -d "${TAKING}" ]] || mkdir -m 0700 "${TAKING}"
+        btrfs subvolume snapshot "${HOMES}" "${TAKING}/${NAME}" >/dev/null
+        started="${SECONDS}"
+        for rel in "${OUT[@]}"; do
+            empty_in "${TAKING}/${NAME}" "${rel}"
+        done
+        took=$((SECONDS - started))
+        # In the journal each time, and the latest kept for the settings to say
+        echo "Left ${#OUT[@]} folder(s) out of ${NAME}: ${REMOVED} files, in ${took} s"
+        mkdir -p "${PRUNED%/*}"
+        printf '%s %s %s\n' "${took}" "${REMOVED}" "${NAME}" >"${PRUNED}.new" && chmod 0644 "${PRUNED}.new" && mv -f "${PRUNED}.new" "${PRUNED}"
+        FROM="${TAKING}/${NAME}"
+    fi
+    # Measured or not, the snapshot is taken: a group that cannot be joined is no reason to go without one
+    btrfs subvolume snapshot -r "${GROUP[@]}" "${FROM}" "${SNAPSHOTS}/${NAME}" ||
+        { [[ ${#GROUP[@]} -gt 0 ]] && btrfs subvolume snapshot -r "${FROM}" "${SNAPSHOTS}/${NAME}"; }
+    [[ "${FROM}" == "${HOMES}" ]] || btrfs subvolume delete "${FROM}" >/dev/null || echo "${FROM} could not be deleted: the next run tries again." >&2
+fi
 
 # Oldest first, as the names sort, so the first one met of each day is the one that day keeps
 declare -A DAY_KEPT=()
@@ -48,3 +138,7 @@ for dir in "${SNAPSHOTS}"/*; do
     fi
     btrfs subvolume delete "${dir}"
 done
+
+# The quota groups of the snapshots deleted, while they are measured
+[[ -z "${group:-}" ]] || btrfs qgroup clear-stale "${HOMES}" >/dev/null 2>&1 || true
+exit 0

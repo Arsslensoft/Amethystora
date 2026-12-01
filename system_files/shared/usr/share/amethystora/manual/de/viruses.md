@@ -27,11 +27,12 @@ Passwort und sagt, was mit jeder Datei geschehen ist. Die Scans, die Sie ausgef�
 ame security ransomware
 ```
 
-Jede Stunde ein schreibgeschützter Schnappschuss jedes persönlichen Ordners auf diesem Rechner,
-aufbewahrt in `/var/home/.snapshots`. Ransomware, die unter Ihrem Konto läuft, kann alles verschlüsseln,
-was Sie schreiben können, und ein Schnappschuss ist nichts, was Sie schreiben können: Ihn zu ändern oder
-zu löschen erfordert einen Administrator. Jeder Schnappschuss des letzten Tages wird aufbewahrt, und zwei
-Wochen lang einer pro Tag. Der Bericht meldet, wenn der neueste älter als ein paar Stunden ist.
+Jede Stunde, oder so oft Sie es wählen, ein schreibgeschützter Schnappschuss jedes persönlichen Ordners
+auf diesem Rechner, aufbewahrt in `/var/home/.snapshots`. Ransomware, die unter Ihrem Konto läuft, kann
+alles verschlüsseln, was Sie schreiben können, und ein Schnappschuss ist nichts, was Sie schreiben
+können: Ihn zu ändern oder zu löschen erfordert einen Administrator. Jeder Schnappschuss des letzten
+Tages wird aufbewahrt, und zwei Wochen lang einer pro Tag. Der Bericht meldet, wenn der neueste älter als
+zwei dieser Abstände ist.
 
 Um Dateien zurückzuholen, führen Sie `ame security ransomware restore` aus und wählen den Zeitpunkt, zu dem
 Sie zurückkehren möchten. **Open it in Files** zeigt Ihren persönlichen Ordner, wie er damals war, zum
@@ -45,6 +46,39 @@ Schnappschuss hält fest, was seitdem geändert oder gelöscht wurde, sodass ein
 Platz zu schaffen, ihren Platz erst freigibt, wenn der letzte Schnappschuss verschwindet, der sie enthält,
 bis zu zwei Wochen später. Schnappschüsse werden nie gelöscht, um Platz zu schaffen, weil Ransomware, die
 jede Datei umschreibt, sonst die von vorher löschen würde. Beim Ausschalten wird angeboten, sie zu löschen.
+
+Wie oft sie erstellt werden, wählen Sie selbst: in **Sicherungen**, **Status** (**Wie oft**) oder hier:
+
+```bash
+ame security ransomware frequency      # wie oft jetzt, und der Platz, den sie belegen
+ame security ransomware frequency 6h   # 15min, 30min, hourly, 2h, 4h, 6h, 12h oder daily
+```
+
+Häufiger bewahrt mehr von dem auf, was sich an einem Tag ändert, und kostet nur den Platz dessen, was
+sich dazwischen ändert; seltener verliert mehr von den Stunden vor einem Angriff. Welche aufbewahrt
+werden, bleibt gleich.
+
+Der Platz, den sie belegen, wird angezeigt, sobald btrfs ihn gemessen hat: **Ihre Größe messen …** in
+Sicherungen oder `ame security ransomware sizes on` (`off` beendet es). Das schaltet die
+btrfs-Quota-Gruppen ein, die jedes Mal etwas Zeit kosten, wenn ein Schnappschuss erstellt oder gelöscht
+wird, und beim ersten Mal dauert das Zählen eine Weile; bis dahin steht bei der Größe, dass sie gemessen
+wird, nie eine Zahl, die noch nicht stimmt. Die Größe jedes Schnappschusses ist, was er allein hält und
+sein Löschen freigeben würde, die Summe, was alle zusammen halten. Sie enthalten den persönlichen Ordner
+jedes Kontos.
+
+Ein Ordner, der sich oft ändert und sich von selbst wiederherstellt, etwa Spiele, Container oder
+virtuelle Maschinen, lässt sich ausnehmen, um diesen Platz zu sparen: **Sicherungen**, **Status**,
+**Einen Ordner von den Schnappschüssen ausnehmen …**. Ab dann wird nicht aufbewahrt, was sich darin
+ändert, sodass sich Ransomware, die ihn verschlüsselt, nur aus einer Sicherung rückgängig machen lässt.
+Der Ordner bleibt, wo er ist, und Sie nutzen ihn weiter: Nichts wird verschoben oder kopiert. Jede
+Änderung fragt nach dem Passwort eines Administrators, damit Ransomware unter Ihrem Konto Ihre Ordner
+nicht aus den Schnappschüssen nehmen kann.
+
+```bash
+ame security ransomware exclude                  # die ausgenommenen Ordner
+ame security ransomware exclude add ~/Games      # einen ausnehmen
+ame security ransomware exclude remove ~/Games   # wieder einbeziehen
+```
 
 Schnappschüsse liegen auf derselben Festplatte, und Ransomware, die Administratorrechte erlangt, kann sie
 löschen. Bewahren Sie zusätzlich eine [Sicherung](backups.md) an einem anderen Ort auf.

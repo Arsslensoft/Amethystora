@@ -58,6 +58,16 @@ ame agent profile terminal work ~/code/client   # a terminal in that folder, on 
 ame agent profile running                       # the sessions running now, and the profile of each
 ```
 
+`ame agent profile terminal` opens a split of the terminal you typed it in when that terminal can be asked for one
+(tmux, or kitty with remote control turned on in your own kitty.conf), and otherwise a terminal of its own. In a
+kitty one, `Ctrl+Shift+Return` splits it into another terminal on the same profile, in the folder you are in now;
+`Ctrl+Shift+T` and `Ctrl+Shift+N` do the same as a tab and as a window. In any other terminal those keys open a
+plain one, as before. Which profile that is comes from how kitty started the window, never from what runs in it,
+and a link you open from there, or another app it starts, is not on the profile. If the profile was removed since,
+nothing opens and kitty says why. While a sandboxed agent works in its own `/tmp`, the new terminal opens in the
+folder of the shell that started it instead. Such a terminal starts kitty itself, so the options of your own
+`kitty.desktop` launcher (in `~/.local/share/applications`) are not used for it; put them in your kitty.conf.
+
 The question you ask in the [pill](agent-desktop.md#asking-in-the-pill) goes to `default`, or to the profile `ame agent profile ask NAME` names, never to the focused window's.
 
 The terminal's title says which one it is, such as **Claude Code · work**. Started from the key or the menu, which have

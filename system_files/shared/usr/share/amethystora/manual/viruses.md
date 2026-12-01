@@ -36,7 +36,8 @@ What a scan of yours found stays on the app's overview until a clean scan of the
 
 ## Ransomware protection
 
-Every hour, a read-only snapshot of every home folder on this machine, kept in `/var/home/.snapshots`.
+Every hour, or as often as you choose, a read-only snapshot of every home folder on this machine, kept in
+`/var/home/.snapshots`.
 Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can
 write: changing or deleting one takes an administrator.
 
@@ -46,7 +47,7 @@ ame security ransomware
 
 It is on from the first start of a machine installed from an Amethystora ISO; on one that was running
 before, it stays as you left it. Every snapshot from the last day is kept, and one a day for two weeks.
-The report says when the latest one is more than a few hours old.
+The report says when the latest one is more than two of those intervals old.
 
 ### Getting files back
 
@@ -68,12 +69,30 @@ goes, up to two weeks later.
 Snapshots are never deleted to make room, because ransomware that rewrites every file would then delete
 the ones from before it. Turning it off offers to delete them.
 
+How often they are taken is yours to choose, in **Backups**, **Status** (**How often**), or here:
+
+```bash
+ame security ransomware frequency      # how often now, and the space they hold
+ame security ransomware frequency 6h   # 15min, 30min, hourly, 2h, 4h, 6h, 12h or daily
+```
+
+More often keeps more of what changes in a day and costs only the space of what changes in between; less
+often loses more of the hours before an attack. Which are kept stays the same.
+
+The space they hold is shown once btrfs measures it: **Measure their size…** in Backups, or `ame security
+ransomware sizes on` (`off` stops). It turns on btrfs quota groups, which cost a little time whenever a
+snapshot is taken or deleted, and counting everything takes a while the first time; until then the size
+says it is being measured, never a number that is not right yet. Each snapshot's size is what it alone
+holds, which deleting it would free, and the total what all of them hold together. They hold every
+account's home folder.
+
 ### Leaving a folder out
 
 A folder that changes a lot and comes back by itself, such as games, containers or virtual machines, can
-be left out to save that space: **Security**, **Settings**, **Ransomware protection**, **Leave a folder
-out…**. From then on, what changes in it is not kept, so ransomware that encrypts it can be undone only
-from a backup. The snapshots already taken keep it as it was.
+be left out to save that space: **Backups**, **Status**, **Leave a folder out of the snapshots…**, or
+**Security**, **Settings**, **Ransomware protection**, **Leave a folder out…**. From then on, what changes
+in it is not kept, so ransomware that encrypts it can be undone only from a backup. The snapshots already
+taken keep it as it was. Both list the folders left out, each with **Include again…**.
 
 ```bash
 ame security ransomware exclude                  # the folders left out
@@ -81,9 +100,19 @@ ame security ransomware exclude add ~/Games      # leave one out
 ame security ransomware exclude remove ~/Games   # snapshot it again
 ```
 
-The folder becomes a btrfs subvolume of its own, which the snapshots stop at. This takes a moment and no
-space, and close the apps that use the folder first. Each change asks for an administrator's password,
-so ransomware running as you cannot take your folders out of the snapshots.
+The folder stays where it is, as it is, and you go on using it: nothing is moved or copied, so leaving it
+out or putting it back takes a moment, whatever is using it. Each snapshot is taken where no account can
+reach it, the folders left out are emptied in it, and only then is it made read-only beside the others.
+Each change asks for an administrator's password, so ransomware running as you cannot take your folders
+out of the snapshots.
+
+Earlier versions made a folder left out a subvolume of its own, and moved it out of reach while they did;
+one interrupted then left the folder in `/var/home/.amethystora-snapshot-exclude`. The next start puts
+such a folder back where it was (or beside it, as `Name (recovered …)`, when something is there now, and
+a half-made copy as `Name (copy, recovered …)`), and deletes nothing; `ame security ransomware exclude
+recover` does it at once. A folder an earlier version made a subvolume stays one where it is, and is left
+out either way; including it again makes it a plain folder with the same files, so close the apps that
+use it first.
 
 ### Keep a backup elsewhere
 
