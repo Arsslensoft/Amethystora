@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use amethystora_ui::i18n::{self, DateStyle};
+use amethystora_ui::keep;
 use amethystora_ui::{glib, gtk, t, ui};
 use gtk::prelude::*;
 
@@ -71,6 +72,13 @@ pub struct Texts {
     /// The chat's size and place before older messages were added, to keep what was in view in view
     restore: Cell<Option<(f64, f64)>>,
     timer: RefCell<Option<glib::SourceId>>,
+    /// What each part of the page was last drawn from: the timer draws it again only where something it shows
+    /// changed, so that its place, its focus and a row being read stay as they are
+    drawn_empty: keep::Drawn,
+    drawn_chips: keep::Drawn,
+    drawn_conversations: keep::Drawn,
+    drawn_chat: keep::Drawn,
+    drawn_choices: keep::Drawn,
 }
 
 impl Texts {
@@ -92,6 +100,7 @@ pub struct Parts {
     body: gtk::Box,
     chips: adw_wrap,
     conversations: gtk::Box,
+    conversations_scroller: gtk::ScrolledWindow,
     avatar_slot: gtk::Box,
     title: gtk::Label,
     subtitle: gtk::Label,
@@ -274,7 +283,7 @@ impl Parts {
             });
         }
 
-        Parts { root, empty, body, chips, conversations, avatar_slot, title, subtitle, disconnected, note, chat_scroller, chat, new_box, new_entry, new_choices, compose, field, send, new_button }
+        Parts { root, empty, body, chips, conversations, conversations_scroller, avatar_slot, title, subtitle, disconnected, note, chat_scroller, chat, new_box, new_entry, new_choices, compose, field, send, new_button }
     }
 }
 
@@ -585,6 +594,10 @@ impl Phone {
 
     fn render_texts_empty(&self, device: Option<&Device>) {
         let empty = &self.parts.messages.empty;
+        if !self.texts.drawn_empty.changed(&device.map(|device| device.title())) {
+            return;
+        }
+        let focus = keep::Focus::take(empty);
         ui::clear(empty);
         let gem = amethystora_ui::gem::Gem::plain(46.0);
         gem.add_css_class("gem");
@@ -607,13 +620,20 @@ impl Phone {
             widgets::actions(vec![phones.upcast()], &["actions"]).upcast(),
         ]));
         empty.append(&view);
+        if let Some(focus) = focus {
+            focus.give_back(empty);
+        }
     }
 
     /// The phones to choose between, when there are several
     fn render_chips(&self, current: &Device) {
         let parts = &self.parts.messages;
-        ui::clear_wrap(&parts.chips);
         let candidates = self.texts_candidates();
+        if !self.texts.drawn_chips.changed(&(&candidates, &current.id)) {
+            return;
+        }
+        let focus = keep::Focus::take(&parts.chips);
+        ui::clear_wrap(&parts.chips);
         parts.chips.set_visible(candidates.len() > 1);
         for device in candidates.iter().filter(|_| candidates.len() > 1) {
             let content = ui::hbox(6, &[]);
@@ -631,16 +651,36 @@ impl Phone {
             });
             parts.chips.append(&button);
         }
+        if let Some(focus) = focus {
+            focus.give_back(&parts.chips);
+        }
     }
 
     fn render_conversations(&self, device: &Device) {
         let parts = &self.parts.messages;
-        ui::clear(&parts.conversations);
         let list = self.texts.conversations.borrow().clone();
         let ready = Self::texts_ready(device);
         parts.new_button.set_sensitive(ready);
+        let selected = match &*self.texts.view.borrow() {
+            View::Thread(thread) => Some(*thread),
+            _ => None,
+        };
+        let now = i18n::now();
+        let waiting = ready && now - self.texts.asked_list.get() < PATIENCE;
+        // Everything the list shows, the times it says among it ("Now", "5 min"): the same, it is left as it is
+        let stamps: Vec<String> = list.iter().map(|c| model::stamp(c.date, now)).collect();
+        if !self.texts.drawn_conversations.changed(&(&list, ready, waiting, selected, stamps)) {
+            return;
+        }
+        let kept = keep::keep(&parts.conversations_scroller, &parts.conversations);
+        ui::clear(&parts.conversations);
+        self.fill_conversations(&list, ready, waiting, selected, now);
+        kept.restore();
+    }
+
+    fn fill_conversations(&self, list: &[Conversation], ready: bool, waiting: bool, selected: Option<i64>, now: f64) {
+        let parts = &self.parts.messages;
         if list.is_empty() {
-            let waiting = ready && i18n::now() - self.texts.asked_list.get() < PATIENCE;
             let box_ = ui::vbox(10, &["list-empty"]);
             if waiting {
                 let working = widgets::role_box(gtk::Orientation::Horizontal, 10, &["working"], gtk::AccessibleRole::Status);
@@ -658,12 +698,7 @@ impl Phone {
             parts.conversations.append(&box_);
             return;
         }
-        let selected = match &*self.texts.view.borrow() {
-            View::Thread(thread) => Some(*thread),
-            _ => None,
-        };
-        let now = i18n::now();
-        for conversation in &list {
+        for conversation in list {
             parts.conversations.append(&self.conversation_row(conversation, selected == Some(conversation.thread), now));
         }
     }
@@ -759,12 +794,47 @@ impl Phone {
             self.texts_choices();
         }
         self.texts_compose_changed();
+        if !self.texts.drawn_chat.changed(&self.chat_from(&view, ready, chatting, choosing)) {
+            return;
+        }
+        // The focus in the chat, and the place it was read at unless it follows its end or older messages come above
+        let focus = keep::Focus::take(&parts.chat);
+        let adjustment = parts.chat_scroller.vadjustment();
+        let top = keep::place(&adjustment);
+        let held = !self.texts.stick.get() && self.texts.restore.get().is_none();
         ui::clear(&parts.chat);
         if chatting {
             parts.chat.append(&self.build_chat(&view, ready));
         } else if !choosing {
             parts.chat.append(&self.chat_placeholder());
         }
+        if held {
+            keep::hold(&adjustment, top);
+        }
+        if let Some(focus) = focus {
+            focus.give_back(&parts.chat);
+        }
+    }
+
+    /// Everything the chat shows, the times it says over its stretches and whether a message sent is late among it
+    fn chat_from(&self, view: &View, ready: bool, chatting: bool, choosing: bool) -> String {
+        let now = i18n::now();
+        let messages = self.texts.messages.borrow();
+        let pending = self.texts.pending.borrow();
+        let group = match view {
+            View::Thread(thread) => self.texts.conversations.borrow().iter().any(|c| c.thread == *thread && c.group),
+            _ => false,
+        };
+        let waiting = ready && now - self.texts.asked_chat.get() < PATIENCE;
+        let moments: Vec<String> = model::rows(&messages)
+            .into_iter()
+            .filter_map(|row| match row {
+                Row::Time(date) => Some(model::moment(date, now)),
+                Row::Bubble { .. } => None,
+            })
+            .collect();
+        let late: Vec<bool> = pending.iter().map(|p| p.overdue(now)).collect();
+        format!("{:?}", (view, ready, chatting, choosing, group, waiting, self.texts.older.get(), &*messages, &*pending, moments, late))
     }
 
     fn chat_placeholder(&self) -> gtk::Widget {
@@ -990,11 +1060,25 @@ impl Phone {
     /// What the typed words can be: conversations the phone has, by name or number, and the typed number itself
     pub(crate) fn texts_choices(&self) {
         let parts = &self.parts.messages;
-        ui::clear(&parts.new_choices);
-        if *self.texts.view.borrow() != View::New {
+        let typed = parts.new_entry.text().trim().to_string();
+        let choosing = *self.texts.view.borrow() == View::New;
+        if !self.texts.drawn_choices.changed(&(choosing, &typed, &*self.texts.conversations.borrow())) {
             return;
         }
-        let typed = parts.new_entry.text().trim().to_string();
+        let focus = keep::Focus::take(&parts.new_choices);
+        ui::clear(&parts.new_choices);
+        if !choosing {
+            return;
+        }
+        self.fill_choices(&typed);
+        if let Some(focus) = focus {
+            focus.give_back(&parts.new_choices);
+        }
+    }
+
+    fn fill_choices(&self, typed: &str) {
+        let parts = &self.parts.messages;
+        let typed = typed.to_string();
         let lower = typed.to_lowercase();
         let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
         let list = self.texts.conversations.borrow().clone();

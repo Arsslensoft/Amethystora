@@ -666,8 +666,9 @@ impl Control {
         self.clearing.set(true);
         self.parts.search.set_text("");
         self.clearing.set(false);
+        // Another page, from its top: nothing of the last one's place is held
+        amethystora_ui::keep::to_top(&self.parts.scroller.vadjustment());
         self.render();
-        self.parts.scroller.vadjustment().set_value(0.0);
         self.read_diff();
     }
 

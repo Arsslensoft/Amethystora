@@ -1,0 +1,20 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>l", "label": "The address bar"},
+    {"keys": "<Control>t", "label": "New tab"},
+    {"keys": "<Control><Shift>t", "label": "Reopen a closed tab"},
+    {"keys": "<Control>w", "label": "Close the tab"},
+    {"keys": "<Control>Page_Up", "label": "Previous tab"},
+    {"keys": "<Control>Page_Down", "label": "Next tab"},
+    {"keys": "<Control>f", "label": "Find in the page"},
+    {"keys": "<Control>r", "label": "Reload"},
+    {"keys": "<Control>d", "label": "Bookmark the page"},
+    {"keys": "<Control><Shift>p", "label": "New private window"},
+    {"keys": "<Control><Shift>i", "label": "Developer tools"},
+    {"keys": "<Control>h", "label": "History"},
+    {"keys": "<Control>plus", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"},
+    {"keys": "<Control>0", "label": "Actual size"},
+    {"keys": "F11", "label": "Full screen"}
+  ]
+}

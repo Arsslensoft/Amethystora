@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use amethystora_ui::{gdk, glib, gtk, i18n, t, ui};
+use amethystora_ui::{gdk, glib, gtk, i18n, keep, t, ui};
 use gtk::prelude::*;
 
 use super::sidebar::sort_by_title;
@@ -699,13 +699,13 @@ impl Notes {
         let count = slots.len();
         let marked: Vec<(Slot, bool, bool)> = slots.into_iter().enumerate().map(|(at, slot)| (slot, at == 0, at + 1 == count)).collect();
         parts.groups.replace(groups);
-        let scroll = parts.scroller.vadjustment().value();
+        // Held where it was scrolled to, and the focus given back to the row it was in, a task added from it among them
+        let kept = keep::keep(&parts.scroller, &parts.list);
         parts.slots.replace(marked);
         let names: Vec<String> = (0..count).map(|at| at.to_string()).collect();
         let strings: Vec<&str> = names.iter().map(String::as_str).collect();
         parts.model.splice(0, parts.model.n_items(), &strings);
-        let adjustment = parts.scroller.vadjustment();
-        glib::idle_add_local_once(move || adjustment.set_value(scroll));
+        kept.restore();
     }
 
     fn walk_subtasks(&self, parent: &str, depth: usize, group: usize, rows: &mut Vec<Slot>) {
@@ -934,6 +934,10 @@ impl Notes {
     /// Ctrl+N in the tasks: the first field to add one
     pub fn focus_quick(&self, _context: Option<String>) {
         let Some(parts) = self.tasks_parts.borrow().as_ref().map(|p| (p.list.clone(), p.refocus.clone())).map(|(list, _)| list) else { return };
+        // Scrolled by the app: a place still held after the list was drawn again lets go
+        if let Some(adjustment) = parts.vadjustment() {
+            keep::release(&adjustment);
+        }
         parts.scroll_to(0, gtk::ListScrollFlags::NONE, None);
         if let Some(parts) = self.tasks_parts.borrow().as_ref() {
             parts.refocus.replace(Some("first".into()));

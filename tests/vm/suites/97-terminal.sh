@@ -3,8 +3,10 @@
 # which starts and stays open; the image's kitty.conf loads and includes the theme's colours; switching the theme
 # rewrites them and a window that is open reads them again and stays open (SIGUSR1); and the prompt is the powerline
 # one, drawn from the same palette: user@host, the folder and, in a git repository, its branch, each followed by
-# Nerd Fonts' arrow, then the command on a line of its own.
-# vmlab-paths: @sf/usr/libexec/amethystora-terminal-here @sf/etc/xdg/kitty/* @sf/*themed/kitty* @sf/*themed/starship* @sf/usr/bin/amethystora-theme @sf/usr/lib/amethystora/theme/*
+# Nerd Fonts' arrow, then the command on a line of its own. A terminal of `ame agent profile terminal` is on the profile
+# itself, and Ctrl+Shift+Return, T and N in a window kitty started on one open the next on it, in the folder in front; in any
+# other window they open a plain one, whatever the program there claims.
+# vmlab-paths: @sf/usr/libexec/amethystora-terminal-here @sf/etc/xdg/kitty/* @sf/usr/lib/amethystora/kitty/* @sf/usr/bin/amethystora-agent @sf/*themed/kitty* @sf/*themed/starship* @sf/usr/bin/amethystora-theme @sf/usr/lib/amethystora/theme/*
 source "$(dirname "$0")/lib.sh"
 
 HOME_DIR="/var/home/${TEST_USER}"
@@ -98,6 +100,118 @@ echo "# outside one:     ${outside_plain}"
     not_ok "the prompt has no true colours" "${inside}"
 [[ "$(tail -n 1 <<<"${inside_plain}")" == *"▶"* || "${inside_plain}" == *"▶"* ]] && ok "the command goes on a line of its own, after ▶" ||
     not_ok "no ▶ line for the command" "${inside_plain}"
+
+# --- A terminal on an agent profile, and the windows opened from it (agent-profiles.md#two-at-once) -------------
+PROFILE=vmlab-term
+PROFILE_DIR="${HOME_DIR}/.local/share/amethystora/agent-profiles/${PROFILE}"
+PROJECT="${HOME_DIR}/vmlab-terminal/project"
+ON_PROFILE="${PROJECT}/sub ${PROFILE} ${PROFILE_DIR}/.claude"
+SOCKET="unix:/run/user/$(id -u "${TEST_USER}")/vmlab-kitty"
+KITTEN="kitten /usr/lib/amethystora/kitty/profile_window.py"
+runuser -u "${TEST_USER}" -- mkdir -p "${PROJECT}/sub"
+in_session "/usr/libexec/amethystora-agent-tools profile add ${PROFILE}" >/dev/null 2>&1
+lines() { tr '\0' '\n' <"$1"; }
+# Driving a kitty: remote control on a socket of the test's, which the image's kitty.conf leaves off
+rc() { in_session "kitty @ --to ${SOCKET} $*"; }
+# What kitty says of a window: its folder, then its profile and Claude Code's folder from its environment (every
+# variable: without --all-env-vars, ls leaves out those all its windows share, as the profile is when all are on it)
+window() {
+    rc ls --all-env-vars 2>/dev/null | python3 -c 'import json, sys
+for o in json.load(sys.stdin):
+    for t in o["tabs"]:
+        for w in t["windows"]:
+            if w["id"] == int(sys.argv[1]):
+                print(w["cwd"], w["env"].get("AMETHYSTORA_AGENT_PROFILE_PIN", "-"), w["env"].get("CLAUDE_CONFIG_DIR", "-"))' "$1"
+}
+newest() { rc ls 2>/dev/null | python3 -c 'import json, sys; print(max(w["id"] for o in json.load(sys.stdin) for t in o["tabs"] for w in t["windows"]))'; }
+in_folder() { [[ "$(window "$1")" == "$2 "* ]]; }
+# The keys' kitten as a key press runs it (on the window in front, no window named): the id of the window it opened, or none
+by_key() {
+    local before
+    before="$(newest)"
+    rc "action ${KITTEN} $1" >/dev/null 2>&1
+    sleep 2
+    [[ "$(newest)" != "${before}" ]] && newest || echo none
+}
+
+# Its own terminal: kitty started on the profile by its env option, which every window takes, and without the agents'
+# keys, though the user manager that starts it has one; kitty's own environment, which a link it opens gets, is not on it
+user_bus pkill -x kitty 2>/dev/null
+user_systemctl set-environment ANTHROPIC_API_KEY=vmlab-manager-key
+in_session "env -u ANTHROPIC_API_KEY amethystora-agent profile terminal ${PROFILE} '${PROJECT}'" >/dev/null 2>&1
+profile_kitty() {
+    local pid
+    for pid in $(pgrep -u "${TEST_USER}" -x kitty); do
+        lines "/proc/${pid}/cmdline" | grep -qx "env=AMETHYSTORA_AGENT_PROFILE_PIN=${PROFILE}" && echo "${pid}"
+    done
+    return 0
+}
+has_profile_kitty() { [[ -n "$(profile_kitty)" ]]; }
+if wait_for 60 has_profile_kitty && pid="$(profile_kitty | head -n1)" && [[ -n ${pid} ]]; then
+    lines "/proc/${pid}/cmdline" | grep -qx "env=CLAUDE_CONFIG_DIR=${PROFILE_DIR}/.claude" &&
+        lines "/proc/${pid}/cmdline" | grep -qx "env=ANTHROPIC_API_KEY" &&
+        ! lines "/proc/${pid}/environ" | grep -qE "^(AMETHYSTORA_AGENT_PROFILE_PIN|CLAUDE_CONFIG_DIR)=" &&
+        ok "a profile terminal is a kitty whose windows are on the profile, and whose own environment is not" ||
+        not_ok "the profile terminal's kitty is not started on the profile by its env option" "$(lines "/proc/${pid}/cmdline")"
+    # kitty forks its shell a moment after it starts
+    profile_shell() { pgrep -P "${pid}" -x bash | head -n1; }
+    has_profile_shell() { [[ -n "$(profile_shell)" ]]; }
+    wait_for 20 has_profile_shell
+    shell="$(profile_shell)"
+    environ="$(lines "/proc/${shell:-0}/environ" 2>/dev/null)"
+    grep -qx "CLAUDE_CONFIG_DIR=${PROFILE_DIR}/.claude" <<<"${environ}" && ! grep -q "^ANTHROPIC_API_KEY=" <<<"${environ}" &&
+        ok "...its shell is on the profile, with no agent key" ||
+        not_ok "the profile terminal's shell is not on the profile alone" "$(grep -E '^(AMETHYSTORA|CLAUDE|ANTHROPIC)' <<<"${environ}")"
+    # The same kitty, driven: the keys in its window, after a cd, give a split, a tab and a window on the profile, there
+    mapfile -t started < <(lines "/proc/${pid}/cmdline")
+    user_bus pkill -x kitty 2>/dev/null
+    printf -v again '%q ' "${started[@]:1}"
+    in_session "cd '${PROJECT}' && kitty -o allow_remote_control=socket-only --listen-on ${SOCKET} ${again}" >/dev/null 2>&1 &
+    if wait_for 60 rc ls; then
+        first="$(newest)"
+        rc "send-text --match id:${first} 'cd ${PROJECT}/sub\\r'" >/dev/null 2>&1
+        wait_for 20 in_folder "${first}" "${PROJECT}/sub"
+        for where in split tab os-window; do
+            check "Ctrl+Shift+Return, T or N (${where}) in a profile terminal opens one on the profile, in its shell's folder" \
+                test "$(window "$(by_key "${where}")")" == "${ON_PROFILE}"
+        done
+    else
+        not_ok "the profile terminal's kitty with remote control did not start" "$(rc ls 2>&1 | tail -n 5)"
+    fi
+else
+    not_ok "ame agent profile terminal opened no kitty on the profile" \
+        "$(user_bus journalctl --user -b --since -2min --no-pager -o cat 2>/dev/null | tail -n 8)"
+fi
+user_systemctl unset-environment ANTHROPIC_API_KEY
+user_bus pkill -x kitty 2>/dev/null
+
+# A split of a kitty that takes remote control (the account's own kitty.conf can turn it on)
+in_session "kitty -o allow_remote_control=socket-only --listen-on ${SOCKET} -d /var/tmp" >/dev/null 2>&1 &
+if wait_for 60 rc ls; then
+    plain="$(newest)"
+    in_session "cd /var/tmp && KITTY_WINDOW_ID=${plain} KITTY_LISTEN_ON=${SOCKET} amethystora-agent profile terminal ${PROFILE} '${PROJECT}'" >/dev/null 2>&1
+    split="$(newest)"
+    check "ame agent profile terminal in such a kitty splits it, on the profile" \
+        test "$(window "${split}")" == "${PROJECT} ${PROFILE} ${PROFILE_DIR}/.claude"
+    # The folder the shell is in now, not the one it started in, with an overlay in front (as Ctrl+Shift+G's output is)
+    rc "send-text --match id:${split} 'cd ${PROJECT}/sub\\r'" >/dev/null 2>&1
+    wait_for 20 in_folder "${split}" "${PROJECT}/sub"
+    rc "focus-window --match id:${split}" >/dev/null 2>&1
+    rc "launch --type=overlay sleep 300" >/dev/null 2>&1
+    check "Ctrl+Shift+Return in it opens a split on the same profile, in its shell's folder, an overlay in front or not" \
+        test "$(window "$(by_key split)")" == "${ON_PROFILE}"
+    check "...and in that one too" test "$(window "$(by_key split)")" == "${ON_PROFILE}"
+    # A plain window whose shell claims the profile, in its environment and in a user variable (which anything printed
+    # to the terminal can set)
+    rc "send-text --match id:${plain} 'export AMETHYSTORA_AGENT_PROFILE_PIN=${PROFILE}\\r'" >/dev/null 2>&1
+    rc "set-user-vars --match id:${plain} AMETHYSTORA_AGENT_PROFILE_PIN=${PROFILE}" >/dev/null 2>&1
+    rc "focus-window --match id:${plain}" >/dev/null 2>&1
+    check "in a plain window it opens a plain split, whatever the window claims" test "$(window "$(by_key split)")" == "/var/tmp - -"
+else
+    not_ok "a kitty with remote control did not start" "$(rc ls 2>&1 | tail -n 5)"
+fi
+user_bus pkill -x kitty 2>/dev/null
+rm -rf "${PROFILE_DIR}"
 
 # --- Back as it was -----------------------------------------------------------------------------------------------
 in_session "AMETHYSTORA_THEME_QUIET=1 AMETHYSTORA_THEME_SKIP_BACKGROUND=1 amethystora-theme set ${original}" >/dev/null 2>&1

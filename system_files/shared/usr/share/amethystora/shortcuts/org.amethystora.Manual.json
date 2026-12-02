@@ -1,0 +1,10 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>k", "label": "Search"},
+    {"keys": "<Alt>Left", "label": "Back"},
+    {"keys": "<Alt>Right", "label": "Forward"},
+    {"keys": "<Control>equal", "label": "Zoom in"},
+    {"keys": "<Control>minus", "label": "Zoom out"},
+    {"keys": "<Control>0", "label": "Actual size"}
+  ]
+}

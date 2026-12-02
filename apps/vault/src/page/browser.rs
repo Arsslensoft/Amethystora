@@ -22,6 +22,8 @@ pub struct Browser {
     root: gtk::ScrolledWindow,
     /// Step 1, which says whether sync is connected and what to type if it is
     server: gtk::Box,
+    /// What step 1 was last drawn from: read again the same, it is left as it is
+    drawn: amethystora_ui::keep::Drawn,
     me: RefCell<Weak<Browser>>,
 }
 
@@ -59,7 +61,7 @@ impl Browser {
         page.append(&widgets::callout(&t!("If your server's certificate comes from a certificate authority of your own, trust that authority in the browser as well, or the extension cannot reach the server.")));
         page.append(&widgets::p(&t!("A browser installed as a Flatpak works too. Bitwarden is a trademark of its owner, and Vault is not made by or connected with it."), &["soft", "small"]));
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(Browser { vault: vault.clone(), root, server, me: RefCell::new(Weak::new()) });
+        let this = Rc::new(Browser { vault: vault.clone(), root, server, drawn: Default::default(), me: RefCell::new(Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         this
     }
@@ -107,13 +109,23 @@ impl Page for Browser {
         vault.clone().spawn(async move |_| {
             let status = vault.call(json!({"op": "sync-status"})).await;
             let Some(page) = weak.upgrade() else { return };
-            match status {
+            let connected = match status {
                 // The address is text somebody typed: shown as text, never as markup
                 Ok(status) if status["connected"] == json!(true) && status["address"].as_str().is_some_and(|address| address.starts_with("https://")) => {
-                    page.connected(&widgets::clean(status["address"].as_str().unwrap_or("")), status["backend"] == json!("kemlock"));
+                    Some((widgets::clean(status["address"].as_str().unwrap_or("")), status["backend"] == json!("kemlock")))
                 }
-                _ => page.not_connected(),
+                _ => None,
+            };
+            if !page.drawn.changed(&connected) {
+                return;
             }
+            // Drawn again where it was scrolled to, with the focus where it was
+            let kept = amethystora_ui::keep::keep(&page.root, &page.server);
+            match connected {
+                Some((address, kemlock)) => page.connected(&address, kemlock),
+                None => page.not_connected(),
+            }
+            kept.restore();
         });
     }
 }

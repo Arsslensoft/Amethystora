@@ -6,12 +6,14 @@
 #   2. one-time codes for SSH (ame security ssh-codes): set up and turned on in a terminal, a password with and
 #      without a code, a code used twice, a scratch code, a key; fail2ban counting wrong codes from another
 #      address and banning it; what the watcher accepts; turned off again
+#   2b. the login and lock screens' password before the security key (gdm-password-auth-substack): a right password
+#      signs in at once with a key registered, an empty one is refused at once and nothing asks for a touch
 #   3. an Active Directory domain, a Samba domain controller in a container here: discovered, joined with SSSD
 #      and with winbind, a domain account logging in over SSH and seen by the watcher, left again, and each
 #      time the image's PAM setup kept
 #
 # The domain controller is set up in the background from the start, since installing it takes minutes.
-# vmlab-paths: @sf/usr/libexec/amethystora-domain-logins @sf/usr/libexec/amethystora-ssh-codes @sf/etc/realmd.conf @sf/etc/security/* @sf/usr/libexec/amethystora-if-found @ui/modules/found.js
+# vmlab-paths: @sf/usr/libexec/amethystora-domain-logins @sf/usr/libexec/amethystora-ssh-codes @sf/etc/realmd.conf @sf/etc/security/* @sf/etc/pam.d/gdm-password-auth-substack @sf/usr/libexec/amethystora-if-found @ui/modules/found.js
 source "$(dirname "$0")/lib.sh"
 
 KID=vmlabkid
@@ -392,6 +394,57 @@ else
     not_ok "ame security ssh-codes off" "$(tail -n 6 <<<"${out}")" "$(diff /usr/etc/pam.d/sshd /etc/pam.d/sshd)"
 fi
 [[ "$(ssh_in "${TEST_USER}" "${TEST_USER}")" == "${TEST_USER}" ]] && ok "a password alone logs in again" || not_ok "a password alone no longer logs in"
+
+# --- 2b. The login and lock screens: the password before the security key -----------------------------------
+#
+# gdm-password-auth-substack asks the password first, and pam_u2f only after an empty or wrong one (AGENTS.md, Logins). The
+# lab has no security key, so a registered one is never plugged in: a right password signs in without a word about the key,
+# an empty one is refused at once, and neither waits. The child's account gets a key of its own for this, which goes again.
+gdm_login() { # PASSWORD: pamtester's words, and how long it took in seconds, in ${WORK}/gdm.out and ${WORK}/gdm.time
+    local started=${SECONDS} status=0
+    printf '%s\n' "$1" | timeout 60 pamtester gdm-password "${KID}" authenticate >"${WORK}/gdm.out" 2>&1 || status=$?
+    echo $((SECONDS - started)) >"${WORK}/gdm.time"
+    return "${status}"
+}
+KEYS="/var/home/${KID}/.config/Yubico/u2f_keys"
+install -d -o "${KID}" -g "${KID}" -m 0700 "$(dirname "${KEYS}")"
+# A credential in pamu2fcfg's form, for a key no machine has
+printf '%s:%s,%s,es256,+presence\n' "${KID}" "$(head -c 64 /dev/urandom | base64 -w0)" "$(head -c 65 /dev/urandom | base64 -w0)" >"${KEYS}"
+chown "${KID}:${KID}" "${KEYS}"
+chmod 0600 "${KEYS}"
+restorecon -R "$(dirname "${KEYS}")"
+unix_at="$(grep -nE '^auth[[:space:]]+sufficient[[:space:]]+pam_unix\.so' /etc/pam.d/gdm-password-auth-substack | cut -d: -f1)"
+key_at="$(grep -nE '^auth[[:space:]]+sufficient[[:space:]]+pam_amethystora_any\.so security-key password-auth$' \
+    /etc/pam.d/gdm-password-auth-substack | cut -d: -f1)"
+if [[ -n "${unix_at}" && -n "${key_at}" ]] && ((unix_at < key_at)); then
+    ok "the login screen's stack asks the password before the key"
+else
+    not_ok "the login screen's stack: pam_unix on line ${unix_at:-none}, the key on line ${key_at:-none}"
+fi
+t="$(date +%s)"
+if gdm_login "${KID_PASSWORD}" && (($(cat "${WORK}/gdm.time") < 10)) && ! grep -qi 'security key\|FIDO' "${WORK}/gdm.out"; then
+    ok "the login screen takes the right password at once, with a key registered"
+else
+    not_ok "the right password at the login screen: $(cat "${WORK}/gdm.out"), $(cat "${WORK}/gdm.time") s"
+fi
+if pam_audit_since "${t}" | grep 'op=PAM:authentication' | grep 'acct="'"${KID}"'"' | grep 'res=success' | grep -q 'grantors=[^ ]*pam_unix'; then
+    ok "...checked by pam_unix"
+else
+    not_ok "the right password at the login screen was not pam_unix's: $(pam_audit_since "${t}" | grep 'op=PAM:authentication' | tail -n 1)"
+fi
+if ! gdm_login "" && (($(cat "${WORK}/gdm.time") < 15)) && ! grep -qi 'security key\|FIDO' "${WORK}/gdm.out"; then
+    ok "an empty password with no key plugged in is refused at once, and nothing asks for a touch"
+else
+    not_ok "an empty password at the login screen: $(cat "${WORK}/gdm.out"), $(cat "${WORK}/gdm.time") s"
+fi
+check "...and counted by faillock as a failure" sh -c "faillock --user '${KID}' | grep -qE '^[0-9]{4}-'"
+faillock --user "${KID}" --reset
+rm -rf "/var/home/${KID}/.config/Yubico"
+if gdm_login "${KID_PASSWORD}"; then
+    ok "without a key, the right password still signs in"
+else
+    not_ok "without a key: $(cat "${WORK}/gdm.out")"
+fi
 
 # --- 3. An Active Directory domain -----------------------------------------------------------------------
 

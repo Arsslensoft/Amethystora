@@ -177,6 +177,8 @@ pub struct Backups {
     past_pending: Cell<bool>,
     /// What tells the window that a snapshot was taken, or the backup set up or switched, elsewhere
     follow: RefCell<Option<Rc<amethystora_ui::live::Live>>>,
+    /// Whether the list of the space each snapshot holds is open, which a page drawn again keeps
+    sizes_open: Cell<bool>,
 }
 
 impl App for Backups {
@@ -280,6 +282,7 @@ impl Backups {
             past_timer: RefCell::new(None),
             past_pending: Cell::new(false),
             follow: RefCell::new(None),
+            sizes_open: Cell::new(false),
         });
         shell.window.set_title(Some(&t!("Amethystora Backups")));
         shell.window.set_content(Some(&this.parts.root));
@@ -324,6 +327,9 @@ impl Backups {
         let paths = vec![
             "/var/home/.snapshots".into(),
             "/etc/amethystora/snapshot-excludes".into(),
+            // How often (a drop-in for the timer, which systemd's reload says too) and whether the snapshots are measured
+            "/etc/systemd/system/amethystora-home-snapshot.timer.d/50-amethystora-frequency.conf".into(),
+            "/var/lib/amethystora/snapshot-sizes".into(),
             live::home(".config/amethystora"),
             live::home(".local/state/amethystora/backup-last-success"),
         ];
@@ -801,6 +807,82 @@ impl Backups {
             self.state.borrow_mut().banner = Some(Banner { failed: true, text: t!("That did not work."), detail });
         }
         self.load_now(true, true).await;
+    }
+
+    // --- The snapshots: what they leave out, how often, and their size ---------------------------------------
+    //
+    // Each is root's, so each runs the recipe in a terminal, which says what it costs and asks for a password, and the
+    // page is read again the moment it ends, whatever it came to
+
+    fn snapshot_recipe(&self, command: Option<Vec<String>>) {
+        let Some(command) = command else { return };
+        let me = self.me.clone();
+        backend::in_terminal(&command, move || {
+            if let Some(this) = me.upgrade() {
+                this.load(true, false);
+            }
+        });
+        // The page as the machine is until then: a choice made in it (how often) shows what the timer has, not what was
+        // picked, whether or not the terminal can tell the window it ended (in_terminal_then falls back to a terminal
+        // that cannot, and then the folders watched and systemd's reload read the page again)
+        let me = self.me.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(this) = me.upgrade() {
+                this.render();
+            }
+        });
+    }
+
+    pub(crate) fn snapshot_recover(&self) {
+        self.snapshot_recipe(Some(backend::recover_command()));
+    }
+
+    /// A folder of the home, from the window's own folder dialog, left out of the snapshots where it is
+    pub(crate) fn snapshot_leave_out(&self) {
+        let this = self.rc();
+        glib::spawn_future_local(async move {
+            let dialog = gtk::FileDialog::builder()
+                .title(t!("Leave a folder out of the snapshots"))
+                .accept_label(t!("Leave out"))
+                .initial_folder(&gio::File::for_path(&this.home))
+                .modal(true)
+                .build();
+            let Ok(folder) = dialog.select_folder_future(Some(&this.shell.window)).await else { return };
+            let Some(path) = folder.path() else { return };
+            let path = std::fs::canonicalize(&path).unwrap_or(path);
+            let command = {
+                let state = this.state.borrow();
+                let left_out = state.status.as_ref().map(|status| status.left_out.as_slice()).unwrap_or_default();
+                backend::snapshot_exclude_command(left_out, "add", &path.to_string_lossy(), &this.home)
+            };
+            if command.is_none() {
+                this.state.borrow_mut().banner = Some(Banner { failed: true, text: t!("Only a folder inside your home folder can be left out."), detail: String::new() });
+                this.render();
+                return;
+            }
+            this.snapshot_recipe(command);
+        });
+    }
+
+    /// A folder the list just read, in the snapshots again
+    pub(crate) fn snapshot_include(&self, path: &str) {
+        let command = {
+            let state = self.state.borrow();
+            let left_out = state.status.as_ref().map(|status| status.left_out.as_slice()).unwrap_or_default();
+            backend::snapshot_exclude_command(left_out, "remove", path, &self.home)
+        };
+        self.snapshot_recipe(command);
+    }
+
+    pub(crate) fn snapshot_frequency(&self, value: &str) {
+        let now = self.state.borrow().status.as_ref().and_then(|status| status.settings.as_ref().map(|settings| settings.frequency.clone()));
+        if now.as_deref() != Some(value) {
+            self.snapshot_recipe(backend::frequency_command(value));
+        }
+    }
+
+    pub(crate) fn snapshot_sizes(&self, on: bool) {
+        self.snapshot_recipe(Some(backend::sizes_command(on)));
     }
 
     // --- Backing up now -------------------------------------------------------------------------------

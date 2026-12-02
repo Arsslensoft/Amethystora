@@ -10,8 +10,11 @@
 //! and one of three ways to put back. Each reaches the helper as an argument of its own, never through a
 //! shell, and the helper checks it again: nothing comes back outside the home folder, and nothing is
 //! removed. A path that starts with "-" is refused here as the helper refuses it, before anything runs.
-//! Setting the backup up runs `ame backup setup` in a terminal. The hourly snapshots are Amethystora
-//! Security's to switch, and this window only opens it.
+//! Setting the backup up runs `ame backup setup` in a terminal. The snapshots are Amethystora Security's to
+//! switch on and off, and this window only opens it; how often they are taken, whether the space they hold is
+//! measured, and which folders they leave out are root's too, so the window runs `ame security ransomware
+//! frequency|sizes|exclude` in a terminal, where the recipe says what each costs and sudo asks for a password,
+//! with only a value of the recipe's own list, a folder of the home or one the list just read.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -31,8 +34,12 @@ pub const RESTORE: &str = "/usr/libexec/amethystora-restore";
 pub const AGENT: &str = "/usr/bin/amethystora-agent";
 /// What the daily backup leaves out, the account's own list (ame backup exclude)
 pub const BACKUP_EXCLUDE: &str = "/usr/libexec/amethystora-backup-exclude";
-/// What the hourly snapshots leave out, root's list, read only here: Security changes it
+/// What the snapshots leave out, root's list, read here and changed through `ame security ransomware exclude`
 pub const SNAPSHOT_EXCLUDE: &str = "/usr/libexec/amethystora-snapshot-exclude";
+/// How often the snapshots are taken and the space they hold, read here and changed through `ame security ransomware`
+pub const SNAPSHOT_SETTINGS: &str = "/usr/libexec/amethystora-snapshot-settings";
+/// How often they can be taken, as amethystora-snapshot-settings takes it, most often first
+pub const FREQUENCIES: [&str; 8] = ["15min", "30min", "hourly", "2h", "4h", "6h", "12h", "daily"];
 /// The daily backup, a user unit (amethystora-backup.timer)
 pub const UNIT: &str = "amethystora-backup.service";
 /// The three ways to put back, as the helper takes them (--keep-both, --replace, --skip)
@@ -97,9 +104,60 @@ pub struct Status {
     /// What the backup leaves out, as amethystora-backup-exclude lists it
     #[serde(skip)]
     pub excludes: Excludes,
-    /// The folders of this home the snapshots leave out, inside the home
+    /// The folders of this home the snapshots leave out
     #[serde(skip)]
-    pub left_out: Vec<String>,
+    pub left_out: Vec<LeftOut>,
+    /// How often the snapshots are taken and the space they hold, or nothing when the helper could not be read
+    #[serde(skip)]
+    pub settings: Option<SnapshotSettings>,
+    /// Something an earlier version moved out of reach that `recover` could not put back yet
+    #[serde(skip)]
+    pub stranded: bool,
+}
+
+/// amethystora-snapshot-settings show: how often, and the space the snapshots hold
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SnapshotSettings {
+    /// One of FREQUENCIES, or "custom" when a timer drop-in other than the helper's decides
+    pub frequency: String,
+    pub every: f64,
+    pub sizes: Sizes,
+    /// How long the latest snapshot took to leave the folders out, and how many files that was
+    pub pruned: Option<Pruned>,
+    /// Each snapshot by its name, oldest first, with what it alone holds once btrfs has counted it
+    pub snapshots: Vec<SnapshotSize>,
+}
+
+/// Whether btrfs counts what the snapshots hold (off, simple, measuring or ready), and what all of them hold together
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Sizes {
+    pub state: String,
+    pub on: bool,
+    pub total: Option<f64>,
+    /// Whether measuring them turned btrfs quota groups on, so that stopping turns them off again
+    pub enabled_here: bool,
+    /// Whether measuring them made the group of all the snapshots, so that stopping takes it away again
+    pub group_here: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Pruned {
+    pub seconds: f64,
+    pub files: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SnapshotSize {
+    pub id: String,
+    pub exclusive: Option<f64>,
+}
+
+pub fn snapshot_settings_of(stdout: &str) -> Option<SnapshotSettings> {
+    serde_json::from_str::<SnapshotSettings>(stdout).ok().filter(|settings| settings.frequency == "custom" || FREQUENCIES.contains(&settings.frequency.as_str()))
 }
 
 /// One pattern the backup leaves out, and whether the image's own list has it
@@ -118,24 +176,72 @@ pub struct Excludes {
     pub entries: Vec<Exclude>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+/// A folder of this home the snapshots leave out, where it is: a plain folder each snapshot is emptied of, a subvolume an
+/// earlier version made of it, or one not there now (`kind`)
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default)]
-struct LeftOut {
-    rel: String,
-    left_out: bool,
+pub struct LeftOut {
+    pub path: String,
+    pub rel: String,
+    pub left_out: bool,
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct SnapshotExcludes {
     excluded: Vec<LeftOut>,
+    stranded: bool,
+}
+
+/// Whether the list says something an earlier version moved out of reach is still waiting to be put back
+pub fn stranded_of(stdout: &str) -> bool {
+    serde_json::from_str::<SnapshotExcludes>(stdout).is_ok_and(|list| list.stranded)
+}
+
+/// The recipe that puts back what an earlier version left out of reach, and says why when it cannot
+pub fn recover_command() -> Vec<String> {
+    ["ame", "security", "ransomware", "exclude", "recover"].iter().map(|arg| arg.to_string()).collect()
 }
 
 /// The folders of this home the snapshots leave out, from amethystora-snapshot-exclude's list
-pub fn left_out_of(stdout: &str) -> Vec<String> {
+pub fn left_out_of(stdout: &str) -> Vec<LeftOut> {
     serde_json::from_str::<SnapshotExcludes>(stdout)
-        .map(|list| list.excluded.into_iter().filter(|e| e.left_out && !e.rel.is_empty()).map(|e| e.rel).collect())
+        .map(|list| list.excluded.into_iter().filter(|e| e.left_out && !e.rel.is_empty() && !e.path.is_empty()).collect())
         .unwrap_or_default()
+}
+
+/// The recipe that leaves a folder out of the snapshots (`add`), for one the folder dialog gave inside the home, or puts one
+/// back in (`remove`), for one the list just read. Nothing else is ever handed to it
+pub fn snapshot_exclude_command(left_out: &[LeftOut], verb: &str, path: &str, home: &Path) -> Option<Vec<String>> {
+    let home = home.to_string_lossy();
+    let fits = match verb {
+        "add" => {
+            !path.contains('\n')
+                && home != "/"
+                && path.strip_prefix(&format!("{home}/")).is_some_and(|rel| !rel.is_empty() && !rel.starts_with('-'))
+                && !path.split('/').any(|part| part == ".." || part == ".")
+        }
+        "remove" => left_out.iter().any(|e| e.path == path),
+        _ => false,
+    };
+    fits.then(|| ["ame", "security", "ransomware", "exclude", verb, path].iter().map(|arg| arg.to_string()).collect())
+}
+
+/// The recipe that takes the snapshots this often, for a value of its own list only
+pub fn frequency_command(value: &str) -> Option<Vec<String>> {
+    FREQUENCIES.contains(&value).then(|| ["ame", "security", "ransomware", "frequency", value].iter().map(|arg| arg.to_string()).collect())
+}
+
+/// The recipe that has btrfs measure the snapshots, or stop
+pub fn sizes_command(on: bool) -> Vec<String> {
+    ["ame", "security", "ransomware", "sizes", if on { "on" } else { "off" }].iter().map(|arg| arg.to_string()).collect()
+}
+
+/// A recipe in a terminal, where it says what the change costs and sudo asks; `ended` once the command has finished
+pub fn in_terminal(command: &[String], ended: impl Fn() + 'static) {
+    let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    process::in_terminal_then(&args, ended);
 }
 
 /// Leaves a pattern out of the backup, puts one back in, or goes back to the image's list (`add`, `remove`, `reset`).
@@ -471,12 +577,14 @@ impl Restore {
         let agent = glib::spawn_future_local(async { run(AGENT, &["status"], Duration::from_secs(15)).await });
         let excludes = glib::spawn_future_local(async { run(BACKUP_EXCLUDE, &["list", "--json"], Duration::from_secs(15)).await });
         let left_out = glib::spawn_future_local(async { run(SNAPSHOT_EXCLUDE, &["list", "--json"], Duration::from_secs(15)).await });
+        let settings = glib::spawn_future_local(async { run(SNAPSHOT_SETTINGS, &["show", "--json"], Duration::from_secs(30)).await });
         let result: Answer<Status> = helper(&["status"], Duration::from_secs(60)).await;
         // The agentic features are on for this account unless `ame agent toggle` turned them off
         let on = agent.await.map(|output| output.code == 0).unwrap_or(false);
         let excludes = excludes.await.ok().and_then(|output| serde_json::from_str::<Excludes>(&output.stdout).ok()).unwrap_or_default();
-        let left_out = left_out.await.map(|output| left_out_of(&output.stdout)).unwrap_or_default();
-        result.map(|status| Status { agent: on, excludes, left_out, ..status })
+        let (left_out, stranded) = left_out.await.map(|output| (left_out_of(&output.stdout), stranded_of(&output.stdout))).unwrap_or_default();
+        let settings = settings.await.ok().and_then(|output| snapshot_settings_of(&output.stdout));
+        result.map(|status| Status { agent: on, excludes, left_out, settings, stranded, ..status })
     }
 
     pub async fn points(&self) -> Answer<Timeline> {
@@ -587,10 +695,54 @@ mod tests {
     #[test]
     fn reads_the_folders_the_snapshots_leave_out() {
         let listed = r#"{"version": 1, "possible": true, "excluded": [
-            {"path": "/var/home/a/Games", "rel": "Games", "left_out": true},
+            {"path": "/var/home/a/Games", "rel": "Games", "left_out": true, "kind": "folder"},
             {"path": "/var/home/a/Docs", "rel": "Docs", "left_out": false}]}"#;
-        assert_eq!(left_out_of(listed), vec!["Games".to_string()]);
+        let games = LeftOut { path: "/var/home/a/Games".into(), rel: "Games".into(), left_out: true, kind: "folder".into() };
+        assert_eq!(left_out_of(listed), vec![games.clone()]);
         assert!(left_out_of("").is_empty());
+        // A folder of the home from the dialog, or one the list just read, and only through the recipe
+        let home = Path::new("/var/home/a");
+        let left = vec![games];
+        assert_eq!(
+            snapshot_exclude_command(&left, "add", "/var/home/a/VMs", home),
+            Some(["ame", "security", "ransomware", "exclude", "add", "/var/home/a/VMs"].map(String::from).to_vec())
+        );
+        for path in ["/var/home/a", "/var/home/a/", "/var/home/b/VMs", "/var/home/a/../b", "/var/home/a/./x", "/var/home/a/-r", "/var/home/a/x\ny"] {
+            assert_eq!(snapshot_exclude_command(&left, "add", path, home), None, "{path}");
+        }
+        assert!(snapshot_exclude_command(&left, "remove", "/var/home/a/Games", home).is_some());
+        assert_eq!(snapshot_exclude_command(&left, "remove", "/var/home/a/Docs", home), None);
+        assert_eq!(snapshot_exclude_command(&[], "remove", "/var/home/a/Games", home), None);
+        assert_eq!(snapshot_exclude_command(&left, "delete", "/var/home/a/Games", home), None);
+        assert_eq!(snapshot_exclude_command(&left, "add", "/x", Path::new("/")), None);
+        // How often, from the recipe's own list, and the sizes on or off
+        assert_eq!(frequency_command("6h"), Some(["ame", "security", "ransomware", "frequency", "6h"].map(String::from).to_vec()));
+        for value in ["5min", "", "6h; reboot", "--help", "Hourly"] {
+            assert_eq!(frequency_command(value), None, "{value}");
+        }
+        assert_eq!(sizes_command(false).last().map(String::as_str), Some("off"));
+        // How often and the sizes as the helper says them, and nothing from a helper that said something else
+        let settings = snapshot_settings_of(
+            r#"{"version":1,"frequency":"6h","every":21600,"frequencies":["15min","hourly"],
+               "sizes":{"state":"ready","on":true,"total":8192},"snapshots":[{"id":"2026-10-04_1400","exclusive":4096},{"id":"2026-10-04_2000","exclusive":null}]}"#,
+        )
+        .unwrap();
+        assert_eq!((settings.frequency.as_str(), settings.every), ("6h", 21600.0));
+        assert_eq!(settings.sizes, Sizes { state: "ready".into(), on: true, total: Some(8192.0), enabled_here: false, group_here: false });
+        assert_eq!(settings.snapshots[0].exclusive, Some(4096.0));
+        assert_eq!(settings.snapshots[1].exclusive, None);
+        assert_eq!(snapshot_settings_of(r#"{"frequency":"5min"}"#), None);
+        // A drop-in of someone else's decides: said as it is, never taken for one of the list
+        let custom = snapshot_settings_of(r#"{"frequency":"custom","every":600,"pruned":{"seconds":75,"files":200000},"sizes":{"state":"measuring","on":true,"total":null,"enabled_here":true,"group_here":true}}"#).unwrap();
+        assert_eq!((custom.frequency.as_str(), custom.every), ("custom", 600.0));
+        assert_eq!(custom.pruned, Some(Pruned { seconds: 75.0, files: 200000.0 }));
+        assert!(custom.sizes.enabled_here && custom.sizes.group_here);
+        assert_eq!(frequency_command("custom"), None);
+        // What an earlier version left out of reach, and the recipe that puts it back
+        assert!(stranded_of(r#"{"version":1,"possible":true,"stranded":true,"excluded":[]}"#));
+        assert!(!stranded_of(r#"{"version":1,"possible":true,"excluded":[]}"#));
+        assert_eq!(recover_command().last().map(String::as_str), Some("recover"));
+        assert_eq!(snapshot_settings_of("not json"), None);
         let excludes: Excludes = serde_json::from_str(r#"{"version": 1, "own": true, "entries": [{"pattern": "**/.cache", "shipped": true}]}"#).unwrap();
         assert!(excludes.own);
         assert_eq!(excludes.entries, vec![Exclude { pattern: "**/.cache".into(), shipped: true }]);

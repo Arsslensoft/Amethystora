@@ -1,0 +1,16 @@
+{
+  "shortcuts": [
+    {"keys": "<Control>l", "label": "Type a location"},
+    {"keys": "<Control>f", "label": "Search"},
+    {"keys": "<Control><Shift>n", "label": "New folder"},
+    {"keys": "F2", "label": "Rename"},
+    {"keys": "Delete", "label": "Move to the trash"},
+    {"keys": "space", "label": "Preview"},
+    {"keys": "<Control>h", "label": "Hidden files"},
+    {"keys": "<Alt>Up", "label": "The folder above"},
+    {"keys": "<Alt>Left", "label": "Back"},
+    {"keys": "<Control>t", "label": "New tab"},
+    {"keys": "<Control>1", "label": "List view"},
+    {"keys": "<Control>2", "label": "Grid view"}
+  ]
+}

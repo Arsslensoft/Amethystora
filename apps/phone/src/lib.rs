@@ -118,6 +118,10 @@ pub struct Phone {
     loaded: Cell<bool>,
     /// When the page was last drawn for a transfer that only moved on
     progress_drawn: Cell<f64>,
+    /// What the page of the link turned off was last drawn from
+    off_drawn: amethystora_ui::keep::Drawn,
+    /// What the open dialog showed of the phones when it was last drawn
+    pub(crate) dialog_drawn: amethystora_ui::keep::Drawn,
     /// The program's phones have been read once, so that a command can name one
     settled: Cell<bool>,
     pending: RefCell<Option<Command>>,
@@ -331,6 +335,8 @@ impl Phone {
                 known: Cell::new(false),
                 loaded: Cell::new(false),
                 progress_drawn: Cell::new(0.0),
+                off_drawn: Default::default(),
+                dialog_drawn: Default::default(),
                 settled: Cell::new(false),
                 pending: RefCell::new(None),
                 started: Cell::new(false),
@@ -564,6 +570,11 @@ impl Phone {
     /// The phone link is not running: what it is and how to turn it on
     fn render_off(&self) {
         let off = &self.parts.off;
+        // The same again is left as it is, with the focus on its button
+        if !self.off_drawn.changed(&self.link.untrusted()) {
+            return;
+        }
+        let focus = amethystora_ui::keep::Focus::take(off);
         ui::clear(off);
         let gem = amethystora_ui::gem::Gem::plain(46.0);
         gem.add_css_class("gem");
@@ -589,6 +600,9 @@ impl Phone {
             ));
         }
         off.append(&widgets::page_column(&view));
+        if let Some(focus) = focus {
+            focus.give_back(off);
+        }
     }
 
     // --- The banner ------------------------------------------------------------------------------------
@@ -614,6 +628,8 @@ impl Phone {
 
     fn render_banner(&self, banner: Option<Banner>) {
         let slot = &self.parts.banner;
+        // Drawn again with the page, its Dismiss keeps the focus
+        let focus = amethystora_ui::keep::Focus::take(slot);
         ui::clear(slot);
         slot.set_visible(banner.is_some());
         let Some(banner) = banner else { return };
@@ -635,6 +651,9 @@ impl Phone {
         let wrap = ui::vbox(0, &["banner-wrap"]);
         wrap.append(&row);
         slot.append(&wrap);
+        if let Some(focus) = focus {
+            focus.give_back(slot);
+        }
     }
 
     // --- Pages -----------------------------------------------------------------------------------------

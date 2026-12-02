@@ -97,7 +97,7 @@ pub(crate) enum Begun {
 /// The events the Events page draws at first, and each time it is asked for more
 pub(crate) const EVENTS_AT_ONCE: usize = 50;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct PageState {
     pub page: String,
     pub search: String,
@@ -142,6 +142,8 @@ pub struct Security {
     permissions: RefCell<Vec<backend::App>>,
     // --- What security.js kept ------------------------------------------------------------------------------
     state: RefCell<PageState>,
+    /// What the page was last drawn from: read again the same, it is not drawn again
+    drawn: amethystora_ui::keep::Drawn,
     live: RefCell<page::Live>,
     reloading: Cell<bool>,
     /// Something changed while everything was being read: it is read once more after
@@ -206,6 +208,7 @@ impl Security {
             scan: RefCell::new(None),
             permissions: RefCell::new(Vec::new()),
             state: RefCell::new(PageState { page: "overview".into(), events_shown: EVENTS_AT_ONCE, ..Default::default() }),
+            drawn: Default::default(),
             live: RefCell::new(page::Live::default()),
             reloading: Cell::new(false),
             again: Cell::new(false),
@@ -221,6 +224,7 @@ impl Security {
         shell.window.set_title(Some(&t!("Amethystora Security")));
         shell.window.set_content(Some(&this.frame.root));
         this.narrow();
+        this.follow_motion();
         this.keys();
         this.drops();
         // Nothing has the keyboard's focus until it is used, as on the page: otherwise the first command one can
@@ -292,7 +296,24 @@ impl Security {
             let weak = self.me.clone();
             glib::idle_add_local_once(move || {
                 if let Some(this) = weak.upgrade() {
-                    this.render();
+                    this.refresh();
+                }
+            });
+        }
+    }
+
+    /// GNOME's animations turned on or off, or reduced motion asked for: the page's sections open as it now says, the
+    /// page drawn again in place
+    fn follow_motion(&self) {
+        let Some(settings) = gtk::Settings::default() else { return };
+        for name in ["gtk-enable-animations", amethystora_ui::ui::REDUCED_MOTION] {
+            if settings.find_property(name).is_none() {
+                continue;
+            }
+            let weak = self.me.clone();
+            settings.connect_notify_local(Some(name), move |_, _| {
+                if let Some(this) = weak.upgrade() {
+                    this.refresh();
                 }
             });
         }
@@ -787,7 +808,7 @@ impl Security {
                     if was_running {
                         this.render_nav();
                     } else {
-                        this.render();
+                        this.refresh();
                     }
                     this.watch_machine();
                     return;
@@ -804,7 +825,7 @@ impl Security {
                         return;
                     }
                 }
-                this.render();
+                this.refresh();
             });
         });
         self.machine_timer.replace(Some(source));
@@ -854,7 +875,7 @@ impl Security {
             state.snapshot_excludes = Some(left_out);
         }
         if drawn {
-            self.render();
+            self.refresh();
         }
         let report = report.await.unwrap_or_default();
         let scanner = scanner.await.unwrap_or_default();
@@ -880,7 +901,7 @@ impl Security {
             self.watch_machine();
         }
         self.reloading.set(false);
-        self.render();
+        self.refresh();
         if self.again.take() {
             let this = self.rc();
             glib::spawn_future_local(async move { this.reload().await });

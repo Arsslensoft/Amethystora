@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Instant;
 
-use amethystora_ui::{gdk, gio, glib, gtk, i18n, t, ui};
+use amethystora_ui::{gdk, gio, glib, gtk, i18n, keep, t, ui};
 use gtk::prelude::*;
 use serde_json::Value;
 
@@ -35,6 +35,12 @@ pub struct Row {
 }
 
 impl Row {
+    /// Whether two rows show the same item the same way; the site a logo is asked of comes later, and is not compared
+    pub fn same(&self, other: &Row) -> bool {
+        (&self.id, &self.approval, &self.title, &self.sub, self.hue, &self.tag, &self.words, &self.meta, self.changed, &self.vault)
+            == (&other.id, &other.approval, &other.title, &other.sub, other.hue, &other.tag, &other.words, &other.meta, other.changed, &other.vault)
+    }
+
     /// From an entry of `list`, with the words of the page's own kind
     pub fn new(entry: &Value, title: String, sub: String, tag: Option<(String, &'static str)>) -> Row {
         let meta = entry.get("meta").cloned().unwrap_or(Value::Null);
@@ -131,9 +137,12 @@ pub struct ListPage {
     pub filter: gtk::CustomFilter,
     pub selection: gtk::SingleSelection,
     pub view: gtk::ListView,
+    scroller: gtk::ScrolledWindow,
     pub detail: gtk::ScrolledWindow,
     /// A row's id, when one is shown
     pub current: RefCell<Option<String>>,
+    /// The row whose detail the detail pane shows, to keep its place when it is drawn again
+    detailed: RefCell<Option<String>>,
     /// One pane at a time, in a narrow window
     pub narrow: Cell<bool>,
     pub empty: gtk::Label,
@@ -216,8 +225,10 @@ impl ListPage {
             filter,
             selection,
             view,
+            scroller,
             detail,
             current: RefCell::new(None),
+            detailed: RefCell::new(None),
             narrow: Cell::new(false),
             empty,
             query,
@@ -272,6 +283,10 @@ impl ListPage {
                 }
                 gdk::Key::Down => {
                     if page.selection.n_items() > 0 {
+                        // Scrolled by the app: a place still held after the list was drawn again lets go
+                        if let Some(adjustment) = page.view.vadjustment() {
+                            keep::release(&adjustment);
+                        }
                         page.view.scroll_to(0, gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT, None);
                     }
                     glib::Propagation::Stop
@@ -321,10 +336,33 @@ impl ListPage {
 
     /// The rows anew: the one chosen stays chosen if it is still there, and its detail is drawn again
     pub fn set_rows(&self, rows: Vec<Row>) {
+        // Read again the same (Ctrl+R, a command that changed nothing in the list): the list, its place, the row chosen
+        // and the focus stay as they are, and only the detail is drawn again, in place, for what the rows do not say
+        let same = self.store.n_items() as usize == rows.len()
+            && rows.iter().enumerate().all(|(at, row)| self.store.item(at as u32).as_ref().and_then(row_of).is_some_and(|old| old.borrow::<Row>().same(row)));
+        if same {
+            if self.current.borrow().is_some() && !self.drawing.replace(true) {
+                let weak = self.me.borrow().clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(page) = weak.upgrade() {
+                        page.draw_detail();
+                    }
+                });
+            }
+            if let Some(wanted) = self.wanted.take()
+                && self.position_of(&wanted).is_some()
+            {
+                self.select_id(&wanted);
+            }
+            return;
+        }
         let keep = self.current.borrow().clone();
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
+        // Where the list was scrolled to, and the focus if it is in it, given back once the new rows are laid out
+        let place = keep::keep(&self.scroller, &self.view);
         self.current.replace(None);
         self.store.splice(0, self.store.n_items(), &objects);
+        place.restore();
         self.after_filter();
         let at = keep.and_then(|keep| self.position_of(&keep));
         self.selection.set_selected(at.unwrap_or(gtk::INVALID_LIST_POSITION));
@@ -410,6 +448,10 @@ impl ListPage {
     pub fn select_id(&self, id: &str) {
         if let Some(at) = self.position_of(id) {
             self.selection.set_selected(at);
+            // Scrolled by the app: a place still held after the list was drawn again lets go
+            if let Some(adjustment) = self.view.vadjustment() {
+                keep::release(&adjustment);
+            }
             self.view.scroll_to(at, gtk::ListScrollFlags::NONE, None);
             self.wanted.replace(None);
         } else {
@@ -437,12 +479,23 @@ impl ListPage {
         self.after_filter();
     }
 
-    /// Replaces what the detail shows
+    /// Replaces what the detail shows: the same item's drawn again where it was scrolled to and with the focus where it
+    /// was, another one from its top
     pub fn show(&self, content: &impl IsA<gtk::Widget>) {
+        let current = self.current.borrow().clone();
+        let same = current.is_some() && *self.detailed.borrow() == current;
+        let place = keep::keep(&self.detail, &self.detail);
         self.detail.set_child(Some(content));
+        if same {
+            place.restore();
+        } else {
+            place.restart();
+        }
+        self.detailed.replace(current);
     }
 
     pub fn clear(&self) {
+        self.detailed.replace(None);
         if self.store.n_items() == 0 {
             self.detail.set_child(gtk::Widget::NONE);
             return;
@@ -488,4 +541,35 @@ impl ListPage {
 /// The date something happened, in the language's own way
 pub fn long_date(unix_ms: i64) -> String {
     i18n::date(unix_ms as f64 / 1000.0, i18n::DateStyle::DayMonthYear)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(title: &str, host: Option<&str>) -> Row {
+        Row {
+            id: "1".into(),
+            approval: "while-open".into(),
+            title: title.into(),
+            sub: String::new(),
+            hue: 3,
+            tag: None,
+            words: title.to_lowercase(),
+            meta: serde_json::json!({"order": 2}),
+            changed: 10,
+            vault: "v".into(),
+            host: host.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn a_list_read_again_the_same_is_the_same_whatever_logos_it_has_found() {
+        // The site a logo is asked of is found after the rows come: a row read again has none yet
+        assert!(row("Mail", Some("mail.example")).same(&row("Mail", None)));
+        assert!(!row("Mail", None).same(&row("Post", None)));
+        let mut moved = row("Mail", None);
+        moved.meta = serde_json::json!({"order": 3});
+        assert!(!row("Mail", None).same(&moved));
+    }
 }

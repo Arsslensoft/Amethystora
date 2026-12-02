@@ -11,7 +11,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use amethystora_ui::markdown::{self, Block};
-use amethystora_ui::{gdk, gio, glib, gtk, pango, process, t, ui};
+use amethystora_ui::{gdk, gio, glib, gtk, keep, pango, process, t, ui};
 use gtk::prelude::*;
 
 use super::sidebar::{sort_by_title, NoteDrag};
@@ -352,6 +352,8 @@ impl Notes {
         let Some(parts) = parts.as_ref() else { return };
         let trash = self.ui.borrow().notes_view.kind == "trash" && self.ui.borrow().query.is_empty();
         let sort = self.setting("noteSort").and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "updated".into());
+        // Drawn again as the open note is typed in: the focus, if it is in the head or the list, stays where it was
+        let head_focus = keep::Focus::take(&parts.head);
         ui::clear(&parts.head);
         let words = ui::vbox(0, &["grow"]);
         words.set_hexpand(true);
@@ -399,15 +401,17 @@ impl Notes {
                 move |_| act()
             }));
         }
-        // The rows: only those in sight are made, as they come into sight
-        let scroll = parts.scroller.vadjustment().value();
+        if let Some(focus) = head_focus {
+            focus.give_back(&parts.head);
+        }
+        // The rows: only those in sight are made, as they come into sight, the list held where it was scrolled to
+        let kept = keep::keep(&parts.scroller, &parts.list);
         // Every row drawn again from the note it shows: new items, which the list binds anew (the same
         // ones it would keep as they were drawn)
         parts.ids.replace(list.to_vec());
         let strings: Vec<&str> = list.iter().map(String::as_str).collect();
         parts.model.splice(0, parts.model.n_items(), &strings);
-        let adjustment = parts.scroller.vadjustment();
-        glib::idle_add_local_once(move || adjustment.set_value(scroll));
+        kept.restore();
         ui::clear(&parts.empty);
         if list.is_empty() {
             let query = !self.ui.borrow().query.is_empty();
@@ -1381,7 +1385,8 @@ impl Notes {
             return;
         }
         let body = self.item(Kind::Notes, &id).map(|n| data::text(n.get("body"))).unwrap_or_default();
-        let at = scroll.vadjustment().value();
+        // Drawn again for new colours or a new size: where it was read, and the focus on a link or a box in it
+        let kept = keep::keep(&scroll, &preview);
         ui::clear(&preview);
         let toggle: Option<Rc<dyn Fn(usize)>> = if trashed {
             None
@@ -1396,8 +1401,7 @@ impl Notes {
         };
         let rendered = self.render_markdown(&body, toggle);
         preview.append(&rendered);
-        let adjustment = scroll.vadjustment();
-        glib::idle_add_local_once(move || adjustment.set_value(at));
+        kept.restore();
     }
 
     fn toggle_box(&self, index: usize) {

@@ -11,8 +11,14 @@ window, and no switch here.
 ## Security keys
 
 A FIDO2 security key (YubiKey, Thetis, or a fingerprint model such as the YubiKey Bio) can sign you in, unlock the
-screen and approve `sudo` and administrator prompts instead of your password. Your password keeps working whenever no
-registered key is plugged in.
+screen and approve `sudo` and administrator prompts instead of your password. The key or the password, either one alone,
+is enough: the key is never a second step after the password.
+
+At the login and lock screens, type your password as always, and a right one signs you in at once. To use the key
+instead, press Enter with the password box empty: *Touch your security key* appears, and a touch signs you in. The same
+line follows a wrong password while a registered key is plugged in. With no registered key plugged in, nothing waits for
+one. `sudo` and the text consoles ask for the key first: with a registered key plugged in they show *Touch your security
+key* and wait for the touch, or for the key to give up, before the password.
 
 ```bash
 ame security key                  # the menu

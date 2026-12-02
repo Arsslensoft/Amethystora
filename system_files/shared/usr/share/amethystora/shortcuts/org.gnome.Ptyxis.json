@@ -1,0 +1,18 @@
+{
+  "gsettings": "org.gnome.Ptyxis.Shortcuts",
+  "shortcuts": [
+    {"key": "new-tab", "keys": "<Control><Shift>t", "label": "New tab"},
+    {"key": "new-window", "keys": "<Control><Shift>n", "label": "New window"},
+    {"key": "close-tab", "keys": "<Control><Shift>w", "label": "Close the tab"},
+    {"key": "move-previous-tab", "keys": "<Control>Page_Up", "label": "Previous tab"},
+    {"key": "move-next-tab", "keys": "<Control>Page_Down", "label": "Next tab"},
+    {"key": "tab-overview", "keys": "<Control><Shift>o", "label": "Every tab"},
+    {"key": "search", "keys": "<Control><Shift>f", "label": "Search what scrolled past"},
+    {"key": "copy-clipboard", "keys": "<Control><Shift>c", "label": "Copy"},
+    {"key": "paste-clipboard", "keys": "<Control><Shift>v", "label": "Paste"},
+    {"key": "zoom-in", "keys": "<Control>plus", "label": "Bigger text"},
+    {"key": "zoom-out", "keys": "<Control>minus", "label": "Smaller text"},
+    {"key": "zoom-one", "keys": "<Control>0", "label": "Text size back"},
+    {"key": "toggle-fullscreen", "keys": "F11", "label": "Full screen"}
+  ]
+}

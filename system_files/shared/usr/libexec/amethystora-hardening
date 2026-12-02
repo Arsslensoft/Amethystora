@@ -459,6 +459,8 @@ open_wifi() {
 set_home() {
     local uuid
     local -a homes=()
+    # The list and the zones are this command's to write: noted first, so that the watcher records them rather than says them
+    /usr/libexec/amethystora-security-config note home-networks set >/dev/null 2>&1 || true
     for uuid in "$@"; do
         [[ "${uuid}" =~ ^[0-9a-fA-F-]{36}$ ]] || continue
         if open_wifi "${uuid}"; then

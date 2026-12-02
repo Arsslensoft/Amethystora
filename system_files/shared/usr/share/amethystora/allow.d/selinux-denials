@@ -1,0 +1,14 @@
+# The image's own entries for SELinux's denials (SELINUX_DENIALS in /etc/amethystora/security.conf): what Fedora's
+# policy refuses on every desktop and nothing needs, recorded and not said. The machine's own are in
+# /etc/amethystora/allow.d/selinux-denials (ame security allow selinux-denials ...). Each names the source and target
+# type, the class and the permissions exactly, so that nothing else either domain is kept from is quietened; a denial
+# is a thing refused, so an entry lets nothing through.
+#
+# tuned's profiles relabel with chcon, which asks for mac_admin (tuned.service, at every start)
+tuned_t tuned_t capability2 mac_admin
+# dbus-broker looking at systemd-nsresourced's socket, which Fedora 45's policy does not grant it
+system_dbusd_t systemd_nsresourced_runtime_t sock_file read
+# A rootless container's own chown of the pipe conmon hands it (podman)
+container_t container_runtime_t fifo_file setattr
+# pasta, podman's network helper, appending to a log it is pointed at in the account's ~/.config
+pasta_t gconf_home_t file append

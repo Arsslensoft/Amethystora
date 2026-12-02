@@ -22,7 +22,9 @@ ame backup on|off     # the daily run; off keeps the settings and the repository
 ame backup setup      # change where and how
 ```
 
-The hourly [snapshots](viruses.md#ransomware-protection) are switched in Security, which Backups only opens.
+The [snapshots](viruses.md#ransomware-protection) are switched on and off in Security, which Backups opens. The
+Status page says how often they are taken and the space they hold, and changes both, and the folders they leave
+out, each in a terminal that asks for an administrator's password.
 
 ## Putting files back
 
@@ -87,8 +89,9 @@ ame backup exclude remove ~/Videos       # back it up again
 ame backup exclude reset                 # back to the image's list
 ```
 
-Your list is `~/.config/amethystora/backup-excludes`, which the first change copies from the image's. The hourly
-snapshots leave out folders of their own, chosen in Security ([Leaving a folder out](viruses.md#leaving-a-folder-out)).
+Your list is `~/.config/amethystora/backup-excludes`, which the first change copies from the image's. The
+snapshots leave out folders of their own, listed under it on the Status page ([Leaving a folder out](viruses.md#leaving-a-folder-out)):
+a folder left out of them stays where it is, and you use it as always.
 
 ## Thinning old snapshots
 

@@ -615,7 +615,7 @@ pub const SNAPSHOT_EXCLUDE: &str = "/usr/libexec/amethystora-snapshot-exclude";
 pub struct LeftOut {
     pub path: String,
     pub rel: String,
-    /// Still a subvolume of its own: false when it was made a plain folder again by hand, and is snapshotted
+    /// Listed, so left out of the next snapshots where it is (the helper says true for every folder it lists)
     pub left_out: bool,
 }
 

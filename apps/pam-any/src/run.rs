@@ -32,10 +32,6 @@ const WAKE_EVERY: libc::timespec = libc::timespec {
 /// line above it names only those that can
 const SETTLE: Duration = Duration::from_millis(250);
 
-unsafe extern "C" {
-    fn dgettext(domain: *const c_char, msgid: *const c_char) -> *mut c_char;
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Waiting,
@@ -381,7 +377,7 @@ unsafe fn ask(conv: ConvFn, appdata: *mut c_void, cue: Option<&CStr>) -> (Prompt
     {
         return (Prompt::Failed, None);
     }
-    let prompt = unsafe { CStr::from_ptr(dgettext(c"Linux-PAM".as_ptr(), c"Password: ".as_ptr())) };
+    let prompt = unsafe { CStr::from_ptr(crate::dgettext(c"Linux-PAM".as_ptr(), c"Password: ".as_ptr())) };
     match unsafe { say(conv, appdata, PAM_PROMPT_ECHO_OFF, prompt) } {
         Ok(Some(secret)) => (Prompt::Answered, Some(secret)),
         _ => (Prompt::Failed, None),

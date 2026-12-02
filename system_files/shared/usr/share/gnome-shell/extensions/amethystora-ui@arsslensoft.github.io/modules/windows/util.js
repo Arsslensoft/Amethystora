@@ -96,9 +96,19 @@ export function caps(accelerator) {
     return result;
 }
 
+// Keys with no character of their own, as their caps say them
+const NAMED = {
+    Page_Up: () => C_('key', 'PgUp'), Page_Down: () => C_('key', 'PgDn'), BackSpace: () => C_('key', 'Backspace'),
+    Escape: () => C_('key', 'Esc'), Return: () => C_('key', 'Return'), Delete: () => C_('key', 'Delete'),
+    Home: () => C_('key', 'Home'), End: () => C_('key', 'End'), Tab: () => C_('key', 'Tab'),
+    Left: () => '←', Right: () => '→', Up: () => '↑', Down: () => '↓',
+};
+
 function keyName(key) {
     if (key === 'space')
         return C_('key', 'Space');
+    if (Object.hasOwn(NAMED, key))
+        return NAMED[key]();
     if (key.length === 1)
         return key.toUpperCase();
     const keysym = Clutter[`KEY_${key}`];
@@ -109,15 +119,25 @@ function keyName(key) {
 }
 
 // A row of key caps, each in its own box. Left to right in every language: a combination is pressed in that order (Super,
-// then Space), and right to left the caps read "Space Super"
+// then Space), and right to left the caps read "Space Super". A box takes the direction of whatever it is put in (an
+// actor's own direction is set again when it is parented), so the caps are put in the other order while the row is
+// right to left rather than the row held to left to right
 export function capRow(words, styleClass) {
-    const row = new St.BoxLayout({style_class: `${styleClass}-keys`, y_align: Clutter.ActorAlign.CENTER});
-    row.set_text_direction(Clutter.TextDirection.LTR);
-    for (const word of words) {
+    // Read out in the order pressed, whichever order the caps are in
+    const row = new St.BoxLayout({style_class: `${styleClass}-keys`, y_align: Clutter.ActorAlign.CENTER,
+        accessible_name: words.join('+')});
+    const capsInOrder = words.map(word => {
         const cap = label(word, styleClass);
         cap.clutter_text.ellipsize = 0; // Pango.EllipsizeMode.NONE: a key name is never cut
         row.add_child(cap);
-    }
+        return cap;
+    });
+    const order = () => {
+        const rtl = row.get_text_direction() === Clutter.TextDirection.RTL;
+        capsInOrder.forEach((cap, i) => row.set_child_at_index(cap, rtl ? capsInOrder.length - 1 - i : i));
+    };
+    row.connect('notify::text-direction', order);
+    order();
     return row;
 }
 

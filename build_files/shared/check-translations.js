@@ -454,15 +454,28 @@ function shellMessages() {
             found.set(`${id}\u0000`, entry);
         }
     }
+    // The shortcuts of the app in front on the Super card are data too, one file an app (modules/windows/appkeysdata.js):
+    // what each row says and its note, which Amethystora UI translates as they are
+    const shortcuts = path.join(root, 'usr/share/amethystora/shortcuts');
+    for (const file of fs.existsSync(shortcuts) ? fs.readdirSync(shortcuts).filter((name) => name.endsWith('.json')).sort() : []) {
+        const script = `usr/share/amethystora/shortcuts/${file}`;
+        const app = JSON.parse(fs.readFileSync(path.join(shortcuts, file), 'utf8'));
+        for (const id of (app.shortcuts || []).flatMap((row) => [row.label, row.note]).filter((word) => word)) {
+            const entry = found.get(`${id}\u0000`) || { id, plural: null, files: new Set(), comment: '' };
+            entry.files.add(script);
+            found.set(`${id}\u0000`, entry);
+        }
+    }
     // The phone link's program (apps/connect) and Move to this computer (apps/move) are not shell programs but speak through the
     // same catalogs: tr("...") and trf("...", &[("name", value)]) of src/text.rs, whose {name} placeholders msgfmt checks as
-    // python-brace-format
-    for (const crate of ['connect', 'move']) {
+    // python-brace-format. The PAM module's lines at the login screen and in polkit's prompt (apps/pam-any) are tr(c"...") of
+    // its lib.rs, the same catalog through dgettext
+    for (const crate of ['connect', 'move', 'pam-any']) {
         const connect = path.join(appsDir, crate, 'src');
         for (const file of fs.existsSync(connect) ? rustFiles(connect).sort() : []) {
             const script = `apps/${crate}/src/${path.relative(connect, file).split(path.sep).join('/')}`;
             const text = fs.readFileSync(file, 'utf8');
-            for (const match of text.matchAll(/(?<![\w$.])(?:text::)?trf?\(\s*("(?:[^"\\]|\\[\s\S])*")/g)) {
+            for (const match of text.matchAll(/(?<![\w$.])(?:text::)?trf?\(\s*c?("(?:[^"\\]|\\[\s\S])*")/g)) {
                 const id = unquoteRust(match[1]);
                 const key = `${id}\u0000`;
                 const entry = found.get(key) || { id, plural: null, files: new Set(), comment: '' };

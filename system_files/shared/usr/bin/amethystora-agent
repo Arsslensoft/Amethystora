@@ -848,31 +848,57 @@ case "${1:-}" in
                 [[ -d ${folder} ]] || die "${folder} is not a folder"
                 [[ $2 == default ]] || "${TOOLS}" profile root "$2" >/dev/null 2>&1 || die "there is no profile $2"
                 exports=()
+                names=()
                 while IFS= read -r line; do
-                    # export NAME='VALUE', as profile env writes it for bash
-                    [[ ${line} =~ ^export\ ([A-Z_]+)=\'(.*)\'$ ]] && exports+=("${BASH_REMATCH[1]}=${BASH_REMATCH[2]}")
+                    # export NAME='VALUE' and unset NAME, as profile env writes them for bash (an unset is a variable of ours
+                    # pointing into a profile, as in a terminal on another one, which default must not keep)
+                    if [[ ${line} =~ ^export\ ([A-Z_]+)=\'(.*)\'$ ]]; then
+                        exports+=("${BASH_REMATCH[1]}=${BASH_REMATCH[2]}")
+                    elif [[ ${line} =~ ^unset\ ([A-Z_]+)$ ]]; then
+                        names+=("${BASH_REMATCH[1]}")
+                    fi
                 done < <(AMETHYSTORA_AGENT_PROFILE_PIN="$2" "${TOOLS}" profile env --shell bash --dir "${folder}")
                 # A key in the environment wins over the profile's login: the new shell starts without the agents' own (the
                 # table's env lines, of the agents that have profiles). One its own files set again is still seen by an
-                # agent typed there while the hook is off; with it on, agent-run takes that away as well.
+                # agent typed there while the hook is off; with it on, agent-run takes that away as well. Every one of them is
+                # taken away, not only those set here: a terminal systemd-run starts has the user manager's environment, not ours.
                 keys=()
                 if [[ $2 != default ]]; then
                     while read -r variable; do
+                        names+=("${variable}")
                         [[ -z ${!variable:-} ]] || keys+=("${variable}")
                     done < <(awk '$1 == "way" && $3 == "none" { none[$2] = 1 } $1 == "env" && !none[$2] { print $3 }' "${PATHS}" | sort -u)
                     [[ ${#keys[@]} -eq 0 ]] || echo "The terminal on $2 starts without ${keys[*]}: its agents use the profile's own login." >&2
                 fi
                 cd "${folder}"
-                cmd=(env "${keys[@]/#/--unset=}" "AMETHYSTORA_AGENT_PROFILE_PIN=$2" "${exports[@]}" "${SHELL:-/usr/bin/bash}")
+                set_vars=("AMETHYSTORA_AGENT_PROFILE_PIN=$2" "${exports[@]}")
+                profile_env=("${names[@]/#/--unset=}" "${set_vars[@]}")
+                cmd=(env "${profile_env[@]}" "${SHELL:-/usr/bin/bash}")
+                # kitty itself is started on the profile too, by its own env option, which every window it opens takes (Ctrl+Shift+
+                # Return, T and N, in the folder of the window in front) and nothing run in one of them can change; kitty's own
+                # environment stays as it was, so a link or a program it opens (xdg-open, an editor that stays open) is not on
+                # the profile. Another terminal gets it on its shell alone: Ptyxis is one program for all its windows, so a
+                # profile in its environment would reach the plain ones after. A split of a kitty that takes remote control
+                # (the account's own kitty.conf turned it on) has them as that window's own variables, kept by kitty, which
+                # those keys give the next window (/usr/lib/amethystora/kitty/profile_window.py).
                 if [[ -n ${TMUX:-} ]] && command -v tmux >/dev/null; then
                     exec tmux split-window -c "${folder}" "${cmd[@]}"
                 elif [[ -n ${KITTY_WINDOW_ID:-} && -n ${KITTY_LISTEN_ON:-} ]] && command -v kitty >/dev/null; then
-                    exec kitty @ launch --location=split --cwd="${folder}" "${cmd[@]}"
-                elif command -v systemd-run >/dev/null; then
-                    exec systemd-run --user --collect --quiet "--working-directory=${folder}" -- xdg-terminal-exec "${cmd[@]}"
-                else
-                    nohup xdg-terminal-exec "${cmd[@]}" </dev/null >/dev/null 2>&1 &
+                    # kitty expands $NAME in a value and takes $$ for a $, so each $ (a home folder may have one) is doubled
+                    kitty_env=()
+                    for variable in "${names[@]}" "${set_vars[@]}"; do kitty_env+=(--env "${variable//\$/\$\$}"); done
+                    exec kitty @ launch --location=split --cwd="${folder}" "${kitty_env[@]}" "${cmd[@]}"
                 fi
+                terminal=(xdg-terminal-exec)
+                if [[ "$(xdg-terminal-exec --print-id 2>/dev/null)" == kitty.desktop ]] && command -v kitty >/dev/null; then
+                    terminal=(kitty)
+                    for variable in "${names[@]}" "${set_vars[@]}"; do terminal+=(-o "env=${variable//\$/\$\$}"); done
+                    terminal+=(--)
+                fi
+                if command -v systemd-run >/dev/null; then
+                    exec systemd-run --user --collect --quiet "--working-directory=${folder}" -- "${terminal[@]}" "${cmd[@]}"
+                fi
+                nohup "${terminal[@]}" "${cmd[@]}" </dev/null >/dev/null 2>&1 &
                 ;;
             *) exec "${TOOLS}" profile "$@" ;;
         esac

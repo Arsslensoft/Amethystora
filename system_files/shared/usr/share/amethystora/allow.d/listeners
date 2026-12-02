@@ -22,6 +22,8 @@
 # The remote desktop (gnome-remote-desktop-daemon), only while ame desktop help-me or second-screen runs it, on the
 # one port the remote-screen switch opens in the home zone (ame security remote-screen)
 /usr/libexec/gnome-remote-desktop-daemon 3389
+# ...and on the next port when a second session (the login screen's, or another account's) shares its screen
+/usr/libexec/gnome-remote-desktop-daemon 3390
 
 # The store for another computer's backup (R7-35, ame backup store, only while it is on): rclone serving restic, one port of 8767 to 8799 for each computer paired,
 # and python3 on 8766 for the three minutes a pairing waits. The firewall opens them at home only (ame security backup-store)

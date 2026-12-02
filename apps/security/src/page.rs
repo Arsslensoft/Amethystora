@@ -13,6 +13,7 @@ use std::rc::{Rc, Weak};
 use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::i18n::{self, DateStyle, ListKind};
 use amethystora_ui::icon::Icon;
+use amethystora_ui::keep;
 use amethystora_ui::ui::{self, Bar};
 use amethystora_ui::glib::Unichar;
 use amethystora_ui::{adw, gdk, glib, gtk, process, t};
@@ -394,13 +395,27 @@ fn empty(text: &str) -> gtk::Box {
 /// the window
 const ROWS_AT_ONCE: usize = 4;
 const ROWS_PER_FRAME: usize = 2;
+/// The height a row has at the least, for how many it takes to reach the place a page drawn again is scrolled to
+const ROW_AT_LEAST: f64 = 40.0;
+
+thread_local! {
+    /// The rows a list draws at once in the page being drawn: more when it is drawn again where it was scrolled to,
+    /// down to that place, so that the place is there at once and the page does not grow under it
+    static ROWS_NOW: std::cell::Cell<usize> = const { std::cell::Cell::new(ROWS_AT_ONCE) };
+}
+
+/// The rows drawn at once for a page scrolled to `top`, `height` high, drawn again
+fn rows_to_reach(top: f64, height: f64) -> usize {
+    if top <= 0.0 { ROWS_AT_ONCE } else { ROWS_AT_ONCE + ((top + height) / ROW_AT_LEAST).ceil() as usize }
+}
 
 fn list_card_filling<T: 'static>(values: Vec<T>, row: impl Fn(&T) -> Option<gtk::Widget> + 'static) -> gtk::Box {
     let card = list_card(Vec::new());
     let row = Rc::new(row);
     let mut steps: std::collections::VecDeque<Box<dyn FnOnce()>> = Default::default();
+    let at_once = ROWS_NOW.with(|rows| rows.get());
     for (index, value) in values.into_iter().enumerate() {
-        if index < ROWS_AT_ONCE {
+        if index < at_once {
             card.append(&row(&value).unwrap_or_else(|| ui::hbox(0, &[]).upcast()));
         } else {
             let (card, row) = (card.clone(), row.clone());
@@ -1358,36 +1373,97 @@ impl Security {
         }
     }
 
+    /// Whether anything the page is drawn from changed since it was last drawn, which it now is drawn from. Every field
+    /// of the state is named, so that one added later is not left out. Times are to the minute, as the page says them:
+    /// the report's ("Checked at"), and the clock's in the session's time zone (what is said "today", "in the last 24
+    /// hours"). GNOME's animations are among it too: the sections open with or without them.
+    fn drawn_changed(&self) -> bool {
+        let state = self.state.borrow();
+        let PageState {
+            page,
+            search,
+            expanded_sections,
+            expanded_details,
+            events_shown,
+            report,
+            scanner,
+            running,
+            result,
+            notice,
+            machine_asked,
+            network,
+            inventory,
+            permissions,
+            switches,
+            events,
+            snapshot_excludes,
+        } = &*state;
+        let report = report.as_ref().map(|report| backend::Report { checked: (report.checked / 60.0).floor(), ..report.clone() });
+        let sections: std::collections::BTreeMap<_, _> = expanded_sections.iter().collect();
+        let details: std::collections::BTreeSet<_> = expanded_details.iter().collect();
+        let now = backend::now();
+        self.drawn.changed(&(
+            (page, search, sections, details, events_shown, notice, machine_asked),
+            (report, scanner, running, result, network, inventory),
+            (permissions, switches, events, snapshot_excludes),
+            (&*self.history.borrow(), self.columns.get(), (now / 60.0).floor(), time(now), ui::animations_on()),
+        ))
+    }
+
+    /// Drawn again after something was read again (a reload, the machine heard from, a setting of GNOME's): only if what
+    /// the page shows changed, and then where it was
+    pub(crate) fn refresh(&self) {
+        if self.drawn_changed() {
+            self.draw();
+        } else {
+            self.render_nav();
+        }
+    }
+
+    /// Drawn again after something done in it, which may have changed what its widgets show
     pub(crate) fn render(&self) {
+        self.drawn_changed();
+        self.draw();
+    }
+
+    fn draw(&self) {
+        // Not while a menu or a list to pick from is open in the window, which it would close under the person: once
+        // it has closed
+        let weak = self.me.clone();
+        if keep::when_closed(&self.shell.window, move || {
+            if let Some(this) = weak.upgrade() {
+                this.render();
+            }
+        }) {
+            self.render_nav();
+            return;
+        }
         let shown_key = {
             let state = self.state.borrow();
             if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
         };
-        let adjustment = self.frame.scroller.vadjustment();
-        let keep = if *self.frame.shown.borrow() == shown_key { adjustment.value() } else { 0.0 };
-        // Keep focus in the search box while typing; if focus was inside the old page view, release it before clearing
-        let window = &self.shell.window;
-        if gtk::prelude::GtkWindowExt::focus(window).is_some_and(|focus| focus.is_ancestor(&self.frame.view)) {
-            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
-        }
+        let same = *self.frame.shown.borrow() == shown_key;
+        // The place in the page, and the focus if it is in it (the search box's stays where it is)
+        let kept = keep::keep(&self.frame.scroller, &self.frame.view);
+        let rows = if same { rows_to_reach(kept.top(), self.frame.scroller.vadjustment().page_size()) } else { ROWS_AT_ONCE };
+        ROWS_NOW.with(|now| now.set(rows));
         *self.live.borrow_mut() = Live::default();
         let built = self.build();
+        ROWS_NOW.with(|now| now.set(ROWS_AT_ONCE));
         self.render_nav();
         ui::clear(&self.frame.view);
         self.frame.view.append(&built);
-        let updated_key = {
+        let shown_key = {
             let state = self.state.borrow();
             if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
         };
-        self.frame.shown.replace(updated_key);
-        adjustment.set_value(keep);
-        // ...and once the new page has been measured, and is long enough again, its lists filling in
-        let frames = std::cell::Cell::new(0);
-        self.frame.scroller.add_tick_callback(move |_, _| {
-            adjustment.set_value(keep);
-            frames.set(frames.get() + 1);
-            if (adjustment.value() - keep).abs() < 0.5 || frames.get() > 120 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
-        });
+        self.frame.shown.replace(shown_key);
+        // The same page where it was, its lists filling in; another one from its top
+        if same {
+            kept.restore();
+        } else {
+            kept.restart();
+        }
     }
 
     fn build(&self) -> gtk::Widget {
@@ -4235,5 +4311,14 @@ mod tests {
         assert_eq!(clock(125.0), "2:05");
         assert_eq!(clock(3725.0), "1:02:05");
         assert_eq!(days_ago(-3.0), i18n::days(0));
+    }
+
+    #[test]
+    fn a_list_drawn_again_draws_down_to_its_place_at_once() {
+        // At the top: the few rows a page opens with
+        assert_eq!(rows_to_reach(0.0, 800.0), ROWS_AT_ONCE);
+        // Scrolled down: every row that could be above the place or in the window, the others filling in after
+        assert_eq!(rows_to_reach(1200.0, 800.0), ROWS_AT_ONCE + 50);
+        assert!(rows_to_reach(1.0, 800.0) as f64 * ROW_AT_LEAST >= 801.0);
     }
 }

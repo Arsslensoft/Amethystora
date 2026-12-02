@@ -75,8 +75,10 @@ const PATHS: &[&str] = &[
     // Lab devices' rules, shipped and copied: only the person copies them (the helper by its own name is judged in refusal())
     "70-amethystora-lab-devices", "usr/share/amethystora/lab-devices",
     // What the snapshots and the backup leave out: taking a folder out of either loosens what keeps it, so only the person
-    // does it (`ame security ransomware exclude list` and `ame backup exclude list` read, and pass)
+    // does it (`ame security ransomware exclude list` and `ame backup exclude list` read, and pass). How often the snapshots
+    // are taken is the same kind of choice (`ame security ransomware frequency` with no value reads, and passes)
     "amethystora-snapshot-exclude", "/etc/amethystora/snapshot-excludes", "amethystora-backup-exclude", "amethystora/backup-excludes",
+    "amethystora-snapshot-settings", "amethystora-home-snapshot.timer.d",
 ];
 
 /// The variables that pick an agent's account or move its folders, which no command of the agent's may set in front of
@@ -669,6 +671,8 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["pull-key", "lock" | "poweroff"] => true,
         // Which folders the snapshots leave out may be read; leaving one out, or putting one back, is the person's
         ["ransomware", "exclude"] | ["ransomware", "exclude", "list", ..] => true,
+        // How often they are taken and the space they hold may be read; changing either is the person's
+        ["ransomware", "frequency" | "sizes"] => true,
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
@@ -696,6 +700,10 @@ mod tests {
             "ame security ransomware exclude add /var/home/a/Games",
             "ame security ransomware exclude remove /var/home/a/Games",
             "sudo /usr/libexec/amethystora-snapshot-exclude add /var/home/a/Games",
+            "ame security ransomware frequency daily",
+            "ame security ransomware sizes on",
+            "sudo /usr/libexec/amethystora-snapshot-settings frequency daily",
+            "rm /etc/systemd/system/amethystora-home-snapshot.timer.d/50-amethystora-frequency.conf",
             "tee -a /etc/amethystora/snapshot-excludes",
             "ame backup exclude add /var/home/a/Documents",
             "ame backup exclude reset",
@@ -1118,6 +1126,8 @@ mod tests {
             "ame security sends",
             "ame security ransomware exclude",
             "ame security ransomware exclude list --json",
+            "ame security ransomware frequency",
+            "ame security ransomware sizes",
             "ame backup exclude list",
             "ame security scan now",
             "ame security kernel strict",

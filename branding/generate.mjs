@@ -851,9 +851,13 @@ const rgb01 = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2), 16
 function bootScript() {
   const B = BOOT;
   const K = num(B.unit);
-  // Set a sprite's opacity only when it changes, so sprites that hold still are not redrawn
+  // Set a sprite's opacity only when it changes by a step the eye can tell, so sprites that hold still are not
+  // redrawn: the plugin blends the halo and the light in software on every screen, and redrawing them on nearly
+  // every frame (a step of 0.004) kept plymouthd at 60% of a core all through the boot and the password prompt.
+  // 0.015 redraws them less than half as often, in steps too small to see in a glow. Within a step of none or full
+  // every frame is drawn again, so a fade still ends exactly there: the light goes out, the halo comes up whole.
   const fade = (name, expr) => `  o = ${expr};
-  if (Math.Abs(o - global.${name}.opacity) > 0.004) {
+  if (Math.Abs(o - global.${name}.opacity) > 0.015 || (o != global.${name}.opacity && (o < 0.015 || o > 0.985))) {
     global.${name}.sprite.SetOpacity(o);
     global.${name}.opacity = o;
   }`;

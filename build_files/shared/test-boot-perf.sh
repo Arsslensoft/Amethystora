@@ -21,6 +21,12 @@ for unit in amethystora-signed-updates.service flatpak-preinstall.service; do
     grep -q '^Wants=network-online\.target$' "${UNITS}/${unit}" &&
         fail "${unit} still pulls Wants=network-online.target into boot"
 done
+# uupd's timer has it taken out at build time (17-cleanup.sh); its service waits for the network instead
+UUPD_NET="${UNITS}/uupd.service.d/54-amethystora-network.conf"
+[[ -f "${UUPD_NET}" ]] || fail "missing ${UUPD_NET}"
+for line in 'Wants=network-online.target' 'After=network-online.target'; do
+    grep -qx "${line}" "${UUPD_NET}" || fail "${UUPD_NET} missing ${line}"
+done
 
 # --- 2. Stamp-gated boot drop-ins and units ---
 for pair in \
