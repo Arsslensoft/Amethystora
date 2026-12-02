@@ -236,6 +236,7 @@ class W:
     def __init__(self, id, env, clone=""):
         self.id, self.child = id, Child(["bash"], "/", env=env)
         self.child.is_clone_launch = clone
+    def tabref(self): return None
 class Away:
     env, is_clone_launch, pid, cwd, current_cwd = {}, "", 1, "/start", "/shell"
     pid_for_cwd = os.getpid()
@@ -246,16 +247,23 @@ windows[7].child = Away()
 # A program in front that cannot be looked at (here one that is gone): kitty decides, as before
 windows[8].child = Away()
 windows[8].child.pid_for_cwd = 2 ** 31 - 1
+# An overlay over window 2, in the group kitty's layout keeps, of which 2 is the main window
+class Group: main_window_id = 2
+class Tab:
+    class windows:
+        group_for_window = staticmethod(lambda w: Group())
+overlay = W(9, {})
+overlay.tabref = lambda: Tab()
 class Boss:
-    def __init__(self, front=None):
-        self.window_for_dispatch, self.active_window_for_cwd, self.window_id_map = None, front, windows
+    def __init__(self, front=None, dispatch=None):
+        self.window_for_dispatch, self.active_window_for_cwd, self.window_id_map = dispatch, front, windows
     def launch(self, *a): calls.append(("launch",) + a)
     def new_tab_with_cwd(self): calls.append(("tab",))
     def new_os_window_with_cwd(self): calls.append(("os-window",))
     def show_error(self, title, msg): calls.append(("error", msg))
-def run(id, where="split", front=None):
+def run(id, where="split", front=None, dispatch=None):
     del calls[:]
-    h(["profile_window.py", where], None, id, Boss(front))
+    h(["profile_window.py", where], None, id, Boss(front, dispatch))
     return calls[:]
 plain = [("launch", "--cwd=current", "--location=split")]
 for id in (1, 3, 4, 5, 99):
@@ -264,6 +272,8 @@ for where, location, kind in (("split", "split", "window"), ("tab", "default", "
     if run(2, where) != [("profile", "current", location, kind, "id:2", ".", [], work)]: raise SystemExit(calls)
 # The keys reach the kitten with the overlay in front (window 9), whose window is the profile's
 if run(9, front=windows[2]) != [("profile", "current", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
+# ...as a key press gives it: dispatched to the overlay, which takes the keys
+if run(9, dispatch=overlay) != [("profile", "current", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
 if [c[0] for c in run(6)] != ["error"]: raise SystemExit(calls)
 set_default_env({"AMETHYSTORA_AGENT_PROFILE_PIN": "work"})
 if run(1) != plain: raise SystemExit(calls)

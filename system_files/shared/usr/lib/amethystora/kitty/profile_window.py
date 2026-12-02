@@ -31,8 +31,13 @@ def main(args: list[str]) -> None:
 
 
 def source(boss: Any, target_window_id: int) -> Any:
-    """The window the keys were pressed in: the one an overlay in front (Ctrl+Shift+G's output, the hints) belongs to"""
-    return boss.window_for_dispatch or boss.active_window_for_cwd or boss.window_id_map.get(target_window_id)
+    """The window the keys were pressed in: the one an overlay in front (Ctrl+Shift+G's output, the hints) belongs to.
+    A key press dispatches to the window taking the keys, which is the overlay itself, so the group's main window is
+    taken from kitty's own layout, as its active_window_for_cwd does"""
+    window = boss.window_for_dispatch or boss.active_window_for_cwd or boss.window_id_map.get(target_window_id)
+    tab = window.tabref() if window is not None else None
+    group = tab.windows.group_for_window(window) if tab is not None else None
+    return boss.window_id_map.get(group.main_window_id, window) if group is not None else window
 
 
 def profile_name(value: Any) -> str | None:

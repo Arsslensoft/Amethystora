@@ -113,9 +113,10 @@ in_session "/usr/libexec/amethystora-agent-tools profile add ${PROFILE}" >/dev/n
 lines() { tr '\0' '\n' <"$1"; }
 # Driving a kitty: remote control on a socket of the test's, which the image's kitty.conf leaves off
 rc() { in_session "kitty @ --to ${SOCKET} $*"; }
-# What kitty says of a window: its folder, then its profile and Claude Code's folder from its environment
+# What kitty says of a window: its folder, then its profile and Claude Code's folder from its environment (every
+# variable: without --all-env-vars, ls leaves out those all its windows share, as the profile is when all are on it)
 window() {
-    rc ls 2>/dev/null | python3 -c 'import json, sys
+    rc ls --all-env-vars 2>/dev/null | python3 -c 'import json, sys
 for o in json.load(sys.stdin):
     for t in o["tabs"]:
         for w in t["windows"]:
@@ -152,8 +153,12 @@ if wait_for 60 has_profile_kitty && pid="$(profile_kitty | head -n1)" && [[ -n $
         ! lines "/proc/${pid}/environ" | grep -qE "^(AMETHYSTORA_AGENT_PROFILE_PIN|CLAUDE_CONFIG_DIR)=" &&
         ok "a profile terminal is a kitty whose windows are on the profile, and whose own environment is not" ||
         not_ok "the profile terminal's kitty is not started on the profile by its env option" "$(lines "/proc/${pid}/cmdline")"
-    shell="$(pgrep -P "${pid}" -x bash | head -n1)"
-    environ="$(lines "/proc/${shell}/environ" 2>/dev/null)"
+    # kitty forks its shell a moment after it starts
+    profile_shell() { pgrep -P "${pid}" -x bash | head -n1; }
+    has_profile_shell() { [[ -n "$(profile_shell)" ]]; }
+    wait_for 20 has_profile_shell
+    shell="$(profile_shell)"
+    environ="$(lines "/proc/${shell:-0}/environ" 2>/dev/null)"
     grep -qx "CLAUDE_CONFIG_DIR=${PROFILE_DIR}/.claude" <<<"${environ}" && ! grep -q "^ANTHROPIC_API_KEY=" <<<"${environ}" &&
         ok "...its shell is on the profile, with no agent key" ||
         not_ok "the profile terminal's shell is not on the profile alone" "$(grep -E '^(AMETHYSTORA|CLAUDE|ANTHROPIC)' <<<"${environ}")"
