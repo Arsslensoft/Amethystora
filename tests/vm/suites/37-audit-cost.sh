@@ -6,6 +6,10 @@
 # vmlab-paths: apps/sensor/* @sf/usr/libexec/amethystora-audit-* @sf/usr/share/amethystora/audit/*
 source "$(dirname "$0")/lib.sh"
 
+# The audit log and the watcher ship off, and the sensor runs only with both on: on, as `ame security settings`
+# turns them on, then a restart, since the sensor takes the boot
+security_on WATCHER AUDIT_LOG || reboot_and_continue
+
 if ! grep -qx 'identity sensor' /run/amethystora/sensor/plan 2>/dev/null; then
     skip "the sensor did not take this boot; cost is the audit rules' as before"
     finish

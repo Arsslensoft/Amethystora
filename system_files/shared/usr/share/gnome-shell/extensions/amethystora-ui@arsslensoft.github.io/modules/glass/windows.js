@@ -5,6 +5,9 @@
 // screen's edges. Docks, desktop icons and desktop widgets are left alone; a window that has not said what it is yet
 // has glass until it does. This part also tells the top bar when windows move.
 //
+// While the computer runs on its battery the windows' glass rests (glass.js, windowsResting): every window is drawn
+// solid, with no effect on it, so that Mutter culls what lies under it again. The rest of the glass stays.
+//
 // A window whose glass nobody can see does not carry it. The effect makes Mutter paint the window in full, and
 // everything under it as well, however much of that is covered: Mutter's culling skips an actor with an effect, and
 // takes no opaque pixels from it for what lies below. A window wholly behind another window with glass is one such.
@@ -98,6 +101,12 @@ export class Windows {
             this._glass.detach(actor);
         }
         this._windows = this._actors = this._queued = this._covered = null;
+    }
+
+    // The windows' glass rests or comes back (glass.js): each window put right before the next frame
+    resync() {
+        if (this._windows)
+            this._queueAll();
     }
 
     // The desktop style changed the windows' corners
@@ -337,9 +346,9 @@ export class Windows {
     }
 
     // Whether the window is on glass whenever it does not have the keyboard, as in the tiling's pictures of the
-    // workspaces of the other screens (tiling/screens.js), which never have it
+    // workspaces of the other screens (tiling/screens.js), which never have it. None while the windows' glass rests.
     glassWithoutFocus(window) {
-        return TYPES.has(window.get_window_type()) && !window.is_override_redirect() &&
+        return !this._glass.windowsResting && TYPES.has(window.get_window_type()) && !window.is_override_redirect() &&
             !window.is_attached_dialog() && !window.is_fullscreen() && !leftAlone(window);
     }
 

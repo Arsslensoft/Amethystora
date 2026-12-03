@@ -4,9 +4,11 @@ Documentation=man:freshclam(1)
 
 [Timer]
 # Runs clamav-freshclam-once.service after boot and every 6 hours instead of keeping a long-running
-# freshclam daemon that pulls Wants=network-online.target into every boot transaction.
+# freshclam daemon that pulls Wants=network-online.target into every boot transaction. A quarter of an hour
+# after boot, not a minute and a half (the maintainer's choice of 2026-12-02): a download and clamd's reload
+# of the signatures then no longer compete with the login and the first apps for the disk and the network.
 Unit=clamav-freshclam-once.service
-OnBootSec=90s
+OnBootSec=15min
 OnUnitActiveSec=6h
 AccuracySec=2min
 RandomizedDelaySec=60s

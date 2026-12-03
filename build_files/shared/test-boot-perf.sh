@@ -61,10 +61,22 @@ grep -q '^ExecCondition=/usr/libexec/amethystora-security-config --is ' \
     fail "clamav-freshclam-once drop-in missing ExecCondition"
 grep -q '^Wants=clamav-freshclam\.service$' "${UNITS}/clamd@.service.d/10-amethystora.conf" &&
     fail "clamd@ drop-in still wants clamav-freshclam.service daemon"
-for line in 'Nice=19' 'IOSchedulingClass=idle' 'CPUQuota=50%' 'MemoryHigh=2G'; do
+for line in 'Nice=19' 'IOSchedulingClass=idle' 'CPUWeight=100' 'MemoryHigh=2G'; do
     grep -qxF "${line}" "${UNITS}/clamd@.service.d/10-amethystora.conf" ||
         fail "clamd@ drop-in missing ${line}"
 done
+# A share of the processor, not a cap that keeps `ame install` waiting on half a core (VIRUS_SCAN_SPEED=background
+# brings the cap back, through amethystora-security-generator)
+grep -q '^CPUQuota=' "${UNITS}/clamd@.service.d/10-amethystora.conf" && fail "clamd@ is capped as the image ships"
+# The signatures a quarter of an hour after boot, off the login's way, and not over a metered connection once there are some
+grep -qx 'OnBootSec=15min' "${UNITS}/amethystora-freshclam.timer" || fail "amethystora-freshclam.timer is not 15 minutes after boot"
+grep -q 'amethystora-metered metered' "${UNITS}/clamav-freshclam-once.service.d/10-amethystora.conf" ||
+    fail "the signatures download on a metered connection"
+# The idle timer runs only while clamd does, and stops it five minutes after the last scan
+for line in 'PartOf=clamd@scan.service' 'WantedBy=clamd@scan.service' 'OnUnitInactiveSec=5min'; do
+    grep -qxF "${line}" "${UNITS}/amethystora-clamd-idle.timer" || fail "amethystora-clamd-idle.timer missing ${line}"
+done
+grep -q 'timers.target' "${UNITS}/amethystora-clamd-idle.timer" && fail "amethystora-clamd-idle.timer runs while clamd does not"
 
 # --- 5. Lean dracut config & no plugdev warnings in ZSA udev rules ---
 LEAN="${ROOT}/usr/lib/dracut/dracut.conf.d/55-amethystora-lean.conf"

@@ -48,7 +48,7 @@ echo '{"profile-abcd":"x"}' >"${STATE}"
 # Off is kept, wins over the joined state, stops it and says how to turn it on again
 out="$("${HELPER}" off)"
 [[ "$(cat "${CHOICE}")" == off ]] || fail "off kept no choice"
-grep -qx 'systemctl stop tailscaled.service' "${LOG}" || fail "off did not stop tailscaled: $(cat "${LOG}")"
+grep -qx 'systemctl disable --now tailscaled.service' "${LOG}" || fail "off did not stop tailscaled: $(cat "${LOG}")"
 grep -qF 'ame system tailscale on' <<<"${out}" || fail "off does not say how to turn it on: ${out}"
 ! "${HELPER}" wanted || fail "wanted after off"
 [[ "$(ACTIVE=yes "${HELPER}" status)" == off ]] || fail "status after off follows the unit, not the choice"
@@ -59,7 +59,7 @@ grep -q 'tailscale up' "${LOG}" && fail "off joined a tailnet"
 rm -f "${STATE}"
 "${HELPER}" on --ssh "--hostname=a b" >/dev/null
 [[ "$(cat "${CHOICE}")" == on ]] || fail "on kept no choice"
-[[ "$(cat "${LOG}")" == $'systemctl start tailscaled.service\ntailscale up --ssh --hostname=a b' ]] ||
+[[ "$(cat "${LOG}")" == $'systemctl enable --now tailscaled.service\ntailscale up --ssh --hostname=a b' ]] ||
     fail "on ran: $(cat "${LOG}")"
 "${HELPER}" wanted || fail "not wanted after on, on a machine that never joined"
 [[ "$(ACTIVE=no "${HELPER}" status)" == on ]] || fail "status after on follows the unit, not the choice"

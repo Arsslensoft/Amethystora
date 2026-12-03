@@ -339,17 +339,12 @@ with Universal Blue's key, which `ame security secure-boot` enrolls; `20-tests.s
   suspend hook's FIFOs), the host's network namespace (libusb's netlink), `/sys` writable (evdi) and real-time
   scheduling, which `20-tests.sh` holds. Its `modprobe` condition runs outside it (`+`). Tried with one real dock, a
   ThinkPad Hybrid USB-C with USB-A Dock (2026-11-27): its screens light with the sandbox on.
-- **A dock's screens need the session to copy their frames, until Mutter 51.2**
-  (`usr/lib/environment.d/10-amethystora-displaylink.conf`): Mutter 51.0 and 51.1, where the graphics driver has no
-  `EGL_KHR_partial_update` (radeonsi), pick a screen's format without asking the dock's plane (`create_bos_gbm`) and
-  hand evdi 10-bit frames, which it refuses one by one (`invalid pixel format AR30` with `drm.debug`,
-  `drmModeAtomicCommit: Invalid argument` in the shell's journal): Mutter's issue 5100, fixed on its main branch by
-  `9bc8cd84` (merge request 5372), to be backported to 51. Until then every session has
-  `MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE=primary-gpu-cpu` (the maintainer's choice of 2026-11-27 over setting it
-  only where a dock is plugged in, which left a dock that arrives later dark): Mutter applies it to every graphics
-  device but the first, so a second graphics card's screens are copied by the processor meanwhile. The file sorts
-  early, so `/etc/environment.d` and an account's own decide. `20-tests.sh` holds that a session gets it, and fails
-  on Mutter 51.2 or newer: check that it carries the fix, then take out the file, its test and this entry (issue 30).
+- **No copy mode for DisplayLink docks** (the maintainer's choice of 2026-12-02):
+  `MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE=primary-gpu-cpu`, shipped from 2026-11-27 to work around Mutter's issue 5100
+  (Mutter 51.0 and 51.1 hand evdi 10-bit AR30 frames it refuses), was taken out because it made the processor copy
+  every screen on a second graphics card (gnome-shell at ~60% CPU with two screens on a hybrid laptop's NVIDIA). On
+  Mutter 51.1 a dock's screens stay dark; Mutter 51.2 carries the fix (9bc8cd84). Do not bring the variable back for
+  every machine.
 - **FireWire** is a switch of its own (`ame security firewire`), its modules in
   `usr/lib/modprobe.d/61-amethystora-firewire.conf`, apart from the blocked modules.
 - **Lockdown** stays as the gaps plan left it (the maintainer's choice of 2026-10-07, over this plan's of
@@ -844,7 +839,35 @@ detection feature is a key in `security.conf`, defined in `amethystora-security-
 words, group and how it applies (`--list --json`, the app's **Settings** page, `ame security settings`);
 every unit that runs one reads its key in `ExecCondition=` (a drop-in for the packages' own: `clamd@`,
 `clamav-freshclam`, `auditd`, `audit-rules`), and a key that is off writes no audit rule, so a line edited
-by hand applies at the next boot. What the image enforces from the start (kernel settings, blocked
+by hand applies at the next boot. **What watches and scans is opt-in** (the maintainer's choice of 2026-12-02,
+over shipping it on): `WATCHER`, `AUDIT_LOG`, `VIRUS_SCAN` and `SETTINGS_AUDIT` default to off, and with them the
+file-watch sensor, the 15-minute watcher, its daily setuid sweep, auditd's rules, freshclam, clamd and the weekly scan,
+and Lynis, because each costs CPU, memory, disk or login time. The profiles `light`, `balanced` and `thorough` turn
+all four on; the Security app's Settings page and `ame security settings` turn each on alone. The hardening below
+stays on. **How often and how fast what is on runs** (the maintainer's choice of 2026-12-02) are two keys with no
+`off`, which no profile but `default` touches and which `--profile` does not count (`preference()`): `WATCH_EVERY`
+(`15min`, the default, as the watcher always ran, `hourly`, `6h`, `daily`) and `VIRUS_SCAN_SPEED` (`normal`, the
+default: `CPUWeight=100` with `Nice=19` and the idle disk class, where clamd was capped at `CPUQuota=50%`, which kept
+`ame install` and a Windows program's first start waiting on half a core; `background`, that cap with a weight of 20;
+`fast`, weight 400, `Nice=0`, best-effort disk). No `ExecCondition=` can set a timer's interval or a cgroup weight,
+so `/usr/lib/systemd/system-generators/amethystora-security-generator` writes them as drop-ins under
+`/run/systemd/generator` at each boot and daemon-reload, and nothing for the defaults (`hourly`, `6h` and `daily` are
+`OnCalendar=` with `Persistent=`, since a monotonic day does not count while a laptop sleeps, and the report's
+"has not finished a run" waits two of those intervals and an hour, `watch_late()` in `amethystora-security-status`): a hand edit still applies at the
+next boot, and nothing is left in `/etc`. Their `applies` step `reload` is a `systemctl daemon-reload`, which `ame
+security settings`, `ame security profile` and the VM suites' `security_on` run. A value may hold digits. The same
+day: `amethystora-clamd-idle.timer` runs only while clamd does (`WantedBy=`/`PartOf=clamd@scan.service`) and stops it
+five minutes after the last scan, not up to half an hour; `amethystora-freshclam.timer` waits 15 minutes after boot,
+not 90 s, and `clamav-freshclam-once` skips a timed run on a metered connection (`amethystora-metered metered`) while
+there are signatures; the watcher's daily setuid sweep leaves out the homes' caches and dependency trees (`.cache`,
+`node_modules`, `.git`, `.npm`, `.cargo/registry`, `.rustup`, Go's, Maven's and Gradle's caches, Podman's, Docker's
+and Flatpak's storage), where a setuid bit never runs as anybody else, only looks at folders against those patterns,
+and sweeps `/var/home` as a start point of its own when it is a separate mount (the installer's btrfs subvolume, which
+`-xdev` had kept it out of entirely) unless that mount is `nosuid`; `net.core.bpf_jit_harden` is 1, not 2, since
+unprivileged BPF is off and 2 only slowed root's programs, the sensors' (`ame security kernel strict` sets 2 again);
+and the file-watch sensor sleeps until an event, a folder its worker opened (an eventfd) or the next heartbeat
+(`HEARTBEAT_EVERY`, 5 s) rather than waking every 500 ms. `38-scan-cost.sh` checks them on the VM. What the image
+enforces from the start (kernel settings, blocked
 modules, FireWire, kernel arguments, firewall zone, fail2ban, lockout, the Flatpak override, virtual input, SSH
 settings, signed updates) is switched by `/usr/libexec/amethystora-hardening`, one `ame security` command each, which keeps
 what is off in `/etc/amethystora/hardening-off` and names the files it writes, which the watcher's drift
@@ -1638,7 +1661,10 @@ it and everything under it at once: give a widget its classes before it is shown
 `posix_spawn` path leaves such a child's standard output unwritable), and a module that makes a `Gio.SubprocessLauncher` passes that flag
 itself, never with `STDERR_MERGE`. The glass's paint runs in JS on every frame: keep it free of settings reads, St lookups and uniforms sent unchanged
 (`shader.update`), and keep a pane's inside on `glass_interior()`, whose terms must stay what `glass_color()` draws there
-(`insets()` in `glass/effect.js` says where; suite 13 compares the two within one level). **The glass's paint is native**
+(`insets()` in `glass/effect.js` says where; suite 13 compares the two within one level). The windows' glass
+(`glass/windows.js`, which costs Mutter its culling of what lies beneath) rests while UPower says `OnBattery`
+(`comfort.onBattery` → `glass.windowsResting`; the maintainer's choice of 2026-12-02): on by default, solid on battery,
+with no setting of its own; the panel's, the dock's and the popups' glass stays. **The glass's paint is native**
 (phase 3): `apps/glass` (Rust, `libamethystora_glass.so` in `/usr/lib64/amethystora`) is an `AmethystoraGlass.Pane` GObject
 that GNOME Shell loads through its typelib (`AmethystoraGlass-1.gir.in`, written by hand and compiled by `build-apps.sh` against
 `mutter-devel`'s GIRs), using only Clutter's and Cogl's public C functions, never a class structure of Mutter's. `effect.js`

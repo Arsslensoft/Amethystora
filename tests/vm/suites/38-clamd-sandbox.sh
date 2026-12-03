@@ -24,10 +24,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$(/usr/libexec/amethystora-security-config VIRUS_SCAN)" == off ]]; then
-    skip "VIRUS_SCAN is off on this machine (38-off-is-off.sh covers it)"
-    finish
-fi
+# The virus scanner ships off (38-off-is-off.sh covers it off): on, as `ame security settings virus-scan weekly`
+# turns it on
+security_on VIRUS_SCAN
 
 # clamd reads a signature for the test string and runs only while something scans: stopped, then started by its socket
 install -d -o clamupdate -g clamupdate -m 0755 /var/lib/clamav

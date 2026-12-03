@@ -40,6 +40,8 @@ if [[ "${SUITE_PHASE}" == 1 ]] && ! preinstall_done; then
 fi
 
 check "app integrity goes on" "${config}" set APP_INTEGRITY on
+# The watcher ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 
 # Two small apps on a runtime the default apps brought already, one for the machine and one for the account
 runtimes="$(flatpak list --system --runtime --columns=ref)"

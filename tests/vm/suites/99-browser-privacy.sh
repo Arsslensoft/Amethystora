@@ -32,6 +32,8 @@ watcher_accepts() {
     if [[ -z "${drift}" ]]; then ok "the security watcher accepts what the switch wrote ($1)"; else
         not_ok "the security watcher sees drift ($1)" "${drift}"; fi
 }
+# The watcher ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 : >"${STATE}/drift.base"
 new_drift >"${STATE}/drift.base"
 

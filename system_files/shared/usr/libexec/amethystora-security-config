@@ -10,7 +10,8 @@
 #   amethystora-security-config set KEY VALUE       change it (root), and note who did
 #   amethystora-security-config profile NAME        off: every key that can be off to off; default: each to its
 #                                                   default; light, balanced, thorough: what looks for new
-#                                                   threats as the profile says, the rest to its default (root)
+#                                                   threats as the profile says, the rest to its default but
+#                                                   what sends away and how often or fast things run (root)
 #   amethystora-security-config note SWITCH VALUE   record that a switch's own command changed it (root),
 #                                                   so the security watcher records the change without
 #                                                   announcing it
@@ -31,12 +32,12 @@ NOTES="${AMETHYSTORA_SECURITY_NOTES:-/var/lib/amethystora/security/notes}"
 NOTES_KEPT=200
 
 # In the order --list gives them. REALTIME is the shortcut for its two halves, and not listed itself.
-KEYS=(WATCHER ON_BATTERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE PERSISTENCE HARDENING MODULES INPUT_CAPTURE
+KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE PERSISTENCE HARDENING MODULES INPUT_CAPTURE
     USER_PROGRAMS JOURNAL IMAGE_DRIFT SETUID_SWEEP LISTENERS USER_PATHS
     # What looks for new threats, off as the image ships
     APP_PERMISSIONS APP_INTEGRITY PLUGINS PROCESSES SELINUX_DENIALS SNAPSHOT_WATCH AGENT_CLIS AGENT_CONFIG DEV_HOOKS BPF_PROGRAMS
     CREDENTIALS DECOY INJECTION EXEC_WATCH BEHAVIOUR CHAINS
-    VIRUS_SCAN REALTIME_SCAN YARA_ELASTIC YARA_SIGNATURE_BASE YARA_FORGE ON_DETECTION SETTINGS_AUDIT
+    VIRUS_SCAN VIRUS_SCAN_SPEED REALTIME_SCAN YARA_ELASTIC YARA_SIGNATURE_BASE YARA_FORGE ON_DETECTION SETTINGS_AUDIT
     NETWORK NETWORK_FEEDS NETWORK_HUNTING DNS_NAMES NOTIFY REPORT_ALERTS
     # What sends something to somebody else, each chosen on its own
     OSPREY TRIAGE REPUTATION
@@ -45,7 +46,12 @@ KEYS=(WATCHER ON_BATTERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE PERSISTENCE
 
 declare -A DEFAULTS=(
     [ON_DETECTION]=report [REALTIME]=off [NETWORK]=off
-    [WATCHER]=on [ON_BATTERY]=skip [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on [NOTIFY]=all
+    # Opt-in (the maintainer's choice of 2026-12-02): what watches and scans costs CPU, memory, disk and login
+    # time, so the image ships it off and a profile, `ame security settings` or the Security app turns it on
+    [WATCHER]=off [ON_BATTERY]=skip [AUDIT_LOG]=off [VIRUS_SCAN]=off [SETTINGS_AUDIT]=off [NOTIFY]=all
+    # How often and how fast what is on runs (the maintainer's choice of 2026-12-02): the watcher as often as it
+    # always ran, and clamd with an even share of the processor, no longer capped at half a core
+    [WATCH_EVERY]=15min [VIRUS_SCAN_SPEED]=normal
     # The two halves of REALTIME take its value until they are set themselves
     [REALTIME_SCAN]=REALTIME [REALTIME_WATCH]=REALTIME
     [IDENTITY]=on [PRIVILEGE]=on [PERSISTENCE]=on [HARDENING]=on [MODULES]=on [INPUT_CAPTURE]=on
@@ -82,6 +88,7 @@ declare -A DEFAULTS=(
 declare -A ALLOWED=(
     [ON_DETECTION]="report quarantine delete" [REALTIME]="off on" [NETWORK]="off watch block"
     [WATCHER]="off on" [ON_BATTERY]="skip run" [AUDIT_LOG]="off on" [VIRUS_SCAN]="off manual weekly" [SETTINGS_AUDIT]="off on"
+    [WATCH_EVERY]="15min hourly 6h daily" [VIRUS_SCAN_SPEED]="background normal fast"
     [NOTIFY]="all critical none" [REALTIME_SCAN]="off on" [REALTIME_WATCH]="off on"
     [IDENTITY]="off record on" [PRIVILEGE]="off record on" [PERSISTENCE]="off record on"
     [HARDENING]="off record on" [MODULES]="off record on" [INPUT_CAPTURE]="off record on"
@@ -116,10 +123,14 @@ declare -A ALLOWED=(
     [PULL_KEY]="off lock poweroff"
 )
 # How a change is applied: restart:UNIT (each checks its key as it starts), run (the watcher reads it at its
-# next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), or now (read when used)
+# next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), now (read when used), or reload
+# (systemctl daemon-reload, which has amethystora-security-generator write the unit settings the key sets)
 declare -A APPLIES=(
     [WATCHER]="restart:amethystora-security-realtime.service run"
     [ON_BATTERY]="run"
+    [WATCH_EVERY]="reload restart:amethystora-security-watch.timer"
+    # A running clamd takes the new share at the reload; its niceness and disk class from its next start
+    [VIRUS_SCAN_SPEED]="reload"
     [REALTIME_WATCH]="restart:amethystora-security-realtime.service"
     [AUDIT_LOG]="reboot"
     [IDENTITY]="run reboot" [PRIVILEGE]="run reboot" [PERSISTENCE]="run reboot" [HARDENING]="run reboot"
@@ -160,7 +171,7 @@ declare -A APPLIES=(
     [PULL_KEY]="now"
 )
 declare -A GROUP=(
-    [WATCHER]=watching [ON_BATTERY]=watching [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
+    [WATCHER]=watching [ON_BATTERY]=watching [WATCH_EVERY]=watching [VIRUS_SCAN_SPEED]=scans [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
     [PERSISTENCE]=audit [HARDENING]=audit [MODULES]=audit [INPUT_CAPTURE]=audit [USER_PROGRAMS]=audit
     [JOURNAL]=watching [IMAGE_DRIFT]=watching [SETUID_SWEEP]=watching [LISTENERS]=watching
     [USER_PATHS]=watching [VIRUS_SCAN]=scans [REALTIME_SCAN]=scans [ON_DETECTION]=scans
@@ -213,7 +224,7 @@ allowed() { [[ " ${ALLOWED[$1]} " == *" $2 "* ]]; }
 declare -A FOUND=()
 while IFS='=' read -r key found; do
     FOUND["${key}"]="${found}"
-done < <(sed -nE 's/^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*"?([a-z]*)"?[[:space:]]*(#.*)?$/\1=\2/p' \
+done < <(sed -nE 's/^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*"?([a-z0-9]*)"?[[:space:]]*(#.*)?$/\1=\2/p' \
     "${CONFIG}" 2>/dev/null)
 
 value() {
@@ -274,16 +285,19 @@ write() {
 }
 
 # Which profile the keys match as they stand: off, default, or custom
-# The profiles beside off and default, shortcuts that set what looks for new threats and every other key to
-# its default. None turns on, or touches, a switch that sends something to somebody else: each of those is
+# The profiles beside off and default, shortcuts that turn on the watcher, the audit log, the weekly virus scan
+# and the monthly settings audit, set what looks for new threats, and every other key to its default. None turns on, or touches, a switch that sends something to somebody else: each of those is
 # chosen on its own, after its explanation.
-declare -A PROFILE_LIGHT=([PROCESSES]=record [SELINUX_DENIALS]=record [SNAPSHOT_WATCH]=on [AGENT_CLIS]=record
+declare -A PROFILE_LIGHT=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
+    [PROCESSES]=record [SELINUX_DENIALS]=record [SNAPSHOT_WATCH]=on [AGENT_CLIS]=record
     [AGENT_CONFIG]=on [DEV_HOOKS]=record [APP_PERMISSIONS]=on [APP_INTEGRITY]=on
     [PLUGINS]=on [INJECTION]=record)
-declare -A PROFILE_BALANCED=([PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
+declare -A PROFILE_BALANCED=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
+    [PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
     [DEV_HOOKS]=on [APP_PERMISSIONS]=on [BPF_PROGRAMS]=record [CREDENTIALS]=record [EXEC_WATCH]=record [CHAINS]=on
     [NETWORK_FEEDS]=daily [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on)
-declare -A PROFILE_THOROUGH=([PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
+declare -A PROFILE_THOROUGH=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
+    [PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
     [DEV_HOOKS]=on [APP_PERMISSIONS]=on [BPF_PROGRAMS]=on [CREDENTIALS]=on [DECOY]=on [EXEC_WATCH]=on [CHAINS]=on
     [NETWORK_FEEDS]=hourly [NETWORK_HUNTING]=record [DNS_NAMES]=record [YARA_ELASTIC]=on [YARA_SIGNATURE_BASE]=on
     [YARA_FORGE]=on [BEHAVIOUR]=record [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on)
@@ -293,6 +307,10 @@ PROFILES="off default light balanced thorough"
 # profile but off and default touches either
 away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY ]]; }
 
+# Whether KEY says how often or how fast something runs rather than whether it does: a profile but default
+# leaves it as its owner chose, and which profile the keys match does not depend on it
+preference() { [[ "$1" == WATCH_EVERY || "$1" == VIRUS_SCAN_SPEED ]]; }
+
 # What profile NAME sets KEY to, empty for its default; light, balanced and thorough leave what sends away be
 profile_value() {
     local name="$1" key="$2"
@@ -301,7 +319,7 @@ profile_value() {
         default) ;;
         light | balanced | thorough)
             local -n table="PROFILE_${name^^}"
-            if away "${key}"; then
+            if away "${key}" || preference "${key}"; then
                 echo "${FOUND[${key}]:-}"
             else
                 echo "${table[${key}]:-}"
@@ -317,6 +335,7 @@ current_profile() {
         matches=true
         for key in "${!DEFAULTS[@]}"; do
             [[ "${DEFAULTS[${key}]}" == REALTIME ]] && continue
+            preference "${key}" && continue
             [[ "${name}" != off && "${name}" != default ]] && away "${key}" && continue
             wanted="$(profile_value "${name}" "${key}")"
             [[ "${name}" == off ]] && ! allowed "${key}" off && continue
@@ -387,6 +406,7 @@ list() {
     declare -A TITLE=(
         [WATCHER]="$(gettext "Security watcher")"
         [ON_BATTERY]="$(gettext "On battery")"
+        [WATCH_EVERY]="$(gettext "How often the watcher runs")"
         [REALTIME_WATCH]="$(gettext "Real-time watching")"
         [AUDIT_LOG]="$(gettext "Audit log")"
         [IDENTITY]="$(gettext "Accounts")"
@@ -402,6 +422,7 @@ list() {
         [LISTENERS]="$(gettext "Open to the network")"
         [USER_PATHS]="$(gettext "Commands a session finds first")"
         [VIRUS_SCAN]="$(gettext "Virus scanner")"
+        [VIRUS_SCAN_SPEED]="$(gettext "Virus scanner speed")"
         [REALTIME_SCAN]="$(gettext "Real-time scanning")"
         [ON_DETECTION]="$(gettext "Act on what scans find")"
         [SETTINGS_AUDIT]="$(gettext "Settings audit")"
@@ -439,6 +460,7 @@ list() {
     declare -A DESCRIBE=(
         [WATCHER]="$(gettext "Every 15 minutes, reads the audit log and the journal, compares the settings with the image's, and says what changed. Every switch below that it reads acts only while it is on.")"
         [ON_BATTERY]="$(gettext "Whether the watcher's runs every 15 minutes go on while the machine is on battery. Skipped, the next run on mains power reads the audit log and the journal from where the last one stopped, so what they recorded is said later; what is looked at as it stands, such as the ports open, is looked at then. Real-time watching is not skipped.")"
+        [WATCH_EVERY]="$(gettext "How often the watcher runs: every 15 minutes, hourly, every 6 hours or daily, the last three by the clock and made up when the computer was off. Less often costs less, and what changed is said later. Real-time watching is not slowed by it, and On battery still decides whether a run waits for mains power. No profile changes it.")"
         [REALTIME_WATCH]="$(gettext "Reads each change as the audit log records it, instead of every 15 minutes.")"
         [AUDIT_LOG]="$(gettext "The kernel's record of changes to accounts, sudo, what starts by itself and the security settings, kept by the file-watch sensor where the kernel takes it, and by auditd otherwise. Off, nothing is recorded and the switches that read it have nothing to read.")"
         [IDENTITY]="$(gettext "Changes to accounts and their passwords.")"
@@ -454,6 +476,7 @@ list() {
         [LISTENERS]="$(gettext "A program that starts accepting connections from other machines.")"
         [USER_PATHS]="$(gettext "A command in a home folder named like one of the system's, and a launcher no container export made.")"
         [VIRUS_SCAN]="$(gettext "ClamAV. Off: no scanning, and no signatures kept in memory or downloaded. Manual: scans only when you start one. Weekly: and every Sunday, the home and temporary folders.")"
+        [VIRUS_SCAN_SPEED]="$(gettext "How much of the processor a scan may take. Normal shares it evenly with the desktop and uses the disk only when nothing else does. Background takes a small share and at most half of one core. Fast takes a large share and the disk as anything else has it, so that installing a package or starting a Windows program waits least on its scan. No profile changes it.")"
         [REALTIME_SCAN]="$(gettext "Scans every file written in a home folder as it is closed. Costs CPU while files are being written.")"
         [ON_DETECTION]="$(gettext "What happens to a file a virus scan finds: reported, moved to quarantine, or deleted.")"
         [SETTINGS_AUDIT]="$(gettext "Lynis audits the settings every month, and says what is new since the last audit.")"
@@ -558,8 +581,8 @@ case "${1:-}" in
         for key in "${!DEFAULTS[@]}"; do
             if [[ "$2" == off ]]; then
                 allowed "${key}" off && write "${key}" off
-            elif [[ "$2" != default ]] && away "${key}"; then
-                # What sends something away stays as its owner chose
+            elif [[ "$2" != default ]] && { away "${key}" || preference "${key}"; }; then
+                # What sends something away, and how often or fast things run, stay as their owner chose
                 continue
             elif [[ "${DEFAULTS[${key}]}" == REALTIME ]]; then
                 write "${key}" ""

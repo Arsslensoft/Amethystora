@@ -18,14 +18,18 @@ check "the kernel is locked down" grep -qE '\[(integrity|confidentiality)\]' /sy
 check "a TPM 2.0 is there" test -c /dev/tpmrm0
 check "the booted deployment is the image under test" sh -c 'rpm-ostree status --booted --json | jq -e ".deployments[0].\"container-image-reference\" | test(\"amethystora\")"'
 check "the image's own kernel module loads under Secure Boot (v4l2loopback)" modprobe v4l2loopback
-# The audit rules are written at boot by a unit whose sandbox, when systemd cannot set it up, skips it quietly
-check "the audit rules were written at boot" systemctl is-active --quiet amethystora-audit-rules.service
-# Identity is watched by an audit rule, or by the file-watch sensor (plans/done/PLAN-audit-cost.md),
-# in which case the plan gives it the key and auditctl shows only the -a never,task filter.
-check "identity is watched (audit rule or the sensor)" sh -c 'auditctl -l | grep -q -- "-k identity\$" ||
-    { grep -qx "identity sensor" /run/amethystora/sensor/plan && systemctl is-active --quiet amethystora-sensor.service; }'
-check "no per-syscall audit rule loaded when the sensor covers identity" sh -c '! grep -qx "identity sensor" /run/amethystora/sensor/plan ||
-    { auditctl -l | grep -qE -- "(never,task|task,never)" && ! auditctl -l | grep -qE -- "^-[wa] .*(-k |key=)"; }'
+# The audit log, the security watcher, the virus scanner and the settings audit ship off (security.conf): auditd,
+# the audit rules' generator and the file-watch sensor each end at their ExecCondition= at boot, and nothing is
+# watched until the owner turns them on. 39-old-audit-rules.sh, 32-sensor-parity.sh and 30-detection.sh turn the
+# audit log on and check the rules and the sensor at boot.
+check "the watcher, the audit log, the virus scanner and the settings audit ship off" sh -c \
+    '[ "$(/usr/libexec/amethystora-security-config --all | grep -E "^(WATCHER|AUDIT_LOG|VIRUS_SCAN|SETTINGS_AUDIT)=" | sort | paste -sd " ")" = \
+        "AUDIT_LOG=off SETTINGS_AUDIT=off VIRUS_SCAN=off WATCHER=off" ]'
+for unit in auditd.service amethystora-audit-rules.service amethystora-sensor.service; do
+    check "${unit} was skipped at boot by its ExecCondition=" sh -c \
+        "[ \"\$(systemctl show -P ActiveState ${unit}) \$(systemctl show -P Result ${unit})\" = 'inactive exec-condition' ]"
+done
+check "no audit rule is loaded" sh -c '[ "$(auditctl -l 2>&1)" = "No rules" ]'
 # kargs.d put it there; the system setup's step for machines rpm-ostree updates ran, found it and did nothing
 check "the console is not asked its size at boot" grep -qwF systemd.tty.term.console=dumb /proc/cmdline
 check "the system setup ran its console step" wait_for 60 jq -e '.version.system."console-query" == "1"' \

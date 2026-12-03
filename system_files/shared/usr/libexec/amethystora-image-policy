@@ -172,7 +172,7 @@ if [[ -f "${DIR}/security" ]]; then
         if [[ "${line}" =~ ^(off|default|light|balanced|thorough)$ && -z "${PROFILE}" && ${#SECURITY[@]} -eq 0 ]]; then
             PROFILE="${line}"
         # Tried on a scratch copy, so that the switch's own check says what it takes
-        elif [[ "${line}" =~ ^[A-Z_]+=[a-z]+$ ]] && AMETHYSTORA_SECURITY_CONF="${SCRATCH}/security.conf" \
+        elif [[ "${line}" =~ ^[A-Z_]+=[a-z0-9]+$ ]] && AMETHYSTORA_SECURITY_CONF="${SCRATCH}/security.conf" \
             /usr/libexec/amethystora-security-config set "${line%%=*}" "${line#*=}" >/dev/null 2>&1; then
             SECURITY+=("${line}")
         else

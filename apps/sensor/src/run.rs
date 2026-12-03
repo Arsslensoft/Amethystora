@@ -46,7 +46,9 @@ const SDIR_HAS_FILES: u32 = 1;
 /// The longest the logins wait for the sensor to be watching: a machine slow enough to take longer lets them
 /// in anyway, while the sensor goes on loading.
 const LOGIN_WAIT: Duration = Duration::from_secs(30);
-/// How often the loop writes the drop count and its heartbeat, whether or not an event came.
+/// How often the loop writes the drop count and its heartbeat, whether or not an event came. It is also the
+/// longest the loop sleeps: an event, a folder the worker opened, or a journal summary falling due wakes it
+/// sooner, so an idle machine wakes the sensor once in this time and no more.
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(5);
 /// A registration that has been under way this long is said (`stalled` in `full`).
 const STALL_AFTER_SECS: u64 = 60;
@@ -112,6 +114,10 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
     // return: the loop below goes on draining the ring buffer meanwhile.
     let (job_tx, job_rx) = mpsc::sync_channel::<Job>(JOB_QUEUE);
     let (found_tx, found_rx) = mpsc::sync_channel::<Found>(FOUND_QUEUE);
+    // The worker rings this after each folder it sends, so that the loop, asleep until the next heartbeat when
+    // nothing happens, records the folder at once: events inside it are matched only from then on.
+    let wake = Arc::new(eventfd()?);
+    let found_tx = FoundTx { tx: found_tx, wake: wake.clone() };
     let busy = Arc::new(AtomicU64::new(0));
     let handle = MapHandle::try_from(&bss)?;
     let worker_busy = busy.clone();
@@ -143,8 +149,20 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
     let mut drops_said = 0u64;
     let mut last_beat: Option<Instant> = None;
     let mut coalescer = JournalCoalescer::new(COALESCE_WINDOW, COALESCE_MAX);
+    let mut more_found = false;
     loop {
-        ring.poll(Duration::from_millis(500))?;
+        // Sleeps until the ring buffer has data, the worker opened a folder, or the next heartbeat or journal
+        // summary is due, whichever comes first, then takes what the ring buffer holds. An event is delivered
+        // as soon as it arrives, as ring.poll did; only the empty wake-ups twice a second are gone.
+        let now = Instant::now();
+        let mut due = last_beat.map_or(now, |t| t + HEARTBEAT_EVERY);
+        if let Some(summary) = coalescer.next_due() {
+            due = due.min(summary);
+        }
+        let timeout = if more_found { Duration::ZERO } else { due.saturating_duration_since(now) };
+        sleep_until_work(ring.epoll_fd(), wake.as_raw_fd(), timeout);
+        drain_eventfd(wake.as_raw_fd());
+        ring.consume()?;
         let batch: Vec<Vec<u8>> = queue.borrow_mut().drain(..).collect();
         // Every few seconds, with or without an event: the drop count (events the BPF could not write, the ring
         // buffer full in a burst, counted per CPU: the watcher reports them as it does audit's lost events), a
@@ -158,10 +176,14 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
                 let _ = j.send(&line);
             }
         }
+        more_found = true;
         for _ in 0..APPLY_PER_TURN {
             match found_rx.try_recv() {
                 Ok(found) => reg.apply_found(found, &dirs),
-                Err(_) => break,
+                Err(_) => {
+                    more_found = false;
+                    break;
+                }
             }
         }
         for raw in batch {
@@ -268,6 +290,48 @@ fn beat(dropped: &Map, drops_said: &mut u64, busy: &AtomicU64, reg: &mut Registr
     let tmp = run.join("heartbeat.tmp");
     if fs::write(&tmp, format!("{now}\n")).is_ok() {
         let _ = fs::rename(&tmp, run.join("heartbeat"));
+    }
+}
+
+/// An eventfd, the worker's way to wake the loop.
+fn eventfd() -> Result<OwnedFd, Box<dyn Error>> {
+    let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(format!("eventfd: {}", std::io::Error::last_os_error()).into());
+    }
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Waits until the ring buffer's epoll descriptor or the eventfd is readable, or for TIMEOUT. A signal or an
+/// error only ends the wait early: the loop then looks at everything as it would after a timeout.
+fn sleep_until_work(ring: RawFd, wake: RawFd, timeout: Duration) {
+    let mut fds = [
+        libc::pollfd { fd: ring, events: libc::POLLIN, revents: 0 },
+        libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 },
+    ];
+    // Rounded up, so a wait of under a millisecond does not spin
+    let ms = timeout.as_nanos().div_ceil(1_000_000).min(i32::MAX as u128) as libc::c_int;
+    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+}
+
+/// Resets the eventfd (non-blocking: nothing to read is fine).
+fn drain_eventfd(fd: RawFd) {
+    let mut count = [0u8; 8];
+    unsafe { libc::read(fd, count.as_mut_ptr().cast(), count.len()) };
+}
+
+/// The worker's side of the found queue: each folder sent rings the loop's eventfd.
+struct FoundTx {
+    tx: mpsc::SyncSender<Found>,
+    wake: Arc<OwnedFd>,
+}
+
+impl FoundTx {
+    fn send(&self, found: Found) -> Result<(), mpsc::SendError<Found>> {
+        self.tx.send(found)?;
+        let one = 1u64.to_ne_bytes();
+        unsafe { libc::write(self.wake.as_raw_fd(), one.as_ptr().cast(), one.len()) };
+        Ok(())
     }
 }
 
@@ -750,7 +814,7 @@ struct Found {
 /// The one thread that opens folders to register after start. The BPF takes the inode of only this thread's
 /// opens, so the loop's own files are never mistaken for a folder. A job that does not return holds only this
 /// thread (`busy` says since when).
-fn worker(jobs: mpsc::Receiver<Job>, found: mpsc::SyncSender<Found>, bss: MapHandle, busy: Arc<AtomicU64>) {
+fn worker(jobs: mpsc::Receiver<Job>, found: FoundTx, bss: MapHandle, busy: Arc<AtomicU64>) {
     let tid = unsafe { libc::syscall(libc::SYS_gettid) } as u32;
     let named = match bss.lookup(&0u32.to_ne_bytes(), MapFlags::ANY) {
         Ok(Some(mut v)) if v.len() >= 8 => {
@@ -777,7 +841,7 @@ fn worker(jobs: mpsc::Receiver<Job>, found: mpsc::SyncSender<Found>, bss: MapHan
 /// it. A folder on another device than its parent's is a mount and is left alone. False once the walk should
 /// stop (the job's limit reached, or the loop gone).
 #[allow(clippy::too_many_arguments)]
-fn walk(parent: RawFd, parent_dev: u64, name: &[u8], path: Vec<u8>, job: &Job, depth: u32, count: &mut u32, bss: &MapHandle, found: &mpsc::SyncSender<Found>) -> bool {
+fn walk(parent: RawFd, parent_dev: u64, name: &[u8], path: Vec<u8>, job: &Job, depth: u32, count: &mut u32, bss: &MapHandle, found: &FoundTx) -> bool {
     if *count >= job.limit {
         return false;
     }

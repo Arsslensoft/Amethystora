@@ -1,0 +1,77 @@
+#!/usr/bin/bash
+# The unit settings that follow a key of /etc/amethystora/security.conf which no ExecCondition can apply,
+# written at every boot and every daemon-reload (systemd.generator(7)) into the generator folder it is given:
+#
+#   WATCH_EVERY        how often amethystora-security-watch.timer runs the watcher (15min, hourly, 6h, daily)
+#   VIRUS_SCAN_SPEED   clamd's share of the processor and the disk (background, normal, fast)
+#
+# A generator rather than drop-ins written into /etc (the maintainer's choice of 2026-12-02), so that a line
+# edited by hand takes effect at the next restart as every other key does, from a text console too, and so
+# that nothing is left behind in /etc once the key is back to its default. The defaults are what the units
+# ship with, so for them it writes nothing. `ame security settings` reloads systemd after setting either key
+# (the key's "reload" step in amethystora-security-config --list --json), which runs this again.
+#
+# AMETHYSTORA_SECURITY_CONF reaches amethystora-security-config, for build_files/shared/test-security-switches.sh.
+
+set -uo pipefail
+PATH=/usr/bin:/usr/sbin
+
+OUT="${1:-}"
+[[ -n "${OUT}" && -d "${OUT}" ]] || { echo "usage: ${0##*/} NORMAL_DIR [EARLY_DIR LATE_DIR]" >&2; exit 64; }
+CONFIG=/usr/libexec/amethystora-security-config
+
+# One drop-in, its folder made on the way
+dropin() {
+    local unit="$1" name="$2"
+    mkdir -p "${OUT}/${unit}.d"
+    cat >"${OUT}/${unit}.d/${name}"
+}
+
+# As it ships, the timer counts 15 minutes from the watcher's last run (OnUnitActiveSec=). The longer intervals
+# are times of the clock instead, since a monotonic hour or day does not count while the machine sleeps: a
+# laptop asleep most of the day would otherwise see a daily run every few days. Persistent= makes up a run the
+# machine was off for, and the spread keeps the machines of a network from all running at once. The empty
+# OnUnitActiveSec= clears every time the timer had, so the first run five minutes after boot is set again. On
+# battery a timed run still waits for mains power while ON_BATTERY=skip: that is the service's own
+# ExecCondition, which this leaves alone.
+case "$("${CONFIG}" WATCH_EVERY)" in
+    hourly) calendar=hourly spread=10min ;;
+    6h) calendar='00/6:00' spread=30min ;;
+    daily) calendar=daily spread=1h ;;
+    *) calendar="" ;;
+esac
+if [[ -n "${calendar}" ]]; then
+    dropin amethystora-security-watch.timer 50-amethystora-watch-every.conf <<EOF
+# Written by amethystora-security-generator from WATCH_EVERY in /etc/amethystora/security.conf
+[Timer]
+OnUnitActiveSec=
+OnBootSec=5min
+OnCalendar=${calendar}
+RandomizedDelaySec=${spread}
+Persistent=true
+EOF
+fi
+
+# Over clamd@.service.d/10-amethystora.conf, which is normal's: Nice=19, the idle disk class, CPUWeight=100.
+# background is the half core it was capped at before 2026-12-02, with a small share below that; fast takes a
+# large share and the disk as anything else has it, for whoever waits on a scan more than they use the desktop.
+case "$("${CONFIG}" VIRUS_SCAN_SPEED)" in
+    background)
+        dropin clamd@scan.service 50-amethystora-virus-scan-speed.conf <<'EOF'
+# Written by amethystora-security-generator from VIRUS_SCAN_SPEED=background in /etc/amethystora/security.conf
+[Service]
+CPUWeight=20
+CPUQuota=50%
+EOF
+        ;;
+    fast)
+        dropin clamd@scan.service 50-amethystora-virus-scan-speed.conf <<'EOF'
+# Written by amethystora-security-generator from VIRUS_SCAN_SPEED=fast in /etc/amethystora/security.conf
+[Service]
+CPUWeight=400
+Nice=0
+IOSchedulingClass=best-effort
+EOF
+        ;;
+esac
+exit 0

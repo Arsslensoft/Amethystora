@@ -150,7 +150,10 @@ if [[ -f /usr/lib/bootc/kargs.d/00-nvidia.toml ]]; then
     systemctl enable amethystora-nvidia-cdi-refresh.timer
 fi
 systemctl enable rpm-ostree-countme.timer
-systemctl enable tailscaled.service
+# tailscaled is not enabled here: a machine that never joins a tailnet paid its ExecCondition and its
+# ExecStopPost `tailscaled --cleanup` (~0.4 s) on every boot. `ame system tailscale on` enables it
+# (amethystora-tailscale), and the system-setup hook 34-tailscale-kept.sh enables it once on a machine
+# that had it on or had joined a tailnet before this.
 systemctl enable amethystora-system-setup.service
 # Keeps updates signature-checked (/usr/libexec/amethystora-signed-updates)
 systemctl enable amethystora-signed-updates.service

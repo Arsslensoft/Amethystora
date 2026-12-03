@@ -22,6 +22,9 @@ DOMAIN=ad.test
 DC_IP=10.89.0.10
 DC_PASSWORD=Vmlab-Admin-2026
 ALICE_PASSWORD=Vmlab-Alice-2026
+# The watcher and the audit log ship off: on, as `ame security settings` turns them on, then a restart, since the
+# kernel's audit, which PAM's records come through (pam_audit_since), starts with auditd at boot
+security_on WATCHER AUDIT_LOG || reboot_and_continue
 STARTED="$(date +%s)"
 mkdir -p "${WORK}"
 

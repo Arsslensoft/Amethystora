@@ -31,10 +31,18 @@ ame security scan delete       # delete it for good
 
 ## The virus scanner
 
-`virus-scan`: `weekly` (the default), on Sunday night; `manual`, which scans only when you start a scan;
-or `off`, which runs nothing and downloads nothing. Either way clamd, which holds the virus signatures in
-memory (over a gigabyte), runs only while something scans: it starts when a scan connects, which takes it
-a moment, and stops within half an hour of the last one. Real-time scanning keeps it running.
+`virus-scan`: `off` (the default), which runs nothing and downloads nothing; `manual`, which scans only
+when you start a scan; or `weekly`, on Sunday night as well. Either way clamd, which holds the virus
+signatures in memory (over a gigabyte), runs only while something scans: it starts when a scan connects,
+which takes it a moment, and stops five minutes after the last one. Real-time scanning keeps it running.
+The signatures are downloaded a quarter of an hour after the computer starts and every six hours, but not
+on a metered connection once there are some.
+
+`virus-scan-speed`: how much of the processor a scan may take. `normal` (the default) shares it evenly
+with the desktop and uses the disk only when nothing else does, so a scan uses what is idle; `background`
+gives it a small share and at most half of one core, so it is the slowest; `fast` gives it a large share
+and the disk as anything else has it, so installing a package or starting a Windows program waits least
+on its scan. No profile changes it.
 
 ## Real-time watching
 
@@ -69,7 +77,7 @@ power on a laptop; a scan you start does not.
 
 ## The watcher's parts
 
-`watcher`: `on` (the default) or `off`, and each part of what it reads on its own. Each of these is `off`,
+`watcher`: `off` (the default) or `on`, and each part of what it reads on its own. Each of these is `off`,
 `record` (kept in the history without a notification) or `on`, the default, apart from `user-programs`,
 which is recorded:
 
@@ -79,7 +87,13 @@ which is recorded:
 - The journal (`journal`), open ports (`listeners`) and the commands a session finds first (`user-paths`).
 
 The image's settings (`image-drift`), the daily setuid search (`setuid-sweep`) and the report's alerts
-(`report-alerts`) are `on` or `off`.
+(`report-alerts`) are `on` or `off`. The setuid search leaves out the caches and dependency folders of the
+home folders (`.cache`, `node_modules`, `.git` and the like), where a setuid file never runs as anybody else.
+
+`watch-every`: how often the watcher runs, `15min` (the default, counted from its last run), `hourly`, `6h`
+or `daily` (by the clock, and made up when the computer was off). Less often costs less, and says what
+changed later; real-time watching is not slowed by it, and `on-battery` still
+decides whether a run on battery waits for mains power. No profile changes it.
 
 ## Notifications
 

@@ -6,7 +6,11 @@ Documentation=man:clamd(8)
 # moment when something scans. Real-time scanning keeps it, and so does a scan still running.
 [Service]
 Type=oneshot
-ExecCondition=/usr/bin/systemctl --quiet is-active clamd@scan.service
+# With clamd not running, its timer has nothing to do and is stopped too: clamd's start skipped by its own
+# ExecCondition still started the timer it wants, and a machine upgraded from when the timer ran all the time
+# may still have it in timers.target
+ExecCondition=/usr/bin/sh -c 'systemctl --quiet is-active clamd@scan.service || \
+    { systemctl stop --no-block amethystora-clamd-idle.timer; exit 1; }'
 ExecCondition=/usr/bin/sh -c '! systemctl --quiet is-active amethystora-clamav-onaccess.service amethystora-clamav-scan.service'
 ExecCondition=/usr/bin/sh -c '! pgrep -x clamdscan >/dev/null'
 ExecStart=/usr/bin/systemctl stop clamd@scan.service

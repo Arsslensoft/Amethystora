@@ -356,6 +356,8 @@ user_bus systemctl --user stop vmlab-security vmlab-wayland vmlab-x11 >/dev/null
 
 # --- 10-12: the shield ---------------------------------------------------------------------------------------------
 same "10 the shield is a tile in quick settings" "$(ev "${UI}.get('quick').tileIds().includes('shield')")" true
+# The watcher, which writes report.json, ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 systemctl start amethystora-security-watch.service
 same "11 report.json is root:wheel 0640" "$(stat -c '%U:%G %a' "${REPORT}" 2>&1)" "root:wheel 640"
 # A check failing, and a duress check failing beside it, written as the watcher writes the file

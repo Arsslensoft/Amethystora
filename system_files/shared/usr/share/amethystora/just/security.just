@@ -748,9 +748,11 @@ settings SETTING="" VALUE="":
                 printf '%s\n' "${abusech}" | sudo install -D -m 0600 /dev/stdin /etc/amethystora/abusech.key
             fi
             sudo "${config}" set "${key}" "${value}"
-            # Each unit reads its key as it starts, so a restart applies it either way
+            # Each unit reads its key as it starts, so a restart applies it either way. How often the watcher runs
+            # and how fast clamd scans are unit settings, which amethystora-security-generator writes at a reload.
             for step in $(jq -r '.applies[]' <<<"${entry}"); do
                 case "${step}" in
+                    reload) sudo systemctl daemon-reload || true ;;
                     restart:*) sudo systemctl restart "${step#restart:}" || true ;;
                     run) sudo systemctl start --no-block amethystora-security-watch.service || true ;;
                     reboot) echo "$(gettext "The audit log's own part of this takes effect at the next restart.")" ;;
@@ -793,11 +795,14 @@ profile NAME="":
         *) exit 0 ;;
     esac
     sudo "${config}" profile "${name}"
+    # default puts how often the watcher runs and how fast clamd scans back too, which the generator applies at
+    # a reload
+    sudo systemctl daemon-reload || true
     # Each unit reads its key as it starts, so a restart starts or stops it, and the rules and YARA sets are
     # fetched, or taken away, at once
     sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
-        amethystora-behaviour.service || true
+        amethystora-behaviour.service amethystora-security-watch.timer || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
     sudo systemctl restart --no-block amethystora-ips-rules.service amethystora-yara.service || true
     sudo systemctl start --no-block amethystora-security-watch.service || true

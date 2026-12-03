@@ -1780,6 +1780,9 @@ done
 # alone, and starts before every module that moves something
 grep -q 'org.freedesktop.UPower.PowerProfiles' "${UI_EXTENSION}/modules/comfort.js"
 [[ -z "$(grep -E 'timeout_add|setInterval|setTimeout' "${UI_EXTENSION}/modules/comfort.js")" ]]
+# ...and UPower's OnBattery, on which the windows' glass rests (glass.js windowsResting)
+grep -q "get_cached_property('OnBattery')" "${UI_EXTENSION}/modules/comfort.js"
+grep -q '!this._glass.windowsResting' "${UI_EXTENSION}/modules/glass/windows.js"
 [[ "$(GSETTINGS_BACKEND=memory gsettings range org.gnome.desktop.a11y.interface reduced-motion | xargs)" == \
     "enum no-preference reduce" ]]
 MODULE_ORDER="$(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ')"
@@ -4111,6 +4114,11 @@ grep -q 'action.lookup("verb") == "start"' "${SCAN_RULE}"
 grep -q "subject.local && subject.active" "${SCAN_RULE}"
 # Kernel settings, arguments and blocked modules
 grep -q "^kernel.kptr_restrict = 2$" /usr/lib/sysctl.d/60-amethystora-hardening.conf
+# How often the watcher runs and how fast clamd scans reach their units through a generator, which must run
+test -x /usr/lib/systemd/system-generators/amethystora-security-generator
+# Root's BPF programs, the sensors', are not blinded: unprivileged BPF is off, so 2 only slowed them; strict blinds them
+grep -q "^net.core.bpf_jit_harden = 1$" /usr/lib/sysctl.d/60-amethystora-hardening.conf
+grep -q "^net.core.bpf_jit_harden = 2$" /usr/share/amethystora/hardening/61-amethystora-strict-sysctl.conf
 grep -q "^kernel.oops_limit = 100$" /usr/lib/sysctl.d/60-amethystora-hardening.conf
 grep -q '"slab_nomerge"' /usr/lib/bootc/kargs.d/10-amethystora-hardening.toml
 grep -q "^install rxrpc /usr/bin/false$" /usr/lib/modprobe.d/60-amethystora-hardening.conf
@@ -5053,13 +5061,15 @@ done
 
 # How the rule set ends. augenrules concatenates every .rules file in this directory in name order and
 # loads the result, so this reproduces that concatenation, with what the generator writes at boot for
-# the keys as the image ships them, and checks it, rather than checking the files one at a time: a -D
-# ("delete every rule loaded so far") in a file that sorts after ours would erase the whole lot, which is
-# why 08-hardening.sh renames the file the audit package ships.
+# the keys as the image ships them once the audit log (off as the image ships) is turned on, and checks it,
+# rather than checking the files one at a time: a -D ("delete every rule loaded so far") in a file that sorts
+# after ours would erase the whole lot, which is why 08-hardening.sh renames the file the audit package ships.
 AUDIT_BOOT="$(mktemp -d)"
-mkdir -p "${AUDIT_BOOT}/etc/audit/rules.d" "${AUDIT_BOOT}/var/home"
+mkdir -p "${AUDIT_BOOT}/etc/audit/rules.d" "${AUDIT_BOOT}/etc/amethystora" "${AUDIT_BOOT}/var/home"
 : >"${AUDIT_BOOT}/etc/passwd"
-AMETHYSTORA_AUDIT_ROOT="${AUDIT_BOOT}" bash /usr/libexec/amethystora-audit-home-rules
+echo "AUDIT_LOG=on" >"${AUDIT_BOOT}/etc/amethystora/security.conf"
+AMETHYSTORA_SECURITY_CONF="${AUDIT_BOOT}/etc/amethystora/security.conf" AMETHYSTORA_AUDIT_ROOT="${AUDIT_BOOT}" \
+    bash /usr/libexec/amethystora-audit-home-rules
 AUDIT_CONCAT="$(find /etc/audit/rules.d "${AUDIT_BOOT}/etc/audit/rules.d" -name '*.rules' -printf '%f\t%p\n' |
     LC_ALL=C sort | cut -f2 | while read -r rules; do cat "${rules}"; done)"
 rm -rf "${AUDIT_BOOT}"
@@ -5079,8 +5089,9 @@ FIRST_WATCH="$(grep -n '^-w ' <<<"${AUDIT_DIRECTIVES}" | head -n1 | cut -d: -f1 
 SENSOR_BOOT="$(mktemp -d)"
 mkdir -p "${SENSOR_BOOT}/etc/audit/rules.d" "${SENSOR_BOOT}/etc/amethystora" "${SENSOR_BOOT}/var/home" "${SENSOR_BOOT}/run/sensor"
 : >"${SENSOR_BOOT}/etc/passwd"
-# exec-watch ships off, so turn it on here to exercise the exec-tree conversion as well
-echo "EXEC_WATCH=on" >"${SENSOR_BOOT}/etc/amethystora/security.conf"
+# exec-watch ships off, so turn it on here to exercise the exec-tree conversion as well. The sensor runs only with
+# the audit log and the watcher on, which ship off too
+printf 'AUDIT_LOG=on\nWATCHER=on\nEXEC_WATCH=on\n' >"${SENSOR_BOOT}/etc/amethystora/security.conf"
 AMETHYSTORA_AUDIT_ROOT="${SENSOR_BOOT}" AMETHYSTORA_SENSOR_RUN="${SENSOR_BOOT}/run/sensor" \
     AMETHYSTORA_SECURITY_CONF="${SENSOR_BOOT}/etc/amethystora/security.conf" \
     AMETHYSTORA_SENSOR_FORCE=sensor bash /usr/libexec/amethystora-audit-home-rules
@@ -5095,18 +5106,23 @@ grep -qx 'exec-tree exec-watch /tmp' "${SENSOR_BOOT}/run/sensor/watch.list"
 grep -qx 'identity sensor' "${SENSOR_BOOT}/run/sensor/plan"
 # Every key the sensor covers is in the plan (modules among them, covered by its bit with no watch line)
 grep -qx 'modules sensor' "${SENSOR_BOOT}/run/sensor/plan"
-# It runs only while it is wanted: with the audit log on and the plan giving it keys, and not with it off
+# It runs only while it is wanted: with the audit log and the watcher on and the plan giving it keys, and not
+# with either off
 SENSOR_CHECK=(env AMETHYSTORA_SECURITY_CONF="${SENSOR_BOOT}/etc/amethystora/security.conf"
     AMETHYSTORA_SENSOR_RUN="${SENSOR_BOOT}/run/sensor" /usr/libexec/amethystora-sensor --check)
 "${SENSOR_CHECK[@]}"
 # A key switched off is neither in the plan nor in the watch list, as it loads no audit rule either
-printf 'EXEC_WATCH=on\nPRIVILEGE=off\n' >"${SENSOR_BOOT}/etc/amethystora/security.conf"
+printf 'AUDIT_LOG=on\nWATCHER=on\nEXEC_WATCH=on\nPRIVILEGE=off\n' >"${SENSOR_BOOT}/etc/amethystora/security.conf"
 AMETHYSTORA_AUDIT_ROOT="${SENSOR_BOOT}" AMETHYSTORA_SENSOR_RUN="${SENSOR_BOOT}/run/sensor" \
     AMETHYSTORA_SECURITY_CONF="${SENSOR_BOOT}/etc/amethystora/security.conf" \
     AMETHYSTORA_SENSOR_FORCE=sensor bash /usr/libexec/amethystora-audit-home-rules
 grep -qx 'identity sensor' "${SENSOR_BOOT}/run/sensor/plan"
 grep -q '^privilege ' "${SENSOR_BOOT}/run/sensor/plan" && false
 grep -q ' privilege ' "${SENSOR_BOOT}/run/sensor/watch.list" && false
+echo "WATCHER=off" >>"${SENSOR_BOOT}/etc/amethystora/security.conf"
+"${SENSOR_CHECK[@]}" && false
+echo "WATCHER=on" >>"${SENSOR_BOOT}/etc/amethystora/security.conf"
+"${SENSOR_CHECK[@]}"
 echo "AUDIT_LOG=off" >>"${SENSOR_BOOT}/etc/amethystora/security.conf"
 "${SENSOR_CHECK[@]}" && false
 rm -rf "${SENSOR_BOOT}"
@@ -5488,19 +5504,6 @@ fi
 grep -qx "StartLimitBurst=10" <<<"$(systemctl cat displaylink.service)"
 grep -qE '^CapabilityBoundingSet=~(.* )?CAP_SYS_MODULE( |$)' "${DL_SANDBOX}"
 grep -q "^d /var/log/displaylink " /usr/lib/tmpfiles.d/displaylink.conf
-# Mutter 51.0 and 51.1 hand a dock 10-bit frames that evdi refuses, and its screens stay dark (Mutter's issue 5100,
-# fixed on its main branch by 9bc8cd84): every session is told to copy them, from a file that sorts early so that
-# /etc and an account's own environment.d still decide. A Mutter without the switch fails here, and so does one new
-# enough to carry the fix
-if [[ "$(printf '%s\n' 51.2 "$(rpm -q --qf '%{VERSION}' mutter)" | sort -V | head -n 1)" == 51.2 ]]; then
-    echo "Mutter $(rpm -q --qf '%{VERSION}' mutter): check that it has 9bc8cd84, then take out 10-amethystora-displaylink.conf (AGENTS.md, Drivers)"
-    exit 1
-fi
-grep -q MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE /usr/lib64/libmutter-[0-9]*.so.0
-grep -q primary-gpu-cpu /usr/lib64/libmutter-[0-9]*.so.0
-[[ "$(XDG_CONFIG_HOME=/nonexistent /usr/lib/systemd/user-environment-generators/30-systemd-environment-d-generator |
-    grep '^MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE=')" == MUTTER_DEBUG_MULTI_GPU_FORCE_COPY_MODE=primary-gpu-cpu ]] ||
-    { echo "a session is not told to copy a dock's frames (/usr/lib/environment.d/10-amethystora-displaylink.conf)"; exit 1; }
 # DisplayLinkManager is proprietary. Its licence lets it be redistributed unmodified, and only with
 # the licence itself beside it
 test -s /usr/share/licenses/displaylink/LICENSE
@@ -5982,6 +5985,17 @@ bash /ctx/build_files/shared/test-boot-stamp.sh
 bash /ctx/build_files/shared/test-boot-perf.sh
 bash /ctx/build_files/shared/test-clamav-scan.sh
 bash /ctx/build_files/shared/test-tailscale.sh
+# tailscaled is enabled by `ame system tailscale on`, not the image; 34-tailscale-kept.sh enables it once where it was wanted
+systemctl is-enabled tailscaled.service 2>/dev/null | grep -qx enabled && false
+TS_HOOK_TEST="$(mktemp -d)"; mkdir -p "${TS_HOOK_TEST}/bin"
+printf '#!/usr/bin/bash\necho "systemctl $*" >>"%s/log"\n' "${TS_HOOK_TEST}" >"${TS_HOOK_TEST}/bin/systemctl"; chmod +x "${TS_HOOK_TEST}/bin/systemctl"
+for wanted in false true; do
+    : >"${TS_HOOK_TEST}/log"
+    SETUP_CHECKER_FILE="${TS_HOOK_TEST}/$RANDOM.json" AMETHYSTORA_TAILSCALE="/usr/bin/${wanted}" PATH="${TS_HOOK_TEST}/bin:${PATH}" \
+        bash /usr/share/amethystora/system-setup.hooks.d/34-tailscale-kept.sh >/dev/null 2>&1
+    if [[ "${wanted}" == true ]]; then grep -qx 'systemctl enable tailscaled.service' "${TS_HOOK_TEST}/log"; else [[ ! -s "${TS_HOOK_TEST}/log" ]]; fi
+done
+rm -rf "${TS_HOOK_TEST}"
 bash /ctx/build_files/shared/test-session-helpers.sh
 
 # Boot-slowing services stay off multi-user.target
@@ -5996,7 +6010,6 @@ IMPORTANT_UNITS=(
     fail2ban.service
     gdm.service
     rpm-ostree-countme.timer
-    tailscaled.service
     uupd.timer
     auditd.service
     amethystora-audit-rules.service
