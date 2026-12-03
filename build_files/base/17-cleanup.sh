@@ -150,6 +150,19 @@ if [[ -f /usr/lib/bootc/kargs.d/00-nvidia.toml ]]; then
     systemctl enable amethystora-nvidia-cdi-refresh.timer
 fi
 systemctl enable rpm-ostree-countme.timer
+# systemd's namespace manager (systemd-container, systemd 262) is for unprivileged containers with a range of
+# user ids of their own (systemd-nspawn/vmspawn --private-users=managed), which nothing on the desktop starts. Its
+# socket is in the userdb directory, so the first account lookup at boot that the files miss (udev's rules, sysusers
+# after an update) started it, and it loads eight BPF-LSM programs before it answers: sysinit.target waited
+# 0.3-0.6 s for it on every boot and udev 2.3 s after an update. Masked, not disabled, so an upgraded machine's /etc
+# wants symlink cannot start it; `systemctl unmask --now systemd-nsresourced.socket` (root) brings it back.
+systemctl mask systemd-nsresourced.socket
+# TuneD's bootloader plugin, which only a profile with a [bootloader] section uses (none of the image's): at every
+# start it ran `rpm-ostree status` (starting rpm-ostreed) and `bootc loader-entries set-options-for-source`, which
+# remounts /boot read-write and runs a chcon SELinux refuses tuned (starting setroubleshootd): ~1 s of tuned's start
+# and ~1 s of setroubleshootd's CPU while the login screen started. The plugin turns itself off when its GRUB template
+# is missing; the image's kernel arguments are bootc's (/usr/lib/bootc/kargs.d).
+rm -f /etc/grub.d/00_tuned
 systemctl enable tailscaled.service
 systemctl enable amethystora-system-setup.service
 # Keeps updates signature-checked (/usr/libexec/amethystora-signed-updates)
