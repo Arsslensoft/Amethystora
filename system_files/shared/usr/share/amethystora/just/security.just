@@ -1415,7 +1415,7 @@ usb ACTION="":
             # Restarted rather than started: a rule a session added while the screen-lock mode was on goes
             sudo systemctl restart usbguard.service
             echo
-            echo "$(gettext "On. A USB device plugged in from now on is blocked until you allow it here.")"
+            echo "$(gettext "On. A USB device plugged in from now on is blocked until you allow it: a notification asks, and Security lists every device under Settings, Devices, to allow or block one later.")"
             ;;
         "${allow_device}" | allow)
             if ! systemctl is-active --quiet usbguard.service; then

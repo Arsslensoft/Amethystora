@@ -66,6 +66,8 @@ pub const MACHINE_FINDINGS: &str = "/var/log/amethystora-clamav-findings.log";
 pub const IPS: &str = "/usr/libexec/amethystora-ips";
 pub const IPS_UNIT: &str = "amethystora-ips.service";
 pub const IPS_ALLOWED: &str = "/etc/amethystora/ips-allowed";
+/// USB protection's devices: listed and changed through pkexec (org.amethystora.usb.policy)
+pub const USB: &str = "/usr/libexec/amethystora-usb";
 pub const NETWORK_EVENTS: &str = "/var/lib/amethystora/security/network.json";
 /// What the security watcher found, newest first, which the members of wheel can read: the Events page
 pub const WATCH_EVENTS: &str = "/var/lib/amethystora/security/events.json";
@@ -1183,6 +1185,116 @@ pub async fn allow_rule(rule: &str) -> RuleOutcome {
     }
 }
 
+// --- USB devices ------------------------------------------------------------------------------------------------
+
+/// One USB device, plugged in or remembered, as amethystora-usb lists it. Its name and serial are what the device says of
+/// itself, cleaned to a line of text by the helper
+#[derive(Debug, Clone, Default)]
+pub struct UsbDevice {
+    /// USBGuard's number for it while it is plugged in, else empty
+    pub id: String,
+    pub hash: String,
+    pub name: String,
+    pub vendor: String,
+    pub product: String,
+    pub serial: String,
+    /// What its interfaces say it is: keyboard, mouse, input, storage, camera…
+    pub kinds: Vec<String>,
+    pub hub: bool,
+    pub root_hub: bool,
+    /// allow or block
+    pub target: String,
+    pub plugged: bool,
+    /// USBGuard has a rule for it, so it is allowed or blocked after a restart too
+    pub remembered: bool,
+}
+
+impl UsbDevice {
+    pub fn allowed(&self) -> bool {
+        self.target == "allow"
+    }
+
+    /// It can type: a keyboard, or an input device that does not say it is one
+    pub fn types(&self) -> bool {
+        self.kinds.iter().any(|kind| kind == "keyboard" || kind == "input")
+    }
+}
+
+/// USB protection as amethystora-usb sees it: off, on or locked, and only under on the devices it keeps a list of
+#[derive(Debug, Clone, Default)]
+pub struct Usb {
+    pub mode: String,
+    pub devices: Vec<UsbDevice>,
+    /// Rules written by hand, which name no one device
+    pub others: usize,
+    pub error: Option<String>,
+}
+
+pub fn parse_usb(stdout: &str) -> Option<Usb> {
+    let value: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let devices = value.get("devices")?.as_array()?;
+    let error = text(value.get("error"));
+    Some(Usb {
+        mode: text(value.get("mode")),
+        devices: devices
+            .iter()
+            .map(|device| UsbDevice {
+                id: text(device.get("id")),
+                hash: text(device.get("hash")),
+                name: text(device.get("name")),
+                vendor: text(device.get("vendor")),
+                product: text(device.get("product")),
+                serial: text(device.get("serial")),
+                kinds: device.get("kinds").and_then(Value::as_array).map(|list| list.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                hub: truthy(device.get("hub")),
+                root_hub: truthy(device.get("root_hub")),
+                target: text(device.get("target")),
+                plugged: truthy(device.get("plugged")),
+                remembered: truthy(device.get("remembered")),
+            })
+            .collect(),
+        others: number(value.get("others")).unwrap_or(0.0) as usize,
+        error: (!error.is_empty()).then_some(error),
+    })
+}
+
+/// The mode, which anyone may read, and under `on` the devices, which pkexec lets the person at the machine read without
+/// a password; nothing is asked when the protection keeps no list
+pub async fn usb() -> Usb {
+    let mode = run_for(USB, &["mode"], 10).await.stdout.trim().to_string();
+    if mode != "on" {
+        return Usb { mode: if mode.is_empty() { "off".into() } else { mode }, ..Default::default() };
+    }
+    let output = run_for(PKEXEC, &[USB, "list"], 30).await;
+    if output.code != 0 {
+        return Usb { mode, error: Some(stopped(USB, &output)), ..Default::default() };
+    }
+    parse_usb(&output.stdout).unwrap_or_else(|| Usb { mode, error: Some(t!("The list of USB devices could not be read.")), ..Default::default() })
+}
+
+/// What came of allowing, blocking or forgetting a device
+pub enum UsbOutcome {
+    Done,
+    Declined,
+    Error(String),
+}
+
+/// allow, block or forget one device the list named, after an administrator's password
+pub async fn usb_change(word: &str, device: &UsbDevice) -> UsbOutcome {
+    let args: Vec<&str> = match word {
+        "allow" | "block" if device.plugged && !device.id.is_empty() => vec![USB, word, &device.id, &device.hash],
+        "forget" if device.remembered => vec![USB, word, &device.hash],
+        _ => return UsbOutcome::Error(t!("That device cannot be changed from here.")),
+    };
+    let output = run_for(PKEXEC, &args, 600).await;
+    match output.code {
+        0 => UsbOutcome::Done,
+        // pkexec: 126 when the password was not given, 127 when it was refused
+        126 | 127 => UsbOutcome::Declined,
+        _ => UsbOutcome::Error(stopped(USB, &output)),
+    }
+}
+
 // --- What the security watcher found ------------------------------------------------------------------------------
 
 /// One finding of the watcher's, which it has made plain text already
@@ -1558,6 +1670,29 @@ mod tests {
         assert!(report.attention_check("sends-countme").is_none());
         assert!(parse_report(r#"{"image":"x"}"#).is_none());
         assert!(parse_report("not json").is_none());
+    }
+
+    #[test]
+    fn reads_the_usb_devices() {
+        let usb = parse_usb(
+            r#"{"mode":"on","others":2,"error":"","devices":[
+                {"id":"9","hash":"h1","name":"Stick","vendor":"0781","product":"5581","serial":"S","port":"1-3","kinds":["storage","keyboard"],"hub":false,"root_hub":false,"target":"block","plugged":true,"remembered":false},
+                {"id":"","hash":"h2","name":"YubiKey","vendor":"1050","product":"0407","serial":"","port":"","kinds":["input",3],"hub":false,"root_hub":false,"target":"allow","plugged":false,"remembered":true}]}"#,
+        )
+        .unwrap();
+        assert_eq!(usb.mode, "on");
+        assert_eq!(usb.others, 2);
+        assert!(usb.error.is_none());
+        assert_eq!(usb.devices.len(), 2);
+        let stick = &usb.devices[0];
+        assert!(stick.plugged && !stick.allowed() && !stick.remembered && stick.types());
+        assert_eq!((stick.id.as_str(), stick.serial.as_str()), ("9", "S"));
+        // A kind that is not a word is left out
+        assert_eq!(usb.devices[1].kinds, vec!["input"]);
+        assert!(usb.devices[1].allowed() && !usb.devices[1].plugged && usb.devices[1].types());
+        assert_eq!(parse_usb(r#"{"mode":"on","devices":[],"error":"no socket"}"#).unwrap().error.as_deref(), Some("no socket"));
+        assert!(parse_usb(r#"{"mode":"off"}"#).is_none());
+        assert!(parse_usb("not json").is_none());
     }
 
     #[test]

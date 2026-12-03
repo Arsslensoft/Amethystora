@@ -5,7 +5,8 @@
 #        plugged in (run.mjs, usb_next): the stick blocked, the keyboard let through, each with GNOME's
 #        notification; unlocked, the stick still blocked until it is plugged in again; the login screen of another
 #        account counting as unlocked; then `on`, which leaves no rule of GNOME's and blocks a new stick while
-#        unlocked; then off.
+#        unlocked; then `on`'s own question: the desktop asks about the new stick, the list Security shows is read
+#        without a password, and the helper blocks and allows it again; then off.
 #   5.   ame security private-folder create in a terminal, files in it, a thumbnail of a picture, a recent file,
 #        programs holding a file and a folder in it, Files on it and on another folder; the screen locked: closed at
 #        once, gocryptfs gone, the programs named, the thumbnail and the recent file gone, nothing writable left in
@@ -16,7 +17,7 @@
 #   7-8. A new password with the old one and with the recovery key, the old one's file gone; a backup holds the
 #        encrypted copy, not the open folder; logging out closes it; removing refuses a folder with a file in
 #        it, then takes an empty one away.
-# vmlab-paths: @sf/usr/libexec/amethystora-private-folder* @sf/usr/lib/systemd/user/amethystora-private-folder* @sf/usr/share/polkit-1/rules.d/*usb* @sf/usr/share/glib-2.0/schemas/zz1*
+# vmlab-paths: @sf/usr/libexec/amethystora-private-folder* @sf/usr/lib/systemd/user/amethystora-private-folder* @sf/usr/share/polkit-1/rules.d/*usb* @sf/usr/libexec/amethystora-usb @sf/usr/share/polkit-1/actions/org.amethystora.usb.policy @ui/modules/privacy/usb.js @sf/usr/share/glib-2.0/schemas/zz1*
 source "$(dirname "$0")/lib.sh"
 
 STATE=/var/lib/vmlab-tests/86-locked-session
@@ -52,6 +53,16 @@ session_terminal() {
         systemd-run --user --pty --wait --quiet --collect -- /usr/bin/bash -lc "$*"
 }
 same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }
+# The value GNOME Shell's Eval gives back, and the shell's USB question (modules/privacy/usb.js)
+ev() {
+    user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" |
+        sed -E -e "s/^\(true, '(.*)'\)\$/\1/" -e 's/^"(.*)"$/\1/'
+}
+USB_Q="Main.extensionManager.lookup('amethystora-ui@arsslensoft.github.io').stateObj.modules.get('privacy')?.usb"
+asked_about() { [[ "$(ev "${USB_Q}?.state().last?.name ?? ''")" == "$1" ]]; }
+# What Security lists, as the session asks it: pkexec, which lets the person at the machine through without a password
+usb_listed() { in_session pkexec /usr/libexec/amethystora-usb list 2>/dev/null; }
+usb_field() { usb_listed | jq -r --arg serial "$1" ".devices[] | select(.serial == \$serial) | .$2"; }
 # Root alone talks to USBGuard (G-1 of the audit of 2026-11-16): a group in IPCAllowedGroups, wheel as Fedora ships
 # it, could add a rule that lets any device in without a password. The account, an administrator, is refused too
 root_only() {
@@ -207,6 +218,9 @@ if [[ "${SUITE_PHASE}" == 4 ]]; then
     check "a second stick shows up" wait_for 60 usb_device "QEMU USB HARDDRIVE" VMLAB-STICK-2
     same "a new stick is blocked while the screen is unlocked, under on" "$(authorized "QEMU USB HARDDRIVE" VMLAB-STICK-2)" 0
     same "the stick allowed when on was set up still works" "$(authorized "QEMU USB HARDDRIVE" VMLAB-STICK-1)" 1
+    check "the desktop asks whether to allow the blocked stick" wait_for 30 asked_about "QEMU USB HARDDRIVE"
+    same "the list Security shows has it blocked, read without a password" "$(usb_field VMLAB-STICK-2 target)" block
+    same "the root hub is listed as one, which Security leaves out" "$(usb_listed | jq -r '[.devices[] | select(.root_hub)] | length > 0')" true
     # Allowed through the recipe, which lists and allows with sudo now that the account's group may not
     out="$(session_terminal 300 "${SUDO[@]}" 'Allow which device\?' $'\r' -- ame security usb allow 2>&1)"
     if [[ $? -eq 0 ]] && wait_for 30 is_authorized "QEMU USB HARDDRIVE" VMLAB-STICK-2 1; then
@@ -215,6 +229,23 @@ if [[ "${SUITE_PHASE}" == 4 ]]; then
         not_ok "ame security usb allow did not let the stick in" "$(tail -n 15 <<<"${out}")"
     fi
     check "the stick allowed is in the rules, for after a reboot" grep -q 'serial "VMLAB-STICK-2"' /etc/usbguard/rules.conf
+    # Security's Block… and Allow…, without their password dialog: the helper as pkexec runs it, as root
+    id="$(usb_field VMLAB-STICK-2 id)" hash="$(usb_field VMLAB-STICK-2 hash)"
+    if /usr/libexec/amethystora-usb block "${id}" "${hash}" && wait_for 30 is_authorized "QEMU USB HARDDRIVE" VMLAB-STICK-2 0; then
+        ok "the helper blocks the stick again"
+    else
+        not_ok "the helper did not block the stick" "$(usb_listed)"
+    fi
+    check "the stick is blocked in the rules too, for after a reboot" grep -q '^block .*serial "VMLAB-STICK-2"' /etc/usbguard/rules.conf
+    if /usr/libexec/amethystora-usb allow "${id}" "${hash}" && wait_for 30 is_authorized "QEMU USB HARDDRIVE" VMLAB-STICK-2 1; then
+        ok "the helper allows it once more"
+    else
+        not_ok "the helper did not allow the stick" "$(usb_listed)"
+    fi
+    hub="$(usb_listed | jq -r '[.devices[] | select(.root_hub)][0] | "\(.id) \(.hash)"')"
+    # shellcheck disable=SC2086 # the number and the hash, two words
+    /usr/libexec/amethystora-usb block ${hub} 2>/dev/null
+    same "the helper never blocks a root hub" "$?" 78
     out="$(session_terminal 120 "${SUDO[@]}" -- ame security usb off 2>&1)"
     if [[ $? -eq 0 ]]; then ok "ame security usb off"; else not_ok "ame security usb off" "$(tail -n 15 <<<"${out}")"; fi
     same "USBGuard is off and its D-Bus service masked" \

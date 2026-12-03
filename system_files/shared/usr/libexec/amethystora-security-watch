@@ -2301,7 +2301,7 @@ read_journal() {
         [[ "${vault[${user}]}" -ge 3 ]] && level=normal || level=quiet
         add "${level}" journal "${user}" "Credential Access" "${vault[${user}]} Amethystora Vault question(s) given up after a wrong password, as ${user}"
     done
-    [[ "${usb}" -gt 0 ]] && add normal journal - "Initial Access" "USB protection blocked ${usb} USB device(s). Allow one with: ame security usb allow"
+    [[ "${usb}" -gt 0 ]] && add normal journal - "Initial Access" "USB protection blocked ${usb} USB device(s). Allow one from the notification, in Security (Settings, Devices), or with: ame security usb allow"
 }
 
 # --- /etc against the image ---------------------------------------------------------------------------

@@ -806,7 +806,21 @@ mice through. The image adds configuration only: `usbguard-dbus.service`, masked
 (D-Bus would start it, and the plugin's allow-all rule would undo `on`), the three calls the plugin makes
 granted to the active session (`50-amethystora-usb-lockscreen.rules`), and its two dconf keys locked. The
 report and the recipe call it `locked` whenever `usbguard.service` is enabled and the D-Bus service is not
-masked. The private folder (`ame security private-folder`) is `~/Private`, a gocryptfs mount of
+masked. Under `on`, nobody needs the terminal to answer for a device: `/usr/libexec/amethystora-usb` (Python) is
+the one way the desktop reaches USBGuard, whose socket stays root's (`IPCAllowedGroups=` empty), through pkexec and
+`org.amethystora.usb.policy`, one action per first argument: `list` (every device plugged in and every rule with a
+hash, as JSON; without a password for the active local session, since it says no more than /sys), and `allow ID HASH`,
+`block ID HASH` and `forget HASH` with `auth_admin_keep`. A change happens only in `on`, only if USBGuard's number still
+names the device of that hash, never blocks a hub (code 78), and writes the rule with `-p`; names a device gives itself
+are cleaned as `amethystora-sleep-report` cleans them. The shell's USB question (`modules/privacy/usb.js`, no key: it
+follows the protection) hears udev's `usb_device` events through GUdev (imported dynamically, so a missing typelib
+costs only this part), reads the mode as the shield does and, only under `on`, lists through the helper and gives each
+blocked device it has not asked about one notification: what it says it is (a keyboard that is also something else is
+called out), Keep blocked and Allow… (the password). What was asked about and the notices live at module scope, so that
+an unlock asks once about what was plugged in while locked; pulling the device out takes its notice away. Security's
+Settings, Devices card and sub-page list the same devices (root hubs left out) with Allow…, Block… or Forget…, and
+watch `/etc/usbguard`. `build_files/shared/test-usb.sh` runs the helper against a stand-in `usbguard` and
+`systemctl`. The private folder (`ame security private-folder`) is `~/Private`, a gocryptfs mount of
 `~/.local/share/amethystora/private`, and `/usr/libexec/amethystora-private-folder` is the one place it is
 handled, always as the account. It is never open without `amethystora-private-folder-watch.service`, which
 open starts before mounting and which closes the folder on `ActiveChanged(true)`, on `PrepareForSleep(true)`

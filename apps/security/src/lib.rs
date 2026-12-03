@@ -126,6 +126,8 @@ pub(crate) struct PageState {
     pub events: Option<Events>,
     /// The folders of this home the hourly snapshots leave out
     pub snapshot_excludes: Option<backend::SnapshotExcludes>,
+    /// USB protection's devices, to allow, block or forget one
+    pub usb: Option<backend::Usb>,
 }
 
 pub struct Security {
@@ -864,6 +866,7 @@ impl Security {
         let switches = glib::spawn_future_local(backend::switches());
         let events = glib::spawn_future_local(backend::events());
         let left_out = glib::spawn_future_local(backend::snapshot_excludes());
+        let usb = glib::spawn_future_local(backend::usb());
         // The switches answer in a moment and the report takes seconds: once a page has been drawn, a switch turned
         // on shows as on without waiting for the rest
         let switches = switches.await.unwrap_or_default();
@@ -883,6 +886,7 @@ impl Security {
         let inventory = inventory.await.unwrap_or_default();
         let permissions = permissions.await.unwrap_or_default();
         let events = events.await.unwrap_or_default();
+        let usb = usb.await.unwrap_or_default();
         self.permissions.replace(permissions.apps.clone());
         let machine_running = scanner.machine.running;
         {
@@ -893,6 +897,7 @@ impl Security {
             state.inventory = Some(inventory);
             state.permissions = Some(permissions);
             state.events = Some(events);
+            state.usb = Some(usb);
             if let Some(progress) = self.progress() {
                 state.running = Some(progress);
             }
@@ -920,6 +925,8 @@ impl Security {
             "/etc/systemd/resolved.conf.d".into(),
             "/etc/NetworkManager/conf.d".into(),
             "/etc/firewalld".into(),
+            // USB protection's rules, which amethystora-usb, the terminal and USBGuard itself write
+            "/etc/usbguard".into(),
             live::home(".config/amethystora"),
             live::home(".local/share/flatpak/overrides"),
         ];

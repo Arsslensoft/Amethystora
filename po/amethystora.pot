@@ -10108,7 +10108,7 @@ msgstr ""
 msgid "Downloads tidied"
 msgstr ""
 
-#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
+#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
 msgid "Open Security"
 msgstr ""
 
@@ -16003,7 +16003,7 @@ msgid "Everything plugged in?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "On. A USB device plugged in from now on is blocked until you allow it here."
+msgid "On. A USB device plugged in from now on is blocked until you allow it: a notification asks, and Security lists every device under Settings, Devices, to allow or block one later."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -22196,6 +22196,124 @@ msgstr ""
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgctxt "shield"
 msgid "away"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a keyboard"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a mouse"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "an input device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a USB stick or disk"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a sound device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a camera"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a printer"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a hub"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a smart card reader"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a wireless adapter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a modem or network adapter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a device of its maker's own kind"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A USB device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It is blocked until you allow it."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It says it is %s."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A device that is a keyboard and something else can type by itself. Allow it only if you expected that."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A keyboard can type on this computer. Allow it only if you plugged it in yourself."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow it only if you plugged it in yourself."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "USB devices"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%s is allowed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It works now and after a restart. If you change your mind, block it again in Security."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%s was not allowed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "USB protection did not say why."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%d USB device is waiting"
+msgid_plural "%d USB devices are waiting"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "They are blocked until you allow them. Allow only what you plugged in yourself."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow %s?"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Keep blocked"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow…"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js

@@ -2287,6 +2287,7 @@ for file in "${TRUTH_FILES[@]}"; do
 done
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-truth.mjs
 bash /ctx/build_files/shared/test-sleep-report.sh
+bash /ctx/build_files/shared/test-usb.sh
 bash /ctx/build_files/shared/test-disk-health.sh
 # The name looked up is the one NetworkManager's own connectivity check asks, read from its address, and none while that check is off
 grep -q 'connectivity_check_enabled' "${UI_EXTENSION}/modules/tools/reach.js"
@@ -5111,6 +5112,24 @@ USB_RULE=/usr/share/polkit-1/rules.d/50-amethystora-usb-lockscreen.rules
     "org.usbguard.Devices1.applyDevicePolicy org.usbguard.Policy1.appendRule org.usbguard1.setParameter" ]]
 grep -v '^//' "${USB_RULE}" | grep -q 'subject.local && subject.active'
 grep -qx 'usb-protection=true' /etc/dconf/db/distro.d/07-amethystora-usb-protection
+# The desktop's question and Security's list of USB devices reach USBGuard through amethystora-usb alone: listing without a
+# password for the person at the machine, each change with an administrator's, nobody away from it, and no rule letting
+# anyone through
+python3 -I - <<'PY'
+import xml.etree.ElementTree as ET
+want = {"org.amethystora.usb.list": ("yes", "list"), "org.amethystora.usb.allow": ("auth_admin_keep", "allow"),
+        "org.amethystora.usb.block": ("auth_admin_keep", "block"), "org.amethystora.usb.forget": ("auth_admin_keep", "forget")}
+got = {}
+for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.usb.policy").getroot().findall("action"):
+    defaults = action.find("defaults")
+    notes = {note.get("key"): note.text for note in action.findall("annotate")}
+    assert defaults.find("allow_any").text == "no" and defaults.find("allow_inactive").text == "no", action.get("id")
+    assert notes["org.freedesktop.policykit.exec.path"] == "/usr/libexec/amethystora-usb", action.get("id")
+    got[action.get("id")] = (defaults.find("allow_active").text, notes["org.freedesktop.policykit.exec.argv1"])
+assert got == want, got
+PY
+grep -rqs "org.amethystora.usb" /usr/share/polkit-1/rules.d /etc/polkit-1/rules.d && false
+[[ "$(stat -c '%U %a' /usr/libexec/amethystora-usb)" == "root 755" ]]
 grep -qx "usb-protection-level='lockscreen'" /etc/dconf/db/distro.d/07-amethystora-usb-protection
 grep -qx /org/gnome/desktop/privacy/usb-protection /etc/dconf/db/distro.d/locks/02-amethystora-usb-protection
 grep -qx /org/gnome/desktop/privacy/usb-protection-level /etc/dconf/db/distro.d/locks/02-amethystora-usb-protection

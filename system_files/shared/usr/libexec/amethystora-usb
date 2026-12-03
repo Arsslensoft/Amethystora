@@ -1,0 +1,318 @@
+#!/usr/bin/python3 -I
+"""amethystora-usb: USB protection's devices, for the question the desktop asks when a blocked one is plugged in
+(modules/privacy/usb.js) and for the list in Security (Settings, Devices), so that nobody needs a terminal to allow a
+device, or to block one again.
+
+    amethystora-usb mode                  off, on or locked, as the report counts it (anyone)
+    amethystora-usb list                  as root: every device plugged in and every one remembered, as JSON
+    amethystora-usb allow ID HASH         as root: lets the plugged-in device ID through, now and after a restart
+    amethystora-usb block ID HASH         as root: blocks it, now and after a restart
+    amethystora-usb forget HASH           as root: takes away what was remembered of it; plugged in again, it waits
+
+Only `on` (ame security usb on) keeps a list: there USBGuard blocks every device it was not told about, and its rules
+are the list. `locked` is GNOME's, which lets everything through while the screen is unlocked, and `off` blocks nothing:
+neither has anything to allow, and the changes refuse. pkexec runs it (org.amethystora.usb.policy): `list` without a
+password for the person at the machine, which tells them nothing their own /sys does not, and each change with an
+administrator's password, kept a few minutes so that allowing a dock's devices asks once. USBGuard's socket stays
+root's alone (IPCAllowedGroups= is empty), so this is the one way the desktop reaches it.
+
+A device is named by USBGuard's number for it while it is plugged in, and by its hash, which USBGuard makes of its
+descriptors and serial: the change happens only if the number still stands for the same device. Root hubs, which stand
+for every device on their bus, are never blocked, nor any other hub: the keyboard behind it would go with it. What a
+device says of itself (its name, its kinds) is cleaned to plain text, since GNOME makes a link of what looks like one."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+USBGUARD = "usbguard"
+SYSTEMCTL = "systemctl"
+# Only the suite's stand-ins run it as someone else; pkexec clears the environment, so no caller sets it
+TESTING = os.environ.get("AMETHYSTORA_USB_TEST") == "1"
+TIMEOUT = 20
+NUMBER = re.compile(r"^[0-9]{1,9}$")
+HASH = re.compile(r"^[A-Za-z0-9+/]{20,86}={0,2}$")
+HEX4 = re.compile(r"^[0-9a-f]{4}$")
+LONGEST_NAME = 48
+# Linux Foundation's vendor ID: the root hubs of every USB bus
+ROOT_HUBS = "1d6b"
+# What an interface's class says the device is, in the words the desktop translates
+CLASSES = {"01": "audio", "02": "communications", "06": "camera", "07": "printer", "08": "storage", "09": "hub",
+           "0b": "smartcard", "0e": "camera", "10": "camera", "e0": "wireless", "ff": "other"}
+OPERATORS = {"all-of", "one-of", "none-of", "equals", "equals-ordered", "match-all"}
+
+
+def usage():
+    print("usage: amethystora-usb mode | list | allow ID HASH | block ID HASH | forget HASH", file=sys.stderr)
+    sys.exit(64)
+
+
+def clean(text):
+    """A name a device gives itself, as a line of text that cannot read as a link: GNOME makes a link of scheme://, www.
+    and name.xx/ in a notice, so no slash and no dot after www survives"""
+    line = "".join(c if c.isprintable() else " " for c in text)
+    line = re.sub(r"[/\\]", " ", line)
+    line = re.sub(r"(?i)\bwww\d{0,3}\.", "www ", line)
+    return " ".join(line.split())[:LONGEST_NAME]
+
+
+def run(args):
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 1, "", str(error)
+    return done.returncode, done.stdout, done.stderr
+
+
+def unit_state(unit):
+    _, out, _ = run([SYSTEMCTL, "is-enabled", unit])
+    return out.strip().split("\n")[0] if out.strip() else ""
+
+
+def mode():
+    """The report's own reading: GNOME's lock-screen mode needs USBGuard's D-Bus service, which `on` masks"""
+    if unit_state("usbguard.service") != "enabled":
+        return "off"
+    bus = unit_state("usbguard-dbus.service")
+    return "on" if bus in ("", "not-found") or bus.startswith("masked") else "locked"
+
+
+def unescape(text):
+    """USBGuard's quoted strings: \\" \\\\ and \\xNN"""
+    def one(match):
+        escaped = match.group(1)
+        if escaped.startswith("x"):
+            try:
+                return chr(int(escaped[1:], 16))
+            except ValueError:
+                return " "
+        return escaped
+    return re.sub(r"\\(x[0-9A-Fa-f]{2}|.)", one, text)
+
+
+def tokens(text):
+    """Quoted strings, braces and bare words, in order"""
+    found = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c.isspace():
+            i += 1
+        elif c == '"':
+            j = i + 1
+            while j < len(text) and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            found.append(("string", unescape(text[i + 1:j])))
+            i = j + 1
+        elif c in "{}":
+            found.append((c, c))
+            i += 1
+        else:
+            j = i
+            while j < len(text) and not text[j].isspace() and text[j] not in '{}"':
+                j += 1
+            found.append(("word", text[i:j]))
+            i = j
+    return found
+
+
+def parse_line(line):
+    """One line of list-devices or list-rules: "N: target key value ...", as a dict, or None. A value is a string, a
+    word, or a set ({ a b }, with or without an operator before it), which comes back as a list. A condition (if ...)
+    ends what is read."""
+    match = re.match(r"^\s*([0-9]+):\s+(allow|block|reject)\b(.*)$", line)
+    if not match:
+        return None
+    entry = {"number": match.group(1), "target": match.group(2)}
+    found = tokens(match.group(3))
+    i = 0
+    while i < len(found):
+        kind, key = found[i]
+        i += 1
+        if kind != "word" or key == "if":
+            break
+        if i < len(found) and found[i][0] == "word" and found[i][1] in OPERATORS:
+            i += 1
+        if i >= len(found):
+            break
+        kind, value = found[i]
+        if kind == "{":
+            items = []
+            i += 1
+            while i < len(found) and found[i][0] != "}":
+                items.append(found[i][1])
+                i += 1
+            i += 1
+            entry[key] = items
+        else:
+            entry[key] = [value] if key == "with-interface" else value
+            i += 1
+    return entry
+
+
+def listed(what):
+    code, out, err = run([USBGUARD, what])
+    if code != 0:
+        raise RuntimeError(err.strip().split("\n")[-1] if err.strip() else f"usbguard {what} failed ({code})")
+    return [entry for entry in (parse_line(line) for line in out.split("\n")) if entry]
+
+
+def kinds(interfaces):
+    """What a device's interfaces say it is: keyboard and mouse by the HID protocol, any other HID as input (a
+    security key is one, and so is a keyboard that does not say so)"""
+    said = []
+    for interface in interfaces or []:
+        parts = str(interface).lower().split(":")
+        if len(parts) != 3:
+            continue
+        if parts[0] == "03":
+            kind = {"01": "keyboard", "02": "mouse"}.get(parts[2], "input")
+        else:
+            kind = CLASSES.get(parts[0])
+        if kind and kind not in said:
+            said.append(kind)
+    return said
+
+
+def describe(entry):
+    vendor, _, product = str(entry.get("id", "")).partition(":")
+    vendor, product = vendor.lower(), product.lower()
+    if not HEX4.match(vendor) or not HEX4.match(product):
+        vendor = product = ""
+    said = kinds(entry.get("with-interface"))
+    return {
+        "hash": entry.get("hash", "") if HASH.match(entry.get("hash", "")) else "",
+        "name": clean(entry.get("name", "")),
+        "vendor": vendor,
+        "product": product,
+        "serial": clean(entry.get("serial", "")),
+        "port": clean(entry.get("via-port", "")),
+        "kinds": said,
+        "hub": "hub" in said or vendor == ROOT_HUBS,
+        "root_hub": vendor == ROOT_HUBS,
+        "target": entry["target"],
+    }
+
+
+def devices():
+    """Plugged in first, as USBGuard has them; then each remembered one that is not plugged in. A rule with no hash (one
+    written by hand) is only counted."""
+    plugged = listed("list-devices")
+    rules = listed("list-rules")
+    remembered = {}
+    others = 0
+    for rule in rules:
+        if HASH.match(rule.get("hash", "")):
+            remembered.setdefault(rule["hash"], rule)
+        else:
+            others += 1
+    found = []
+    seen = set()
+    for device in plugged:
+        shown = describe(device)
+        shown.update({"id": device["number"], "plugged": True, "remembered": shown["hash"] in remembered})
+        seen.add(shown["hash"])
+        found.append(shown)
+    for hash_, rule in remembered.items():
+        if hash_ in seen:
+            continue
+        shown = describe(rule)
+        shown.update({"id": "", "plugged": False, "remembered": True})
+        found.append(shown)
+    return found, others
+
+
+def listing():
+    now = mode()
+    result = {"mode": now, "devices": [], "others": 0, "error": ""}
+    if now != "on":
+        return result
+    try:
+        result["devices"], result["others"] = devices()
+    except RuntimeError as error:
+        result["error"] = str(error)
+    return result
+
+
+def as_root():
+    if os.geteuid() != 0 and not TESTING:
+        print("This changes the machine: run it through pkexec, or use ame security usb.", file=sys.stderr)
+        return False
+    return True
+
+
+def keeping():
+    if mode() != "on":
+        print("USB protection keeps no list of devices in this mode: only ame security usb on does.", file=sys.stderr)
+        return False
+    return True
+
+
+def change(word, number, hash_):
+    if not NUMBER.match(number) or not HASH.match(hash_):
+        usage()
+    if not as_root():
+        return 77
+    if not keeping():
+        return 75
+    device = next((d for d in listed("list-devices") if d["number"] == number), None)
+    if device is None or device.get("hash") != hash_:
+        print("That device is not plugged in any more.", file=sys.stderr)
+        return 76
+    if word == "block" and describe(device)["hub"]:
+        print("That stands for every device behind it, so it is not blocked.", file=sys.stderr)
+        return 78
+    # -p writes it into the rules, in place of what was there for this device, so that it holds after a restart
+    code, _, err = run([USBGUARD, f"{word}-device", "-p", number])
+    if code != 0:
+        print(err.strip() or f"usbguard {word}-device failed ({code})", file=sys.stderr)
+        return 1
+    return 0
+
+
+def forget(hash_):
+    if not HASH.match(hash_):
+        usage()
+    if not as_root():
+        return 77
+    if not keeping():
+        return 75
+    numbers = [rule["number"] for rule in listed("list-rules") if rule.get("hash") == hash_]
+    if not numbers:
+        print("Nothing is remembered of that device.", file=sys.stderr)
+        return 76
+    # A rule's number is its own and stays when another goes
+    for number in numbers:
+        code, _, err = run([USBGUARD, "remove-rule", number])
+        if code != 0:
+            print(err.strip() or f"usbguard remove-rule failed ({code})", file=sys.stderr)
+            return 1
+    return 0
+
+
+def main(argv):
+    try:
+        if argv == ["mode"]:
+            print(mode())
+            return 0
+        if argv == ["list"]:
+            if not as_root():
+                return 77
+            json.dump(listing(), sys.stdout, ensure_ascii=False)
+            sys.stdout.write("\n")
+            return 0
+        if len(argv) == 3 and argv[0] in ("allow", "block"):
+            return change(argv[0], argv[1], argv[2])
+        if len(argv) == 2 and argv[0] == "forget":
+            return forget(argv[1])
+    except RuntimeError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    usage()
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
