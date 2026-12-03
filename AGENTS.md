@@ -848,7 +848,7 @@ stays on. **How often and how fast what is on runs** (the maintainer's choice of
 `off`, which no profile but `default` touches and which `--profile` does not count (`preference()`): `WATCH_EVERY`
 (`15min`, the default, as the watcher always ran, `hourly`, `6h`, `daily`) and `VIRUS_SCAN_SPEED` (`normal`, the
 default: `CPUWeight=100` with `Nice=19` and the idle disk class, where clamd was capped at `CPUQuota=50%`, which kept
-`ame install` and a Windows program's first start waiting on half a core; `background`, that cap with a weight of 20;
+an install of software and a Windows program's first start waiting on half a core; `background`, that cap with a weight of 20;
 `fast`, weight 400, `Nice=0`, best-effort disk). No `ExecCondition=` can set a timer's interval or a cgroup weight,
 so `/usr/lib/systemd/system-generators/amethystora-security-generator` writes them as drop-ins under
 `/run/systemd/generator` at each boot and daemon-reload, and nothing for the defaults (`hourly`, `6h` and `daily` are
