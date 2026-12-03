@@ -1195,6 +1195,10 @@ fi
 grep -q "^export const WARMEST = 1700;" "${UI_EXTENSION}/modules/focus/night.js"
 GSETTINGS_BACKEND=memory gsettings range org.gnome.settings-daemon.plugins.color night-light-temperature | grep -qx 'type u'
 grep -q "def HoldProfile" "$(rpm -ql tuned | grep '/tuned/ppd/controller\.py$')"
+# TuneD's bootloader plugin stays off (17-cleanup.sh): it disables itself without the GRUB template it names
+[[ ! -e "$(python3 -c 'from tuned import consts; print(consts.GRUB2_TUNED_TEMPLATE_PATH)')" ]]
+# systemd's namespace manager is not started by the first account lookup at boot (17-cleanup.sh)
+[[ "$(systemctl is-enabled systemd-nsresourced.socket 2>/dev/null)" == masked ]]
 # Live captions (plans/beyond/spec-r4-later.md, part B): off, one key; the recognizer is in the image (GStreamer's
 # vosk element) and its helper downloads only the pinned model, never writes or sends the sound, and is the only
 # program the module starts but pactl, which it asks whether the players are paused; nothing it hears is markup. The
@@ -2292,6 +2296,8 @@ done
 test -x /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "^version-script welcome user " /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "amethystora-manual welcome$" /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
+# ...and the login screen's account, whose home under /run made every boot its first login, runs none of the hooks
+grep -q "|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac'$" /usr/lib/systemd/user/amethystora-user-setup.service
 # ...with the offer of classic windows a little after it, which only asks: `ame desktop layout classic` acts
 # on it by turning the tiling off in its own key, which an update leaves as it is
 test -x /usr/libexec/amethystora-layout-offer

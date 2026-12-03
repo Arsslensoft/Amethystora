@@ -7,8 +7,11 @@ ConditionUser=!@system
 [Service]
 Type=simple
 # GNOME's first-run setup runs as an account of its own, numbered above the system's range, and from GNOME 51
-# (Fedora 45) numbered in its name as well (gnome-initial-setup-2): the manual's welcome page opened behind it
-ExecCondition=/usr/bin/sh -c 'case %u in gnome-initial-setup|gnome-initial-setup-*) exit 1;; esac'
+# (Fedora 45) numbered in its name as well (gnome-initial-setup-2): the manual's welcome page opened behind it.
+# Nor the login screen's own account (GDM's gdm-greeter, uid 60578 and up, gdm-greeter-2 on a second seat): its
+# home is under /run, so every boot was its first login, and all the hooks ran again while the greeter started
+# (the welcome page, VSCodium installing an extension: ~2.9 s of CPU and ~550 MB on a measured boot)
+ExecCondition=/usr/bin/sh -c 'case %u in gnome-initial-setup|gnome-initial-setup-*|gdm|gdm-greeter|gdm-greeter-*) exit 1;; esac'
 ExecStart=/usr/bin/amethystora-user-setup
 
 [Install]
