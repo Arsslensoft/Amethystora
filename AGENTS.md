@@ -1411,6 +1411,19 @@ approval**: those two halves are the whole design, and every rule below serves o
   item off; a non-exportable key never goes; the machine's `device-identity` certificate goes only by its own choice, never by the Certificates kind. What needs libcrypto (an OpenSSH key written,
   a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. Spaces, Sends, emergency access and
   live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read the connection.
+- **Security reports** (2026-12-05, kemlock-core's `docs/security-reports.md` is the contract, held to its vectors) are `apps/vault-core/src/reports`:
+  the engine (`report()`, a pure function: exposed, compromisedSite, reused, weak, unsecured, noTwoStep), the port of zxcvbn 4.4.2
+  (`strength/`, on UTF-16 code units; `assets/reports/strength_data.json` and the vectors are copies of core's, whose SHA-256 `tests/reports_strength.rs`
+  holds, and `assets/reports/README.md` says how to move the pin), the bundled breach, two-step and passkey lists, registrable domains (the system's Public
+  Suffix List if `/usr/share/publicsuffix/public_suffix_list.dat` is there, a short built-in list otherwise: no crate), the synced `settings` item
+  (`settings.rs`, one of the first vault, **service-only and never listed**; whether this computer confirmed Pwned Passwords is `report-local`, which
+  sync never carries) and a login's `healthIgnore`, `passwordChangedAt`, `accountId` and `codeWarning`, which sync keeps (written back only where the
+  vault holds a value). The service works the report out (`plugs/reports.rs`, `report-run`), because only it has the passwords: **every run asks the
+  person** (`say::REPORT_CHECK`), since which logins are weak, reused or leaked is not for a program to learn for nothing. Pwned Passwords is asked by
+  k-anonymity with `Add-Padding` through `amethystora-vault-net` to `api.pwnedpasswords.com` only when the synced switch is on and this computer said
+  yes, and never on a metered connection unless forced; the email lookup and its proof go to the Kemlock Server's `/kem/v1/reports/*` over the
+  account's login (`engine::call_once`, never while a run is going). Only the first vault is reported, never a hidden one. The window's page is
+  `page/security.rs`. Not done: the refresh of the lists (`listRefresh`), the phase 2 and 3 reports.
 - **Move from Vaultwarden** is the one place the old server's protocol is spoken: a one-time, one-way, **read-only** move (`ame vault sync move ADDRESS`, **Move from Vaultwarden** on the Sync page; the
   op `sync-move`). The person gives the old server's address, the account's email and master password (and a second step or new-device code if asked); the service signs in, reads the account's
   items, decrypts them here and **adds** them to the vault as ordinary items (a Login becomes a password item, its authenticator code an authenticator account); items the vault already holds are
