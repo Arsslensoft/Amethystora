@@ -121,6 +121,22 @@ You type it back before setup finishes.
 - It opens a [backup](vault-sync.md#backing-up-and-moving) on a computer that has never seen this vault.
 - One recovery key per vault, never split into shares.
 
+### Security
+
+The **Security** page works out, on this computer, which logins have a problem: a password found in a data breach, a site
+breached since you set the password, a password used on more than one login, a weak one, a site with an `http://` address,
+and a site that offers a one-time code where none is kept with the login. It asks you first each time you press
+**Check passwords**, because which of your passwords are weak or leaked is something a program must not learn for nothing.
+
+- **Dismiss** hides a finding until the password changes (or, for a breach, a newer one comes); **Take back** shows it again.
+  Dismissals sync with the Kemlock apps. **Switch to https** changes a login's address and asks like any change to it.
+- **Pwned Passwords** is off until you turn it on, and each computer asks you once. Only the first five characters of a
+  password's SHA-1 hash are sent, with padding, to api.pwnedpasswords.com, and never on a connection that counts what it carries.
+- **Data breach by email** appears with a connected Kemlock Server whose administrator turned it on. The server asks Have I Been
+  Pwned and does not keep the address.
+- Only the first vault is reported, and a hidden vault never is. The breach lists are Have I Been Pwned's (CC BY 4.0) and 2FA
+  Directory's, as the page says under the reports.
+
 ## Several vaults, and hidden ones
 
 An account can have several vaults (Work, Personal), each with its own password, recovery key and items: `ame vault new` or
