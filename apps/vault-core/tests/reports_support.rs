@@ -1,0 +1,156 @@
+//! What the reports stand on: registrable domains, Pwned Passwords' ranges, the synced settings and the Vault's items as report input.
+
+use amethystora_vault_core::items::{Account, Password, Secret};
+use amethystora_vault_core::reports::data::{self, accept, parse_breaches, parse_sites};
+use amethystora_vault_core::reports::domain::{Psl, registrable_of_address};
+use amethystora_vault_core::reports::map::{dismiss, report_input, restore};
+use amethystora_vault_core::reports::pwned::{counts, parse_range, split_hash};
+use amethystora_vault_core::reports::settings::{Confirmation, ReportSettings, item_id, leak_check_runs, local_item_id};
+use amethystora_vault_core::reports::{Kind, report};
+use serde_json::json;
+use std::collections::HashMap;
+
+#[test]
+fn a_site_is_its_registrable_domain() {
+    let psl = Psl::built_in();
+    for (address, domain) in [
+        ("https://www.example.com/login", "example.com"),
+        ("https://accounts.example.co.uk", "example.co.uk"),
+        ("http://mail.example.com.au:8080/x", "example.com.au"),
+        ("https://someone.github.io/page", "someone.github.io"),
+        ("https://deep.sub.example.org", "example.org"),
+        ("http://192.168.1.5/admin", "192.168.1.5"),
+    ] {
+        assert_eq!(registrable_of_address(&psl, address).as_deref(), Some(domain), "{address}");
+    }
+    assert_eq!(registrable_of_address(&psl, "not a host"), None);
+}
+
+#[test]
+fn the_lists_rules_are_read_as_they_are_written() {
+    let psl = Psl::parse("// a comment\ncom\nck\n*.ck\n!www.ck\nuk\nco.uk\n");
+    assert_eq!(psl.registrable("a.b.example.com"), "example.com");
+    assert_eq!(psl.registrable("a.example.co.uk"), "example.co.uk");
+    // A wildcard makes `x.ck` a suffix, and an exception takes `www.ck` out of it
+    assert_eq!(psl.registrable("shop.example.ck"), "shop.example.ck");
+    assert_eq!(psl.registrable("a.www.ck"), "www.ck");
+}
+
+#[test]
+fn a_range_answer_gives_counts_and_leaves_the_padding_out() {
+    let (prefix, suffix) = split_hash("password");
+    assert_eq!((prefix.as_str(), suffix.as_str()), ("5BAA6", "1E4C9B93F3F0682250B6CF8331B7EE68FD8"));
+    let body = format!("{suffix}:9545824\r\n0018A45C4D1DEF81644B54AB7F969B88D65:0\r\nnot a line\r\n003D68EB55068C33ACE09247EE4C639306B:3\r\n");
+    let range = parse_range(&body);
+    assert_eq!(range.len(), 2);
+    let mut ranges = HashMap::new();
+    ranges.insert(prefix, range);
+    let found = counts(["password", "kQ9#vZp2!xLm7"], &ranges);
+    assert_eq!(found.get("password"), Some(&9_545_824));
+    assert_eq!(found.len(), 1);
+}
+
+#[test]
+fn the_bundled_lists_read() {
+    let bundled = data::bundled();
+    assert!(bundled.breaches.len() > 500);
+    assert!(bundled.two_factor.len() > 1000);
+    assert!(bundled.passkey_sites.len() > 100);
+    assert!(bundled.two_factor.values().all(|site| site.documentation.as_deref().is_none_or(|url| url.starts_with("https://"))));
+    assert!(parse_breaches("[]").is_none());
+    assert!(parse_sites("{\"sites\": {\"example.com\": {\"documentation\": \"http://x\"}}}", &Psl::built_in()).unwrap()["example.com"].documentation.is_none());
+    assert!(accept(100, 50) && !accept(100, 49) && !accept(0, 0));
+}
+
+#[test]
+fn the_settings_item_has_the_one_id_every_client_makes() {
+    assert_eq!(item_id("user-1"), "cd1ee2c7-41b2-8613-b2fa-ed803fbfa2a0");
+    assert_eq!(item_id("11111111-2222-3333-4444-555555555555"), "0df3640b-2588-89a2-a060-fcc5875c4500");
+    assert_eq!(local_item_id("vault-1"), item_id("local:vault-1"));
+}
+
+#[test]
+fn settings_merge_field_by_field_and_keep_what_they_do_not_know() {
+    let id = item_id("user-1");
+    let ours = ReportSettings::from_json(&json!({"id": id, "leakCheck": {"value": true, "changedAt": 20}, "listRefresh": {"value": false, "changedAt": 5}, "oldPasswordDays": {"value": 90, "changedAt": 10}, "mine": 1}));
+    let theirs = ReportSettings::from_json(&json!({"id": id, "leakCheck": {"value": false, "changedAt": 10}, "listRefresh": {"value": true, "changedAt": 30}, "oldPasswordDays": {"value": 365, "changedAt": 10}, "theirs": 2}));
+    let merged = ours.merge(&theirs);
+    assert!(merged.leak_check.value && merged.leak_check.changed_at == 20);
+    assert!(merged.list_refresh.value && merged.list_refresh.changed_at == 30);
+    // A tie sends less: the smaller number of days
+    assert_eq!(merged.old_password_days.value, 90);
+    assert_eq!((merged.extra["mine"].clone(), merged.extra["theirs"].clone()), (json!(1), json!(2)));
+    assert_eq!(merged, theirs.merge(&ours));
+    // A tie of a flag: false over true
+    let on = ReportSettings::defaults(&id).with_leak_check(true, 7);
+    let off = ReportSettings::from_json(&json!({"id": id, "leakCheck": {"value": false, "changedAt": 7}}));
+    assert!(!on.merge(&off).leak_check.value);
+}
+
+#[test]
+fn nothing_is_set_until_a_person_changes_a_setting() {
+    let defaults = ReportSettings::defaults("x");
+    assert!(!defaults.leak_check.value && !defaults.list_refresh.value && defaults.old_password_days.value == 365);
+    assert_eq!(defaults.changed_at(), 0);
+    assert_eq!(ReportSettings::from_json(&json!({"oldPasswordDays": {"value": -3, "changedAt": 9}})).old_password_days.value, 365);
+    assert_eq!(ReportSettings::from_json(&defaults.to_json()), defaults);
+}
+
+#[test]
+fn the_check_runs_only_with_the_switch_and_this_computers_yes() {
+    let on = ReportSettings::defaults("x").with_leak_check(true, 1);
+    assert!(leak_check_runs(&on, Confirmation::Confirmed));
+    assert!(!leak_check_runs(&on, Confirmation::NotAsked) && !leak_check_runs(&on, Confirmation::Declined));
+    assert!(!leak_check_runs(&on.with_leak_check(false, 2), Confirmation::Confirmed));
+}
+
+fn login(id: &str, title: &str, address: &str, password: &str) -> Password {
+    Password { id: id.into(), title: title.into(), address: address.into(), password: Secret::new(password), added_at: 1_700_000_000_000, ..Password::default() }
+}
+
+#[test]
+fn logins_become_input_and_a_dismissal_goes_back_on_the_login() {
+    let psl = Psl::built_in();
+    let mut shop = login("p1", "Shop", "https://www.shop.example.co.uk/login", "password");
+    let other = login("p2", "Other", "http://other.example", "password");
+    let input = report_input(&[shop.clone(), other], &[], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_000, &psl);
+    assert_eq!(input.logins[0].domains, ["shop.example.co.uk"]);
+    let result = report(&input);
+    let weak = result.findings.iter().find(|finding| finding.kind == Kind::Weak && finding.item_ids == ["p1"]).unwrap().clone();
+    assert!(result.findings.iter().any(|finding| finding.kind == Kind::Unsecured));
+    // Dismissed, the finding goes, and the entry is the contract's
+    dismiss(&mut shop, &weak, 1_800_000_000_001);
+    assert_eq!(shop.health_ignore.as_ref().unwrap()["weak"], json!({"at": 1_800_000_000_001i64, "context": ""}));
+    let again = report_input(&[shop.clone(), login("p2", "Other", "http://other.example", "password")], &[], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_002, &psl);
+    assert!(!report(&again).findings.iter().any(|finding| finding.id == "weak:p1"));
+    // A new password ends it
+    shop.set_password(Secret::new("another-password"), 1_800_000_000_003);
+    assert!(shop.health_ignore.as_ref().is_some_and(|entries| entries.is_empty()));
+    assert_eq!(shop.password_changed_at, Some(1_800_000_000_003));
+    // And it can be taken back
+    let mut shop = login("p1", "Shop", "https://shop.example", "password");
+    dismiss(&mut shop, &weak, 5);
+    restore(&mut shop, &weak, 6);
+    assert!(shop.health_ignore.as_ref().is_some_and(|entries| entries.is_empty()));
+}
+
+#[test]
+fn dismissing_no_two_step_also_writes_the_older_key() {
+    let psl = Psl::built_in();
+    let mut one = login("p1", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
+    let mut data = amethystora_vault_core::reports::ReportData::default();
+    data.two_factor.insert("shop.example".into(), Default::default());
+    let input = report_input(&[one.clone()], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 1, &psl);
+    let finding = report(&input).findings.into_iter().find(|finding| finding.kind == Kind::NoTwoStep).unwrap();
+    dismiss(&mut one, &finding, 9);
+    assert_eq!(one.code_warning, Some(false));
+    assert!(report(&report_input(&[one.clone()], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
+    // A login that only has the older key counts as dismissed too
+    let mut legacy = login("p2", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
+    legacy.code_warning = Some(false);
+    assert!(report(&report_input(&[legacy], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
+    // A code of the same name answers it
+    let account = Account { issuer: "Shop".into(), label: "me@x".into(), ..Account::default() };
+    let coded = login("p3", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
+    assert!(report(&report_input(&[coded], &[account], &ReportSettings::defaults("x"), HashMap::new(), data, 10, &psl)).findings.is_empty());
+}

@@ -789,6 +789,11 @@ fn merge_losing(winner: &mut Local, loser: &Local) {
                 winner.value = value;
             }
         }
+        crate::items::KIND_SETTINGS => {
+            // Field by field: the later change of each wins, so that a setting changed on one side is not lost to one changed on the other
+            let merged = crate::reports::settings::ReportSettings::from_json(&winner.value).merge(&crate::reports::settings::ReportSettings::from_json(&loser.value));
+            winner.value = merged.to_json();
+        }
         crate::items::KIND_ACCOUNT => {
             let (ours, theirs) = (winner.value.get("counter").and_then(Value::as_i64), loser.value.get("counter").and_then(Value::as_i64));
             if theirs > ours {

@@ -11,7 +11,9 @@
 
 pub mod data;
 pub mod domain;
+pub mod map;
 pub mod pwned;
+pub mod settings;
 pub mod strength;
 
 use std::cmp::Ordering;

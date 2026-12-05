@@ -395,3 +395,57 @@ fn what_a_vault_item_becomes_is_decided_by_its_kind_and_its_key_kind() {
     assert_eq!(kind_of(&local("logo", "l", json!({}))), None);
     assert_eq!(kind_of(&local("anything-else", "l", json!({}))), None);
 }
+
+// --- the reports' keys ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_dismissal_the_kemlock_app_wrote_is_read_kept_and_written_back() {
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "GitHub", "username": "sam", "password": "hunter2-but-longer",
+                       "websites": ["github.com"], "addedAt": 1_762_000_000_000i64, "passwordChangedAt": 1_763_000_000_000i64,
+                       "healthIgnore": {"weak": {"at": 1_764_000_000_000i64, "context": ""}}, "codeWarning": false});
+    let read = read("login", &plain, None);
+    assert_eq!(read.value["healthIgnore"], plain["healthIgnore"]);
+    assert_eq!(read.value["passwordChangedAt"], 1_763_000_000_000i64);
+    assert_eq!(read.value["codeWarning"], false);
+    // An edit of the note leaves them as they were
+    let mut edited = local("password", &read.id, read.value.clone());
+    edited.value["note"] = json!("a note");
+    let again = compose(&edited, Some(&plain));
+    assert_contains(&again.plain, &json!({"healthIgnore": plain["healthIgnore"].clone(), "passwordChangedAt": 1_763_000_000_000i64, "codeWarning": false}));
+    // A dismissal made here goes with the others, and one taken back here goes from the server's copy
+    edited.value["healthIgnore"]["noTwoStep"] = json!({"at": 1_765_000_000_000i64, "context": ""});
+    assert_eq!(compose(&edited, Some(&plain)).plain["healthIgnore"]["noTwoStep"], json!({"at": 1_765_000_000_000i64, "context": ""}));
+    edited.value["healthIgnore"] = json!({});
+    assert!(compose(&edited, Some(&plain)).plain.get("healthIgnore").is_none());
+}
+
+#[test]
+fn an_item_that_never_read_the_reports_keys_leaves_the_servers_alone() {
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Larkspur Mail", "password": "cobalt-otter-41", "websites": ["mail.larkspur.example"],
+                       "healthIgnore": {"weak": {"at": 1, "context": ""}}, "codeWarning": false, "passwordChangedAt": 7});
+    let held = vault_login();
+    let again = compose(&held, Some(&plain));
+    assert_contains(&again.plain, &json!({"healthIgnore": plain["healthIgnore"].clone(), "codeWarning": false, "passwordChangedAt": 7}));
+}
+
+#[test]
+fn the_settings_go_as_an_item_of_their_own_and_merge_when_both_sides_changed() {
+    use crate::reports::settings::{ReportSettings, item_id};
+    let id = item_id("user-1");
+    let theirs = json!({"id": id, "leakCheck": {"value": true, "changedAt": 20}, "listRefresh": {"value": false, "changedAt": 0}, "oldPasswordDays": {"value": 365, "changedAt": 0}, "future": 1});
+    let taken = read("settings", &theirs, None);
+    assert_eq!((taken.kind, taken.id.as_str()), ("settings", id.as_str()));
+    let held = local("settings", &id, ReportSettings::defaults(&id).with_old_password_days(90, 30).to_json());
+    let composed = compose(&held, Some(&theirs));
+    assert_eq!(composed.kind, "settings");
+    // Written over the server's own copy, so a field this version does not know stays
+    assert_eq!(composed.plain["future"], 1);
+    assert_eq!(composed.plain["oldPasswordDays"]["value"], 90);
+    // The run's merge keeps each side's newer field
+    let mut winner = held.clone();
+    let loser = local("settings", &id, taken.value.clone());
+    let merged = ReportSettings::from_json(&winner.value).merge(&ReportSettings::from_json(&loser.value));
+    winner.value = merged.to_json();
+    assert_eq!(winner.value["leakCheck"]["value"], true);
+    assert_eq!(winner.value["oldPasswordDays"]["value"], 90);
+}

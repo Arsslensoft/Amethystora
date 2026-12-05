@@ -12,7 +12,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 use zeroize::Zeroizing;
 
-use crate::items::{Account, BackupService, KIND_ACCOUNT, KIND_BACKUP_CODES, KIND_PASSWORD, OldPassword, Password, Secret};
+use crate::items::{Account, BackupService, KIND_ACCOUNT, KIND_BACKUP_CODES, KIND_PASSWORD, KIND_SETTINGS, OldPassword, Password, Secret};
+use crate::reports::settings::ReportSettings;
 use crate::sync::convert::Convert;
 use crate::sync::map::{self, Local, Unmapped};
 use crate::sync::plain;
@@ -59,6 +60,7 @@ pub fn kem_kind_for(local: &Local) -> Option<&'static str> {
         KIND_PASSWORD => Some(kind::LOGIN),
         KIND_ACCOUNT => Some(kind::OTP),
         KIND_BACKUP_CODES => Some(kind::BACKUP_CODES),
+        KIND_SETTINGS => Some(kind::SETTINGS),
         crate::protocol::KIND_KEY => match (local.value["type"].as_str()?, local.value["key_kind"].as_str()) {
             ("aes-256", _) => Some(kind::NOTE),
             (_, Some("ssh")) if ssh_form(local.value["type"].as_str()?) => Some(kind::SSH_KEY),
@@ -289,6 +291,7 @@ pub fn compose(local: &Local, base: Option<&Value>, now_ms: i64, file_held: Opti
     match local.kind.as_str() {
         KIND_PASSWORD => login(&mut object, local, now_ms)?,
         KIND_ACCOUNT | KIND_BACKUP_CODES => overlay(&mut object, local)?,
+        KIND_SETTINGS => settings(&mut object, local)?,
         crate::protocol::KIND_KEY if kem_kind == kind::NOTE => aes_note(&mut object, local, now_ms)?,
         crate::protocol::KIND_KEY => key_entry(&mut object, local, kem_kind, now_ms)?,
         crate::protocol::KIND_CERTIFICATE => certificate(&mut object, local, now_ms, convert)?,
@@ -334,6 +337,16 @@ fn overlay(object: &mut Map<String, Value>, local: &Local) -> Result<(), Unmappe
     Ok(())
 }
 
+/// The reports' settings: the item's own object, over what the server had (so that a field this version does not know stays)
+fn settings(object: &mut Map<String, Value>, local: &Local) -> Result<(), Unmapped> {
+    let value = local.value.as_object().ok_or(Unmapped::Unreadable)?;
+    for (name, item) in value {
+        object.insert(name.clone(), item.clone());
+    }
+    object.entry("id").or_insert(json!(local.id));
+    Ok(())
+}
+
 fn login(object: &mut Map<String, Value>, local: &Local, now_ms: i64) -> Result<(), Unmapped> {
     let password: Password = serde_json::from_value(local.value.clone()).map_err(|_| Unmapped::Unreadable)?;
     object.entry("id").or_insert(json!(local.id));
@@ -356,6 +369,23 @@ fn login(object: &mut Map<String, Value>, local: &Local, now_ms: i64) -> Result<
     }
     if old_password != password.password.as_str() && !old_password.is_empty() {
         object.insert("passwordChangedAt".into(), json!(password.updated_at.unwrap_or(now_ms)));
+    }
+    // The reports' keys, which the Kemlock apps and the web vault read (contract section 6). Where the Vault holds nothing, the server's
+    // stays: only an empty `healthIgnore` (every dismissal taken back) removes the key
+    if let Some(at) = password.password_changed_at {
+        object.insert("passwordChangedAt".into(), json!(at));
+    }
+    match &password.health_ignore {
+        Some(entries) if entries.is_empty() => {
+            object.remove("healthIgnore");
+        }
+        Some(entries) => {
+            object.insert("healthIgnore".into(), Value::Object(entries.clone()));
+        }
+        None => {}
+    }
+    if let Some(warning) = password.code_warning {
+        object.insert("codeWarning".into(), json!(warning));
     }
     let mut amethystora = object.get("amethystora").and_then(Value::as_object).cloned().unwrap_or_default();
     set_or_remove(&mut amethystora, "order", password.order.map(Value::from));
@@ -582,6 +612,7 @@ fn vault_kind_of(kem_kind: &str, plain: &Value) -> Option<&'static str> {
         kind::LOGIN => Some(KIND_PASSWORD),
         kind::OTP => Some(KIND_ACCOUNT),
         kind::BACKUP_CODES => Some(KIND_BACKUP_CODES),
+        kind::SETTINGS => Some(KIND_SETTINGS),
         kind::SSH_KEY | kind::KEY => Some(crate::protocol::KIND_KEY),
         kind::CERTIFICATE => Some(crate::protocol::KIND_CERTIFICATE),
         kind::NOTE => match plain.get("amethystora").and_then(|a| a.get("kind")).and_then(Value::as_str) {
@@ -611,6 +642,7 @@ pub fn take(kem_kind: &str, plain: &Value, existing: Option<&Local>, file: Optio
         KIND_PASSWORD => take_login(plain, existing, id),
         KIND_ACCOUNT => take_overlaid::<Account>(KIND_ACCOUNT, plain, existing, id),
         KIND_BACKUP_CODES => take_overlaid::<BackupService>(KIND_BACKUP_CODES, plain, existing, id),
+        KIND_SETTINGS => take_settings(plain, id),
         crate::protocol::KIND_KEY if kem_kind == kind::NOTE => take_aes(plain, existing, id, convert),
         crate::protocol::KIND_KEY => take_key(plain, existing, id, convert),
         crate::protocol::KIND_CERTIFICATE => take_certificate(plain, existing, convert),
@@ -649,9 +681,21 @@ fn take_login(plain: &Value, existing: Option<&Local>, id: String) -> Taking {
     password.added_at = plain.get("addedAt").and_then(number).unwrap_or(0);
     password.updated_at = plain.get("updatedAt").and_then(number);
     password.deleted_at = None;
+    password.password_changed_at = plain.get("passwordChangedAt").and_then(number);
+    password.health_ignore = plain.get("healthIgnore").and_then(Value::as_object).cloned();
+    password.account_id = s(plain, "accountId").filter(|id| !id.is_empty());
+    password.code_warning = plain.get("codeWarning").and_then(Value::as_bool);
     let value = serde_json::to_value(&password).ok()?;
     let meta = map::meta_of(KIND_PASSWORD, &value);
     Some(Ok(Read { kind: KIND_PASSWORD, name: map::name_of(KIND_PASSWORD, &value), id, meta, value, needs_file: false }))
+}
+
+/// The reports' settings as the server has them, normalised. Not merged with the vault's here: a conflict is merged field by field by
+/// the run (`merge_losing`), so that what only the vault changed is still sent.
+fn take_settings(plain: &Value, id: String) -> Taking {
+    let mut settings = ReportSettings::from_json(plain);
+    settings.id = id.clone();
+    Some(Ok(Read { kind: KIND_SETTINGS, name: "-".to_string(), id, meta: json!({}), value: settings.to_json(), needs_file: false }))
 }
 
 /// Times are whole numbers of milliseconds; the app also takes a fraction and rounds it
