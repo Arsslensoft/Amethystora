@@ -33,7 +33,7 @@ use super::{extra_of, flag, must_be_open, now_ms, number, optional_text, text};
 use crate::outside::{say, Action};
 use crate::peer::Peer;
 use crate::service::{Next, Service};
-use crate::sync::{is_metered, keep_news, load_connection, Cancel, NetHttp};
+use crate::sync::{apply_kept, is_metered, keep_news, load_connection, Cancel, NetHttp};
 
 /// The most logins one dismissal names
 const MOST_IDS: usize = 2000;
@@ -406,8 +406,11 @@ fn valid_email(text: &str) -> bool {
 /// One of the Kemlock Server's reports routes, over the account's login: never while a sync is running (two logins at once would use the
 /// refresh token twice, which a server takes for a theft)
 fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_>) -> Result<ReportAnswer, Expired> + Send + 'static) -> Next {
+    let persists = service.sync.persists.clone();
     let Some(store) = service.first_open(uid) else { return Next::refuse(Refusal::Closed) };
-    let Some(connection) = load_connection(store) else { return Next::Answer(json!({"ok": true, "net": "not-connected"})) };
+    let Some(mut connection) = load_connection(store) else { return Next::Answer(json!({"ok": true, "net": "not-connected"})) };
+    // A refresh token a run could not keep is the session's only live one: the spent one in the connection would end it
+    apply_kept(&persists, uid, store, &mut connection);
     let Some(busy) = service.sync.take_busy(uid) else { return Next::refuse(Refusal::Failed) };
     let net = service.sync.net.clone();
     let closes = service.closes_so_far(uid);

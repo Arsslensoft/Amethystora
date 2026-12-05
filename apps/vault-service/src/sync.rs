@@ -702,6 +702,20 @@ fn write_files(writer: &BatchWriter, groups: &[Group]) -> Vec<Vec<Option<BatchIt
     files
 }
 
+/// A refresh token the connection could not take when it was given (the vault closed on the run) is written now that the vault is open,
+/// over the spent one it holds, and `connection` is the one that carries it. Whatever uses the connection's login (a run, a report's
+/// call to the server) does this first: the spent token is a theft to a server, which ends the session.
+pub(crate) fn apply_kept(persists: &crate::sync_kemlock::Persists, uid: u32, store: &mut Store, connection: &mut Connection) {
+    let Some((device, refresh)) = persists.kept_for(uid) else { return };
+    if connection.kemlock.device_id != device {
+        return;
+    }
+    connection.refresh = Some(refresh.to_string());
+    if save_connection(store, connection).is_ok() {
+        persists.forget(uid);
+    }
+}
+
 /// Reads what the run needs on the loop and makes the thread's work. `Failed` means a slow thing of this account's is still
 /// going.
 fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> Result<Prepared, Refusal> {
@@ -711,25 +725,12 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
     let closes = service.closes_so_far(uid);
     let full = service.sync.users.get(&uid).is_some_and(|user| user.full) || manual;
     let access = service.sync.users.get_mut(&uid).and_then(|user| user.access.take());
-    let kept = service.sync.persists.kept_for(uid);
+    let persists = service.sync.persists.clone();
     let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
     let Some(mut connection) = load_connection(store) else { return Err(Refusal::Refused) };
-    // A refresh token the connection could not take when it was given (the vault closed on the run): written now that the vault is open, over the
-    // spent one it holds
-    let mut written = false;
-    let kept = match kept {
-        Some((device, refresh)) if connection.kemlock.device_id == device => Some(refresh),
-        _ => None,
-    };
-    if let Some(refresh) = kept {
-        connection.refresh = Some(refresh.to_string());
-        written = save_connection(store, &connection).is_ok();
-    }
+    apply_kept(&persists, uid, store, &mut connection);
     let Gathered { links, locals, unreadable, links_unreadable } = gather(store, &connection);
     let writer = store.batch_writer();
-    if written {
-        service.sync.persists.forget(uid);
-    }
     let Some(busy) = service.sync.take_busy(uid) else {
         // Put the token back: this run did not start
         if let Some(user) = service.sync.users.get_mut(&uid) {
