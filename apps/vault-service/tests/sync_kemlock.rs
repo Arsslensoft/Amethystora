@@ -789,8 +789,9 @@ fn a_connection_of_a_kind_that_is_gone_is_dropped_when_the_vault_opens_and_the_p
     rig.set_up();
     rig.password("p1", "Example", "person", "pw", "");
     // What an earlier version kept: a connection with no Kemlock state in it, and links; laid in the closed vault, which opens again
-    rig.inject(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, &json!({"address": "https://old.example.test", "email": "sam@old.example.test"}));
+    // The links first: each injection opens the vault again, and the opening after the connection drops it
     rig.inject(KIND_LINK, "0", "links", &Value::Null, &json!([]));
+    rig.inject(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, &json!({"address": "https://old.example.test", "email": "sam@old.example.test"}));
     assert_eq!(rig.items("password").len(), 1, "the vault keeps its items");
     assert!(rig.items(KIND_CONNECTION).is_empty(), "the connection is gone");
     assert!(rig.items(KIND_LINK).is_empty(), "and the links");
