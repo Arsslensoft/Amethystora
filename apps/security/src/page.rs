@@ -916,6 +916,36 @@ fn names(list: &[String]) -> String {
     i18n::with(|i18n| i18n.list_kind(list, ListKind::Unit))
 }
 
+/// What a USB device says it is, in a list the language's way: "keyboard, USB stick or disk"
+fn usb_kinds(kinds: &[String]) -> String {
+    let words: Vec<String> = kinds
+        .iter()
+        .filter_map(|kind| {
+            Some(match kind.as_str() {
+                "keyboard" => t!("keyboard"),
+                "mouse" => t!("mouse"),
+                "input" => t!("input device"),
+                "storage" => t!("USB stick or disk"),
+                "audio" => t!("sound device"),
+                "camera" => t!("camera"),
+                "printer" => t!("printer"),
+                "hub" => t!("hub"),
+                "smartcard" => t!("smart card reader"),
+                "wireless" => t!("wireless adapter"),
+                "communications" => t!("modem or network adapter"),
+                "other" => t!("its maker's own kind"),
+                _ => return None,
+            })
+        })
+        .collect();
+    i18n::with(|i18n| i18n.list_kind(&words, ListKind::Unit))
+}
+
+/// A device that says it is a keyboard and something more (a stick that types): the shape of a keystroke injector
+fn usb_types_and_more(device: &backend::UsbDevice) -> bool {
+    device.types() && device.kinds.iter().any(|kind| !["keyboard", "mouse", "input", "hub"].contains(&kind.as_str()))
+}
+
 // --- Settings --------------------------------------------------------------------------------------------------------
 
 /// The values a switch can take, in words
@@ -3521,11 +3551,23 @@ impl Security {
         add_part(t!("What watches and records"), watching);
         add_part(t!("What the image enforces"), enforced);
         add_part(t!("Off unless you turn it on"), optional);
+        if let Some(part) = (group == "devices").then(|| self.usb_part()).flatten() {
+            body.append(&wrapping(&t!("USB devices").to_uppercase(), &["category-subhead"]));
+            body.append(&part);
+        }
         body
     }
 
     /// A category's switches on its dedicated sub-page (`settings/<group>`)
     fn category_sections(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> Vec<gtk::Widget> {
+        let mut sections = self.category_switch_sections(switches, report, group);
+        if let Some(part) = (group == "devices").then(|| self.usb_part()).flatten() {
+            sections.push(self.collapsible_section("cat:devices:usb", &t!("USB devices"), &part, None, true).upcast());
+        }
+        sections
+    }
+
+    fn category_switch_sections(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> Vec<gtk::Widget> {
         let (watching, enforced, optional) = self.category_rows(switches, report, group);
         let kinds = [&watching, &enforced, &optional].iter().filter(|rows| !rows.is_empty()).count();
         if kinds < 2 {
@@ -3552,6 +3594,160 @@ impl Security {
             );
         }
         sections
+    }
+
+    // --- USB devices ---------------------------------------------------------------------------------------------
+
+    /// USB protection's devices, under Devices: what is plugged in and what is remembered, each allowed, blocked or
+    /// forgotten after an administrator's password, so that changing one's mind needs no terminal. Only `on` keeps
+    /// such a list: under `locked` every device works while the screen is unlocked, and `off` blocks nothing
+    fn usb_part(&self) -> Option<gtk::Widget> {
+        let (usb, notice) = {
+            let state = self.state.borrow();
+            (state.usb.clone()?, state.notice.clone())
+        };
+        if usb.mode != "on" {
+            return None;
+        }
+        let part = ui::vbox(10, &[]);
+        part.append(&ui::limit(
+            &wrapping(
+                &t!("A device that is not allowed is blocked when it is plugged in, and a notification asks about it. Blocking the keyboard or mouse you are using stops it at once."),
+                &["small-text", "soft"],
+            ),
+            640,
+        ));
+        if !notice.is_empty() {
+            part.append(&self::notice(&notice));
+        }
+        if let Some(error) = &usb.error {
+            part.append(&empty(error));
+            return Some(part.upcast());
+        }
+        // Root hubs stand for every device on their bus: nothing to choose there
+        let shown: Vec<&backend::UsbDevice> = usb.devices.iter().filter(|device| !device.root_hub).collect();
+        if shown.is_empty() {
+            part.append(&empty(&t!("No USB device is plugged in or remembered.")));
+        } else {
+            let mut rows: Vec<gtk::Widget> = Vec::new();
+            // What waits for an answer first, then what is plugged in, then what is only remembered
+            for pass in 0..3 {
+                for device in &shown {
+                    let at = if device.plugged && !device.allowed() {
+                        0
+                    } else if device.plugged {
+                        1
+                    } else {
+                        2
+                    };
+                    if at == pass {
+                        rows.push(self.usb_row(device).upcast());
+                    }
+                }
+            }
+            part.append(&list_card(rows));
+        }
+        let mut links: Vec<gtk::Widget> = vec![self
+            .link_button(&t!("Look again"), Some("refresh"), true, true, |this| {
+                let this = this.clone();
+                glib::spawn_future_local(async move {
+                    let usb = backend::usb().await;
+                    this.state.borrow_mut().usb = Some(usb);
+                    this.render();
+                });
+            })
+            .upcast()];
+        if usb.others > 0 {
+            links.push(
+                wrapping(
+                    &t!(
+                        "{count, plural, one {# rule written by hand is not listed: ame security usb shows it.} other {# rules written by hand are not listed: ame security usb shows them.}}",
+                        count = usb.others
+                    ),
+                    &["small-text", "faint"],
+                )
+                .upcast(),
+            );
+        }
+        part.append(&actions(links));
+        Some(part.upcast())
+    }
+
+    fn usb_row(&self, device: &backend::UsbDevice) -> gtk::Box {
+        let allowed = device.allowed();
+        let row = ui::hbox(14, &["list-row"]);
+        row.append(&status(if allowed { "ok" } else { "off" }));
+        let words = ui::vbox(1, &["grow"]);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        let id = if device.vendor.is_empty() { String::new() } else { format!("{}:{}", device.vendor, device.product) };
+        let name = if !device.name.is_empty() {
+            device.name.clone()
+        } else if !id.is_empty() {
+            id.clone()
+        } else {
+            t!("A USB device")
+        };
+        let label = ellipsized(&name, &["strong"]);
+        // Its serial tells two of one make apart
+        label.set_tooltip_text(Some(&if device.serial.is_empty() { name.clone() } else { t!("{name}, serial {serial}", name = name.as_str(), serial = device.serial.as_str()) }));
+        words.append(&label);
+        let meta = dotted(&[
+            usb_kinds(&device.kinds),
+            if device.plugged { t!("Plugged in") } else { t!("Not plugged in") },
+            if device.plugged && !device.remembered { t!("Until it is unplugged") } else { String::new() },
+            if id.is_empty() { String::new() } else { ltr(&id) },
+        ]);
+        words.append(&wrapping(&meta, &["small-text"]));
+        if usb_types_and_more(device) {
+            words.append(&wrapping(&t!("It says it is a keyboard and something else, so it can type by itself."), &["small-text", "faint"]));
+        }
+        row.append(&words);
+        row.append(&pill(&if allowed { t!("Allowed") } else { t!("Blocked") }, if allowed { "ok" } else { "off" }, true, false));
+        let button = if device.plugged && !allowed {
+            Some(self.usb_button("allow", &t!("Allow…"), &t!("Allowing…"), true, &t!("Lets it work now and after a restart. Asks for your password."), device))
+        } else if device.plugged && !device.hub {
+            Some(self.usb_button("block", &t!("Block…"), &t!("Blocking…"), false, &t!("Stops it at once and after a restart. Asks for your password."), device))
+        } else if !device.plugged && device.remembered {
+            Some(self.usb_button(
+                "forget",
+                &t!("Forget…"),
+                &t!("Forgetting…"),
+                false,
+                &t!("Plugged in again, it is blocked and asked about. Asks for your password."),
+                device,
+            ))
+        } else {
+            None
+        };
+        if let Some(button) = button {
+            button.set_valign(gtk::Align::Center);
+            row.append(&button);
+        }
+        row
+    }
+
+    /// Allows, blocks or forgets the device after an administrator's password, then reads the list again. Declining the
+    /// password changes nothing and says nothing
+    fn usb_button(&self, word: &'static str, label: &str, busy: &str, primary: bool, title: &str, device: &backend::UsbDevice) -> gtk::Button {
+        let (device, busy) = (device.clone(), busy.to_string());
+        self.button_with(label, Opts { small: true, primary, title: Some(title.to_string()), ..Default::default() }, move |this, button| {
+            button.set_sensitive(false);
+            if let Some(words) = ui::button_words(button) {
+                words.set_label(&busy);
+            }
+            let (this, device) = (this.clone(), device.clone());
+            glib::spawn_future_local(async move {
+                let outcome = backend::usb_change(word, &device).await;
+                this.state.borrow_mut().notice = match outcome {
+                    backend::UsbOutcome::Error(error) => error,
+                    _ => String::new(),
+                };
+                let usb = backend::usb().await;
+                this.state.borrow_mut().usb = Some(usb);
+                this.render();
+            });
+        })
     }
 
     /// Inline body and header state for Ransomware protection on the Settings page

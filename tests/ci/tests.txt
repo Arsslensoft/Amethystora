@@ -108,6 +108,7 @@ integration	bash $CTX/build_files/shared/test-theme-render.sh
 integration	bash $CTX/build_files/shared/test-tidy-downloads.sh
 integration	bash $CTX/build_files/shared/test-translate.sh
 integration	bash $CTX/build_files/shared/test-update-check.sh
+integration	bash $CTX/build_files/shared/test-usb.sh
 integration	bash $CTX/build_files/shared/test-vault-keep.sh
 integration	bash $CTX/build_files/shared/test-vault.sh $CTX
 integration	bash $CTX/build_files/shared/test-whats-new.sh
