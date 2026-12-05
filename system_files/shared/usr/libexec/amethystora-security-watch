@@ -2480,13 +2480,38 @@ firmware_drift() {
 # /usr is the image's, and every setuid program the image has is there. One anywhere else was put there
 # on this machine. Container storage is left out: it holds other distributions' sudo and su, which only
 # ever run inside their containers.
+# The homes are what it hunts in, and what made it slow: a developer's home holds millions of files in
+# caches and dependency trees. Left out are the trees a program fills by itself with what it downloads or
+# builds, where a setuid bit is an archive's or a build's and never runs as anybody else: .cache and each
+# Flatpak app's cache, .npm, .cargo/registry and .rustup, Go's, Maven's and Gradle's caches, Podman's, Docker's
+# and Flatpak's storage, and every node_modules and .git folder, each wherever it is in a home. The trade-off (the
+# maintainer's choice of 2026-12-02): a program that is already root could hide a setuid file in one of them
+# unswept, when root has easier ways to stay; a program of the account cannot make one that matters there or
+# anywhere, since a setuid file runs as its owner and only root can give one to root. Everything else in a
+# home is still swept. Rust's target folders are not left out: the name is too common to say what is in one.
+# A home on a filesystem of its own (the installer's btrfs subvolume) is swept on its own, since -xdev keeps
+# the sweep of /var off it, and not at all when it is mounted nosuid, where no setuid bit takes effect.
 # Bounded inside the unit's ten minutes: a home of millions of files must not keep every run from
 # finishing. A sweep cut short keeps what it found, and the next is a day later, as for any other.
+SWEEP_PRUNE=(.cache .npm .cargo/registry .rustup go/pkg/mod .m2/repository .gradle/caches
+    .local/share/containers .local/share/docker .local/share/flatpak '.var/app/*/cache')
 sweep_setuid() {
-    timeout 420 find /etc /var -xdev \
-        \( -path /var/lib/containers -o -path /var/lib/docker -o -path /var/lib/flatpak \
-        -o -path '/var/home/*/.local/share/containers' -o -path '/var/home/*/.local/share/flatpak' \) -prune -o \
-        -type f \( -perm -4000 -o -perm -2000 \) -print 2>/dev/null | sort
+    local home="${ROOT}/var/home" options
+    local -a starts=("${ROOT}/etc" "${ROOT}/var") prune=() dir
+    for dir in "${SWEEP_PRUNE[@]}"; do
+        prune+=(-o -path "${home}/*/${dir}")
+    done
+    # Anywhere in a home, at any depth
+    prune+=(-o \( -path "${home}/*" \( -name node_modules -o -name .git \) \))
+    if mountpoint -q "${home}" 2>/dev/null; then
+        options="$(findmnt -n -o OPTIONS --mountpoint "${home}" 2>/dev/null)"
+        [[ ",${options}," == *,nosuid,* ]] || starts+=("${home}")
+    fi
+    # Only folders are held against the patterns, and only files' modes are read
+    timeout 420 find "${starts[@]}" -xdev -type d \
+        \( -path "${ROOT}/var/lib/containers" -o -path "${ROOT}/var/lib/docker" -o -path "${ROOT}/var/lib/flatpak" \
+        "${prune[@]}" \) -prune -o \
+        -type f -perm /6000 -print 2>/dev/null | sed "s#^${ROOT}/#/#" | sort -u
 }
 sweep_to_list() { sweep_setuid >"${STATE}/setuid.list"; }
 drift_to_json() { DRIFT="$(drift | jq -R 'split("\t") | {change: .[0], path: .[1], detail: .[2]}' | jq -s .)"; }
@@ -3647,7 +3672,7 @@ timed() {
 
 # Each part is skipped while its switch is off. The ones that keep a place to read on from forget it, so
 # that turned on again they start from then, not from everything since they were turned off.
-if [[ "${SETTING[AUDIT_LOG]:-on}" != off ]]; then
+if [[ "${SETTING[AUDIT_LOG]:-off}" != off ]]; then
     # Once, after the update that made them one for each log: the checkpoints of each key are read no more
     rm -f "${STATE}"/audit-*.checkpoint "${STATE}"/sensor-*.checkpoint
     read_logs() {
@@ -3744,11 +3769,11 @@ else
     rm -f "${STATE}/drift.stamp"
 fi
 AUDIT=null
-[[ "${SETTING[AUDIT_LOG]:-on}" != off ]] && AUDIT="$(audit_status)"
+[[ "${SETTING[AUDIT_LOG]:-off}" != off ]] && AUDIT="$(audit_status)"
 DISK_UNLOCK="$(disk_unlock_status)"
 DURESS="$(duress_status)"
 SENSOR_STATE=null
-[[ "${SETTING[AUDIT_LOG]:-on}" != off ]] && SENSOR_STATE="$(sensor_status)"
+[[ "${SETTING[AUDIT_LOG]:-off}" != off ]] && SENSOR_STATE="$(sensor_status)"
 INTEGRITY_STATE=null
 [[ "${SETTING[APP_INTEGRITY]:-off}" != off ]] && INTEGRITY_STATE="$(integrity_status)"
 write_status() {

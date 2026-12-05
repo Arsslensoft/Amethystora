@@ -10,6 +10,8 @@
 // glass on any wallpaper. The glass is solid, the theme's own surfaces with nothing blurred and every picture freed,
 // while Reduce transparency is on (ame desktop comfort reduce-transparency), while GNOME's High Contrast is on (with
 // stronger outlines, themed/shell-glass.css.tpl) and while the power saver is on (the comfort module watches both).
+// While the computer runs on its battery (comfort's onBattery, from UPower) only the windows' glass rests: the windows
+// are drawn solid, since a pane under every window that is not in use keeps Mutter from culling anything below it.
 //
 // The frosted pictures are in glass/frost.js, the effect that draws a pane under a surface in glass/effect.js with
 // its shader in glass/lens.glsl; the parts that find GNOME's surfaces are glass/popups.js, glass/topbar.js,
@@ -77,7 +79,11 @@ export class Glass {
                 `changed::tint-${variant}`, () => this._syncTint(variant),
                 this);
         }
-        this._unlisten = this.comfort?.listen(() => this._syncSolid()) ?? null;
+        this._unlisten = this.comfort?.listen(() => {
+            this._syncSolid();
+            this._syncResting();
+        }) ?? null;
+        this._resting = this.windowsResting;
         this._freeId = 0;
         // Comfort learns the power profile a moment after it starts: logging in with the power saver on builds the
         // glass here and lets it go a few milliseconds later, which costs only that once
@@ -139,6 +145,11 @@ export class Glass {
         return this._solid ?? false;
     }
 
+    // Whether the windows' glass rests: on the battery, as comfort hears it from UPower
+    get windowsResting() {
+        return !!this.comfort?.onBattery;
+    }
+
     // The corners of a window's pane: the desktop style's, which its GTK stylesheet gives the windows too
     get windowRadius() {
         return this.style?.look.window ?? 16;
@@ -190,6 +201,7 @@ export class Glass {
             group.remove_style_class_name(CONTRAST);
         }
         this._solid = false;
+        this._resting = false;
     }
 
     // The other modules' own surfaces (the dock's pill): asked for again whenever one of them rebuilds its actors.
@@ -473,6 +485,17 @@ export class Glass {
             }
             this._topBar?.restyle();
         }
+    }
+
+    // On the battery or back on mains: the windows take their glass off, or put it on again, before the next frame
+    _syncResting() {
+        if (!this._running)
+            return;
+        const resting = this.windowsResting;
+        if (resting === this._resting)
+            return;
+        this._resting = resting;
+        this.windows?.resync();
     }
 
     // What the glass holds, let go of once the solid surfaces are in

@@ -1,8 +1,9 @@
 #!/usr/bin/bash
 # Off is off (PLAN-threat-detection, Measuring): after `ame security profile off` and a restart, no audit rule is
 # loaded, auditd and every unit of a security feature end at their ExecCondition=, at boot and when started, and
-# nothing is said; `profile default` and a restart bring back the machine as it was. Then the same with only
-# security.conf written by hand, as from a text console. A decoy key left from before is taken back with the audit
+# nothing is said; `profile light` and a restart bring back the machine as it was. The image ships the watcher, the
+# audit log and the scans off, so the machine to come back to is the light profile's, the cheapest that runs them.
+# Then the same with only security.conf written by hand, as from a text console. A decoy key left from before is taken back with the audit
 # log off. Last, TRIGGER_UNIT reaches the weekly scan's ExecCondition=: with VIRUS_SCAN=manual, its timer's start
 # is skipped and one by hand is not. The machine's own security.conf is put back at the end.
 # vmlab-paths: @sf/usr/libexec/amethystora-security-* @sf/usr/share/amethystora/audit/* @sf/usr/libexec/amethystora-hardening @sf/usr/lib/systemd/system/amethystora-* @sf/*just/security.just
@@ -145,7 +146,7 @@ check_off() {
 check_back() {
     local how="$1" report out
     settled
-    [[ "$("${CONFIG}" --profile)" == default ]] && ok "${how}: the switches read default" || not_ok "${how}: the switches read $("${CONFIG}" --profile)"
+    [[ "$("${CONFIG}" --profile)" == light ]] && ok "${how}: the switches read light" || not_ok "${how}: the switches read $("${CONFIG}" --profile)"
     out="$(diff "${STATE}/units" <(running active))"
     [[ -z "${out}" ]] && ok "${how}: the same units run as before ($(wc -l <"${STATE}/units"))" || not_ok "${how}: other units run than before" "${out}"
     out="$(diff "${STATE}/loaded" <(loaded))"
@@ -170,17 +171,17 @@ case "${SUITE_PHASE}" in
         if [[ -e "${CONF}" ]]; then cp -a "${CONF}" "${STATE}/original.conf"; else rm -f "${STATE}/original.conf"; fi
         "${CONFIG}" --profile >"${STATE}/original.profile"
         as_user "mkdir -p -m 0700 ~/.ssh"
-        check "ame security profile default" in_terminal 300 'Set the security profile default' y -- ame security profile default
-        cp -a "${CONF}" "${STATE}/default.conf"
+        check "ame security profile light" in_terminal 300 'Set the security profile light' y -- ame security profile light
+        cp -a "${CONF}" "${STATE}/light.conf"
         reboot_and_continue
         ;;
     2)
-        # The machine as the image ships it, to come back to
+        # The machine with the watcher, the audit log and the scans running, to come back to
         settled
         running active >"${STATE}/units"
         loaded >"${STATE}/loaded"
         faults "$(/usr/libexec/amethystora-security-status --json 2>/dev/null)" >"${STATE}/faults"
-        echo "# default: $(wc -l <"${STATE}/units") units run, $(auditctl -l 2>/dev/null | grep -c '^-') audit rules, plan: $(paste -sd ' ' /run/amethystora/sensor/plan 2>/dev/null)"
+        echo "# light: $(wc -l <"${STATE}/units") units run, $(auditctl -l 2>/dev/null | grep -c '^-') audit rules, plan: $(paste -sd ' ' /run/amethystora/sensor/plan 2>/dev/null)"
         # A decoy key as the generator makes it, its mark on its second line, as a machine on the thorough profile has
         if [[ -e "${DECOY}" ]]; then
             echo "# ${DECOY} is there already" && rm -f "${STATE}/decoy"
@@ -196,11 +197,11 @@ case "${SUITE_PHASE}" in
         ;;
     3)
         if [[ -e "${STATE}/decoy" ]]; then check_off "profile off" true; else skip "the decoy: the account had an id_backup of its own"; check_off "profile off" false; fi
-        check "ame security profile default" in_terminal 300 'Set the security profile default' y -- ame security profile default
+        check "ame security profile light" in_terminal 300 'Set the security profile light' y -- ame security profile light
         reboot_and_continue
         ;;
     4)
-        check_back "profile default"
+        check_back "profile light"
         # From a text console: the file alone, written as the profile left it, without the helper or a note
         cat "${STATE}/off.conf" >"${CONF}"
         lines >"${STATE}/history"
@@ -208,7 +209,7 @@ case "${SUITE_PHASE}" in
         ;;
     5)
         check_off "security.conf written by hand" false
-        cat "${STATE}/default.conf" >"${CONF}"
+        cat "${STATE}/light.conf" >"${CONF}"
         reboot_and_continue
         ;;
     6)

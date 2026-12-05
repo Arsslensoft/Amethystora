@@ -455,6 +455,29 @@ if busctl --system get-property org.freedesktop.UPower.PowerProfiles /org/freede
     within 2 saver_off
 fi
 
+# --- 17b: on battery the windows' glass rests, and comes back on mains power ---------------------------------------
+# upower-standin.py (suite 77's) says OnBattery until SIGUSR1 plugs it in; the panel's glass stays either way
+UPOWER_WORK="$(mktemp -d)"
+cp "$(dirname "$0")/upower-standin.py" "${UPOWER_WORK}/"
+chmod 0755 "${UPOWER_WORK}"
+chmod 0644 "${UPOWER_WORK}/upower-standin.py"
+systemctl stop upower.service
+systemctl mask --runtime upower.service >/dev/null
+: >/run/upower-standin.log
+systemd-run --collect --unit=vmlab-13-upower python3 "${UPOWER_WORK}/upower-standin.py" >/dev/null
+window_glass() { ev "(() => { ${PANE} return [p(Main.panel) !== 'none', p(${UNFOCUSED}) !== 'none'].join(' '); })()"; }
+resting() { [[ "$(ev "${G}.windowsResting")" == true && "$(window_glass)" == "true false" ]]; }
+awake() { [[ "$(ev "${G}.windowsResting")" == false && "$(window_glass)" == "true true" ]]; }
+check "17b on battery the unfocused window is solid, the panel keeps its glass, nothing is solid" within 5 resting
+same "17b on battery the glass itself is not solid" "$(ev "${G}.solid")" false
+kill -USR1 "$(systemctl show -p MainPID --value vmlab-13-upower)"
+check "17b on mains power the unfocused window's glass is back within 2 s" within 2 awake
+systemctl stop vmlab-13-upower.service 2>/dev/null
+pkill -f upower-standin.py 2>/dev/null
+systemctl unmask --runtime upower.service >/dev/null 2>&1
+systemctl start upower.service 2>/dev/null
+rm -rf "${UPOWER_WORK}"
+
 # --- 18-19: nothing threw, and the account as it was ----------------------------------------------------------------
 errors="$(journalctl -b "_UID=$(id -u "${TEST_USER}")" _COMM=gnome-shell --since "${since}" --no-pager -o cat 2>/dev/null |
     awk -v uuid="${UUID}" '/JS ERROR/ { block = $0; next } block && /@(resource|file):\/\// { block = block "\n" $0; next }

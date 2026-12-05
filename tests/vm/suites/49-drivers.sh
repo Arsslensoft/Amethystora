@@ -56,6 +56,8 @@ record() { /usr/libexec/amethystora-security-status --json 2>/dev/null | jq -c -
 next_args() { rpm-ostree kargs 2>/dev/null; }
 # The drift the security watcher saw at a run started now
 drift() { systemctl start amethystora-security-watch.service; jq -c '.drift // []' /var/lib/amethystora/security/status.json; }
+# The watcher ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 
 # --- Phase 1: the driver check, FireWire, the guard, the adapter set up ------------------------------------------
 if [[ "${SUITE_PHASE}" == 1 ]]; then

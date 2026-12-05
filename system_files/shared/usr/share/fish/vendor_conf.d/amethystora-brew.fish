@@ -8,7 +8,13 @@
 set -l brew_prefix /home/linuxbrew/.linuxbrew
 if status --is-interactive; and test -d $brew_prefix; and test (id -u) -ne 0
     if test -O $brew_prefix
-        $brew_prefix/bin/brew shellenv fish | source
+        # What `brew shellenv fish` prints for this prefix, written out so that a new terminal starts no Homebrew program
+        set --global --export HOMEBREW_PREFIX $brew_prefix
+        set --global --export HOMEBREW_CELLAR $brew_prefix/Cellar
+        set --global --export HOMEBREW_REPOSITORY $brew_prefix/Homebrew
+        fish_add_path --global --move --path $brew_prefix/bin $brew_prefix/sbin
+        if test -n "$MANPATH"; set --global --export MANPATH (string replace --regex '^:*(.*?):*$' ':$1' -- "$MANPATH"); end
+        if not set --query INFOPATH; set INFOPATH ''; end; set --global --export INFOPATH $brew_prefix/share/info $INFOPATH
 
         if test -d $brew_prefix/share/fish/completions
             set -ga fish_complete_path $brew_prefix/share/fish/completions

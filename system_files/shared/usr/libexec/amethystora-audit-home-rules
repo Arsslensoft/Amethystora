@@ -57,7 +57,7 @@ decide_sensor() {
         audit) return 1 ;;
     esac
     [[ -z "${ROOT}" ]] || return 1
-    [[ "${SETTING[AUDIT_LOG]:-on}" != off ]] || return 1
+    [[ "${SETTING[AUDIT_LOG]:-off}" != off ]] || return 1
     if [[ -x /usr/libexec/amethystora-hardening ]] && /usr/libexec/amethystora-hardening is-on audit-locked 2>/dev/null; then
         return 1
     fi

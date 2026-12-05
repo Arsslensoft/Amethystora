@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by every suite (run.mjs runs each as root in the VM, beside this file). A suite says one line per
 # check, as TAP does, and ends with `finish`:
 #
@@ -110,6 +111,31 @@ user_systemctl() { user_bus systemctl --user "$@"; }
 # each EXPECT (a Python regular expression) waited for, then SEND typed (term.py)
 in_terminal() { python3 "$(dirname "${BASH_SOURCE[0]}")/term.py" "$@"; }
 in_session() { user_bus systemd-run --user --pipe --wait --quiet --collect -- /usr/bin/bash -lc "$*"; }
+# security_on KEY...: the security watcher (WATCHER), the audit log (AUDIT_LOG), the virus scanner (VIRUS_SCAN, to
+# weekly) and the settings audit (SETTINGS_AUDIT) ship off. A suite that needs one turns it on first, as
+# `ame security settings` does: the helper sets it and each unit the setting names is restarted. It stays on after
+# the suite. False when a key needs a restart to apply (the audit log's rules load at boot): the suite then
+# restarts (reboot_and_continue) before it relies on it.
+security_on() {
+    local config=/usr/libexec/amethystora-security-config key value step restart=false
+    for key in "$@"; do
+        value=on
+        [[ "${key}" == VIRUS_SCAN ]] && value=weekly
+        "${config}" --is "${key}" "${value}" && continue
+        if ! "${config}" set "${key}" "${value}" >/dev/null 2>&1; then
+            not_ok "${key} could not be turned on"
+            continue
+        fi
+        for step in $("${config}" --list --json | jq -r --arg key "${key}" '.settings[] | select(.key == $key) | .applies[]'); do
+            case "${step}" in
+                reload) systemctl daemon-reload >/dev/null 2>&1 || true ;;
+                restart:*) systemctl restart "${step#restart:}" >/dev/null 2>&1 || true ;;
+                reboot) restart=true ;;
+            esac
+        done
+    done
+    [[ "${restart}" == false ]]
+}
 has_session() { [[ "$(loginctl show-user "${TEST_USER}" -p State --value 2>/dev/null)" == active ]]; }
 
 # Whether the home folders are a btrfs subvolume of their own, as the installer makes them and the hourly

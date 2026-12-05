@@ -405,7 +405,9 @@ printf '#!/usr/bin/bash\nprintf "%%s\\n" "$@" >"%s/notified"\n' "${T}" >"${T}/no
 
 unset AMETHYSTORA_WATCH_READER AMETHYSTORA_WATCH_ACCOUNTS
 export AMETHYSTORA_WATCH_AUDIT="${T}/audit.log"
+# The audit log ships off, and the watcher reads it only while it is on
 cat >"${AMETHYSTORA_SECURITY_CONF}" <<'EOF'
+AUDIT_LOG=on
 HARDENING=off
 JOURNAL=off
 LISTENERS=off
@@ -1728,6 +1730,28 @@ FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "journa
 jq -se 'length == 1 and .[0].account == "alice" and .[0].level == "normal" and (.[0].text | startswith("3 Amethystora Vault question"))' \
     <<<"${FOUND}" >/dev/null || fail "the Vault's questions given up after a wrong password: ${FOUND}"
 [[ -e "${T}/ran" ]] && fail "a name read from the journal ran a command"
+
+# --- The setuid sweep -------------------------------------------------------------------------------------------
+
+# A setuid file in a home is found, one in a cache or a dependency tree a program fills by itself is not, and
+# container storage stays left out
+SW="${R}/var/home/alice"
+mkdir -p "${SW}/bin" "${SW}/.cache/x" "${SW}/src/app/node_modules/y" "${SW}/src/app/.git/objects" \
+    "${SW}/.var/app/org.a.App/cache" "${SW}/.cargo/registry" "${SW}/src/app/target" "${R}/var/lib/containers/s" "${R}/etc/x"
+for file in bin/kept .cache/x/gone src/app/node_modules/y/gone src/app/.git/objects/gone .var/app/org.a.App/cache/gone \
+    .cargo/registry/gone src/app/target/kept; do
+    install -m 4755 /dev/null "${SW}/${file}"
+done
+install -m 2755 /dev/null "${R}/etc/x/kept"
+install -m 4755 /dev/null "${R}/var/lib/containers/s/gone"
+sed -i '/^SETUID_SWEEP=/d' "${AMETHYSTORA_SECURITY_CONF}"
+rm -f "${R}/var/lib/amethystora/security/swept"
+timeout 120 "${WATCH}" >/dev/null || fail "the run that sweeps for setuid programs failed"
+SWEPT="$(cat "${R}/var/lib/amethystora/security/setuid.list")"
+[[ "${SWEPT}" == "/etc/x/kept
+/var/home/alice/bin/kept
+/var/home/alice/src/app/target/kept" ]] || fail "the setuid sweep found: ${SWEPT}"
+echo "SETUID_SWEEP=off" >>"${AMETHYSTORA_SECURITY_CONF}"
 
 # --- Who can log in, chains of steps, what is said once, and how often --------------------------------------------
 

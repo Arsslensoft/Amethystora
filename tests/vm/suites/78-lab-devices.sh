@@ -32,6 +32,8 @@ no_adapter() { [[ ! -e /dev/ttyUSB0 ]]; }
 account_opens() { runuser -u "${TEST_USER}" -- sh -c 'exec 3<>/dev/ttyUSB0' 2>/dev/null; }
 acl_names_account() { getfacl -p /dev/ttyUSB0 2>/dev/null | grep -qx "user:${TEST_USER}:rw-"; }
 drift() { systemctl start amethystora-security-watch.service; jq -c '.drift // []' /var/lib/amethystora/security/status.json; }
+# The watcher ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 session_terminal() {
     local steps=()
     while [[ $# -gt 0 && "$1" != -- ]]; do steps+=("$1"); shift; done
