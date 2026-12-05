@@ -94,8 +94,8 @@ pub fn most_guessable_guesses(matcher: &Matcher, password: &[u16], mut matches: 
         optimal[k].insert(l, Cell { g, pi, bruteforce });
     }
 
-    for k in 0..n {
-        for &index in &by_j[k] {
+    for (k, ending) in by_j.iter().enumerate().take(n) {
+        for &index in ending {
             let (i, estimate) = {
                 let m = &mut matches[index];
                 (m.i, estimate_guesses(matcher, m, n))

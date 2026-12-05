@@ -396,7 +396,7 @@ fn find_repeat(password: &[u16], from: usize) -> Option<Repeat> {
 fn anchored_base_len(token: &[u16]) -> usize {
     let len = token.len();
     for group in 1..=len / 2 {
-        if len % group == 0 && token.chunks(group).all(|chunk| chunk == &token[..group]) {
+        if len.is_multiple_of(group) && token.chunks(group).all(|chunk| chunk == &token[..group]) {
             return group;
         }
     }
