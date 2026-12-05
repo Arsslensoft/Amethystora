@@ -3,7 +3,9 @@
 
 use std::fmt;
 
-use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
+use aes::cipher::{BlockCipherDecrypt, KeyInit};
+#[cfg(any(test, feature = "fake-server"))]
+use aes::cipher::BlockCipherEncrypt;
 use aes::Aes256;
 use base64::Engine;
 use hmac::{Hmac, Mac};
