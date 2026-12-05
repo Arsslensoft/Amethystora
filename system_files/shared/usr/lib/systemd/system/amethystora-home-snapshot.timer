@@ -1,7 +1,8 @@
 [Unit]
-Description=Hourly read-only snapshot of the home folders, for ransomware protection
+Description=Read-only snapshots of the home folders, for ransomware protection
 
 [Timer]
+# Every hour until ame security ransomware frequency says otherwise, in a drop-in of its own (amethystora-snapshot-settings)
 OnCalendar=hourly
 # A laptop that was closed on the hour takes its snapshot when it is opened again
 Persistent=true

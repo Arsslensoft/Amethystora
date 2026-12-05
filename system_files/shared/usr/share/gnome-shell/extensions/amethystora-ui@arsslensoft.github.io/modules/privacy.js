@@ -9,7 +9,10 @@
 //  - walk-away lock, a security switch (WALK_AWAY in /etc/amethystora/security.conf, off): the screen locks when the
 //    paired phone has left and the computer is left alone; it never unlocks (privacy/away.js);
 //  - a new network's zone: the first time a network is joined, a notification names its firewall zone and what that
-//    means, with Open Security; it switches nothing (privacy/zone.js).
+//    means, with Open Security; it switches nothing (privacy/zone.js);
+//  - the USB question: while USB protection blocks every new device (ame security usb on), a device plugged in brings
+//    a notification that asks whether to allow it, with an administrator's password; Security lists them all to change
+//    one's mind (privacy/usb.js). It has no key: it follows the protection, which is the machine's choice.
 //
 // Each part exists only while its key (or, for walk-away lock, a phone leaving) asks for it, and idles on signals: no
 // timer runs while nothing happens. The keys are org.gnome.shell.extensions.amethystora-ui.privacy, written by ame
@@ -21,6 +24,7 @@ import {Away} from './privacy/away.js';
 import {Connections} from './privacy/connections.js';
 import {Guard} from './privacy/guard.js';
 import {Shield} from './privacy/shield.js';
+import {UsbQuestion} from './privacy/usb.js';
 import {Zone} from './privacy/zone.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.privacy';
@@ -45,6 +49,10 @@ export class Privacy {
         this._part('the shield', () => this._syncShield());
         this._part('network by app', () => this._syncConnections());
         this._part('the zone notice', () => this._syncZone());
+        this._part('the USB question', () => {
+            this._usb = new UsbQuestion(this._ext);
+            this._usb.start().catch(e => console.error(`Amethystora UI: the USB question failed: ${e.message}`));
+        });
         this._part('walk-away lock', () => {
             this._away = new Away(this._ext);
             this._away.start();
@@ -56,6 +64,8 @@ export class Privacy {
         // The share guard first, so that its covers and the compositor's unredirection go whatever the others do
         this._part('the share guard', () => this._guard?.stop());
         this._guard = null;
+        this._part('the USB question', () => this._usb?.stop());
+        this._usb = null;
         this._part('walk-away lock', () => this._away?.stop());
         this._away = null;
         this._part('the zone notice', () => this._zone?.stop());
@@ -145,6 +155,7 @@ ${e.stack}`);
             connections: this._connections?.state() ?? null,
             away: this._away?.state() ?? null,
             zone: this._zone?.state() ?? null,
+            usb: this._usb?.state() ?? null,
         };
     }
 
@@ -166,5 +177,9 @@ ${e.stack}`);
 
     get zone() {
         return this._zone;
+    }
+
+    get usb() {
+        return this._usb;
     }
 }

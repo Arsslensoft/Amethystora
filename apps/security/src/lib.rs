@@ -97,7 +97,7 @@ pub(crate) enum Begun {
 /// The events the Events page draws at first, and each time it is asked for more
 pub(crate) const EVENTS_AT_ONCE: usize = 50;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct PageState {
     pub page: String,
     pub search: String,
@@ -126,6 +126,8 @@ pub(crate) struct PageState {
     pub events: Option<Events>,
     /// The folders of this home the hourly snapshots leave out
     pub snapshot_excludes: Option<backend::SnapshotExcludes>,
+    /// USB protection's devices, to allow, block or forget one
+    pub usb: Option<backend::Usb>,
 }
 
 pub struct Security {
@@ -142,6 +144,8 @@ pub struct Security {
     permissions: RefCell<Vec<backend::App>>,
     // --- What security.js kept ------------------------------------------------------------------------------
     state: RefCell<PageState>,
+    /// What the page was last drawn from: read again the same, it is not drawn again
+    drawn: amethystora_ui::keep::Drawn,
     live: RefCell<page::Live>,
     reloading: Cell<bool>,
     /// Something changed while everything was being read: it is read once more after
@@ -206,6 +210,7 @@ impl Security {
             scan: RefCell::new(None),
             permissions: RefCell::new(Vec::new()),
             state: RefCell::new(PageState { page: "overview".into(), events_shown: EVENTS_AT_ONCE, ..Default::default() }),
+            drawn: Default::default(),
             live: RefCell::new(page::Live::default()),
             reloading: Cell::new(false),
             again: Cell::new(false),
@@ -221,6 +226,7 @@ impl Security {
         shell.window.set_title(Some(&t!("Amethystora Security")));
         shell.window.set_content(Some(&this.frame.root));
         this.narrow();
+        this.follow_motion();
         this.keys();
         this.drops();
         // Nothing has the keyboard's focus until it is used, as on the page: otherwise the first command one can
@@ -292,7 +298,24 @@ impl Security {
             let weak = self.me.clone();
             glib::idle_add_local_once(move || {
                 if let Some(this) = weak.upgrade() {
-                    this.render();
+                    this.refresh();
+                }
+            });
+        }
+    }
+
+    /// GNOME's animations turned on or off, or reduced motion asked for: the page's sections open as it now says, the
+    /// page drawn again in place
+    fn follow_motion(&self) {
+        let Some(settings) = gtk::Settings::default() else { return };
+        for name in ["gtk-enable-animations", amethystora_ui::ui::REDUCED_MOTION] {
+            if settings.find_property(name).is_none() {
+                continue;
+            }
+            let weak = self.me.clone();
+            settings.connect_notify_local(Some(name), move |_, _| {
+                if let Some(this) = weak.upgrade() {
+                    this.refresh();
                 }
             });
         }
@@ -787,7 +810,7 @@ impl Security {
                     if was_running {
                         this.render_nav();
                     } else {
-                        this.render();
+                        this.refresh();
                     }
                     this.watch_machine();
                     return;
@@ -804,7 +827,7 @@ impl Security {
                         return;
                     }
                 }
-                this.render();
+                this.refresh();
             });
         });
         self.machine_timer.replace(Some(source));
@@ -843,6 +866,7 @@ impl Security {
         let switches = glib::spawn_future_local(backend::switches());
         let events = glib::spawn_future_local(backend::events());
         let left_out = glib::spawn_future_local(backend::snapshot_excludes());
+        let usb = glib::spawn_future_local(backend::usb());
         // The switches answer in a moment and the report takes seconds: once a page has been drawn, a switch turned
         // on shows as on without waiting for the rest
         let switches = switches.await.unwrap_or_default();
@@ -854,7 +878,7 @@ impl Security {
             state.snapshot_excludes = Some(left_out);
         }
         if drawn {
-            self.render();
+            self.refresh();
         }
         let report = report.await.unwrap_or_default();
         let scanner = scanner.await.unwrap_or_default();
@@ -862,6 +886,7 @@ impl Security {
         let inventory = inventory.await.unwrap_or_default();
         let permissions = permissions.await.unwrap_or_default();
         let events = events.await.unwrap_or_default();
+        let usb = usb.await.unwrap_or_default();
         self.permissions.replace(permissions.apps.clone());
         let machine_running = scanner.machine.running;
         {
@@ -872,6 +897,7 @@ impl Security {
             state.inventory = Some(inventory);
             state.permissions = Some(permissions);
             state.events = Some(events);
+            state.usb = Some(usb);
             if let Some(progress) = self.progress() {
                 state.running = Some(progress);
             }
@@ -880,7 +906,7 @@ impl Security {
             self.watch_machine();
         }
         self.reloading.set(false);
-        self.render();
+        self.refresh();
         if self.again.take() {
             let this = self.rc();
             glib::spawn_future_local(async move { this.reload().await });
@@ -899,6 +925,8 @@ impl Security {
             "/etc/systemd/resolved.conf.d".into(),
             "/etc/NetworkManager/conf.d".into(),
             "/etc/firewalld".into(),
+            // USB protection's rules, which amethystora-usb, the terminal and USBGuard itself write
+            "/etc/usbguard".into(),
             live::home(".config/amethystora"),
             live::home(".local/share/flatpak/overrides"),
         ];

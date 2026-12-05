@@ -890,11 +890,14 @@ if [[ ${#REALTIME_UNITS[@]} -gt 0 ]]; then
     fi
 fi
 
-# Ransomware protection is a timer, so when it is on, the latest snapshot is expected to be at most an
-# hour or two old. Each is named for when it was taken, and /var/home/.snapshots is readable by anyone.
+# Ransomware protection is a timer, so when it is on, the latest snapshot is expected to be at most two of its
+# intervals and an hour old: every hour unless `ame security ransomware frequency` chose another, which
+# amethystora-snapshot-settings says. Each is named for when it was taken, and /var/home/.snapshots is readable by anyone.
 SNAPSHOT_TIMER=false
 systemctl is-enabled --quiet amethystora-home-snapshot.timer 2>/dev/null && SNAPSHOT_TIMER=true
 if [[ "${SNAPSHOT_TIMER}" == true ]]; then
+    EVERY="$(/usr/libexec/amethystora-snapshot-settings every 2>/dev/null || true)"
+    [[ "${EVERY}" =~ ^[0-9]+$ ]] || EVERY=3600
     LATEST=""
     for dir in /var/home/.snapshots/*; do
         [[ "${dir##*/}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$ ]] && LATEST="${dir##*/}"
@@ -906,24 +909,34 @@ if [[ "${SNAPSHOT_TIMER}" == true ]]; then
         COMMAND="journalctl -u amethystora-home-snapshot.service -n 40"
         report watching home-snapshots check "$(gettext "Ransomware protection")" \
             "$(gettext "Ransomware protection is on, but no snapshot has been taken")" "$(gettext "See why with:")"
-    elif [[ $((NOW - TAKEN)) -gt 10800 ]]; then
+    elif [[ $((NOW - TAKEN)) -gt $((EVERY * 2 + 3600)) ]]; then
         COMMAND="journalctl -u amethystora-home-snapshot.service -n 40"
         HOURS="$(((NOW - TAKEN) / 3600))"
+        if [[ "${EVERY}" == 3600 ]]; then
+            SAID="$(gettext "They are taken every hour. See why the last ones were not with:")"
+        else
+            SAID="$(gettext "They are taken on the schedule chosen with ame security ransomware frequency. See why the last ones were not with:")"
+        fi
         report watching home-snapshots check "$(gettext "Ransomware protection")" \
             "$(eval_ngettext "The latest snapshot of the home folders is \${HOURS} hour old" "The latest snapshot of the home folders is \${HOURS} hours old" "${HOURS}")" \
-            "$(gettext "They are taken every hour. See why the last ones were not with:")"
+            "${SAID}"
     else
         AT="$(date -d "@${TAKEN}" '+%H:%M')"
+        if [[ "${EVERY}" == 3600 ]]; then
+            SAID="$(eval_gettext "The home folders are snapshotted every hour. The latest is from \${AT}")"
+        else
+            SAID="$(eval_gettext "The home folders are snapshotted on the schedule chosen. The latest is from \${AT}")"
+        fi
         # The folders left out of them (amethystora-snapshot-exclude), which only root chooses: said, never a warning
-        LEFT_OUT="$(grep -cE '^/var/home/[^/]+/.' /etc/amethystora/snapshot-excludes 2>/dev/null || true)"
+        LEFT_OUT="$(grep -E '^(/var)?/home/[^/]+/.' /etc/amethystora/snapshot-excludes 2>/dev/null | sed -e 's#/*$##' -e 's#^/home/#/var/home/#' | sort -u | grep -c . || true)"
         if [[ "${LEFT_OUT:-0}" -gt 0 ]]; then
             COMMAND="ame security ransomware exclude list"
             report watching home-snapshots ok "$(gettext "Ransomware protection")" \
-                "$(eval_gettext "The home folders are snapshotted every hour. The latest is from \${AT}")" \
+                "${SAID}" \
                 "$(eval_ngettext "\${LEFT_OUT} folder is left out of them. See which with:" "\${LEFT_OUT} folders are left out of them. See which with:" "${LEFT_OUT}")"
         else
             report watching home-snapshots ok "$(gettext "Ransomware protection")" \
-                "$(eval_gettext "The home folders are snapshotted every hour. The latest is from \${AT}")"
+                "${SAID}"
         fi
     fi
 fi
@@ -1129,13 +1142,29 @@ if [[ -r "${MODULES_DIR}/modules.dep" && -r /proc/modules ]]; then
         name = $1; sub(/.*\//, "", name); sub(/\.ko(\.[a-z0-9]+)?$/, "", name); gsub(/-/, "_", name)
         print kind, name
     }' "${MODULES_DIR}/modules.dep")
-    while read -r name _; do
-        if [[ -z "${IMAGE_MODULES[${name}]+set}" ]]; then
+    # The loaded modules, read twice, each time with cat, straight through. `read` from /proc/modules itself reads ahead
+    # and seeks back after each line, and the kernel writes the list anew for each seek: a module loaded meanwhile (it
+    # goes first) moves every line, and the read lands inside one, which made nf_nat "f_nat" and i915 "915", two
+    # modules "that did not come with this image" (2026-11-28). A name only one of the two reads has was loaded or taken
+    # away in between and is left out; one both have is loaded. A loaded module /sys/module does not show is hiding there,
+    # which is what a rootkit does to stay out of lsmod's sight in sysfs.
+    # Only a module that is Live in both (one being loaded or taken away is Loading or Unloading, and has no folder for a
+    # moment), and still Live in a third read after its folder was looked for
+    declare -A FIRST_READ=()
+    while read -r name _ _ _ state _; do
+        [[ "${state}" == Live ]] && FIRST_READ["${name}"]=1
+    done < <(cat /proc/modules)
+    while read -r name _ _ _ state _; do
+        [[ "${name}" =~ ^[A-Za-z0-9_]+$ && "${state}" == Live && -n "${FIRST_READ[${name}]:-}" ]] || continue
+        if [[ ! -d "/sys/module/${name}" ]]; then
+            cat /proc/modules | grep -q "^${name} [0-9]* [0-9-]* [^ ]* Live " || continue
+            SIGNS+=("$(eval_gettext "The kernel module \${name} is loaded but hidden from /sys/module")")
+        elif [[ -z "${IMAGE_MODULES[${name}]+set}" ]]; then
             SIGNS+=("$(eval_gettext "The kernel module \${name} did not come with this image")")
         elif [[ "$(cat "/sys/module/${name}/taint" 2>/dev/null)" == *E* && "${IMAGE_MODULES[${name}]}" != extra ]]; then
             SIGNS+=("$(eval_gettext "The kernel module \${name} is not signed")")
         fi
-    done </proc/modules
+    done < <(cat /proc/modules)
 fi
 for interface in /sys/class/net/*; do
     name="${interface##*/}"

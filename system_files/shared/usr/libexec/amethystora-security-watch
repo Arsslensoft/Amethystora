@@ -5,7 +5,7 @@
 #
 #   - The audit log. The rules in /etc/audit/rules.d record writes to what would let something survive a
 #     reboot or reach root, kernel modules loaded from a login, and programs opening input devices.
-#     Each run reads what is new since the last, one checkpoint per key.
+#     Each run reads what is new since the last in one pass over each log, with one checkpoint for each log.
 #   - The journal: accounts locked by faillock, wrong sudo and administrator passwords, and USB devices
 #     USBGuard blocked. A few of those are someone typing badly; more is someone guessing.
 #   - Network protection's alerts (amethystora-ips.service): each connection Suricata blocked, and what
@@ -28,7 +28,8 @@
 #     (amethystora-integrity). Chains of steps put what they find together.
 #
 # The first run only records where things stand. After it, anything new is written to the history and,
-# unless it is routine, to the unread list `ame security events` shows, with one notification a run.
+# unless it is routine, to the unread list `ame security events` shows. The same finding is said once (SAID), and a
+# notification comes at most once an hour with what was found since, or at once for something critical.
 #
 # Each part is a switch of its own in /etc/amethystora/security.conf (`ame security settings` lists them):
 # off, record (to the history, without a notification) or on. The watcher as a whole is WATCHER.
@@ -62,11 +63,24 @@ HISTORY="${ROOT}/var/log/amethystora-security-events.jsonl"
 # The history before it held facts, one "date time  text" a line: shown once more, then left as it is
 OLD_HISTORY="${ROOT}/var/log/amethystora-security-events.log"
 HISTORY_KEPT=5000
+# What was said already, one "FINGERPRINT TIME" a line: a finding's part, account and sentence with its numbers taken out
+# (a count, a process, a time). The same finding is said once and then only recorded, for 30 days, and a critical one for a
+# day, so that what an owner has seen does not come back at every run and something critical that goes on is said again.
+SAID="${STATE}/said"
+REPEAT_QUIET=$((30 * 86400))
+REPEAT_QUIET_CRITICAL=86400
+SAID_KEPT=20000
+# A notification of normal findings at most once an hour to each audience, with what was held back since in it; a
+# critical one at once. AMETHYSTORA_WATCH_PACE is for test-security-watch.sh, read only with a stand-in root.
+NOTIFY_EVERY=3600
+[[ -n "${ROOT}" && "${AMETHYSTORA_WATCH_PACE:-}" =~ ^[0-9]+$ ]] && NOTIFY_EVERY="${AMETHYSTORA_WATCH_PACE}"
 # The setuid sweep reads every file under /etc and /var, home directories included
 SWEEP_EVERY=$((24 * 3600))
 AUDIT_KEYS=(identity privilege persistence hardening modules input-capture user-programs exec-watch agent-clis credentials decoy injection)
 # ...of which these are read by parts of their own, from the kernel's raw records, rather than as sentences
 AUDIT_OWN=" exec-watch agent-clis credentials decoy injection "
+# The most different things one key says in a run; what comes past it is counted in one finding of its own
+AUDIT_CAP=300
 TEXT=/usr/libexec/amethystora-security-text
 
 [[ "${EUID}" -eq 0 || "${1:-}" == --keys ]] || { echo "${0##*/} needs root." >&2; exit 77; }
@@ -114,6 +128,21 @@ rm -f "${STATE}"/*.checkpoint.new
 NOW="$(date +%s)"
 LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 [[ "${LAST_RUN}" =~ ^[0-9]+$ ]] || LAST_RUN=""
+# A run started and never finished (its time limit, a kill) moved no checkpoint, and the next reads the same again: the
+# runs in a row that did not finish are counted (UNFINISHED), said, and from the second the snapshots they could not get
+# through are passed over, so that the watcher cannot stay stuck on them and blind to what comes after
+UNFINISHED=0
+STARTED="$(cat "${STATE}/run-started" 2>/dev/null || true)"
+FINISHED="$(cat "${STATE}/run-finished" 2>/dev/null || true)"
+if [[ "${STARTED}" =~ ^[0-9]+$ && ( ! "${FINISHED}" =~ ^[0-9]+$ || "${FINISHED}" -lt "${STARTED}" ) ]]; then
+    UNFINISHED="$(cat "${STATE}/unfinished" 2>/dev/null || echo 0)"
+    [[ "${UNFINISHED}" =~ ^[0-9]+$ ]] || UNFINISHED=0
+    UNFINISHED=$((UNFINISHED + 1))
+    echo "${UNFINISHED}" >"${STATE}/unfinished"
+else
+    rm -f "${STATE}/unfinished"
+fi
+echo "${NOW}" >"${STATE}/run-started"
 
 # Every part of this is a switch in /etc/amethystora/security.conf, read once: off, it is not read at all;
 # record, what it finds goes to the history without a notification; on, it is said. WATCHER=off stops the
@@ -132,10 +161,18 @@ done < <(/usr/libexec/amethystora-security-config --all)
 #   allow=ENTRY  what `ame security allow KEY ENTRY` would add for it to stop being said
 #   at=POINT     the snapshot to go back to, which Backups opens
 #   tell=NAME    said to that account's sessions alone, since it is about that account's own things
+#   sum=HASH     what the file it is about holds now (content_sum), which tells a change said before from a new one
 # Each finding has an id, which is all the page ever sends back.
+#
+# Beside each finding, in STEPS, whether it is a step of a chain (read_chains): every finding is, recorded or said, but
+# what the owner allowed and what the part that found it knows to be routine by what it is (ROUTINE=1 before add: a
+# program's reach the kernel refused or that stayed in its own sandbox, a busy hour in which nothing was encrypted, a key
+# written in ~/.ssh, a file taken away from a home, the Vault's own files as it writes them, a switch's own change).
 FINDINGS=()
+STEPS=()
 MODE=on
 ALLOWED_HIT=0
+ROUTINE=0
 # An entry made of somebody else's words, kept as the allowlist would match it: \ * ? [ stand for themselves. The
 # one wildcard on purpose is the trailing " *" of "this program, any file" (the credentials chain's).
 glob_safe() {
@@ -148,14 +185,15 @@ glob_safe() {
     printf '%s%s' "${v}" "${tail}"
 }
 add() {
-    local level="$1" key="$2" account="$3" tactic="$4" text fact facts=() value
+    local level="$1" key="$2" account="$3" tactic="$4" text fact facts=() value step=1
+    [[ "${ROUTINE}" == 1 ]] && step=""
     [[ "${MODE}" == record ]] && level=quiet
     [[ "${account}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ && "${account}" != unset ]] || account=-
     text="$("${TEXT}" "$5")"
     shift 5
     for fact in "$@"; do
         # A fact that would not be shown as it is, is not kept: an entry has to be one the allowlist takes
-        [[ "${fact}" =~ ^(allow|at|tell)=([^[:cntrl:]]{1,1024})$ ]] || continue
+        [[ "${fact}" =~ ^(allow|at|tell|sum)=([^[:cntrl:]]{1,1024})$ ]] || continue
         [[ "${BASH_REMATCH[1]}" != allow ]] || allowlist_feature "${key}" || continue
         value="${BASH_REMATCH[2]}"
         # The entry is what a click on Allow… adds to the allowlist, and an allowlist entry is a glob: words an
@@ -164,8 +202,9 @@ add() {
         facts+=(--arg "${BASH_REMATCH[1]}" "${value}")
     done
     # What the owner allowed is kept, marked, and builds no chain of steps (CHAINS)
-    [[ "${ALLOWED_HIT}" == 1 ]] && facts+=(--arg allowed yes)
-    ALLOWED_HIT=0
+    [[ "${ALLOWED_HIT}" == 1 ]] && { facts+=(--arg allowed yes); step=""; }
+    ALLOWED_HIT=0 ROUTINE=0
+    STEPS+=("${step}")
     FINDINGS+=("$(jq -nc --arg id "${NOW}-${#FINDINGS[@]}" --argjson time "${NOW}" --arg level "${level}" \
         --arg key "${key}" --arg account "${account}" --arg tactic "${tactic}" --arg text "${text}" "${facts[@]}" \
         '{$id, $time, $level, $key, $account, $tactic, $text} + ($ARGS.named | del(.id, .time, .level, .key, .account, .tactic, .text))')")
@@ -175,7 +214,9 @@ add() {
 
 # The allowlists (amethystora-security-allow): the image's entries in /usr/share, the machine's in /etc. An
 # entry is a glob, against a path or a program as the feature reads it, or the exact words the feature gave;
-# ~/ at its start stands for every home.
+# ~/ at its start stands for every home. /home is a link to /var/home, and the kernel names a program or a file by
+# where it really is, so an entry under /home/ (Homebrew's prefix, as its own documents write it) is read as under
+# /var/home/ too: the same folders, with whoever could write to them then.
 ALLOW_SHIPPED=/usr/share/amethystora/allow.d
 ALLOW_MACHINE="${ROOT}/etc/amethystora/allow.d"
 declare -A ALLOWLIST=()
@@ -184,7 +225,8 @@ allowlist_feature() { [[ "${ALLOW_FEATURES}" == *" $1 "* ]]; }
 allowlist_load() {
     [[ -z "${ALLOWLIST[$1]+set}" ]] || return 0
     ALLOWLIST["$1"]="$(cat "${ALLOW_SHIPPED}/$1" "${ALLOW_MACHINE}/$1" 2>/dev/null |
-        grep -vE '^[[:space:]]*(#|$)' | sed 's#^~/#/var/home/*/#; s# ~/# /var/home/*/#g')"
+        grep -vE '^[[:space:]]*(#|$)' | sed 's#^~/#/var/home/*/#; s# ~/# /var/home/*/#g' |
+        sed -E '/(^| )\/home\//{p; s#(^| )/home/#\1/var/home/#g}')"
 }
 allowed() {
     local feature="$1" entry="$2" pattern
@@ -225,7 +267,7 @@ switched() {
     MODE="${SETTING[$1]:-on}"
     shift
     [[ "${MODE}" == off ]] || "$@"
-    MODE=on ALLOWED_HIT=0
+    MODE=on ALLOWED_HIT=0 ROUTINE=0
 }
 
 # When a switch's own command changed something (amethystora-security-config note), what root's processes
@@ -249,9 +291,11 @@ declare -A AUDIT_WHAT=(
     [input-capture]="A program read the keyboard or another input device directly"
     [user-programs]="A command or launcher in a home folder changed"
 )
-# Changing accounts is these programs' job: a new password is not news
+# Changing accounts is these programs' job: a new password is not news. Fedora 42 merged /usr/sbin into /usr/bin, and
+# the kernel names a program by where it is, so each is here under both
 ACCOUNT_TOOLS=" /usr/bin/passwd /usr/sbin/useradd /usr/sbin/usermod /usr/sbin/userdel /usr/sbin/groupadd \
 /usr/sbin/groupmod /usr/sbin/groupdel /usr/bin/gpasswd /usr/sbin/chpasswd /usr/bin/chage \
+/usr/bin/useradd /usr/bin/usermod /usr/bin/userdel /usr/bin/groupadd /usr/bin/groupmod /usr/bin/groupdel /usr/bin/chpasswd \
 /usr/libexec/accounts-daemon /usr/bin/systemd-sysusers "
 # Programs already seen opening input devices: the first time is news, the hundredth is a game
 INPUT_SEEN="${STATE}/input-programs"
@@ -283,42 +327,46 @@ if [[ -r "${SENSOR_RUN}/plan" ]]; then
     done <"${SENSOR_RUN}/plan"
 fi
 
-# What is new since the last read of NAME, one checkpoint each: audit_since NAME AUSEARCH-ARGUMENT... The
-# source is the sensor's log for a key the plan gives it, auditd's otherwise. With a stand-in root,
-# AMETHYSTORA_WATCH_AUDIT names a stand-in audit log, in the raw form the kernel writes, which the tests plant.
+# What is new in each log is read once a run, in one pass (audit_extract): every record of every event since the last
+# run, raw, into a file of root's, from which each part then asks only for its own (audit_since NAME
+# AUSEARCH-ARGUMENT...). The source is the sensor's log for a key the plan gives it, auditd's otherwise. A pass over the
+# whole log for each key, a dozen a run, was most of what a run cost. With a stand-in root, AMETHYSTORA_WATCH_AUDIT names
+# a stand-in audit log, in the raw form the kernel writes, which the tests plant.
 AUDIT_INPUT=()
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_AUDIT:-}" ]] && AUDIT_INPUT=(-if "${AMETHYSTORA_WATCH_AUDIT}")
-audit_since() {
-    local name="$1" output status day time src input checkpoint next
-    shift
-    # "sensor" is what was done to the sensor itself, which only its own log holds
-    if [[ "${name}" == sensor || "${SENSOR_COVERS}" == *" ${name} "* ]]; then
-        src=sensor
-        input=(-if "${SENSOR_LOG}")
-    else
-        src=audit
-        input=("${AUDIT_INPUT[@]}")
-    fi
-    checkpoint="${STATE}/${src}-${name}.checkpoint"
+# One checkpoint for each log, which ausearch keeps by the log file's inode and the last event it gave: a rotated log
+# (the event it names gone) carries on from that event's time, and a log it has never read from the last run's
+audit_extract() {
+    local src="$1" checkpoint="${STATE}/source-$1.checkpoint" raw="${STATE}/new-$1.raw" day time status
+    local -a input=("${AUDIT_INPUT[@]}")
+    [[ "${src}" == sensor ]] && input=(-if "${SENSOR_LOG}")
     # Read and moved on in a copy: it replaces the checkpoint (commit_checkpoints) only once what this run found is in
     # the history, so that a run that is cut short reads the same events again
-    next="${checkpoint}.new"
+    local next="${checkpoint}.new"
+    : >"${raw}"
     if [[ -s "${checkpoint}" ]]; then
-        cp -- "${checkpoint}" "${next}" || { echo "${0##*/}: could not copy the checkpoint of ${name}" >&2; return 0; }
-        output="$(LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" "$@" 2>/dev/null)"
+        cp -- "${checkpoint}" "${next}" || { echo "${0##*/}: could not copy the checkpoint of the ${src} log" >&2; return 0; }
+        LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" -r >"${raw}" 2>/dev/null
         status=$?
-        # The event the checkpoint names has rotated out of the log: carry on from its time instead
         if [[ ${status} -ge 10 && ${status} -le 12 ]]; then
-            output="$(LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" --start checkpoint "$@" 2>/dev/null)"
+            LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" --start checkpoint -r >"${raw}" 2>/dev/null
         fi
     else
-        # Nothing read under this name yet: everything since the last run, which also makes the checkpoint
         rm -f "${next}"
         read -r day time <<<"$(LC_ALL=C date -d "@${LAST_RUN:-${NOW}}" '+%x %T')"
-        output="$(LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" --start "${day}" "${time}" "$@" 2>/dev/null)"
+        LC_ALL=C ausearch "${input[@]}" --checkpoint "${next}" --start "${day}" "${time}" -r >"${raw}" 2>/dev/null
     fi
-    chmod 0600 "${next}" 2>/dev/null
-    printf '%s\n' "${output}"
+    chmod 0600 "${next}" "${raw}" 2>/dev/null
+    return 0
+}
+audit_since() {
+    local name="$1" src=audit
+    shift
+    # "sensor" is what was done to the sensor itself, which only its own log holds
+    [[ "${name}" == sensor || "${SENSOR_COVERS}" == *" ${name} "* ]] && src=sensor
+    [[ -s "${STATE}/new-${src}.raw" ]] || return 0
+    LC_ALL=C ausearch -if "${STATE}/new-${src}.raw" "$@" 2>/dev/null
+    return 0
 }
 # The checkpoints this run moved, put in place: after its findings are in the history, never before
 commit_checkpoints() {
@@ -326,15 +374,16 @@ commit_checkpoints() {
     for next in "${STATE}"/*.checkpoint.new; do
         [[ -e "${next}" ]] && mv -f -- "${next}" "${next%.new}"
     done
+    # ...which is this run finishing
+    date +%s >"${STATE}/run-finished"
 }
 
 audit_events() {
-    local key="$1" output
-    output="$(audit_since "${key}" -m SYSCALL -k "${key}" --format text)"
+    local key="$1"
     # One line for each different thing that happened, however many times it did, each marked "noted"
     # when it happened within two minutes of a switch's own command and "-" otherwise. The times are the
     # local ones ausearch writes, which mktime reads as local too.
-    awk -v noted="${NOTED}" '
+    awk -v noted="${NOTED}" -v most="${AUDIT_READ_MOST}" '
         BEGIN { count = split(noted, times, " ") }
         /^At [0-9:]+ [0-9\/]+ / {
             split($2, t, ":")
@@ -348,10 +397,26 @@ audit_events() {
             line = $0
             sub(/^At [^ ]+ [^ ]+ /, "", line)
             if (line ~ / successfully (add|remove)_rule [^ ]+ using [^ ]*auditctl$/) next
-            # An autostart entry carries its time ("-@1760000000"): whether it was turned off is judged against it
-            if (line ~ /\/\.config\/autostart\//) mark = mark "@" when
-            print mark " " line
-        }' <<<"${output}" | sort | uniq -c
+            # Past AUDIT_READ_MOST different sentences, the rest are only counted, for each account, as they stream past
+            if (!((mark " " line) in seen) && distinct >= most) {
+                who = line; sub(/[, ].*/, "", who)
+                if (who !~ /^[A-Za-z0-9_][A-Za-z0-9_.@()-]*$/) who = "-"
+                over[who]++
+                next
+            }
+            if (!((mark " " line) in seen)) distinct++
+            seen[mark " " line]++
+            if (when > last[mark " " line]) last[mark " " line] = when
+        }
+        # Each with how many times it happened and when it last did ("-@1760000000"): what a file holds is judged as of
+        # then, and a file changed after it is not taken for what was written (content checks, hidden_autostart)
+        END {
+            for (k in seen) {
+                split(k, part, " ")
+                printf "%d %s@%d %s\n", seen[k], part[1], last[k], substr(k, length(part[1]) + 2)
+            }
+            for (w in over) printf "%d more@0 %s\n", over[w], w
+        }' < <(audit_since "${key}" -m SYSCALL -k "${key}" --format text) | sort -k3
 }
 
 # Whether PATH, written under an account's ~/.config/autostart, is now a file holding exactly "[Desktop Entry]" and
@@ -372,87 +437,427 @@ hidden_autostart() {
     [[ "${text}" == $'[Desktop Entry]\nHidden=true\n.' || "${text}" == $'[Desktop Entry]\r\nHidden=true\r\n.' ]]
 }
 
+# The first bytes of PATH, a file in a home, read as hidden_autostart reads one: a plain file only, never through a link
+# anywhere on its way, no bigger than MOST bytes, under a time limit; false for anything else
+home_file() {
+    local path="$1" most="$2" file root
+    [[ "${path}" == /* && "${path}" != *"/../"* && "${path}" != *[[:cntrl:]]* ]] || return 1
+    file="${ROOT}${path}"
+    [[ -f "${file}" && ! -L "${file}" ]] || return 1
+    root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)" || return 1
+    [[ "$(realpath -e -- "${file}" 2>/dev/null)" == "${root%/}${path}" ]] || return 1
+    [[ "$(stat -c %s -- "${file}" 2>/dev/null)" -le "${most}" ]] || return 1
+    plain_head "${file}" "${most}"
+}
+
+# What PATH holds now, the SHA-256 of its first MiB (16 hex digits of it), read as a file in a home is read here: a plain
+# file only, never through a link anywhere on its way. "gone" for one that is not there, "elsewhere" for a link.
+content_sum() {
+    local path="$1" file root
+    file="${ROOT}${path}"
+    [[ "${path}" == /* && "${path}" != *[[:cntrl:]]* && -f "${file}" ]] || { echo gone; return 0; }
+    root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)"
+    [[ ! -L "${file}" && "$(realpath -e -- "${file}" 2>/dev/null)" == "${root%/}${path}" ]] || { echo elsewhere; return 0; }
+    plain_head "${file}" 1048576 | sha256sum | cut -c1-16
+}
+
+# Whether PATH has not changed since WHEN, the time of the event that wrote it: its change time is no later than two
+# seconds after. Only then is what it holds now what was written; a file changed since (put back while the watcher looks)
+# or gone tells nothing, and nothing is taken on trust without a time.
+unchanged_since() {
+    local changed
+    [[ "$2" =~ ^[0-9]+$ ]] || return 1
+    changed="$(stat -c %Z -- "${ROOT}$1" 2>/dev/null)" || return 1
+    [[ "${changed}" =~ ^[0-9]+$ ]] && ((changed <= $2 + 2))
+}
+
+# Whether PATH, in an account's ~/.ssh, is a key and nothing else, as written at WHEN: a private key in PEM's form, or
+# one public key on one line. ssh reads no key as its settings, and sshd lets nobody in by one, so writing or moving a
+# key starts nothing. The files that let someone in or run a command (SSH_ENTRY_FILES) are never this, whatever they hold.
+SSH_ENTRY_FILES=" authorized_keys authorized_keys2 rc environment config "
+ssh_key_file() {
+    local path="$1" when="${2:-}" text first
+    [[ "${path}" =~ ^/var/home/[^/]+/\.ssh/([^/]+)$ && "${SSH_ENTRY_FILES}" != *" ${BASH_REMATCH[1]} "* ]] || return 1
+    unchanged_since "${path}" "${when}" || return 1
+    text="$(home_file "${path}" 16384 && echo .)" || return 1
+    text="${text%.}"
+    first="${text%%$'\n'*}"
+    [[ "${first}" =~ ^-----BEGIN\ ([A-Z0-9]+\ )*PRIVATE\ KEY-----$ ]] && return 0
+    [[ "${text%$'\n'}" != *$'\n'* && "${first}" =~ ^(ssh|ecdsa|sk)-[a-z0-9@.-]+\ [A-Za-z0-9+/]+=*(\ [[:print:]]*)?$ ]]
+}
+
+# Whether PATH is one of what Amethystora Vault writes for SSH (`ame vault ssh on`, apps/vault-service's tools.rs), or the
+# temporary name it writes each under beside it, with the file as the Vault writes it there, unchanged since WHEN:
+# SSH_AUTH_SOCK in environment.d, and a drop-in that keeps GNOME's agent from setting it again after
+VAULT_SSH_SOCKET=/run/amethystora/vault-ssh.sock
+vault_as_written() {
+    local path="$1" when="${2:-}" dir file text
+    [[ "${path}" =~ ^(/var/home/[^/]+/\.config/(environment\.d|systemd/user/gcr-ssh-agent\.socket\.d))(/60-amethystora-vault-ssh\.conf|/\.amethystora-vault-[0-9]+)?$ ]] ||
+        return 1
+    dir="${BASH_REMATCH[1]}"
+    file="${dir}/60-amethystora-vault-ssh.conf"
+    unchanged_since "${file}" "${when}" || return 1
+    text="$(home_file "${file}" 128 && echo .)" || return 1
+    if [[ "${dir}" == */environment.d ]]; then
+        [[ "${text}" == "SSH_AUTH_SOCK=${VAULT_SSH_SOCKET}"$'\n.' ]]
+    else
+        [[ "${text}" == $'[Socket]\nExecStartPost=\n.' ]]
+    fi
+}
+
+# Whether a sentence under persistence changed nothing that starts by itself: a removal from a home (taking a file away
+# starts nothing), but for one from the units, their links and masks (~/.config/systemd, ~/.local/share/systemd) and the
+# autostart folder, where a mask or an entry that turned something off taken away starts it again; or a write whose path
+# (a rename's, the name it was given) is a key in ~/.ssh or the Vault's SSH files, as written at WHEN. A path is
+# somebody's words: the sentence is read whole, from its first word to the program, and one that holds " successfully "
+# or " to " more than once, or a path with a space, cannot say where a path ends and is said.
+persistence_routine() {
+    local event="$1" when="${2:-}" actor='^([A-Za-z0-9_][A-Za-z0-9_.@-]*|unknown\([0-9]+\))(, acting as root,)? ' rest
+    rest="${event#* successfully }"
+    [[ "${rest}" != "${event}" && "${rest}" != *" successfully "* ]] || return 1
+    if [[ "${event}" =~ ${actor}successfully\ deleted\ (/var/home/[^/[:space:]]+/[^[:space:]]+)\ using\ [^[:space:]]+$ ]]; then
+        [[ ! "${BASH_REMATCH[3]}" =~ ^/var/home/[^/]+/(\.config/systemd|\.local/share/systemd|\.config/autostart)(/|$) ]]
+        return
+    elif [[ "${event}" =~ ${actor}successfully\ renamed\ (/[^[:space:]]+)\ to\ (/[^[:space:]]+)\ using\ [^[:space:]]+$ ]]; then
+        set -- "${BASH_REMATCH[4]}"
+    elif [[ "${event}" =~ ${actor}successfully\ changed-file-(permissions|ownership)-of\ (/[^[:space:]]+)\ to\ [^[:space:]]+\ using\ [^[:space:]]+$ ]]; then
+        set -- "${BASH_REMATCH[4]}"
+    elif [[ "${event}" =~ ${actor}successfully\ [a-z-]+\ (/[^[:space:]]+)\ using\ [^[:space:]]+$ && "${rest}" != *" to "* ]]; then
+        set -- "${BASH_REMATCH[3]}"
+    else
+        return 1
+    fi
+    ssh_key_file "$1" "${when}" || vault_as_written "$1" "${when}"
+}
+
+# One sentence of the audit log under KEY, COUNT times, marked noted or not (MARK, with @TIME for the kinds that carry
+# their time), made a finding: audit_finding KEY COUNT MARK EVENT, with MODE the key's switch
+audit_finding() {
+    local key="$1" count="$2" mark="$3" event="$4" when="" routine=0 exe="" ambiguous=0 level text object account dest
+    local verdict
+    [[ "${mark}" == *@* ]] && { when="${mark#*@}"; mark="${mark%%@*}"; }
+    if [[ "${event}" == *" using "* ]]; then
+        # " using " twice means a path holds it: the sentence cannot say where the object ends and the
+        # program begins, and a program whose path spells a trusted one's tail must not be taken for it
+        [[ "${event#* using }" == *" using "* ]] && ambiguous=1 || exe="${event##* using }"
+    fi
+    case "${key}" in
+        identity) [[ -n "${exe}" && "${ACCOUNT_TOOLS}" == *" ${exe} "* ]] && level=quiet || level=normal ;;
+        privilege | modules) level=critical ;;
+        # Installing anything with pip or a container export writes here. What matters among it,
+        # a name the system's own commands have, read_user_paths below says out loud.
+        user-programs) level=quiet ;;
+        input-capture)
+            level=quiet
+            if [[ -n "${exe}" ]] && ! grep -qxF -- "${exe}" "${INPUT_SEEN}" 2>/dev/null; then
+                echo "${exe}" >>"${INPUT_SEEN}"
+                level=normal
+            fi
+            ;;
+        *) level=normal ;;
+    esac
+    [[ "${ambiguous}" == 1 && "${level}" == quiet ]] && level=normal
+    # "tester, acting as root, ..." for sudo, "system, acting as root, ..." for a service, "root ..." for root's
+    # own login; "tester ..." is a program of the account's own
+    [[ "${mark}" == noted && ( "${event}" == *", acting as root, "* || "${event}" == "root "* ) ]] && { level=quiet; routine=1; }
+    # A write or a removal that failed changed nothing: a program that takes away copies of its own
+    # files that are not there at every login. A module the kernel refused, and a try at the locked
+    # rules, are still said.
+    [[ "${key}" != modules && "${event}" == *" unsuccessfully "* && "${event}" != *" unsuccessfully "*_rule" "* ]] &&
+        { level=quiet; routine=1; }
+    # What it was done to: "..., successfully opened-file /etc/sudoers using /usr/bin/vim". A path the
+    # owner allowed, or a program, is recorded and not said.
+    object=""
+    if [[ "${ambiguous}" == 0 ]]; then
+        [[ "${event}" =~ successfully\ [a-z-]+\ (/.+)\ using\  ]] && object="${BASH_REMATCH[1]}"
+        # ...of a change of mode or owner, the file alone: "to 0750" is what it became, and a mode set through
+        # a relative path (chmod -R) comes out as a number that is different every time
+        [[ "${event}" =~ successfully\ changed-file-(permissions|ownership)-of\ (/.+)\ to\ [^\ ]+\ using\  ]] &&
+            object="${BASH_REMATCH[2]}"
+    fi
+    if { [[ -n "${object}" ]] && allowed "${key}" "${object}"; } || { [[ -n "${exe}" ]] && allowed "${key}" "${exe}"; }; then
+        level=quiet ALLOWED_HIT=1
+    fi
+    # An autostart entry turned off the way GNOME has always let an account do it (Control's Starting with
+    # you, amethystora-startup): a file of exactly that shape starts nothing, and is recorded only
+    [[ "${key}" == persistence && -n "${object}" ]] && hidden_autostart "${object}" "${when}" && { level=quiet; routine=1; }
+    # The systemd manager reflecting a unit's enable state: a .wants/.requires/.upholds symlink, or the
+    # directory that holds it, made or removed under the user's or the system's unit tree. This churns
+    # at every login as units enable and disable themselves (the plugin host writes its own each
+    # session), and the unit a symlink points to is itself watched where its file was written, so the
+    # enablement is recorded only, never announced. A unit file written straight into the tree, or a
+    # link made by anything other than the manager, is still said.
+    [[ "${key}" == persistence && "${exe}" == /usr/lib/systemd/systemd &&
+        "${event% using *}" =~ \.(wants|requires|upholds)(/|$|[[:space:]]) ]] && { level=quiet; routine=1; }
+    # A removal from a home, a key in ~/.ssh and the Vault's SSH files as it writes them start nothing
+    # (persistence_routine): recorded only. A way in, a command, or anything else written there is still said.
+    [[ "${key}" == persistence && "${ambiguous}" == 0 ]] && persistence_routine "${event}" "${when}" && { level=quiet; routine=1; }
+    text="${AUDIT_WHAT[${key}]}: ${event}"
+    [[ "${count}" -gt 1 ]] && text+=" (${count} times)"
+    # The account is the sentence's first word: "alice, acting as root, ..." or "alice successfully ...",
+    # and "unknown(4500) ..." for a number that has no name
+    account="${event%%[, ]*}"
+    [[ "${account}" =~ ^unknown\(([0-9]+)\)$ ]] && account="${BASH_REMATCH[1]}"
+    # What the file written holds now, by its SHA-256, for what was changed: the same change said once is said
+    # again when what it wrote is different (SAID)
+    dest="${object}"
+    [[ "${event}" =~ \ successfully\ renamed\ (/[^[:space:]]+)\ to\ (/[^[:space:]]+)\ using\  ]] && dest="${BASH_REMATCH[2]}"
+    # What a startup file in a home holds, as written then (startup_judge): content it held before (in STARTUP_SEEN) is
+    # no change, and recorded; a line it never held that downloads and runs, decodes, opens a connection, preloads, or
+    # takes sudo's place is critical, whoever wrote it. A file gone or changed again since tells nothing and is said,
+    # unless this very run took it away or renamed it to another name (TRANSIENT): a temporary, and the name it was
+    # given is judged, and gone now: a name that is there again (moved away and back) is judged as any. No program is
+    # trusted for who it is: anything running as the account can be any program.
+    if [[ ( "${key}" == persistence || "${key}" == user-programs ) && "${ambiguous}" == 0 && "${routine}" == 0 &&
+        "${event}" != *" unsuccessfully "* && "${event}" != *" successfully deleted "* && -n "${dest}" &&
+        -n "${TRANSIENT[${dest}]+set}" && ! -e "${ROOT}${dest}" && ! -L "${ROOT}${dest}" ]]; then
+        level=quiet routine=1
+    elif [[ "${key}" == user-programs && "${ambiguous}" == 0 && "${event}" =~ \ successfully\ deleted\ /var/home/[^/[:space:]]+/[^[:space:]]+\ using\ [^[:space:]]+$ &&
+        "${event#* successfully }" != *" successfully "* ]]; then
+        # A command taken away from ~/.local/bin or ~/bin starts nothing
+        level=quiet routine=1
+    elif [[ "${key}" == persistence && "${ambiguous}" == 0 && "${level}" != quiet && "${dest}" == /var/home/*/* ]]; then
+        verdict="$(startup_judge "${dest}" "${when}")"
+        case "${verdict}" in
+            seen) level=quiet routine=1 ;;
+            critical*)
+                level=critical
+                text+=". It now holds what downloads, hides or takes a command's place: ${verdict#critical$'\t'}"
+                ;;
+        esac
+    fi
+    # The account changing its own password with passwd (not as root, which sudo is): read_identity says nothing of it
+    [[ "${key}" == identity && "${exe}" == /usr/bin/passwd && "${event}" =~ ^([A-Za-z0-9_][A-Za-z0-9_.@-]*)\ successfully\  ]] &&
+        OWN_PASSWORD["${BASH_REMATCH[1]}"]=1
+    ROUTINE="${routine}"
+    [[ -n "${LAST_RUN}" ]] || return 0
+    # However much comes at once, a key says at most AUDIT_CAP findings a run, and how many more each account has: a
+    # flood of quiet ones takes nothing from it, and a critical one is always said
+    if [[ "${level}" == normal ]]; then
+        if [[ "${AUDIT_SAID}" -ge "${AUDIT_CAP}" ]]; then
+            AUDIT_MORE["${account}"]=$((${AUDIT_MORE[${account}]:-0} + 1))
+            ROUTINE=0
+            return 0
+        fi
+        AUDIT_SAID=$((AUDIT_SAID + 1))
+    fi
+    add "${level}" "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${text}" \
+        ${object:+"allow=${object}"} ${dest:+"sum=$(content_sum "${dest}")"}
+    return 0
+}
+
+declare -A TRANSIENT=() AUDIT_MORE=() OWN_PASSWORD=()
+AUDIT_SAID=0
+# Beyond this many different sentences of one key in a run, the rest are only counted
+AUDIT_READ_MOST=5000
 read_audit() {
-    local key count mark event exe level text object ambiguous when account
+    local key count mark event account
+    local -a events
     for key in "${AUDIT_KEYS[@]}"; do
         [[ "${AUDIT_OWN}" == *" ${key} "* ]] && continue
         MODE="${SETTING[$(tr 'a-z-' 'A-Z_' <<<"${key}")]:-on}"
         if [[ "${MODE}" == off ]]; then
-            # Turned on again, it starts from that run rather than reading everything since it went off,
-            # whichever source it was reading from
-            rm -f "${STATE}/audit-${key}.checkpoint" "${STATE}/sensor-${key}.checkpoint"
+            # Turned on again, it reads what came since the run before, as every key does: the checkpoints are the logs'
             continue
         fi
-        while read -r count mark event; do
+        mapfile -t events < <(audit_events "${key}")
+        AUDIT_SAID=0 AUDIT_MORE=()
+        # What this run took away or renamed to another name: a write to such a name was to a temporary
+        # (read whole, as persistence_routine reads a sentence: a path that spells another sentence vouches for nothing)
+        TRANSIENT=()
+        for event in "${events[@]}"; do
+            event="${event#* * }"
+            [[ "${event#* successfully }" != "${event}" && "${event#* successfully }" != *" successfully "* ]] || continue
+            if [[ "${event}" =~ ^([A-Za-z0-9_][A-Za-z0-9_.@-]*|unknown\([0-9]+\))(,\ acting\ as\ root,)?\ successfully\ (renamed\ (/[^[:space:]]+)\ to\ /[^[:space:]]+|deleted\ (/[^[:space:]]+))\ using\ [^[:space:]]+$ ]]; then
+                TRANSIENT["${BASH_REMATCH[4]:-${BASH_REMATCH[5]}}"]=1
+            fi
+        done
+        for event in "${events[@]}"; do
+            read -r count mark event <<<"${event}"
             [[ -n "${event}" ]] || continue
-            when=""
-            [[ "${mark}" == *@* ]] && { when="${mark#*@}"; mark="${mark%%@*}"; }
-            exe="" ambiguous=0
-            if [[ "${event}" == *" using "* ]]; then
-                # " using " twice means a path holds it: the sentence cannot say where the object ends and the
-                # program begins, and a program whose path spells a trusted one's tail must not be taken for it
-                [[ "${event#* using }" == *" using "* ]] && ambiguous=1 || exe="${event##* using }"
+            # "N more@0 ACCOUNT": what audit_events only counted
+            if [[ "${mark}" == more@0 ]]; then
+                [[ "${count}" =~ ^[0-9]+$ ]] && AUDIT_MORE["${event}"]=$((${AUDIT_MORE[${event}]:-0} + count))
+                continue
             fi
-            case "${key}" in
-                identity) [[ -n "${exe}" && "${ACCOUNT_TOOLS}" == *" ${exe} "* ]] && level=quiet || level=normal ;;
-                privilege | modules) level=critical ;;
-                # Installing anything with pip or a container export writes here. What matters among it,
-                # a name the system's own commands have, read_user_paths below says out loud.
-                user-programs) level=quiet ;;
-                input-capture)
-                    level=quiet
-                    if [[ -n "${exe}" ]] && ! grep -qxF -- "${exe}" "${INPUT_SEEN}" 2>/dev/null; then
-                        echo "${exe}" >>"${INPUT_SEEN}"
-                        level=normal
-                    fi
-                    ;;
-                *) level=normal ;;
-            esac
-            [[ "${ambiguous}" == 1 && "${level}" == quiet ]] && level=normal
-            # "tester, acting as root, ..." for sudo, "system, acting as root, ..." for a service, "root ..." for root's
-            # own login; "tester ..." is a program of the account's own
-            [[ "${mark}" == noted && ( "${event}" == *", acting as root, "* || "${event}" == "root "* ) ]] && level=quiet
-            # A write or a removal that failed changed nothing: a program that takes away copies of its own
-            # files that are not there at every login. A module the kernel refused, and a try at the locked
-            # rules, are still said.
-            [[ "${key}" != modules && "${event}" == *" unsuccessfully "* && "${event}" != *" unsuccessfully "*_rule" "* ]] &&
-                level=quiet
-            # What it was done to: "..., successfully opened-file /etc/sudoers using /usr/bin/vim". A path the
-            # owner allowed, or a program, is recorded and not said.
-            object=""
-            if [[ "${ambiguous}" == 0 ]]; then
-                [[ "${event}" =~ successfully\ [a-z-]+\ (/.+)\ using\  ]] && object="${BASH_REMATCH[1]}"
-                # ...of a change of mode or owner, the file alone: "to 0750" is what it became, and a mode set through
-                # a relative path (chmod -R) comes out as a number that is different every time
-                [[ "${event}" =~ successfully\ changed-file-(permissions|ownership)-of\ (/.+)\ to\ [^\ ]+\ using\  ]] &&
-                    object="${BASH_REMATCH[2]}"
-            fi
-            if { [[ -n "${object}" ]] && allowed "${key}" "${object}"; } || { [[ -n "${exe}" ]] && allowed "${key}" "${exe}"; }; then
-                level=quiet ALLOWED_HIT=1
-            fi
-            # An autostart entry turned off the way GNOME has always let an account do it (Control's Starting with
-            # you, amethystora-startup): a file of exactly that shape starts nothing, and is recorded only
-            [[ "${key}" == persistence && -n "${object}" ]] && hidden_autostart "${object}" "${when}" && level=quiet
-            # The systemd manager reflecting a unit's enable state: a .wants/.requires/.upholds symlink, or the
-            # directory that holds it, made or removed under the user's or the system's unit tree. This churns
-            # at every login as units enable and disable themselves (the plugin host writes its own each
-            # session), and the unit a symlink points to is itself watched where its file was written, so the
-            # enablement is recorded only, never announced. A unit file written straight into the tree, or a
-            # link made by anything other than the manager, is still said.
-            [[ "${key}" == persistence && "${exe}" == /usr/lib/systemd/systemd &&
-                "${event% using *}" =~ \.(wants|requires|upholds)(/|$|[[:space:]]) ]] && level=quiet
-            text="${AUDIT_WHAT[${key}]}: ${event}"
-            [[ "${count}" -gt 1 ]] && text+=" (${count} times)"
-            # The first run has no "since": it only makes the checkpoints
-            # The account is the sentence's first word: "alice, acting as root, ..." or "alice successfully ...",
-            # and "unknown(4500) ..." for a number that has no name
-            account="${event%%[, ]*}"
-            [[ "${account}" =~ ^unknown\(([0-9]+)\)$ ]] && account="${BASH_REMATCH[1]}"
-            [[ -n "${LAST_RUN}" ]] && add "${level}" "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${text}" \
-                ${object:+"allow=${object}"}
-        done < <(audit_events "${key}")
+            audit_finding "${key}" "${count}" "${mark}" "${event}"
+        done
+        ROUTINE=0
+        [[ -n "${LAST_RUN}" ]] || continue
+        for account in "${!AUDIT_MORE[@]}"; do
+            add normal "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${AUDIT_WHAT[${key}]}: ${AUDIT_MORE[${account}]} more different changes since the last check, which the audit log keeps (sudo ausearch -i -k ${key})"
+        done
     done
     MODE=on
+}
+
+# What each startup file in a home has held (STARTUP_SEEN, root's): "PATH<US>c:HASH" for each content, "PATH<US>l:HASH"
+# for each line in it that downloads and runs something, decodes, opens a connection, loads code into every program,
+# puts a temporary, download or app-data folder first in PATH, starts a program from one in the background, or takes the
+# place of sudo, su or passwd (STARTUP_CRITICAL), outside a comment. Hashes only, never the content. Each account's files
+# are read once when there is nothing of them yet (startup_seed), without a word, so that a line someone had for years
+# is not news; after that a content never held is said, and such a line never held is critical.
+STARTUP_SEEN="${STATE}/startup-seen"
+STARTUP_CRITICAL='(curl|wget|fetch)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|da|z|k)?sh\b|(source|\.)[[:space:]]+<\([[:space:]]*(curl|wget)|base64[[:space:]]+(-d|--decode)|eval[^#]*\$\((curl|wget)|python[0-9.]*[[:space:]]+-c[[:space:]]+["'"'"']?\$\((curl|wget)|/dev/(tcp|udp)/|\b(nc|ncat|netcat)\b[^#]*[[:space:]]-[ec]\b|\b(LD_PRELOAD|LD_AUDIT)\+?=|\bPATH=["'"'"']?(/tmp/|/var/tmp/|/dev/shm/|[^:"'"'"']*/Downloads/|[^:"'"'"']*/\.local/share/[^:"'"'"']+/)[^:]*:|\balias[[:space:]]+(--[[:space:]]+)?(sudo|su|ssh|doas|pkexec|passwd)=|\bfunction[[:space:]]+(sudo|su|ssh|doas|pkexec|passwd)[[:space:]]*(\(\))?[[:space:]]*\{|(^|[;&|[:space:]])(sudo|su|ssh|doas|pkexec|passwd)[[:space:]]*\(\)[[:space:]]*\{|(^|[;&|[:space:]])(source|\.)[[:space:]]+["'"'"']?(/tmp/|/var/tmp/|/dev/shm/|[^[:space:]]*/Downloads/)|(/tmp/|/var/tmp/|/dev/shm/|/\.local/share/)[^[:space:]]*([[:space:]][^|;]*)?&[[:space:]]*$'
+# ...of which an alias that only lets the next word be an alias too (alias sudo='sudo ') takes nothing's place
+STARTUP_HARMLESS='\balias[[:space:]]+(--[[:space:]]+)?((sudo|doas)=(["'"'"'])(sudo|doas) \4|ssh=(["'"'"'])kitty \+kitten ssh\6)[[:space:]]*(#.*)?$'
+startup_lines() {
+    home_file "$1" 1048576 | grep -avE '^[[:space:]]*#' | grep -aE -- "${STARTUP_CRITICAL}" | grep -avE -- "${STARTUP_HARMLESS}" | head -n 20
+}
+# The hashes of PATH's lines that STARTUP_CRITICAL finds now, one a line
+startup_line_hashes() {
+    local line
+    while IFS= read -r line; do
+        printf '%s\x1f%s' "$1" "${line}" | sha256sum | cut -c1-32
+    done < <(startup_lines "$1")
+}
+# PATH as it is now, kept: its content's hash ("c:"), and which such lines it holds now ("p:", in place of those it held)
+startup_remember() {
+    local path="$1" hash present
+    hash="$(home_file "${path}" 1048576 | sha256sum | cut -c1-32)"
+    present="$(startup_line_hashes "${path}")"
+    {
+        [[ -e "${STARTUP_SEEN}" ]] && P="${path}" awk -F'\037' '!($1 == ENVIRON["P"] && $2 ~ /^p:/)' "${STARTUP_SEEN}"
+        printf '%s\x1fc:%s\n' "${path}" "${hash}"
+        [[ -n "${present}" ]] && P="${path}" awk '{ print ENVIRON["P"] "\037p:" $0 }' <<<"${present}"
+        true
+    } | awk '!seen[$0]++' | tail -n 20000 >"${STARTUP_SEEN}.new" && mv "${STARTUP_SEEN}.new" "${STARTUP_SEEN}"
+}
+# seen, new, critical<TAB>LINE, or unknown (gone, changed again since WHEN, no plain file). A line that downloads and
+# runs, or takes sudo's place, which the file did not hold when it was last read is critical, whether it held it at some
+# time before or not: put back after it was taken away is put back. A content held before is seen only when it holds no
+# such line it did not hold just before.
+startup_judge() {
+    local path="$1" when="$2" hash line first="" seen=false
+    unchanged_since "${path}" "${when}" && home_file "${path}" 1048576 >/dev/null || { echo unknown; return 0; }
+    hash="$(home_file "${path}" 1048576 | sha256sum | cut -c1-32)"
+    grep -qxF -- "${path}"$'\x1f'"c:${hash}" "${STARTUP_SEEN}" 2>/dev/null && seen=true
+    while IFS= read -r line; do
+        grep -qxF -- "${path}"$'\x1f'"p:$(printf '%s\x1f%s' "${path}" "${line}" | sha256sum | cut -c1-32)" "${STARTUP_SEEN}" 2>/dev/null ||
+            { first="${line}"; break; }
+    done < <(startup_lines "${path}")
+    startup_remember "${path}"
+    if [[ -n "${first}" ]]; then
+        printf 'critical\t%s' "${first:0:200}"
+    elif [[ "${seen}" == true ]]; then
+        echo seen
+    else
+        echo new
+    fi
+}
+# Each account's startup files as they stand, read once, before anything of them is judged: the places the per-home rules
+# watch (amethystora-audit-home-rules --paths), their files and those of their folders, three deep, two thousand at most
+startup_seed() {
+    local user uid home rel path file
+    local -a places
+    mapfile -t places < <(/usr/libexec/amethystora-audit-home-rules --paths 2>/dev/null)
+    while IFS=: read -r user _ uid _ _ home _; do
+        [[ "${uid}" =~ ^[0-9]+$ && "${uid}" -ge 1000 && "${uid}" -ne 65534 ]] || continue
+        [[ -e "${STATE}/accounts/${uid}/startup-seeded" ]] && continue
+        home="$(realpath -q "${home}" || true)"
+        [[ -n "${home}" && -d "${home}" ]] || continue
+        for rel in "${places[@]}"; do
+            path="${home}/${rel}"
+            if [[ -f "${path}" && ! -L "${path}" ]]; then
+                startup_remember "${path#"${ROOT}"}"
+            elif [[ -d "${path}" && ! -L "${path}" ]]; then
+                while IFS= read -r -d '' file; do
+                    startup_remember "${file#"${ROOT}"}"
+                done < <(timeout 20 find "${path}" -maxdepth 3 -type f -size -1025k -print0 2>/dev/null | head -z -n 2000)
+            fi
+        done
+        mkdir -p "${STATE}/accounts/${uid}" && chmod 0700 "${STATE}/accounts/${uid}"
+        touch "${STATE}/accounts/${uid}/startup-seeded"
+    done < <(accounts)
+}
+
+# What a change to the accounts made, said whichever program made it (the account tools' own writes are recorded only,
+# ACCOUNT_TOOLS, since one useradd writes a dozen files): an account, of any UID, that can now log in, by a shell or a
+# password (critical with UID 0, which is root under another name); a new password for root, for an account below UID
+# 1000, or for a member of wheel; and a new member of a group that is worth root or reads what root keeps
+# (PRIVILEGED_GROUPS: wheel's sudo, root's and disk's files and devices, docker's and libvirt's daemons, input's
+# keyboards, adm's and systemd-journal's logs). The first run only records how things stand. A password is never kept
+# or shown: a hash of the account's name and its shadow line's hash tells a change, in root's state alone.
+PRIVILEGED_GROUPS=" root wheel adm disk docker input libvirt systemd-journal "
+read_identity() {
+    local seen="${STATE}/identity-seen" now was kind name value detail level text hash
+    local -A known=() sum=() newly=() uid_of=() admin=()
+    local -a sources=()
+    # Each that is there, in this order: awk stops at a file it cannot open
+    for name in passwd shadow group; do
+        [[ -r "${ROOT}/etc/${name}" ]] && sources+=("${ROOT}/etc/${name}")
+    done
+    [[ ${#sources[@]} -gt 0 ]] || return 0
+    now="$(awk -F: -v groups="${PRIVILEGED_GROUPS}" '
+        FILENAME ~ /passwd$/ {
+            uid[$1] = $3; gid[$1] = $4; print "account", $1, $3
+            # An empty shell is /bin/sh
+            if ($7 !~ /\/(nologin|false|sync|shutdown|halt)$/) print "shell", $1, $3
+            if ($3 == 0) print "uid0", $1, $3
+            next
+        }
+        FILENAME ~ /shadow$/ { if (($1 in uid) && $2 != "" && $2 !~ /^[!*]/) print "password", $1, uid[$1]; next }
+        FILENAME ~ /group$/ && index(groups, " " $1 " ") {
+            n = split($4, m, ",")
+            for (i = 1; i <= n; i++) if (m[i] != "") print "group", m[i], $1
+            for (u in gid) if (gid[u] == $3) print "group", u, $1
+        }' "${sources[@]}" 2>/dev/null | sort -u)"
+    # The password of root, of the accounts below 1000 and of wheel's members, each as a hash of a hash
+    while read -r kind name value; do
+        [[ "${kind}" == account ]] && uid_of["${name}"]="${value}"
+        [[ "${kind}" == group && "${value}" == wheel ]] && admin["${name}"]=1
+    done <<<"${now}"
+    while IFS=: read -r name hash _; do
+        [[ -n "${hash}" && "${hash}" != '!'* && "${hash}" != '*'* && "${uid_of[${name}]:-x}" =~ ^[0-9]+$ ]] || continue
+        [[ "${uid_of[${name}]}" -lt 1000 || -n "${admin[${name}]:-}" ]] || continue
+        now+=$'\n'"hash ${name} $(printf '%s:%s' "${name}" "${hash}" | sha256sum | cut -c1-16)"
+    done < <(cat "${ROOT}/etc/shadow" 2>/dev/null)
+    now="$(sort -u <<<"${now}" | sed '/^$/d')"
+    [[ -e "${seen}" ]] || { printf '%s\n' "${now}" >"${seen}"; return 0; }
+    was="$(cat "${seen}")"
+    while read -r kind name value; do
+        [[ "${kind}" == account ]] && known["${name}"]=1
+        [[ "${kind}" == hash ]] && sum["${name}"]="${value}"
+    done <<<"${was}"
+    while read -r kind name value; do
+        [[ -n "${kind}" && "${name}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ ]] || continue
+        level=normal text=""
+        case "${kind}" in
+            shell | password)
+                detail="a shell"
+                [[ "${kind}" == password ]] && detail="a password"
+                if [[ -z "${known[${name}]:-}" ]]; then
+                    [[ -z "${newly[${name}]:-}" ]] || continue
+                    newly["${name}"]=1
+                    text="A new account can log in: ${name} (UID ${value})"
+                else
+                    text="The account ${name} (UID ${value}) can now log in, with ${detail}"
+                fi
+                [[ "${value}" == 0 && "${name}" != root ]] && level=critical
+                ;;
+            uid0)
+                [[ "${name}" == root ]] && continue
+                level=critical text="The account ${name} has UID 0: it is root under another name"
+                ;;
+            group)
+                if [[ "${value}" == wheel ]]; then
+                    text="${name} became an administrator (a member of wheel)"
+                else
+                    text="${name} was added to the group ${value}, which is worth root or reads what root keeps"
+                fi
+                ;;
+            hash)
+                [[ -n "${sum[${name}]:-}" ]] || continue
+                text="The password of ${name} changed"
+                # ...by that account itself with passwd, as the audit log has it (not as root, which sudo is): recorded
+                [[ -n "${OWN_PASSWORD[${name}]:-}" ]] && level=quiet
+                ;;
+            *) continue ;;
+        esac
+        add "${level}" identity "${name}" "$([[ "${kind}" == group ]] && echo "Privilege Escalation" || echo Persistence)" "${text}"
+    done < <(comm -13 <(printf '%s\n' "${was}") <(printf '%s\n' "${now}"))
+    printf '%s\n' "${now}" >"${seen}"
+    chmod 0600 "${seen}"
 }
 
 # What the kernel recorded of each event under NAME's key, one line each, its fields apart by the unit
@@ -555,8 +960,11 @@ read_exec() {
             queue_hash "${sum}" "${exe}"
             text="A program ran for the first time from where downloads and temporary files land: ${program}, as ${user}"
         fi
-        level=normal
+        level=normal ROUTINE=0
         [[ "${host}" != 0 ]] && allowed exec-watch "${program}" && { level=quiet; ALLOWED_HIT=1; }
+        # A build running its own build scripts or tests (cargo's build scripts, a test project's apphost): routine for
+        # chains, and recorded only
+        build_output "${program}" "${time}" && [[ "${ok}" != no && "${host}" != 0 ]] && { level=quiet; ROUTINE=1; }
         [[ -n "${LAST_RUN}" ]] && add "${level}" exec-watch "${user}" Execution "${text}" "allow=${program}"
     done < <(audit_records exec-watch host)
     tail -n "${EXEC_SEEN_KEPT}" "${seen}" >"${seen}.new" && mv "${seen}.new" "${seen}"
@@ -711,10 +1119,15 @@ read_credentials() {
         key="${exe}"$'\x1f'"${path}"
         [[ -z "${said[${key}]+set}" ]] || continue
         said["${key}"]=1
+        # A test a build made reading the container registries' settings, as Testcontainers does to pull its images: no
+        # step of a chain (any other secret a build's output reads still is)
+        ROUTINE=0
+        [[ "${host}" != 0 ]] && build_output "${exe}" "${time}" && [[ "${path}" =~ ^/var/home/[^/]+/\.docker/config\.json$ ]] && ROUTINE=1
         [[ -n "${LAST_RUN}" ]] &&
             add normal credentials "${user}" "Credential Access" "${exe} read ${path} (${STORE}), as ${user}" \
-                "allow=${exe} ${path}"
+                "allow=${exe} ${path}" "sum=$(content_sum "${exe}")"
     done < <(audit_records credentials host)
+    ROUTINE=0
     for pid in "${!kinds[@]}"; do
         what="${kinds[${pid}]//||/, }"
         what="${what//|/}"
@@ -754,7 +1167,7 @@ read_decoy() {
 # reached, kind and result in a run, however often. Allowed by the program that reached, alone or with the
 # program it reached.
 DEBUGGERS=/usr/share/amethystora/debuggers
-SHARED_FOLDERS=" /usr/bin /usr/sbin /usr/libexec /usr/local/bin /home/linuxbrew/.linuxbrew/bin "
+SHARED_FOLDERS=" /usr/bin /usr/sbin /usr/libexec /usr/local/bin /home/linuxbrew/.linuxbrew/bin /var/home/linuxbrew/.linuxbrew/bin "
 
 # Each event under the key, one line, its fields apart by the unit separator: time, process, login uid,
 # terminal, program, system call, its first three arguments (hex), whether it succeeded, and what OBJ_PID and
@@ -862,6 +1275,9 @@ read_injection() {
         if allowed_pair injection "${exe}" "${target}"; then
             level=quiet ALLOWED_HIT=1
         fi
+        # A reach the kernel refused did nothing, and a program's own business reaches nothing of anybody else's: no step
+        ROUTINE=0
+        [[ "${own}" == true || "${ok}" == no ]] && ROUTINE=1
         [[ -n "${LAST_RUN}" ]] && add "${level}" injection "${user}" "${tactic}" "${text}" "allow=${exe}${target:+ ${target}}"
     done
 }
@@ -873,13 +1289,14 @@ read_injection() {
 # snapshots' metadata alone (btrfs send --no-data), per account. When more than a few hundred files of one
 # account changed, up to a hundred of them are sampled, the first 4 KiB of each in both snapshots: a file
 # that went from readable to random is what encryption looks like, and files already compressed do not jump.
-# A mass deletion is said the same way. Each finding names the snapshot to go back to, which the Events page
+# A mass deletion is said the same way: of files gone, not of files written again under the same names, as a build
+# does, and never of a package manager's prefix. Each finding names the snapshot to go back to, which the Events page
 # opens in Backups. It reads the snapshots, never the live files, and the snapshots are read-only.
 SNAPSHOTS="${ROOT}/var/home/.snapshots"
 SNAPSHOT_NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$'
 SNAPSHOT_MANY=300
 SNAPSHOT_SAMPLE=100
-# The folders left out of the snapshots (amethystora-snapshot-exclude), each a subvolume the snapshots stop at: what
+# The folders left out of the snapshots (amethystora-snapshot-exclude), each emptied in every snapshot taken after: what
 # changes in them is never counted, and the first snapshot after one was left out, which lacks every file it held,
 # is not read as a mass deletion
 SNAPSHOT_EXCLUDES="${ROOT}/etc/amethystora/snapshot-excludes"
@@ -887,6 +1304,18 @@ BTRFS=btrfs
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_BTRFS:-}" ]] && BTRFS="${AMETHYSTORA_WATCH_BTRFS}"
 # Already compressed or random by nature: they cannot jump
 DENSE='\.(zip|gz|tgz|xz|zst|bz2|7z|rar|jpe?g|png|webp|gif|heic|avif|mp[34]|m4a|mkv|webm|ogg|opus|flac|pdf|docx|xlsx|pptx|odt|ods|odp|epub|jar|apk|deb|rpm|iso|gpg|age|kdbx)$'
+
+# Whether NEW, a file in a snapshot, is what was OLD destroyed: OLD of a KiB or more, and NEW empty, cut to less than a
+# tenth of it, or its first 4 KiB all zeros. A small file rewritten smaller (an app's state, a cache, a log started
+# again) is no such thing.
+emptied() {
+    local old new
+    [[ -f "$1" && ! -L "$1" && -f "$2" && ! -L "$2" ]] || return 1
+    old="$(stat -c %s -- "$1" 2>/dev/null)" new="$(stat -c %s -- "$2" 2>/dev/null)"
+    [[ "${old}" =~ ^[0-9]+$ && "${new}" =~ ^[0-9]+$ && "${old}" -ge 1024 ]] || return 1
+    [[ "${new}" -eq 0 || $((new * 10)) -lt "${old}" ]] && return 0
+    [[ -z "$(timeout 5 head -c 4096 -- "$2" 2>/dev/null | tr -d '\0' | head -c 1)" ]]
+}
 
 # The entropy of the first 4 KiB of a file, in bits a byte, or nothing for one that is not a plain file
 entropy() {
@@ -914,6 +1343,15 @@ snapshot_changes() {
             }
             return out
         }
+        # A file or folder that is there already and is moved out of the way goes under a temporary name at the top
+        # first (rename PATH dest=o<inode>-<gen>-<n>), and what is then deleted or moved inside it is named under that:
+        # the name it had is put back, so that a folder taken away is counted for its account and by its own path
+        # (a build folder, a cache), never as a home of its own called o123-45-0
+        function real(p,   top) {
+            top = p; sub(/\/.*/, "", top)
+            if (top in orphan) return orphan[top] substr(p, length(top) + 1)
+            return p
+        }
         # The operation, then the path padded to 32 columns, then key=value pairs, each path escaped
         {
             op = $1
@@ -922,22 +1360,46 @@ snapshot_changes() {
             match(line, /^(\\.|[^ \\])+/)
             path = unescape(substr(line, RSTART, RLENGTH))
             sub("^\\./" snap "/", "", path)
+            path = real(path)
             dest = ""
             if (match(line, / dest=(\\.|[^ \\])+/)) { dest = unescape(substr(line, RSTART + 6, RLENGTH - 6)); sub("^\\./" snap "/", "", dest) }
-            if (op == "rename") { if (path in written) { written[dest] = 1; delete written[path] }; next }
+            if (op == "rename") {
+                if (dest ~ /^o[0-9]+-[0-9]+-[0-9]+$/) { orphan[dest] = path; next }
+                dest = real(dest)
+                made[dest] = 1
+                if (path in written) { written[dest] = 1; delete written[path] }
+                # Moved from where it counts to where it does not (a cache, a build folder): gone from where it counted,
+                # as a two-step wipe would have it, the deletion an hour later never being counted
+                if (counts(path) && !counts(dest)) moved[path] = 1
+                next
+            }
+            # A name given to something new: a file deleted and written again under the same name (a build, an update,
+            # an editor saving) was replaced, not deleted
+            if (op ~ /^(mkfile|mkdir|mknod|mkfifo|mksock|symlink|link)$/) made[path] = 1
             if (op == "update_extent" || op == "truncate" || op == "write") written[path] = 1
-            else if (op == "unlink") deleted[path] = 1
+            else if (op == "unlink") {
+                deleted[path] = 1
+                # A repository taken away (its HEAD), which .git keeps out of the count
+                if (path ~ /(^|\/)\.git\/HEAD$/) gitgone[path] = 1
+            }
         }
-        # Caches, build output and dependencies change by the thousand as a matter of course, and a temporary
-        # name never renamed was a file made and gone within the hour
+        # Caches, build output and dependencies change by the thousand as a matter of course, and so does the prefix
+        # of a package manager (Homebrew, in a home of its own); a temporary name never renamed was a file made and gone
+        # within the hour, and what is under one whose name nothing gave back belongs to no account
         function counts(p,   i) {
             for (i = 1; i <= left_out; i++) if (out[i] != "" && (p == out[i] || index(p, out[i] "/") == 1)) return 0
-            return p !~ /(^|\/)o[0-9]+-[0-9]+-[0-9]+$/ &&
-                p !~ /\/(\.cache|[Cc]ache|node_modules|\.git|\.npm|\.cargo|\.rustup|target|build|dist|\.venv|venv|__pycache__|\.gradle|\.m2|go\/pkg|\.local\/share\/(containers|flatpak|Trash|Steam))\//
+            return p !~ /(^|\/)o[0-9]+-[0-9]+-[0-9]+$/ && p !~ /^o[0-9]+-[0-9]+-[0-9]+\// &&
+                p !~ /\/(\.cache|[Cc]ache|node_modules|\.git|\.npm|\.cargo|\.rustup|target|build|dist|obj|bin\/(Debug|Release)|\.nuget|\.venv|venv|__pycache__|\.gradle|\.m2|go\/pkg|\.linuxbrew|\.local\/share\/(containers|flatpak|Trash|Steam|pnpm))\//
         }
         END {
             for (p in written) { if (!counts(p)) continue; gsub(/[\037\n]/, "?", p); split(p, part, "/"); changed[part[1]]++; if (shown[part[1]]++ < sample) list[part[1]] = list[part[1]] p "\n" }
-            for (p in deleted) { if (!counts(p)) continue; split(p, part, "/"); gone[part[1]]++ }
+            for (p in deleted) {
+                if (!counts(p) || (p in made)) continue
+                split(p, part, "/"); gone[part[1]]++
+                q = p; gsub(/[\037\n]/, "?", q); printf "\037%s\037%s\n", part[1], q
+            }
+            for (p in moved) { q = p; gsub(/[\037\n]/, "?", q); split(p, part, "/"); seen[part[1]] = 1; printf "+\037%s\037%s\n", part[1], q }
+            for (p in gitgone) { q = p; sub(/\/?\.git\/HEAD$/, "", q); gsub(/[\037\n]/, "?", q); split(p, part, "/"); seen[part[1]] = 1; printf "!\037%s\037%s\n", part[1], q }
             for (a in changed) seen[a] = 1
             for (a in gone) seen[a] = 1
             for (a in seen) printf "%s\037%d\037%d\n", a, changed[a], gone[a]
@@ -948,7 +1410,187 @@ snapshot_changes() {
 # The folders left out, as the paths inside a snapshot (account/folder), one a line
 snapshot_excluded() {
     [[ -f "${SNAPSHOT_EXCLUDES}" && ! -L "${SNAPSHOT_EXCLUDES}" ]] || return 0
-    sed -n 's#^/var/home/\([^/][^/]*/..*\)$#\1#p' -- "${SNAPSHOT_EXCLUDES}" 2>/dev/null | sed 's#/*$##' || true
+    # Read as amethystora-snapshot-exclude reads it: /home is the link to /var/home, and a slash at the end the same path
+    sed -n -e 's#^/home/#/var/home/#' -e 's#^/var/home/\([^/][^/]*/..*\)$#\1#p' -- "${SNAPSHOT_EXCLUDES}" 2>/dev/null | sed 's#/*$##' || true
+}
+
+# Reading a repository in the snapshots costs at most GIT_BUDGET seconds a run, and looks at GIT_REPOS_MOST repositories:
+# past either, deletions are counted as they are (nothing is taken for git's), so that repositories planted by the
+# thousand, or one whose tree never ends, cannot keep the run from ending and its snapshot from being compared again
+GIT_BUDGET=60
+GIT_REPOS_MOST=20
+# ...and counting the files of folders moved out of what counts, at most this many seconds a run
+SNAPSHOT_WORK=60
+GIT_BUDGET_END=""
+# The commit a git directory's HEAD names, read as files, never by git: a hex object id, or "ref: refs/heads/NAME" found
+# loose (never through a link) or in packed-refs, in GITDIR or its COMMON folder
+head_commit() {
+    local gitdir="$1" common="$2" head ref line
+    [[ -f "${gitdir}/HEAD" && ! -L "${gitdir}/HEAD" ]] || return 1
+    head="$(plain_head "${gitdir}/HEAD" 512)"
+    head="${head%%$'\n'*}"
+    if [[ "${head}" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+        echo "${head}"
+        return 0
+    fi
+    [[ "${head}" =~ ^ref:\ (refs/heads/[A-Za-z0-9._/-]+)$ && "${head}" != *..* ]] || return 1
+    ref="${BASH_REMATCH[1]}"
+    for dir in "${gitdir}" "${common}"; do
+        if [[ -f "${dir}/${ref}" && ! -L "${dir}/${ref}" ]]; then
+            line="$(plain_head "${dir}/${ref}" 512)"
+            line="${line%%$'\n'*}"
+            [[ "${line}" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && { echo "${line}"; return 0; }
+        fi
+    done
+    [[ -f "${common}/packed-refs" && ! -L "${common}/packed-refs" ]] || return 1
+    plain_head "${common}/packed-refs" 4194304 | awk -v ref="${ref}" '$2 == ref && $1 ~ /^[0-9a-f]+$/ { print $1; found = 1; exit } END { exit !found }'
+}
+# Which of the names on stdin (relative to the work tree, one a line) git gives back as they were: git_tree UID GID COMMIT
+# OBJECTS OLDTREE, printing those, NUL apart. A name counts only when the tree of COMMIT has it, OBJECTS (a snapshot's
+# objects folder) holds its content, and that content is exactly what OLDTREE (the work tree as the older snapshot had
+# it) held under that name: git's hash of the old file equals the tree's, and what git hands out compares equal to it.
+# A commit that names files with other content (all of them empty, say) gives nothing back. git never reads the account's repository: it runs on one of root's
+# (GIT_TREES, root's and 0711, each repository in it root's and only readable to others), with an empty configuration of
+# the commit's object format and HEAD at the commit, and takes every object from OBJECTS alone (GIT_OBJECT_DIRECTORY, no
+# alternate). A snapshot's objects that borrow from another folder (objects/info/alternates) vouch for nothing. As the
+# account (nobody for root's), with no descriptor of the watcher's but the three, no lazy fetch, no protocol, within what
+# is left of GIT_BUDGET.
+GIT_TREES=/run/amethystora-git
+git_tree() {
+    local uid="$1" gid="$2" commit="$3" objects="$4" oldtree="$5" repo left entry meta path id type rel hash i
+    local -A wanted=() blob_of=()
+    local -a names=() candidates=()
+    [[ "${uid}" =~ ^[0-9]+$ && "${uid}" -ne 0 ]] || { uid=65534 gid=65534; }
+    [[ "${gid}" =~ ^[0-9]+$ ]] || gid=65534
+    [[ "${GIT_BUDGET_END}" =~ ^[0-9]+$ && "${commit}" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ && -d "${objects}" && ! -L "${objects}" ]] || return 1
+    [[ -d "${oldtree}" && ! -L "${oldtree}" ]] || return 1
+    [[ ! -e "${objects}/info/alternates" && ! -L "${objects}/info/alternates" ]] || return 1
+    [[ $((GIT_BUDGET_END - $(date +%s))) -gt 0 ]] || return 1
+    while IFS= read -r rel; do
+        [[ -n "${rel}" && "${rel}" != *..* ]] && wanted["${rel}"]=1
+    done
+    [[ ${#wanted[@]} -gt 0 ]] || return 0
+    mkdir -p "${GIT_TREES}" && chown 0:0 "${GIT_TREES}" && chmod 0711 "${GIT_TREES}" || return 1
+    repo="$(mktemp -d "${GIT_TREES}/r.XXXXXX")" || return 1
+    mkdir -p "${repo}/refs" "${repo}/objects"
+    if [[ "${#commit}" -eq 64 ]]; then
+        printf '[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tobjectFormat = sha256\n' >"${repo}/config"
+    else
+        printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n' >"${repo}/config"
+    fi
+    printf '%s\n' "${commit}" >"${repo}/HEAD"
+    chmod 0755 "${repo}" "${repo}/refs" "${repo}/objects" && chmod 0644 "${repo}/config" "${repo}/HEAD"
+    git_run() {
+        left=$((GIT_BUDGET_END - $(date +%s)))
+        [[ "${left}" -gt 0 ]] || return 1
+        (
+            for fd in /proc/"${BASHPID}"/fd/*; do
+                fd="${fd##*/}"
+                [[ "${fd}" =~ ^[0-9]+$ && "${fd}" -gt 2 ]] && eval "exec ${fd}>&-"
+            done
+            exec timeout --kill-after=2 "${left}" setpriv --reuid="${uid}" --regid="${gid}" --clear-groups -- /usr/bin/env -i \
+                HOME=/ PATH=/usr/bin GIT_DIR="${repo}" GIT_OBJECT_DIRECTORY="${objects}" GIT_ALTERNATE_OBJECT_DIRECTORIES= \
+                GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 \
+                GIT_TERMINAL_PROMPT=0 git -c safe.directory='*' -c protocol.allow=never -c core.fsmonitor=false \
+                -c core.hooksPath=/dev/null "$@"
+        ) 2>/dev/null
+    }
+    if git_run cat-file -e "${commit}^{commit}" </dev/null; then
+        # "MODE TYPE ID<TAB>PATH" for each file of the tree that was deleted
+        while IFS= read -r -d '' entry; do
+            meta="${entry%%$'\t'*}" path="${entry#*$'\t'}"
+            read -r _ type id <<<"${meta}"
+            [[ "${type}" == blob && "${id}" =~ ^[0-9a-f]{40,64}$ && -n "${wanted[${path}]+set}" ]] && blob_of["${path}"]="${id}"
+        done < <(git_run ls-tree -r -z --full-tree "${commit}" </dev/null)
+        # ...whose content is there, and was a plain file of that very content in the older snapshot
+        for path in "${!blob_of[@]}"; do
+            [[ "${path}" != *$'\n'* && -f "${oldtree}/${path}" && ! -L "${oldtree}/${path}" ]] && names+=("${path}")
+        done
+        if [[ ${#names[@]} -gt 0 ]]; then
+            mapfile -t candidates < <(printf '%s\n' "${names[@]/#/${oldtree}/}" | git_run hash-object --no-filters --stdin-paths)
+            for i in "${!names[@]}"; do
+                hash="${candidates[i]:-}"
+                [[ -n "${hash}" && "${hash}" == "${blob_of[${names[i]}]}" ]] || continue
+                printf '%s\n' "${hash}"
+            done | sort -u | git_run cat-file --batch-check='%(objectname) %(objecttype)' | while read -r id type; do
+                [[ "${type}" == blob ]] && echo "${id}"
+            done >"${repo}.present" 2>/dev/null
+            # ...and what git hands out under that id is, byte for byte, the file as it was: git does not check a loose
+            # object against its name when it reads it, and one forged under the right id is not the content
+            for i in "${!names[@]}"; do
+                [[ -n "${candidates[i]:-}" && "${candidates[i]}" == "${blob_of[${names[i]}]}" ]] || continue
+                grep -qxF -- "${candidates[i]}" "${repo}.present" 2>/dev/null || continue
+                git_run cat-file blob "${candidates[i]}" </dev/null | cmp -s - "${oldtree}/${names[i]}" && printf '%s\0' "${names[i]}"
+            done
+            rm -f -- "${repo}.present"
+        fi
+    fi
+    rm -rf -- "${repo}"
+}
+# Whether DIR (in a snapshot) is a git repository: its HEAD and its objects
+real_repo() { [[ -d "$1" && ! -L "$1" && -f "$1/HEAD" && ! -L "$1/HEAD" && -d "$1/objects" && ! -L "$1/objects" ]]; }
+
+# How many of the paths on stdin (account/..., one a line) were in a git work tree in snapshot PREVIOUS whose commit snapshot
+# NAME still holds with that very content (git_tree): a checkout or a worktree taken away, which git gives back.
+# The work tree's repository has to be a real one in PREVIOUS (its HEAD, its objects, a commit HEAD names), a worktree's
+# (.git a file naming REPO/.git/worktrees/NAME) as well, and the commit has to be in the objects of the repository NAME
+# has; a .git made in a folder to look like one holds no such commit. Each repository that held something is kept in
+# HELD_REPOS, for a deletion of it later (read_snapshots). repo_held PREVIOUS NAME UID GID
+# (not held-*, which are the notifications waiting for their audience, tell)
+HELD_REPOS="${STATE}/git-held-repos"
+repo_held() {
+    local previous="$1" name="$2" uid="$3" gid="$4" path dir up rel gitdir common commit kept=0 repos=0
+    local -A repo_of=() names_of=() holds=()
+    while IFS= read -r path; do
+        [[ "${path}" == */* ]] || continue
+        dir="${path%/*}"
+        if [[ -z "${repo_of[${dir}]+set}" ]]; then
+            repo_of["${dir}"]=""
+            up="${dir}"
+            while [[ "${up}" == */* ]]; do
+                if [[ -e "${SNAPSHOTS}/${previous}/${up}/.git" || -L "${SNAPSHOTS}/${previous}/${up}/.git" ]]; then
+                    repo_of["${dir}"]="${up}"
+                    break
+                fi
+                up="${up%/*}"
+            done
+        fi
+        up="${repo_of[${dir}]}"
+        [[ -n "${up}" ]] && names_of["${up}"]+="${path#"${up}"/}"$'\n'
+    done
+    for up in "${!names_of[@]}"; do
+        repos=$((repos + 1))
+        [[ "${repos}" -le "${GIT_REPOS_MOST}" ]] || break
+        gitdir="" common=""
+        if real_repo "${SNAPSHOTS}/${previous}/${up}/.git"; then
+            gitdir="${SNAPSHOTS}/${previous}/${up}/.git" common="${up}/.git"
+        elif [[ -f "${SNAPSHOTS}/${previous}/${up}/.git" && ! -L "${SNAPSHOTS}/${previous}/${up}/.git" ]]; then
+            gitdir="$(plain_head "${SNAPSHOTS}/${previous}/${up}/.git" 4096)"
+            gitdir="${gitdir#gitdir: }"
+            gitdir="${gitdir%%$'\n'*}"
+            if [[ "${gitdir}" =~ ^/(var/)?home/([^[:cntrl:]]+/\.git)/worktrees/[^/[:cntrl:]]+$ && "${gitdir}" != *..* ]] &&
+                real_repo "${SNAPSHOTS}/${previous}/${BASH_REMATCH[2]}"; then
+                common="${BASH_REMATCH[2]}"
+                gitdir="${SNAPSHOTS}/${previous}/${gitdir#/*home/}"
+            else
+                gitdir=""
+            fi
+        fi
+        commit=""
+        [[ -n "${gitdir}" ]] && real_repo "${SNAPSHOTS}/${name}/${common}" &&
+            commit="$(head_commit "${gitdir}" "${SNAPSHOTS}/${previous}/${common}")"
+        [[ -n "${commit}" ]] || continue
+        while IFS= read -r -d '' rel; do
+            kept=$((kept + 1))
+            holds["${up}"]=1
+        done < <(git_tree "${uid}" "${gid}" "${commit}" "${SNAPSHOTS}/${name}/${common}/objects" "${SNAPSHOTS}/${previous}/${up}" \
+            <<<"${names_of[${up}]}")
+    done
+    for up in "${!holds[@]}"; do
+        printf '%s\x1f%s\n' "${NOW}" "${up}" >>"${HELD_REPOS}"
+    done
+    [[ -f "${HELD_REPOS}" ]] && tail -n 1000 "${HELD_REPOS}" >"${HELD_REPOS}.new" && mv "${HELD_REPOS}.new" "${HELD_REPOS}"
+    echo "${kept}"
 }
 
 # When a snapshot was taken, in seconds, from its name
@@ -957,7 +1599,9 @@ snapshot_time() {
 }
 
 read_snapshots() {
-    local last="${STATE}/snapshot-last" previous name account changed deleted path old new jumped tried level user
+    # The snapshot compared last, moved on in a copy that replaces it only once what this run found is in the history
+    # (commit_checkpoints): a run cut short (a time limit) compares the same snapshots again
+    local last="${STATE}/snapshot.checkpoint" previous name account changed deleted path old new jumped tried level user held left
     local excludes_changed=0 between
     local -a names
     [[ -f "${SNAPSHOT_EXCLUDES}" ]] && excludes_changed="$(stat -c %Y -- "${SNAPSHOT_EXCLUDES}" 2>/dev/null || echo 0)"
@@ -965,26 +1609,66 @@ read_snapshots() {
     mapfile -t names < <(find "${SNAPSHOTS}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null |
         grep -E "${SNAPSHOT_NAME}" | sort)
     [[ ${#names[@]} -gt 0 ]] || return 0
-    previous="$(cat "${last}" 2>/dev/null)"
-    echo "${names[-1]}" >"${last}"
+    # One budget for git for the whole of this run's snapshots (GIT_BUDGET), and one for counting folders moved away
+    GIT_BUDGET_END=$(($(date +%s) + GIT_BUDGET))
+    SNAPSHOT_WORK_END=$(($(date +%s) + SNAPSHOT_WORK))
+    previous="$(cat "${last}" 2>/dev/null || cat "${STATE}/snapshot-last" 2>/dev/null)"
+    rm -f "${STATE}/snapshot-last"
+    echo "${names[-1]}" >"${last}.new"
     # The first time, or after the one compared last was let go, only where things stand is kept
     [[ -n "${previous}" && -d "${SNAPSHOTS}/${previous}" ]] || return 0
+    # Two runs in a row could not get through them: they are passed over, said, from the newest on
+    if [[ "${UNFINISHED}" -ge 2 && "${previous}" != "${names[-1]}" ]]; then
+        add critical snapshot-watch - Impact "The snapshots after ${previous}, up to ${names[-1]}, were not compared: two runs of the watcher in a row could not get through them. Look at them in Backups" \
+            "at=${previous}"
+        return 0
+    fi
     for name in "${names[@]}"; do
         [[ "${name}" > "${previous}" ]] || continue
         # A folder was left out or snapshotted again between the two: the files it held went from one to the other
         # under new names, which is no deletion of anybody's. Only root changes that list
         between=false
         [[ "${excludes_changed}" -ge "$(snapshot_time "${previous}")" && "${excludes_changed}" -le "$(snapshot_time "${name}")" ]] && between=true
-        declare -A many=() samples=()
+        declare -A many=() samples=() gone_paths=() moved_paths=() repos_gone=()
         while IFS=$'\x1f' read -r account changed deleted; do
+            # "<US>account<US>path" for each file gone, "+<US>..." for each moved out of what counts, "!<US>..." for each
+            # repository taken away
+            [[ -n "${account}" ]] || { gone_paths["${changed}"]+="${deleted}"$'\n'; continue; }
+            [[ "${account}" == "+" ]] && { moved_paths["${changed}"]+="${deleted}"$'\n'; continue; }
+            [[ "${account}" == "!" ]] && { repos_gone["${changed}"]+="${deleted}"$'\n'; continue; }
             [[ -n "${deleted}" ]] || { samples["${account}"]+="${changed}"$'\n'; continue; }
             many["${account}"]="${changed} ${deleted}"
         done < <(snapshot_changes "${previous}" "${name}")
         for account in "${!many[@]}"; do
             read -r changed deleted <<<"${many[${account}]}"
             # A home is named after its account; one that is a link or odd is not an account's
-            [[ "${account}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ ]] || continue
+            [[ "${account}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ && ! "${account}" =~ ^o[0-9]+-[0-9]+-[0-9]+$ ]] || continue
             user="${account}"
+            # What was moved out of what counts counts as gone from it, each file of a folder moved
+            while IFS= read -r path; do
+                [[ -n "${path}" && "${path}" != *..* ]] || continue
+                left=$((SNAPSHOT_WORK_END - $(date +%s)))
+                if [[ ! -d "${SNAPSHOTS}/${previous}/${path}" || -L "${SNAPSHOTS}/${previous}/${path}" ]]; then
+                    deleted=$((deleted + 1))
+                elif [[ "${left}" -gt 0 ]]; then
+                    deleted=$((deleted + $(timeout "$((left < 20 ? left : 20))" find "${SNAPSHOTS}/${previous}/${path}" -type f 2>/dev/null |
+                        head -n 1000000 | wc -l)))
+                else
+                    # Past the time this run has for it, the folder is said as it is, uncounted
+                    add critical snapshot-watch "${user}" Impact "The folder ~${path} left where the snapshots count it, within the hour before ${name}, and there was no time left to count what it held. The snapshot ${previous} still has it: open it in Backups" \
+                        "at=${previous}"
+                fi
+            done <<<"${moved_paths[${account}]:-}"
+            # A repository taken away after files of its work tree were counted as its to give back (HELD_REPOS, within a
+            # week): those files are nowhere now
+            while IFS= read -r path; do
+                [[ -n "${path}" ]] || continue
+                if awk -F'\x1f' -v repo="${path}" -v since="$((NOW - 7 * 86400))" '$1 >= since && $2 == repo { found = 1 } END { exit !found }' \
+                    "${HELD_REPOS}" 2>/dev/null; then
+                    add critical snapshot-watch "${user}" Impact "The git repository ~${path} was deleted within the hour before ${name}, after files of its work tree were taken away as git's to give back: they are gone now, as a wiper would have it. The snapshot ${previous} still has them: open it in Backups" \
+                        "at=${previous}"
+                fi
+            done <<<"${repos_gone[${account}]:-}"
             if [[ "${changed}" -gt "${SNAPSHOT_MANY}" ]]; then
                 jumped=0 tried=0
                 while IFS= read -r path; do
@@ -992,21 +1676,42 @@ read_snapshots() {
                     allowed snapshot-watch "/var/home/${path}" && continue
                     old="$(entropy "${SNAPSHOTS}/${previous}/${path}")"
                     new="$(entropy "${SNAPSHOTS}/${name}/${path}")"
-                    [[ -n "${old}" && -n "${new}" ]] || continue
+                    [[ -n "${old}" ]] || continue
+                    # Readable before and emptied, cut short or filled with zeros after is destroyed as surely
+                    if emptied "${SNAPSHOTS}/${previous}/${path}" "${SNAPSHOTS}/${name}/${path}"; then
+                        tried=$((tried + 1)) jumped=$((jumped + 1))
+                        continue
+                    fi
+                    [[ -n "${new}" ]] || continue
                     tried=$((tried + 1))
                     # From readable to random: below 6 bits a byte before, above 7.5 after
                     awk -v old="${old}" -v new="${new}" 'BEGIN { exit !(old < 6 && new > 7.5) }' && jumped=$((jumped + 1))
                 done <<<"${samples[${account}]:-}"
                 # Many files changed is a busy hour, recorded; a fifth of those looked at turned random is encryption
                 if [[ "${tried}" -gt 0 && $((jumped * 5)) -ge "${tried}" ]]; then
-                    add critical snapshot-watch "${user}" Impact "${changed} files in ${user}'s home folder changed within the hour before ${name}, and ${jumped} of the ${tried} looked at went from readable to random, which is what encryption by ransomware looks like. The snapshot ${previous} has them as they were: open it in Backups" \
+                    add critical snapshot-watch "${user}" Impact "${changed} files in ${user}'s home folder changed within the hour before ${name}, and ${jumped} of the ${tried} looked at went from readable to random or empty, which is what encryption by ransomware, or a wiper, looks like. The snapshot ${previous} has them as they were: open it in Backups" \
                         "at=${previous}"
                 else
+                    ROUTINE=1
                     add quiet snapshot-watch "${user}" Impact "${changed} files in ${user}'s home folder changed within the hour before ${name}; none of the ${tried} looked at turned random" \
                         "at=${previous}"
                 fi
             fi
+            # Files gone from a git work tree whose commit the newer snapshot's repository still has (a checkout, a worktree
+            # taken away) are git's to give back, not a wiper's: recorded, and not counted
+            held=0
+            # ...never in an hour that also wrote half as many files or more: ransomware writes new names for what it takes
+            [[ "${deleted}" -gt "${SNAPSHOT_MANY}" && $((changed * 2)) -lt "${deleted}" ]] &&
+                held="$(repo_held "${previous}" "${name}" "$(stat -c %u -- "${SNAPSHOTS}/${name}/${account}" 2>/dev/null)" \
+                    "$(stat -c %g -- "${SNAPSHOTS}/${name}/${account}" 2>/dev/null)" <<<"${gone_paths[${account}]:-}")"
+            if [[ "${held}" -gt 0 ]]; then
+                deleted=$((deleted - held))
+                ROUTINE=1
+                add quiet snapshot-watch "${user}" Impact "${held} files left git work trees in ${user}'s home folder within the hour before ${name}, whose commits the repositories still hold" \
+                    "at=${previous}"
+            fi
             if [[ "${deleted}" -gt "${SNAPSHOT_MANY}" && "${between}" == true ]]; then
+                ROUTINE=1
                 add quiet snapshot-watch "${user}" Impact "${deleted} files left ${user}'s home folder within the hour before ${name}, when the folders left out of the snapshots changed" \
                     "at=${previous}"
             elif [[ "${deleted}" -gt "${SNAPSHOT_MANY}" ]]; then
@@ -1014,7 +1719,7 @@ read_snapshots() {
                     "at=${previous}"
             fi
         done
-        unset many samples
+        unset many samples gone_paths moved_paths repos_gone
         previous="${name}"
     done
 }
@@ -1052,6 +1757,16 @@ selinux_denials() {
         }' | sort -u
 }
 
+# Whether a denial is recorded rather than said: SOURCE TARGET CLASS PERMISSIONS. An unconfined domain is no confined
+# service, and a transition the kernel refuses by design (a program run under no_new_privs or from a nosuid mount takes
+# no new domain) is no exploit; nor is a sandbox inside a container mounting its own /proc or /dev/pts (bubblewrap in a
+# toolbox), which is how nested sandboxes start
+selinux_routine() {
+    [[ "$1" =~ ^(unconfined|unconfined_service|initrc)_t$ ||
+        "$4" =~ ^(nnp_transition|nosuid_transition)(,(nnp_transition|nosuid_transition))*$ ]] && return 0
+    [[ "$1" =~ ^container(_init)?_t$ && "$3" == filesystem && "$4" == mount && "$2" =~ ^(proc|devpts|sysfs|tmpfs|mqueue)_t$ ]]
+}
+
 read_selinux() {
     local seen="${STATE}/selinux-seen" permissive source target class perms program key level
     touch "${seen}"
@@ -1063,6 +1778,7 @@ read_selinux() {
         echo "${key}" >>"${seen}"
         level=normal
         [[ "${permissive}" == 1 ]] && level=quiet
+        selinux_routine "${source}" "${target}" "${class}" "${perms}" && level=quiet
         allowed selinux-denials "${source} ${target} ${class} ${perms}" && { level=quiet; ALLOWED_HIT=1; }
         [[ -n "${LAST_RUN}" ]] &&
             add "${level}" selinux-denials - Execution "SELinux kept ${program:-a program} (${source}) from ${perms//,/, } on a ${class} of type ${target}$([[ "${permissive}" == 1 ]] && echo ", and let it through: that domain is permissive")" \
@@ -1210,9 +1926,87 @@ path_outside() {
 # What starts runc and crun, which run a copy of themselves from memory (allow.d/processes)
 MEMFD_PARENTS=" /usr/bin/runc /usr/bin/crun /usr/bin/conmon /usr/bin/podman /usr/bin/containerd-shim-runc-v2 "
 
+# Whether PATH is under a folder where downloads and temporary files land: /tmp, /var/tmp, /dev/shm, a home's ~/.cache
+# and ~/Downloads. Nothing there is taken for a build's, whatever it is called or whoever owns the folders.
+where_downloads_land() {
+    [[ "$1" =~ ^(/tmp/|/var/tmp/|/dev/shm/|/var/home/[^/]+/(\.cache|Downloads)/) ]]
+}
+# Whether PATH is a build's own output, by the project it came from, as the snapshots had it a week before AT (a process's
+# start, an event's time): under Cargo's target/{debug,release}, a Cargo.toml naming the program (a package's or a
+# binary's name: the program, a build script's or a dependency's folder) with a Cargo.lock beside it or a .git above it;
+# under .NET's bin/ or obj/ {Debug,Release}, a project file of the program's name, or naming it as its AssemblyName, with
+# a .git above it. A name alone vouches for nothing, nor does a manifest made an hour ago: anything running as the account
+# can make one up, but not the snapshot of a week before. Never under where_downloads_land.
+SNAPSHOT_LIST=""
+BUILD_AGE=$((7 * 86400))
+build_output() {
+    local path="$1" at="${2:-${NOW}}" root kind name program snap rel file up
+    [[ "${path}" == /var/home/*/* && "${path}" != *..* ]] || return 1
+    where_downloads_land "${path}" && return 1
+    program="${path##*/}"
+    if [[ "${path}" =~ ^(/var/home/.+)/target/(debug|release)/build/([^/]+)-[0-9a-f]+/build[-_]script[-_][^/]+$ ]]; then
+        root="${BASH_REMATCH[1]}" kind=cargo program="${BASH_REMATCH[3]}"
+    elif [[ "${path}" =~ ^(/var/home/.+)/target/(debug|release)/deps/([^/]+)-[0-9a-f]+$ ]]; then
+        root="${BASH_REMATCH[1]}" kind=cargo program="${BASH_REMATCH[3]}"
+    elif [[ "${path}" =~ ^(/var/home/.+)/target/(debug|release)/[^/]+$ ]]; then
+        root="${BASH_REMATCH[1]}" kind=cargo
+    elif [[ "${path}" =~ ^(/var/home/.+)/(bin|obj)/(Debug|Release)/([^/]+/)?[^/]+$ ]]; then
+        root="${BASH_REMATCH[1]}" kind=dotnet
+    else
+        return 1
+    fi
+    program="${program%.*}"
+    [[ "${program}" =~ ^[A-Za-z0-9_.-]+$ && -d "${SNAPSHOTS}" ]] || return 1
+    [[ -n "${SNAPSHOT_LIST}" ]] || SNAPSHOT_LIST="$(find "${SNAPSHOTS}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null |
+        grep -E "${SNAPSHOT_NAME}" | sort -r)"
+    while IFS= read -r snap; do
+        [[ -n "${snap}" && "$(snapshot_time "${snap}")" -lt $((at - BUILD_AGE)) ]] || continue
+        rel="${SNAPSHOTS}/${snap}/${root#/var/home/}"
+        # ...a .git in the project's folder or one above it, in the home
+        up=""
+        file="${rel}"
+        while [[ "${file}" == "${SNAPSHOTS}/${snap}/"*/* ]]; do
+            [[ -e "${file}/.git" && ! -L "${file}/.git" ]] && { up=yes; break; }
+            file="${file%/*}"
+        done
+        if [[ "${kind}" == cargo ]]; then
+            [[ -f "${rel}/Cargo.toml" && ! -L "${rel}/Cargo.toml" ]] || return 1
+            [[ -n "${up}" || ( -f "${rel}/Cargo.lock" && ! -L "${rel}/Cargo.lock" ) ]] || return 1
+            plain_head "${rel}/Cargo.toml" 262144 | sed -nE 's/^[[:space:]]*name[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' |
+                tr '-' '_' | grep -xF -- "${program//-/_}" >/dev/null
+            return
+        fi
+        [[ -n "${up}" ]] || return 1
+        for file in "${rel}"/*.csproj "${rel}"/*.fsproj "${rel}"/*.vbproj; do
+            [[ -f "${file}" && ! -L "${file}" ]] || continue
+            name="${file##*/}"
+            [[ "${name%.*}" == "${program}" ]] && return 0
+            plain_head "${file}" 262144 | grep -F -- "<AssemblyName>${program}</AssemblyName>" >/dev/null && return 0
+        done
+        return 1
+    done <<<"${SNAPSHOT_LIST}"
+    return 1
+}
+# Whether PATH, a running program's file written anew after START, is where an update or a build writes one: the image's
+# /usr, which only an update writes, or a build's own output (build_output)
+rebuilt_where_builds_write() {
+    under_usr "$1" || build_output "$1" "${2:-${NOW}}"
+}
+# When process PID started, in seconds since 1970: its start time in clock ticks after boot (stat's 22nd field, the
+# 20th after the name, which may hold spaces), and the boot's time
+CLOCK_TICKS="$(getconf CLK_TCK 2>/dev/null || echo 100)"
+BOOTED="$(awk '$1 == "btime" { print $2 }' /proc/stat 2>/dev/null)"
+started_at() {
+    local stat
+    stat="$(cat "/proc/$1/stat" 2>/dev/null)"
+    read -ra stat <<<"${stat##*) }"
+    [[ "${stat[19]:-}" =~ ^[0-9]+$ && "${BOOTED}" =~ ^[0-9]+$ ]] || { echo "${NOW}"; return 0; }
+    echo $((BOOTED + stat[19] / CLOCK_TICKS))
+}
+
 read_processes() {
     local seen="${STATE}/processes-seen" first=false pid target exe host_ns uid user name what level tactic sum
-    local reason event agent flag environment tty how home dir line subject ppid hashed variable path logged stat
+    local reason event agent flag environment tty how home dir line subject ppid hashed variable path logged stat routine
     local -a argv writable=(/tmp/ /var/tmp/ /dev/shm/)
     local -A program=() owner=() namespace=() command=() preload=() code=()
     [[ -e "${seen}" ]] || first=true
@@ -1267,7 +2061,7 @@ read_processes() {
         target="${program[${pid}]}"
         exe="${target% (deleted)}"
         IFS=$'\x1f' read -ra argv <<<"${command[${pid}]:-}"
-        reason="" what="" level=normal tactic=Execution subject="${exe}"
+        reason="" what="" level=normal tactic=Execution subject="${exe}" routine=0
         if [[ "${argv[0]:-}" == "["* && ${#argv[@]} -eq 1 ]]; then
             reason=kthread level=critical tactic="Defense Evasion"
             what="A process names itself like a kernel thread, ${argv[0]}, but runs a program, ${exe}"
@@ -1277,6 +2071,16 @@ read_processes() {
         elif [[ "${namespace[${pid}]:-}" == "${host_ns}" && "${target}" == *" (deleted)" ]]; then
             reason=deleted
             what="A program runs from a file that was deleted since: ${exe}"
+            # ...recorded only (still a finding on the Events page, and a step of a chain) when it was updated or rebuilt
+            # where only an update or a build writes: a new file of its owner's, or root's, in its place, written after the
+            # process started, under /usr or in a build's output of a project older than the process
+            # (rebuilt_where_builds_write). A program that deletes itself, or is copied over anywhere else, is said.
+            if [[ -f "${exe}" && ! -L "${exe}" && "$(stat -c %u -- "${exe}" 2>/dev/null)" =~ ^(0|${owner[${pid}]:-x})$ ]] &&
+                rebuilt_where_builds_write "${exe}" "$(started_at "${pid}")" &&
+                [[ "$(stat -c %Y -- "${exe}" 2>/dev/null || echo 0)" -gt "$(started_at "${pid}")" ]]; then
+                level=quiet
+                what+=", and a new file is in its place (rebuilt or updated)"
+            fi
         elif [[ "${namespace[${pid}]:-}" == "${host_ns}" ]]; then
             for dir in "${writable[@]}"; do
                 [[ "${exe}" == "${dir}"* ]] || continue
@@ -1355,6 +2159,7 @@ read_processes() {
                 level=quiet ALLOWED_HIT=1
             fi
         fi
+        ROUTINE="${routine}"
         add "${level}" processes "${user}" "${tactic}" "${what} (process ${pid}, as ${user})" "allow=${subject}"
     done
     # A session's own environment, which every program it starts from then on is given: what `systemctl --user
@@ -1496,7 +2301,7 @@ read_journal() {
         [[ "${vault[${user}]}" -ge 3 ]] && level=normal || level=quiet
         add "${level}" journal "${user}" "Credential Access" "${vault[${user}]} Amethystora Vault question(s) given up after a wrong password, as ${user}"
     done
-    [[ "${usb}" -gt 0 ]] && add normal journal - "Initial Access" "USB protection blocked ${usb} USB device(s). Allow one with: ame security usb allow"
+    [[ "${usb}" -gt 0 ]] && add normal journal - "Initial Access" "USB protection blocked ${usb} USB device(s). Allow one from the notification, in Security (Settings, Devices), or with: ame security usb allow"
 }
 
 # --- /etc against the image ---------------------------------------------------------------------------
@@ -1573,6 +2378,13 @@ drift() {
             # What the image itself ships there is its own choice
             [[ -e "/usr/etc/${etc#/etc/}" ]] && cmp -s "${etc}" "/usr/etc/${etc#/etc/}" && continue
             if [[ -n "${masks[${etc#/etc/}]+set}" && "$(readlink "${etc}")" == /dev/null ]]; then
+                shadows["${etc}"]=1
+                continue
+            fi
+            # ...and a file a switch writes in place of the image's (the home zone with a switch's service in it), exactly
+            # as the switch writes it
+            if [[ -n "${files[${etc#/etc/}]+set}" && ! -L "${etc}" ]] &&
+                cmp -s "${etc}" <(/usr/libexec/amethystora-hardening expected "${etc#/etc/}"); then
                 shadows["${etc}"]=1
                 continue
             fi
@@ -1703,6 +2515,33 @@ sweep_setuid() {
 }
 sweep_to_list() { sweep_setuid >"${STATE}/setuid.list"; }
 drift_to_json() { DRIFT="$(drift | jq -R 'split("\t") | {change: .[0], path: .[1], detail: .[2]}' | jq -s .)"; }
+# Comparing /etc with the image takes seconds of helpers each run. What it compares changes only when a file in those
+# folders does (its change time, or its folder's for one made or taken away) or the image does, at a boot: until then
+# the last comparison stands, for six hours at most.
+DRIFT_EVERY=$((6 * 3600))
+drift_unchanged() {
+    local stamp="${STATE}/drift.stamp" made up pair
+    local -a watched=(/etc/systemd/system /etc/sssd /etc/realmd.conf /etc/krb5.conf "${FIRMWARE_DIR}")
+    [[ -f "${stamp}" ]] && jq -e '.drift | type == "array"' "${STATUS}" >/dev/null 2>&1 || return 1
+    made="$(stat -c %Y -- "${stamp}" 2>/dev/null)" || return 1
+    read -r up _ </proc/uptime 2>/dev/null || return 1
+    [[ $((NOW - made)) -lt ${DRIFT_EVERY} && ${made} -gt $((NOW - ${up%%.*})) ]] || return 1
+    for pair in "${DRIFT_PATHS[@]}"; do watched+=("/etc/${pair}"); done
+    for pair in "${SHADOWED[@]}"; do watched+=("/etc/${pair%%:*}"); done
+    # One that is not there (/etc/ld.so.preload, rc.local) is watched by the nearest folder above it that is: making it
+    # changes that folder
+    local -a there=() above=()
+    for pair in "${watched[@]}"; do
+        if [[ -e "${pair}" || -L "${pair}" ]]; then
+            there+=("${pair}")
+        else
+            while [[ "${pair}" == /*/* && ! -d "${pair}" ]]; do pair="${pair%/*}"; done
+            above+=("${pair}")
+        fi
+    done
+    [[ ${#above[@]} -eq 0 || -z "$(find "${above[@]}" -maxdepth 0 -cnewer "${stamp}" -print -quit 2>/dev/null)" ]] &&
+        [[ ${#there[@]} -eq 0 || -z "$(find "${there[@]}" -cnewer "${stamp}" -print -quit 2>/dev/null)" ]]
+}
 
 # --- Programs that accept connections -----------------------------------------------------------------
 
@@ -1809,8 +2648,47 @@ logged_in() {
     fi
 }
 
+# What looking at the folders of commands may take a run: seconds, and files read
+PATH_WORK=60
+HASHES_MOST=500
+# Toolchains' own folders of commands in a home, which their installers put before /usr/bin
+TOOLCHAIN_BINS=".cargo/bin go/bin .npm-global/bin .local/share/pnpm .nix-profile/bin .bun/bin .deno/bin .volta/bin .yarn/bin"
+# Every folder of HOME or Homebrew's in the PATH of a program of UID's running now, one a line, from its environment (at
+# most 300 programs, 64 KiB of each, read by root as text and never run), those before /usr/bin first, PATH_DIRS_MOST
+# and one more at most (the one more says there were more): session_path_dirs UID HOME. Every one of them is looked at for
+# the names that ask for a password or a key; the first PATH_DIRS_SCANNED for every name the system's commands have.
+PATH_DIRS_MOST=512
+PATH_DIRS_SCANNED=32
+session_path_dirs() {
+    local uid="$1" home="$2" pid
+    for pid in $(timeout 10 find /proc -mindepth 1 -maxdepth 1 -user "${uid}" -regex '/proc/[0-9]+' -printf '%f\n' 2>/dev/null | head -n 300); do
+        # The variable itself, a whole entry of the environment apart by NULs: a newline inside another one's value
+        # cannot pass for it
+        timeout 2 head -c 65536 "/proc/${pid}/environ" 2>/dev/null | grep -az -m1 '^PATH=' | tr -d '\0' | sed 's/^PATH=//'
+        echo
+    done | awk -v home="${home%/}/" -F: '
+        # Each PATH apart into its folders, those before /usr/bin first (they are what the shell finds first), and of
+        # them only the home'"'"'s and Homebrew'"'"'s, each once
+        {
+            before = 1
+            for (i = 1; i <= NF; i++) {
+                if ($i == "/usr/bin") before = 0
+                if ($i !~ /^\/[^[:cntrl:]]*$/ || $i ~ /\.\./) continue
+                if (index($i, home) != 1 && $i !~ /^\/(var\/)?home\/linuxbrew\//) continue
+                if (before) { if (!(($i) in first)) { first[$i] = 1; order1[++n1] = $i } }
+                else if (!(($i) in later)) { later[$i] = 1; order2[++n2] = $i }
+            }
+        }
+        END {
+            for (i = 1; i <= n1; i++) { print order1[i]; done[order1[i]] = 1 }
+            for (i = 1; i <= n2; i++) if (!(order2[i] in done)) print order2[i]
+        }' | head -n "$((PATH_DIRS_MOST + 1))"
+}
+declare -A BREW_DIRS=()
 read_user_paths() {
-    local seen="${STATE}/user-paths-seen" first=false user uid home dir file name level key line where
+    local seen="${STATE}/user-paths-seen" first=false user uid home dir file name level key line where baseline
+    local -a cmd_files cmd_others
+    local privileged_count start index stamp found
     local path part component target shown odd='[^[:alnum:]._/@+-]'
     local -a parts home_paths
     mapfile -t home_paths < <(/usr/libexec/amethystora-audit-home-rules --paths 2>/dev/null)
@@ -1821,6 +2699,21 @@ read_user_paths() {
         grep -qxF -- "$1" "${seen}" && return 1
         echo "$1" >>"${seen}"
         [[ "${first}" != true ]]
+    }
+    # ...and a name that asks for a password or a key is said the first time it is seen, on the first run as well: it is
+    # never part of how things stood
+    remember_said() {
+        grep -qxF -- "$1" "${seen}" && return 1
+        echo "$1" >>"${seen}"
+    }
+    # The folders' commands are read within PATH_WORK seconds and HASHES_MOST of them a run; what is left is counted
+    local work_end=$((NOW + PATH_WORK)) hashed=0 skipped=0 privileged
+    within_work() {
+        if [[ $(date +%s) -ge ${work_end} || ${hashed} -ge ${HASHES_MOST} ]]; then
+            skipped=$((skipped + 1))
+            return 1
+        fi
+        hashed=$((hashed + 1))
     }
     # Root reads what an account put in its home: only a plain file, never through a link, and never for long
     # or much. A launcher made a link to /proc/kmsg, which says it is a regular file, kept an earlier
@@ -1833,18 +2726,91 @@ read_user_paths() {
         [[ "${uid}" -ge 1000 && "${uid}" -ne 65534 ]] || continue
         home="$(realpath -q "${home}" || true)"
         [[ -n "${home}" && -d "${home}" ]] || continue
-        for dir in "${home}/.local/bin" "${home}/bin"; do
+        # Every folder of the home the account's programs find commands in: ~/.local/bin and ~/bin, toolchains' own that
+        # come before /usr/bin (TOOLCHAIN_BINS), and every one in the PATH of a program of the account's running now
+        # (session_path_dirs). A toolchain's folder seen the first time is recorded as it stands; any other is said.
+        local -A path_dirs=()
+        path_dirs["${home}/.local/bin"]=said path_dirs["${home}/bin"]=said
+        for dir in ${TOOLCHAIN_BINS}; do
+            path_dirs["${home}/${dir}"]=toolchain
+        done
+        found=0
+        while IFS= read -r dir; do
+            found=$((found + 1))
+            if [[ "${found}" -gt "${PATH_DIRS_MOST}" ]]; then
+                add critical user-paths "${user}" "Defense Evasion" "The programs of ${user} running now have more than ${PATH_DIRS_MOST} folders of the home in their PATH: those past it were not looked at"
+                break
+            fi
+            if [[ "${dir}" == "${home}"/* ]]; then
+                # Past the first PATH_DIRS_SCANNED, only the names that ask for a password or a key are looked for
+                [[ "${found}" -le "${PATH_DIRS_SCANNED}" ]] && path_dirs["${dir}"]="${path_dirs[${dir}]:-said}" ||
+                    path_dirs["${dir}"]="${path_dirs[${dir}]:-names}"
+            elif [[ "${dir}" == /var/home/linuxbrew/* || "${dir}" == /home/linuxbrew/* ]]; then
+                BREW_DIRS["${dir}"]=found
+            fi
+        done < <(session_path_dirs "${uid}" "${home}")
+        for dir in "${!path_dirs[@]}"; do
             # A folder a link takes out of the home is said below, not read
             [[ "$(realpath -e -- "${dir}" 2>/dev/null)" == "${home}"/* ]] || continue
-            for file in "${dir}"/*; do
-                plain "${file}" && [[ -x "${file}" ]] || continue
+            baseline=false
+            if [[ "${path_dirs[${dir}]}" == toolchain ]] && ! grep -qxF -- "dir ${dir}" "${seen}"; then
+                echo "dir ${dir}" >>"${seen}"
+                baseline=true
+            fi
+            # The names that ask for a password or a key first, each looked for by its name and outside any limit; then
+            # the rest, from a place that moves on each run, so that however many there are, none waits for ever
+            cmd_files=()
+            for name in ${PASSWORD_COMMANDS}; do
+                [[ -e "${dir}/${name}" || -L "${dir}/${name}" ]] && cmd_files+=("${dir}/${name}")
+            done
+            privileged_count=${#cmd_files[@]}
+            cmd_others=()
+            [[ "${path_dirs[${dir}]}" == names ]] || for file in "${dir}"/*; do
+                [[ "${PASSWORD_COMMANDS}" == *" ${file##*/} "* ]] || cmd_others+=("${file}")
+            done
+            if [[ ${#cmd_others[@]} -gt 0 ]]; then
+                start=$((NOW % ${#cmd_others[@]}))
+                cmd_files+=("${cmd_others[@]:start}" "${cmd_others[@]:0:start}")
+            fi
+            for index in "${!cmd_files[@]}"; do
+                file="${cmd_files[index]}"
                 name="${file##*/}"
                 [[ -e "/usr/bin/${name}" || -e "/usr/sbin/${name}" ]] || continue
-                remember "${file} $(hash_of "${file}")" || continue
+                privileged=false
+                [[ "${index}" -lt "${privileged_count}" ]] && privileged=true
+                # What was looked at and has not changed since (its device, inode, size and both times, which no program
+                # sets back) is not read again
+                stamp="stat ${file} $(stat -L -c '%d:%i:%s:%.9Y:%.9Z' -- "${file}" 2>/dev/null) $(readlink -- "${file}" 2>/dev/null)"
+                grep -qxF -- "${stamp}" "${seen}" && continue
+                [[ "${privileged}" == true ]] || within_work || continue
+                echo "${stamp}" >>"${seen}"
+                if [[ -L "${file}" ]]; then
+                    # A link is judged by its name too, which is what the shell runs: one to the system's own program runs
+                    # what the image has; one to anything else in the home is what it leads to, read as a plain file
+                    target="$(realpath -e -- "${file}" 2>/dev/null)" || continue
+                    under_usr "${target}" && continue
+                    [[ -x "${target}" ]] || continue
+                    if [[ "${target}" == "${home}"/* ]] && plain "${target}"; then
+                        key="${file} -> ${target#"${home}"} $(hash_of "${target}")"
+                    else
+                        key="${file} -> ${target}"
+                    fi
+                else
+                    plain "${file}" && [[ -x "${file}" ]] || continue
+                    key="${file} $(hash_of "${file}")"
+                fi
+                if [[ "${privileged}" == true ]]; then
+                    remember_said "${key}" || continue
+                else
+                    remember "${key}" || continue
+                    [[ "${baseline}" == true ]] && continue
+                fi
                 [[ "${PASSWORD_COMMANDS}" == *" ${name} "* ]] && level=critical || level=normal
                 where=""
                 grep -qx '# distrobox_binary' <<<"$(head_of "${file}")" && where=", exported from a container"
-                add "${level}" user-paths "${user}" Persistence "~${user}${file#"${home}"} is run in place of the system's ${name} by ${user}${where}"
+                # What it is (SAID): another program under the same name is another finding
+                add "${level}" user-paths "${user}" Persistence "~${user}${file#"${home}"} is run in place of the system's ${name} by ${user}${where}" \
+                    "sum=$(sha256sum <<<"${key}" | cut -c1-16)"
             done
         done
         [[ "$(realpath -e -- "${home}/.local/share/applications" 2>/dev/null)" == "${home}"/* ]] &&
@@ -1876,15 +2842,43 @@ read_user_paths() {
             done
         done
     done < <(accounts)
-    for dir in /home/linuxbrew/.linuxbrew/bin /home/linuxbrew/.linuxbrew/sbin; do
+    # Homebrew's folders, which whoever set Homebrew up can write and which come before /usr/bin: its bin and sbin, its
+    # kegs' own command folders (uutils' uubin), and any of its folders a session has in PATH. A name the system's commands
+    # have there is mostly what was installed on purpose (git, curl, coreutils): said once by name when it appears, and
+    # each time what it is changes when it asks for a password or a key. Its folders seen the first time are recorded as
+    # they stand.
+    for dir in /var/home/linuxbrew/.linuxbrew/bin /var/home/linuxbrew/.linuxbrew/sbin /var/home/linuxbrew/.linuxbrew/opt/*/libexec/*bin; do
+        [[ -d "${dir}" ]] && BREW_DIRS["${dir}"]="${BREW_DIRS[${dir}]:-layout}"
+    done
+    for dir in "${!BREW_DIRS[@]}"; do
+        [[ -d "${dir}" && "${dir}" != *..* ]] || continue
+        baseline=false
+        if ! grep -qxF -- "dir ${dir}" "${seen}"; then
+            echo "dir ${dir}" >>"${seen}"
+            [[ "${BREW_DIRS[${dir}]}" == layout ]] && baseline=true
+        fi
         for file in "${dir}"/*; do
             name="${file##*/}"
-            [[ "${PASSWORD_COMMANDS}" == *" ${name} "* && -x "${file}" ]] || continue
-            # Homebrew's commands are links into its Cellar, so a link is read here, but only for so long
-            remember "${file} $(timeout 5 head -c 16777216 -- "${file}" 2>/dev/null | sha256sum | cut -c1-16)" || continue
-            add critical user-paths - Persistence "${file} is run in place of the system's ${name} by everyone whose shell loads Homebrew"
+            [[ -x "${file}" && ( -e "/usr/bin/${name}" || -e "/usr/sbin/${name}" ) ]] || continue
+            if [[ "${PASSWORD_COMMANDS}" == *" ${name} "* ]]; then
+                within_work || continue
+                # Homebrew's commands are links into its Cellar, so a link is read here, but only for so long
+                key="${file} $(timeout 5 head -c 16777216 -- "${file}" 2>/dev/null | sha256sum | cut -c1-16)"
+                remember_said "${key}" || continue
+                level=critical
+            else
+                key="${file}"
+                remember "${key}" || continue
+                [[ "${baseline}" == true ]] && continue
+                level=normal
+            fi
+            add "${level}" user-paths - Persistence "${file} is run in place of the system's ${name} by everyone whose shell loads Homebrew" \
+                "sum=$(sha256sum <<<"${key}" | cut -c1-16)"
         done
     done
+    [[ "${skipped}" -gt 0 ]] &&
+        add normal user-paths - "Defense Evasion" "${skipped} commands named like the system's, in folders that come before /usr/bin, were not looked at in this run's time (those that ask for a password or a key always are)"
+    return 0
 }
 
 # --- Network protection -------------------------------------------------------------------------------
@@ -2231,6 +3225,7 @@ sensor_watch() {
         echo "${boot} ${restarts}" >"${STATE}/sensor-restarts"
     fi
     while read -r count mark event; do
+        mark="${mark%%@*}"
         # systemd's own, by the one " using " the sentence holds: a path that spells it is not systemd
         [[ -n "${event}" ]] || continue
         [[ "${event}" == *" using /usr/lib/systemd/systemd" && "${event% using *}" != *" using "* ]] && continue
@@ -2304,8 +3299,40 @@ active_accounts() {
     done
 }
 
+# What an agent's hook, MCP server or plugin is, wherever it is written, for its fingerprint (SAID): the reader's digest of
+# all of its words (its id is FILE:DIGEST), and for a command that names its script by the project's folder ($..._DIR)
+# or by a relative path, that folder and what the script holds, so that the same words in another project, or a script
+# changed behind the same words, are another definition. agent_definition ID TEXT HOME
+agent_definition() {
+    local id="$1" text="$2" home="$3" file digest command project word script
+    [[ "${id}" =~ ^(/[^[:cntrl:]]+):([0-9a-f]{16})(#[0-9a-z]+)?$ ]] || return 0
+    file="${BASH_REMATCH[1]}" digest="${BASH_REMATCH[2]}"
+    command="${text#*: }"
+    for word in ${command}; do
+        word="${word//[\"\']/}"
+        [[ "${word}" == */* ]] || continue
+        project="${file%/*}"
+        [[ "${project##*/}" =~ ^\.(claude|gemini|codex|cursor|opencode)$ ]] && project="${project%/*}"
+        if [[ "${word}" == /* ]]; then
+            script="${word}" project=""
+        elif [[ "${word}" == \~/* ]]; then
+            script="${home#"${ROOT}"}/${word:2}" project=""
+        else
+            script="$(sed -E 's#^\$\{?[A-Z_]*DIR\}?/?##; s#^\./##' <<<"${word}")"
+            [[ "${script}" == *'$'* ]] && script=""
+            [[ -n "${script}" ]] && script="${project}/${script}"
+        fi
+        [[ "${script}" == *..* ]] && script=""
+        # The words, the project's folder for a relative script, and what the script holds now
+        printf '%s@%s@%s' "${digest}" "${project}" "$([[ -n "${script}" ]] && content_sum "${script}")"
+        return 0
+    done
+    printf '%s' "${digest}"
+}
+
 read_accounts() {
     local key="$1" mode="${READERS[$1]}" feature user uid gid home groups out seen first new id level tactic text allow within rc cut file
+    local definition
     feature="$(tr "A-Z_" "a-z-" <<<"${key}")"
     while IFS=: read -r user _ uid gid _ home _; do
         [[ " ${ACTIVE} " == *" ${uid} "* ]] || continue
@@ -2348,6 +3375,15 @@ read_accounts() {
         out="$(jq -rc 'select(type == "object" and (.id | type == "string") and (.text | type == "string"))
             | [.id, (.level // "normal"), (.tactic // "-"), .text, (.allow // ""), (.within // "")]
             | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' <<<"${out}" 2>/dev/null)"
+        # An agent's hook that names its script by its project's folder is new again when the script changes: its id
+        # carries what the script holds (agent_definition)
+        if [[ "${mode}" == agent-config ]]; then
+            out="$(while IFS=$'\x1f' read -r id level tactic text allow within; do
+                definition="$(agent_definition "${id}" "${text}" "${home}")"
+                [[ "${definition}" == *@* ]] && id+="#${definition##*@}"
+                printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' "${id}" "${level}" "${tactic}" "${text}" "${allow}" "${within}"
+            done <<<"${out}")"
+        fi
         seen="${STATE}/accounts/${uid}/${mode}.seen"
         first=false
         [[ -e "${seen}" ]] || first=true
@@ -2360,10 +3396,16 @@ read_accounts() {
             # Only an extension's new version is quiet by itself; any other id of the hooks is heard, so that an id
             # cannot be put into the seen list unheard before the hook it names is planted
             [[ "${mode}" == dev-hooks && -z "${within}" ]] && level=normal
-            [[ -n "${within}" ]] && grep -qxF -- "${within}" <<<"${new}" && level=quiet
+            # What came with something new (an app's permissions as it was installed) is the new thing's, which is a finding
+            # of its own, and no step of a chain by itself
+            ROUTINE=0
+            [[ -n "${within}" ]] && grep -qxF -- "${within}" <<<"${new}" && { level=quiet; ROUTINE=1; }
             [[ "${ACCOUNT_TACTICS}" == *" ${tactic// /-} "* ]] || tactic=-
             [[ -n "${allow}" ]] && allowed "${feature}" "${allow}" && { level=quiet; ALLOWED_HIT=1; }
-            add "${level}" "${feature}" "${user}" "${tactic}" "${text}" ${allow:+"allow=${allow}"} "tell=${user}"
+            definition=""
+            [[ "${feature}" == agent-config ]] && definition="$(agent_definition "${id}" "${text}" "${home}")"
+            add "${level}" "${feature}" "${user}" "${tactic}" "${text}" ${allow:+"allow=${allow}"} "tell=${user}" \
+                ${definition:+"sum=${definition}"}
         done <<<"${out}"
         mkdir -p -m 0700 "${seen%/*}"
         cut -d$'\x1f' -f1 <<<"${out}" | grep . >"${seen}"
@@ -2575,20 +3617,25 @@ read_dns() {
 
 # An attack is steps that each look harmless: a program run from the downloads, a token read, a connection
 # out. Every finding names its account and its step, as an ATT&CK tactic; those recorded only count as well,
-# which is how a part set to record still protects without a sound, and what the owner allowed does not.
-# Two different steps for one account within half an hour is said; three, or reading secrets and then talking
-# to a command server, is critical. Network protection knows no account, so a command server it saw joins the
-# chain of every account that ran something or read secrets in that half hour. Each chain is said once, and
-# again only when it grows.
+# which is how a part set to record still protects without a sound. What the owner allowed does not, nor what the
+# part that found it knows to be routine by what it is (STEPS). Two different steps for one account within half an
+# hour is said; three, or reading secrets and then talking to a command server, is critical. Network protection, the
+# behaviour sensor and odd names in DNS know no account, so a command server they saw joins the chain of every account
+# that ran something or read secrets in that half hour; a program that only listens (listeners) is no command server.
+# Each chain is said once a day (CHAIN_SAID_FOR, its own, which SAID leaves alone), and again only when it grows.
 CHAIN_WINDOW=1800
+CHAIN_SAID_FOR=86400
 read_chains() {
-    local window="${STATE}/chain-window" said="${STATE}/chains-said" account level tactics steps key
-    # This run's findings, then everything of the last half hour
-    printf '%s\n' "${FINDINGS[@]}" | jq -c 'select(type == "object" and .key != "chains" and .tactic != "-" and (.allowed // "") == "")
+    local window="${STATE}/chain-window" said="${STATE}/chains-said" account level tactics steps key steps_of
+    # This run's steps, then every step of the last half hour
+    steps_of="$(printf '%s\n' "${STEPS[@]}" | jq -R . | jq -sc .)"
+    printf '%s\n' "${FINDINGS[@]}" | jq -nc --argjson steps "${steps_of:-[]}" '[inputs] | to_entries[]
+        | select(($steps[.key] // "") != "") | .value
+        | select(type == "object" and .key != "chains" and .tactic != "-" and (.allowed // "") == "")
         | {time, account, tactic, key}' >>"${window}" 2>/dev/null
     jq -c --argjson since "$((NOW - CHAIN_WINDOW))" 'select(.time >= $since)' "${window}" >"${window}.new" 2>/dev/null &&
         mv "${window}.new" "${window}"
-    awk -v since="$((NOW - CHAIN_WINDOW))" -F'\x1f' '$3 >= since' "${said}" >"${said}.new" 2>/dev/null
+    awk -v since="$((NOW - CHAIN_SAID_FOR))" -F'\x1f' '$3 >= since' "${said}" >"${said}.new" 2>/dev/null
     mv "${said}.new" "${said}" 2>/dev/null
     while IFS=$'\x1f' read -r account level tactics steps; do
         key="${account}"$'\x1f'"${tactics}"
@@ -2596,7 +3643,7 @@ read_chains() {
         printf '%s\x1f%s\n' "${key}" "${NOW}" >>"${said}"
         add "${level}" chains "${account}" - "Steps of one attack, for ${account}, within half an hour: ${steps}. Each may be harmless alone; together they are how an attack goes"
     done < <(jq -rs '
-        [.[] | select(.account == "-" and .tactic == "Command and Control")] as $c2
+        [.[] | select(.account == "-" and .tactic == "Command and Control" and .key != "listeners")] as $c2
         | [.[] | select(.account != "-")] | group_by(.account)[]
         | . as $own
         | ($own | map(.tactic) | any(. == "Execution" or . == "Credential Access")) as $active
@@ -2626,30 +3673,39 @@ timed() {
 # Each part is skipped while its switch is off. The ones that keep a place to read on from forget it, so
 # that turned on again they start from then, not from everything since they were turned off.
 if [[ "${SETTING[AUDIT_LOG]:-off}" != off ]]; then
-    timed AUDIT_LOG read_audit
-    [[ "${SETTING[SELINUX_DENIALS]:-off}" == off ]] && rm -f "${STATE}/audit-selinux.checkpoint"
+    # Once, after the update that made them one for each log: the checkpoints of each key are read no more
+    rm -f "${STATE}"/audit-*.checkpoint "${STATE}"/sensor-*.checkpoint
+    read_logs() {
+        [[ "${SETTING[PERSISTENCE]:-on}" == off ]] || startup_seed
+        audit_extract audit
+        [[ "${SENSOR_COVERS}" =~ [a-z] ]] && audit_extract sensor
+        read_audit
+    }
+    timed AUDIT_LOG read_logs
     timed SELINUX_DENIALS switched SELINUX_DENIALS read_selinux
-    [[ "${SETTING[EXEC_WATCH]:-off}" == off ]] && rm -f "${STATE}/audit-exec-watch.checkpoint" "${STATE}/sensor-exec-watch.checkpoint"
     timed EXEC_WATCH switched EXEC_WATCH read_exec
-    [[ "${SETTING[AGENT_CLIS]:-off}" == off ]] && rm -f "${STATE}/audit-agent-clis.checkpoint" "${STATE}/sensor-agent-clis.checkpoint"
     timed AGENT_CLIS switched AGENT_CLIS read_agent_clis
-    [[ "${SETTING[CREDENTIALS]:-off}" == off ]] && rm -f "${STATE}/audit-credentials.checkpoint" "${STATE}/sensor-credentials.checkpoint"
     timed CREDENTIALS switched CREDENTIALS read_credentials
-    [[ "${SETTING[DECOY]:-off}" == off ]] && rm -f "${STATE}/audit-decoy.checkpoint" "${STATE}/sensor-decoy.checkpoint"
     timed DECOY switched DECOY read_decoy
-    [[ "${SETTING[INJECTION]:-off}" == off ]] && rm -f "${STATE}/audit-injection.checkpoint" "${STATE}/sensor-injection.checkpoint"
     timed INJECTION switched INJECTION read_injection
     # The sensor stands in for the audit rules where it covers a key; say when it should be recording but is
     # not (MODE is on here, set back by the last switched call, so the stop is said)
     rules_status
     sensor_watch
+    # What was read is in the findings now: no copy of the logs is kept between runs
+    rm -f "${STATE}"/new-*.raw
 fi
 timed HARDENING switched HARDENING read_settings
+[[ "${SETTING[IDENTITY]:-on}" == off ]] && rm -f "${STATE}/identity-seen"
+switched IDENTITY read_identity
 [[ "${SETTING[PROCESSES]:-off}" == off ]] && rm -f "${STATE}/processes-seen"
 timed PROCESSES switched PROCESSES read_processes
 [[ "${SETTING[BPF_PROGRAMS]:-off}" == off ]] && rm -f "${STATE}/bpf-seen"
 timed BPF_PROGRAMS switched BPF_PROGRAMS read_bpf
-[[ "${SETTING[SNAPSHOT_WATCH]:-off}" == off ]] && rm -f "${STATE}/snapshot-last"
+[[ "${SETTING[SNAPSHOT_WATCH]:-off}" == off ]] && rm -f "${STATE}/snapshot-last" "${STATE}/snapshot.checkpoint"
+if [[ "${UNFINISHED}" -gt 0 ]]; then
+    add critical hardening - "Defense Evasion" "The security watcher could not finish its last ${UNFINISHED} run(s) (stopped by its time limit, or killed): what they read is read again$([[ "${UNFINISHED}" -ge 2 ]] && echo ", and the snapshots they could not get through are passed over"). journalctl -u amethystora-security-watch"
+fi
 timed SNAPSHOT_WATCH switched SNAPSHOT_WATCH read_snapshots
 [[ "${SETTING[BEHAVIOUR]:-off}" == off ]] && rm -f "${STATE}/falco.position"
 timed BEHAVIOUR switched BEHAVIOUR read_behaviour
@@ -2703,7 +3759,14 @@ timed PLUGINS switched PLUGINS read_plugins
 # protection only how much it blocked, and of the audit log how many events it dropped
 DRIFT=null
 if [[ -d /usr/etc && "${SETTING[IMAGE_DRIFT]:-on}" != off ]]; then
-    timed IMAGE_DRIFT drift_to_json
+    if drift_unchanged; then
+        DRIFT="$(jq -c '.drift' "${STATUS}")"
+    else
+        touch "${STATE}/drift.stamp"
+        timed IMAGE_DRIFT drift_to_json
+    fi
+else
+    rm -f "${STATE}/drift.stamp"
 fi
 AUDIT=null
 [[ "${SETTING[AUDIT_LOG]:-off}" != off ]] && AUDIT="$(audit_status)"
@@ -2726,8 +3789,36 @@ write_status() {
 }
 # Written before the report runs, which reads it, and again after with the report's own time
 write_status
+# The report runs every check there is, and asks firewalld, polkit and the rest each time: once an hour, or at once
+# when this run found something worth saying, the unread list changed (`ame security events` read it), a switch's own
+# command changed something since the last run, or what its most serious checks read changed (report_pulse): the
+# loaded kernel modules, whether the firewall, the audit daemon, fail2ban, USB protection, the file-watch sensor and the
+# watcher's own last run are up, SELinux's mode, Secure Boot, /etc/ld.so.preload, the setuid programs outside /usr and
+# plain files in /dev. Those are read in a moment every run, so a change in them is said as soon as the watcher runs.
+REPORT_EVERY=3600
+report_pulse() {
+    {
+        cat /proc/modules 2>/dev/null | cut -d' ' -f1 | sort
+        "${SYSTEMCTL}" is-active firewalld auditd fail2ban usbguard amethystora-sensor 2>/dev/null
+        "${SYSTEMCTL}" show -p Result --value amethystora-security-watch.service 2>/dev/null
+        cat /sys/fs/selinux/enforce 2>/dev/null; echo
+        od -An -tx1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null
+        [[ -e "${ROOT}/etc/ld.so.preload" ]] && echo preload
+        cat "${STATE}/setuid.list" 2>/dev/null
+        timeout 10 find /dev -xdev -type f 2>/dev/null | sort
+    } | sha256sum | cut -c1-32
+}
+report_due() {
+    local made pulse
+    pulse="$(report_pulse)"
+    [[ "$(cat "${STATE}/report.pulse" 2>/dev/null)" == "${pulse}" ]] || { echo "${pulse}" >"${STATE}/report.pulse"; return 0; }
+    made="$(stat -c %Y -- "${STATE}/report.json" 2>/dev/null)" || return 0
+    [[ $((NOW - made)) -ge ${REPORT_EVERY} || -z "${LAST_RUN}" || "${UNREAD}" -nt "${STATE}/report.json" ]] && return 0
+    printf '%s\n' "${FINDINGS[@]}" | grep -qE '"level":"(normal|critical)"' && return 0
+    awk -F'\t' -v since="$((LAST_RUN - 5))" '$1 >= since { found = 1 } END { exit !found }' "${STATE}/notes" 2>/dev/null
+}
 if [[ "${SETTING[REPORT_ALERTS]:-on}" != off ]]; then
-    timed REPORT_ALERTS read_report
+    report_due && timed REPORT_ALERTS read_report
     write_status
 else
     # Turned on again, it compares from then
@@ -2740,45 +3831,6 @@ else
     timed CHAINS switched CHAINS read_chains
 fi
 echo "${NOW}" >"${STATE}/last-run"
-
-[[ ${#FINDINGS[@]} -gt 0 ]] || { commit_checkpoints; exit 0; }
-
-STAMP="$(date -d "@${NOW}" '+%F %T')"
-TOLD=()
-URGENCY=normal
-# What is about one account's own things alone, said to that account: its findings a line each
-declare -A TOLD_TO=() URGENCY_TO=()
-mkdir -p -m 0755 "${HISTORY%/*}"
-for finding in "${FINDINGS[@]}"; do
-    { read -r level; read -r key; read -r tell; IFS= read -r text; } < <(jq -r '.level, .key, (.tell // ""), .text' <<<"${finding}")
-    printf '%s\n' "${finding}" >>"${HISTORY}"
-    [[ "${level}" == quiet ]] && continue
-    echo "${STAMP}  ${text}" >>"${UNREAD}"
-    # NOTIFY: all, critical only, or none. Either way it waits in the unread list for the report.
-    case "${SETTING[NOTIFY]:-all}" in
-        none) continue ;;
-        critical) [[ "${level}" == critical ]] || continue ;;
-    esac
-    if [[ -n "${tell}" ]]; then
-        TOLD_TO["${tell}"]+="${text}"$'\n'
-        [[ "${level}" == critical ]] && URGENCY_TO["${tell}"]=critical
-        # An app of the account's own changed outside an update: the administrators are told as well
-        [[ "${key}" == app-integrity ]] || continue
-    fi
-    TOLD+=("${text}")
-    [[ "${level}" == critical ]] && URGENCY=critical
-done
-# What the run found is written: the audit checkpoints may move past it
-commit_checkpoints
-chmod 0600 "${HISTORY}" "${UNREAD}" 2>/dev/null
-tail -n "${HISTORY_KEPT}" "${HISTORY}" >"${HISTORY}.new" && mv "${HISTORY}.new" "${HISTORY}"
-# The newest findings for the Security app's Events page, newest first. They name accounts and files, so
-# wheel can read them, as it can the journal, and nobody else.
-if tail -n "${EVENTS_KEPT}" "${HISTORY}" | jq -s 'reverse' >"${EVENTS}.new" 2>/dev/null; then
-    chgrp wheel "${EVENTS}.new" 2>/dev/null; chmod 0640 "${EVENTS}.new" && mv "${EVENTS}.new" "${EVENTS}"
-fi
-rm -f "${EVENTS}.new"
-printf '%s\n' "${FINDINGS[@]}"
 
 # Marks a message for po/amethystora.pot; amethystora-notify-users translates it for each account it tells
 N_() { printf '%s' "$1"; }
@@ -2804,11 +3856,156 @@ say() {
             --footer "$(N_ 'See them all with: ame security events')" "${SUMMARY}" "$(printf '%s\n' "${@:1:2}")" "${urgency}" >/dev/null
     fi
 }
+
+# --- What is said, and how often ----------------------------------------------------------------------------
+
+# Normal findings are told to each audience (the administrators, or one account) at most once every NOTIFY_EVERY
+# seconds: what comes in between waits in held-AUDIENCE, root's, and goes with the next notification, newest first,
+# which a critical finding sends at once. Nothing waits unseen: each finding is in the unread list and on the Events
+# page as it is found. tell AUDIENCE URGENCY -- FINDING..., where AUDIENCE is admins or an account's name.
+HELD_KEPT=200
+tell() {
+    local audience="$1" urgency="$2" held last=0
+    local -a lines=() options=(--admins)
+    shift 3
+    [[ "${audience}" == admins ]] || options=(--user "${audience}")
+    # A name is only ever a plain one, and the file is named after it: anything else is told at once, as it was
+    if [[ "${audience}" != admins && ! "${audience}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]*$ ]]; then
+        [[ $# -gt 0 ]] && say "${urgency}" "${options[@]}" -- "$@"
+        return 0
+    fi
+    held="${STATE}/held-${audience}"
+    { read -r last <"${held}.at"; } 2>/dev/null
+    [[ "${last}" =~ ^[0-9]+$ ]] || last=0
+    if [[ "${urgency}" != critical && $((NOW - last)) -lt ${NOTIFY_EVERY} ]]; then
+        [[ $# -gt 0 ]] || return 0
+        printf '%s\n' "$@" >>"${held}"
+        tail -n "${HELD_KEPT}" "${held}" >"${held}.new" && mv "${held}.new" "${held}"
+        return 0
+    fi
+    [[ -s "${held}" ]] && mapfile -t lines < <(tac "${held}")
+    lines=("$@" "${lines[@]}")
+    [[ ${#lines[@]} -gt 0 ]] || return 0
+    rm -f "${held}"
+    echo "${NOW}" >"${held}.at"
+    say "${urgency}" "${options[@]}" -- "${lines[@]}"
+}
+# What waited and may be told now, for every audience that has some, with nothing new of its own
+tell_held() {
+    local held audience
+    for held in "${STATE}"/held-*; do
+        [[ -s "${held}" && "${held}" != *.at && "${held}" != *.new ]] || continue
+        audience="${held##*/held-}"
+        [[ -z "${TOLD_AUDIENCES[${audience}]+set}" ]] || continue
+        tell "${audience}" normal --
+    done
+    return 0
+}
+declare -A TOLD_AUDIENCES=()
+
+[[ ${#FINDINGS[@]} -gt 0 ]] || { commit_checkpoints; tell_held; exit 0; }
+
+# A finding said within REPEAT_QUIET (a critical one within REPEAT_QUIET_CRITICAL) is said again only to the history
+# and the Events page, quiet and marked repeat, and the first of its kind in a run marks the others. Its fingerprint is
+# made of its facts: part, account, level, what the allowlist would take (allow=, a path and a program), the snapshot
+# (at=), what the file it is about holds now (sum=), and its sentence with each word that is only a number (a count,
+# a process) made one #; a word that holds a number among other characters (an address, a host, a module's name, a
+# snapshot's time, a path) is kept whole, and so is the number after port, UID or tag. A file written again with
+# something else in it is a new finding. Never quiet as a repeat: a change to the accounts, to who may become root or to
+# the kernel's modules (identity, privilege, modules), and chains, which keep their own day (CHAIN_SAID_FOR).
+NEVER_REPEAT=" identity privilege modules chains "
+fingerprint() {
+    printf '%s\n' "$@" | awk 'NR < 8 { facts = facts $0 "\037"; next } {
+        # How many times it happened is no part of what happened: "(3 times)", ", 3 times)", and the punctuation it leaves
+        gsub(/,? *\(?[0-9]+ times\)?/, "")
+        gsub(/[),.;:]+( |$)/, " ")
+        n = split($0, word, " ")
+        out = ""
+        for (i = 1; i <= n; i++) {
+            w = word[i]
+            if (w ~ /^[(]?[0-9]+[),;:.]*$/ && (i == 1 || word[i - 1] !~ /^(port|UID|tag)$/)) gsub(/[0-9]+/, "#", w)
+            out = out " " w
+        }
+        print facts out
+    }' | sha256sum | cut -c1-32
+}
+declare -A SAID_AT=()
+while read -r fp at; do
+    [[ "${fp}" =~ ^[0-9a-f]{32}$ && "${at}" =~ ^[0-9]+$ ]] && SAID_AT["${fp}"]="${at}"
+done < <(cat "${SAID}" 2>/dev/null)
+
+STAMP="$(date -d "@${NOW}" '+%F %T')"
+TOLD=()
+URGENCY=normal
+# What is about one account's own things alone, said to that account: its findings a line each
+declare -A TOLD_TO=() URGENCY_TO=()
+mkdir -p -m 0755 "${HISTORY%/*}"
+for index in "${!FINDINGS[@]}"; do
+    finding="${FINDINGS[${index}]}"
+    { IFS=$'\x1f' read -r level key tell account allow at sum; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
+        .account, (.allow // ""), (.at // ""), (.sum // "")] | join("\u001f")), .text' <<<"${finding}")
+    # ...nor what a flood left in the audit log, which says how much more there is each time
+    if [[ "${level}" != quiet && "${NEVER_REPEAT}" != *" ${key} "* && "${text}" != *" more different changes since the last check, "* &&
+        "${text}" != *" were not looked at in this run's time "* ]]; then
+        # An agent's hook, MCP server or plugin is one definition wherever it is written (a second profile, a second
+        # agent's settings): its fingerprint is the definition, not the file
+        if [[ "${key}" == agent-config && -n "${sum}" ]]; then
+            fp="$(fingerprint "${key}" "${account}" "${level}" "" "" "${sum}" "${tell}" "")"
+        else
+            fp="$(fingerprint "${key}" "${account}" "${level}" "${allow}" "${at}" "${sum}" "${tell}" "${text}")"
+        fi
+        quiet_for="${REPEAT_QUIET}"
+        [[ "${level}" == critical ]] && quiet_for="${REPEAT_QUIET_CRITICAL}"
+        if [[ $((NOW - ${SAID_AT[${fp}]:-0})) -lt ${quiet_for} ]]; then
+            level=quiet
+            finding="$(jq -c '.level = "quiet" | .repeat = "yes"' <<<"${finding}")"
+            FINDINGS[index]="${finding}"
+        else
+            SAID_AT["${fp}"]="${NOW}"
+        fi
+    fi
+    printf '%s\n' "${finding}" >>"${HISTORY}"
+    [[ "${level}" == quiet ]] && continue
+    echo "${STAMP}  ${text}" >>"${UNREAD}"
+    # NOTIFY: all, critical only, or none. Either way it waits in the unread list for the report.
+    case "${SETTING[NOTIFY]:-all}" in
+        none) continue ;;
+        critical) [[ "${level}" == critical ]] || continue ;;
+    esac
+    if [[ -n "${tell}" ]]; then
+        TOLD_TO["${tell}"]+="${text}"$'\n'
+        [[ "${level}" == critical ]] && URGENCY_TO["${tell}"]=critical
+        # An app of the account's own changed outside an update: the administrators are told as well
+        [[ "${key}" == app-integrity ]] || continue
+    fi
+    TOLD+=("${text}")
+    [[ "${level}" == critical ]] && URGENCY=critical
+done
+# What the run found is written: the audit checkpoints may move past it
+commit_checkpoints
+# What was said, for as long as it keeps a finding quiet
+for fp in "${!SAID_AT[@]}"; do
+    [[ $((NOW - ${SAID_AT[${fp}]})) -lt ${REPEAT_QUIET} ]] && echo "${fp} ${SAID_AT[${fp}]}"
+done | sort -k2,2n | tail -n "${SAID_KEPT}" >"${SAID}.new" && mv "${SAID}.new" "${SAID}"
+chmod 0600 "${HISTORY}" "${UNREAD}" 2>/dev/null
+tail -n "${HISTORY_KEPT}" "${HISTORY}" >"${HISTORY}.new" && mv "${HISTORY}.new" "${HISTORY}"
+# The newest findings for the Security app's Events page, newest first. They name accounts and files, so
+# wheel can read them, as it can the journal, and nobody else.
+if tail -n "${EVENTS_KEPT}" "${HISTORY}" | jq -s 'reverse' >"${EVENTS}.new" 2>/dev/null; then
+    chgrp wheel "${EVENTS}.new" 2>/dev/null; chmod 0640 "${EVENTS}.new" && mv "${EVENTS}.new" "${EVENTS}"
+fi
+rm -f "${EVENTS}.new"
+printf '%s\n' "${FINDINGS[@]}"
+
 # Findings about one account's own things go to its sessions alone (amethystora-security-reader)
 for user in "${!TOLD_TO[@]}"; do
     mapfile -t lines <<<"${TOLD_TO[${user}]%$'\n'}"
-    say "${URGENCY_TO[${user}]:-normal}" --user "${user}" -- "${lines[@]}"
+    TOLD_AUDIENCES["${user}"]=1
+    tell "${user}" "${URGENCY_TO[${user}]:-normal}" -- "${lines[@]}"
 done
-[[ ${#TOLD[@]} -gt 0 ]] || exit 0
 # The rest name other accounts' files and launchers, which the events keep for wheel alone
-say "${URGENCY}" --admins -- "${TOLD[@]}"
+if [[ ${#TOLD[@]} -gt 0 ]]; then
+    TOLD_AUDIENCES[admins]=1
+    tell admins "${URGENCY}" -- "${TOLD[@]}"
+fi
+tell_held

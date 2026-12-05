@@ -52,6 +52,8 @@ key ACTION="":
     restorecon -R "$(dirname "${keys}")"
     echo "$(gettext "Security key added. Touch it to sign in, to unlock the screen and to approve sudo.")"
     echo "$(gettext "Your password keeps working.")"
+    # The login and lock screens ask for the password first (/etc/pam.d/gdm-password-auth-substack), the key after it
+    echo "$(gettext "At the login and lock screens, type your password, or press Enter with the box empty and touch the key when asked.")"
 
 # Log in, unlock the screen and approve sudo with a finger, on a machine with a fingerprint reader
 [positional-arguments]
@@ -1418,7 +1420,7 @@ usb ACTION="":
             # Restarted rather than started: a rule a session added while the screen-lock mode was on goes
             sudo systemctl restart usbguard.service
             echo
-            echo "$(gettext "On. A USB device plugged in from now on is blocked until you allow it here.")"
+            echo "$(gettext "On. A USB device plugged in from now on is blocked until you allow it: a notification asks, and Security lists every device under Settings, Devices, to allow or block one later.")"
             ;;
         "${allow_device}" | allow)
             if ! systemctl is-active --quiet usbguard.service; then
@@ -1892,7 +1894,8 @@ disk-unlock ACTION="":
     echo
     echo "$(gettext "Done. It takes effect at the next boot.")"
 
-# Hourly read-only snapshots of the home folders, which ransomware running as you cannot change or delete
+# Read-only snapshots of the home folders, every hour unless `frequency` says otherwise, which ransomware running as you cannot
+# change or delete; `sizes` measures the disk space they hold, `exclude` the folders they leave out where they are
 [positional-arguments]
 ransomware ACTION="" *MORE:
     #!/usr/bin/bash
@@ -1901,8 +1904,11 @@ ransomware ACTION="" *MORE:
     source gettext.sh
     SNAPSHOTS=/var/home/.snapshots
     EXCLUDE=/usr/libexec/amethystora-snapshot-exclude
+    SETTINGS=/usr/libexec/amethystora-snapshot-settings
+    FREQUENCIES=(15min 30min hourly 2h 4h 6h 12h daily)
     action="${1:-}"
-    # The folders left out of the snapshots: listed by anyone, changed by root after saying what it costs
+    # The folders left out of the snapshots: listed by anyone, changed by root after saying what it costs. A folder left out
+    # stays where it is: only the list changes
     if [[ "${action}" == exclude ]]; then
         verb="${2:-list}"
         folder="${3:-}"
@@ -1912,20 +1918,80 @@ ransomware ACTION="" *MORE:
                 ;;
             add)
                 [[ -n "${folder}" ]] || { echo "usage: ame security ransomware exclude add FOLDER" >&2; exit 64; }
-                echo "$(gettext "Leaving a folder out of the hourly snapshots saves the disk space they keep for what changes in it, such as games, containers and virtual machines. From now on, what changes in it is not kept: ransomware that encrypts it can be undone only from a backup.")"
+                echo "$(gettext "Leaving a folder out of the snapshots saves the disk space they keep for what changes in it, such as games, containers and virtual machines. From now on, what changes in it is not kept: ransomware that encrypts it can be undone only from a backup.")"
                 echo
-                echo "$(gettext "The snapshots already taken keep the folder as it was, for up to two weeks. The folder becomes a subvolume of its own, which takes no space but a moment, and nothing may use it meanwhile: close the apps that do first.")"
-                gum confirm "$(eval_gettext "Leave \${folder} out of the hourly snapshots?")" || exit 0
+                echo "$(gettext "The folder stays where it is, and you go on using it as before: nothing is moved or copied, so it takes a moment whatever uses it. The snapshots already taken keep it as it was, for up to two weeks.")"
+                # Each snapshot leaves the folder out by deleting it from its own copy, which takes longer the more files it holds
+                if [[ -d "${folder}" ]] && [[ "$(find "${folder}" -xdev 2>/dev/null | head -n 100001 | wc -l)" -gt 100000 ]]; then
+                    echo
+                    echo "$(gettext "This folder holds more than 100 000 files. Each snapshot leaves them out by deleting them from its own copy, which takes a while every time, at idle priority: Backups and ame security ransomware frequency say how long the latest took.")"
+                fi
+                gum confirm "$(eval_gettext "Leave \${folder} out of the snapshots?")" || exit 0
                 sudo "${EXCLUDE}" add "${folder}"
                 ;;
             remove)
                 [[ -n "${folder}" ]] || { echo "usage: ame security ransomware exclude remove FOLDER" >&2; exit 64; }
-                echo "$(gettext "The folder becomes a plain folder again, and the next snapshot keeps it. Nothing may use it meanwhile: close the apps that do first.")"
+                echo "$(gettext "The next snapshot keeps the folder again. One that an earlier version made a subvolume of its own becomes a plain folder again, with the same files, and nothing may use it meanwhile: close the apps that do first.")"
                 gum confirm "$(eval_gettext "Snapshot \${folder} again?")" || exit 0
                 sudo "${EXCLUDE}" remove "${folder}"
                 ;;
+            recover)
+                # What an earlier version left in its folder of root's, back to its owner: at every start too
+                sudo "${EXCLUDE}" recover
+                ;;
             *)
-                echo "usage: ame security ransomware exclude [list [--json] | add FOLDER | remove FOLDER]" >&2
+                echo "usage: ame security ransomware exclude [list [--json] | add FOLDER | remove FOLDER | recover]" >&2
+                exit 64
+                ;;
+        esac
+        exit 0
+    fi
+    # How often they are taken and the space they hold: shown to anyone, changed by root after saying what it means
+    if [[ "${action}" == frequency ]]; then
+        value="${2:-}"
+        if [[ -z "${value}" ]]; then
+            exec "${SETTINGS}" show
+        fi
+        case "${value}" in
+            15min) often="$(gettext "every 15 minutes")" ;;
+            30min) often="$(gettext "every 30 minutes")" ;;
+            hourly) often="$(gettext "every hour")" ;;
+            2h) often="$(gettext "every 2 hours")" ;;
+            4h) often="$(gettext "every 4 hours")" ;;
+            6h) often="$(gettext "every 6 hours")" ;;
+            12h) often="$(gettext "every 12 hours")" ;;
+            daily) often="$(gettext "once a day")" ;;
+            *)
+                echo "usage: ame security ransomware frequency [${FREQUENCIES[*]}]" >&2
+                exit 64
+                ;;
+        esac
+        echo "$(gettext "More often keeps more of what changes in a day, and costs only the disk space of what changes in between. Less often loses more of the hours before ransomware struck. Which are kept stays the same: every one from the last day, and one a day for two weeks.")"
+        # Leaving folders out costs each snapshot the time to delete them from its own copy: more often, that much more often
+        took="$("${SETTINGS}" show --json 2>/dev/null | jq -r '.pruned.seconds // 0' 2>/dev/null || echo 0)"
+        if [[ "${value}" =~ ^(15min|30min)$ && "${took}" =~ ^[0-9]+$ && "${took}" -ge 60 ]]; then
+            echo
+            echo "$(eval_gettext "Leaving the folders out took \${took} seconds in the latest snapshot, and each snapshot takes about that long again, at idle priority.")"
+        fi
+        gum confirm "$(eval_gettext "Snapshot the home folders \${often} from now on?")" || exit 0
+        sudo "${SETTINGS}" frequency "${value}"
+        exit 0
+    fi
+    if [[ "${action}" == sizes ]]; then
+        case "${2:-}" in
+            "")
+                exec "${SETTINGS}" show
+                ;;
+            on)
+                echo "$(gettext "btrfs can count the disk space each snapshot holds alone, which deleting it would free, and all of them together. It does so with quota groups, which cost a little time on the whole disk whenever a snapshot is taken or deleted. Counting everything the first time takes a while.")"
+                gum confirm "$(gettext "Measure the space the snapshots hold?")" || exit 0
+                sudo "${SETTINGS}" sizes on
+                ;;
+            off)
+                sudo "${SETTINGS}" sizes off
+                ;;
+            *)
+                echo "usage: ame security ransomware sizes [on | off]" >&2
                 exit 64
                 ;;
         esac
@@ -1933,6 +1999,7 @@ ransomware ACTION="" *MORE:
     fi
     turn_on="$(gettext "Turn on")"
     put_back="$(gettext "Put files back")"
+    how_often="$(gettext "Change how often")"
     turn_off="$(gettext "Turn off")"
     cancel="$(gettext "Cancel")"
     # Newest first, by name, which is the time each was taken
@@ -1949,18 +2016,23 @@ ransomware ACTION="" *MORE:
     else
         echo "$(gettext "Ransomware protection is off.")"
     fi
+    "${SETTINGS}" show 2>/dev/null || true
     if [[ -z "${action}" ]]; then
         action="$(gum choose --header "$(gettext "Ransomware protection (snapshots of the home folders)")" \
-            "${turn_on}" "${put_back}" "${turn_off}" "${cancel}")" || exit 0
+            "${turn_on}" "${put_back}" "${how_often}" "${turn_off}" "${cancel}")" || exit 0
     fi
     case "${action}" in
+        "${how_often}")
+            value="$(gum choose --header "$(gettext "How often? (15min, 30min, hourly, 2h, 4h, 6h, 12h or daily)")" "${FREQUENCIES[@]}")" || exit 0
+            exec ame security ransomware frequency "${value}"
+            ;;
         "${turn_on}" | on)
             if [[ "$(stat -f -c %T /var/home)" != btrfs || "$(stat -c %i /var/home)" != 256 ]]; then
                 echo "$(gettext "The home folders are not on a btrfs subvolume of their own, so they cannot be snapshotted. The installer sets them up that way unless the disk was partitioned by hand.")"
                 exit 1
             fi
             echo
-            echo "$(gettext "Every hour, a read-only snapshot of every home folder on this machine. Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can write: changing or deleting one takes root. Kept: every snapshot from the last day, and one a day for two weeks.")"
+            echo "$(gettext "Every hour, or as often as ame security ransomware frequency says, a read-only snapshot of every home folder on this machine. Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can write: changing or deleting one takes root. Kept: every snapshot from the last day, and one a day for two weeks.")"
             echo
             echo "$(gettext "The cost is disk space. A snapshot holds on to what was deleted or changed since, so a file you delete to make room frees its space only once the last snapshot that has it is gone, up to two weeks later. Snapshots are never deleted to make room, because ransomware that rewrites every file would then delete the ones from before it.")"
             echo

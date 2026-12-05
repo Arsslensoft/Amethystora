@@ -74,7 +74,7 @@ fn the_emails_code_can_be_sent_again_and_the_last_login_finishes() {
     let (second_login, _) = started(&mut fake, Start::Email).ok().unwrap();
     assert_eq!(fake.account(EMAIL).email_sent, 2);
     drop(first);
-    let Ok(Step::Connected(done)) = finish_pending(&mut fake, &address, *second_login, answer("email", EMAIL_CODE), None) else { panic!("not connected") };
+    let Ok(Step::Connected(done)) = finish_pending(&mut fake, &address, *second_login, answer("email", EMAIL_CODE)) else { panic!("not connected") };
     assert_eq!(done.state.key_version, 1);
     let body = last_body(&fake, "/auth/two-factor/email");
     assert_eq!(members(&body), ["challenge", "code"]);
@@ -95,7 +95,7 @@ fn a_security_key_is_asked_for_its_options_and_its_assertion_signs_in() {
     assert_eq!(ask["rp_id"], json!("kemlock.example.test"));
     assert_eq!(ask["credentials"], json!([B64.encode(&key.credential_id)]));
     let signed = key_answer_of(&key, &ask);
-    let Ok(Step::Connected(done)) = finish_pending(&mut fake, &address, *pending, answer("webauthn", &signed), None) else { panic!("not connected") };
+    let Ok(Step::Connected(done)) = finish_pending(&mut fake, &address, *pending, answer("webauthn", &signed)) else { panic!("not connected") };
     assert_eq!(done.state.key_version, 1);
     // What the server got is a `PublicKeyCredential` as `toJSON()` makes it
     let body = last_body(&fake, "/auth/two-factor/webauthn");
@@ -123,22 +123,22 @@ fn a_security_keys_answer_that_does_not_check_out_is_refused() {
         let mut ask = ask_of(prompt);
         ask["rp_id"] = json!(rp);
         let signed = key_answer_of(signer, &ask);
-        let attempted = finish_pending(&mut fake, &address, *pending, answer("webauthn", &signed), None);
+        let attempted = finish_pending(&mut fake, &address, *pending, answer("webauthn", &signed));
         assert_eq!(attempted.err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)), "{why}");
     }
     let (pending, _) = started(&mut fake, Start::Webauthn).ok().unwrap();
-    assert_eq!(finish_pending(&mut fake, &address, *pending, answer("webauthn", "not an answer"), None).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
+    assert_eq!(finish_pending(&mut fake, &address, *pending, answer("webauthn", "not an answer")).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
     // A login kept too long, and an answer for a login that asked for no key
     let (mut stale, prompt) = started(&mut fake, Start::Webauthn).ok().unwrap();
     let signed = key_answer_of(&key, &ask_of(prompt));
     stale.born -= 6 * 60;
-    assert_eq!(finish_pending(&mut fake, &address, *stale, answer("webauthn", &signed), None).err(), Some(Problem::LoginExpired));
+    assert_eq!(finish_pending(&mut fake, &address, *stale, answer("webauthn", &signed)).err(), Some(Problem::LoginExpired));
     let (no_request, _) = {
         let mut other_account = server();
         other_account.require_email_code(EMAIL, EMAIL_CODE);
         started(&mut other_account, Start::Email).ok().unwrap()
     };
-    assert_eq!(finish_pending(&mut fake, &address, *no_request, answer("webauthn", &signed), None).err(), Some(Problem::Unsupported));
+    assert_eq!(finish_pending(&mut fake, &address, *no_request, answer("webauthn", &signed)).err(), Some(Problem::Unsupported));
 }
 
 #[test]

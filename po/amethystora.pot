@@ -952,6 +952,14 @@ msgid "Ransomware protection is on, but no snapshot has been taken"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
+msgid "They are taken every hour. See why the last ones were not with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "They are taken on the schedule chosen with ame security ransomware frequency. See why the last ones were not with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
 #, sh-format
 msgid "The latest snapshot of the home folders is ${HOURS} hour old"
 msgid_plural "The latest snapshot of the home folders is ${HOURS} hours old"
@@ -959,12 +967,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: usr/libexec/amethystora-security-status
-msgid "They are taken every hour. See why the last ones were not with:"
+#, sh-format
+msgid "The home folders are snapshotted every hour. The latest is from ${AT}"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
 #, sh-format
-msgid "The home folders are snapshotted every hour. The latest is from ${AT}"
+msgid "The home folders are snapshotted on the schedule chosen. The latest is from ${AT}"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
@@ -1176,6 +1185,11 @@ msgstr ""
 #: usr/libexec/amethystora-security-status
 #, sh-format
 msgid "Owned by a login account, which can change what root runs: ${file}"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "The kernel module ${name} is loaded but hidden from /sys/module"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
@@ -3886,7 +3900,7 @@ msgstr ""
 msgid "How long what you copy is kept, sealed under a key in your login keyring. Super+Shift+V shows it."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
 msgid "Search"
 msgstr ""
 
@@ -4010,7 +4024,7 @@ msgstr ""
 msgid "Firefox's bookmarks, never its history, read from a copy of its bookmarks file. Firefox is left as it is."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js usr/share/amethystora/shortcuts/org.amethystora.Notes.json
 msgid "Notes"
 msgstr ""
 
@@ -6112,7 +6126,7 @@ msgid "Type ame agent profile add NAME in a terminal, with a name of letters, di
 msgstr ""
 
 #. Translators: a choice about the private folder, which is closed: open it.
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js apps/connect/src/plugins.rs apps/connect/src/transfers.rs
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/amethystora/shortcuts/org.gnome.TextEditor.json apps/connect/src/plugins.rs apps/connect/src/transfers.rs
 msgid "Open"
 msgstr ""
 
@@ -9342,11 +9356,6 @@ msgid "While the vault is open, what it holds that syncs (every kind unless you 
 msgstr ""
 
 #: usr/libexec/amethystora-sends
-#, sh-format
-msgid "While the vault is open, what it holds that syncs (passwords, authenticator codes and backup codes, and keys, certificates and protected files where you chose it, with files for what is larger than a note) is sent to ${SYNC_ADDRESS}, encrypted with the account's key, and the account's changes are fetched, on opening, after a change and every 15 minutes. The server sees how many items there are, of which kind, how long each is and when it changed."
-msgstr ""
-
-#: usr/libexec/amethystora-sends
 msgid "Amethystora Vault's sync"
 msgstr ""
 
@@ -10110,7 +10119,7 @@ msgstr ""
 msgid "Downloads tidied"
 msgstr ""
 
-#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
+#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
 msgid "Open Security"
 msgstr ""
 
@@ -11426,7 +11435,7 @@ msgstr ""
 msgid "Something’s wrong"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js
+#: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js usr/share/amethystora/shortcuts/org.amethystora.Notes.json
 msgid "Settings"
 msgstr ""
 
@@ -15011,6 +15020,10 @@ msgid "Your password keeps working."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "At the login and lock screens, type your password, or press Enter with the box empty and touch the key when asked."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "Add a finger"
 msgstr ""
 
@@ -16001,7 +16014,7 @@ msgid "Everything plugged in?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "On. A USB device plugged in from now on is blocked until you allow it here."
+msgid "On. A USB device plugged in from now on is blocked until you allow it: a notification asks, and Security lists every device under Settings, Devices, to allow or block one later."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -16424,20 +16437,24 @@ msgid "Done. It takes effect at the next boot."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "Leaving a folder out of the hourly snapshots saves the disk space they keep for what changes in it, such as games, containers and virtual machines. From now on, what changes in it is not kept: ransomware that encrypts it can be undone only from a backup."
+msgid "Leaving a folder out of the snapshots saves the disk space they keep for what changes in it, such as games, containers and virtual machines. From now on, what changes in it is not kept: ransomware that encrypts it can be undone only from a backup."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "The snapshots already taken keep the folder as it was, for up to two weeks. The folder becomes a subvolume of its own, which takes no space but a moment, and nothing may use it meanwhile: close the apps that do first."
+msgid "The folder stays where it is, and you go on using it as before: nothing is moved or copied, so it takes a moment whatever uses it. The snapshots already taken keep it as it was, for up to two weeks."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "This folder holds more than 100 000 files. Each snapshot leaves them out by deleting them from its own copy, which takes a while every time, at idle priority: Backups and ame security ransomware frequency say how long the latest took."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
 #, sh-format
-msgid "Leave ${folder} out of the hourly snapshots?"
+msgid "Leave ${folder} out of the snapshots?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "The folder becomes a plain folder again, and the next snapshot keeps it. Nothing may use it meanwhile: close the apps that do first."
+msgid "The next snapshot keeps the folder again. One that an earlier version made a subvolume of its own becomes a plain folder again, with the same files, and nothing may use it meanwhile: close the apps that do first."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -16446,7 +16463,65 @@ msgid "Snapshot ${folder} again?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "every 15 minutes"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every 30 minutes"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every hour"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every 2 hours"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every 4 hours"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every 6 hours"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "every 12 hours"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "once a day"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "More often keeps more of what changes in a day, and costs only the disk space of what changes in between. Less often loses more of the hours before ransomware struck. Which are kept stays the same: every one from the last day, and one a day for two weeks."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Leaving the folders out took ${took} seconds in the latest snapshot, and each snapshot takes about that long again, at idle priority."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Snapshot the home folders ${often} from now on?"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "btrfs can count the disk space each snapshot holds alone, which deleting it would free, and all of them together. It does so with quota groups, which cost a little time on the whole disk whenever a snapshot is taken or deleted. Counting everything the first time takes a while."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Measure the space the snapshots hold?"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "Put files back"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Change how often"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -16470,11 +16545,15 @@ msgid "Ransomware protection (snapshots of the home folders)"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "How often? (15min, 30min, hourly, 2h, 4h, 6h, 12h or daily)"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "The home folders are not on a btrfs subvolume of their own, so they cannot be snapshotted. The installer sets them up that way unless the disk was partitioned by hand."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
-msgid "Every hour, a read-only snapshot of every home folder on this machine. Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can write: changing or deleting one takes root. Kept: every snapshot from the last day, and one a day for two weeks."
+msgid "Every hour, or as often as ame security ransomware frequency says, a read-only snapshot of every home folder on this machine. Ransomware running as you can encrypt everything you can write, and a snapshot is not something you can write: changing or deleting one takes root. Kept: every snapshot from the last day, and one a day for two weeks."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -17399,23 +17478,7 @@ msgid "A program calling itself $(program) asks to stop syncing Amethystora Vaul
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to send “$(item)” to the server Amethystora Vault syncs with. A copy already there in another form is moved to the trash of the server, or the fields the vault wrote are taken out of it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to stop syncing “$(item)”, which moves its copy on the server to the trash of the server, or takes the fields the vault wrote out of it if the copy holds anything else."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to let Amethystora Vault take, on its next sync, the items that went from the server or came from it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the server it syncs with, as items that every Bitwarden app of that account opens, protected there by the encryption of the server alone. Those set to ask every time are included. A copy already there in another form is moved to the trash, or the fields the vault wrote are taken out of it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to stop syncing every one of your $(item), which moves their copies on the server to the trash of the server, or takes the fields the vault wrote out of a copy that holds anything else."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17428,6 +17491,14 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the Kemlock Server it syncs with, as items the Kemlock apps open, encrypted on this computer with the keys of the account. Those set to ask every time are included."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault. They are only read from that server and added to the vault as items; nothing is written there."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault, trusting the certificate with that fingerprint for this connection. They are only read from that server and added to the vault as items; nothing is written there."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17677,23 +17748,15 @@ msgid "${tool}: not installed"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "What this vault holds that syncs becomes items in that account, encrypted with the account's own key, and the account's changes come back. On a Kemlock Server every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. On a Vaultwarden or Bitwarden server, passwords, authenticator codes and backup codes go as plain items that Bitwarden's apps open, and keys, certificates and protected files only when you choose it, as a plain secure note or SSH key item where Bitwarden has no type for them. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice. It works with Kemlock, Bitwarden and Vaultwarden accounts, and is not Bitwarden."
+msgid "What this vault holds that syncs becomes items in that account on the Kemlock Server, encrypted with the account's own key, and the account's changes come back. Every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This reads the items of an account on an old Vaultwarden server and adds them to this vault, once. Nothing is written to that server, and the email and master password are not kept."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Email address of the account: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Log in with the personal API key (Vaultwarden and Bitwarden only; it asks for no code) or the master password? Type key, or press Enter for the password: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "API key client_id: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "API key client_secret: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17731,7 +17794,7 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "This account's key is made with only ${n} rounds, which is far fewer than Bitwarden's default, and makes the master password easier to guess. Type yes to go on: "
+msgid "This account's key is made with only ${n} rounds, which is far fewer than is usual, and makes the master password easier to guess. Type yes to go on: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17756,10 +17819,6 @@ msgid "Code sent by email"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "YubiKey"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Security key or passkey"
 msgstr ""
 
@@ -17774,10 +17833,6 @@ msgstr ""
 #: usr/share/amethystora/just/vault.just
 #, sh-format
 msgid "This account also has second steps the vault cannot do: ${names}."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17829,31 +17884,11 @@ msgid "This is a Kemlock Server, and the vault synced with its own API: every ki
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account was made through Bitwarden's API, so the Bitwarden hash of its master password was sent to the server once, to give the account its Kemlock keys. From now on the password signs in to both."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "The vault's items were moved from their Bitwarden copies to Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "This vault syncs with this server through Bitwarden's API. Moving to the Kemlock API writes the vault's items there as Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more, so Bitwarden's apps and browser extension will not see what changes from now on."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Type yes to move to the Kemlock API: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Code from your authenticator app: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Code sent to your email, or type resend to send it again: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Touch your YubiKey: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17870,10 +17905,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Only a server on this machine may be reached without https."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "This kind of server is not supported."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17894,10 +17925,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "That key was made so that it cannot leave the vault."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Sealed sync is gone: an item syncs plain or not at all. Choose on or off."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17933,7 +17960,7 @@ msgid "The server asks for fewer tries. Wait a while."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "The server refused the connection itself. The personal API key may get through where the password does not."
+msgid "The server refused the connection itself."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17941,7 +17968,7 @@ msgid "The server said:"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account asks for a second step the vault cannot do. The personal API key does not ask for one."
+msgid "This account asks for a second step the vault cannot do."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17973,7 +18000,7 @@ msgid "The account must change its master password first. Do that in its web vau
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account uses Bitwarden's newer encryption, which the vault cannot read yet. Nothing was changed on either side."
+msgid "This account uses a newer encryption, which the vault cannot read yet. Nothing was changed."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18056,10 +18083,6 @@ msgid "The master password is wrong, or this is not the server the account was s
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account was made through Bitwarden's API and its only second step is not an authenticator app. Sign in to its web vault once first."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "The account's keys on the server do not check out. Nothing was kept."
 msgstr ""
 
@@ -18092,10 +18115,6 @@ msgid "This server keeps files in a storage bucket, which the vault does not use
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "What was moved did not read back as it was sent. The vault will send what differs again."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "The second step was refused. The code may be wrong or already used."
 msgstr ""
 
@@ -18121,15 +18140,11 @@ msgid "What the vault keeps of its sync did not read. Turn sync off and connect 
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use: ame vault sync move ADDRESS"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "No server is connected."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Kind of server: Kemlock Server, through its own API"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Kind of server: Vaultwarden or Bitwarden"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18187,11 +18202,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "Files are not sent to this server (${a}). Running \"ame vault sync now\" tries again."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-#, sh-format
 msgid "Last synced: ${when}"
 msgstr ""
 
@@ -18216,20 +18226,7 @@ msgid "Changed on both sides, both kept: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-#, sh-format
-msgid "Items of an organization, left alone: ${a}"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Not synced: an item is larger than the vault sends."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: Bitwarden's own servers keep files at a storage host that the vault does not use. This item stays on this computer. Vaultwarden or a server of your own can hold it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: the account has no premium, which Bitwarden's server asks for files. This item stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18237,56 +18234,59 @@ msgid "Not synced: the server does not take files, or the account's room for the
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: this server keeps files at another host, which the vault never contacts. This item stays on this computer."
+msgid "Not synced: this server keeps files in a storage bucket, which the vault never contacts. This item stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: the server no longer has the file of an item. The item stays as it is here, and goes again when it changes, or when you run: ame vault sync now accept"
+msgid "Not synced: an item is larger than the server takes for one item. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: a note of an item changed so that it no longer reads as what it was. The vault kept its own."
+msgid "Not synced: the server holds an item as another kind of item than the vault does. The vault kept its own."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: an item has a field longer than Bitwarden accepts."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: an authenticator account of a kind Bitwarden's apps cannot read."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had its fields moved around, which a server can do to an item. The vault kept its own."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had the same ciphertext as another, which only a server copying one item does."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: an item is larger or nested deeper than any of a person's, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item is dated far ahead of this machine's clock, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item did not open, so it was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item came back older than the vault knows. It was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item changed in a way only a tampering server does. It was left as it is."
+msgid "Not synced: something in an item cannot be written the way the server holds it. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
 msgid "Not synced: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Added to the vault: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Already in the vault, skipped: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Not added, the vault has no more room: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Left alone (cards, identities, notes, SSH keys, empty logins): ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Items of an organization, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "In the old server's trash, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Not read, so not added: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18490,7 +18490,7 @@ msgstr ""
 msgid "Your question left this computer, for the maker of %s."
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
 msgid "Copy"
 msgstr ""
 
@@ -18568,7 +18568,7 @@ msgstr ""
 msgid "Stop the agent"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/amethystora/shortcuts/org.mozilla.firefox.json
 msgid "History"
 msgstr ""
 
@@ -18897,7 +18897,7 @@ msgstr ""
 msgid "Use its own name"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/dialogs.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/folders.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/dialogs.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/folders.js usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
 msgid "Rename"
 msgstr ""
 
@@ -19603,7 +19603,7 @@ msgstr ""
 msgid "Take the folder apart"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/menus.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/menus.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
 msgid "New window"
 msgstr ""
 
@@ -20583,7 +20583,7 @@ msgstr ""
 msgid "Position in the track"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/media.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/touch/ring.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/media.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/touch/ring.js usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
 msgid "Back"
 msgstr ""
 
@@ -22130,6 +22130,124 @@ msgctxt "shield"
 msgid "away"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a keyboard"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a mouse"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "an input device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a USB stick or disk"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a sound device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a camera"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a printer"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a hub"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a smart card reader"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a wireless adapter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a modem or network adapter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "a device of its maker's own kind"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A USB device"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It is blocked until you allow it."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It says it is %s."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A device that is a keyboard and something else can type by itself. Allow it only if you expected that."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "A keyboard can type on this computer. Allow it only if you plugged it in yourself."
+msgstr ""
+
+#. Translators: %s is a list of what a USB device says it is, such as "a keyboard, a USB stick or disk"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow it only if you plugged it in yourself."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "USB devices"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%s is allowed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "It works now and after a restart. If you change your mind, block it again in Security."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%s was not allowed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "USB protection did not say why."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "%d USB device is waiting"
+msgid_plural "%d USB devices are waiting"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "They are blocked until you allow them. Allow only what you plugged in yourself."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow %s?"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Keep blocked"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js
+msgid "Allow…"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
 msgid "In the default zone. Phone pairing is closed here and nothing on this computer is shared. If this is your home, name it home in Security."
 msgstr ""
@@ -22320,7 +22438,7 @@ msgstr ""
 msgid "Screenshot"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json
 msgid "Lock"
 msgstr ""
 
@@ -24087,7 +24205,7 @@ msgctxt "key"
 msgid "Enter"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/switcher.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/switcher.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
 msgctxt "key"
 msgid "Esc"
 msgstr ""
@@ -24115,6 +24233,46 @@ msgstr ""
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
 msgctxt "key"
 msgid "Alt"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "PgUp"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "PgDn"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Backspace"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Return"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Delete"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Home"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "End"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
+msgctxt "key"
+msgid "Tab"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/util.js
@@ -25332,6 +25490,242 @@ msgstr ""
 msgid "Plays any file or stream, to check what viewers get."
 msgstr ""
 
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Split"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "New splits, tabs and windows open in this folder; from a terminal of an agent profile, on the same profile."
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "New splits, tabs and windows open in this folder."
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Nautilus.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "New tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Close the tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Previous tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Next tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "One split at a time, and back"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Search what scrolled past"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Paste"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "A character by its name"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Bigger text"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Smaller text"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Last command's output"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Open a link from the keyboard"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Text size back"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json
+msgid "Scrollback in a pager"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Full screen"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Security.json
+msgid "Clear the search"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json
+msgid "Read again"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Zoom in"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Notes.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Zoom out"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Control.json usr/share/amethystora/shortcuts/org.amethystora.Logs.json usr/share/amethystora/shortcuts/org.amethystora.Manual.json usr/share/amethystora/shortcuts/org.amethystora.Security.json usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Actual size"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Next entry"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Previous entry"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "Close the entry"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "The top of the list"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Logs.json
+msgid "The end of the list"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Manual.json
+msgid "Forward"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "New note"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Tasks"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Editor, preview or both"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Bold"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Italic"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Notes.json
+msgid "Link"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Vault.json
+msgid "Add"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.amethystora.Vault.json usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Find"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Type a location"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "New folder"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Move to the trash"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Preview"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Hidden files"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "The folder above"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "List view"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Nautilus.json
+msgid "Grid view"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+msgid "Every tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "New document"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Save"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Save as"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Find and replace"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Go to a line"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.gnome.TextEditor.json
+msgid "Close the document"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "The address bar"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Reopen a closed tab"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Find in the page"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Reload"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Bookmark the page"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "New private window"
+msgstr ""
+
+#: usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "Developer tools"
+msgstr ""
+
 #: apps/connect/src/ask.rs
 #, python-brace-format
 msgid "“{name}” wants to send you a file"
@@ -25714,4 +26108,20 @@ msgstr ""
 #: apps/move/src/text.rs
 #, python-brace-format
 msgid "From {name}"
+msgstr ""
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your fingerprint or security key, or type your password"
+msgstr ""
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your fingerprint, or type your password"
+msgstr ""
+
+#: apps/pam-any/src/decide.rs
+msgid "Use your security key, or type your password"
+msgstr ""
+
+#: apps/pam-any/src/key.rs
+msgid "Touch your security key"
 msgstr ""

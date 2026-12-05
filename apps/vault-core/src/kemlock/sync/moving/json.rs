@@ -1,8 +1,8 @@
-//! Reading the servers' JSON. The two servers, and two endpoints of one, spell a field in different cases (`Key` and `key`),
-//! so a key is matched without regard to case (spec 0). A key spelled twice with different values is no key at all: a server
-//! that sends both is not to be believed about either.
+//! Reading the old server's JSON. Its endpoints spell a field in different cases (`Key` and `key`), so a key is matched without
+//! regard to case. A key spelled twice with different values is no key at all: a server that sends both is not to be believed
+//! about either.
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 /// The value of `name` in an object, matched without regard to ASCII case
 pub fn get<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
@@ -41,22 +41,6 @@ pub fn number(value: &Value, name: &str) -> Option<u64> {
     get(value, name)?.as_u64()
 }
 
-/// The key in this object that `name` matches, as the server spelled it
-pub fn key_of(object: &Map<String, Value>, name: &str) -> Option<String> {
-    object.keys().find(|key| key.eq_ignore_ascii_case(name)).cloned()
-}
-
-/// Takes out every key that `name` matches
-pub fn remove(object: &mut Map<String, Value>, name: &str) {
-    object.retain(|key, _| !key.eq_ignore_ascii_case(name));
-}
-
-/// Sets `name`, in the spelling given here, in place of any other spelling of it
-pub fn set(object: &mut Map<String, Value>, name: &str, value: Value) {
-    remove(object, name);
-    object.insert(name.to_string(), value);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,8 +55,5 @@ mod tests {
         assert_eq!(get(&value, "BOTH"), None);
         assert_eq!(get(&value, "same"), Some(&json!(3)));
         assert_eq!(path(&json!({"A": {"b": {"C": 1}}}), &["a", "B", "c"]), Some(&json!(1)));
-        let mut object = json!({"Key": 1, "other": 2}).as_object().unwrap().clone();
-        set(&mut object, "key", json!(3));
-        assert_eq!(Value::Object(object), json!({"key": 3, "other": 2}));
     }
 }

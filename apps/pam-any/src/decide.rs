@@ -2,6 +2,7 @@
 //! processes and the conversation so that the tests can hold each case to it.
 
 use crate::setup::Setup;
+use crate::tr;
 
 /// How the password prompt came back
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,12 +35,15 @@ pub fn decide(factor_succeeded: bool, prompt: Prompt) -> Verdict {
     }
 }
 
-/// The line above the password prompt, naming only the factors still waiting, or none when only the password is left
+/// The line above the password prompt, naming only the factors still waiting, or none when only the password is left; in
+/// the system's language
 pub fn cue(fingerprint: bool, security_key: bool) -> Option<&'static std::ffi::CStr> {
     match (fingerprint, security_key) {
-        (true, true) => Some(c"Use your fingerprint or security key, or type your password"),
-        (true, false) => Some(c"Use your fingerprint, or type your password"),
-        (false, true) => Some(c"Use your security key, or type your password"),
+        (true, true) => Some(tr(
+            c"Use your fingerprint or security key, or type your password",
+        )),
+        (true, false) => Some(tr(c"Use your fingerprint, or type your password")),
+        (false, true) => Some(tr(c"Use your security key, or type your password")),
         (false, false) => None,
     }
 }

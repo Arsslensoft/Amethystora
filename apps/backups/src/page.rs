@@ -13,6 +13,7 @@ use std::rc::{Rc, Weak};
 use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::gem::Gem;
 use amethystora_ui::i18n;
+use amethystora_ui::keep;
 use amethystora_ui::{adw, glib, gtk, pango, process, t, ui};
 use gtk::prelude::*;
 
@@ -705,7 +706,8 @@ impl Backups {
     /// the rows shown in place
     fn show_entries(&self, listing: &Rc<backend::Listing>) {
         let hidden = self.state.borrow().hidden;
-        let same = matches!(&*self.shown.borrow(), Some((shown, was_hidden)) if Rc::ptr_eq(shown, listing) && *was_hidden == hidden);
+        // Read again the same, as a change elsewhere makes it, it is the same list: its rows stay as they are
+        let same = matches!(&*self.shown.borrow(), Some((shown, was_hidden)) if (Rc::ptr_eq(shown, listing) || (shown.path == listing.path && shown.entries == listing.entries)) && *was_hidden == hidden);
         if same {
             let state = self.state.borrow();
             self.parts.files.refresh(&|name| state.selected.iter().any(|s| s == name));
@@ -715,14 +717,9 @@ impl Backups {
         self.shown.replace(Some((listing.clone(), hidden)));
         // The list keeps where it was scrolled to, as the page's render() did, unless another folder opens
         let adjustment = self.parts.list_scroller.vadjustment();
-        let top = if self.scroll_to_top.replace(false) { 0.0 } else { adjustment.value() };
+        let top = if self.scroll_to_top.replace(false) { 0.0 } else { keep::place(&adjustment) };
         self.parts.files.set(&list);
-        adjustment.set_value(top);
-        glib::idle_add_local_once(move || {
-            if (adjustment.value() - top).abs() > 0.5 {
-                adjustment.set_value(top);
-            }
-        });
+        keep::hold(&adjustment, top);
     }
 
     fn selection_bar(&self) -> Option<gtk::Widget> {
@@ -821,14 +818,15 @@ impl Backups {
             (state.timeline.clone(), state.point.clone())
         };
         let Some(timeline) = timeline else { return };
-        let same = self.shown_timeline.borrow().as_ref().is_some_and(|shown| Rc::ptr_eq(shown, &timeline));
+        // Read again the same, it is the same timeline: its rows stay as they are
+        let same = self.shown_timeline.borrow().as_ref().is_some_and(|shown| Rc::ptr_eq(shown, &timeline) || (shown.points == timeline.points && shown.hostname == timeline.hostname));
         if !same {
             self.shown_timeline.replace(Some(timeline.clone()));
             self.parts.count.set_label(&t!("{count, plural, one {# point in time} other {# points in time}}", count = timeline.points.len()));
             let adjustment = self.parts.points_scroller.vadjustment();
-            let top = adjustment.value();
+            let top = keep::place(&adjustment);
             self.parts.points.set(&timeline.points, &timeline.hostname);
-            adjustment.set_value(top);
+            keep::hold(&adjustment, top);
         } else {
             self.parts.points.refresh(&point);
         }
@@ -1309,40 +1307,247 @@ impl Backups {
         inside
     }
 
+    /// How often, as the card's tag and the choice say it
+    fn frequency_text(value: &str) -> String {
+        match value {
+            "15min" => t!("Every 15 minutes"),
+            "30min" => t!("Every 30 minutes"),
+            "2h" => t!("Every 2 hours"),
+            "4h" => t!("Every 4 hours"),
+            "6h" => t!("Every 6 hours"),
+            "12h" => t!("Every 12 hours"),
+            "daily" => t!("Once a day"),
+            "custom" => t!("As another setting of this machine says"),
+            _ => t!("Every hour"),
+        }
+    }
+
+    /// Stopping the measuring, as far as this window's choice goes: quota groups someone else turned on stay on, and that
+    /// is said rather than offered as a button that changes nothing to see
+    fn sizes_stop(&self, sizes: &backend::Sizes) -> Vec<Option<gtk::Widget>> {
+        let text = |words: String| Some(ui::limit(&pretty(&words, &["setting-text", "faint"]), 640).upcast::<gtk::Widget>());
+        if sizes.enabled_here {
+            vec![Some(self.link_button(&t!("Stop measuring…"), Some("terminal"), |this| this.snapshot_sizes(false)).upcast())]
+        } else if sizes.on && !sizes.group_here {
+            // Quota groups and the group of all the snapshots are someone else's: nothing here would change them
+            vec![text(t!("btrfs quota groups, and the group that adds the snapshots up, were set up on this disk by another choice, so they stay as they are."))]
+        } else if sizes.on {
+            vec![
+                text(t!("btrfs quota groups were on on this disk before the snapshots were measured here, so they stay on: stopping only stops adding the snapshots up.")),
+                Some(self.link_button(&t!("Stop adding them up…"), Some("terminal"), |this| this.snapshot_sizes(false)).upcast()),
+            ]
+        } else {
+            vec![
+                text(t!("btrfs quota groups are on on this disk by another choice, which says each snapshot's size.")),
+                Some(self.link_button(&t!("Add them up…"), Some("terminal"), |this| this.snapshot_sizes(true)).upcast()),
+            ]
+        }
+    }
+
+    /// How often, from the recipe's own list. A choice runs `ame security ransomware frequency` in a terminal and the page
+    /// is read again once it ends, so a choice cancelled there goes back by itself
+    fn frequency_choice(&self, now: &str) -> gtk::Widget {
+        let names: Vec<String> = backend::FREQUENCIES.iter().map(|value| Self::frequency_text(value)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let choice = gtk::DropDown::from_strings(&names);
+        choice.update_property(&[gtk::accessible::Property::Label(&t!("How often"))]);
+        choice.set_halign(gtk::Align::Start);
+        // Another drop-in's interval is none of the list: nothing chosen, and the tag says so
+        choice.set_selected(backend::FREQUENCIES.iter().position(|value| *value == now).map(|at| at as u32).unwrap_or(gtk::INVALID_LIST_POSITION));
+        let me = self.me.clone();
+        choice.connect_selected_notify(move |choice| {
+            let Some(value) = backend::FREQUENCIES.get(choice.selected() as usize) else { return };
+            if let Some(this) = upgrade(&me) {
+                this.snapshot_frequency(value);
+            }
+        });
+        choice.upcast()
+    }
+
+    /// A snapshot's name as the time it was taken: the timeline's, or the name read as local time
+    fn snapshot_time(&self, id: &str) -> Option<f64> {
+        let known = self.state.borrow().timeline.as_ref().and_then(|timeline| timeline.points.iter().find(|point| point.source == "local" && point.id == id).map(|point| point.time));
+        known.or_else(|| {
+            let number = |range: std::ops::Range<usize>| id.get(range).and_then(|part| part.parse::<i32>().ok());
+            let local = glib::DateTime::from_local(number(0..4)?, number(5..7)?, number(8..10)?, number(11..13)?, number(13..15)?, 0.0).ok()?;
+            Some(local.to_unix() as f64)
+        })
+    }
+
+    /// The space the snapshots hold, as btrfs counts it, or why it is not said: never a number btrfs has not finished counting
+    fn sizes_view(&self, settings: &backend::SnapshotSettings) -> (String, Vec<Option<gtk::Widget>>) {
+        let sizes = &settings.sizes;
+        let text = |words: String| Some(ui::limit(&pretty(&words, &["setting-text"]), 640).upcast::<gtk::Widget>());
+        match sizes.state.as_str() {
+            "ready" => {
+                let shown = match sizes.total {
+                    Some(total) => t!("{size} for all of them together", size = size(Some(total))),
+                    None => t!("Measured for each one"),
+                };
+                let rows = ui::vbox(4, &["snapshot-sizes"]);
+                for snapshot in settings.snapshots.iter().rev() {
+                    let row = ui::hbox(12, &["exclude-row"]);
+                    let taken = ui::label(&self.snapshot_time(&snapshot.id).map(when).unwrap_or_else(|| snapshot.id.clone()), &[]);
+                    taken.set_hexpand(true);
+                    taken.set_xalign(0.0);
+                    row.append(&taken);
+                    row.append(&ui::label(&snapshot.exclusive.map(|bytes| size(Some(bytes))).unwrap_or_else(|| t!("Not known")), &["faint"]));
+                    rows.append(&row);
+                }
+                let each = gtk::Expander::builder().label(t!("What each one holds alone")).child(&rows).expanded(self.sizes_open.get()).build();
+                let me = self.me.clone();
+                each.connect_expanded_notify(move |each| {
+                    if let Some(this) = upgrade(&me) {
+                        this.sizes_open.set(each.is_expanded());
+                    }
+                });
+                let mut body = vec![
+                    text(t!("A snapshot holds on its own only what was deleted or changed since, and is in neither the home folders nor another snapshot: what deleting it would free. They hold every account's home folder.")),
+                    Some(each.upcast()),
+                ];
+                body.extend(self.sizes_stop(sizes));
+                (shown, body)
+            }
+            "measuring" => {
+                let mut body = vec![text(t!("btrfs is counting what each snapshot holds, which takes a while the first time."))];
+                body.extend(self.sizes_stop(sizes));
+                (t!("Being measured"), body)
+            }
+            "simple" => (t!("Not known"), vec![text(t!("This disk has simple quotas on, which count who wrote a block rather than who still holds it, so they cannot tell what a snapshot holds alone."))]),
+            _ => (
+                t!("Not measured"),
+                vec![
+                    text(t!("btrfs can count the space each snapshot holds alone, and all of them together, at a small cost whenever one is taken or deleted.")),
+                    Some(
+                        Self::actions(
+                            vec![
+                                Some(self.button(&t!("Measure their size…"), Look { icon: Some("terminal"), ..Default::default() }, |this| this.snapshot_sizes(true)).upcast()),
+                                Some(Self::terminal_tag().upcast()),
+                            ],
+                            &["actions"],
+                        )
+                        .upcast(),
+                    ),
+                ],
+            ),
+        }
+    }
+
+    /// What the snapshots leave out: each folder where it is, with the way to put it back in, and a folder chosen to leave
+    /// out. Each runs the recipe in a terminal, which asks for a password
+    fn snapshot_excludes(&self, left_out: &[backend::LeftOut], pruned: Option<&backend::Pruned>) -> gtk::Box {
+        let inside = ui::vbox(6, &["excludes"]);
+        inside.append(&heading(&t!("Left out of the snapshots"), "h4"));
+        inside.append(&ui::limit(
+            &pretty(
+                &t!("A folder left out stays where it is, and you use it as always: only the snapshots skip it, so what changes in it from then on is not kept. The snapshots taken before keep it as it was."),
+                &["setting-text"],
+            ),
+            640,
+        ));
+        for entry in left_out {
+            let row = ui::hbox(10, &["exclude-row"]);
+            let words = ui::vbox(2, &[]);
+            words.set_hexpand(true);
+            let shown = ui::label(&format!("~/{}", entry.rel), &["code"]);
+            shown.set_direction(gtk::TextDirection::Ltr);
+            shown.set_ellipsize(pango::EllipsizeMode::Middle);
+            shown.set_xalign(0.0);
+            words.append(&shown);
+            let note = match entry.kind.as_str() {
+                "missing" => Some(t!("Not there now, and left out again if it comes back.")),
+                "subvolume" => Some(t!("A subvolume of its own, as an earlier version made it: putting it back in makes it a plain folder again, with the same files.")),
+                _ => None,
+            };
+            if let Some(note) = note {
+                words.append(&ui::label(&note, &["faint", "small"]));
+            }
+            row.append(&words);
+            let path = entry.path.clone();
+            let back = self.button(&t!("Include again…"), Look { small: true, icon: Some("terminal"), ..Default::default() }, move |this| this.snapshot_include(&path));
+            back.update_property(&[gtk::accessible::Property::Label(&t!("Include {folder} in the snapshots again", folder = format!("~/{}", entry.rel)))]);
+            row.append(&back);
+            inside.append(&row);
+        }
+        if left_out.is_empty() {
+            inside.append(&ui::label(&t!("Nothing is left out: every folder of your home is in the snapshots."), &["faint"]));
+        }
+        // Each snapshot leaves them out by deleting them from its own copy: what that cost the latest, once it is worth saying
+        if let Some(pruned) = pruned.filter(|pruned| pruned.seconds >= 30.0) {
+            inside.append(&ui::limit(
+                &pretty(
+                    &t!(
+                        "Leaving them out took {seconds} seconds ({files} files) in the latest snapshot, and each snapshot takes about that long again, at idle priority.",
+                        seconds = pruned.seconds,
+                        files = pruned.files
+                    ),
+                    &["setting-text", "faint"],
+                ),
+                640,
+            ));
+        }
+        inside.append(&Self::actions(
+            vec![
+                Some(self.button(&t!("Leave a folder out of the snapshots…"), Look { icon: Some("folder"), ..Default::default() }, |this| this.snapshot_leave_out()).upcast()),
+                Some(Self::terminal_tag().upcast()),
+            ],
+            &["actions"],
+        ));
+        inside
+    }
+
     fn snapshots_card(&self) -> gtk::Box {
-        let snapshots = self.state.borrow().status.as_ref().expect("read").snapshots.clone();
-        let tag = if snapshots.on { Self::tag(&t!("Every hour"), "on") } else { Self::tag(&t!("Off"), "") };
+        let (snapshots, settings, left_out, stranded) = {
+            let state = self.state.borrow();
+            let status = state.status.as_ref().expect("read");
+            (status.snapshots.clone(), status.settings.clone(), status.left_out.clone(), status.stranded)
+        };
+        let often = settings.as_ref().map(|settings| Self::frequency_text(&settings.frequency));
+        let tag = if snapshots.on { Self::tag(&often.clone().unwrap_or_else(|| t!("On")), "on") } else { Self::tag(&t!("Off"), "") };
         let mut body: Vec<Option<gtk::Widget>> = Vec::new();
         if !snapshots.possible {
             body.push(Some(
                 Self::callout("info", "", &t!("This machine cannot take them: the home folders are not on a btrfs subvolume of their own, which is how the installer sets a disk up unless it was partitioned by hand."), Vec::new()).upcast(),
             ));
-        } else if snapshots.on {
+        } else {
+            let mut facts = Vec::new();
+            let mut below = Vec::new();
+            if snapshots.on {
+                facts.push(Some((t!("Kept"), ui::label(&t!("{count, plural, one {# snapshot of your home folder} other {# snapshots of your home folder}}", count = snapshots.count), &[]).upcast())));
+                facts.push(snapshots.latest.map(|latest| (t!("Latest"), ui::label(&format!("{} ({})", when(latest), ago(latest)), &[]).upcast())));
+            }
+            if let Some(settings) = &settings {
+                facts.push(Some((t!("How often"), self.frequency_choice(&settings.frequency))));
+                if snapshots.on || !settings.snapshots.is_empty() {
+                    let (shown, more) = self.sizes_view(settings);
+                    facts.push(Some((t!("Space they hold"), ui::label(&shown, &[]).upcast())));
+                    below = more;
+                }
+            }
+            body.push(Some(Self::facts(facts).upcast()));
+            body.extend(below);
+            body.push(Some(self.snapshot_excludes(&left_out, settings.as_ref().and_then(|settings| settings.pruned.as_ref())).upcast()));
+        }
+        if stranded {
             body.push(Some(
-                Self::facts(vec![
-                    Some((t!("Kept"), ui::label(&t!("{count, plural, one {# snapshot of your home folder} other {# snapshots of your home folder}}", count = snapshots.count), &[]).upcast())),
-                    snapshots.latest.map(|latest| (t!("Latest"), ui::label(&format!("{} ({})", when(latest), ago(latest)), &[]).upcast())),
-                ])
+                Self::callout(
+                    "check",
+                    &t!("A folder is still out of reach"),
+                    &t!("An earlier version moved a folder somewhere only an administrator can open while it left it out, and it could not be put back by itself yet."),
+                    vec![Some(self.button(&t!("Put it back…"), Look { icon: Some("terminal"), ..Default::default() }, |this| this.snapshot_recover()).upcast())],
+                )
                 .upcast(),
             ));
-        }
-        let left_out = self.state.borrow().status.as_ref().map(|status| status.left_out.clone()).unwrap_or_default();
-        if snapshots.on && !left_out.is_empty() {
-            let folders = ui::label(&i18n::list(&left_out.iter().map(|rel| format!("~/{rel}")).collect::<Vec<_>>()), &["code"]);
-            folders.set_direction(gtk::TextDirection::Ltr);
-            folders.set_wrap(true);
-            folders.set_xalign(0.0);
-            body.push(Some(Self::facts(vec![Some((t!("Left out"), folders.upcast()))]).upcast()));
         }
         if snapshots.on && !snapshots.covers {
             body.push(Some(Self::callout("check", "", &t!("Your home folder is not under /var/home, so the snapshots do not cover it."), Vec::new()).upcast()));
         }
-        body.push(Some(ui::limit(&pretty(&t!("They are part of ransomware protection, which Security turns on and off."), &["setting-text"]), 640).upcast()));
+        body.push(Some(ui::limit(&pretty(&t!("They are part of ransomware protection, which Security turns on and off. How often, their size and what they leave out are changed here, in a terminal that asks for an administrator's password."), &["setting-text"]), 640).upcast()));
         body.push(Some(Self::actions(vec![Some(self.button(&t!("Open Security"), Look { icon: Some("external"), ..Default::default() }, |_| backend::security()).upcast())], &["actions"]).upcast()));
         Self::card(
             "history",
-            &t!("Hourly snapshots"),
-            &t!("A read-only copy of the home folders every hour, on this machine: every one from the last day, and one a day for two weeks."),
+            &t!("Snapshots"),
+            &t!("A read-only copy of the home folders on this machine, as often as you choose: every one from the last day, and one a day for two weeks."),
             tag,
             body,
         )
@@ -1537,9 +1742,22 @@ impl Backups {
 
     /// Drawn again in place: the page, the file list and the timeline keep where they were scrolled to
     pub(crate) fn render(&self) {
+        // Not while a menu or a list to pick from is open in the window (the daily run's "How often"), which it would
+        // close under the person: once it has closed
+        let weak = self.me.clone();
+        if keep::when_closed(&self.shell.window, move || {
+            if let Some(this) = upgrade(&weak) {
+                this.render();
+            }
+        }) {
+            self.render_nav();
+            return;
+        }
         self.live_log.replace(None);
         self.render_nav();
         self.render_topbar();
+        // Where the page was scrolled to, and the focus if it is in it, given back once it is drawn again
+        let kept = keep::keep(&self.parts.page, &self.parts.page);
         // What had the focus goes with the page, and the focus with it to no widget, as it went to the
         // page's body: GTK would otherwise hand it to the next widget it finds, and scroll to that
         let window = &self.shell.window;
@@ -1568,16 +1786,8 @@ impl Backups {
         } else {
             self.nothing_to_browse()
         };
-        let adjustment = self.parts.page.vadjustment();
-        let top = adjustment.value();
         self.parts.page.set_child(Some(&content));
-        adjustment.set_value(top);
-        let adjustment = adjustment.clone();
-        glib::idle_add_local_once(move || {
-            if (adjustment.value() - top).abs() > 0.5 {
-                adjustment.set_value(top);
-            }
-        });
+        kept.restore();
     }
 
     /// The new lines of a backup that runs, in its log in place, or the page drawn again for its first
@@ -1599,7 +1809,7 @@ impl Backups {
 
     /// A page of the sidebar shown, from the top
     pub(crate) fn scroll_page_top(&self) {
-        self.parts.page.vadjustment().set_value(0.0);
+        keep::to_top(&self.parts.page.vadjustment());
     }
 
 

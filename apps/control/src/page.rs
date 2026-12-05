@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use amethystora_ui::gem::Gem;
 use amethystora_ui::i18n::{self, DateStyle, Unit, Width};
+use amethystora_ui::keep;
 use amethystora_ui::{adw, gdk, gio, glib, gtk, process, t, ui};
 use glib::Unichar;
 use gtk::prelude::*;
@@ -2559,14 +2560,20 @@ impl Control {
                     // Its turn has not come yet: it reads the list when it does
                     None => continue,
                     Some((before, _)) if *before == shown && !reads_more(&item.kind) => continue,
+                    // ...nor is the card being typed or picked in, unchanged, drawn again under the person's fingers
+                    Some((before, card)) if *before == shown && keep::has_focus(card) => continue,
                     Some((_, card)) => card.clone(),
                 }
             };
             let Some(cards) = old.parent().and_then(|parent| parent.downcast::<gtk::Box>().ok()) else { continue };
+            let focus = keep::Focus::take(&old);
             let card = self.card(item);
             card.set_widget_name(&format!("entry:{}", item.id));
             cards.insert_child_after(&card, Some(&old));
             cards.remove(&old);
+            if let Some(focus) = focus {
+                focus.give_back(&card);
+            }
             self.drawn.borrow_mut().cards.insert(item.id.clone(), (shown, card));
         }
         true
@@ -2750,30 +2757,38 @@ impl Control {
         self.parts.backups.set_visible(state.list.as_ref().is_some_and(|list| list.backups));
     }
 
-    /// Drawn again in place, at the same scroll, as a change comes back
+    /// Drawn again in place, at the same scroll and with the focus where it was, as a change comes back. Not while a
+    /// menu or a list to pick from is open in the page, which it would close under the person: once it has closed.
     pub(crate) fn render(&self) {
-        self.render_nav();
-        let adjustment = self.parts.scroller.vadjustment();
-        let top = adjustment.value();
-        // What had the focus goes with the page, and the focus with it to no widget, as it went to the
-        // page's body: GTK would otherwise hand it to the next widget it finds, and scroll to that
-        let window = &self.shell.window;
-        let inside = |area: &gtk::Box| gtk::prelude::GtkWindowExt::focus(window).is_some_and(|focus| focus.is_ancestor(area));
-        if inside(&self.parts.banner) {
-            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
+        let weak = self.me.clone();
+        let later = move || {
+            if let Some(this) = weak.upgrade() {
+                this.render();
+            }
+        };
+        if keep::when_closed(&self.parts.view, later) {
+            self.render_nav();
+            return;
         }
+        self.render_nav();
+        // What had the focus goes with the banner or the page, and the focus with it to no widget, as it went to the
+        // page's body, until the same widget is there again
+        let banner_focus = keep::Focus::take(&self.parts.banner);
         ui::clear(&self.parts.banner);
         let banner = self.banner();
         self.parts.banner.set_visible(banner.is_some());
         if let Some(banner) = banner {
             self.parts.banner.append(&banner);
         }
+        if let Some(focus) = banner_focus {
+            focus.give_back(&self.parts.banner);
+        }
         if self.patch() {
             return;
         }
-        if inside(&self.parts.view) {
-            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
-        }
+        let kept = keep::keep(&self.parts.scroller, &self.parts.view);
+        let top = kept.top();
+        let adjustment = self.parts.scroller.vadjustment();
         ui::clear(&self.parts.view);
         // A window opened on an entry needs it there to scroll to, and a page scrolled down what it is scrolled to
         let at_once = if self.state.borrow().reveal.is_some() { usize::MAX } else { CARDS_AT_ONCE + ((top + adjustment.page_size()) / CARD_AT_LEAST) as usize * usize::from(top > 0.0) };
@@ -2796,14 +2811,8 @@ impl Control {
         };
         self.parts.view.append(&content);
         ui::in_frames(&content, CARDS_PER_FRAME, std::mem::take(&mut *self.to_draw.borrow_mut()));
-        adjustment.set_value(top);
-        // Once the page is laid out again, which may move the focus and with it the scroll
-        let adjustment = adjustment.clone();
-        glib::idle_add_local_once(move || {
-            if (adjustment.value() - top).abs() > 0.5 {
-                adjustment.set_value(top);
-            }
-        });
+        // Held there as the page is laid out again and its cards fill in; show() takes a page shown anew to its top
+        kept.restore();
     }
 }
 

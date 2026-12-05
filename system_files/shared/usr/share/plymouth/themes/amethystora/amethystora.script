@@ -285,12 +285,12 @@ fun refresh_callback() {
   }
 
   o = Math.Min(1, rise * (0.3 + 0.7 * glow) + 0.5 * flash);
-  if (Math.Abs(o - global.halo.opacity) > 0.004) {
+  if (Math.Abs(o - global.halo.opacity) > 0.015 || (o != global.halo.opacity && (o < 0.015 || o > 0.985))) {
     global.halo.sprite.SetOpacity(o);
     global.halo.opacity = o;
   }
   o = whole * Math.Min(1, 0.45 * glow + 0.9 * flash);
-  if (Math.Abs(o - global.light.opacity) > 0.004) {
+  if (Math.Abs(o - global.light.opacity) > 0.015 || (o != global.light.opacity && (o < 0.015 || o > 0.985))) {
     global.light.sprite.SetOpacity(o);
     global.light.opacity = o;
   }

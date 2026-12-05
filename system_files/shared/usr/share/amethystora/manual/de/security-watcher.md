@@ -39,3 +39,16 @@ ame security events
 
 `ame security events now` sieht zuerst nach. Wenn Sie die Änderung vorgenommen oder etwas installiert
 haben, das sie vorgenommen hat, gibt es nichts zu tun.
+
+Derselbe Fund wird einmal gemeldet: Erneut innerhalb von 30 Tagen (einem Tag bei einem kritischen) wird
+er nur aufgezeichnet und als Wiederholung markiert. Eine Datei, die mit anderem Inhalt neu geschrieben
+wird, ist ein neuer Fund, und eine Änderung an den Konten, an `sudo` oder an den Kernelmodulen wird jedes
+Mal gemeldet. Eine Benachrichtigung kommt höchstens einmal pro Stunde, mit allem, was seitdem gefunden
+wurde; ein kritischer Fund kommt sofort. Was nichts startet (ein in `~/.ssh` geschriebener Schlüssel,
+eine aus Ihrem persönlichen Ordner entfernte Datei, ein aus einem Projekt neu gebautes Programm, die
+eigenen SSH-Einstellungen des Vault, Dateien, die ein git checkout entfernt hat), wird aufgezeichnet,
+nicht gemeldet. Eine Startdatei, die mit ihrem bisherigen Inhalt neu geschrieben wird, wird
+aufgezeichnet, und alles Neue darin gemeldet; eine neue Zeile darin, die etwas herunterlädt und ausführt
+oder an die Stelle von `sudo` tritt, ist kritisch, gleich wer sie geschrieben hat, und jedes Mal wieder,
+wenn sie zurückkommt. Was Ihre Startdateien enthielten, als der Wächter sie zum ersten Mal las, ist sein
+Ausgangspunkt.

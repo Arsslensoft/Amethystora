@@ -39,3 +39,14 @@ ame security events
 
 `ame security events now` mira antes. Si hizo usted el cambio, o instaló algo que lo hizo, no hay nada
 que hacer.
+
+El mismo hallazgo se avisa una vez: si vuelve en 30 días (un día, si es crítico) solo se registra,
+marcado como repetido. Un archivo que se vuelve a escribir con otro contenido es un hallazgo nuevo, y un
+cambio en las cuentas, en `sudo` o en los módulos del kernel se avisa siempre. Llega como mucho una
+notificación por hora, con todo lo encontrado desde entonces; un hallazgo crítico llega al momento. Lo
+que no pone nada en marcha (una clave escrita en `~/.ssh`, un archivo retirado de su carpeta personal, un
+programa recompilado desde un proyecto, los ajustes SSH propios de Vault, archivos que retiró un git
+checkout) se registra, no se avisa. Un archivo de inicio que se vuelve a escribir con lo que ya tenía se
+registra, y se avisa de lo nuevo; una línea nueva en él que descarga y ejecuta algo, o que ocupa el lugar
+de `sudo`, es crítica la escribiera quien la escribiera, y otra vez cada vez que vuelve. Lo que tenían
+sus archivos de inicio cuando el vigilante los leyó por primera vez es su punto de partida.

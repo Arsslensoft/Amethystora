@@ -67,6 +67,15 @@ said too, once: the audit log stops watching it.
 Anything new is a notification, and waits in the report until you read it. `ame security events now`
 looks first. If you made the change, or installed something that did, there is nothing to do.
 
+The same finding is said once: again within 30 days (a day, for a critical one) it is only recorded, marked as a
+repeat. A file written again with something else in it is a new finding, and a change to the accounts, to `sudo` or
+to the kernel's modules is said every time. A notification comes at most once an hour, with everything found since;
+a critical finding comes at once. What starts nothing (a key written in `~/.ssh`, a file taken away from your home,
+a program rebuilt from a project, the Vault's own SSH settings, files a git checkout took away) is recorded, not
+said. A startup file written with what it held before is recorded, with anything new said; a new line in one that
+downloads and runs something, or takes the place of `sudo`, is critical whoever wrote it, and again each time it comes
+back. What your startup files held when the watcher first read them is where it starts from.
+
 ```bash
 ame security events
 ```

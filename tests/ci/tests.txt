@@ -11,6 +11,7 @@
 unit	$NODE $CTX/build_files/shared/test-agent-ask.mjs
 unit	$NODE $CTX/build_files/shared/test-agent-doing.mjs
 unit	$NODE $CTX/build_files/shared/test-agent-routines.mjs
+unit	$NODE $CTX/build_files/shared/test-app-shortcuts.mjs /usr/share/amethystora/shortcuts /etc/xdg/kitty/kitty.conf
 unit	$NODE $CTX/build_files/shared/test-bars-edge.mjs
 unit	$NODE $CTX/build_files/shared/test-charge-by.mjs
 unit	$NODE $CTX/build_files/shared/test-clipboard-pictures.mjs
@@ -107,6 +108,7 @@ integration	bash $CTX/build_files/shared/test-theme-render.sh
 integration	bash $CTX/build_files/shared/test-tidy-downloads.sh
 integration	bash $CTX/build_files/shared/test-translate.sh
 integration	bash $CTX/build_files/shared/test-update-check.sh
+integration	bash $CTX/build_files/shared/test-usb.sh
 integration	bash $CTX/build_files/shared/test-vault-keep.sh
 integration	bash $CTX/build_files/shared/test-vault.sh $CTX
 integration	bash $CTX/build_files/shared/test-whats-new.sh

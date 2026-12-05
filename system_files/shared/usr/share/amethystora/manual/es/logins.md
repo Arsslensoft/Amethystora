@@ -14,8 +14,15 @@ Elija **Add a fingerprint key** para un modelo con huella dactilar, de modo que 
 huella y no solo un toque. Antes, la llave necesita un PIN, y un modelo con huella dactilar, un dedo
 registrado: configúrelos en Firefox, en `about:webauthn`, o con `ykman fido fingerprints add` en una
 YubiKey Bio.
-Registre una segunda llave de reserva. Su contraseña sigue funcionando siempre que no haya conectada
-ninguna llave registrada.
+Registre una segunda llave de reserva. La llave o la contraseña, cualquiera de las dos por sí sola, basta: la
+llave nunca es un paso más después de la contraseña.
+
+En las pantallas de inicio de sesión y de bloqueo, escriba su contraseña como siempre: si es correcta, entra
+al momento. Para usar la llave en su lugar, pulse Intro con el campo de la contraseña vacío: aparece *Toque su
+llave de seguridad*, y un toque le da acceso. La misma línea sigue a una contraseña incorrecta cuando hay
+conectada una llave registrada. Sin ninguna llave registrada conectada, nada la espera. `sudo` y las consolas
+de texto piden primero la llave: con una llave registrada conectada muestran *Touch your security key* y
+esperan el toque, o a que la llave se rinda, antes de la contraseña.
 
 ## Inicio de sesión con huella dactilar
 

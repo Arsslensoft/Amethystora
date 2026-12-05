@@ -399,7 +399,11 @@ listed a kitty icon under Open With. Files' Open in Console asks only for `org.g
 - **Settings are the image's `/etc/xdg/kitty/kitty.conf`**, which kitty reads under the account's own
   `~/.config/kitty/kitty.conf` (a line of the account's wins; checked against kitty 0.47). Keep the title bar
   (`hide_window_decorations no`: the Hyprland era's config hid it and left GNOME windows without a close button), keep
-  `update_check_interval 0` and `allow_remote_control no`.
+  `update_check_interval 0` and `allow_remote_control no`. Ctrl+Shift+Return, T and N are the kitten
+  `/usr/lib/amethystora/kitty/profile_window.py`: kitty's own actions on the window an overlay is over, except that a window
+  kitty started on an agent profile (its `launch --env`, never a clone's) gives the next that profile, and a sandboxed program
+  in front whose folder is not this side's leaves the new one in the shell's; never read a window's profile from what runs in
+  it (`--copy-env` reads `/proc` environ, user vars are set by printing), which a sandboxed agent could forge.
 - **Its window buttons are the shell's lights**: kitty draws its own title bar, which no GTK stylesheet reaches and no kitty
   option changes, so Amethystora UI's `windows/lights.js` clips kitty's buttons off its title bar's surface and draws the
   three lights there, as a child of the window's actor, in GNOME's button order. Firefox draws its buttons inside its own
@@ -525,7 +529,10 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
   `amethystora-agent-hook.fish`) sends every agent typed in it through `agent-run`, which works the profile and the sandbox out
   again at each start, so a rule given to the folder holds for the next command and `SANDBOX=always` covers typed commands too; it
   refreshes at every prompt (zsh `precmd`), and what `profile env` cannot work out is said once and shows `agent ?`. A terminal from
-  `ame agent profile terminal` starts without the agents' key variables. The launcher starts an agent where it was opened in a terminal (a diagnosis,
+  `ame agent profile terminal` starts without the agents' key variables (all of them: systemd-run gives the user manager's
+  environment), and kitty is started on the profile by its env option (`-o env=`), so every window it opens is too, never by
+  its environment, which xdg-open and a single-instance terminal (Ptyxis) would pass on to plain programs (it starts kitty
+  directly, so an account's own kitty.desktop `Exec=` options are not used there). The launcher starts an agent where it was opened in a terminal (a diagnosis,
   a triage and a selection's question still from the home). **A protected login in several terminals** is `ame vault run --shared`
   (`run_shared` in `apps/vault-service/src/tools.rs`, the launcher's only; plain `run` is untouched and still serves one command): the process the
   person started asks and fetches, its child the keeper holds the lock, the place and a door (a socket of the runtime folder that hands a
@@ -653,6 +660,13 @@ the look when you change one.
   `UnitFilesChanged` and `Reloading` on both buses, a burst let settle 300 ms) and read again at once, quietly, whatever
   made the change; a read asked for during one runs once more after it, never dropped. A new helper's state file goes in
   that app's list. `20-tests.sh` holds the four to it.
+- **...and keeps its place while it does** (the maintainer's rule of 2026-12-01): a page read again, on a timer, back at
+  the front or after a setting changed, never scrolls back to the top, closes a menu or loses the keyboard's focus or what
+  is typed. `common/src/keep.rs` does it: `keep::Drawn` skips drawing what was read again the same, `keep::keep` and
+  `Kept::restore` hold the scroll through the new page's layout (set back at once, GTK clamps it to the shorter page it
+  first lays out) and give the focus back to the widget at the same place, `keep::when_closed` waits for an open menu, and
+  a list that fills in a few rows a frame draws at once the rows down to the place. A change made in the page updates it
+  in place; only another page starts at its top. `tests/vm/suites/20-apps-keep-place.sh` checks it in Security.
 - An app keeps how it was left in `~/.local/state/amethystora/<app>.json`.
   `user-setup.hooks.d/20-retire-electron-profiles.sh` takes away the Chromium profiles the Electron
   windows kept in `~/.config/amethystora-<app>`.
@@ -787,7 +801,21 @@ mice through. The image adds configuration only: `usbguard-dbus.service`, masked
 (D-Bus would start it, and the plugin's allow-all rule would undo `on`), the three calls the plugin makes
 granted to the active session (`50-amethystora-usb-lockscreen.rules`), and its two dconf keys locked. The
 report and the recipe call it `locked` whenever `usbguard.service` is enabled and the D-Bus service is not
-masked. The private folder (`ame security private-folder`) is `~/Private`, a gocryptfs mount of
+masked. Under `on`, nobody needs the terminal to answer for a device: `/usr/libexec/amethystora-usb` (Python) is
+the one way the desktop reaches USBGuard, whose socket stays root's (`IPCAllowedGroups=` empty), through pkexec and
+`org.amethystora.usb.policy`, one action per first argument: `list` (every device plugged in and every rule with a
+hash, as JSON; without a password for the active local session, since it says no more than /sys), and `allow ID HASH`,
+`block ID HASH` and `forget HASH` with `auth_admin_keep`. A change happens only in `on`, only if USBGuard's number still
+names the device of that hash, never blocks a hub (code 78), and writes the rule with `-p`; names a device gives itself
+are cleaned as `amethystora-sleep-report` cleans them. The shell's USB question (`modules/privacy/usb.js`, no key: it
+follows the protection) hears udev's `usb_device` events through GUdev (imported dynamically, so a missing typelib
+costs only this part), reads the mode as the shield does and, only under `on`, lists through the helper and gives each
+blocked device it has not asked about one notification: what it says it is (a keyboard that is also something else is
+called out), Keep blocked and Allow… (the password). What was asked about and the notices live at module scope, so that
+an unlock asks once about what was plugged in while locked; pulling the device out takes its notice away. Security's
+Settings, Devices card and sub-page list the same devices (root hubs left out) with Allow…, Block… or Forget…, and
+watch `/etc/usbguard`. `build_files/shared/test-usb.sh` runs the helper against a stand-in `usbguard` and
+`systemctl`. The private folder (`ame security private-folder`) is `~/Private`, a gocryptfs mount of
 `~/.local/share/amethystora/private`, and `/usr/libexec/amethystora-private-folder` is the one place it is
 handled, always as the account. It is never open without `amethystora-private-folder-watch.service`, which
 open starts before mounting and which closes the folder on `ActiveChanged(true)`, on `PrepareForSleep(true)`
@@ -816,7 +844,7 @@ records those keys instead, without audit's per-system-call cost (`apps/sensor`,
 `plans/done/PLAN-audit-cost.md`): the generator probes it once a boot and, for every key it covers,
 writes a `/run/amethystora/sensor/{plan,watch.list}` line from the same shipped rules rather than an audit
 rule, so the kernel loads only `-a never,task`; the watcher then reads that key from the sensor's own log
-(`sensor-KEY` checkpoint) and auditd's for the rest. A kernel the sensor cannot load on, or `ame security
+(each log read once a run into a raw file every part then asks, `audit_extract`, one `source-LOG` checkpoint) and auditd's for the rest. A kernel the sensor cannot load on, or `ame security
 audit-locked`, falls back to the audit rules unchanged. The generator writes the plan and the system's half of the watch list
 before it reads any home (a run cut short must not leave a boot with no plan), bounds each home's secrets (300 matches or 5 s,
 and the UID goes into `skipped`), and the plan and watch list are 0600 in a 0700 run directory. A folder is held open and its id
@@ -993,6 +1021,64 @@ watcher reads only plain files, never through a link, under `timeout`, and its u
 `TimeoutStartSec`. A finding carries its time, level, the part that found it (`key`), its account and
 ATT&CK tactic: the history is JSON lines in `/var/log/amethystora-security-events.jsonl`, and
 `events.json` beside `status.json` (root:wheel 0640) is the Security app's **Events** page.
+**Only what is serious and new is said** (2026-12-01). A finding is said once: its fingerprint (its facts: part, account,
+level, `allow=`, `at=`, `sum=` the SHA-256 of what the file it is about holds now, and the sentence with each word that is
+only a number made `#`) in the watcher's `said` keeps it quiet, marked `repeat`, for 30 days (a critical one, a day);
+identity, privilege, modules and chains are never quiet as repeats. Normal findings are told to each audience at most
+once an hour (`held-AUDIENCE`, sent with the next notification; a critical one goes at once). What starts nothing is
+recorded by its own shape, never by a path an account can write to alone: a key in `~/.ssh` by its content, a removal
+from a home, the Vault's SSH files exactly as it writes them (`vault_as_written`), a running program rebuilt where builds
+write after it started (`rebuilt_where_builds_write`), files btrfs send moves under a temporary `o<inode>-<gen>-<n>` name
+counted by the name they had. `persistence_routine` reads a sentence whole, anchored, and refuses one whose path could
+hold another sentence. A helper that writes security settings as root notes it first (`amethystora-security-config
+note`). Every finding is a step of a chain, recorded or said, but what the owner allowed and what is routine by its
+shape (`ROUTINE=1`); a listener is no command server. The report runs hourly, or at once after a finding, a note or a
+change in what its serious checks read (`report_pulse`), and `/etc` against the image again only when those folders, or
+the folder above one that is missing, changed (`drift_unchanged`). Allowlist entries under `/home/` match `/var/home/`,
+where the kernel names them. The account tools' writes are recorded only (both `/usr/bin` and `/usr/sbin` names), and
+`read_identity` says what they made, for any UID: an account that can now log in by a shell or a password (critical with
+UID 0), a changed password of root, of an account below 1000 or of wheel's (a hash of a hash, never the hash), and a new
+member of `PRIVILEGED_GROUPS`.
+**Trust content and provenance the account cannot forge, never a path, a folder's mode or a program of the account's**
+(the maintainer's rule of 2026-12-01). A startup file in a home is judged by what it holds as of the event (its change
+time no later than two seconds after, `unchanged_since`): a content it held before (`STARTUP_SEEN`, seeded silently from
+each account's files once, `startup_seed`) is recorded, a new one is said, and a new line outside a comment that
+downloads and runs, decodes, opens a connection, preloads, puts a temporary, download or app-data folder first in PATH,
+starts something from one in the background, or takes sudo's, su's or passwd's place is critical (`STARTUP_CRITICAL`).
+A write to a name this very run renamed away or deleted is a temporary (`TRANSIENT`, read from anchored sentences). A
+build's own output counts as one only by its project's manifest in a snapshot older than the process or event
+(`build_output`), never under /tmp, /var/tmp, /dev/shm, ~/.cache or ~/Downloads (`where_downloads_land`). Files gone
+from a git work tree are git's only by their names in the tree of the commit the older snapshot's HEAD names, read from
+the newer snapshot's repository by git as the account with no config, hooks or fsmonitor (`repo_held`, `git_read`), and
+never in an hour that wrote half as many new files. A command in ~/.local/bin, a link too, is judged by its name. An
+agent's hook is said once per definition (the reader's digest, and for a project-relative command its folder and what
+its script holds, whatever path names it). `allow.d/selinux-denials` names Fedora's harmless denials exactly. A key says at
+most `AUDIT_CAP` findings that are said a run (quiet ones do not count), reads at most `AUDIT_READ_MOST` different
+sentences while they stream, and counts the rest for each account. The baseline is what each startup file held at its
+first seeding: content present then is not news, a line that downloads and runs is critical whenever it comes back
+after being gone (`p:` present lines, apart from `c:` contents). git never reads a snapshot's repository: `git_tree`
+runs on a repository of root's in `/run/amethystora-git` (0711, never given away, never in /tmp: empty config, HEAD read
+by hand, `head_commit`), takes every object from the snapshot's objects alone (`GIT_OBJECT_DIRECTORY`, none borrowed
+through alternates), checks the commit with cat-file, and holds a deleted file only when the commit's blob for it is git's hash of the very
+content the older snapshot had under that name (`hash-object --no-filters`, as the account), is present, and what
+`cat-file blob` hands out compares byte for byte with that file (git does not check a loose object against its id), runs as the account with no inherited
+descriptor, no lazy fetch and no protocol, within `GIT_BUDGET` seconds a run and `GIT_REPOS_MOST` repositories. The
+compared snapshot is a checkpoint (`snapshot.checkpoint`), committed with the others; a run that started and did not
+finish (`run-started`, `run-finished`) is said critically by the next, and after two the snapshots they could not get
+through are passed over. Counting moved folders (`SNAPSHOT_WORK`) and reading commands in PATH folders (`PATH_WORK`,
+`HASHES_MOST`) have budgets of their own, and what is left is said. A name that asks for a password or a key is never
+recorded silently, not in a toolchain's folder seen for the first time, not on the first run, and is looked for by name
+first, outside every limit; the rest start from a place that moves each run, and a file unchanged since it was read
+(device, inode, size, both times) is not read again. A session's PATH is read as its own NUL-delimited entry, only the
+home's and Homebrew's folders kept, those before /usr/bin first; every one of them (512 at most, more said critically) is
+read for the names that ask for a password or a key, the first 32 for every name; root needs CAP_SYS_PTRACE for another account's environment, which
+the unit keeps (no CapabilityBoundingSet), and the test skips that part where a container has not got it.
+A folder moved out of what counts (into a cache) counts as deleted, a repository taken away after it held files is
+critical (`git-held-repos`), and files emptied or zeroed count as encrypted ones do. A build's output needs a week-old
+manifest naming the program, with a Cargo.lock or a .git. `read_user_paths` reads every home folder in the PATH of the
+account's running programs, toolchains' bins (`TOOLCHAIN_BINS`, recorded as they first stand) and Homebrew's.
+`/proc/modules` is read with `cat`, never `while read ... </proc/modules`: bash seeks back after each line and the kernel
+writes the list anew for each seek, so a module loaded meanwhile cut names (nf_nat as "f_nat", a false unknown module).
 `test-security-watch.sh` plants such text and checks every place it reaches.
 
 What each Flatpak can reach beyond its sandbox is `/usr/libexec/amethystora-app-permissions --json`,
@@ -1097,6 +1183,22 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   read of the terminal, so there a finger lets the command go on while the agent still waits for Enter. sudo, the
   consoles and SSH keep `system-auth` in turn. `84-duress.sh` checks that polkit asks for the (duress) password at
   once.
+- **The login and lock screens ask for the password before the security key.** `password-auth` asks the key first, and
+  GNOME Shell shows its password box at once (a typed answer waits until PAM asks) and fades a PAM info line at the first
+  key typed: a person typed the password, pressed Enter and watched it spin while pam_u2f waited for a touch, the password
+  never checked, with nothing saying so. `/etc/pam.d/gdm-password-auth-substack` (in `system_files`, in place of GDM's in
+  `/usr/lib/pam.d`) runs `pam_amethystora_any.so check password-auth`, which takes over only when `password-auth` is the
+  image's local setup (with or without the key, the duress password and the guest login's two lines; `setup.rs`,
+  `Stack::PasswordAuth`), and otherwise jumps to `auth include password-auth` as before (an include, not a substack, whose
+  success would fall into the deny after it). Taken over, it is the same lines with `pam_unix` first: a right password signs in
+  at once, and only after an empty or wrong one does `security-key password-auth` run pam_u2f in-process with
+  `password-auth`'s own arguments plus `cue_prompt=` "Touch your security key" from the `amethystora` catalog (`tr()` in
+  the crate, which `check-translations.js` reads), shown after Enter where nothing fades it. pam_u2f cues only when a
+  registered key is plugged in and gives up at once without one, so nothing is revealed before the password and nothing
+  waits. A touch that signs in takes the refused password off `PAM_AUTHTOK`, so that GDM never hands it to the keyring.
+  Either factor alone signs in, as before; both failing reach faillock's `authfail`, as before. sudo and the consoles still
+  ask the key first, with `pam_u2f.conf`'s English `cue_prompt` (the file has no language); polkit's line above the
+  password goes through the same catalog. `20-tests.sh` and the crate's tests hold the file to `password-auth`.
 
 ### The Updates app
 
@@ -1296,28 +1398,28 @@ approval**: those two halves are the whole design, and every rule below serves o
   trusted chain is the program and its parent, or the program alone when the parent is a shell (`ssh::STARTERS`). It is matched by
   name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing else may skip an
   approval by name.
-- **Sync** is Bitwarden's protocol, written clean-room from `plans/vault-sync/spec-*.md` (never Bitwarden's or Vaultwarden's code), off until connected, only while
-  the vault is open, and only through `amethystora-vault-net` (own user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The
-  connection and its links are items of the first vault (`SERVICE_ONLY`); the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's
-  `policy/`. **Each kind is one switch** (`kinds` in the connection item, `ame vault sync kind KIND off|on`, the Sync page; `sync-kind`, approved once, `Export` to send and `Use` to stop, the two
-  sentences in `outside.rs` with their `# N_` lines): Off or On (a Login, or for a kind Bitwarden has no type for a plain secure note or SSH key item that Bitwarden's apps open). There is no sealed choice (removed 2026-11-25): a stored `sealed` waits for the person (`Connection::waiting`): it reads as `off` for what is new, its old sealed note is left as it is (`sealed_waiting` in the report, `waiting` in `sync-status`), and nothing goes plain until the person turns it on (the Export question) or off; `sealed` as a new value is refused (`sealed-gone`), and once turned on the old sealed note on a server is replaced at the next sync by the item's plain cipher, written first, the note then moved to the server's trash (`Link.sealed`, `migrate` in `sync/merge.rs`; the code that reads such a note stays, the code that wrote it is gone). An item's own
-  choice wins and choosing its kind's takes it away; a kind covers items set to Ask every time and those added later, but a kind never said for leaves an Ask item off; a non-exportable key never goes. What needs
-  libcrypto (an OpenSSH key written, a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. **Files** are
-  attachments of the item's own note (`sync/attach.rs`, spec-attachments.md): made once, never changed (a changed file is a new cipher and the old one goes to the server's trash), built from the connected address and
-  never from a URL a server names (one token, checked), sent only on that origin, refused with a reason before any request on Bitwarden's cloud or without premium, and the one `DELETE` there is, of a slot just opened and
-  not filled, is the only one `amethystora-vault-net` lets through. A PUT never names `attachments` or `attachments2`, and change detection compares attachment ids too (Vaultwarden does not move `revisionDate`). A switch that turns a part off takes the fields the vault wrote out of a person's own Login and trashes only what the vault made; what a lock leaves half made is `pending` in the connection, cleaned first next run; `sync now accept` sends a lost file again; the machine's `device-identity` certificate goes only by its own choice, never by the Certificates kind.
-- **Kemlock Server is the other back end** (2026-11-25, `plans/PLAN-vault-kemlock.md`): a connection is one of the two (`backend` in `sync-status`,
-  `ame vault sync connect ADDRESS [kemlock|bitwarden]`, and the service takes Kemlock's own API for a new connection on its own when `<address>/kem/v1/config` answers like a Kemlock
-  Server, and a connection stays on the API it has: a Kemlock one never falls back to Bitwarden's login, and a Bitwarden one moves only when `kemlock` is chosen, after the CLI or the Sync page says that the copies stop being updated). The client is its author's own work, written from the server's documented byte formats and held to its CC0 test vectors, Apache-2.0, **nothing ported**
-  (NOTICE says so): the formats and sign-in (OPAQUE, DPoP) and the engine (items under If-Match, the signed manifest, files, the move) are
-  `apps/vault-core/src/kemlock` and `.../kemlock/sync`, the service's half `apps/vault-service/src/sync_kemlock.rs`, the network calls `apps/vault-net`. **Every kind is on by
-  default there but keys, certificates and files** (`kinds::OFF_BY_DEFAULT`, off until chosen, as on Bitwarden: the connect
-  approval names the account, not a private key; Bitwarden's defaults stay), each as Kemlock's own item that its app and web vault open, files up to 16 MiB; connecting an account that holds the vault's Bitwarden
-  copies, **chosen** as above, **moves** the items (same ids; the copies are left as they are, never updated and never deleted; kinds that were off stay off; turning a kind off deletes from the server only what the vault made, `made` on the link), and an account made through Bitwarden's API is enrolled once with
-  the Bitwarden hash. Spaces, Sends, emergency access and live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read `backend`.
-- **There is no browser extension of its own** (the maintainer's choice of 2026-11-03): Bitwarden's works with the same Vaultwarden or Bitwarden account sync uses (not with a Kemlock Server's own items), so the Vault gives instructions instead, on the window's **In your browser** page, in `vault.md` and in the agents' knowledge. No native host, no recipe for one, no manifest and no ID of ours in the browser policy; Bitwarden's own IDs stay in its allowlist. `user-setup.hooks.d/29-retire-vault-browser.sh` takes away the manifest an earlier image wrote, only where it is exactly ours. Keep the page a fact and no more: it shows no Bitwarden logo and never claims to be Bitwarden.
+- **Sync** is with a Kemlock Server only (`plans/PLAN-vault-kemlock.md`), off until connected, only while the vault is open, and only through `amethystora-vault-net` (own
+  user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The connection and its links are items of the first vault (`SERVICE_ONLY`);
+  the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's `policy/`. `ame vault sync connect ADDRESS` takes the address of a server
+  whose `<address>/kem/v1/config` answers like a Kemlock Server, and a stored connection that is not a Kemlock one is dropped when the vault opens: that vault is a vault with no sync, and its
+  items stay. The client is its author's own work, written from the server's documented byte formats and held to its CC0 test vectors, Apache-2.0, **nothing ported** (NOTICE says so): the formats
+  and sign-in (OPAQUE, DPoP) and the engine (items under If-Match, the signed manifest, files) are `apps/vault-core/src/kemlock` and `.../kemlock/sync`, the service's half
+  `apps/vault-service/src/sync_kemlock.rs`, the network calls `apps/vault-net`. **Each kind is one switch** (`kinds` in the connection item, `ame vault sync kind KIND off|on`, the Sync page;
+  `sync-kind`, approved once, `Export` to send and `Use` to stop, the two sentences in `outside.rs` with their `# N_` lines): Off or On. **Every kind is on by default but keys,
+  certificates and files** (`kinds::OFF_BY_DEFAULT`, off until chosen: the connect approval names the account, not a private key), each as Kemlock's own item that its app and web vault open,
+  files up to 16 MiB. An item's own choice wins and choosing its kind's takes it away; a kind covers items set to Ask every time and those added later, but a kind never said for leaves an Ask
+  item off; a non-exportable key never goes; the machine's `device-identity` certificate goes only by its own choice, never by the Certificates kind. What needs libcrypto (an OpenSSH key written,
+  a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. Spaces, Sends, emergency access and
+  live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read the connection.
+- **Move from Vaultwarden** is the one place the old server's protocol is spoken: a one-time, one-way, **read-only** move (`ame vault sync move ADDRESS`, **Move from Vaultwarden** on the Sync page; the
+  op `sync-move`). The person gives the old server's address, the account's email and master password (and a second step or new-device code if asked); the service signs in, reads the account's
+  items, decrypts them here and **adds** them to the vault as ordinary items (a Login becomes a password item, its authenticator code an authenticator account); items the vault already holds are
+  skipped, and cards, identities, notes, SSH keys and organization items are counted and left alone. Nothing is ever written to that server, nothing of the sign-in is kept, and the items then
+  sync like any other if a Kemlock Server is connected. The code is `apps/vault-core/src/kemlock/sync/moving`.
+- **There is no browser extension of its own** (the maintainer's choice of 2026-11-03). No native host, no recipe for one, no manifest and no ID of ours in the browser policy.
+  `user-setup.hooks.d/29-retire-vault-browser.sh` takes away the manifest an earlier image wrote, only where it is exactly ours.
 - **Clean rooms.** BackMyCodes' formats (`plans/vault-bmc/spec-formats.md`: BMC1 transfers, its export version 2, 2fa.directory's shape) are kept byte for byte and
-  nothing of its code or test files is here; Bitwarden's and Vaultwarden's clients, KeePassXC's and the like are never read. EFF's large word list is built in
+  nothing of its code or test files is here; other password managers' clients, KeePassXC's and the like are never read. EFF's large word list is built in
   (`apps/vault-core/assets`, CC-BY 3.0 US, `usr/share/licenses/eff-wordlists`), and `usr/share/amethystora/vault/2fa-directory.json` is 2fa.directory trimmed at one
   commit by `build_files/shared/trim-2fa-directory.mjs` (MIT, `usr/share/licenses/2fa-directory/SOURCE` says which commit and the sums).
 - **The agent never gets in**: `never.rs` refuses every spelling of `ame vault`, `amethystora-vault*`, `org.amethystora.vault`, the sockets and the folder, and no tool reads
@@ -1333,8 +1435,8 @@ approval**: those two halves are the whole design, and every rule below serves o
   recovery key a vault, never split, and nobody (not Amethystora) can make another.
 - **Tested** by cargo in the apps layer (`VAULT_VERIFIERS_REQUIRED=1`, with `openssl`, `osslsigncode`, `pdfsig`, `certutil`, `jarsigner`, `ssh` and `oathtool` as separate programs, so
   that no test passes by skipping; also on OpenSSL 4), by `build_files/shared/test-vault.sh` from `20-tests.sh` (the unit, the policy, the sockets, the recipes, the sentences,
-  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`,
-  a Vaultwarden in a container). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Bitwarden's own server, Acrobat, Bitwarden's extension,
+  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`;
+  it runs no Kemlock Server, which cargo's sync tests hold against a fake one). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Acrobat,
   a real TPM and reader.
 
 ### The Control app
@@ -1410,20 +1512,47 @@ report's `backup-runs` check reads `status`. Never work out a point, a path or a
   append-only repository; `restic mount` is not used.
 - **The backup's controls stay here,** by the maintainer's choice: **Set up** runs `ame backup setup` in
   a terminal, the daily run is `ame backup on|off`, and **Back up now** starts `amethystora-backup.service`
-  and follows it in the journal. The hourly snapshots are a security switch: the window shows them and
-  opens Security, and never runs `ame security`.
+  and follows it in the journal. The snapshots are a security switch: the window shows them and opens
+  Security to turn them on or off. How often they are taken, whether the space they hold is measured, and which
+  folders they leave out are root's too, and the Status page changes them (the maintainer's request of
+  2026-12-01) by running `ame security ransomware frequency VALUE|sizes on|off|exclude add|remove PATH` in a
+  terminal (`process::in_terminal_then`, read again when it ends), where the recipe says what it costs and sudo
+  asks: a value of `backend::FREQUENCIES`, a folder of the home from the dialog, or one the list just read; never
+  anything else, and nothing without the password.
 - **What each leaves out.** The backup's list is the account's (`ame backup exclude`,
   `/usr/libexec/amethystora-backup-exclude`, `~/.config/amethystora/backup-excludes`, copied from the image's on
   the first change), which the Status page changes directly. The snapshots' is root's
   (`ame security ransomware exclude`, `/usr/libexec/amethystora-snapshot-exclude`,
-  `/etc/amethystora/snapshot-excludes`, changed only from Security's **Ransomware protection** page, in a terminal
-  with a password): a btrfs snapshot cannot skip a path, so a folder left out becomes a subvolume of its own
-  (a reflink copy swapped in under the same name, refused while one of the account's programs holds it; root moves
-  the folder by name into `/var/home/.amethystora-snapshot-exclude`, its own, and copies it there, so that a link the
-  account swaps in meanwhile cannot lead root's copy, chown or move out of the home), which
-  every later snapshot shows empty. The watcher counts nothing under a listed folder and reads the hour in which
-  the list changed as files moved, not deleted. Both are on the agent's never list but `list`.
-  `test-snapshot-exclude.sh` holds both helpers to stand-ins, suite 70 the subvolume on a real disk.
+  `/etc/amethystora/snapshot-excludes`, changed in a terminal with a password from Security's **Ransomware
+  protection** page or Backups' Status page). **A folder left out stays where it is, as it is** (the maintainer's
+  rule of 2026-12-01): nothing is moved, copied or converted, and adding or removing changes only the list. A btrfs
+  snapshot cannot skip a path, so `amethystora-home-snapshot` takes it writable in `.snapshots/.taking` (root's,
+  0700), empties each listed folder there without following a link on the way, keeps a read-only snapshot of that
+  one at its name (a read-only subvolume cannot be renamed) and deletes the writable one. Earlier versions made the
+  folder a subvolume by moving it into `/var/home/.amethystora-snapshot-exclude` while they copied it, and one
+  stopped half way left it there: `recover` (`amethystora-snapshot-exclude-recover.service` at every start while
+  that folder or the list is there, and `add`/`remove` first) renames each thing back into its owner's home, to the
+  path the journal's record of the command names (only sudo's "user : TTY=" and pkexec's "Executing command" lines,
+  `_EXE` filtered, never a refusal or anyone's `logger`) or beside it (`Name (recovered …)`, `Name (copy, recovered
+  …)`), never over anything and never deleting; what root had not handed over becomes the owner's (`chown -P
+  --from=0:0`, inside the stage), and a copy that was a subvolume becomes a plain folder. What cannot be put back
+  stays, safe: `recover --at-boot` (the unit) succeeds and says it in the journal, and `list --json` says `stranded`,
+  which Backups shows with **Put it back…**. Lines are read normalized (a slash at the end, `/home` for `/var/home`,
+  each once; a control character in a name is refused, so no name makes two lines). Such a subvolume stays one, left out either way; `remove` makes it a plain
+  folder as its owner (setpriv), never root: a reflink copy beside it, `mv --exchange`, and the subvolume removed
+  only when it lists the same, else kept and said; a run stopped after the swap is finished by the next `remove`
+  or `recover`. Each snapshot logs how many files leaving the folders out deleted and how long it took
+  (`/var/lib/amethystora/snapshot-pruned`), which the recipe, `frequency` below every hour, and Backups say when it is
+  long; a folder of more than 100 000 files is warned about before it is left out. The watcher counts nothing under a listed folder and reads the
+  hour in which the list changed as files moved, not deleted. **How often and their size** are
+  `/usr/libexec/amethystora-snapshot-settings` (`ame security ransomware frequency|sizes`): a drop-in for the timer
+  (`50-amethystora-frequency.conf`, none for every hour), said as systemd has it (`TimersCalendar`, `custom` when
+  another drop-in decides), whose interval (`every`, cheap) the report's staleness follows, and btrfs
+  quota groups, off until asked for: each snapshot's exclusive bytes and those of group `1/100`, which every
+  snapshot joins, read from `/sys/fs/btrfs/<uuid>/qgroups` by anyone, and said only once btrfs counts them as
+  consistent (turning them on waits for btrfs's first count, `rescan -W`, before any snapshot joins the group), never
+  with simple quotas; `sizes off` undoes only what `sizes on` did (`/var/lib/amethystora/snapshot-sizes`: enabled, group), members out of the group first. All three are on the agent's never list but reading.
+  `test-snapshot-exclude.sh` holds the helpers and the snapshot to stand-ins, suite 70 all of it on a real disk.
 - **The last good backup** is the stamp `amethystora-backup` writes to
   `~/.local/state/amethystora/backup-last-success`. A daily run with none for 7 days is stale, which the
   window and the report's `backup-runs` check say. The security watcher runs as root, sees no account's
@@ -1883,7 +2012,13 @@ image: the translator is compiled on the person's machine when they ask (see the
   goes on as usual; an installed app whose name starts with what was typed keeps Enter from both providers. **`~/Private` is out of the index**:
   Fedora 45 indexes the whole home, mount included, so `Private` is in localsearch's `ignored-directories` in zz1 (`20-tests.sh`), the query
   leaves it out and the answer refuses it again. No file name goes to a log: a failed open logs an error number only. R7-62 is round 4's
-  `windows/hold.js`; only the Emoji row and the board's words were added.
+  `windows/hold.js`; only the Emoji row and the board's words were added. Under them the card has the shortcuts of the app in front
+  (`windows/appkeys.js`, its data in `appkeysdata.js`, `test-app-shortcuts.mjs`): a JSON file an app in `/usr/share/amethystora/shortcuts`
+  (one of the same name in `~/.config/amethystora/shortcuts` takes its place), whose labels `check-translations.js` puts in `po/`, and
+  kitty's keys from its real `map` lines (the image's `kitty.conf`, the account's, their includes), read asynchronously when Super goes
+  down and again only when a file's time changed, a regular file on a real file system only, in pieces up to a size, a lookup given up
+  after 3 s (a pipe must never hold the shell). Ptyxis's rows follow its `org.gnome.Ptyxis.Shortcuts` (`"gsettings"`). A kitty key added
+  to `kitty.conf` needs its action in `shortcuts/kitty.json` to show.
 - **Files** (`tools/opener.js`, `tools/room.js`, `bazaar.js`). **`amethystora-flatpak-ask`** installs and removes through a libflatpak
   transaction because `flatpak install -y` and `--noninteractive` both have the system helper ask polkit with interaction off (seen on the bus):
   no password prompt can ever appear. `amethystora-open-anything`, `-uninstall` and `-free-space` use it, and so must any new helper that installs.
@@ -2864,7 +2999,7 @@ In the image (`build.sh`):
 13. `14-security.sh` - What Amethystora Security reports on, beside its window: derives network protection's Suricata configuration (`/usr/share/amethystora/ips/suricata.yaml`) from the one the suricata package ships, with `build_files/shared/ips-config.py`, so that it fits Suricata 7 and 8 alike, and compiles `po/*.po`, the report's and the app permissions' translations, into `/usr/share/locale/<language>/LC_MESSAGES/amethystora.mo` with `msgfmt --check`
 14. `07-debrand.sh` - Renames every remaining Universal Blue file, command, service and reference to Amethystora (logic in `build_files/shared/debrand.py`; `20-tests.sh` fails the build if any is left). Licence files, copyright lines and the comments that credit an author keep upstream's names
 15. `08-hardening.sh` - Signature-verified updates, firewall default zone, account lockout, Parental Controls' allowed hours at the text consoles and over SSH (see Logins), kernel lockdown, and the sudo PATH that `ublue-os/main` leaves open. The polkit and udev fixes are made in the files themselves (`org.amethystora.privileged.user.setup.policy`; `50-zsa.rules`, `60-arduino-mbed.rules`, `88-neutron_hifi_dac.rules` and `92-viia.rules`, which give their devices to the user at the seat with `uaccess` instead of to every account: a keyboard's hidraw device carries every key typed on it (`71-amethystora-keyboard-interfaces.rules` takes the grant back, for ZSA, Wooting and V-USB/Teensy keyboards, from every hidraw node whose report descriptor is not vendor-defined only, as `amethystora-hid-vendor-only` reads it, so that the keyboard interfaces, NKRO included, lose it and the configuration ones keep it; their USB device nodes, which usbfs would let an app read the keys from, are given only to the bootloaders in `50-zsa.rules`: Teensy's HalfKay, STM32's DFU and a ZSA device with a DFU interface; `72-amethystora-keyboards-not-shared.rules`, which has to sort after the game controller files, does the same for every vendor: a hidraw node whose descriptor declares a keyboard or keypad (or cannot be read), a keyboard's input nodes and the USB device node of a boot keyboard among HID interfaces only lose `uaccess`, security keys and joysticks excepted, and an owner's own rule for a keyboard goes in `72-zz-keyboard.rules`; `08-hardening.sh` takes OpenRGB's lines for every i2c bus and `/dev/port` out of `60-openrgb.rules`, failing the build if they changed, and `test-hid-keyboards.sh` holds all of it), and `20-tests.sh` fails on a rule the image adds that gives a hidraw device or a vendor's devices to everyone). Lockdown is skipped on the NVIDIA images, whose driver is an akmods build signed with the machine owner key: forcing lockdown on a machine with Secure Boot off would leave it without a graphics driver. With Secure Boot on, Fedora's kernel locks itself down whatever the arguments say (`20-tests.sh` checks its config), so the argument only matters without; `ame security lockdown` adds or takes it off per machine. It takes setuid root off what a desktop never runs (`chfn`, `chage`, `gpasswd`, `newgrp`, `ksu`, `mount.davfs`, `pam_timestamp_check` and, without the `lxc` package, `lxc-user-nic`) and the file capabilities off `suexec`, masks systemd's SSH-over-vsock generator in `/etc` (`ame security ssh-settings off` unmasks it) and sets BlueZ's privacy and 30-second visibility in its own `main.conf`, which reads no drop-ins (`ame security bluetooth-privacy`). The settings that are plain files live in `system_files/shared` (`usr/lib/sysctl.d`, `usr/lib/modprobe.d`, `usr/lib/bootc/kargs.d`, `etc/ssh/sshd_config.d`, `etc/security/faillock.conf`, `etc/flatpak/overrides/global`, `etc/audit/rules.d`)
-16. `17-cleanup.sh` - Cleanup operations, and the systemd units the image enables, the per-user ones with `systemctl --global` (`amethystora-pkg-upgrade.timer`, `amethystora-update-alert.service`, `amethystora-dns-portal.service`). It also makes the `amepkg` link, since the build's rsync skips links in `system_files`. Two things here are deliberately *disabled*: `input-remapper.service`, which runs as root and reads every input device, and `usbguard.service`, which would block the keyboard on a machine where nobody had allowed it yet. Both are turned on per machine by an `ame security` command (`usb`, `input-remapper`). So is `scx_loader.service` (`ame system scheduler`). `waydroid-container.service` and `usbguard-dbus.service` are *masked*, not disabled, since D-Bus activation would start them: Waydroid's container manager as root for any account, and USBGuard, where GNOME's USB protection plugin would then allow every new device while the screen is unlocked. Only `ame apps android` unmasks the first and `ame security usb locked` the second. It enables `fwupd-refresh.timer`, which Fedora leaves to GNOME Software, the pools of disks' `amethystora-raid-check.timer`, `amethystora-raid-scrub.timer`, `amethystora-raid-boot.service` and `amethystora-raid-mirror.service`, and `clamd@scan.socket` with `amethystora-clamd-idle.timer` in place of clamd itself
+16. `17-cleanup.sh` - Cleanup operations, and the systemd units the image enables, the per-user ones with `systemctl --global` (`amethystora-pkg-upgrade.timer`, `amethystora-update-alert.service`, `amethystora-dns-portal.service`). It also makes the `amepkg` link, since the build's rsync skips links in `system_files`. Two things here are deliberately *disabled*: `input-remapper.service`, which runs as root and reads every input device, and `usbguard.service`, which would block the keyboard on a machine where nobody had allowed it yet. Both are turned on per machine by an `ame security` command (`usb`, `input-remapper`). So is `scx_loader.service` (`ame system scheduler`). `waydroid-container.service` and `usbguard-dbus.service` are *masked*, not disabled, since D-Bus activation would start them: Waydroid's container manager as root for any account, and USBGuard, where GNOME's USB protection plugin would then allow every new device while the screen is unlocked. Only `ame apps android` unmasks the first and `ame security usb locked` the second. It enables `fwupd-refresh.timer`, which Fedora leaves to GNOME Software, the pools of disks' `amethystora-raid-check.timer`, `amethystora-raid-scrub.timer`, `amethystora-raid-boot.service` and `amethystora-raid-mirror.service`, and `clamd@scan.socket` with `amethystora-clamd-idle.timer` in place of clamd itself. Nothing enabled at boot may want `network-online.target` (`NetworkManager-wait-online` would hold `multi-user.target` back, and a timer's `Wants=` count even when its condition fails): it takes the line out of `uupd.timer`, whose service waits instead (`uupd.service.d/54-amethystora-network.conf`), and masks `dnf-makecache.timer`, which never runs on an ostree system and which Fedora's preset would enable again
 17. `18-workarounds.sh` - Temporary fixes/workarounds
 18. `19-initramfs.sh` - Regenerates initramfs, adding dracut's `tpm2-tss` module where dracut has it so that `ame security disk-unlock` can hand the disk key to the TPM, and without what changes with every build, so that two builds of the same packages make the same initramfs and an update between them can finish with a soft reboot (see The Updates app)
 19. `build_files/shared/build-dx.sh` - dx only: copies `system_files/dx`, enables the units dx's packages (the packages-dx layer, `00-dx.sh`) need from it, and runs `01-tests-dx.sh`. Before it, `build.sh` takes the build tools out (`tools.list`)

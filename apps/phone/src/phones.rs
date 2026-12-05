@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use amethystora_ui::{gio, glib, gtk, i18n, process, t, ui};
+use amethystora_ui::{gio, glib, gtk, i18n, keep, process, t, ui};
 use gtk::prelude::*;
 
 use crate::icons::{self, icon};
@@ -21,6 +21,8 @@ pub struct Parts {
     body: gtk::Box,
     /// The cards drawn, by phone, so that a command can bring one into view
     cards: RefCell<Vec<(String, gtk::Box)>>,
+    /// What the page was last drawn from: a phone's signal that changes nothing it shows draws nothing again
+    drawn: keep::Drawn,
 }
 
 impl Parts {
@@ -34,7 +36,7 @@ impl Parts {
             .child(&widgets::page_column(&body))
             .build();
         scroller.set_visible(false);
-        Parts { scroller, body, cards: RefCell::new(Vec::new()) }
+        Parts { scroller, body, cards: RefCell::new(Vec::new()), drawn: keep::Drawn::default() }
     }
 }
 
@@ -59,6 +61,20 @@ impl Phone {
     pub(crate) fn render_phones(&self) {
         let devices = model::listed(&self.link.devices());
         let body = &self.parts.phones.body;
+        // Everything the page shows; the seconds a request has left are counted down in place
+        let from = {
+            let state = self.state.borrow();
+            let mut busy: Vec<&String> = state.busy.iter().collect();
+            busy.sort();
+            let folder = self.link.receive_folder();
+            let moving: Vec<_> = devices.iter().map(|d| self.link.transfers(&d.id).into_iter().filter(|t| t.running()).collect::<Vec<_>>()).collect();
+            format!("{:?}", (&devices, &state.attention, busy, self.link.name(), self.link.computers(), inside_home(&folder), folder, moving))
+        };
+        if !self.parts.phones.drawn.changed(&from) {
+            return;
+        }
+        // Drawn again where it was scrolled to, with the focus on the same button
+        let kept = keep::keep(&self.parts.phones.scroller, body);
         ui::clear(body);
         self.countdowns.borrow_mut().clear();
         self.parts.phones.cards.borrow_mut().clear();
@@ -112,6 +128,7 @@ impl Phone {
         }
         view.append(&self.page_foot());
         body.append(&view);
+        kept.restore();
         self.ensure_countdown();
     }
 

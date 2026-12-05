@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use amethystora_ui::adw::prelude::*;
-use amethystora_ui::{glib, gtk, i18n, t, ui};
+use amethystora_ui::{glib, gtk, i18n, keep, t, ui};
 use serde_json::{json, Value};
 
 use super::{Page, Section, Vault};
@@ -18,6 +18,8 @@ pub struct Access {
     vault: Rc<Vault>,
     root: gtk::ScrolledWindow,
     list: gtk::Box,
+    /// What the list was last drawn from: read again each time the window comes back, the same is left as it is
+    drawn: keep::Drawn,
     me: RefCell<Weak<Access>>,
 }
 
@@ -58,23 +60,28 @@ impl Access {
         let list = ui::vbox(8, &[]);
         page.append(&list);
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(Access { vault: vault.clone(), root, list, me: RefCell::new(Weak::new()) });
+        let this = Rc::new(Access { vault: vault.clone(), root, list, drawn: keep::Drawn::default(), me: RefCell::new(Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         this
     }
 
     fn render(&self, answer: &Value) {
-        ui::clear(&self.list);
         let events = answer["events"].as_array().cloned().unwrap_or_default();
+        if !self.drawn.changed(&events) {
+            return;
+        }
+        // Drawn again where it was scrolled to, with the focus where it was
+        let kept = keep::keep(&self.root, &self.list);
+        ui::clear(&self.list);
         if events.is_empty() {
             let card = widgets::card();
             card.append(&widgets::p(&t!("Nothing has asked to use an SSH key since the vault opened."), &["soft"]));
             self.list.append(&card);
-            return;
         }
         for event in events {
             self.list.append(&self.row(&event));
         }
+        kept.restore();
     }
 
     fn row(&self, event: &Value) -> gtk::Box {

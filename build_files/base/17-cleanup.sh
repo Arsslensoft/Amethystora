@@ -66,6 +66,9 @@ systemctl enable amethystora-disk-health.timer
 systemctl enable amethystora-raid-boot.service
 # An update that does not start goes back by itself (ame update boot-guard). Both are skipped until it is turned on.
 systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.service
+# A folder an earlier version's snapshot exclusion left in its folder of root's goes back to its owner at the next start
+# (amethystora-snapshot-exclude recover). Skipped on every machine where none was left.
+systemctl enable amethystora-snapshot-exclude-recover.service
 # The image's kernel arguments for an update rpm-ostree stages, at the same restart (amethystora-kargs): after each
 # staging, and at shutdown just before ostree finalizes it. Both are skipped on a sealed image.
 systemctl enable amethystora-kargs.path amethystora-kargs-finalize.service
@@ -210,6 +213,16 @@ systemctl enable flatpak-preinstall.service
 
 # Updater
 systemctl enable uupd.timer
+# uupd's timer wants network-online.target, which timers.target then pulls into every boot, and with it
+# NetworkManager-wait-online, which held multi-user.target back ~7 s online and up to its timeout offline. The
+# update itself waits for the network instead, when it runs (uupd.service.d/54-amethystora-network.conf).
+sed -i '/^Wants=network-online\.target$/d' /usr/lib/systemd/system/uupd.timer
+# dnf's cache timer wants it too, and a timer's Wants= are pulled in whether or not its condition holds: this one
+# never runs here (ConditionPathExists=!/run/ostree-booted). Masked, not only disabled: Fedora's preset enables it,
+# which a preset pass on a new install would do again, and a masked unit pulls in nothing even from a wants link left
+# in /etc on an upgraded machine
+systemctl disable dnf-makecache.timer
+systemctl mask dnf-makecache.timer
 
 # Firmware: fwupd's daily look at LVFS for new firmware, which Fedora leaves to GNOME Software on its
 # desktops. This image has no GNOME Software, so without it the Updates app and `fwupdmgr get-updates`

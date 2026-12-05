@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+
+  <vendor>Amethystora</vendor>
+  <vendor_url>https://github.com/arsslensoft/amethystora</vendor_url>
+
+  <!-- USB protection's devices (amethystora-usb), for the desktop's question when a blocked device is plugged in and
+       Security's list. pkexec picks the action by the helper's path and its first argument. Listing tells the person at
+       the machine only what their own /sys says, so it asks nothing; each change asks for an administrator's password,
+       kept for a few minutes so that a dock's devices are allowed with one. Nobody away from the machine, and no rule
+       lets anyone through without it (20-tests.sh). -->
+  <action id="org.amethystora.usb.list">
+    <description>See which USB devices USB protection allows and blocks</description>
+    <message>Reading which USB devices are allowed requires authentication</message>
+    <icon_name>media-removable</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-usb</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">list</annotate>
+  </action>
+
+  <action id="org.amethystora.usb.allow">
+    <description>Allow a USB device</description>
+    <message>A USB device is blocked until you allow it. Allow it only if you plugged it in yourself.</message>
+    <icon_name>media-removable</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-usb</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">allow</annotate>
+  </action>
+
+  <action id="org.amethystora.usb.block">
+    <description>Block a USB device</description>
+    <message>Blocking a USB device requires authentication. It stops working at once, and after a restart.</message>
+    <icon_name>media-removable</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-usb</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">block</annotate>
+  </action>
+
+  <action id="org.amethystora.usb.forget">
+    <description>Forget a USB device</description>
+    <message>Forgetting a USB device requires authentication. Plugged in again, it is blocked until you allow it.</message>
+    <icon_name>media-removable</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-usb</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">forget</annotate>
+  </action>
+
+</policyconfig>

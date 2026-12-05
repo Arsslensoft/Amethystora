@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::gem::{Gem, Motion};
 use amethystora_ui::i18n::{self, DateStyle, Piece};
+use amethystora_ui::keep;
 use amethystora_ui::{adw, glib, gtk, pango, process, t, t_parts, ui};
 use gtk::prelude::*;
 
@@ -1161,17 +1162,30 @@ impl Logs {
 
     pub(crate) fn render_detail(&self) {
         let Some(panes) = self.live.borrow().panes.clone() else { return };
-        let entry = {
+        let (entry, selected) = {
             let state = self.state.borrow();
-            state.by_cursor.get(&state.selected).cloned()
+            (state.by_cursor.get(&state.selected).cloned(), state.selected.clone())
         };
-        self.live.borrow_mut().message = None;
+        // The same entry drawn again (the view around it changed, or what it offers did): where it and its message were
+        // scrolled to, and the focus in it, kept; another one from its top
+        let same = entry.is_some() && *self.detail_shown.borrow() == selected;
+        self.detail_shown.replace(if entry.is_some() { selected } else { "".into() });
+        let kept = keep::keep(&self.parts.detail_scroller, &self.parts.detail_inner);
+        let message_top = self.live.borrow_mut().message.take().map(|(scroller, _, _)| keep::place(&scroller.vadjustment()));
         panes.set_open(entry.is_some());
         match &entry {
             Some(entry) => self.detail_panel(entry),
             None => ui::clear(&self.parts.detail_inner),
         }
-        self.parts.detail_scroller.vadjustment().set_value(0.0);
+        if same {
+            kept.restore();
+            let message = self.live.borrow().message.as_ref().map(|(scroller, _, _)| scroller.vadjustment());
+            if let (Some(adjustment), Some(top)) = (message, message_top) {
+                keep::hold(&adjustment, top);
+            }
+        } else {
+            kept.restart();
+        }
         self.place_controls();
     }
 
@@ -1486,8 +1500,21 @@ impl Logs {
                 _ => return,
             }
         };
+        // Not under the person's pointer while its list is open: once it has closed
+        let weak = self.me.clone();
+        if keep::when_closed(&old, move || {
+            if let Some(this) = weak.upgrade() {
+                this.render_range();
+            }
+        }) {
+            return;
+        }
+        let focus = keep::Focus::take(&old);
         let new = self.range_select();
         toolbar.replace(&old, &new);
+        if let Some(focus) = focus {
+            focus.give_back(&new);
+        }
         self.live.borrow_mut().range = Some(new);
     }
 
@@ -1499,12 +1526,16 @@ impl Logs {
                 _ => return,
             }
         };
+        let focus = old.as_ref().and_then(keep::Focus::take);
         if let Some(old) = old {
             head.remove(&old);
         }
         let new = self.access();
         if let Some(new) = &new {
             head.insert_child_after(new, notice.prev_sibling().as_ref());
+            if let Some(focus) = focus {
+                focus.give_back(new);
+            }
         }
         self.live.borrow_mut().access = new;
     }
@@ -1801,14 +1832,26 @@ impl Logs {
         if self.parts.detail.parent().is_some() {
             self.parts.detail.unparent();
         }
+        let page = self.state.borrow().page;
+        // The apps and services drawn again over themselves, as their list is read again: where they were scrolled to,
+        // and the focus (the filter being typed in), kept
+        let again = self.parts.view.first_child().and_downcast::<gtk::ScrolledWindow>().filter(|_| page == PageKind::Sources);
+        let top = again.as_ref().map(|scroller| keep::place(&scroller.vadjustment()));
+        let focus = again.as_ref().and_then(|_| keep::Focus::take(&self.parts.view));
         *self.live.borrow_mut() = Live::default();
         ui::clear(&self.parts.view);
         self.render_nav();
         self.render_hint();
-        let page = self.state.borrow().page;
         if page == PageKind::Sources {
             self.parts.model.clear();
-            self.parts.view.append(&self.sources_page());
+            let sources = self.sources_page();
+            self.parts.view.append(&sources);
+            if let (Some(top), Some(scroller)) = (top, sources.downcast_ref::<gtk::ScrolledWindow>()) {
+                keep::hold(&scroller.vadjustment(), top);
+            }
+            if let Some(focus) = focus {
+                focus.give_back(&self.parts.view);
+            }
             self.place_controls();
             return;
         }

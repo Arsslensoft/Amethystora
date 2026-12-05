@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
-use amethystora_ui::{adw, gio, glib, gtk, i18n, t, ui};
+use amethystora_ui::{adw, gio, glib, gtk, i18n, keep, t, ui};
 use gtk::prelude::*;
 
 use super::widgets::{self, button, key_status, password, row_icon, say, select, switch, toast, Action, Dialog, PassphraseFields};
@@ -191,7 +191,16 @@ impl Notes {
         page.append(&section(&t!("Where they are"), &place));
 
         let clamp = adw::Clamp::builder().maximum_size(860).tightening_threshold(860).child(&page).build();
-        let scroller = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).child(&clamp).build();
+        // Drawn again after something changed in it (encryption, a passkey, an import): in the same scroller, where it
+        // was scrolled to, with the focus where it was. Opened from elsewhere, from its top.
+        let shown = self.main.first_child().and_downcast::<gtk::ScrolledWindow>().filter(|scroller| scroller.widget_name() == "settings");
+        if let Some(scroller) = shown {
+            let kept = keep::keep(&scroller, &scroller);
+            scroller.set_child(Some(&clamp));
+            kept.restore();
+            return;
+        }
+        let scroller = gtk::ScrolledWindow::builder().name("settings").hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).hexpand(true).child(&clamp).build();
         ui::clear(&self.main);
         self.main.append(&scroller);
     }

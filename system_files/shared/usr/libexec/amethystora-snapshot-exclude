@@ -1,44 +1,57 @@
 #!/usr/bin/bash
-# The folders the hourly snapshots of the home folders leave out (ame security ransomware exclude), and the one
-# place they are changed.
+# The folders the snapshots of the home folders leave out (ame security ransomware exclude), and the one place they
+# are changed.
 #
 #   amethystora-snapshot-exclude list [--json]   the folders left out: the caller's own, or every one for root
 #   amethystora-snapshot-exclude add PATH        leave PATH out (root): a folder inside the caller's home
 #   amethystora-snapshot-exclude remove PATH     snapshot PATH again (root)
+#   amethystora-snapshot-exclude recover         put back what an earlier version left in its folder of root's (root;
+#                                                --at-boot says what it could not in the journal, and succeeds)
 #
-# A btrfs snapshot cannot skip a path, but it stops at a subvolume: a subvolume inside /var/home is an empty
-# folder in every snapshot taken after it was made. So leaving a folder out makes it a subvolume of its own,
-# and snapshotting it again makes it a plain folder. Either way the folder is moved into a folder only root can
-# open, its files are copied there into the new one with reflinks, which share the disk's blocks, so neither takes
-# space, the new one is moved back under the same name and the old one is removed. Nothing may hold the folder
-# meanwhile, or what it writes during the copy is lost: the folder is refused while one of the account's programs
-# holds anything in it (amethystora-what-uses).
+# A folder left out stays where it is, as it is: the same folder at the same path, which the account goes on using.
+# Nothing is moved, copied or converted, so leaving one out and putting it back in only change the list, at once,
+# whatever is using the folder. A btrfs snapshot cannot skip a path, so amethystora-home-snapshot takes each snapshot
+# writable, inside a folder only root can open, empties the folders listed here in it, and keeps a read-only snapshot
+# of that one: nothing a folder left out holds is in a snapshot taken after, and no snapshot holds its disk space.
 #
-# The snapshots taken before keep the folder as it was, so what it held is still there for up to two weeks;
-# only what changes in it from now on is not kept. Which folders are left out is root's, in
-# /etc/amethystora/snapshot-excludes, one absolute path a line, so that ransomware running as the account
-# cannot take its own folders out of the snapshots; the security watcher accepts that file, and leaves the
-# folders it names out of what it counts between two snapshots (the first snapshot after a folder was left
-# out would otherwise read as every file in it deleted).
+# Earlier versions made a folder left out a subvolume of its own, which a snapshot stops at, by moving it into
+# /var/home/.amethystora-snapshot-exclude while it was copied there. A change stopped half way left the folder in that
+# folder of root's, out of its owner's reach. `recover` (amethystora-snapshot-exclude-recover.service at every boot
+# while that folder is there, and add and remove first) moves each thing left there back into its owner's home: to
+# the path it came from when that is free, which the journal's record of the command names, and beside it under a
+# name of its own when it is not, never over anything and never deleting anything. A folder such a version made a
+# subvolume stays one where it is, and is left out either way. Snapshotting it again makes it a plain folder, done
+# as its owner and never as root: its files are copied with reflinks, which take no space, into a hidden folder
+# beside it, the two swap names in one step (renameat2's exchange), and the subvolume is removed only when it holds
+# exactly what the copy holds; otherwise it is kept, under the hidden name, and that is said.
 #
-# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_WHAT_USES and
-# AMETHYSTORA_SNAPSHOT_TEST are for build_files/shared/test-snapshot-exclude.sh, which runs against stand-ins:
-# with the last one set, a folder holding the file .amethystora-test-subvolume counts as a subvolume.
+# The snapshots taken before keep the folder as it was, for up to two weeks; only what changes in it from now on is
+# not kept. Which folders are left out is root's, in /etc/amethystora/snapshot-excludes, one absolute path a line, so
+# that ransomware running as the account cannot take its own folders out of the snapshots; the security watcher
+# accepts that file, and leaves the folders it names out of what it counts between two snapshots (the first snapshot
+# after a folder was left out would otherwise read as every file in it deleted).
+#
+# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_WHAT_USES, AMETHYSTORA_SNAPSHOT_JOURNAL, AMETHYSTORA_SNAPSHOT_HOME_LINK and
+# AMETHYSTORA_SNAPSHOT_TEST are for build_files/shared/test-snapshot-exclude.sh, which runs against stand-ins: with
+# the last one set, a folder holding the file .amethystora-test-subvolume counts as a subvolume, and the journal is
+# the file the one before names, in journalctl's short-unix lines.
 
 set -euo pipefail
 
 HOMES="${AMETHYSTORA_SNAPSHOT_HOMES:-/var/home}"
-# Where a folder is while it is copied: root's, in the homes' own subvolume, so that it is moved there and back by name
+# Where earlier versions moved a folder while they copied it: root's, in the homes' own subvolume
 STAGE="${HOMES}/.amethystora-snapshot-exclude"
 LIST="${AMETHYSTORA_SNAPSHOT_EXCLUDES:-/etc/amethystora/snapshot-excludes}"
 WHAT_USES="${AMETHYSTORA_WHAT_USES:-/usr/libexec/amethystora-what-uses}"
+JOURNAL="${AMETHYSTORA_SNAPSHOT_JOURNAL:-}"
 TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
 TEST_MARK=.amethystora-test-subvolume
 REFLINK=always
 [[ -z "${TEST}" ]] || REFLINK=auto
+SELF="$(realpath -e -- "${BASH_SOURCE[0]}")"
 
 usage() {
-    echo "usage: amethystora-snapshot-exclude list [--json] | add PATH | remove PATH" >&2
+    echo "usage: amethystora-snapshot-exclude list [--json] | add PATH | remove PATH | recover" >&2
     exit 64
 }
 
@@ -48,7 +61,7 @@ fail() {
 }
 
 need_root() {
-    [[ "${EUID}" -eq 0 ]] || fail "This needs root: run it as  ame security ransomware exclude $1 PATH"
+    [[ "${EUID}" -eq 0 ]] || fail "This needs root: run it as  ame security ransomware exclude $1${2:+ PATH}"
 }
 
 # A subvolume's root is always inode 256, on a device of its own
@@ -65,10 +78,15 @@ snapshots_possible() {
     [[ "$(stat -f -c %T "${HOMES}" 2>/dev/null)" == btrfs && "$(stat -c %i "${HOMES}" 2>/dev/null)" == 256 ]]
 }
 
-# The listed paths, one a line, comments and anything that is not an absolute path in a home left out
+# The listed paths, one a line, each once: a line written by hand with a slash at its end, or under /home where that
+# is a link to the homes, as the same path; comments, a line with a control character in it, and anything that is not
+# an absolute path in a home left out
 listed() {
     [[ -r "${LIST}" ]] || return 0
-    grep -E "^${HOMES}/[^/]+/." "${LIST}" || true
+    local alias="" link="${AMETHYSTORA_SNAPSHOT_HOME_LINK:-/home}"
+    [[ "$(realpath -e "${link}" 2>/dev/null)" == "${HOMES}" && "${link}" != "${HOMES}" ]] && alias="${link}"
+    LC_ALL=C grep -v '[[:cntrl:]]' "${LIST}" | sed -e 's#/*$##' -e "${alias:+s#^${alias}/#${HOMES}/#}" |
+        grep -E "^${HOMES}/[^/]+/." | awk '!seen[$0]++' || true
 }
 
 is_listed() {
@@ -79,7 +97,17 @@ is_listed() {
 caller_home() {
     local uid="${SUDO_UID:-${PKEXEC_UID:-}}"
     [[ "${EUID}" -eq 0 && -n "${uid}" && "${uid}" != 0 ]] || return 0
-    getent passwd "${uid}" | cut -d: -f6 | xargs -r realpath -e -- 2>/dev/null || true
+    home_of "${uid}"
+}
+
+# An account's home folder, with its links followed, or nothing. The test's stand-in accounts have none in the
+# passwd database: theirs is the folder of the homes they own
+home_of() {
+    if [[ -n "${TEST}" ]]; then
+        find "${HOMES}" -mindepth 1 -maxdepth 1 -type d -uid "$1" -exec realpath -e -- {} + 2>/dev/null | head -n 1 || true
+        return
+    fi
+    getent passwd "$1" | cut -d: -f6 | xargs -r realpath -e -- 2>/dev/null || true
 }
 
 caller_uid() {
@@ -91,16 +119,18 @@ caller_uid() {
 }
 
 # PATH as given, made absolute without following anything; it must be the same once every link is followed, so
-# that no link on the way decides where the change lands
+# that no link on the way decides which folder is meant
 checked_path() {
     local given="$1" plain real home
     [[ -n "${given}" && "${given}" != -* ]] || fail "Name a folder inside your home folder."
+    # One line of the list each: a newline in a name would make it two, the second any folder of anyone's
+    [[ "${given}" != *[[:cntrl:]]* ]] || fail "A folder whose name has a control character in it cannot be left out."
     plain="$(realpath -s -m -- "${given}")"
     real="$(realpath -e -- "${given}" 2>/dev/null)" || fail "There is no folder ${plain}."
     [[ "${plain}" == "${real}" ]] || fail "${plain} goes through a link: name the folder it leads to, ${real}."
     [[ -d "${real}" && ! -L "${real}" ]] || fail "${real} is not a folder."
     [[ "${real}" =~ ^${HOMES}/[^/]+/.+ ]] || fail "${real} is not inside a home folder in ${HOMES}."
-    [[ "${real}" != "${HOMES}/.snapshots"* ]] || fail "The snapshots themselves are not a folder to leave out."
+    [[ "${real}" != "${HOMES}/.snapshots"* && "${real}" != "${STAGE}"* ]] || fail "The snapshots themselves are not a folder to leave out."
     home="$(caller_home)"
     if [[ -n "${home}" ]]; then
         [[ "${real}" == "${home}/"* ]] || fail "${real} is not inside your home folder, ${home}."
@@ -130,7 +160,7 @@ rewrite() {
     mkdir -p -m 0755 "${LIST%/*}"
     tmp="$(mktemp "${LIST}.XXXXXX")"
     {
-        echo "# Left out of the hourly snapshots of the home folders: each is a subvolume of its own."
+        echo "# Left out of the snapshots of the home folders: each stays where it is, and each snapshot is emptied of it."
         echo "# Changed with: ame security ransomware exclude add|remove PATH"
         listed | grep -vxF -- "${path}" || true
         [[ "${verb}" == remove ]] || echo "${path}"
@@ -144,81 +174,255 @@ note() {
     /usr/libexec/amethystora-security-config note snapshot-excludes "$1" >/dev/null 2>&1 || true
 }
 
-# The folder's owner, mode, times and SELinux label given to the one that takes its place
-same_as() {
-    chown --reference="$1" -- "$2" && chmod --reference="$1" -- "$2" || return 1
-    if command -v selinuxenabled >/dev/null && selinuxenabled; then
-        chcon --reference="$1" -- "$2" 2>/dev/null || restorecon -- "$2" 2>/dev/null || true
+# --- A folder an earlier version made a subvolume, made a plain folder again ------------------------------------
+
+# Every entry under a folder by what a change to it would change: kind, size, time, mode and where a link leads (a
+# folder's size is the file system's business, not its files'). Two folders that read the same here hold the same
+# files, as rsync's quick check takes them
+tree_of() {
+    (cd -- "$1" && find . -xdev ! -name "${TEST_MARK}" \( -type d -printf '%P\td\t\t%T@\t%m\t\n' -o -printf '%P\t%y\t%s\t%T@\t%m\t%l\n' \) |
+        LC_ALL=C sort)
+}
+
+# PATH, a subvolume, made a plain folder with the same files under the same name. Run as the folder's owner (root
+# hands it over with setpriv), in its parent, so that nothing the account renames meanwhile can lead it anywhere the
+# account could not go by itself. The hidden name beside it is fixed, so that a run stopped half way is finished by
+# the next: a copy not yet swapped in is only a copy, and is made again; a subvolume already swapped out is compared
+cmd_plain() {
+    [[ $# -eq 1 ]] || usage
+    [[ "${EUID}" -ne 0 || -n "${TEST}" ]] || fail "This runs as the folder's owner, not as root."
+    local path="$1" parent name aside
+    parent="$(dirname -- "${path}")"
+    name="$(basename -- "${path}")"
+    aside=".${name}.amethystora-plain"
+    cd -- "${parent}" 2>/dev/null && [[ "$(pwd -P)" == "${parent}" ]] || fail "${parent} changed while it was checked, so nothing was changed."
+    [[ -d "${name}" && ! -L "${name}" ]] || fail "${path} is not a folder any more, so nothing was changed."
+    if [[ -e "${aside}" || -L "${aside}" ]]; then
+        if [[ -d "${aside}" && ! -L "${aside}" ]] && ! is_subvolume "${aside}" && is_subvolume "${name}"; then
+            rm -rf --one-file-system -- "${aside}"
+        elif ! { [[ -d "${aside}" && ! -L "${aside}" ]] && is_subvolume "${aside}" && ! is_subvolume "${name}"; }; then
+            fail "${parent}/${aside} is in the way: look at what it is, then move it elsewhere."
+        fi
+    elif ! is_subvolume "${name}"; then
+        return 0
+    fi
+    if is_subvolume "${name}"; then
+        mkdir -m 0700 -- "${aside}" || fail "${parent}/${aside} could not be made, so nothing was changed."
+        if ! cp -a --reflink="${REFLINK}" -- "${name}/." "${aside}/"; then
+            rm -rf --one-file-system -- "${aside}"
+            fail "The files of ${path} could not be copied with shared blocks, so nothing was changed."
+        fi
+        [[ -z "${TEST}" ]] || rm -f -- "${aside}/${TEST_MARK}"
+        if ! { chmod --reference="${name}" -- "${aside}" && touch --reference="${name}" -- "${aside}"; }; then
+            rm -rf --one-file-system -- "${aside}"
+            fail "${path}'s mode could not be given to its copy, so nothing was changed."
+        fi
+        if ! mv --exchange --no-target-directory -- "${aside}" "${name}"; then
+            rm -rf --one-file-system -- "${aside}"
+            fail "${path} could not be swapped for its copy, so nothing was changed."
+        fi
+    fi
+    # The subvolume, now under the hidden name, holds nothing the plain folder lacks unless a program wrote to it
+    # while it was copied
+    if [[ "$(tree_of "${aside}")" == "$(tree_of "${name}")" ]]; then
+        if find "${aside}" -xdev -mindepth 1 -delete 2>/dev/null && rmdir -- "${aside}" 2>/dev/null; then
+            return 0
+        fi
+        echo "${path} is a plain folder again. What is left of the old subvolume, ${parent}/${aside}, could not be removed: remove it yourself." >&2
+        return 0
+    fi
+    echo "${path} is a plain folder again, but something changed in it while it was copied. The folder as it was, with that change, is kept in ${parent}/${aside}: compare the two, then remove the one you do not need." >&2
+}
+
+# As the folder's owner: root never copies, swaps or removes anything inside an account's home
+make_plain() {
+    local path="$1" owner gid
+    owner="$(stat -c %u -- "${path}")"
+    if [[ "${EUID}" -eq 0 && -z "${TEST}" ]]; then
+        [[ "${owner}" != 0 ]] || fail "${path} belongs to root, so it is not one to change here."
+        gid="$(getent passwd "${owner}" | cut -d: -f4)"
+        setpriv --reuid="${owner}" --regid="${gid:-${owner}}" --init-groups -- "${SELF}" plain "${path}"
+    else
+        (cmd_plain "${path}")
     fi
 }
 
-# SOURCE's files into a new folder made by MAKE, which takes SOURCE's place, and the old one removed by REMOVE.
-# The account can rename and link anything in its home while this runs, so root never reaches SOURCE by its path
-# again once it was checked: a copy, chown or move made through a folder the account had swapped for a link would
-# have been made wherever the link led, as root. The parent is held as the working directory, SOURCE moved from it
-# by name into a folder of root's, checked there to be the folder that was checked, copied there, and the copy
-# moved back by name; the account's renames meanwhile can move only its own folders
-swap_in() {
-    local source="$1" make="$2" remove="$3" parent name id work
-    parent="$(dirname -- "${source}")"
-    name="$(basename -- "${source}")"
-    id="$(stat -c %d:%i -- "${source}")" || fail "${source} could not be read, so nothing was changed."
-    mkdir -p -m 0700 -- "${STAGE}" || fail "${STAGE} could not be made, so nothing was changed."
-    [[ -d "${STAGE}" && ! -L "${STAGE}" && "$(stat -c %u:%a -- "${STAGE}")" == "${EUID}:700" ]] ||
-        fail "${STAGE} is not root's own folder: look at what it is, then remove it."
-    work="$(mktemp -d -- "${STAGE}/XXXXXX")" || fail "${STAGE} has no room for a change, so nothing was changed."
-    # One file system and one subvolume, so that each move is a rename and never a copy through the account's folders
-    if ! cd -- "${parent}" || [[ "$(pwd -P)" != "${parent}" || "$(stat -c %d -- .)" != "$(stat -c %d -- "${work}")" ]]; then
-        rmdir -- "${work}"
-        fail "${parent} changed while it was checked, so nothing was changed."
-    fi
-    if ! mv -T -- "${name}" "${work}/old"; then
-        rmdir -- "${work}"
-        fail "${source} could not be moved aside, so nothing was changed."
-    fi
-    if [[ -L "${work}/old" || ! -d "${work}/old" || "$(stat -c %d:%i -- "${work}/old")" != "${id}" ]]; then
-        undo "${source} changed while it was checked"
-    fi
-    if [[ "${make}" == subvolume ]]; then
-        btrfs subvolume create -- "${work}/new" >/dev/null || undo "A subvolume for ${source} could not be made"
+# --- What an earlier version left in its folder of root's --------------------------------------------------------
+
+# The commands that changed the list, from the journal: "seconds<TAB>path" a line. Only what sudo and pkexec themselves
+# wrote (the journal's own _EXE, which no account's program can pretend to), and of that only a command they ran: sudo's
+# "user : TTY=" line, never its "command not allowed" or "incorrect password attempts", and pkexec's "Executing command"
+journal_records() {
+    if [[ -n "${JOURNAL}" ]]; then
+        cat -- "${JOURNAL}" 2>/dev/null || true
     else
-        mkdir -- "${work}/new" || undo "A folder for ${source} could not be made"
+        journalctl -q --no-pager -o short-unix _EXE=/usr/bin/sudo + _EXE=/usr/bin/pkexec \
+            --grep 'amethystora-snapshot-exclude (add|remove) /' 2>/dev/null || true
+    fi | sed -nE \
+        -e 's/^([0-9]+)(\.[0-9]+)? [^ ]+ pkexec\[[0-9]+\]: [^ ]+: Executing command .*\[COMMAND=[^ ]*amethystora-snapshot-exclude (add|remove) (\/.*)\]$/\1\t\4/p;t' \
+        -e 's/^([0-9]+)(\.[0-9]+)? [^ ]+ sudo\[[0-9]+\]: +[^ ]+ : TTY=[^;]* ;.* ; COMMAND=[^ ]*amethystora-snapshot-exclude (add|remove) (\/.*)$/\1\t\4/p'
+}
+
+# Where what is in WORK came from: the path of the last command inside HOME that started before WORK last changed,
+# within a day, or nothing. The command made WORK and moved the folder into it within moments of starting, and
+# nothing changed it after
+origin_of() {
+    local work="$1" home="$2" changed
+    changed="$(stat -c %Y -- "${work}")"
+    journal_records | awk -F '\t' -v changed="${changed}" -v home="${home}/" '
+        $1 <= changed && $1 >= changed - 86400 && index($2, home) == 1 && $2 !~ /\/\.\.?(\/|$)/ { if ($1 >= best) { best = $1; path = $2 } }
+        END { if (path != "") print path }' | sed 's#/*$##'
+}
+
+# SOURCE moved by name into DIR under the first of NAMES that is free, never over anything, and only by a rename:
+# DIR is held as the working directory once it is checked to be itself, inside the home, on the stage's file system
+move_into() {
+    local source="$1" dir="$2" stage_dev name
+    shift 2
+    stage_dev="$(stat -c %d -- "${STAGE}")"
+    (
+        cd -- "${dir}" 2>/dev/null && [[ "$(pwd -P)" == "${dir}" && "$(stat -c %d .)" == "${stage_dev}" ]] || exit 1
+        for name in "$@"; do
+            [[ -e "${name}" || -L "${name}" ]] && continue
+            mv -T -n --no-copy -- "${source}" "${name}" 2>/dev/null || continue
+            # -n leaves the source where it was when something took the name meanwhile
+            [[ -e "${source}" || -L "${source}" ]] && continue
+            echo "Put back: ${dir}/${name}"
+            exit 0
+        done
+        exit 1
+    )
+}
+
+cmd_recover() {
+    local quiet=false
+    [[ "${1:-}" == --at-boot ]] && { quiet=true; shift; }
+    [[ $# -eq 0 ]] || usage
+    need_root recover
+    # At boot, what cannot be put back is said in the journal and in the list (stranded), which Backups shows, and the
+    # unit does not fail every start over something that is safe where it is
+    if [[ "${quiet}" == true ]]; then
+        recover_all || echo "Something could not be put back: it stays in ${STAGE}, and ame security ransomware exclude recover says why." >&2
+        return 0
     fi
-    same_as "${work}/old" "${work}/new" || undo "${source}'s owner could not be given to its copy"
-    # A reflink shares the blocks, so the copy takes no space; the stand-ins of the test run where the disk has none
-    cp -a --reflink="${REFLINK}" -- "${work}/old/." "${work}/new/" ||
-        undo "The files of ${source} could not be copied with shared blocks"
-    # The copy carries the stand-in's mark across: the new one is what the change says it is, not the old one
-    [[ -z "${TEST}" ]] || rm -f -- "${work}/new/${TEST_MARK}"
-    [[ -z "${TEST}" || "${make}" != subvolume ]] || : >"${work}/new/${TEST_MARK}"
-    touch --reference="${work}/old" -- "${work}/new" || undo "${source}'s times could not be given to its copy"
-    mv -T -- "${work}/new" "${name}" || undo "${source} could not be put in place"
-    remove_tree "${remove}" "${work}/old" && rmdir -- "${work}" ||
-        echo "${work} could not be removed: ${source} is in place, and what is left there is its old copy." >&2
+    recover_all
+}
+
+recover_all() {
+    if [[ ! -e "${STAGE}" && ! -L "${STAGE}" ]]; then
+        finish_plain
+        return
+    fi
+    [[ -d "${STAGE}" && ! -L "${STAGE}" && "$(stat -c %u -- "${STAGE}")" == 0 ]] ||
+        fail "${STAGE} is not root's own folder: look at what it is before anything is moved out of it."
+    local work item source uid gid home origin dir base stamp label left=0 n said moved
+    local -a names
+    for work in "${STAGE}"/* "${STAGE}"/.[!.]*; do
+        [[ -d "${work}" && ! -L "${work}" ]] || continue
+        uid=""
+        for item in old new; do
+            [[ -e "${work}/${item}" && -z "${uid}" && "$(stat -c %u -- "${work}/${item}")" != 0 ]] && uid="$(stat -c %u -- "${work}/${item}")"
+        done
+        home=""
+        if [[ -n "${uid}" ]]; then
+            home="$(home_of "${uid}")"
+        else
+            # Only a copy root made and had not handed over yet: whose it is, the command's record says
+            origin="$(origin_of "${work}" "${HOMES}")"
+            if [[ "${origin}" =~ ^(${HOMES}/[^/]+)/ ]]; then
+                home="${BASH_REMATCH[1]}"
+                uid="$(stat -c %u -- "${home}" 2>/dev/null || true)"
+                [[ "${uid}" =~ ^[1-9][0-9]*$ && "$(home_of "${uid}")" == "${home}" ]] || home=""
+            fi
+        fi
+        if [[ ! "${home}" =~ ^${HOMES}/[^/]+$ ]]; then
+            echo "${work} holds nothing of an account with a home in ${HOMES}, so it is left where it is." >&2
+            left=1
+            continue
+        fi
+        gid="$(stat -c %g -- "${home}")"
+        origin="$(origin_of "${work}" "${home}")"
+        stamp="$(date -d "@$(stat -c %Y -- "${work}")" '+%Y-%m-%d %H.%M')"
+        # What was moved aside first, then the copy that was being made of it, so that the folder itself gets its old
+        # name back when that is free
+        for item in old new; do
+            source="${work}/${item}"
+            [[ -e "${source}" || -L "${source}" ]] || continue
+            label="recovered ${stamp}"
+            [[ "${item}" == new ]] && label="copy, recovered ${stamp}"
+            # The copy's own folder is the one thing root made there: the earlier version created it as root and gave it
+            # the folder's owner only after (its files are cp -a's, each with the owner it had). One left root's when the
+            # run stopped becomes the account's, alone; nothing inside changes hands, since a file of root's in the folder
+            # (a container's, what sudo wrote there) is root's in its copy too. What was moved aside is never touched
+            if [[ "${item}" == new ]]; then
+                chown -P --from=0:0 "${uid}:${gid}" -- "${source}" 2>/dev/null || true
+            fi
+            said=""
+            if [[ -n "${origin}" ]]; then
+                dir="$(dirname -- "${origin}")"
+                base="$(basename -- "${origin}")"
+                names=("${base}" "${base} (${label})")
+                for n in 2 3 4 5 6 7 8 9; do names+=("${base} (${label} ${n})"); done
+                said="$(move_into "${source}" "${dir}" "${names[@]}")" || said=""
+            fi
+            if [[ -z "${said}" ]]; then
+                # Where it came from is not known, or not a place to put it: the home folder itself
+                names=("Recovered folder (${label})")
+                for n in 2 3 4 5 6 7 8 9; do names+=("Recovered folder (${label} ${n})"); done
+                said="$(move_into "${source}" "${home}" "${names[@]}")" || said=""
+            fi
+            if [[ -z "${said}" ]]; then
+                echo "${source} could not be put back into ${home}, so it is left where it is." >&2
+                left=1
+                continue
+            fi
+            echo "${said}"
+            moved="${said#Put back: }"
+            # A copy an earlier version was making as a subvolume would stay out of every snapshot, unlisted and unsaid:
+            # it becomes a plain folder, as its owner. What was moved aside itself stays as it was, where it was listed
+            if [[ "${item}" == new ]] && is_subvolume "${moved}"; then
+                if (make_plain "${moved}"); then
+                    echo "It is a plain folder now, in the snapshots like any other: ${moved}"
+                else
+                    echo "${moved} is a subvolume of its own, which the snapshots leave out: copy what you want to keep out of it." >&2
+                fi
+            fi
+        done
+        rmdir -- "${work}" 2>/dev/null || { echo "${work} is not empty, so it is left where it is." >&2; left=1; }
+    done
     rmdir -- "${STAGE}" 2>/dev/null || true
-    cd /
+    finish_plain || left=1
+    return "${left}"
 }
 
-# The folder swap_in moved aside put back where it was, and its copy removed: swap_in's own variables
-undo() {
-    [[ ! -e "${work}/new" ]] || remove_tree "${make}" "${work}/new" || true
-    if mv -T -- "${work}/old" "${name}"; then
-        rmdir -- "${work}" 2>/dev/null || true
-        fail "$1, so nothing was changed."
-    fi
-    fail "$1, and ${source} could not be put back: what was moved aside is in ${work}/old."
+# A subvolume made a plain folder whose run stopped after the swap, before the two were compared: the plain folder has
+# the name and the subvolume waits under the hidden one beside it. Finished for every folder listed, never begun
+finish_plain() {
+    local path aside left=0
+    while IFS= read -r path; do
+        aside="$(dirname -- "${path}")/.$(basename -- "${path}").amethystora-plain"
+        [[ -d "${aside}" && ! -L "${aside}" && -d "${path}" && ! -L "${path}" ]] || continue
+        is_subvolume "${aside}" && ! is_subvolume "${path}" || continue
+        echo "Finishing what stopped half way when ${path} was made a plain folder again"
+        (make_plain "${path}") || left=1
+    done < <(listed)
+    return "${left}"
 }
 
-remove_tree() {
-    if [[ "$1" == subvolume && -z "${TEST}" ]]; then
-        btrfs subvolume delete -- "$2" >/dev/null
-    else
-        rm -rf --one-file-system -- "$2"
-    fi
+# Before a change, what an earlier version left behind is put back, and said, whatever came of it
+recover_first() {
+    (cmd_recover) || true
 }
+
+# Something an earlier version moved out of its owner's reach is still there: recover could not put it back
+stranded() {
+    [[ -e "${STAGE}" || -L "${STAGE}" ]]
+}
+
+# --- The list ---------------------------------------------------------------------------------------------------
 
 cmd_list() {
-    local json=false home path rel state possible=false
+    local json=false home path rel kind possible=false
     [[ "${1:-}" == --json ]] && json=true
     snapshots_possible && possible=true
     # Root alone sees every account's; anyone else, and root for an account through sudo or pkexec, that account's own
@@ -237,36 +441,47 @@ cmd_list() {
         else
             rel="${path#"${HOMES}"/}"
         fi
-        # Left out while it is a subvolume; snapshotted again if it was made a plain folder or is gone
-        if [[ -d "${path}" ]] && is_subvolume "${path}"; then state=out; else state=in; fi
-        rows+=("${path}"$'\t'"${rel}"$'\t'"${state}")
+        # Left out either way: a plain folder each snapshot is emptied of, or a subvolume an earlier version made of it,
+        # which a snapshot stops at. One not there now is left out again when it comes back
+        if [[ ! -d "${path}" ]]; then
+            kind=missing
+        elif is_subvolume "${path}"; then
+            kind=subvolume
+        else
+            kind=folder
+        fi
+        rows+=("${path}"$'\t'"${rel}"$'\t'"${kind}")
     done < <(listed)
     if [[ "${json}" == true ]]; then
-        printf '%s\n' "${rows[@]}" | jq -Rsc --argjson possible "${possible}" '
-            {version: 1, $possible,
-             excluded: [split("\n")[] | select(. != "") | split("\t") | {path: .[0], rel: .[1], left_out: (.[2] == "out")}]}'
+        printf '%s\n' "${rows[@]}" | jq -Rsc --argjson possible "${possible}" --argjson stranded "$(stranded && echo true || echo false)" '
+            {version: 1, $possible, $stranded,
+             excluded: [split("\n")[] | select(. != "") | split("\t") | {path: .[0], rel: .[1], left_out: true, kind: .[2]}]}'
         return
+    fi
+    if stranded; then
+        echo "Something an earlier version moved out of reach is still in ${STAGE}: ame security ransomware exclude recover puts it back, or says why it cannot."
     fi
     if [[ ${#rows[@]} -eq 0 ]]; then
-        echo "Nothing is left out of the hourly snapshots."
+        echo "Nothing is left out of the snapshots."
         return
     fi
-    printf '%s\n' "${rows[@]}" | while IFS=$'\t' read -r path rel state; do
-        if [[ "${state}" == out ]]; then
-            echo "left out      ${path}"
-        else
-            echo "snapshotted   ${path}   (listed, but no longer a subvolume of its own)"
-        fi
+    printf '%s\n' "${rows[@]}" | while IFS=$'\t' read -r path rel kind; do
+        case "${kind}" in
+            subvolume) echo "left out   ${path}   (a subvolume of its own, as an earlier version made it)" ;;
+            missing) echo "left out   ${path}   (not there now)" ;;
+            *) echo "left out   ${path}" ;;
+        esac
     done
 }
 
 cmd_add() {
     [[ $# -eq 1 ]] || usage
-    need_root add
-    local path held
+    need_root add PATH
+    recover_first
+    local path
     path="$(checked_path "$1")"
     snapshots_possible || fail "The home folders are not on a btrfs subvolume of their own, so there are no snapshots to leave a folder out of."
-    is_listed "${path}" && is_subvolume "${path}" && { echo "${path} is already left out."; return; }
+    is_listed "${path}" && { echo "${path} is already left out."; return; }
     while IFS= read -r other; do
         [[ -n "${other}" ]] || continue
         [[ "${path}" != "${other}/"* ]] || fail "${path} is inside ${other}, which is left out already."
@@ -276,39 +491,45 @@ cmd_add() {
         fail "${path} is a mount or a subvolume already, which the snapshots never held."
     fi
     [[ -n "${TEST}" || "$(stat -c %d -- "${path}")" == "$(stat -c %d -- "${HOMES}")" ]] || fail "${path} is on another file system, which the snapshots never held."
-    if [[ -z "${TEST}" ]] && find "${path}" -mindepth 1 -type d -inum 256 -print -quit 2>/dev/null | grep -q .; then
-        fail "${path} holds a subvolume of its own: leave that one out, or remove it first."
-    fi
-    held="$(holders "${path}")"
-    [[ -z "${held}" ]] || fail "Close what is using ${path} first: ${held}"
-    swap_in "${path}" subvolume folder
     rewrite add "${path}"
     note add
-    echo "Left out of the hourly snapshots from now on: ${path}"
+    echo "Left out of the snapshots from the next one on: ${path}. It stays where it is, and you use it as before."
 }
 
 cmd_remove() {
     [[ $# -eq 1 ]] || usage
-    need_root remove
-    local path held
+    need_root remove PATH
+    recover_first
+    local path held aside
+    [[ -n "$1" && "$1" != *[[:cntrl:]]* ]] || fail "Name a folder the list has."
     path="$(realpath -s -m -- "$1")"
     is_listed "${path}" || fail "${path} is not left out of the snapshots."
-    if [[ -d "${path}" ]] && is_subvolume "${path}"; then
+    aside="$(dirname -- "${path}")/.$(basename -- "${path}").amethystora-plain"
+    if [[ -d "${path}" && ! -L "${path}" && -d "${aside}" && ! -L "${aside}" ]] && is_subvolume "${aside}" && ! is_subvolume "${path}"; then
+        # Made a plain folder already, by a run that stopped before it compared the two: that run is finished
+        path="$(checked_path "${path}")"
+        make_plain "${path}" || fail "So ${path} is still left out."
+    elif [[ -d "${path}" && ! -L "${path}" ]] && is_subvolume "${path}"; then
+        # A subvolume an earlier version made: a snapshot stops at it whatever the list says, so it becomes a plain
+        # folder first, and stays on the list if that does not work
         path="$(checked_path "${path}")"
         held="$(holders "${path}")"
         [[ -z "${held}" ]] || fail "Close what is using ${path} first: ${held}"
-        swap_in "${path}" folder subvolume
+        make_plain "${path}" || fail "So ${path} is still left out."
     elif [[ -n "$(caller_home)" && "${path}" != "$(caller_home)/"* ]]; then
         fail "${path} is not inside your home folder."
     fi
     rewrite remove "${path}"
     note remove
-    echo "In the hourly snapshots again from the next one: ${path}"
+    echo "In the snapshots again from the next one: ${path}"
 }
 
 case "${1:-}" in
     list) shift; cmd_list "$@" ;;
     add) shift; cmd_add "$@" ;;
     remove) shift; cmd_remove "$@" ;;
+    recover) shift; cmd_recover "$@" ;;
+    # Only ever run by remove, through setpriv, as the folder's owner
+    plain) shift; cmd_plain "$@" ;;
     *) usage ;;
 esac

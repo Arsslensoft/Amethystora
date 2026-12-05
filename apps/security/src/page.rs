@@ -13,6 +13,7 @@ use std::rc::{Rc, Weak};
 use amethystora_ui::frame::{self, NavButton};
 use amethystora_ui::i18n::{self, DateStyle, ListKind};
 use amethystora_ui::icon::Icon;
+use amethystora_ui::keep;
 use amethystora_ui::ui::{self, Bar};
 use amethystora_ui::glib::Unichar;
 use amethystora_ui::{adw, gdk, glib, gtk, process, t};
@@ -394,13 +395,27 @@ fn empty(text: &str) -> gtk::Box {
 /// the window
 const ROWS_AT_ONCE: usize = 4;
 const ROWS_PER_FRAME: usize = 2;
+/// The height a row has at the least, for how many it takes to reach the place a page drawn again is scrolled to
+const ROW_AT_LEAST: f64 = 40.0;
+
+thread_local! {
+    /// The rows a list draws at once in the page being drawn: more when it is drawn again where it was scrolled to,
+    /// down to that place, so that the place is there at once and the page does not grow under it
+    static ROWS_NOW: std::cell::Cell<usize> = const { std::cell::Cell::new(ROWS_AT_ONCE) };
+}
+
+/// The rows drawn at once for a page scrolled to `top`, `height` high, drawn again
+fn rows_to_reach(top: f64, height: f64) -> usize {
+    if top <= 0.0 { ROWS_AT_ONCE } else { ROWS_AT_ONCE + ((top + height) / ROW_AT_LEAST).ceil() as usize }
+}
 
 fn list_card_filling<T: 'static>(values: Vec<T>, row: impl Fn(&T) -> Option<gtk::Widget> + 'static) -> gtk::Box {
     let card = list_card(Vec::new());
     let row = Rc::new(row);
     let mut steps: std::collections::VecDeque<Box<dyn FnOnce()>> = Default::default();
+    let at_once = ROWS_NOW.with(|rows| rows.get());
     for (index, value) in values.into_iter().enumerate() {
-        if index < ROWS_AT_ONCE {
+        if index < at_once {
             card.append(&row(&value).unwrap_or_else(|| ui::hbox(0, &[]).upcast()));
         } else {
             let (card, row) = (card.clone(), row.clone());
@@ -901,6 +916,36 @@ fn names(list: &[String]) -> String {
     i18n::with(|i18n| i18n.list_kind(list, ListKind::Unit))
 }
 
+/// What a USB device says it is, in a list the language's way: "keyboard, USB stick or disk"
+fn usb_kinds(kinds: &[String]) -> String {
+    let words: Vec<String> = kinds
+        .iter()
+        .filter_map(|kind| {
+            Some(match kind.as_str() {
+                "keyboard" => t!("keyboard"),
+                "mouse" => t!("mouse"),
+                "input" => t!("input device"),
+                "storage" => t!("USB stick or disk"),
+                "audio" => t!("sound device"),
+                "camera" => t!("camera"),
+                "printer" => t!("printer"),
+                "hub" => t!("hub"),
+                "smartcard" => t!("smart card reader"),
+                "wireless" => t!("wireless adapter"),
+                "communications" => t!("modem or network adapter"),
+                "other" => t!("its maker's own kind"),
+                _ => return None,
+            })
+        })
+        .collect();
+    i18n::with(|i18n| i18n.list_kind(&words, ListKind::Unit))
+}
+
+/// A device that says it is a keyboard and something more (a stick that types): the shape of a keystroke injector
+fn usb_types_and_more(device: &backend::UsbDevice) -> bool {
+    device.types() && device.kinds.iter().any(|kind| !["keyboard", "mouse", "input", "hub"].contains(&kind.as_str()))
+}
+
 // --- Settings --------------------------------------------------------------------------------------------------------
 
 /// The values a switch can take, in words
@@ -1363,36 +1408,97 @@ impl Security {
         }
     }
 
+    /// Whether anything the page is drawn from changed since it was last drawn, which it now is drawn from. Every field
+    /// of the state is named, so that one added later is not left out. Times are to the minute, as the page says them:
+    /// the report's ("Checked at"), and the clock's in the session's time zone (what is said "today", "in the last 24
+    /// hours"). GNOME's animations are among it too: the sections open with or without them.
+    fn drawn_changed(&self) -> bool {
+        let state = self.state.borrow();
+        let PageState {
+            page,
+            search,
+            expanded_sections,
+            expanded_details,
+            events_shown,
+            report,
+            scanner,
+            running,
+            result,
+            notice,
+            machine_asked,
+            network,
+            inventory,
+            permissions,
+            switches,
+            events,
+            snapshot_excludes,
+        } = &*state;
+        let report = report.as_ref().map(|report| backend::Report { checked: (report.checked / 60.0).floor(), ..report.clone() });
+        let sections: std::collections::BTreeMap<_, _> = expanded_sections.iter().collect();
+        let details: std::collections::BTreeSet<_> = expanded_details.iter().collect();
+        let now = backend::now();
+        self.drawn.changed(&(
+            (page, search, sections, details, events_shown, notice, machine_asked),
+            (report, scanner, running, result, network, inventory),
+            (permissions, switches, events, snapshot_excludes),
+            (&*self.history.borrow(), self.columns.get(), (now / 60.0).floor(), time(now), ui::animations_on()),
+        ))
+    }
+
+    /// Drawn again after something was read again (a reload, the machine heard from, a setting of GNOME's): only if what
+    /// the page shows changed, and then where it was
+    pub(crate) fn refresh(&self) {
+        if self.drawn_changed() {
+            self.draw();
+        } else {
+            self.render_nav();
+        }
+    }
+
+    /// Drawn again after something done in it, which may have changed what its widgets show
     pub(crate) fn render(&self) {
+        self.drawn_changed();
+        self.draw();
+    }
+
+    fn draw(&self) {
+        // Not while a menu or a list to pick from is open in the window, which it would close under the person: once
+        // it has closed
+        let weak = self.me.clone();
+        if keep::when_closed(&self.shell.window, move || {
+            if let Some(this) = weak.upgrade() {
+                this.render();
+            }
+        }) {
+            self.render_nav();
+            return;
+        }
         let shown_key = {
             let state = self.state.borrow();
             if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
         };
-        let adjustment = self.frame.scroller.vadjustment();
-        let keep = if *self.frame.shown.borrow() == shown_key { adjustment.value() } else { 0.0 };
-        // Keep focus in the search box while typing; if focus was inside the old page view, release it before clearing
-        let window = &self.shell.window;
-        if gtk::prelude::GtkWindowExt::focus(window).is_some_and(|focus| focus.is_ancestor(&self.frame.view)) {
-            gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
-        }
+        let same = *self.frame.shown.borrow() == shown_key;
+        // The place in the page, and the focus if it is in it (the search box's stays where it is)
+        let kept = keep::keep(&self.frame.scroller, &self.frame.view);
+        let rows = if same { rows_to_reach(kept.top(), self.frame.scroller.vadjustment().page_size()) } else { ROWS_AT_ONCE };
+        ROWS_NOW.with(|now| now.set(rows));
         *self.live.borrow_mut() = Live::default();
         let built = self.build();
+        ROWS_NOW.with(|now| now.set(ROWS_AT_ONCE));
         self.render_nav();
         ui::clear(&self.frame.view);
         self.frame.view.append(&built);
-        let updated_key = {
+        let shown_key = {
             let state = self.state.borrow();
             if state.search.is_empty() { state.page.clone() } else { format!("search:{}", state.search) }
         };
-        self.frame.shown.replace(updated_key);
-        adjustment.set_value(keep);
-        // ...and once the new page has been measured, and is long enough again, its lists filling in
-        let frames = std::cell::Cell::new(0);
-        self.frame.scroller.add_tick_callback(move |_, _| {
-            adjustment.set_value(keep);
-            frames.set(frames.get() + 1);
-            if (adjustment.value() - keep).abs() < 0.5 || frames.get() > 120 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
-        });
+        self.frame.shown.replace(shown_key);
+        // The same page where it was, its lists filling in; another one from its top
+        if same {
+            kept.restore();
+        } else {
+            kept.restart();
+        }
     }
 
     fn build(&self) -> gtk::Widget {
@@ -3450,11 +3556,23 @@ impl Security {
         add_part(t!("What watches and records"), watching);
         add_part(t!("What the image enforces"), enforced);
         add_part(t!("Off unless you turn it on"), optional);
+        if let Some(part) = (group == "devices").then(|| self.usb_part()).flatten() {
+            body.append(&wrapping(&t!("USB devices").to_uppercase(), &["category-subhead"]));
+            body.append(&part);
+        }
         body
     }
 
     /// A category's switches on its dedicated sub-page (`settings/<group>`)
     fn category_sections(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> Vec<gtk::Widget> {
+        let mut sections = self.category_switch_sections(switches, report, group);
+        if let Some(part) = (group == "devices").then(|| self.usb_part()).flatten() {
+            sections.push(self.collapsible_section("cat:devices:usb", &t!("USB devices"), &part, None, true).upcast());
+        }
+        sections
+    }
+
+    fn category_switch_sections(&self, switches: &Switches, report: Option<&backend::Report>, group: &str) -> Vec<gtk::Widget> {
         let (watching, enforced, optional) = self.category_rows(switches, report, group);
         let kinds = [&watching, &enforced, &optional].iter().filter(|rows| !rows.is_empty()).count();
         if kinds < 2 {
@@ -3481,6 +3599,160 @@ impl Security {
             );
         }
         sections
+    }
+
+    // --- USB devices ---------------------------------------------------------------------------------------------
+
+    /// USB protection's devices, under Devices: what is plugged in and what is remembered, each allowed, blocked or
+    /// forgotten after an administrator's password, so that changing one's mind needs no terminal. Only `on` keeps
+    /// such a list: under `locked` every device works while the screen is unlocked, and `off` blocks nothing
+    fn usb_part(&self) -> Option<gtk::Widget> {
+        let (usb, notice) = {
+            let state = self.state.borrow();
+            (state.usb.clone()?, state.notice.clone())
+        };
+        if usb.mode != "on" {
+            return None;
+        }
+        let part = ui::vbox(10, &[]);
+        part.append(&ui::limit(
+            &wrapping(
+                &t!("A device that is not allowed is blocked when it is plugged in, and a notification asks about it. Blocking the keyboard or mouse you are using stops it at once."),
+                &["small-text", "soft"],
+            ),
+            640,
+        ));
+        if !notice.is_empty() {
+            part.append(&self::notice(&notice));
+        }
+        if let Some(error) = &usb.error {
+            part.append(&empty(error));
+            return Some(part.upcast());
+        }
+        // Root hubs stand for every device on their bus: nothing to choose there
+        let shown: Vec<&backend::UsbDevice> = usb.devices.iter().filter(|device| !device.root_hub).collect();
+        if shown.is_empty() {
+            part.append(&empty(&t!("No USB device is plugged in or remembered.")));
+        } else {
+            let mut rows: Vec<gtk::Widget> = Vec::new();
+            // What waits for an answer first, then what is plugged in, then what is only remembered
+            for pass in 0..3 {
+                for device in &shown {
+                    let at = if device.plugged && !device.allowed() {
+                        0
+                    } else if device.plugged {
+                        1
+                    } else {
+                        2
+                    };
+                    if at == pass {
+                        rows.push(self.usb_row(device).upcast());
+                    }
+                }
+            }
+            part.append(&list_card(rows));
+        }
+        let mut links: Vec<gtk::Widget> = vec![self
+            .link_button(&t!("Look again"), Some("refresh"), true, true, |this| {
+                let this = this.clone();
+                glib::spawn_future_local(async move {
+                    let usb = backend::usb().await;
+                    this.state.borrow_mut().usb = Some(usb);
+                    this.render();
+                });
+            })
+            .upcast()];
+        if usb.others > 0 {
+            links.push(
+                wrapping(
+                    &t!(
+                        "{count, plural, one {# rule written by hand is not listed: ame security usb shows it.} other {# rules written by hand are not listed: ame security usb shows them.}}",
+                        count = usb.others
+                    ),
+                    &["small-text", "faint"],
+                )
+                .upcast(),
+            );
+        }
+        part.append(&actions(links));
+        Some(part.upcast())
+    }
+
+    fn usb_row(&self, device: &backend::UsbDevice) -> gtk::Box {
+        let allowed = device.allowed();
+        let row = ui::hbox(14, &["list-row"]);
+        row.append(&status(if allowed { "ok" } else { "off" }));
+        let words = ui::vbox(1, &["grow"]);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        let id = if device.vendor.is_empty() { String::new() } else { format!("{}:{}", device.vendor, device.product) };
+        let name = if !device.name.is_empty() {
+            device.name.clone()
+        } else if !id.is_empty() {
+            id.clone()
+        } else {
+            t!("A USB device")
+        };
+        let label = ellipsized(&name, &["strong"]);
+        // Its serial tells two of one make apart
+        label.set_tooltip_text(Some(&if device.serial.is_empty() { name.clone() } else { t!("{name}, serial {serial}", name = name.as_str(), serial = device.serial.as_str()) }));
+        words.append(&label);
+        let meta = dotted(&[
+            usb_kinds(&device.kinds),
+            if device.plugged { t!("Plugged in") } else { t!("Not plugged in") },
+            if device.plugged && !device.remembered { t!("Until it is unplugged") } else { String::new() },
+            if id.is_empty() { String::new() } else { ltr(&id) },
+        ]);
+        words.append(&wrapping(&meta, &["small-text"]));
+        if usb_types_and_more(device) {
+            words.append(&wrapping(&t!("It says it is a keyboard and something else, so it can type by itself."), &["small-text", "faint"]));
+        }
+        row.append(&words);
+        row.append(&pill(&if allowed { t!("Allowed") } else { t!("Blocked") }, if allowed { "ok" } else { "off" }, true, false));
+        let button = if device.plugged && !allowed {
+            Some(self.usb_button("allow", &t!("Allow…"), &t!("Allowing…"), true, &t!("Lets it work now and after a restart. Asks for your password."), device))
+        } else if device.plugged && !device.hub {
+            Some(self.usb_button("block", &t!("Block…"), &t!("Blocking…"), false, &t!("Stops it at once and after a restart. Asks for your password."), device))
+        } else if !device.plugged && device.remembered {
+            Some(self.usb_button(
+                "forget",
+                &t!("Forget…"),
+                &t!("Forgetting…"),
+                false,
+                &t!("Plugged in again, it is blocked and asked about. Asks for your password."),
+                device,
+            ))
+        } else {
+            None
+        };
+        if let Some(button) = button {
+            button.set_valign(gtk::Align::Center);
+            row.append(&button);
+        }
+        row
+    }
+
+    /// Allows, blocks or forgets the device after an administrator's password, then reads the list again. Declining the
+    /// password changes nothing and says nothing
+    fn usb_button(&self, word: &'static str, label: &str, busy: &str, primary: bool, title: &str, device: &backend::UsbDevice) -> gtk::Button {
+        let (device, busy) = (device.clone(), busy.to_string());
+        self.button_with(label, Opts { small: true, primary, title: Some(title.to_string()), ..Default::default() }, move |this, button| {
+            button.set_sensitive(false);
+            if let Some(words) = ui::button_words(button) {
+                words.set_label(&busy);
+            }
+            let (this, device) = (this.clone(), device.clone());
+            glib::spawn_future_local(async move {
+                let outcome = backend::usb_change(word, &device).await;
+                this.state.borrow_mut().notice = match outcome {
+                    backend::UsbOutcome::Error(error) => error,
+                    _ => String::new(),
+                };
+                let usb = backend::usb().await;
+                this.state.borrow_mut().usb = Some(usb);
+                this.render();
+            });
+        })
     }
 
     /// Inline body and header state for Ransomware protection on the Settings page
@@ -4240,5 +4512,14 @@ mod tests {
         assert_eq!(clock(125.0), "2:05");
         assert_eq!(clock(3725.0), "1:02:05");
         assert_eq!(days_ago(-3.0), i18n::days(0));
+    }
+
+    #[test]
+    fn a_list_drawn_again_draws_down_to_its_place_at_once() {
+        // At the top: the few rows a page opens with
+        assert_eq!(rows_to_reach(0.0, 800.0), ROWS_AT_ONCE);
+        // Scrolled down: every row that could be above the place or in the window, the others filling in after
+        assert_eq!(rows_to_reach(1200.0, 800.0), ROWS_AT_ONCE + 50);
+        assert!(rows_to_reach(1.0, 800.0) as f64 * ROW_AT_LEAST >= 801.0);
     }
 }

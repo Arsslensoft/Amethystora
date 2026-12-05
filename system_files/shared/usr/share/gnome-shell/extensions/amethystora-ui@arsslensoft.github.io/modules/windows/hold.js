@@ -6,6 +6,11 @@
 // being held. The keyboard's map of pressed modifiers does change, though, and says so (Clutter.Keymap
 // state-changed): that is all this listens to, one short handler per modifier pressed or let go, and one timer after
 // Super alone is pressed. No polling.
+//
+// Under the common shortcuts, a section has those of the app whose window was in front when Super was pressed, with
+// its icon and name, from the app's file of shortcuts (appkeys.js; kitty's as its config sets them). They are looked
+// up at that press, a second before the card can show; on a screen too short for the whole card, the app's last rows
+// stay out.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -17,6 +22,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {AppKeys} from './appkeys.js';
 import {GLIDE, caps, capRow, ease, glide, label, reduced} from './util.js';
 
 const SUPER = Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK;
@@ -28,6 +34,8 @@ const CUSTOM = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
 const CLIPBOARD = 'amethystora-clipboard@arsslensoft.github.io';
 // The tip about holding Super is offered after Super alone has opened the overview this many times in a session
 const TIP_AFTER = 3;
+// The card keeps this far from the screen's edges when it is too tall to start where it does (px, before scaling)
+const EDGE = 16;
 
 // Settings of a schema that may be missing (an extension not installed): null then
 function settingsFor(id, path = null, uuid = null) {
@@ -66,6 +74,7 @@ export class Hold {
         this.keymapEvents = 0;
         this._alone = false;
         this._a11y = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
+        this._appKeys = new AppKeys();
         this._keymap = global.stage.context.get_backend().get_default_seat().get_keymap();
         this._keymap.connectObject('state-changed', () => this._stateChanged(), this);
         // What the card reads, so that a key someone changes shows at the next hold
@@ -136,6 +145,7 @@ export class Hold {
         this._cancel();
         this._unswallow();
         this._hide(true);
+        this._forgetApp();
         this._card?.destroy();
         this._card = null;
         this._veil?.destroy();
@@ -143,6 +153,8 @@ export class Hold {
         this._module.surfacesChanged();
         this._a11y?.run_dispose();
         this._a11y = null;
+        this._appKeys?.destroy();
+        this._appKeys = null;
     }
 
     get cardVisible() {
@@ -200,6 +212,8 @@ export class Hold {
         if (!this._ready())
             return;
         this._snap = this._snapshot();
+        // The shortcuts of the app in front are looked up now, before the card or the overview could take the focus
+        this._appKeys?.refresh(this._snap.focus);
         // Anything that happens meanwhile means Super was the start of something else
         const cancel = () => {
             this._cancel();
@@ -239,7 +253,7 @@ export class Hold {
             this._cancel();
             return;
         }
-        this.show();
+        this.show(this._snap.focus);
         this._swallow();
     }
 
@@ -299,6 +313,7 @@ export class Hold {
             this._staleLater = true;
             return;
         }
+        this._forgetApp();
         this._card?.destroy();
         this._card = null;
         this._module.surfacesChanged();
@@ -353,21 +368,8 @@ export class Hold {
         }
         this._card.add_child(label(heading, 'amethystora-windows-card-heading'));
 
-        const grid = new St.Widget({style_class: 'amethystora-windows-card-grid',
-            layout_manager: new Clutter.GridLayout({column_homogeneous: true})});
-        const s = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-        grid.layout_manager.column_spacing = 26 * s;
-        this.rows().forEach(([name, words], i) => {
-            const row = new St.BoxLayout({style_class: 'amethystora-windows-card-row', x_expand: true});
-            const keys = capRow(words, 'amethystora-windows-key');
-            keys.add_style_class_name('amethystora-windows-card-keys');
-            row.add_child(keys);
-            const text = label(name, 'amethystora-windows-card-label');
-            text.y_align = Clutter.ActorAlign.CENTER;
-            row.add_child(text);
-            grid.layout_manager.attach(row, i % 2, Math.floor(i / 2), 1, 1);
-        });
-        this._card.add_child(grid);
+        this._grid = this._gridOf(this.rows(), 'amethystora-windows-card-row', false);
+        this._card.add_child(this._grid);
 
         const footer = this._footer();
         if (footer) {
@@ -393,15 +395,131 @@ export class Hold {
         this._module.surfacesChanged();
     }
 
-    // Shows the card and the dock's numbers on the monitor in use; also for tests and screenshots
-    show() {
+    // Two columns of rows, each its key caps then what they do. An app's labels may take two lines rather than be cut
+    _gridOf(rows, rowClass, wrap) {
+        const grid = new St.Widget({style_class: 'amethystora-windows-card-grid',
+            layout_manager: new Clutter.GridLayout({column_homogeneous: true})});
+        const s = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        grid.layout_manager.column_spacing = 26 * s;
+        rows.forEach(([name, words], i) => {
+            // Read out as what it does, then its keys
+            const row = new St.BoxLayout({style_class: rowClass, x_expand: true,
+                accessible_name: `${name}: ${words.join('+')}`});
+            const keys = capRow(words, 'amethystora-windows-key');
+            keys.add_style_class_name('amethystora-windows-card-keys');
+            row.add_child(keys);
+            const text = label(name, 'amethystora-windows-card-label');
+            text.y_align = Clutter.ActorAlign.CENTER;
+            if (wrap) {
+                text.clutter_text.ellipsize = 0; // Pango.EllipsizeMode.NONE
+                text.clutter_text.line_wrap = true;
+                text.clutter_text.line_wrap_mode = 2; // Pango.WrapMode.WORD_CHAR
+            }
+            row.add_child(text);
+            grid.layout_manager.attach(row, i % 2, Math.floor(i / 2), 1, 1);
+        });
+        return grid;
+    }
+
+    // --- the app in front -----------------------------------------------------------------------------------------
+
+    // The section of the app in front, below the common shortcuts: what appkeys.js found for it, or nothing. The same
+    // finding keeps the section it made
+    _setApp(found) {
+        if (!this._card || found === this._appFound)
+            return;
+        this._forgetApp();
+        this._appFound = found;
+        if (!found)
+            return;
+        const section = new St.BoxLayout({style_class: 'amethystora-windows-card-app',
+            orientation: Clutter.Orientation.VERTICAL, x_expand: true, accessible_name: found.title});
+        const title = new St.BoxLayout({style_class: 'amethystora-windows-card-app-title'});
+        const icon = found.app?.create_icon_texture(16);
+        if (icon) {
+            icon.y_align = Clutter.ActorAlign.CENTER;
+            title.add_child(icon);
+        }
+        const name = label(found.title, 'amethystora-windows-card-app-name');
+        name.y_align = Clutter.ActorAlign.CENTER;
+        title.add_child(name);
+        section.add_child(title);
+        this._appGrid = this._gridOf(found.rows, 'amethystora-windows-card-app-row', true);
+        section.add_child(this._appGrid);
+        if (found.note) {
+            const note = label(found.note, 'amethystora-windows-card-footer-text');
+            note.add_style_class_name('amethystora-windows-card-app-note');
+            note.clutter_text.ellipsize = 0; // Pango.EllipsizeMode.NONE
+            note.clutter_text.line_wrap = true;
+            section.add_child(note);
+        }
+        this._card.insert_child_above(section, this._grid);
+        this._appSection = section;
+    }
+
+    _forgetApp() {
+        this._appSection?.destroy();
+        this._appSection = null;
+        this._appGrid = null;
+        this._appFound = null;
+    }
+
+    // What the app's section shows, for tests: {title, rows: [label, words on the caps], note}, or null
+    get appShown() {
+        if (!this._appSection?.visible || !this._appFound)
+            return null;
+        const shown = this._appGrid.get_children().filter(row => row.visible).length;
+        return {title: this._appFound.title, rows: this._appFound.rows.slice(0, shown), note: this._appFound.note};
+    }
+
+    // Where the card goes on the monitor: a fifth of the way down, higher when it would not fit there, and without the
+    // app's last rows (a line of two at a time) when it is taller than the screen
+    _place(monitor) {
+        const s = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const edge = EDGE * s;
+        const rows = this._appGrid?.get_children() ?? [];
+        rows.forEach(row => row.show());
+        this._appSection?.show();
+        const [, width] = this._card.get_preferred_width(-1);
+        let [, height] = this._card.get_preferred_height(width);
+        let shown = rows.length;
+        while (height > monitor.height - 2 * edge && shown > 0) {
+            shown -= shown % 2 || 2;
+            rows.slice(shown).forEach(row => row.hide());
+            if (shown === 0)
+                this._appSection.hide();
+            [, height] = this._card.get_preferred_height(width);
+        }
+        const top = Math.max(edge, Math.min(monitor.height * 0.19, monitor.height - edge - height));
+        this._card.set_position(Math.round(monitor.x + (monitor.width - width) / 2), Math.round(monitor.y + top));
+    }
+
+    // Shows the card and the dock's numbers on the monitor in use, with the shortcuts of the app of window (the one in
+    // front unless another is given); also for tests and screenshots
+    show(window = global.display.focus_window) {
         if (this._staleLater && !this._showing) {
             this._staleLater = false;
+            this._forgetApp();
             this._card?.destroy();
             this._card = null;
         }
         this._build();
+        // What is known of the app now; what is read meanwhile joins the card while it shows
+        this._setApp(this._appKeys?.known(window) ?? null);
+        this._appKeys?.refresh(window).then(found => {
+            if (!this._showing || !this._card || this._appWindow !== window || found === this._appFound)
+                return;
+            this._setApp(found);
+            if (this._appSection) {
+                this._appSection.opacity = 0;
+                ease(this._ext, this._appSection, {opacity: 255}, {duration: 160});
+            }
+            this._place(this._monitor);
+            this._module.surfacesChanged();
+        });
+        this._appWindow = window;
         const monitor = Main.layoutManager.currentMonitor ?? Main.layoutManager.primaryMonitor;
+        this._monitor = monitor;
         if (!this._veil) {
             this._veil = new St.Widget({style_class: 'amethystora-windows-card-veil', opacity: 0, visible: false});
             Main.layoutManager.uiGroup.add_child(this._veil);
@@ -410,9 +528,7 @@ export class Hold {
         this._veil.set_size(monitor.width, monitor.height);
         Main.layoutManager.uiGroup.set_child_above_sibling(this._veil, null);
         Main.layoutManager.uiGroup.set_child_above_sibling(this._card, null);
-        const [, width] = this._card.get_preferred_width(-1);
-        this._card.set_position(Math.round(monitor.x + (monitor.width - width) / 2),
-            Math.round(monitor.y + monitor.height * 0.19));
+        this._place(monitor);
         this._showing = true;
         this.shownCount++;
         this._veil.show();

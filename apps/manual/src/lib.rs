@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use amethystora_ui::app::{self, App, Shell, Spec};
 use amethystora_ui::frame;
 use amethystora_ui::i18n;
+use amethystora_ui::keep;
 use amethystora_ui::markdown::{self, Block, Section};
 use amethystora_ui::{adw, gdk, gio, glib, gtk, process, store, t, ui};
 use adw::prelude::*;
@@ -175,10 +176,15 @@ impl App for Manual {
     /// The theme changed: the page is drawn again, for the colours its keys are written in
     fn palette(&self) {
         if let Some(index) = self.shown.get() {
-            let at = self.main.vadjustment().value();
+            // The same page where it was read, with the focus where it was: all of it at once, so that its place is
+            // there as soon as it is laid out, rather than coming back block by block
+            let kept = keep::keep(&self.main, &self.article);
             self.render(index);
-            let main = self.main.clone();
-            glib::idle_add_local_once(move || main.vadjustment().set_value(at));
+            if let Some(filling) = self.filling.borrow_mut().as_mut() {
+                filling.advance(usize::MAX);
+                self.headings.replace(filling.headings().to_vec());
+            }
+            kept.restore();
         }
     }
 }

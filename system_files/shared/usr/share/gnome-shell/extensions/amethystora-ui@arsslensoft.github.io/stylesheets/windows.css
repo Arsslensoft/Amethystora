@@ -204,6 +204,33 @@
   color: rgba(239, 228, 255, 0.75);
 }
 
+/* The app in front, under the common shortcuts: its labels may take two lines */
+.amethystora-windows-card-app {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.amethystora-windows-card-app-title {
+  spacing: 8px;
+  margin-bottom: 4px;
+}
+
+.amethystora-windows-card-app-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(239, 228, 255, 0.75);
+}
+
+.amethystora-windows-card-app-row {
+  min-height: 40px;
+  spacing: 12px;
+}
+
+.amethystora-windows-card-app-note {
+  margin-top: 4px;
+}
+
 /* Show desktop */
 .amethystora-windows-desktop-hint {
   padding: 7px 14px;

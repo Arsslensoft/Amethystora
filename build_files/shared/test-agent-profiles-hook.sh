@@ -8,7 +8,9 @@ set -euo pipefail
 
 # Needs the tool program's newer subcommands (profile, sandbox, agent-run): in the Unit and Integration workflows, which run the last
 # published image with only this change's system_files over it, this waits for the image that has them (tests/ci/in-image.sh)
-if ! /usr/libexec/amethystora-agent-tools 2>&1 | grep -q agent-run; then
+# (asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it,
+# so asking that skipped the test everywhere)
+if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
     echo "::warning::test-agent-profiles-hook.sh waits for an image whose amethystora-agent-tools has agent-run"
     exit 0
 fi
@@ -170,4 +172,77 @@ ${TOOLS} profile use default . >/dev/null" 2>/dev/null)"
     [[ ${got} == "name=claude profile=work key=none dir=${WORK} args=" ]] || fail "the hook in fish: ${got}"
 fi
 rm "${H}/.config/amethystora/agent-hook"
+
+# A terminal on a profile (ame agent profile terminal), without the agents' keys even where systemd-run gives it the user
+# manager's environment, which has one of its own here. kitty is started on it by its env option, which every window it
+# opens takes (Ctrl+Shift+Return, T and N), while kitty's own environment, which a link or a program it opens gets, stays
+# off it; another terminal (Ptyxis is one program for all its windows) has it on the shell alone. A split of a kitty that
+# takes remote control carries the variables as kitty's own for that window (--env), which the keys copy
+# (profile_window.py); one on default from a terminal on work takes work's folders away
+cat >"${H}/bin/systemd-run" <<'EOF'
+#!/usr/bin/bash
+while [[ $1 != -- ]]; do shift; done
+shift
+exec env -i PATH="${PATH}" HOME="${HOME}" ANTHROPIC_API_KEY=from-manager "$@"
+EOF
+cat >"${H}/bin/xdg-terminal-exec" <<'EOF'
+#!/usr/bin/bash
+[[ $1 == --print-id ]] && exec cat "${HOME}/terminal-id"
+{
+    echo "terminal pin=${AMETHYSTORA_AGENT_PROFILE_PIN:-none} key=${ANTHROPIC_API_KEY:-none}"
+    "$@" -c 'echo "shell pin=${AMETHYSTORA_AGENT_PROFILE_PIN:-none} key=${ANTHROPIC_API_KEY:-none} dir=${CLAUDE_CONFIG_DIR:-none} in=${PWD}"'
+} >"${HOME}/terminal.out"
+EOF
+cat >"${H}/bin/kitty" <<'EOF'
+#!/usr/bin/bash
+[[ $1 == @ ]] && { printf '%s\n' "$@" >"${HOME}/kitty.out"; exit 0; }
+{
+    echo "terminal pin=${AMETHYSTORA_AGENT_PROFILE_PIN:-none} dir=${CLAUDE_CONFIG_DIR:-none}"
+    while [[ $1 != -- ]]; do [[ $1 == -o ]] && echo "option $2"; shift; done
+    shift
+    "$@" -c 'echo "shell pin=${AMETHYSTORA_AGENT_PROFILE_PIN:-none} key=${ANTHROPIC_API_KEY:-none} dir=${CLAUDE_CONFIG_DIR:-none} in=${PWD}"'
+} >"${HOME}/terminal.out"
+EOF
+chmod 0755 "${H}/bin/systemd-run" "${H}/bin/xdg-terminal-exec" "${H}/bin/kitty"
+terminal() {
+    (cd "${H}/plain" && env -u TMUX -u KITTY_WINDOW_ID -u KITTY_LISTEN_ON SHELL=/usr/bin/bash ANTHROPIC_API_KEY=sk-personal \
+        /usr/bin/amethystora-agent profile terminal work "${H}/work/api" 2>/dev/null)
+    cat "${H}/terminal.out"
+}
+echo kitty.desktop >"${H}/terminal-id"
+got="$(terminal)"
+grep -qx "terminal pin=none dir=none" <<<"${got}" && grep -qx "option env=AMETHYSTORA_AGENT_PROFILE_PIN=work" <<<"${got}" &&
+    grep -qx "option env=CLAUDE_CONFIG_DIR=${WORK}" <<<"${got}" && grep -qx "option env=ANTHROPIC_API_KEY" <<<"${got}" &&
+    grep -qx "shell pin=work key=none dir=${WORK} in=${H}/work/api" <<<"${got}" || fail "a profile kitty: ${got}"
+echo org.gnome.Ptyxis.desktop >"${H}/terminal-id"
+expected="terminal pin=none key=from-manager
+shell pin=work key=none dir=${WORK} in=${H}/work/api"
+[[ "$(terminal)" == "${expected}" ]] || fail "a profile terminal that is not kitty: $(cat "${H}/terminal.out")"
+(cd "${H}/plain" && env -u TMUX KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=unix:@vmlab SHELL=/usr/bin/bash \
+    /usr/bin/amethystora-agent profile terminal work "${H}/work/api" 2>/dev/null)
+got="$(paste -sd ' ' "${H}/kitty.out")"
+[[ ${got} == "@ launch --location=split --cwd=${H}/work/api --env "* && ${got} == *" --env ANTHROPIC_API_KEY --env "* &&
+    ${got} == *" --env AMETHYSTORA_AGENT_PROFILE_PIN=work "* && ${got} == *" --env CLAUDE_CONFIG_DIR=${WORK} "* &&
+    ${got} == *" env --unset="*" --unset=ANTHROPIC_API_KEY "*" /usr/bin/bash" ]] || fail "a profile split of kitty: ${got}"
+(cd "${H}/plain" && env -u TMUX KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=unix:@vmlab SHELL=/usr/bin/bash CLAUDE_CONFIG_DIR="${WORK}" \
+    AMETHYSTORA_AGENT_PROFILE=work /usr/bin/amethystora-agent profile terminal default "${H}/plain" 2>/dev/null)
+got="$(paste -sd ' ' "${H}/kitty.out")"
+[[ ${got} == *" --env CLAUDE_CONFIG_DIR "* && ${got} == *" --env AMETHYSTORA_AGENT_PROFILE_PIN=default "* &&
+    ${got} == *" --unset=CLAUDE_CONFIG_DIR "* && ${got} != *"CLAUDE_CONFIG_DIR=${WORK}"* ]] ||
+    fail "a split on default from a terminal on work: ${got}"
+# A $ in a value (a home folder may have one) reaches kitty doubled, which kitty reads back as one $ (its env option and
+# launch --env expand $NAME)
+D="${BASE}/home\$1"
+mkdir -p "${D}/.config/amethystora" "${D}/plain"
+echo kitty.desktop >"${D}/terminal-id"
+HOME="${D}" XDG_CONFIG_HOME="${D}/.config" "${TOOLS}" profile add work >/dev/null
+dollar="CLAUDE_CONFIG_DIR=${BASE}/home\$\$1/.local/share/amethystora/agent-profiles/work/.claude"
+for rc in "" 1; do
+    (cd "${D}/plain" && env -u TMUX -u KITTY_WINDOW_ID -u KITTY_LISTEN_ON ${rc:+KITTY_WINDOW_ID=1 KITTY_LISTEN_ON=unix:@vmlab} \
+        HOME="${D}" XDG_CONFIG_HOME="${D}/.config" SHELL=/usr/bin/bash \
+        /usr/bin/amethystora-agent profile terminal work "${D}/plain" 2>/dev/null)
+done
+grep -qxF "option env=${dollar}" "${D}/terminal.out" || fail "a \$ to kitty's env option: $(cat "${D}/terminal.out")"
+grep -qxF "${dollar}" "${D}/kitty.out" || fail "a \$ to kitty's launch --env: $(cat "${D}/kitty.out")"
+rm "${H}/bin/systemd-run" "${H}/bin/xdg-terminal-exec" "${H}/bin/kitty" "${H}/terminal-id"
 echo "test-agent-profiles-hook: ok"

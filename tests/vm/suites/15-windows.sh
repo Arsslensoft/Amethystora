@@ -9,7 +9,8 @@
 #   15.2  the switcher: the grid, typing (which keeps it open), Alt+Tab's quick switch, Escape, no shortcut firing on
 #         the typed letters, GNOME's own in the tiling layout, a title that is never markup;
 #   15.3  holding Super: the card and the dock's numbers after a second, no overview on letting go, a tap still opens
-#         it, a short hold or a shortcut shows nothing, the card's rows as this machine has them, the delay key;
+#         it, a short hold or a shortcut shows nothing, the card's rows as this machine has them, the delay key, and the
+#         shortcuts of the app in front (Files) under them;
 #   15.4  hot corners: barriers only for corners in use, a push fires and a slow drift does not, each action;
 #   15.5  show desktop: slivers of exactly 28 px, and every way back;
 #   15.6  touchpad gestures, on a uinput touchpad, or through the recogniser's own entry when libinput takes none;
@@ -302,6 +303,11 @@ keys down:super sleep:5000 up:super &
 held=$!
 check "after holding Super alone for a second the card shows" wait_for 8 card
 check "and the dock numbers its apps" is_true "${UI}.get('dock')?.numbersShown"
+files_section() {
+    test "$(ev "JSON.stringify([${W}.hold.appShown?.title, ${W}.hold.appShown?.rows.find(([n]) => n === 'Type a location')?.[1].join('+')])")" \
+        == '["Files","Ctrl+L"]'
+}
+check "and under the common shortcuts, those of Files, the app in front when Super went down" wait_for 3 files_section
 wait "${held}"
 check "letting go hides the card" wait_for 2 no_card
 check "and the dock's numbers" is_false "${UI}.get('dock')?.numbersShown"

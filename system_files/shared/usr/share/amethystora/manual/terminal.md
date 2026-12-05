@@ -31,7 +31,8 @@ carries and Ptyxis finds among the image's fonts.
 A new window, tab or split opens in the folder you are in. `Ctrl+Shift+Return` splits the window in front
 along its longer side, `Ctrl+Shift+]` and `Ctrl+Shift+[` move between the splits, and `Ctrl+Shift+L` shows one
 at a time and back. A tab whose window printed something while it was behind carries a ●. Pointing at a link
-shows where it really goes.
+shows where it really goes. From a terminal of `ame agent profile terminal` the new one is on the same
+profile ([agent profiles](agent-profiles.md#two-at-once)).
 
 `Ctrl+Shift+/` searches what scrolled past, `Ctrl+Shift+G` shows the last command's output alone,
 `Ctrl+Shift+E` picks a link to open with the keyboard, `Ctrl+Shift+P` then `F` a path to type, and

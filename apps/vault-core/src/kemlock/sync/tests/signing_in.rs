@@ -1,4 +1,4 @@
-//! Signing in (`spec-protocol.md` 2): a Kemlock-only account by OPAQUE, a Compatible one through the Bitwarden hash once, the no-downgrade
+//! Signing in (`spec-protocol.md` 2): an account by OPAQUE, the no-downgrade
 //! record, the second steps, the Argon2id bounds and the person's confirmation, and the account's keys opened and checked.
 
 use serde_json::Value;
@@ -7,17 +7,10 @@ use super::common::*;
 use crate::kemlock::conv::b64_decode;
 use crate::kemlock::master::{self, Confirm, DEFAULT_PARAMS, KdfParams};
 use crate::kemlock::sync::dpop::DpopKey;
-use crate::kemlock::sync::fake::{self, Attack, BASE, EMAIL_CODE, FakeKemlock, RECOVERY_CODE, TOTP_CODE};
+use crate::kemlock::sync::fake::{Attack, BASE, EMAIL_CODE, FakeKemlock, RECOVERY_CODE, TOTP_CODE};
 use crate::kemlock::sync::signin::{self, Attempt, Step, confirm_token, finish_email};
 use crate::kemlock::sync::word;
-use crate::sync::api::Problem;
-use crate::sync::crypto::KdfProblem;
-
-fn compatible() -> FakeKemlock {
-    let mut fake = FakeKemlock::new(BASE);
-    fake.make_compatible_account(EMAIL, PASSWORD);
-    fake
-}
+use crate::sync::api::{KdfProblem, Problem};
 
 fn totp(code: &str) -> impl FnOnce(&mut Tweak) + '_ {
     move |t| t.second = Some(("totp".into(), code.into()))
@@ -30,7 +23,7 @@ fn refuses_before_deriving(fake: &mut FakeKemlock, tweak: impl FnOnce(&mut Tweak
     let mut tweaked = Tweak::default();
     tweak(&mut tweaked);
     let attempt = tweaked.attempt(&address, EMAIL, PASSWORD, &key);
-    match signin::sign_in(fake, &attempt, &|_, _, _| panic!("a key was made under settings that were refused"), &fake::bitwarden_derive) {
+    match signin::sign_in(fake, &attempt, &|_, _, _| panic!("a key was made under settings that were refused")) {
         Err(problem) => problem,
         Ok(_) => panic!("signed in"),
     }
@@ -52,8 +45,6 @@ fn a_kemlock_only_account_signs_in_by_opaque_and_opens_its_keys() {
     let mut fake = server();
     let key = DpopKey::generate();
     let done = connected(sign(&mut fake, EMAIL, PASSWORD, &key, |_| {}));
-    assert!(!done.enrolled);
-    assert!(done.state.opaque_seen, "OPAQUE worked: the Bitwarden route is closed from now on");
     assert_eq!(done.state.key_version, 1);
     assert_eq!(done.state.params(), DEFAULT_PARAMS);
     assert_eq!(done.state.dpop_key, key.to_hex().as_str());
@@ -66,9 +57,9 @@ fn a_kemlock_only_account_signs_in_by_opaque_and_opens_its_keys() {
     // The device is named for what it is
     assert_eq!(account.devices.len(), 1);
     assert_eq!((account.devices[0].name.as_str(), account.devices[0].kind.as_str()), ("Amethystora Vault", "amethystora"));
-    // The password and its Bitwarden hash never went anywhere, and neither did the Bitwarden API
+    // The password never went anywhere
     let sent = everything_sent(&fake);
-    assert!(!sent.contains(PASSWORD) && !sent.contains("masterPasswordHash") && !sent.contains("/identity"));
+    assert!(!sent.contains(PASSWORD));
     // Every call that needs a proof carried one, all under one key
     let proofs: Vec<String> = fake.seen.iter().filter_map(|seen| seen.header("dpop").map(jwk_x)).collect();
     assert!(proofs.len() >= 3 && proofs.iter().all(|x| *x == proofs[0]));
@@ -78,19 +69,13 @@ fn a_kemlock_only_account_signs_in_by_opaque_and_opens_its_keys() {
 }
 
 #[test]
-fn a_second_sign_in_is_the_same_device_and_the_bitwarden_identifier_joins_the_row() {
+fn a_second_sign_in_is_the_same_device() {
     let mut fake = server();
     let first = connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {}));
     let id = first.tokens.device_id.clone();
     let again = connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |t| t.device_id = Some(id.clone())));
     assert_eq!(again.tokens.device_id, id);
     assert_eq!(fake.account(EMAIL).devices.len(), 1);
-    // One row on both APIs when the connection used the Bitwarden one too; the id is then ignored
-    let joined = connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |t| t.bitwarden_device = Some("bw-device-1".into())));
-    assert_eq!(fake.account(EMAIL).devices.iter().filter(|d| d.bitwarden.as_deref() == Some("bw-device-1")).count(), 1);
-    let again = connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |t| t.bitwarden_device = Some("bw-device-1".into())));
-    assert_eq!(again.tokens.device_id, joined.tokens.device_id);
-    assert_eq!(joined.state.bitwarden_device.as_deref(), Some("bw-device-1"));
 }
 
 #[test]
@@ -98,101 +83,9 @@ fn a_wrong_password_is_not_told_from_a_server_that_is_not_the_one_set_up() {
     let mut fake = server();
     let attempted = sign(&mut fake, EMAIL, "not the password", &DpopKey::generate(), |_| {});
     assert_eq!(attempted.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert_eq!(fake.account(EMAIL).bitwarden_hash_received, 0);
     // An email the server does not know is answered the same way
     let attempted = sign(&mut fake, "nobody@example.test", PASSWORD, &DpopKey::generate(), |_| {});
     assert_eq!(attempted.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-}
-
-#[test]
-fn a_vault_that_saw_opaque_work_never_sends_the_bitwarden_hash() {
-    let mut fake = compatible();
-    fake.seen.clear();
-    let attempted = sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |t| t.opaque_seen = true);
-    assert_eq!(attempted.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert_eq!(fake.account(EMAIL).bitwarden_hash_received, 0);
-    let sent = everything_sent(&fake);
-    assert!(!sent.contains("/identity") && !sent.contains("bitwarden"), "{sent}");
-    // Nor does a server that does not offer the route
-    let mut fake = compatible();
-    fake.features.retain(|feature| feature != "bitwarden-enrol");
-    let attempted = sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {});
-    assert_eq!(attempted.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert!(!everything_sent(&fake).contains("masterPasswordHash"));
-}
-
-// --- A Compatible account ------------------------------------------------------------------------------------------------------
-
-#[test]
-fn a_compatible_account_is_enrolled_once_with_the_bitwarden_hash_and_keeps_its_key() {
-    let mut fake = compatible();
-    assert_eq!(fake.account(EMAIL).key_version, 0);
-    let key = DpopKey::generate();
-    let done = connected(sign(&mut fake, EMAIL, PASSWORD, &key, |_| {}));
-    assert!(done.enrolled && done.state.opaque_seen);
-    let account = fake.account(EMAIL);
-    assert_eq!(account.bitwarden_hash_received, 1, "the hash went once");
-    assert_eq!(account.key_version, 1);
-    // The Kemlock keys are made around the key the account already had: the same 64 bytes open both
-    assert_eq!(done.root.as_bytes(), account.bw.as_ref().unwrap().user.bytes());
-    assert_eq!(done.root.as_bytes(), account.root.as_ref().unwrap().as_bytes());
-    assert_eq!(account.kdf, DEFAULT_PARAMS);
-    assert_eq!(account.salt.len(), 16);
-    account.keys();
-    // One request of each, under one DPoP key, and what went to the Bitwarden API was its prelogin alone
-    for part in ["/auth/bitwarden/start", "/auth/bitwarden/finish"] {
-        assert_eq!(fake.requests_to(part), 1, "{part}");
-    }
-    assert_eq!(fake.requests_to("/identity/"), 1);
-    let proofs: Vec<String> = fake.seen.iter().filter_map(|seen| seen.header("dpop").map(jwk_x)).collect();
-    assert!(proofs.iter().all(|x| *x == proofs[0]));
-    // The master password itself is never sent, only its Bitwarden hash
-    assert!(!everything_sent(&fake).contains(PASSWORD));
-    // The next sign-in, from another device, is OPAQUE's and sends nothing to Bitwarden
-    let seen_before = fake.seen.len();
-    let next = connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {}));
-    assert!(!next.enrolled);
-    assert_eq!(fake.account(EMAIL).bitwarden_hash_received, 1);
-    assert!(fake.seen[seen_before..].iter().all(|seen| !seen.path().contains("/identity") && !seen.path().contains("bitwarden")));
-}
-
-#[test]
-fn a_wrong_password_against_an_enrolled_account_is_refused_and_the_hash_of_it_is_the_only_thing_sent() {
-    let mut fake = compatible();
-    connected(sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {}));
-    let attempted = sign(&mut fake, EMAIL, "not the password", &DpopKey::generate(), |_| {});
-    assert_eq!(attempted.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert_eq!(fake.account(EMAIL).bitwarden_hash_received, 2);
-}
-
-#[test]
-fn a_compatible_account_with_an_authenticator_needs_its_code_and_then_the_next_one() {
-    let mut fake = compatible();
-    fake.require_totp(EMAIL, TOTP_CODE);
-    let key = DpopKey::generate();
-    // No code given: the person is asked (an authenticator, 0)
-    assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &key, |_| {}).err(), Some(Problem::TwoFactor(vec![0])));
-    assert_eq!(fake.account(EMAIL).key_version, 0, "nothing enrolled without it");
-    // A wrong code refuses the enrolment and enrols nothing
-    assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &key, totp("000000")).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
-    assert_eq!(fake.account(EMAIL).key_version, 0);
-    // The right one enrols; the sign-in after it asks for a second step again, and a code is used once, so the person gives the next
-    assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &key, totp(TOTP_CODE)).err(), Some(Problem::TwoFactor(vec![0])));
-    assert_eq!(fake.account(EMAIL).key_version, 1, "enrolled");
-    assert_eq!(sign(&mut fake, EMAIL, PASSWORD, &key, totp(TOTP_CODE)).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)), "a code is single use");
-    fake.require_totp(EMAIL, "654321");
-    let done = connected(sign(&mut fake, EMAIL, PASSWORD, &key, totp("654321")));
-    assert!(done.state.opaque_seen);
-}
-
-#[test]
-fn a_compatible_account_whose_only_second_step_is_a_security_key_cannot_be_enrolled_here() {
-    let mut fake = compatible();
-    fake.account_mut(EMAIL).bw_two_factor = Some(vec!["webauthn".into()]);
-    let attempted = sign(&mut fake, EMAIL, PASSWORD, &DpopKey::generate(), |_| {});
-    assert_eq!(attempted.err(), Some(Problem::Kemlock(word::ENROL_NEEDS_TOTP)));
-    assert_eq!(fake.account(EMAIL).key_version, 0);
-    assert_eq!(fake.requests_to("/auth/bitwarden/finish"), 0);
 }
 
 // --- Second steps ---------------------------------------------------------------------------------------------------------------
@@ -239,7 +132,7 @@ fn the_codes_email_is_asked_for_kept_for_five_minutes_and_given() {
     let Ok(Step::EmailSent(pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("an email was to be sent") };
     assert_eq!(fake.account(EMAIL).email_sent, 1);
     let address = fake.server();
-    let done = match finish_email(&mut fake, &address, *pending, EMAIL_CODE, None) {
+    let done = match finish_email(&mut fake, &address, *pending, EMAIL_CODE) {
         Ok(Step::Connected(done)) => done,
         _ => panic!("not connected"),
     };
@@ -247,10 +140,10 @@ fn the_codes_email_is_asked_for_kept_for_five_minutes_and_given() {
     assert_eq!(done.root.as_bytes(), fake.account(EMAIL).root.as_ref().unwrap().as_bytes());
     // A wrong code, and one kept too long
     let Ok(Step::EmailSent(pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("sent") };
-    assert_eq!(finish_email(&mut fake, &address, *pending, "000000", None).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
+    assert_eq!(finish_email(&mut fake, &address, *pending, "000000").err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
     let Ok(Step::EmailSent(mut pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("sent") };
     pending.born -= 6 * 60;
-    assert_eq!(finish_email(&mut fake, &address, *pending, EMAIL_CODE, None).err(), Some(Problem::LoginExpired));
+    assert_eq!(finish_email(&mut fake, &address, *pending, EMAIL_CODE).err(), Some(Problem::LoginExpired));
     assert_eq!(fake.account(EMAIL).email_sent, 3);
 }
 
@@ -360,8 +253,8 @@ fn the_real_argon2id_signs_in_too() {
     let address = fake.server();
     let key = DpopKey::generate();
     let real = |password: &str, salt: &[u8], params: &KdfParams| master::master_key(password, salt, params).map_err(|_| Problem::BadResponse);
-    let attempt = Attempt { server: &address, email: EMAIL, password: PASSWORD, confirmed: None, second: None, start: None, pinned: None, device_id: None, bitwarden_device: None, opaque_seen: false, dpop: &key };
-    let done = match signin::sign_in(&mut fake, &attempt, &real, &fake::bitwarden_derive) {
+    let attempt = Attempt { server: &address, email: EMAIL, password: PASSWORD, confirmed: None, second: None, start: None, pinned: None, device_id: None, dpop: &key };
+    let done = match signin::sign_in(&mut fake, &attempt, &real) {
         Ok(Step::Connected(done)) => done,
         _ => panic!("not connected"),
     };

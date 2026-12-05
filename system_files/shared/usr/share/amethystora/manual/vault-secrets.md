@@ -65,27 +65,5 @@ sealed once, when the last has ended.
 
 ## In your browser
 
-The Vault has no browser extension of its own. Bitwarden's works with the account [Sync](vault-sync.md#sync) uses and fills your
-logins and sign-in codes in Firefox and the Chromium family. Nothing is installed for you, nothing is written into your browser's
-folders, and **the image's Firefox stays exactly as it was built.** **In your browser**, in the window, shows these steps, with
-your server's address ready to copy once Sync is connected.
-
-1. **Connect Sync** to your Vaultwarden or Bitwarden server ([Sync](vault-sync.md#sync)).
-2. **Install Bitwarden's extension** from your browser's store: the window has buttons for Firefox, for Chrome, Chromium and
-   Brave, and for Edge.
-3. **Point it at your server.** On its sign-in screen, open the list beside *Logging in on*, choose the self-hosted server, paste
-   your server's address as the Server URL and save.
-4. **Sign in with the same account** Sync connected to.
-
-### What fills there
-
-- **Only what syncs.** Items that do not sync stay on this computer. The Sync page says which
-  kinds are which.
-- **Not on a Kemlock Server.** There the Vault's items are Kemlock's own ([Sync](vault-sync.md#kemlock-server)), which Bitwarden's
-  extension does not read: open them in the Kemlock app or web vault.
-- **A server with its own certificate authority** must be trusted by the browser too.
-- **A Flatpak browser works too**, since it talks to your server, not this computer.
-- **The extension is Bitwarden's**, a trademark of its owner. The Vault works with it and is not made by or connected with it;
-  Bitwarden's help pages describe it.
-- With [browser protection](network-security.md#browser-protection) on, Bitwarden's extension is among those allowed.
-- An earlier image could put a small file in your browser's folders for an extension of the Vault's own; the next login takes it away.
+The Vault has no browser extension of its own, and nothing is installed for you or written into your browser's folders: **the image's
+Firefox stays exactly as it was built.** An earlier image could put a small file in your browser's folders for an extension of the Vault's own; the next login takes it away.

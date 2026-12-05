@@ -10,8 +10,8 @@ Type=exec
 RemainAfterExit=yes
 ExecStart=/usr/libexec/amethystora-start-times record
 Nice=10
-# What it cost, for `systemctl show -p CPUUsageNSec -p IOReadBytes` once the start is over
-CPUAccounting=yes
+# What it cost, for `systemctl show -p CPUUsageNSec -p IOReadBytes` once the start is over: CPU time systemd 258 and
+# later always count (CPUAccounting= is ignored, and said so in the journal at every boot)
 IOAccounting=yes
 IOSchedulingClass=idle
 StateDirectory=amethystora/start-times

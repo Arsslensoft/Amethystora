@@ -21,6 +21,8 @@ pub struct Vaults {
     list: gtk::Box,
     logos_words: gtk::Label,
     logos_button: gtk::Button,
+    /// What the list was last drawn from: read again the same, it is left as it is
+    drawn: amethystora_ui::keep::Drawn,
     me: std::cell::RefCell<std::rc::Weak<Vaults>>,
 }
 
@@ -80,7 +82,7 @@ impl Vaults {
         page.append(&backup);
 
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(Vaults { vault: vault.clone(), root, list, logos_words, logos_button: logos_button.clone(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
+        let this = Rc::new(Vaults { vault: vault.clone(), root, list, logos_words, logos_button: logos_button.clone(), drawn: Default::default(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         let weak = this.me.borrow().clone();
         logos_button.connect_clicked(move |_| {
@@ -92,6 +94,11 @@ impl Vaults {
     }
 
     fn draw(&self, status: &Value) {
+        if !self.drawn.changed(&status["vaults"]) {
+            return;
+        }
+        // Drawn again where it was scrolled to, with the focus where it was
+        let kept = amethystora_ui::keep::keep(&self.root, &self.list);
         ui::clear(&self.list);
         for vault in status["vaults"].as_array().into_iter().flatten() {
             let open = vault["open"] == json!(true);
@@ -142,6 +149,7 @@ impl Vaults {
             }
             self.list.append(&row);
         }
+        kept.restore();
     }
 
     fn draw_logos(&self) {

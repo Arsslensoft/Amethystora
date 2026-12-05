@@ -89,7 +89,7 @@ fn a_first_run_writes_every_kind_as_its_kemlock_item_and_signs_the_manifest() {
         assert!(!sent.contains(secret), "{secret} went out in the clear");
     }
     // The connection keeps where it stands
-    let state = client.connection.kemlock.as_ref().unwrap();
+    let state = &client.connection.kemlock;
     assert!(state.cursor.is_some());
     assert_eq!(state.manifest_counter, 1);
     assert_eq!(client.links.len(), 9);
@@ -203,7 +203,7 @@ fn a_cursor_the_server_forgot_is_read_again_from_nothing_once() {
     assert!(reads.iter().any(|url| url.contains("since=")));
     assert_eq!(client.links.len(), 9);
     // The cursor is stored again from the second read
-    assert!(client.connection.kemlock.as_ref().unwrap().cursor.is_some());
+    assert!(client.connection.kemlock.cursor.is_some());
     assert_clean(&client.sync(&mut fake).problem);
 }
 
@@ -429,9 +429,7 @@ fn many_items_gone_at_once_stop_the_run_until_a_person_says_so() {
 #[test]
 fn the_manifest_lists_what_the_vault_does_not_read_and_what_is_not_the_persons_own() {
     let mut fake = server();
-    // What other apps keep: a Bitwarden copy, an item of a kind this client does not read, a note of the app's, and a space's item
-    let cipher = json!({"id": "11111111-2222-4333-8444-555555555555", "type": 1, "name": "2.abc|def|ghi"});
-    fake.plant_bw(EMAIL, "login", &cipher);
+    // What other apps keep: an item of a kind this client does not read, a note of the app's, and a space's item
     let future = fake.plant_item(EMAIL, "future-kind", &json!({"id": "99999999-8888-4777-8666-555555555555", "anything": [1]}));
     let note = fake.plant_item(EMAIL, "note", &json!({"id": "2f6b8d0e-4a1c-4e3f-a5b7-c9d1e3f5a7b9", "title": "Wi-Fi", "text": "Network: Larkspur", "addedAt": 1}));
     let foreign = fake.plant_foreign(EMAIL, &json!({"id": "x", "name": "a space's"}));
@@ -441,22 +439,20 @@ fn the_manifest_lists_what_the_vault_does_not_read_and_what_is_not_the_persons_o
     let outcome = client.sync(&mut fake);
     assert_clean(&outcome.problem);
     // None of it was written, deleted or taken
-    for id in ["11111111-2222-4333-8444-555555555555", &future, &note] {
+    for id in [&future, &note] {
         assert_eq!(fake.revision_of(EMAIL, id), Some(1), "{id}");
         assert!(!fake.wire_of(EMAIL, id).unwrap().deleted);
     }
     assert_eq!(client.locals.len(), 1);
-    // The manifest the client signed lists them all as they were, bw's by the hash of its cipher's bytes, and not the space's
+    // The manifest the client signed lists them all as they were, and not the space's
     let manifest = verified_manifest(&fake);
     assert_eq!(manifest.counter, 2);
     let listed: Vec<String> = manifest.entries.iter().map(|entry| entry.item_id.to_string()).collect();
-    for id in ["11111111-2222-4333-8444-555555555555", &future, &note, &sid(&fake, PASSWORD_ID)] {
+    for id in [&future, &note, &sid(&fake, PASSWORD_ID)] {
         assert!(listed.contains(&id.to_string()), "{id} in {listed:?}");
     }
     assert!(!listed.contains(&foreign));
-    let bw = manifest.entries.iter().find(|entry| entry.item_id.to_string() == "11111111-2222-4333-8444-555555555555").unwrap();
-    assert_eq!(bw.ciphertext_hash, sha(cipher.to_string().as_bytes()));
-    assert_eq!(client.links.len(), 4);
+    assert_eq!(client.links.len(), 3);
 }
 
 #[test]
@@ -471,7 +467,7 @@ fn items_no_manifest_lists_are_held_out_of_the_merge_until_one_does_and_a_day_st
     let outcome = client.sync(&mut fake);
     assert_clean(&outcome.problem);
     assert!(!client.has("password", unlisted), "held out of the merge");
-    assert!(client.connection.kemlock.as_ref().unwrap().held.contains_key(unlisted));
+    assert!(client.connection.kemlock.held.contains_key(unlisted));
     // What this client writes meanwhile does not vouch for it
     client.put("backup-codes", CODES_ID, with_id(backup_codes("GitHub"), CODES_ID));
     assert_clean(&client.sync(&mut fake).problem);
@@ -482,7 +478,7 @@ fn items_no_manifest_lists_are_held_out_of_the_merge_until_one_does_and_a_day_st
     let outcome = client.sync(&mut fake);
     assert_clean(&outcome.problem);
     assert!(client.has("password", unlisted));
-    assert!(client.connection.kemlock.as_ref().unwrap().held.is_empty());
+    assert!(client.connection.kemlock.held.is_empty());
     // One that stays unlisted for a day stops the run: the server handed back something no device vouches for
     let unlisted2 = "00000000-0000-4000-8000-0000000000bb";
     fake.plant_item(EMAIL, "login", &json!({"id": unlisted2, "name": "Unlisted too", "username": "u", "password": "p", "websites": ["unlisted2.example"], "addedAt": 1}));
@@ -585,7 +581,7 @@ fn a_manifest_another_device_signed_first_is_read_and_signed_above() {
     // The other device signed counter 1 (and listed what the server holds); this one signed above it
     let manifest = verified_manifest(&fake);
     assert_eq!((manifest.counter, manifest.entries.len()), (2, 1));
-    assert_eq!(client.connection.kemlock.as_ref().unwrap().manifest_counter, 2);
+    assert_eq!(client.connection.kemlock.manifest_counter, 2);
     assert_eq!(fake.requests_to("/manifests/"), 4, "a read, two writes, and the read between them");
 }
 
@@ -613,8 +609,7 @@ fn the_first_write_of_an_item_names_no_revision_it_replaces() {
 fn every_kind_but_keys_certificates_and_files_is_on_by_default_here_and_a_kind_turned_off_is_not_written() {
     let mut fake = server();
     let mut client = Client::connect(&mut fake, EMAIL);
-    // Connecting says yes to the account, not to sending a private key: keys, certificates and files wait to be chosen, as on
-    // Bitwarden's API
+    // Connecting says yes to the account, not to sending a private key: keys, certificates and files wait to be chosen
     client.connection.kinds.clear();
     for kind in ["password", "authenticator", "backup-codes"] {
         assert_eq!(client.connection.kind_choice(kind), "on", "{kind}");
@@ -671,10 +666,6 @@ fn a_run_that_cannot_read_what_it_needs_asks_nothing_of_the_server() {
     let persist = |_: &str| true;
     assert_eq!(engine::run(&mut fake, &crate::sync::convert::Direct, input(client.connection.clone(), 2, false), &persist).problem, Some(Problem::LocalUnreadable(2)));
     assert_eq!(engine::run(&mut fake, &crate::sync::convert::Direct, input(client.connection.clone(), 0, true), &persist).problem, Some(Problem::LinksUnreadable));
-    // A connection that is not a Kemlock one has no business here
-    let mut other = client.connection.clone();
-    other.kemlock = None;
-    assert_eq!(engine::run(&mut fake, &crate::sync::convert::Direct, input(other, 0, false), &persist).problem, Some(Problem::CannotOpen));
     // A root key that is not the account's does not open its keys, and nothing is sent
     let mut wrong = client.connection.clone();
     wrong.user_key = crate::seal::hex(&[7u8; 64]);
@@ -942,7 +933,7 @@ fn a_manifest_re_signed_after_another_device_signed_keeps_what_that_device_wrote
     let outcome = client.sync(&mut fake);
     assert_clean(&outcome.problem);
     assert!(client.has("password", OTHER_ENTRY));
-    assert!(client.connection.kemlock.as_ref().unwrap().held.is_empty());
+    assert!(client.connection.kemlock.held.is_empty());
 }
 
 #[test]

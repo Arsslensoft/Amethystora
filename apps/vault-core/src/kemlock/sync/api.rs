@@ -319,35 +319,6 @@ impl<'a> KemApi<'a> {
         if answer.ok() { Ok(()) } else { Err(answer.problem()) }
     }
 
-    /// The Compatible account's one-time enrolment, its first call: the Bitwarden user key as the Bitwarden API keeps it, OPAQUE's
-    /// registration response and a ticket
-    pub fn bitwarden_start(&mut self, email: &str, hash: &str, request: &[u8]) -> Result<BitwardenStart, Problem> {
-        let answer = self.json_post("/auth/bitwarden/start", &json!({"email": email, "masterPasswordHash": hash, "request": b64_encode(request)}), Mode::Proof)?;
-        if matches!(answer.status, 401 | 409) {
-            return Err(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER));
-        }
-        if !answer.ok() {
-            return Err(answer.problem());
-        }
-        let body = answer.json()?;
-        let text = |name: &str| body.get(name).and_then(Value::as_str);
-        Ok(BitwardenStart {
-            user_id: text("userId").filter(|id| api::is_uuid(id)).ok_or(Problem::BadResponse)?.to_string(),
-            key: text("key").ok_or(Problem::BadResponse)?.to_string(),
-            response: text("response").and_then(|text| b64_decode(text).ok()).ok_or(Problem::BadResponse)?,
-            ticket: text("ticket").filter(|ticket| ticket.len() <= 4096).ok_or(Problem::BadResponse)?.to_string(),
-            two_factor: body.get("twoFactor").and_then(Value::as_array).into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect(),
-        })
-    }
-
-    pub fn bitwarden_finish(&mut self, body: &Value) -> Result<(), Problem> {
-        let answer = self.json_post("/auth/bitwarden/finish", body, Mode::Proof)?;
-        if answer.status == 401 {
-            return Err(Problem::Kemlock(word::SECOND_STEP_REFUSED));
-        }
-        if answer.ok() { Ok(()) } else { Err(answer.problem()) }
-    }
-
     /// A new token pair for a refresh token, which is spent by it
     pub fn refresh(&mut self, refresh_token: &str) -> Result<Tokens, Problem> {
         let answer = self.json_post("/auth/token", &json!({"grantType": "refresh_token", "refreshToken": refresh_token}), Mode::Proof)?;
@@ -553,14 +524,6 @@ pub enum SignedIn {
     SecondStep { challenge: String, methods: Vec<String> },
 }
 
-pub struct BitwardenStart {
-    pub user_id: String,
-    pub key: String,
-    pub response: Vec<u8>,
-    pub ticket: String,
-    pub two_factor: Vec<String>,
-}
-
 fn tokens(body: &Value) -> Result<Tokens, Problem> {
     let text = |name: &str| body.get(name).and_then(Value::as_str);
     if text("tokenType") != Some("DPoP") {
@@ -648,7 +611,7 @@ impl ServerConfig {
 }
 
 /// The server is a Kemlock Server when, and only when, its own config says so: the answer is 200, JSON, `server` is
-/// `kemlock-server` and `apiVersions` holds `v1`. Anything else is not one, which keeps the Bitwarden back end.
+/// `kemlock-server` and `apiVersions` holds `v1`. Anything else is not one.
 pub fn read_config(answer: &Answer) -> Option<ServerConfig> {
     if answer.status != 200 || answer.body.len() > 512 * 1024 {
         return None;
@@ -668,11 +631,6 @@ pub fn read_config(answer: &Answer) -> Option<ServerConfig> {
 /// checked against the second, so a difference makes every proof fail
 pub fn same_domain(typed: &str, domain: &str) -> bool {
     super::dpop::htu(typed.trim_end_matches('/')).trim_end_matches('/') == super::dpop::htu(domain.trim_end_matches('/')).trim_end_matches('/')
-}
-
-/// Asked of the Bitwarden API's config: the hint that `/kem/v1` exists. Only a hint; the answer of `/kem/v1/config` decides.
-pub fn hints_kemlock(config: &Value) -> bool {
-    config.get("kemlock").and_then(|kemlock| kemlock.get("versions")).and_then(Value::as_array).is_some_and(|versions| versions.iter().any(|v| v.as_str() == Some("v1")))
 }
 
 #[cfg(test)]
@@ -695,13 +653,6 @@ mod tests {
         assert!(!same_domain("https://vault.test/x", "https://vault.test"));
     }
 
-    #[test]
-    fn the_bitwarden_configs_hint_is_only_a_hint() {
-        assert!(hints_kemlock(&json!({"kemlock": {"api": "https://x/kem/v1", "versions": ["v1"]}})));
-        assert!(!hints_kemlock(&json!({"server": {"name": "Vaultwarden"}})));
-        assert!(!hints_kemlock(&json!({"kemlock": {"versions": ["v2"]}})));
-    }
-
     fn answer(status: u16, body: Value) -> Answer {
         let slug = body.get("type").and_then(Value::as_str).and_then(|t| t.strip_prefix("urn:kemlock:problem:")).map(str::to_string);
         Answer { status, body: Zeroizing::new(serde_json::to_vec(&body).unwrap()), headers: Vec::new(), slug }
@@ -712,7 +663,7 @@ mod tests {
         let ok = answer(200, json!({"server": "kemlock-server", "apiVersions": ["v1"], "version": "0.1.2", "domain": "http://x", "features": ["opaque", "dpop", "sync"]}));
         let config = read_config(&ok).unwrap();
         assert!(config.has("dpop") && !config.has("manifest"));
-        assert!(read_config(&answer(200, json!({"server": "Vaultwarden", "apiVersions": ["v1"]}))).is_none());
+        assert!(read_config(&answer(200, json!({"server": "something-else", "apiVersions": ["v1"]}))).is_none());
         assert!(read_config(&answer(200, json!({"server": "kemlock-server", "apiVersions": ["v2"]}))).is_none());
         assert!(read_config(&answer(404, json!({}))).is_none());
     }
