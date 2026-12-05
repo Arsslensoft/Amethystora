@@ -783,6 +783,40 @@ fn turning_sync_off_signs_the_device_out_and_removes_the_connection_and_the_link
 }
 
 #[test]
+fn a_connection_of_a_kind_that_is_gone_is_dropped_when_the_vault_opens_and_the_person_is_told_once() {
+    use amethystora_vault_core::sync::merge::KIND_LINK;
+    let rig = rig("kem-legacy", Settings::default());
+    rig.set_up();
+    rig.password("p1", "Example", "person", "pw", "");
+    // What an earlier version kept: a connection with no Kemlock state in it, and links; laid in the closed vault, which opens again
+    rig.inject(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, &json!({"address": "https://old.example.test", "email": "sam@old.example.test"}));
+    rig.inject(KIND_LINK, "0", "links", &Value::Null, &json!([]));
+    assert_eq!(rig.items("password").len(), 1, "the vault keeps its items");
+    assert!(rig.items(KIND_CONNECTION).is_empty(), "the connection is gone");
+    assert!(rig.items(KIND_LINK).is_empty(), "and the links");
+    // Said once, in the status, and no server is connected
+    let status = rig.status();
+    assert_eq!((status["connected"].clone(), status["note"].clone()), (json!(false), json!("legacy-removed")));
+    assert!(rig.status().get("note").is_none_or(Value::is_null), "the second status does not say it again");
+    // Nothing runs against any server
+    assert!(rig.kem.lock().unwrap().seen.is_empty());
+
+    // A real Kemlock connection is left as it is by an opening
+    let rig = self::rig("kem-legacy-not", Settings::default());
+    rig.set_up();
+    assert_eq!(rig.connect()["ok"], json!(true));
+    rig.synced();
+    let before = rig.connection()["kemlock"]["device_id"].clone();
+    rig.with_store(true, |_| ());
+    let status = rig.status();
+    assert_eq!(status["connected"], json!(true), "{status}");
+    assert!(status.get("note").is_none_or(Value::is_null));
+    let after = rig.connection()["kemlock"]["device_id"].clone();
+    assert_eq!(before, after);
+    assert!(before.is_string(), "{before}");
+}
+
+#[test]
 fn a_server_that_signs_out_is_still_left_when_it_cannot_be_reached() {
     let rig = rig("kem-off-down", Settings::default());
     rig.set_up();
