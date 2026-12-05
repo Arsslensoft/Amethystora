@@ -89,7 +89,7 @@ fn a_first_run_writes_every_kind_as_its_kemlock_item_and_signs_the_manifest() {
         assert!(!sent.contains(secret), "{secret} went out in the clear");
     }
     // The connection keeps where it stands
-    let state = client.connection.kemlock;
+    let state = &client.connection.kemlock;
     assert!(state.cursor.is_some());
     assert_eq!(state.manifest_counter, 1);
     assert_eq!(client.links.len(), 9);

@@ -7,7 +7,7 @@ use super::common::*;
 use crate::kemlock::conv::b64_decode;
 use crate::kemlock::master::{self, Confirm, DEFAULT_PARAMS, KdfParams};
 use crate::kemlock::sync::dpop::DpopKey;
-use crate::kemlock::sync::fake::{self, Attack, BASE, EMAIL_CODE, FakeKemlock, RECOVERY_CODE, TOTP_CODE};
+use crate::kemlock::sync::fake::{Attack, BASE, EMAIL_CODE, FakeKemlock, RECOVERY_CODE, TOTP_CODE};
 use crate::kemlock::sync::signin::{self, Attempt, Step, confirm_token, finish_email};
 use crate::kemlock::sync::word;
 use crate::sync::api::{KdfProblem, Problem};
@@ -132,7 +132,7 @@ fn the_codes_email_is_asked_for_kept_for_five_minutes_and_given() {
     let Ok(Step::EmailSent(pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("an email was to be sent") };
     assert_eq!(fake.account(EMAIL).email_sent, 1);
     let address = fake.server();
-    let done = match finish_email(&mut fake, &address, *pending, EMAIL_CODE, None) {
+    let done = match finish_email(&mut fake, &address, *pending, EMAIL_CODE) {
         Ok(Step::Connected(done)) => done,
         _ => panic!("not connected"),
     };
@@ -140,10 +140,10 @@ fn the_codes_email_is_asked_for_kept_for_five_minutes_and_given() {
     assert_eq!(done.root.as_bytes(), fake.account(EMAIL).root.as_ref().unwrap().as_bytes());
     // A wrong code, and one kept too long
     let Ok(Step::EmailSent(pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("sent") };
-    assert_eq!(finish_email(&mut fake, &address, *pending, "000000", None).err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
+    assert_eq!(finish_email(&mut fake, &address, *pending, "000000").err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
     let Ok(Step::EmailSent(mut pending)) = sign(&mut fake, EMAIL, PASSWORD, &key, |t| t.send_email = true) else { panic!("sent") };
     pending.born -= 6 * 60;
-    assert_eq!(finish_email(&mut fake, &address, *pending, EMAIL_CODE, None).err(), Some(Problem::LoginExpired));
+    assert_eq!(finish_email(&mut fake, &address, *pending, EMAIL_CODE).err(), Some(Problem::LoginExpired));
     assert_eq!(fake.account(EMAIL).email_sent, 3);
 }
 
