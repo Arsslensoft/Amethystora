@@ -345,10 +345,21 @@ impl Drop for Busy {
 /// one asking for another address, account or certificate, is asked about anew. It goes with the connection.
 struct Approved {
     by: Weak<Peer>,
+    /// What was said yes to: a connection (`Op::Connect`) or a move (`Op::Move`), never both with one yes
+    op: Op,
     address: String,
     email: String,
     pin: Option<String>,
     steps: u32,
+    /// The device id the steps of one approved move send to the old server: one for the attempt, not one a step
+    device: String,
+}
+
+/// What an approval covers
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Op {
+    Connect,
+    Move,
 }
 
 #[derive(Default)]
@@ -365,6 +376,8 @@ struct User {
     approved: Option<Approved>,
     /// A Kemlock login that sent its email code and keeps what it needs until the code is typed
     kem_pending: Option<(String, String, Box<amethystora_vault_core::kemlock::sync::signin::Pending>)>,
+    /// An old connection was removed as the vault opened: the next status says so, once
+    legacy_removed: bool,
 }
 
 /// What follows a run the service started itself, on the loop
@@ -426,6 +439,11 @@ impl Hub {
     }
 
     /// The first vault of this account opened and has a server: look at it as soon as the loop comes round
+    /// The vault opened with a connection of a kind that is gone, and it was removed: the person is told once, by the next status
+    pub fn legacy_was_removed(&mut self, uid: u32) {
+        self.users.entry(uid).or_default().legacy_removed = true;
+    }
+
     pub fn opened(&mut self, uid: u32) {
         let user = self.users.entry(uid).or_default();
         user.due = Some(Instant::now());
@@ -483,16 +501,23 @@ impl Hub {
     }
 
     /// The person said yes to this: for the connection that asked, and nothing else
-    fn approve(&mut self, peer: &Rc<Peer>, address: &str, email: &str, pin: Option<&str>) {
+    fn approve(&mut self, peer: &Rc<Peer>, op: Op, address: &str, email: &str, pin: Option<&str>) {
         let user = self.users.entry(peer.uid).or_default();
-        user.approved = Some(Approved { by: Rc::downgrade(peer), address: address.to_string(), email: email.to_string(), pin: pin.map(str::to_string), steps: 0 });
+        // The same yes asked for again keeps the device id the old server has seen
+        let device = user.approved.as_ref().filter(|old| old.op == op && old.address == address && old.email == email).map(|old| old.device.clone()).unwrap_or_else(merge::new_device_id);
+        user.approved = Some(Approved { by: Rc::downgrade(peer), op, address: address.to_string(), email: email.to_string(), pin: pin.map(str::to_string), steps: 0, device });
+    }
+
+    /// The device id of the move that was approved on this account's connection: one for all of its steps
+    fn approved_device(&self, uid: u32) -> String {
+        self.users.get(&uid).and_then(|user| user.approved.as_ref()).map(|approved| approved.device.clone()).unwrap_or_else(merge::new_device_id)
     }
 
     /// Whether this connection was said yes to for exactly this address, account and certificate: the steps of one login take it
     /// again without asking, a few times
-    fn approved(&mut self, peer: &Rc<Peer>, address: &str, email: &str, pin: Option<&str>) -> bool {
+    fn approved(&mut self, peer: &Rc<Peer>, op: Op, address: &str, email: &str, pin: Option<&str>) -> bool {
         let Some(approved) = self.users.get_mut(&peer.uid).and_then(|user| user.approved.as_mut()) else { return false };
-        let same = approved.by.upgrade().is_some_and(|by| Rc::ptr_eq(&by, peer)) && approved.address == address && approved.email == email && approved.pin.as_deref() == pin;
+        let same = approved.by.upgrade().is_some_and(|by| Rc::ptr_eq(&by, peer)) && approved.op == op && approved.address == address && approved.email == email && approved.pin.as_deref() == pin;
         if same && approved.steps < MOST_STEPS {
             approved.steps += 1;
             return true;
@@ -549,17 +574,18 @@ pub(crate) fn load_connection(store: &mut Store) -> Option<Connection> {
 
 /// A connection stored by an earlier version of a kind this one no longer has (it holds no Kemlock state) is no connection: the vault
 /// keeps its items as they are, and the stored key, token and links go. The person can run Move from Vaultwarden and connect a Kemlock
-/// Server from there.
-pub(crate) fn drop_legacy(store: &mut Store) {
+/// Server from there. Whether it went.
+pub(crate) fn drop_legacy(store: &mut Store) -> bool {
     if !store.meta.first || store.entry(KIND_CONNECTION, CONNECTION_ID).is_none() {
-        return;
+        return false;
     }
     if store.get(KIND_CONNECTION, CONNECTION_ID).is_ok_and(|value| value.get("kemlock").is_none_or(Value::is_null)) {
         for shard in merge::SHARDS.chars() {
             let _ = store.remove(KIND_LINK, &shard.to_string());
         }
-        let _ = store.remove(KIND_CONNECTION, CONNECTION_ID);
+        return store.remove(KIND_CONNECTION, CONNECTION_ID).is_ok();
     }
+    false
 }
 
 pub(crate) fn save_connection(store: &mut Store, connection: &Connection) -> Result<(), Trouble> {
@@ -1159,7 +1185,7 @@ fn connect_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
             return Ok(Next::Answer(refused("already-connected")));
         }
         let (address, email, pin) = (attempt.server.address.clone(), attempt.email.clone(), attempt.pin.clone());
-        if service.sync.approved(peer, &address, &email, pin.as_deref()) {
+        if service.sync.approved(peer, Op::Connect, &address, &email, pin.as_deref()) {
             return Ok(start_connect(service, peer, attempt));
         }
         let (message, item) = match &pin {
@@ -1167,7 +1193,7 @@ fn connect_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
             None => (say::SYNC_CONNECT, format!("{} ({})", api::clean(&address), api::clean(&email))),
         };
         Ok(Next::approve(Action::Open, message, &item, move |service, peer| {
-            service.sync.approve(peer, &address, &email, pin.as_deref());
+            service.sync.approve(peer, Op::Connect, &address, &email, pin.as_deref());
             start_connect(service, peer, attempt)
         }))
     })())
@@ -1304,7 +1330,7 @@ fn move_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
             return Ok(Next::refuse(Refusal::BadRequest));
         }
         let (address, email, pin) = (attempt.server.address.clone(), attempt.email.clone(), attempt.pin.clone());
-        if service.sync.approved(peer, &address, &email, pin.as_deref()) {
+        if service.sync.approved(peer, Op::Move, &address, &email, pin.as_deref()) {
             return Ok(start_move(service, peer, attempt));
         }
         let (message, item) = match &pin {
@@ -1312,7 +1338,7 @@ fn move_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
             None => (say::SYNC_MOVE, format!("{} ({})", api::clean(&address), api::clean(&email))),
         };
         Ok(Next::approve(Action::Open, message, &item, move |service, peer| {
-            service.sync.approve(peer, &address, &email, pin.as_deref());
+            service.sync.approve(peer, Op::Move, &address, &email, pin.as_deref());
             start_move(service, peer, attempt)
         }))
     })())
@@ -1329,6 +1355,7 @@ fn start_move(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Next 
         let exe = service.sync.kdf_child.clone();
         let limit = service.sync.run_limit;
         let cancel = service.sync.start_running(uid);
+        let device = service.sync.approved_device(uid);
         // What the vault holds already, so that a second move, or a vault filled by hand, adds nothing twice
         let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
         let wanted: Vec<(String, String)> = store.entries().filter(|entry| entry.kind == amethystora_vault_core::items::KIND_PASSWORD || entry.kind == amethystora_vault_core::items::KIND_ACCOUNT).map(|entry| (entry.kind.clone(), entry.id.clone())).collect();
@@ -1344,7 +1371,6 @@ fn start_move(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Next 
             };
             let Attempt { server, email, password, confirmed, two_factor, new_device, email_code, resend_device, .. } = attempt;
             let derive = |password: &[u8], email: &str, kdf: &Kdf| derive_in(&exe, password, email, kdf);
-            let device = merge::new_device_id();
             let ask = amethystora_vault_core::kemlock::sync::moving::Ask {
                 server: &server,
                 email: &email,
@@ -1439,8 +1465,12 @@ fn status_next(service: &mut Service, peer: &Rc<Peer>, _body: &Value) -> Next {
             Some(user) => (user.stopped.clone(), user.due, service.sync.busy.get(&uid).is_some_and(|flag| flag.load(Ordering::SeqCst))),
             None => (None, None, false),
         };
+        // Said once: the old sync of this vault was removed when it opened
+        let removed = service.sync.users.get_mut(&uid).is_some_and(|user| std::mem::take(&mut user.legacy_removed));
         let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
-        let Some(connection) = load_connection(store) else { return Ok(Next::Answer(json!({"ok": true, "connected": false}))) };
+        let Some(connection) = load_connection(store) else {
+            return Ok(Next::Answer(if removed { json!({"ok": true, "connected": false, "note": "legacy-removed"}) } else { json!({"ok": true, "connected": false}) }));
+        };
         let linked: usize = merge::SHARDS.chars().map(|shard| read_shard(store, shard).map_or(0, |links| links.len())).sum();
         let choices: HashMap<&String, &String> = connection.choices.iter().collect();
         let next_in = due.map(|due| due.saturating_duration_since(Instant::now()).as_secs());

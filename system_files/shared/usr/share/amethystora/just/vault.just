@@ -648,6 +648,7 @@ sync *ARGS:
             output=$(/usr/libexec/amethystora-vault-cli sync "$@" "${options[@]}") || vault_says $?
             while IFS=$'\t' read -r what a; do
                 case "$what" in
+                    note) [[ "$a" != legacy-removed ]] || { gettext "The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use: ame vault sync move ADDRESS"; echo; } ;;
                     connected) [[ "$a" == yes ]] || { gettext "No server is connected."; echo; } ;;
                     address) eval_gettext 'Server: ${a}'; echo ;;
                     email) eval_gettext 'Account: ${a}'; echo ;;
@@ -667,7 +668,6 @@ sync *ARGS:
                             *) eval_gettext "Not sent: \${what}"; echo ;;
                         esac
                         ;;
-                    no-files) eval_gettext 'Files are not sent to this server (${a}). Running "ame vault sync now" tries again.'; echo ;;
                     last) when=$(date -d "@${a}" '+%Y-%m-%d %H:%M'); eval_gettext 'Last synced: ${when}'; echo ;;
                     problem) eval_gettext 'Stopped: ${a}'; echo ;;
                 esac
@@ -681,21 +681,14 @@ sync *ARGS:
                     sent) eval_gettext 'Sent to the server: ${a}'; echo ;;
                     received) eval_gettext 'Taken from the server: ${a}'; echo ;;
                     conflicts) [[ "$a" == 0 ]] || { eval_gettext 'Changed on both sides, both kept: ${a}'; echo; } ;;
-                    organization) [[ "$a" == 0 ]] || { eval_gettext 'Items of an organization, left alone: ${a}'; echo; } ;;
                     refused)
                         case "$a" in
                             file-too-large) gettext "Not synced: an item is larger than the vault sends."; echo ;;
-                            attachments-refused) gettext "Not synced: the server does not take files, or the account's room for them is spent. This item stays on this computer."; echo ;;
-                            attachments-elsewhere) gettext "Not synced: this server keeps files at another host, which the vault never contacts. This item stays on this computer."; echo ;;
-                            attachment-lost) gettext "Not synced: the server no longer has the file of an item. The item stays as it is here, and goes again when it changes, or when you run: ame vault sync now accept"; echo ;;
-                            unreadable-note) gettext "Not taken from the server: a note of an item changed so that it no longer reads as what it was. The vault kept its own."; echo ;;
-                            fields-swapped) gettext "Not taken from the server: an item had its fields moved around, which a server can do to an item. The vault kept its own."; echo ;;
-                            copy) gettext "Not taken from the server: an item had the same ciphertext as another, which only a server copying one item does."; echo ;;
-                            too-big) gettext "Not synced: an item is larger or nested deeper than any of a person's, and was left alone."; echo ;;
-                            future-date) gettext "Not taken from the server: an item is dated far ahead of this machine's clock, and was left alone."; echo ;;
-                            unreadable) gettext "Not taken from the server: an item did not open, so it was left as it is."; echo ;;
-                            rolled-back) gettext "Not taken from the server: an item came back older than the vault knows. It was left as it is."; echo ;;
-                            key-removed | type-changed | moved-to-organization) gettext "Not taken from the server: an item changed in a way only a tampering server does. It was left as it is."; echo ;;
+                            files-refused) gettext "Not synced: the server does not take files, or the account's room for them is spent. This item stays on this computer."; echo ;;
+                            files-bucket) gettext "Not synced: this server keeps files in a storage bucket, which the vault never contacts. This item stays on this computer."; echo ;;
+                            too-large) gettext "Not synced: an item is larger than the server takes for one item. It stays on this computer."; echo ;;
+                            kind-changed) gettext "Not synced: the server holds an item as another kind of item than the vault does. The vault kept its own."; echo ;;
+                            unreadable) gettext "Not synced: something in an item cannot be written the way the server holds it. It stays on this computer."; echo ;;
                             *) eval_gettext 'Not synced: ${a}'; echo ;;
                         esac
                         ;;
@@ -711,7 +704,11 @@ sync *ARGS:
                 case "$what" in
                     added) eval_gettext 'Added to the vault: ${a}'; echo ;;
                     skipped) eval_gettext 'Already in the vault, skipped: ${a}'; echo ;;
-                    left-alone) eval_gettext 'Left alone (cards, identities, notes, SSH keys, items of organizations): ${a}'; echo ;;
+                    full) eval_gettext 'Not added, the vault has no more room: ${a}'; echo ;;
+                    left-alone) eval_gettext 'Left alone (cards, identities, notes, SSH keys, empty logins): ${a}'; echo ;;
+                    organization) eval_gettext 'Items of an organization, left alone: ${a}'; echo ;;
+                    trashed) eval_gettext "In the old server's trash, left alone: \${a}"; echo ;;
+                    unreadable) eval_gettext 'Not read, so not added: ${a}'; echo ;;
                 esac
             done <<<"$output"
             [[ $code -eq 1 ]] && exit 1

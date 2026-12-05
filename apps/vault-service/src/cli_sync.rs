@@ -320,6 +320,9 @@ fn status(args: &Args) -> Result<(), u8> {
     }
     if answer["connected"] != json!(true) {
         remove_marker();
+        if answer["note"] == json!("legacy-removed") {
+            println!("note\tlegacy-removed");
+        }
         println!("connected\tno");
         return Ok(());
     }
@@ -564,7 +567,7 @@ fn sign_in(args: &Args, moving: bool) -> Result<(), u8> {
         println!("added\t{}", count("added"));
         println!("skipped\t{}", count("skipped"));
         println!("left-alone\t{}", count("left_alone"));
-        for (name, label) in [("organization", "organization"), ("trashed", "trashed"), ("unreadable", "unreadable")] {
+        for (name, label) in [("full", "full"), ("organization", "organization"), ("trashed", "trashed"), ("unreadable", "unreadable")] {
             if count(name) > 0 {
                 println!("{label}\t{}", count(name));
             }

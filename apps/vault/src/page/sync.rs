@@ -27,6 +27,8 @@ pub struct SyncPage {
     /// What the page was last drawn from: read again the same (a choice that came back as it was), it is left as it is,
     /// with an address being typed in it
     drawn: amethystora_ui::keep::Drawn,
+    /// The service said, once, that the vault's old sync was removed: shown until the page is left
+    legacy_removed: std::cell::Cell<bool>,
     me: std::cell::RefCell<std::rc::Weak<SyncPage>>,
 }
 
@@ -59,6 +61,11 @@ fn goes_note() -> String {
 /// What each kind does before a server is connected: On for the three that go by themselves, Off until chosen for the rest
 fn idle_state(word: &str) -> (String, &'static str) {
     if matches!(word, "passwords" | "codes" | "backup-codes") { (t!("On"), "ok") } else { (t!("Off"), "") }
+}
+
+/// Whether the service takes this address: the same check it makes (https, or http to this computer)
+fn usable_address(typed: &str) -> bool {
+    amethystora_vault_core::sync::address::Server::from_address(typed).is_ok()
 }
 
 /// The command the Connect button runs: the address
@@ -130,7 +137,7 @@ impl SyncPage {
         page.append(&conflicts);
         page.append(&widgets::p(&t!("The server sees only encrypted items, but it can try to trick an app. Use a server you trust, and keep your most sensitive items Off."), &["soft", "small"]));
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(SyncPage { vault: vault.clone(), root, head_chip, server, conflicts, columns, kinds, drawn: Default::default(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
+        let this = Rc::new(SyncPage { vault: vault.clone(), root, head_chip, server, conflicts, columns, kinds, drawn: Default::default(), legacy_removed: Default::default(), me: std::cell::RefCell::new(std::rc::Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         this.idle_kinds();
         this
@@ -150,8 +157,8 @@ impl SyncPage {
         let vault = vault.clone();
         let button = btn(&t!("Move from Vaultwarden"), Some("down"), &["small"], move || {
             let typed = address.text().trim().to_string();
-            if !typed.starts_with("https://") {
-                say(&error, &t!("The address starts with https://."));
+            if !usable_address(&typed) {
+                say(&error, &t!("That is not an address the vault can use. It starts with https://, or with http:// for this computer."));
                 return;
             }
             say(&error, "");
@@ -211,11 +218,14 @@ impl SyncPage {
         server.append(&widgets::p(&t!("Whoever opens this vault can reach that whole account, so a dedicated account is best. Its address is named under what this computer sends. The login happens in a terminal, where a second step is asked too."), &["soft", "small"]));
         let error = widgets::problem();
         server.append(&error);
+        if self.legacy_removed.get() {
+            server.append(&widgets::p(&t!("The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use Move from Vaultwarden."), &["soft", "small"]));
+        }
         let vault = self.vault.clone();
         let connect = btn(&t!("Connect"), Some("refresh"), &["primary"], move || {
             let typed = address.text().trim().to_string();
-            if !typed.starts_with("https://") {
-                say(&error, &t!("The address starts with https://."));
+            if !usable_address(&typed) {
+                say(&error, &t!("That is not an address the vault can use. It starts with https://, or with http:// for this computer."));
                 return;
             }
             say(&error, "");
@@ -296,6 +306,11 @@ impl Page for SyncPage {
             let status = vault.call(json!({"op": "sync-status"})).await;
             let Some(page) = weak.upgrade() else { return };
             let connected = status.as_ref().ok().filter(|status| status["connected"] == json!(true));
+            // Said once by the service: kept, and drawn now
+            if status.as_ref().is_ok_and(|status| status.0["note"] == json!("legacy-removed")) {
+                page.legacy_removed.set(true);
+                page.drawn.forget();
+            }
             if !page.drawn.changed(&connected.map(|status| &status.0)) {
                 return;
             }

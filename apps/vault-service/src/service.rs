@@ -694,7 +694,9 @@ impl Service {
             next_access: 1,
         });
         session.vaults.retain(|open| open.id() != store.id());
-        crate::sync::drop_legacy(&mut store);
+        if crate::sync::drop_legacy(&mut store) {
+            self.sync.legacy_was_removed(uid);
+        }
         if crate::sync::is_connected(&store) {
             self.sync.opened(uid);
         }
