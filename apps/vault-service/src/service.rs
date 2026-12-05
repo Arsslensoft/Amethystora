@@ -163,7 +163,7 @@ pub struct Service {
     closes_of_all: u64,
     /// Which accounts closed since the server last looked (None: everyone), so that it takes back what it was asking them
     closed: Vec<Option<u32>>,
-    /// Sync with a Vaultwarden or Bitwarden server: when each account's next run is due, and the runs waiting for a thread
+    /// Sync with a Kemlock Server: when each account's next run is due, and the runs waiting for a thread
     pub sync: crate::sync::Hub,
 }
 
@@ -681,7 +681,7 @@ impl Service {
         }
     }
 
-    fn add_store(&mut self, uid: u32, store: Store) {
+    fn add_store(&mut self, uid: u32, mut store: Store) {
         let account = self.account(uid).ok();
         let idle = account.as_ref().map_or(vaults::IDLE_MINUTES, |account| account.file.idle_minutes);
         let session = self.sessions.entry(uid).or_insert_with(|| Session {
@@ -694,6 +694,9 @@ impl Service {
             next_access: 1,
         });
         session.vaults.retain(|open| open.id() != store.id());
+        if crate::sync::drop_legacy(&mut store) {
+            self.sync.legacy_was_removed(uid);
+        }
         if crate::sync::is_connected(&store) {
             self.sync.opened(uid);
         }

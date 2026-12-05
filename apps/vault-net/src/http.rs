@@ -173,16 +173,16 @@ impl Session {
         if scheme == "http" && !loopback(&host) && !self.plain_anywhere {
             return Err(Failure::NotAllowed);
         }
-        // Only what the protocol's trash, restore and writes use. DELETE, and POST to an item's `/delete`, destroy it for good. The one
-        // delete the Vault ever sends to Bitwarden is of an attachment slot it opened a moment ago and could not fill
-        // (spec-attachments 5.4), and it is that route alone: `.../ciphers/ID/attachment/ID`, no query. Kemlock's API (`/kem/v1/`) has
-        // no `/delete` routes, so a POST there is any; its one DELETE is of a file of an item, `.../kem/v1/items/ID/files/ID`, no query.
+        // Kemlock's API (`/kem/v1/`) is spoken in full: a POST or PUT there is any, and its one DELETE is of a file of an item,
+        // `.../kem/v1/items/ID/files/ID`, no query. Anything else is an old server's, which Move from Vaultwarden only reads: a GET, and
+        // the four POSTs that sign in or ask for a code. Nothing is ever sent there that changes it.
         let bare = path.split('?').next().unwrap_or("").trim_end_matches('/').to_ascii_lowercase();
         let kemlock = is_kemlock(&bare);
         match method {
-            "GET" | "PUT" => {}
-            "POST" if kemlock || !bare.ends_with("/delete") => {}
-            "DELETE" if !path.contains('?') && (is_slot(&bare) || (kemlock && is_kemlock_file(&bare))) => {}
+            "GET" => {}
+            "POST" | "PUT" if kemlock => {}
+            "DELETE" if kemlock && !path.contains('?') && is_kemlock_file(&bare) => {}
+            "POST" if is_old_server_read(&bare) => {}
             _ => return Err(Failure::NotAllowed),
         }
         let deadline = Instant::now() + WHOLE;
@@ -248,20 +248,24 @@ impl Session {
     }
 }
 
-/// `.../ciphers/UUID/attachment/ID` and nothing after it
-fn is_slot(path: &str) -> bool {
-    let parts: Vec<&str> = path.split('/').collect();
-    let [.., "ciphers", cipher, "attachment", slot] = parts.as_slice() else { return false };
-    is_uuid(cipher)
-        && (1..=64).contains(&slot.len())
-        && slot.bytes().all(|b| b.is_ascii_alphanumeric())
+/// The only POSTs an old server is sent: the prelogin, the token endpoint, and the two calls that send a code. None of them changes
+/// anything there that a login does not.
+/// Each is the whole route after the server's base path, written the way the server reads it (no dot segment, escape or empty
+/// segment for it to resolve into another route, as for Kemlock's own)
+fn is_old_server_read(path: &str) -> bool {
+    ["/identity/accounts/prelogin/password", "/identity/accounts/prelogin", "/identity/connect/token", "/api/two-factor/send-email-login", "/api/accounts/resend-new-device-otp"].iter().any(|route| path.ends_with(route)) && is_plain(path)
+}
+
+/// No dot segment, escape, empty segment or backslash: nothing for a server to resolve into some other route
+fn is_plain(path: &str) -> bool {
+    !path.contains("..") && !path.contains("/./") && !path.contains('%') && !path.contains("//") && !path.contains('\\')
 }
 
 /// The first segments of the routes of Kemlock's API
 const KEMLOCK_ROUTES: [&str; 10] = ["config", "account", "accounts", "auth", "devices", "items", "items:batch", "manifests", "sync", "live"];
 
-/// The API's own root, `/kem/v1/` right after the server's base path (the first one in the path), followed by one of its routes: a
-/// Bitwarden server whose base path has `/kem/v1/` in it keeps its own routes after that, which are none of Kemlock's
+/// The API's own root, `/kem/v1/` right after the server's base path (the first one in the path), followed by one of its routes: an
+/// old server whose base path has `/kem/v1/` in it keeps its own routes after that, which are none of Kemlock's
 fn in_kemlock_root(path: &str) -> bool {
     const ROOT: &str = "/kem/v1/";
     let Some(at) = path.find(ROOT) else { return false };
@@ -269,9 +273,9 @@ fn in_kemlock_root(path: &str) -> bool {
 }
 
 /// A path under Kemlock's API, written the way the server reads it: no dot segment, escape or empty segment for a server to resolve
-/// into some other route (a POST there must not turn into a Bitwarden `/delete`)
+/// into some other route (a POST there must not turn into a write on an old server)
 fn is_kemlock(path: &str) -> bool {
-    in_kemlock_root(path) && !path.contains("..") && !path.contains("/./") && !path.contains('%') && !path.contains("//") && !path.contains('\\')
+    in_kemlock_root(path) && is_plain(path)
 }
 
 fn is_uuid(text: &str) -> bool {
@@ -562,23 +566,40 @@ mod tests {
     }
 
     #[test]
-    fn the_one_delete_is_of_an_attachment_slot_and_nothing_else() {
+    fn an_old_server_is_only_read() {
         let cipher = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
         let mut session = session("http://127.0.0.1:9");
         // Not refused here: it goes as far as the connection, which nothing answers
-        assert_ne!(session.request("DELETE", &format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment/abc123"), &[], b"").err(), Some(Failure::NotAllowed));
-        for url in [
-            format!("http://127.0.0.1:9/api/ciphers/{cipher}"),
-            format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment"),
-            format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment/abc/delete"),
-            format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment/abc?x=1"),
-            format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment/a-b"),
-            "http://127.0.0.1:9/api/ciphers/not-a-uuid/attachment/abc".to_string(),
-            format!("http://127.0.0.1:9/api/folders/{cipher}"),
+        for (method, path) in [
+            ("GET", "/api/sync".to_string()),
+            ("POST", "/identity/connect/token".to_string()),
+            ("POST", "/identity/accounts/prelogin/password".to_string()),
+            ("POST", "/api/two-factor/send-email-login".to_string()),
+            ("POST", "/api/accounts/resend-new-device-otp".to_string()),
+            ("POST", "/vault/identity/connect/token".to_string()),
         ] {
-            assert_eq!(session.request("DELETE", &url, &[], b"").err(), Some(Failure::NotAllowed), "{url}");
+            assert_ne!(session.request(method, &format!("http://127.0.0.1:9{path}"), &[], b"").err(), Some(Failure::NotAllowed), "{method} {path}");
         }
-        assert_eq!(session.request("POST", &format!("http://127.0.0.1:9/api/ciphers/{cipher}/attachment/abc/delete"), &[], b"").err(), Some(Failure::NotAllowed));
+        for (method, path) in [
+            ("POST", "/api/ciphers".to_string()),
+            ("POST", format!("/api/ciphers/{cipher}/delete")),
+            ("POST", format!("/api/ciphers/{cipher}/attachment/v2")),
+            ("PUT", format!("/api/ciphers/{cipher}")),
+            ("PUT", format!("/api/ciphers/{cipher}/delete")),
+            ("PUT", format!("/api/ciphers/{cipher}/restore")),
+            ("DELETE", format!("/api/ciphers/{cipher}")),
+            ("DELETE", format!("/api/ciphers/{cipher}/attachment/abc123")),
+            ("POST", "/api/accounts/delete".to_string()),
+            ("POST", "/identity/connect/token/extra".to_string()),
+            ("POST", "/api/sync".to_string()),
+            // A route that a server would resolve into another
+            ("POST", "/api/ciphers/../../identity/connect/token".to_string()),
+            ("POST", "/api/ciphers/%2e%2e/identity/connect/token".to_string()),
+            ("POST", "/api//identity/connect/token".to_string()),
+            ("POST", "/api/ciphers\\..\\identity/connect/token".to_string()),
+        ] {
+            assert_eq!(session.request(method, &format!("http://127.0.0.1:9{path}"), &[], b"").err(), Some(Failure::NotAllowed), "{method} {path}");
+        }
     }
 
     #[test]
@@ -657,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn a_post_to_kemlock_is_any_and_a_post_to_a_bitwarden_delete_is_still_refused() {
+    fn a_post_to_kemlock_is_any_and_a_post_to_an_old_servers_delete_is_still_refused() {
         let mut session = session("http://127.0.0.1:9");
         for path in ["/kem/v1/items:batch", "/kem/v1/auth/opaque/start", "/kem/v1/items/3f2504e0-4f89-11d3-9a0c-0305e82c3301/files", "/kem/v1/items/x/delete"] {
             assert_ne!(session.request("POST", &format!("http://127.0.0.1:9{path}"), &[], b"").err(), Some(Failure::NotAllowed), "{path}");
@@ -666,7 +687,7 @@ mod tests {
             "/api/ciphers/3f2504e0-4f89-11d3-9a0c-0305e82c3301/delete",
             "/api/ciphers/3f2504e0-4f89-11d3-9a0c-0305e82c3301/delete/",
             "/api/ciphers/3f2504e0-4f89-11d3-9a0c-0305e82c3301/DELETE",
-            // dressed as Kemlock's, and resolved by a server into a Bitwarden route
+            // dressed as Kemlock's, and resolved by a server into another route
             "/kem/v1/../../api/ciphers/x/delete",
             "/kem/v1/%2e%2e/api/ciphers/x/delete",
             "/kem/v1//api/ciphers/x/delete",
@@ -680,10 +701,10 @@ mod tests {
     }
 
     #[test]
-    fn a_bitwarden_server_with_kemlocks_root_in_its_base_path_is_still_a_bitwarden_server() {
+    fn an_old_server_with_kemlocks_root_in_its_base_path_is_still_an_old_server() {
         let (item, file) = ("3f2504e0-4f89-11d3-9a0c-0305e82c3301", "7C9E6679-7425-40DE-944B-E07FC1F90AE7");
         let mut session = session("http://127.0.0.1:9");
-        // Its permanent deletes stay refused, whatever the address says
+        // Its writes stay refused, whatever the address says
         for path in [
             format!("/x/kem/v1/y/api/ciphers/{item}/delete"),
             format!("/kem/v1/y/api/ciphers/{item}/delete"),

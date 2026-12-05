@@ -15,17 +15,15 @@
 //!
 //! let mut server = FakeKemlock::new("http://127.0.0.1:18299"); // its DOMAIN, which is also the address it answers at
 //! server.make_account("sam@example.test", "a password");       // a Kemlock-only account: OPAQUE, a root key under the password wrap, a signed bundle
-//! server.make_compatible_account("bw@example.test", "pw");     // an account the Bitwarden API made: no Kemlock keys until its first sign-in here
 //! let address = server.server();                               // `sync::address::Server` for it (`reachable_at` answers at another address)
 //!
 //! // The accounts were made with stand-in key derivations, so sign in with the same ones (`real_argon2 = true` before
 //! // `make_account` makes them with the real Argon2id):
-//! signin::sign_in(&mut server, &attempt, &fake::derive, &fake::bitwarden_derive)
+//! signin::sign_in(&mut server, &attempt, &fake::derive)
 //! engine::run(&mut server, &convert, input, &persist)
 //!
 //! server.plant_item(email, "login", &plain);        // what another Kemlock app writes: sealed under the account's keys, at the next revision
 //! server.plant_item_as(email, &item_id, kind, &plain); // the same under an id of your choosing (an item whose plaintext `id` does not match)
-//! server.plant_bw(email, "login", &cipher);          // a Bitwarden copy: format `bw`, no key
 //! server.plant_tombstone(email, &item_id);  server.plant_foreign(email, &plain);  server.plant_wire(email, wire);
 //! server.sign_manifest(email);                       // as the Kemlock app does after it writes: lists every item of the account
 //! server.attack(Attack::StaleOnce);                  // one of the hostile behaviours; `clear_attacks()` ends them (the enum says what each does)
@@ -62,7 +60,6 @@ use crate::kemlock::opaque::{self, Kernel, Suite};
 use crate::kemlock::{Key, RootKey};
 use crate::sync::address::Server;
 use crate::sync::api::{Http, NetFailure, Problem, Request, Response};
-use crate::sync::crypto::{self, EncString, Kdf, KdfProblem, SymKey};
 
 use super::account::{self, Account};
 use super::dpop;
@@ -83,18 +80,6 @@ pub fn derive(password: &str, salt: &[u8], params: &KdfParams) -> Result<Key, Pr
     hash.update(params.parallelism.to_be_bytes());
     Ok(Key::new(hash.finalize().into()))
 }
-
-/// A stand-in for Bitwarden's PBKDF2 master key
-pub fn bitwarden_derive(password: &[u8], email: &str, _kdf: &Kdf) -> Result<Zeroizing<[u8; 32]>, KdfProblem> {
-    let mut hash = Sha256::new();
-    hash.update(b"fake-pbkdf2");
-    hash.update(password);
-    hash.update(crypto::normalize_email(email).as_bytes());
-    Ok(Zeroizing::new(hash.finalize().into()))
-}
-
-/// What Bitwarden's prelogin says for every Compatible account here
-pub const BW_KDF: Kdf = Kdf { kind: 0, iterations: 600_000, memory: None, parallelism: None };
 
 /// One request as it reached the server
 #[derive(Clone, Debug)]
@@ -227,13 +212,6 @@ struct Challenge {
     device: String,
 }
 
-struct Ticket {
-    account: usize,
-    jkt: String,
-    born: i64,
-    two_factor: bool,
-}
-
 struct Sess {
     account: usize,
     device: String,
@@ -275,13 +253,6 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub kind: String,
-    pub bitwarden: Option<String>,
-}
-
-pub struct BwSide {
-    pub hash: String,
-    pub protected_key: String,
-    pub user: SymKey,
 }
 
 /// An account of the fake. Everything a client keeps is here too, so that a test can plant what another device would write.
@@ -300,8 +271,6 @@ pub struct FakeAccount {
     pub public_bundle: Vec<u8>,
     pub bundle_signature: Vec<u8>,
     pub sealed_private_keys: Vec<u8>,
-    /// A Compatible account: the Bitwarden master password hash and the user key as Bitwarden's API keeps it
-    pub bw: Option<BwSide>,
     /// The code the authenticator shows now, and the codes already used
     pub totp: Option<String>,
     pub totp_used: HashSet<String>,
@@ -313,12 +282,8 @@ pub struct FakeAccount {
     /// Method names the account lists that this client does not know
     pub other_methods: Vec<String>,
     pub recovery: Option<String>,
-    /// What `bitwarden/start` says the account's second steps are, when a test wants other than `["totp"]`
-    pub bw_two_factor: Option<Vec<String>>,
     pub password_failures: u32,
     pub second_failures: u32,
-    /// How many times the Bitwarden hash reached `bitwarden/start`
-    pub bitwarden_hash_received: u32,
     pub items: BTreeMap<String, Stored>,
     pub manifests: Vec<StoredManifest>,
     pub files: BTreeMap<String, StoredFile>,
@@ -503,7 +468,6 @@ pub struct FakeKemlock {
     seen_jti: HashSet<(String, String)>,
     logins: HashMap<String, LoginState>,
     challenges: HashMap<String, Challenge>,
-    tickets: HashMap<String, Ticket>,
     sessions: Vec<Sess>,
     access: HashMap<String, (usize, i64)>,
     refresh: HashMap<String, usize>,
@@ -515,7 +479,7 @@ impl FakeKemlock {
             domain: domain.trim_end_matches('/').to_string(),
             listen: domain.trim_end_matches('/').to_string(),
             key_rp_override: None,
-            features: ["opaque", "dpop", "totp", "sync", "live", "manifest", "device-list", "bitwarden-enrol", "account-keys", "sends"].iter().map(|f| f.to_string()).collect(),
+            features: ["opaque", "dpop", "totp", "sync", "live", "manifest", "device-list", "account-keys", "sends"].iter().map(|f| f.to_string()).collect(),
             seen: Vec::new(),
             clock_offset: 0,
             access_ttl: 600,
@@ -533,7 +497,6 @@ impl FakeKemlock {
             seen_jti: HashSet::new(),
             logins: HashMap::new(),
             challenges: HashMap::new(),
-            tickets: HashMap::new(),
             sessions: Vec::new(),
             access: HashMap::new(),
             refresh: HashMap::new(),
@@ -542,7 +505,7 @@ impl FakeKemlock {
 
     /// The address a client reaches it at, in the form a connection keeps
     pub fn server(&self) -> Server {
-        Server { address: self.listen.clone(), identity: format!("{}/identity", self.listen), api: format!("{}/api", self.listen) }
+        Server { address: self.listen.clone() }
     }
 
     /// Requests are answered at this address while proofs are still checked against `domain`: the case of a server set up under another
@@ -618,7 +581,6 @@ impl FakeKemlock {
             public_bundle: Vec::new(),
             bundle_signature: Vec::new(),
             sealed_private_keys: Vec::new(),
-            bw: None,
             totp: None,
             totp_used: HashSet::new(),
             email_code: None,
@@ -627,10 +589,8 @@ impl FakeKemlock {
             key_challenge: None,
             other_methods: Vec::new(),
             recovery: None,
-            bw_two_factor: None,
             password_failures: 0,
             second_failures: 0,
-            bitwarden_hash_received: 0,
             items: BTreeMap::new(),
             manifests: Vec::new(),
             files: BTreeMap::new(),
@@ -668,21 +628,6 @@ impl FakeKemlock {
         account.wrapped_root_key = wrap_root_key(&root, &password_wrap_key(&master, registered.export_key.as_bytes()), &account.id, 1);
         account.root = Some(root);
         account.key_version = 1;
-        let id = account.id.to_string();
-        self.accounts.push(account);
-        id
-    }
-
-    /// An account made through the Bitwarden API: it holds the Bitwarden master password hash and the user key, no OPAQUE record and no
-    /// Kemlock keys until its owner signs in on this API once (`spec-protocol.md` 2.4)
-    pub fn make_compatible_account(&mut self, email: &str, password: &str) -> String {
-        let mut account = self.blank(email, password);
-        let master = bitwarden_derive(password.as_bytes(), email, &BW_KDF).expect("the stand-in derives");
-        let user = SymKey::random();
-        let protected_key = EncString::seal(&crypto::stretch(&master), user.bytes()).text();
-        let hash = crypto::master_hash(&master, password.as_bytes()).to_string();
-        account.root = RootKey::from_slice(user.bytes());
-        account.bw = Some(BwSide { hash, protected_key, user });
         let id = account.id.to_string();
         self.accounts.push(account);
         id
@@ -769,28 +714,6 @@ impl FakeKemlock {
         let stored = self.accounts[at].items.get(item).expect("an item to delete").wire.clone();
         let tomb = Kem1Item::tombstone(Uuid::parse(item).expect("an id"), self.accounts[at].owner(), &stored.kind, stored.revision + 1, stored.key_version).expect("a tombstone");
         self.store(at, tomb.to_wire());
-    }
-
-    /// A Bitwarden API cipher as the Kemlock sync lists it: format `bw`, key version 0, no item key, the cipher's own JSON as the ciphertext
-    pub fn plant_bw(&mut self, email: &str, kind: &str, cipher: &Value) -> String {
-        let at = self.index(email);
-        let id = cipher["id"].as_str().expect("a cipher id").to_string();
-        let revision = self.accounts[at].items.get(&id).map_or(1, |stored| stored.wire.revision + 1);
-        let wire = WireItem {
-            id,
-            owner: self.accounts[at].owner().to_string(),
-            kind: kind.to_string(),
-            format: "bw".into(),
-            revision,
-            key_version: 0,
-            ciphertext: Some(b64_encode(cipher.to_string().as_bytes())),
-            item_key: None,
-            deleted: false,
-            collection_id: None,
-            deleted_at: None,
-            held: None,
-        };
-        self.store(at, wire)
     }
 
     /// An item as the server stores it, whatever it is: for a shape no honest client writes
@@ -969,9 +892,6 @@ impl FakeKemlock {
         if request.body.len() > 2 * 1024 * 1024 && !path.contains("/files/") {
             return Err(Reply::problem(413, "payload-too-large", "the body is over 2 MiB"));
         }
-        if let Some(bitwarden) = path.strip_prefix("/identity") {
-            return self.bitwarden(request, bitwarden);
-        }
         let Some(kem) = path.strip_prefix("/kem/v1/") else { return Err(Reply::problem(404, "not-found", "no such route")) };
         let segments: Vec<&str> = kem.split('/').collect();
         match (request.method, segments.as_slice()) {
@@ -986,8 +906,6 @@ impl FakeKemlock {
             ("POST", ["auth", "two-factor", "recovery"]) => self.two_factor(request, path, "recovery"),
             ("POST", ["auth", "two-factor", "webauthn", "options"]) => self.key_options(request, path),
             ("POST", ["auth", "two-factor", "webauthn"]) => self.key_step(request, path),
-            ("POST", ["auth", "bitwarden", "start"]) => self.bitwarden_start(request, path),
-            ("POST", ["auth", "bitwarden", "finish"]) => self.bitwarden_finish(request, path),
             ("POST", ["auth", "token"]) => self.token(request, path),
             ("GET", ["account", "keys"]) => {
                 let (account, _) = self.authenticate(request, path)?;
@@ -1084,21 +1002,6 @@ impl FakeKemlock {
         )
     }
 
-    /// Bitwarden's own prelogin on the same server, which the enrolment of a Compatible account asks
-    fn bitwarden(&mut self, request: &Request, path: &str) -> R<Reply> {
-        match (request.method, path) {
-            ("POST", "/accounts/prelogin/password" | "/accounts/prelogin") => {
-                let _ = body_of(request, &["email"])?;
-                Ok(Reply::json(
-                    200,
-                    json!({"kdf": 0, "kdfIterations": BW_KDF.iterations, "kdfMemory": null, "kdfParallelism": null,
-                           "kdfSettings": {"kdfType": 0, "iterations": BW_KDF.iterations, "memory": null, "parallelism": null}, "salt": null}),
-                ))
-            }
-            _ => Err(Reply::problem(404, "not-found", "no such route")),
-        }
-    }
-
     fn prelogin(&mut self, request: &Request) -> R<Reply> {
         let body = body_of(request, &["email"])?;
         let email = text(&body, "email")?;
@@ -1148,27 +1051,26 @@ impl FakeKemlock {
 
     fn device_of(&mut self, account: usize, device: &Value) -> R<String> {
         let Value::Object(map) = device else { return Err(Reply::bad("device is an object")) };
-        if let Some(key) = map.keys().find(|key| !["name", "kind", "id", "bitwardenDeviceIdentifier", "deviceType"].contains(&key.as_str())) {
+        if let Some(key) = map.keys().find(|key| !["name", "kind", "id", "deviceType"].contains(&key.as_str())) {
             return Err(Reply::bad(&format!("unknown device field `{key}`")));
         }
         let kind = text(map, "kind")?;
-        if !["kemlock-android", "kemlock-ios", "kemlock-web", "kemlock-browser", "kemlock-cli", "amethystora", "bitwarden", "other"].contains(&kind) {
+        if !["kemlock-android", "kemlock-ios", "kemlock-web", "kemlock-browser", "kemlock-cli", "amethystora", "other"].contains(&kind) {
             return Err(Reply::bad("an unknown device kind"));
         }
         if map.contains_key("deviceType") && kind != "kemlock-browser" {
             return Err(Reply::bad("deviceType only goes with kemlock-browser"));
         }
         let name: String = text(map, "name")?.chars().filter(|c| !c.is_control()).take(64).collect();
-        let bitwarden = map.get("bitwardenDeviceIdentifier").and_then(Value::as_str).filter(|id| (1..=256).contains(&id.len())).map(str::to_string);
         let wanted = map.get("id").and_then(Value::as_str);
-        let known = self.accounts[account].devices.iter().position(|d| if bitwarden.is_some() { d.bitwarden == bitwarden } else { Some(d.id.as_str()) == wanted });
+        let known = self.accounts[account].devices.iter().position(|d| Some(d.id.as_str()) == wanted);
         if let Some(at) = known {
             let device = &mut self.accounts[account].devices[at];
             device.name = name;
             return Ok(device.id.clone());
         }
         let id = Uuid::random_v4().to_string();
-        self.accounts[account].devices.push(Device { id: id.clone(), name, kind: kind.to_string(), bitwarden });
+        self.accounts[account].devices.push(Device { id: id.clone(), name, kind: kind.to_string() });
         Ok(id)
     }
 
@@ -1402,84 +1304,6 @@ impl FakeKemlock {
                    "wrappedRootKey": b64_encode(&account.wrapped_root_key), "publicBundle": b64_encode(&account.public_bundle),
                    "bundleSignature": b64_encode(&account.bundle_signature), "sealedPrivateKeys": b64_encode(&account.sealed_private_keys)}),
         ))
-    }
-
-    fn bitwarden_start(&mut self, request: &Request, path: &str) -> R<Reply> {
-        let jkt = self.proof(request, path, None)?;
-        let body = body_of(request, &["email", "masterPasswordHash", "request"])?;
-        let hash = text(&body, "masterPasswordHash")?;
-        if hash.len() > 256 {
-            return Err(Reply::bad("the hash is too long"));
-        }
-        let ke = RegistrationRequest::deserialize(&bytes(&body, "request")?).map_err(|_| Reply::bad("not an OPAQUE registration request"))?;
-        let unauthorized = || Reply::problem(401, "unauthorized", "unknown account or wrong hash");
-        let Some(at) = self.find(text(&body, "email")?) else { return Err(unauthorized()) };
-        if self.accounts[at].bw.is_none() {
-            return Err(unauthorized());
-        }
-        self.accounts[at].bitwarden_hash_received += 1;
-        let account = &self.accounts[at];
-        let bw = account.bw.as_ref().expect("checked");
-        if bw.hash != hash {
-            return Err(unauthorized());
-        }
-        if account.record.is_some() {
-            return Err(Reply::problem(409, "already-exists", "the account is enrolled already"));
-        }
-        let response = ServerRegistration::<Suite>::start(&self.setup, ke, account.email.as_bytes()).map_err(|_| Reply::bad("OPAQUE did not start"))?.message;
-        let two_factor: Vec<String> = account.bw_two_factor.clone().unwrap_or_else(|| account.methods().iter().filter(|m| **m == "totp").map(|m| m.to_string()).collect());
-        let mut random = [0u8; 18];
-        crate::seal::random(&mut random);
-        let ticket = b64_encode(&random);
-        let (user_id, key) = (account.id.to_string(), bw.protected_key.clone());
-        let born = self.now();
-        self.tickets.insert(ticket.clone(), Ticket { account: at, jkt, born, two_factor: !two_factor.is_empty() });
-        Ok(Reply::json(200, json!({"userId": user_id, "key": key, "response": b64_encode(&response.serialize()), "ticket": ticket, "twoFactor": two_factor})))
-    }
-
-    fn bitwarden_finish(&mut self, request: &Request, path: &str) -> R<Reply> {
-        let jkt = self.proof(request, path, None)?;
-        let body = body_of(request, &["ticket", "upload", "kdf", "publicBundle", "bundleSignature", "sealedPrivateKeys", "wrappedRootKey", "twoFactorCode"])?;
-        let ticket = text(&body, "ticket")?.to_string();
-        let Some(held) = self.tickets.get(&ticket) else { return Err(Reply::problem(401, "unauthorized", "the ticket is not good")) };
-        if held.jkt != jkt || self.now() - held.born > 300 {
-            return Err(Reply::problem(401, "unauthorized", "the ticket is not good"));
-        }
-        let (at, needs_code) = (held.account, held.two_factor);
-        let kdf = body.get("kdf").and_then(Value::as_object).ok_or_else(|| Reply::bad("kdf is an object"))?;
-        let salt = b64_decode(kdf.get("salt").and_then(Value::as_str).unwrap_or("")).unwrap_or_default();
-        let number = |name: &str| kdf.get(name).and_then(Value::as_u64);
-        let defaults = number("memoryKib") == Some(u64::from(DEFAULT_PARAMS.memory_kib)) && number("iterations") == Some(u64::from(DEFAULT_PARAMS.iterations)) && number("parallelism") == Some(u64::from(DEFAULT_PARAMS.parallelism));
-        if !defaults || salt.len() != 16 {
-            return Err(Reply::bad("the KDF settings must be the defaults with a 16-byte salt"));
-        }
-        if needs_code {
-            if self.accounts[at].second_failures >= 5 {
-                return Err(Self::rate_limited());
-            }
-            let code = body.get("twoFactorCode").and_then(Value::as_str).unwrap_or("").to_string();
-            let account = &mut self.accounts[at];
-            if account.totp.as_deref() != Some(code.as_str()) || !account.totp_used.insert(code) {
-                account.second_failures += 1;
-                return Err(Reply::problem(401, "unauthorized", "the code is not good"));
-            }
-        }
-        let upload = RegistrationUpload::deserialize(&bytes(&body, "upload")?).map_err(|_| Reply::bad("not an OPAQUE upload"))?;
-        let (bundle, signature, sealed, wrapped) = (bytes(&body, "publicBundle")?, bytes(&body, "bundleSignature")?, bytes(&body, "sealedPrivateKeys")?, bytes(&body, "wrappedRootKey")?);
-        if bundle.len() != crate::kemlock::bundle::BUNDLE_LEN || signature.len() != crate::kemlock::sig1::SIGNATURE || sealed.len() != crate::kemlock::keys::SEALED_PRIVATE_KEYS || wrapped.len() != crate::kemlock::keys::WRAPPED_ROOT_KEY {
-            return Err(Reply::bad("a blob is not the length of its format"));
-        }
-        self.tickets.remove(&ticket);
-        let account = &mut self.accounts[at];
-        account.record = Some(ServerRegistration::<Suite>::finish(upload));
-        account.kdf = DEFAULT_PARAMS;
-        account.salt = salt;
-        account.key_version = 1;
-        account.public_bundle = bundle;
-        account.bundle_signature = signature;
-        account.sealed_private_keys = sealed;
-        account.wrapped_root_key = wrapped;
-        Ok(Reply::empty(204))
     }
 
     // --- Items ----------------------------------------------------------------------------------------------------------------

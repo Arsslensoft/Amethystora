@@ -18,8 +18,7 @@ ame security browser disallow <id>   # take it back
 
 ### What the list holds
 
-The Bitwarden, 1Password, Proton Pass and KeePassXC password managers (the Vault works with Bitwarden's, see
-[In your browser](vault-secrets.md#in-your-browser)), and the ones you add. What you allowed is in
+The Bitwarden, 1Password, Proton Pass and KeePassXC password managers, and the ones you add. What you allowed is in
 `/etc/amethystora/browser-extensions`, one ID a line.
 
 Allow the extensions you use before you turn it on. Firefox removes the ones that are not on the list, with their

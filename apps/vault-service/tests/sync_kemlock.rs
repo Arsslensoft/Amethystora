@@ -23,8 +23,7 @@ use amethystora_vault_core::protocol::Approval;
 use amethystora_vault_core::slots::fake::FakeChip;
 use amethystora_vault_core::store::Store;
 use amethystora_vault_core::sync::api::{Http, Request};
-use amethystora_vault_core::sync::cipher::{self, Content, Field, LOGIN};
-use amethystora_vault_core::sync::fake::{Fake, EMAIL as BW_EMAIL, PASSWORD as BW_PASSWORD};
+use amethystora_vault_core::kemlock::sync::moving::fake::{Fake as OldServer, EMAIL as OLD_EMAIL, PASSWORD as OLD_PASSWORD};
 use amethystora_vault_core::sync::merge::{CONNECTION_ID, KIND_CONNECTION};
 use amethystora_vault_net::http::Session;
 use amethystora_vault_service::outside::say;
@@ -129,10 +128,9 @@ struct Rig {
     outside: Handle,
     kem: Shared<FakeKemlock>,
     kem_port: u16,
-    kem_id: String,
-    /// A Bitwarden server too, for the move
-    bw: Shared<Fake>,
-    bw_port: u16,
+    /// An old Vaultwarden server too, for the move
+    old: Shared<OldServer>,
+    old_port: u16,
     persists: Persists,
     stop: OwnedFd,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -170,16 +168,16 @@ fn rig(name: &str, settings: Settings) -> Rig {
     let base = format!("http://127.0.0.1:{kem_port}");
     let mut server = FakeKemlock::new(&base);
     server.real_argon2 = true;
-    let kem_id = server.make_account(EMAIL, PASSWORD);
+    server.make_account(EMAIL, PASSWORD);
     let kem = Arc::new(Mutex::new(server));
     serve(kem.clone(), tcp, base);
 
     let tcp = TcpListener::bind("127.0.0.1:0").unwrap();
-    let bw_port = tcp.local_addr().unwrap().port();
-    let base = format!("http://127.0.0.1:{bw_port}");
-    let bw = Arc::new(Mutex::new(Fake::default()));
-    bw.lock().unwrap().base = base.clone();
-    serve(bw.clone(), tcp, base);
+    let old_port = tcp.local_addr().unwrap().port();
+    let base = format!("http://127.0.0.1:{old_port}");
+    let old = Arc::new(Mutex::new(OldServer::default()));
+    old.lock().unwrap().base = base.clone();
+    serve(old.clone(), tcp, base);
 
     let mut pipe = [0; 2];
     // SAFETY: pipe2 writes two descriptors, which are then owned
@@ -202,7 +200,7 @@ fn rig(name: &str, settings: Settings) -> Rig {
         drop(stop_read);
     });
     let persists = receiver.recv().unwrap();
-    Rig { folder, socket, outside: handle, kem, kem_port, kem_id, bw, bw_port, persists, stop: stop_write, thread: Some(thread) }
+    Rig { folder, socket, outside: handle, kem, kem_port, old, old_port, persists, stop: stop_write, thread: Some(thread) }
 }
 
 impl Drop for Rig {
@@ -267,8 +265,8 @@ impl Rig {
         format!("http://127.0.0.1:{}", self.kem_port)
     }
 
-    fn bw_address(&self) -> String {
-        format!("http://127.0.0.1:{}", self.bw_port)
+    fn old_address(&self) -> String {
+        format!("http://127.0.0.1:{}", self.old_port)
     }
 
     fn set_up(&self) {
@@ -339,7 +337,7 @@ impl Rig {
         self.talk().ask(self.connection_request())
     }
 
-    /// Keys, certificates and files turned on, as a person does with the Export question: on Kemlock they start off, as on Bitwarden.
+    /// Keys, certificates and files turned on, as a person does with the Export question: they start off.
     /// After the first run, then a run that sends them
     fn choose_kept_off(&self) {
         self.synced();
@@ -482,7 +480,7 @@ fn full_vault(rig: &Rig) -> (String, String) {
 // --- Tests ------------------------------------------------------------------------------------------------------------------
 
 #[test]
-fn the_service_picks_kemlock_on_its_own_and_every_kind_goes_by_default() {
+fn every_kind_but_the_private_ones_goes_by_default() {
     let rig = rig("kem-meet", Settings::default());
     let (key_secret, otp_secret) = full_vault(&rig);
 
@@ -498,12 +496,12 @@ fn the_service_picks_kemlock_on_its_own_and_every_kind_goes_by_default() {
 
     let answer = rig.connect();
     assert_eq!(answer["ok"], json!(true), "{answer}");
-    assert_eq!((answer["connected"].clone(), answer["backend"].clone(), answer["moved"].clone()), (json!(true), json!("kemlock"), json!(false)));
+    assert_eq!(answer["connected"], json!(true));
     let asked = rig.outside.said.lock().unwrap().asked.clone();
     assert!(asked.iter().any(|ask| ask.message == say::SYNC_CONNECT && ask.item == format!("{} ({})", rig.kem_address(), EMAIL)), "{asked:?}");
 
     let status = rig.synced();
-    assert_eq!((status["backend"].clone(), status["email"].clone()), (json!("kemlock"), json!(EMAIL)));
+    assert_eq!(status["email"], json!(EMAIL));
     for word in ["passwords", "codes", "backup-codes"] {
         assert_eq!(status["kinds"][word], json!("on"), "{word}: {status}");
     }
@@ -620,7 +618,7 @@ fn a_change_here_goes_there_and_a_change_there_comes_here_and_a_deletion_goes_bo
 }
 
 #[test]
-fn a_kind_and_an_item_are_switched_with_the_kemlock_sentences_and_the_server_follows() {
+fn a_kind_and_an_item_are_switched_with_the_sentences_and_the_server_follows() {
     let rig = rig("kem-kinds", Settings::default());
     rig.set_up();
     rig.password("p1", "Example", "person", "pw one", "");
@@ -635,7 +633,7 @@ fn a_kind_and_an_item_are_switched_with_the_kemlock_sentences_and_the_server_fol
     // A kind off: one question, the Kemlock one, and its copies leave the server
     let before = rig.outside.asked();
     assert_eq!(rig.ask(json!({"op": "sync-kind", "kind": "keys", "choice": "off"}))["ok"], json!(true));
-    assert_eq!((rig.outside.asked(), asked(&rig)), (before + 1, say::SYNC_KIND_OFF_KEM));
+    assert_eq!((rig.outside.asked(), asked(&rig)), (before + 1, say::SYNC_KIND_OFF));
     until(|| (rig.server_items().len() == 2).then_some(()));
     rig.settle();
     assert_eq!(rig.status()["kinds"]["keys"], json!("off"));
@@ -648,18 +646,18 @@ fn a_kind_and_an_item_are_switched_with_the_kemlock_sentences_and_the_server_fol
 
     // On again: the other sentence, and the key is sent again (at a new revision, not a second item)
     assert_eq!(rig.ask(json!({"op": "sync-kind", "kind": "keys", "choice": "on"}))["ok"], json!(true));
-    assert_eq!(asked(&rig), say::SYNC_KIND_ON_KEM);
+    assert_eq!(asked(&rig), say::SYNC_KIND_ON);
     until(|| (rig.server_items().len() == 3).then_some(()));
     rig.settle();
     assert_eq!(rig.kem.lock().unwrap().live_ids(EMAIL).len(), 3);
 
     // An item off and on
     assert_eq!(rig.ask(json!({"op": "sync-choose", "kind": "password", "id": "p2", "choice": "off"}))["ok"], json!(true));
-    assert_eq!(asked(&rig), say::SYNC_ITEM_OFF_KEM);
+    assert_eq!(asked(&rig), say::SYNC_ITEM_OFF);
     until(|| (!rig.server_items().iter().any(|(_, plain)| plain["name"] == json!("Second"))).then_some(()));
     rig.settle();
     assert_eq!(rig.ask(json!({"op": "sync-choose", "kind": "password", "id": "p2", "choice": "on"}))["ok"], json!(true));
-    assert_eq!(asked(&rig), say::SYNC_ITEM_KEM);
+    assert_eq!(asked(&rig), say::SYNC_ITEM);
     until(|| rig.server_items().iter().any(|(_, plain)| plain["name"] == json!("Second")).then_some(()));
     rig.settle();
 
@@ -785,6 +783,41 @@ fn turning_sync_off_signs_the_device_out_and_removes_the_connection_and_the_link
 }
 
 #[test]
+fn a_connection_of_a_kind_that_is_gone_is_dropped_when_the_vault_opens_and_the_person_is_told_once() {
+    use amethystora_vault_core::sync::merge::KIND_LINK;
+    let rig = rig("kem-legacy", Settings::default());
+    rig.set_up();
+    rig.password("p1", "Example", "person", "pw", "");
+    // What an earlier version kept: a connection with no Kemlock state in it, and links; laid in the closed vault, which opens again
+    // The links first: each injection opens the vault again, and the opening after the connection drops it
+    rig.inject(KIND_LINK, "0", "links", &Value::Null, &json!([]));
+    rig.inject(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, &json!({"address": "https://old.example.test", "email": "sam@old.example.test"}));
+    assert_eq!(rig.items("password").len(), 1, "the vault keeps its items");
+    assert!(rig.items(KIND_CONNECTION).is_empty(), "the connection is gone");
+    assert!(rig.items(KIND_LINK).is_empty(), "and the links");
+    // Said once, in the status, and no server is connected
+    let status = rig.status();
+    assert_eq!((status["connected"].clone(), status["note"].clone()), (json!(false), json!("legacy-removed")));
+    assert!(rig.status().get("note").is_none_or(Value::is_null), "the second status does not say it again");
+    // Nothing runs against any server
+    assert!(rig.kem.lock().unwrap().seen.is_empty());
+
+    // A real Kemlock connection is left as it is by an opening
+    let rig = self::rig("kem-legacy-not", Settings::default());
+    rig.set_up();
+    assert_eq!(rig.connect()["ok"], json!(true));
+    rig.synced();
+    let before = rig.connection()["kemlock"]["device_id"].clone();
+    rig.with_store(true, |_| ());
+    let status = rig.status();
+    assert_eq!(status["connected"], json!(true), "{status}");
+    assert!(status.get("note").is_none_or(Value::is_null));
+    let after = rig.connection()["kemlock"]["device_id"].clone();
+    assert_eq!(before, after);
+    assert!(before.is_string(), "{before}");
+}
+
+#[test]
 fn a_server_that_signs_out_is_still_left_when_it_cannot_be_reached() {
     let rig = rig("kem-off-down", Settings::default());
     rig.set_up();
@@ -893,121 +926,81 @@ fn a_person_accepts_what_went_and_is_asked() {
 }
 
 #[test]
-fn a_server_that_is_not_a_kemlock_server_is_left_to_the_bitwarden_side_and_a_wrong_choice_is_refused() {
-    let rig = rig("kem-which", Settings::default());
-    rig.set_up();
-    rig.password("p1", "Example", "person", "hunter2 ✓", "");
-    // The Bitwarden server answers no `/kem/v1/config`, so the service goes on as it always did
-    let answer = rig.talk().ask(json!({"op": "sync-connect", "address": rig.bw_address(), "email": BW_EMAIL, "secret": b64(BW_PASSWORD)}));
-    assert_eq!(answer["ok"], json!(true), "{answer}");
-    assert!(answer.get("backend").is_none() || answer["backend"] != json!("kemlock"), "{answer}");
-    let status = rig.synced();
-    assert_eq!(status["backend"], json!("bitwarden"));
-    assert_eq!(rig.bw.lock().unwrap().ciphers.len(), 1);
-    // A word that is not a back end is refused
-    let answer = rig.talk().ask(json!({"op": "sync-connect", "address": rig.kem_address(), "email": EMAIL, "secret": b64(PASSWORD), "backend": "elsewhere"}));
-    assert_eq!(answer["ok"], json!(false));
-    // Asking for the Kemlock back end of a Bitwarden server says it is not one, and changes nothing
-    let answer = rig.talk().ask(json!({"op": "sync-connect", "address": rig.bw_address(), "email": BW_EMAIL, "secret": b64(BW_PASSWORD), "backend": "kemlock", "reconnect": true}));
-    assert_eq!(answer["ok"], json!(false), "{answer}");
-    assert_eq!(rig.status()["backend"], json!("bitwarden"));
-}
-
-#[test]
-fn a_vault_synced_with_bitwarden_moves_to_the_kemlock_server_of_the_same_account_and_adopts_the_login_both_hold() {
+fn a_move_reads_an_old_vaultwarden_server_into_the_vault_and_writes_nothing_there() {
     let rig = rig("kem-move", Settings::default());
     rig.set_up();
     rig.password("p1", "Example", "person", "pw one", "https://example.test/login");
-    // A key, which Bitwarden's connection leaves at home until it is chosen
-    let (key, _) = key_value();
-    rig.put("key", "k1", "A key", json!({"key_kind": "exchange", "exportable": true}), key);
-    // The Kemlock app's own item, on the Kemlock Server, and its copy on the Bitwarden API, as that app writes both: a Login with the hidden
-    // `Kemlock` field that names its entry
-    let entry = "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257";
     {
-        let mut kem = rig.kem.lock().unwrap();
-        kem.plant_item(EMAIL, "login", &json!({"id": entry, "name": "GitHub", "username": "sam", "password": "hunter2-but-longer", "websites": ["github.com"], "addedAt": 1_762_000_000_000i64, "pinned": true}));
-        kem.sign_manifest(EMAIL);
+        let mut old = rig.old.lock().unwrap();
+        old.add_login("GitHub", "sam", "hunter2-but-longer", "https://github.com/login", None, Some("work"));
+        old.add_login("Example", "person", "pw one", "https://example.test/login", None, None);
+        old.add_login("With a code", "me", "another", "https://code.example.test", Some("otpauth://totp/Code:me?secret=JBSWY3DPEHPK3PXP&issuer=Code"), None);
+        old.add_other(3, "A card");
     }
-    {
-        let mut bw = rig.bw.lock().unwrap();
-        let content = Content {
-            kind: LOGIN,
-            name: "GitHub".into(),
-            username: Some("sam".into()),
-            password: Some("hunter2-but-longer".into()),
-            uri: Some("github.com".into()),
-            fields: vec![Field { name: "Kemlock".into(), value: json!({"id": entry}).to_string(), hidden: true }],
-            ..Content::default()
-        };
-        let body = cipher::create_body(&content, amethystora_vault_core::sync::fake::USER_ID, &bw.user).unwrap();
-        bw.store(body);
-    }
-    // The vault syncs with Bitwarden's API first
-    let answer = rig.talk().ask(json!({"op": "sync-connect", "address": rig.bw_address(), "email": BW_EMAIL, "secret": b64(BW_PASSWORD), "backend": "bitwarden"}));
-    assert_eq!(answer["ok"], json!(true), "{answer}");
-    assert_eq!(rig.synced()["backend"], json!("bitwarden"));
-    let titles: Vec<String> = rig.items("password").iter().map(|item| item["name"].as_str().unwrap().to_string()).collect();
-    assert!(titles.contains(&"GitHub".to_string()) && titles.contains(&"Example".to_string()), "{titles:?}");
-
-    // The two servers cannot share an account id, so the connection says it is the Kemlock account's: then the move is the same account's
-    let kem_id = rig.kem_id.clone();
-    rig.with_store(true, |store| {
-        let mut value = store.get(KIND_CONNECTION, CONNECTION_ID).unwrap();
-        value["user_id"] = json!(kem_id);
-        store.put(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, Approval::Never, &value).unwrap();
-    });
-    rig.idle();
-
-    // Another account of the same server is not moved over: the ids differ, and nothing is changed
-    rig.kem.lock().unwrap().make_account("someone@else.test", "another password");
-    let mut other = rig.connection_request();
-    other["email"] = json!("someone@else.test");
-    other["secret"] = json!(b64("another password"));
-    other["reconnect"] = json!(true);
-    other["backend"] = json!("kemlock");
-    let answer = rig.talk().ask(other);
-    assert_eq!((answer["ok"].clone(), answer["problem"].clone()), (json!(false), json!("other-account")), "{answer}");
-    assert_eq!(rig.status()["backend"], json!("bitwarden"));
-    assert_eq!(rig.items("sync-account").len(), 1);
-
-    // Without the Kemlock API chosen, a reconnection stays on Bitwarden's: the Kemlock server is not even asked, and nothing moves
-    let mut request = rig.connection_request();
-    request["reconnect"] = json!(true);
-    let asked = rig.kem.lock().unwrap().requests_to("/kem/v1/");
+    let request = json!({"op": "sync-move", "address": rig.old_address(), "email": OLD_EMAIL, "secret": b64(OLD_PASSWORD)});
     let answer = rig.talk().ask(request.clone());
-    assert_eq!(answer["ok"], json!(false), "{answer}");
-    assert_eq!(rig.kem.lock().unwrap().requests_to("/kem/v1/"), asked, "the Kemlock API was not asked");
-    assert_eq!(rig.status()["backend"], json!("bitwarden"));
-    // Chosen, it moves
-    request["backend"] = json!("kemlock");
-    let answer = rig.talk().ask(request);
-    assert_eq!((answer["ok"].clone(), answer["backend"].clone(), answer["moved"].clone()), (json!(true), json!("kemlock"), json!(true)), "{answer}");
-    let status = until(|| {
-        let status = rig.status();
-        (status["backend"] == json!("kemlock") && status["moved"]["finished_ms"].is_number() && status["running"] != json!(true)).then_some(status)
-    });
-    assert_eq!(status["problem"], Value::Null, "{status}");
-    // A kind that was off on Bitwarden's connection only by default is still off: no key was sent after the one question about moving
-    for word in ["keys", "certificates", "files"] {
-        assert_eq!(status["kinds"][word], json!("off"), "{word}: {status}");
-    }
-    assert_eq!(status["kinds"]["passwords"], json!("on"));
-    // The server holds the login of the Kemlock app once, as the app wrote it, and the vault's own login under its id
-    let items = rig.server_items();
-    assert_eq!(items.len(), 2, "{items:?}");
-    let (shared_id, shared) = rig.server_item("GitHub");
-    assert_eq!(shared["pinned"], json!(true), "the app's own keys were left as they were");
-    assert_eq!(rig.kem.lock().unwrap().revision_of(EMAIL, &shared_id), Some(1), "an item that is the same is not written over");
-    assert_eq!(rig.server_item("Example").1["password"], json!("pw one"));
-    // Nothing was trashed on either side, and the Bitwarden server was left as it was
-    assert!(rig.items("password").iter().all(|item| item["meta"]["deletedAt"].is_null()));
-    assert!(rig.bw.lock().unwrap().ciphers.iter().all(|raw| raw["deletedDate"].is_null()));
-    // It goes on as an ordinary connection
-    let (batches, revisions) = (rig.batches(), rig.revisions());
-    let answer = rig.sync_now();
     assert_eq!(answer["ok"], json!(true), "{answer}");
-    assert_eq!((rig.batches(), rig.revisions()), (batches, revisions));
+    // Three Logins: one is in the vault already; the card is left alone; the one with a code brings an authenticator account too
+    assert_eq!((answer["moved"]["added"].clone(), answer["moved"]["skipped"].clone(), answer["moved"]["left_alone"].clone()), (json!(3), json!(1), json!(1)), "{answer}");
+    let asked = rig.outside.said.lock().unwrap().asked.clone();
+    assert!(asked.iter().any(|ask| ask.message == say::SYNC_MOVE && ask.item == format!("{} ({})", rig.old_address(), OLD_EMAIL)), "{asked:?}");
+    let titles: Vec<String> = rig.items("password").iter().map(|item| item["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(titles.iter().filter(|title| *title == "Example").count(), 1, "{titles:?}");
+    assert!(titles.contains(&"GitHub".to_string()) && titles.contains(&"With a code".to_string()), "{titles:?}");
+    assert_eq!(rig.items("authenticator").len(), 1);
+    // Nothing was written to the old server, nothing was kept, and the vault is not connected to anything
+    assert!(rig.old.lock().unwrap().writes().is_empty());
+    assert!(rig.old.lock().unwrap().ciphers.iter().all(|raw| raw["deletedDate"].is_null()));
+    assert_eq!(rig.status()["connected"], json!(false));
+    assert!(rig.items("sync-account").is_empty());
+    // A second move adds nothing twice
+    let answer = rig.talk().ask(request);
+    assert_eq!((answer["moved"]["added"].clone(), answer["moved"]["skipped"].clone()), (json!(0), json!(4)), "{answer}");
+}
+
+#[test]
+fn a_move_asks_for_a_second_step_and_a_new_devices_code_and_a_wrong_password_moves_nothing() {
+    let rig = rig("kem-move-steps", Settings::default());
+    rig.set_up();
+    {
+        let mut old = rig.old.lock().unwrap();
+        old.add_login("GitHub", "sam", "hunter2-but-longer", "https://github.com/login", None, None);
+        old.two_factor = Some((0, "123456"));
+        old.new_device = Some("111222");
+    }
+    let mut talk = rig.talk();
+    let mut request = json!({"op": "sync-move", "address": rig.old_address(), "email": OLD_EMAIL, "secret": b64("not the password")});
+    let answer = talk.ask(request.clone());
+    assert_eq!(answer["ok"], json!(false), "{answer}");
+    assert!(rig.items("password").is_empty());
+    request["secret"] = json!(b64(OLD_PASSWORD));
+    let answer = talk.ask(request.clone());
+    assert_eq!((answer["ok"].clone(), answer["problem"].clone(), answer["providers"].clone()), (json!(false), json!("two-factor"), json!([0])), "{answer}");
+    request["two_factor"] = json!({"provider": 0, "code": "123456"});
+    let answer = talk.ask(request.clone());
+    assert_eq!((answer["ok"].clone(), answer["problem"].clone()), (json!(false), json!("new-device")), "{answer}");
+    let mut resend = request.clone();
+    resend["resend_device_code"] = json!(true);
+    assert_eq!(talk.ask(resend)["ok"], json!(true));
+    request["new_device"] = json!("111222");
+    let answer = talk.ask(request);
+    assert_eq!((answer["ok"].clone(), answer["moved"]["added"].clone()), (json!(true), json!(1)), "{answer}");
+    assert!(rig.old.lock().unwrap().writes().is_empty());
+}
+
+#[test]
+fn what_a_move_adds_to_a_connected_vault_syncs_like_any_other_item() {
+    let rig = rig("kem-move-synced", Settings::default());
+    rig.set_up();
+    assert_eq!(rig.connect()["ok"], json!(true));
+    rig.synced();
+    rig.old.lock().unwrap().add_login("GitHub", "sam", "hunter2-but-longer", "https://github.com/login", None, None);
+    let answer = rig.talk().ask(json!({"op": "sync-move", "address": rig.old_address(), "email": OLD_EMAIL, "secret": b64(OLD_PASSWORD)}));
+    assert_eq!(answer["moved"]["added"], json!(1), "{answer}");
+    until(|| rig.server_items().iter().any(|(_, plain)| plain["name"] == json!("GitHub")).then_some(()));
+    // Still connected to the Kemlock Server, and the old server was only read
+    assert_eq!(rig.status()["connected"], json!(true));
+    assert!(rig.old.lock().unwrap().writes().is_empty());
 }
 
 #[test]
@@ -1063,7 +1056,7 @@ fn a_wrong_password_connects_nothing_and_a_closed_vault_syncs_nothing() {
 }
 
 #[test]
-fn a_kemlock_connection_never_falls_back_to_bitwardens_login_when_the_server_does_not_answer_like_one() {
+fn a_connection_never_tries_another_api_when_the_server_does_not_answer_like_a_kemlock_server() {
     let rig = rig("kem-downgrade", Settings::default());
     rig.set_up();
     rig.password("p1", "Example", "person", "pw", "");
@@ -1076,14 +1069,14 @@ fn a_kemlock_connection_never_falls_back_to_bitwardens_login_when_the_server_doe
     request["reconnect"] = json!(true);
     let answer = rig.talk().ask(request);
     assert_eq!(answer["ok"], json!(false), "{answer}");
-    // No Bitwarden prelogin or login went to the server, which is where the master password's Bitwarden hash would have gone
+    // Nothing but Kemlock's own API was asked: no other login went to the server, which is where a master password's hash would have gone
     let after: Vec<String> = rig.kem.lock().unwrap().seen[seen..].iter().map(|seen| seen.path()).collect();
     assert!(after.iter().all(|path| !path.contains("/identity/") && !path.contains("/api/")), "{after:?}");
     // And the connection is what it was
     rig.kem.lock().unwrap().config_override = None;
     rig.idle();
     let status = rig.status();
-    assert_eq!((status["backend"].clone(), status["connected"].clone()), (json!("kemlock"), json!(true)), "{status}");
+    assert_eq!(status["connected"], json!(true), "{status}");
 }
 
 #[test]
@@ -1114,5 +1107,5 @@ fn a_security_key_is_a_second_step_the_service_starts_and_takes_the_answer_to() 
     let mut finish = rig.connection_request();
     finish["two_factor"] = json!({"provider": 7, "code": second::key_answer(&key.credential_id, &data, &signature), "remember": false});
     let done = talk.ask(finish);
-    assert_eq!((done["ok"].clone(), done["connected"].clone(), done["backend"].clone()), (json!(true), json!(true), json!("kemlock")), "{done}");
+    assert_eq!((done["ok"].clone(), done["connected"].clone()), (json!(true), json!(true)), "{done}");
 }

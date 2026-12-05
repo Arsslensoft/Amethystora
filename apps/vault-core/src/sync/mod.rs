@@ -1,80 +1,25 @@
-//! Keeping one account on a Vaultwarden or Bitwarden server in step with the first vault (plans/done/PLAN-vault.md, "Sync with
-//! Vaultwarden and Bitwarden"). Written from plans/vault-sync/spec-protocol.md alone, under the clean-room rule of
-//! plans/vault-sync/IMPLEMENTERS.md: wire names are the protocol's, everything else is ours.
+//! What the vault's sync keeps in one place, whatever server it goes to: a server's address (`address`), a request, a response and the
+//! words a sign-in or a run stops with (`api`), the connection and the links the vault keeps (`merge`), what each vault item is as a sync
+//! sees it (`map`, `plain`), and the questions that need libcrypto (`convert`). The one back end is Kemlock Server's own API
+//! (`crate::kemlock::sync`).
 //!
-//! Nothing here touches a socket or a file. The service gives a run what it needs (the account, the vault's items, an `Http`
-//! that reaches the network service) and writes back what the run says.
-//!
-//! What a Bitwarden release may change is kept in this file, so that following one is one small change.
+//! Nothing here touches a socket or a file. The service gives a run what it needs (the account, the vault's items, an `Http` that
+//! reaches the network service) and writes back what the run says.
 
 pub mod address;
 pub mod api;
-pub mod attach;
-pub mod cipher;
 pub mod convert;
-pub mod crypto;
-#[cfg(any(test, feature = "fake-server"))]
-pub mod fake;
-pub mod json;
 pub mod map;
 pub mod merge;
 pub mod plain;
-#[cfg(feature = "fake-server")]
-pub mod register;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod kinds_tests;
-#[cfg(test)]
-mod kinds_review_tests;
-#[cfg(test)]
-mod sealed_gone_tests;
 
-/// `Bitwarden-Client-Version` (spec 3.1). What the client says it understands: at or above 2024.12.0 a server sends SSH key
-/// items, which are then counted and left alone; below 2026.2.0 Bitwarden's leaves out its types 6 to 8, which this client
-/// cannot read; at or above 2025.11.0 nothing more is gated that this client uses. Tested on Vaultwarden 1.37.5 (2026-11-02).
-/// Raise it only once the interop tests pass on the new number, and never above what this client handles.
-pub const CLIENT_VERSION: &str = "2025.12.0";
-/// `client_id` of a password login and `Bitwarden-Client-Name` (spec 3.2): Bitwarden's server takes only its own list, and
-/// there is no way to register one's own. The maintainer may rule on it.
-pub const CLIENT_ID: &str = "cli";
-/// LinuxDesktop
-pub const DEVICE_TYPE: &str = "8";
 /// What the person sees in the account's list of devices and in any login email: what this is, honestly
 pub const DEVICE_NAME: &str = "Amethystora Vault";
 pub const USER_AGENT: &str = concat!("AmethystoraVault/", env!("CARGO_PKG_VERSION"));
 
-/// The KDF settings this client computes at all (spec 2.1)
-pub mod bounds {
-    pub const PBKDF2_FLOOR: u32 = 100_000;
-    /// Below this, and at or above the floor, the person is shown the number and confirms
-    pub const PBKDF2_CONFIRM_BELOW: u32 = 600_000;
-    pub const PBKDF2_MOST: u32 = 2_000_000;
-    pub const ARGON2_PASSES: (u32, u32) = (2, 10);
-    pub const ARGON2_MIB: (u32, u32) = (16, 1024);
-    /// Above this much memory the person confirms first: it is spent in a child process of its own, and one that a server asked for
-    pub const ARGON2_CONFIRM_ABOVE_MIB: u32 = 256;
-    pub const ARGON2_LANES: (u32, u32) = (1, 16);
-}
-
-/// The largest EncString, in characters, each field may be on Bitwarden's server, which this client keeps to on every server
-/// so that an item stays valid if the account moves (spec 7)
-pub mod lengths {
-    pub const NOTES: usize = 10_000;
-    pub const URI: usize = 10_000;
-    pub const PASSWORD: usize = 5_000;
-    pub const NAME: usize = 1_000;
-    /// The characters of a type 2 EncString of `n` plaintext bytes (spec 4.1)
-    pub const fn encstring(n: usize) -> usize {
-        let ct = 16 * (n / 16 + 1);
-        72 + 4 * ct.div_ceil(3)
-    }
-}
-
 /// What a person may decide an item does in sync, and the kinds that never go at all, whatever anyone says. A kind has one choice,
-/// `off` or `on` (Bitwarden's own encryption alone, which every Bitwarden app opens; a kind Bitwarden has no type for goes as a plain
-/// secure note or SSH key item), and an item may have a choice of its own, which wins. There is no sealed choice: one an earlier version
-/// stored reads as `on`.
+/// `off` or `on`, and an item may have a choice of its own, which wins. There is no sealed choice: one an earlier version stored reads
+/// as `on`.
 pub mod kinds {
     pub const PASSWORD: &str = crate::items::KIND_PASSWORD;
     pub const ACCOUNT: &str = crate::items::KIND_ACCOUNT;

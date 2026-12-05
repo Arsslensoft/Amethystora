@@ -1375,28 +1375,28 @@ approval**: those two halves are the whole design, and every rule below serves o
   trusted chain is the program and its parent, or the program alone when the parent is a shell (`ssh::STARTERS`). It is matched by
   name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing else may skip an
   approval by name.
-- **Sync** is Bitwarden's protocol, written clean-room from `plans/vault-sync/spec-*.md` (never Bitwarden's or Vaultwarden's code), off until connected, only while
-  the vault is open, and only through `amethystora-vault-net` (own user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The
-  connection and its links are items of the first vault (`SERVICE_ONLY`); the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's
-  `policy/`. **Each kind is one switch** (`kinds` in the connection item, `ame vault sync kind KIND off|on`, the Sync page; `sync-kind`, approved once, `Export` to send and `Use` to stop, the two
-  sentences in `outside.rs` with their `# N_` lines): Off or On (a Login, or for a kind Bitwarden has no type for a plain secure note or SSH key item that Bitwarden's apps open). There is no sealed choice (removed 2026-11-25): a stored `sealed` waits for the person (`Connection::waiting`): it reads as `off` for what is new, its old sealed note is left as it is (`sealed_waiting` in the report, `waiting` in `sync-status`), and nothing goes plain until the person turns it on (the Export question) or off; `sealed` as a new value is refused (`sealed-gone`), and once turned on the old sealed note on a server is replaced at the next sync by the item's plain cipher, written first, the note then moved to the server's trash (`Link.sealed`, `migrate` in `sync/merge.rs`; the code that reads such a note stays, the code that wrote it is gone). An item's own
-  choice wins and choosing its kind's takes it away; a kind covers items set to Ask every time and those added later, but a kind never said for leaves an Ask item off; a non-exportable key never goes. What needs
-  libcrypto (an OpenSSH key written, a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. **Files** are
-  attachments of the item's own note (`sync/attach.rs`, spec-attachments.md): made once, never changed (a changed file is a new cipher and the old one goes to the server's trash), built from the connected address and
-  never from a URL a server names (one token, checked), sent only on that origin, refused with a reason before any request on Bitwarden's cloud or without premium, and the one `DELETE` there is, of a slot just opened and
-  not filled, is the only one `amethystora-vault-net` lets through. A PUT never names `attachments` or `attachments2`, and change detection compares attachment ids too (Vaultwarden does not move `revisionDate`). A switch that turns a part off takes the fields the vault wrote out of a person's own Login and trashes only what the vault made; what a lock leaves half made is `pending` in the connection, cleaned first next run; `sync now accept` sends a lost file again; the machine's `device-identity` certificate goes only by its own choice, never by the Certificates kind.
-- **Kemlock Server is the other back end** (2026-11-25, `plans/PLAN-vault-kemlock.md`): a connection is one of the two (`backend` in `sync-status`,
-  `ame vault sync connect ADDRESS [kemlock|bitwarden]`, and the service takes Kemlock's own API for a new connection on its own when `<address>/kem/v1/config` answers like a Kemlock
-  Server, and a connection stays on the API it has: a Kemlock one never falls back to Bitwarden's login, and a Bitwarden one moves only when `kemlock` is chosen, after the CLI or the Sync page says that the copies stop being updated). The client is its author's own work, written from the server's documented byte formats and held to its CC0 test vectors, Apache-2.0, **nothing ported**
-  (NOTICE says so): the formats and sign-in (OPAQUE, DPoP) and the engine (items under If-Match, the signed manifest, files, the move) are
-  `apps/vault-core/src/kemlock` and `.../kemlock/sync`, the service's half `apps/vault-service/src/sync_kemlock.rs`, the network calls `apps/vault-net`. **Every kind is on by
-  default there but keys, certificates and files** (`kinds::OFF_BY_DEFAULT`, off until chosen, as on Bitwarden: the connect
-  approval names the account, not a private key; Bitwarden's defaults stay), each as Kemlock's own item that its app and web vault open, files up to 16 MiB; connecting an account that holds the vault's Bitwarden
-  copies, **chosen** as above, **moves** the items (same ids; the copies are left as they are, never updated and never deleted; kinds that were off stay off; turning a kind off deletes from the server only what the vault made, `made` on the link), and an account made through Bitwarden's API is enrolled once with
-  the Bitwarden hash. Spaces, Sends, emergency access and live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read `backend`.
-- **There is no browser extension of its own** (the maintainer's choice of 2026-11-03): Bitwarden's works with the same Vaultwarden or Bitwarden account sync uses (not with a Kemlock Server's own items), so the Vault gives instructions instead, on the window's **In your browser** page, in `vault.md` and in the agents' knowledge. No native host, no recipe for one, no manifest and no ID of ours in the browser policy; Bitwarden's own IDs stay in its allowlist. `user-setup.hooks.d/29-retire-vault-browser.sh` takes away the manifest an earlier image wrote, only where it is exactly ours. Keep the page a fact and no more: it shows no Bitwarden logo and never claims to be Bitwarden.
+- **Sync** is with a Kemlock Server only (`plans/PLAN-vault-kemlock.md`), off until connected, only while the vault is open, and only through `amethystora-vault-net` (own
+  user, the network, **no key, no state, no home**; a socket only the Vault's user opens). The connection and its links are items of the first vault (`SERVICE_ONLY`);
+  the address is in `amethystora-sends` and never in `setup.json`, the manifest or an image's `policy/`. `ame vault sync connect ADDRESS` takes the address of a server
+  whose `<address>/kem/v1/config` answers like a Kemlock Server, and a stored connection that is not a Kemlock one is dropped when the vault opens: that vault is a vault with no sync, and its
+  items stay. The client is its author's own work, written from the server's documented byte formats and held to its CC0 test vectors, Apache-2.0, **nothing ported** (NOTICE says so): the formats
+  and sign-in (OPAQUE, DPoP) and the engine (items under If-Match, the signed manifest, files) are `apps/vault-core/src/kemlock` and `.../kemlock/sync`, the service's half
+  `apps/vault-service/src/sync_kemlock.rs`, the network calls `apps/vault-net`. **Each kind is one switch** (`kinds` in the connection item, `ame vault sync kind KIND off|on`, the Sync page;
+  `sync-kind`, approved once, `Export` to send and `Use` to stop, the two sentences in `outside.rs` with their `# N_` lines): Off or On. **Every kind is on by default but keys,
+  certificates and files** (`kinds::OFF_BY_DEFAULT`, off until chosen: the connect approval names the account, not a private key), each as Kemlock's own item that its app and web vault open,
+  files up to 16 MiB. An item's own choice wins and choosing its kind's takes it away; a kind covers items set to Ask every time and those added later, but a kind never said for leaves an Ask
+  item off; a non-exportable key never goes; the machine's `device-identity` certificate goes only by its own choice, never by the Certificates kind. What needs libcrypto (an OpenSSH key written,
+  a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. Spaces, Sends, emergency access and
+  live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read the connection.
+- **Move from Vaultwarden** is the one place the old server's protocol is spoken: a one-time, one-way, **read-only** move (`ame vault sync move ADDRESS`, **Move from Vaultwarden** on the Sync page; the
+  op `sync-move`). The person gives the old server's address, the account's email and master password (and a second step or new-device code if asked); the service signs in, reads the account's
+  items, decrypts them here and **adds** them to the vault as ordinary items (a Login becomes a password item, its authenticator code an authenticator account); items the vault already holds are
+  skipped, and cards, identities, notes, SSH keys and organization items are counted and left alone. Nothing is ever written to that server, nothing of the sign-in is kept, and the items then
+  sync like any other if a Kemlock Server is connected. The code is `apps/vault-core/src/kemlock/sync/moving`.
+- **There is no browser extension of its own** (the maintainer's choice of 2026-11-03). No native host, no recipe for one, no manifest and no ID of ours in the browser policy.
+  `user-setup.hooks.d/29-retire-vault-browser.sh` takes away the manifest an earlier image wrote, only where it is exactly ours.
 - **Clean rooms.** BackMyCodes' formats (`plans/vault-bmc/spec-formats.md`: BMC1 transfers, its export version 2, 2fa.directory's shape) are kept byte for byte and
-  nothing of its code or test files is here; Bitwarden's and Vaultwarden's clients, KeePassXC's and the like are never read. EFF's large word list is built in
+  nothing of its code or test files is here; other password managers' clients, KeePassXC's and the like are never read. EFF's large word list is built in
   (`apps/vault-core/assets`, CC-BY 3.0 US, `usr/share/licenses/eff-wordlists`), and `usr/share/amethystora/vault/2fa-directory.json` is 2fa.directory trimmed at one
   commit by `build_files/shared/trim-2fa-directory.mjs` (MIT, `usr/share/licenses/2fa-directory/SOURCE` says which commit and the sums).
 - **The agent never gets in**: `never.rs` refuses every spelling of `ame vault`, `amethystora-vault*`, `org.amethystora.vault`, the sockets and the folder, and no tool reads
@@ -1412,8 +1412,8 @@ approval**: those two halves are the whole design, and every rule below serves o
   recovery key a vault, never split, and nobody (not Amethystora) can make another.
 - **Tested** by cargo in the apps layer (`VAULT_VERIFIERS_REQUIRED=1`, with `openssl`, `osslsigncode`, `pdfsig`, `certutil`, `jarsigner`, `ssh` and `oathtool` as separate programs, so
   that no test passes by skipping; also on OpenSSL 4), by `build_files/shared/test-vault.sh` from `20-tests.sh` (the unit, the policy, the sockets, the recipes, the sentences,
-  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`,
-  a Vaultwarden in a container). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Bitwarden's own server, Acrobat, Bitwarden's extension,
+  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`;
+  it runs no Kemlock Server, which cargo's sync tests hold against a fake one). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Acrobat,
   a real TPM and reader.
 
 ### The Control app
