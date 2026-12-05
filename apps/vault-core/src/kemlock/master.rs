@@ -18,14 +18,14 @@ pub struct KdfParams {
     pub parallelism: u32,
 }
 
-/// The bounds a server's settings must be within: the Bitwarden side's, in one place (`sync::bounds`), so that a server is held to
-/// the same numbers whichever API it answers on (plans/vault-kemlock, decision 8). Refused below 16 MiB or 2 passes and above 1 GiB,
-/// 10 passes or 16 lanes.
-pub const MIN_MEMORY_KIB: u32 = crate::sync::bounds::ARGON2_MIB.0 * 1024;
-pub const MAX_MEMORY_KIB: u32 = crate::sync::bounds::ARGON2_MIB.1 * 1024;
-pub const MIN_ITERATIONS: u32 = crate::sync::bounds::ARGON2_PASSES.0;
-pub const MAX_ITERATIONS: u32 = crate::sync::bounds::ARGON2_PASSES.1;
-pub const MAX_PARALLELISM: u32 = crate::sync::bounds::ARGON2_LANES.1;
+/// The bounds a server's settings must be within: refused below 16 MiB or 2 passes and above 1 GiB, 10 passes or 16 lanes
+pub const MIN_MEMORY_KIB: u32 = 16 * 1024;
+pub const MAX_MEMORY_KIB: u32 = 1024 * 1024;
+pub const MIN_ITERATIONS: u32 = 2;
+pub const MAX_ITERATIONS: u32 = 10;
+pub const MAX_PARALLELISM: u32 = 16;
+/// Above this much memory the person confirms first: it is spent in a child process of its own, and one that a server asked for
+pub const CONFIRM_ABOVE_MIB: u32 = 256;
 /// The server keeps a random 16-byte salt; a salt of another length is refused rather than guessed at
 pub const SALT_MIN: usize = 16;
 pub const SALT_MAX: usize = 64;
@@ -59,7 +59,7 @@ impl KdfParams {
     /// Whether the person has to say yes to these settings first: none that is not within the bounds gets this far
     pub fn confirm(&self) -> Option<Confirm> {
         let memory_mib = self.memory_kib / 1024;
-        if self.memory_kib > crate::sync::bounds::ARGON2_CONFIRM_ABOVE_MIB * 1024 {
+        if self.memory_kib > CONFIRM_ABOVE_MIB * 1024 {
             Some(Confirm::Heavy { memory_mib })
         } else if self.memory_kib < DEFAULT_PARAMS.memory_kib || self.iterations < DEFAULT_PARAMS.iterations {
             Some(Confirm::Weak { memory_mib, iterations: self.iterations })

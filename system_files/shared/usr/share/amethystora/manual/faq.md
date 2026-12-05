@@ -67,8 +67,7 @@ folder and you have backed up everything that is yours.
 ## Where do I keep my passwords?
 
 In **Vault**, which also keeps authenticator codes, backup codes, SSH keys and certificates, and asks you
-before a program uses any of them ([Vault](vault.md)). The browsers' own password managers still work, and
-Bitwarden's extension fills from the Vault through Sync ([In your browser](vault-secrets.md#in-your-browser)).
+before a program uses any of them ([Vault](vault.md)). The browsers' own password managers still work.
 
 ## Can I sign in with a work or school account?
 

@@ -9340,11 +9340,6 @@ msgid "While the vault is open, what it holds that syncs (every kind unless you 
 msgstr ""
 
 #: usr/libexec/amethystora-sends
-#, sh-format
-msgid "While the vault is open, what it holds that syncs (passwords, authenticator codes and backup codes, and keys, certificates and protected files where you chose it, with files for what is larger than a note) is sent to ${SYNC_ADDRESS}, encrypted with the account's key, and the account's changes are fetched, on opening, after a change and every 15 minutes. The server sees how many items there are, of which kind, how long each is and when it changed."
-msgstr ""
-
-#: usr/libexec/amethystora-sends
 msgid "Amethystora Vault's sync"
 msgstr ""
 
@@ -17467,23 +17462,7 @@ msgid "A program calling itself $(program) asks to stop syncing Amethystora Vaul
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to send “$(item)” to the server Amethystora Vault syncs with. A copy already there in another form is moved to the trash of the server, or the fields the vault wrote are taken out of it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to stop syncing “$(item)”, which moves its copy on the server to the trash of the server, or takes the fields the vault wrote out of it if the copy holds anything else."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to let Amethystora Vault take, on its next sync, the items that went from the server or came from it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the server it syncs with, as items that every Bitwarden app of that account opens, protected there by the encryption of the server alone. Those set to ask every time are included. A copy already there in another form is moved to the trash, or the fields the vault wrote are taken out of it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to stop syncing every one of your $(item), which moves their copies on the server to the trash of the server, or takes the fields the vault wrote out of a copy that holds anything else."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17496,6 +17475,14 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the Kemlock Server it syncs with, as items the Kemlock apps open, encrypted on this computer with the keys of the account. Those set to ask every time are included."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault. They are only read from that server and added to the vault as items; nothing is written there."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault, trusting the certificate with that fingerprint for this connection. They are only read from that server and added to the vault as items; nothing is written there."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17745,23 +17732,15 @@ msgid "${tool}: not installed"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "What this vault holds that syncs becomes items in that account, encrypted with the account's own key, and the account's changes come back. On a Kemlock Server every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. On a Vaultwarden or Bitwarden server, passwords, authenticator codes and backup codes go as plain items that Bitwarden's apps open, and keys, certificates and protected files only when you choose it, as a plain secure note or SSH key item where Bitwarden has no type for them. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice. It works with Kemlock, Bitwarden and Vaultwarden accounts, and is not Bitwarden."
+msgid "What this vault holds that syncs becomes items in that account on the Kemlock Server, encrypted with the account's own key, and the account's changes come back. Every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "This reads the items of an account on an old Vaultwarden server and adds them to this vault, once. Nothing is written to that server, and the email and master password are not kept."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Email address of the account: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Log in with the personal API key (Vaultwarden and Bitwarden only; it asks for no code) or the master password? Type key, or press Enter for the password: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "API key client_id: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "API key client_secret: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17799,7 +17778,7 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "This account's key is made with only ${n} rounds, which is far fewer than Bitwarden's default, and makes the master password easier to guess. Type yes to go on: "
+msgid "This account's key is made with only ${n} rounds, which is far fewer than is usual, and makes the master password easier to guess. Type yes to go on: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17824,10 +17803,6 @@ msgid "Code sent by email"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "YubiKey"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Security key or passkey"
 msgstr ""
 
@@ -17842,10 +17817,6 @@ msgstr ""
 #: usr/share/amethystora/just/vault.just
 #, sh-format
 msgid "This account also has second steps the vault cannot do: ${names}."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17897,31 +17868,11 @@ msgid "This is a Kemlock Server, and the vault synced with its own API: every ki
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account was made through Bitwarden's API, so the Bitwarden hash of its master password was sent to the server once, to give the account its Kemlock keys. From now on the password signs in to both."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "The vault's items were moved from their Bitwarden copies to Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "This vault syncs with this server through Bitwarden's API. Moving to the Kemlock API writes the vault's items there as Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more, so Bitwarden's apps and browser extension will not see what changes from now on."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Type yes to move to the Kemlock API: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Code from your authenticator app: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Code sent to your email, or type resend to send it again: "
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Touch your YubiKey: "
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17938,10 +17889,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "Only a server on this machine may be reached without https."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "This kind of server is not supported."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -17962,10 +17909,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "That key was made so that it cannot leave the vault."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Sealed sync is gone: an item syncs plain or not at all. Choose on or off."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18001,7 +17944,7 @@ msgid "The server asks for fewer tries. Wait a while."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "The server refused the connection itself. The personal API key may get through where the password does not."
+msgid "The server refused the connection itself."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18009,7 +17952,7 @@ msgid "The server said:"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account asks for a second step the vault cannot do. The personal API key does not ask for one."
+msgid "This account asks for a second step the vault cannot do."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18041,7 +17984,7 @@ msgid "The account must change its master password first. Do that in its web vau
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account uses Bitwarden's newer encryption, which the vault cannot read yet. Nothing was changed on either side."
+msgid "This account uses a newer encryption, which the vault cannot read yet. Nothing was changed."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18124,10 +18067,6 @@ msgid "The master password is wrong, or this is not the server the account was s
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "This account was made through Bitwarden's API and its only second step is not an authenticator app. Sign in to its web vault once first."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "The account's keys on the server do not check out. Nothing was kept."
 msgstr ""
 
@@ -18160,10 +18099,6 @@ msgid "This server keeps files in a storage bucket, which the vault does not use
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "What was moved did not read back as it was sent. The vault will send what differs again."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "The second step was refused. The code may be wrong or already used."
 msgstr ""
 
@@ -18189,15 +18124,11 @@ msgid "What the vault keeps of its sync did not read. Turn sync off and connect 
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use: ame vault sync move ADDRESS"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "No server is connected."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Kind of server: Kemlock Server, through its own API"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Kind of server: Vaultwarden or Bitwarden"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18255,11 +18186,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "Files are not sent to this server (${a}). Running \"ame vault sync now\" tries again."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-#, sh-format
 msgid "Last synced: ${when}"
 msgstr ""
 
@@ -18284,20 +18210,7 @@ msgid "Changed on both sides, both kept: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-#, sh-format
-msgid "Items of an organization, left alone: ${a}"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Not synced: an item is larger than the vault sends."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: Bitwarden's own servers keep files at a storage host that the vault does not use. This item stays on this computer. Vaultwarden or a server of your own can hold it."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: the account has no premium, which Bitwarden's server asks for files. This item stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18305,56 +18218,59 @@ msgid "Not synced: the server does not take files, or the account's room for the
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: this server keeps files at another host, which the vault never contacts. This item stays on this computer."
+msgid "Not synced: this server keeps files in a storage bucket, which the vault never contacts. This item stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: the server no longer has the file of an item. The item stays as it is here, and goes again when it changes, or when you run: ame vault sync now accept"
+msgid "Not synced: an item is larger than the server takes for one item. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: a note of an item changed so that it no longer reads as what it was. The vault kept its own."
+msgid "Not synced: the server holds an item as another kind of item than the vault does. The vault kept its own."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: an item has a field longer than Bitwarden accepts."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: an authenticator account of a kind Bitwarden's apps cannot read."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had its fields moved around, which a server can do to an item. The vault kept its own."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had the same ciphertext as another, which only a server copying one item does."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: an item is larger or nested deeper than any of a person's, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item is dated far ahead of this machine's clock, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item did not open, so it was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item came back older than the vault knows. It was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item changed in a way only a tampering server does. It was left as it is."
+msgid "Not synced: something in an item cannot be written the way the server holds it. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
 msgid "Not synced: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Added to the vault: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Already in the vault, skipped: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Not added, the vault has no more room: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Left alone (cards, identities, notes, SSH keys, empty logins): ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Items of an organization, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "In the old server's trash, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Not read, so not added: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

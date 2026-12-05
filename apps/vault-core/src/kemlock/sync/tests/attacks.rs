@@ -39,7 +39,7 @@ fn a_manifest_with_a_lower_counter_than_one_already_seen_stops_the_run() {
     fake.plant_item(EMAIL, "login", &login_plain("00000000-0000-4000-8000-000000000001", "Other"));
     assert_eq!(fake.sign_manifest(EMAIL), 2);
     assert_clean(&client.sync(&mut fake).problem);
-    assert_eq!(client.connection.kemlock.as_ref().unwrap().manifest_counter, 2);
+    assert_eq!(client.connection.kemlock.manifest_counter, 2);
     // Served the first one again: older than what it has seen
     fake.attack(Attack::ManifestRolledBack);
     let outcome = client.sync(&mut fake);
@@ -118,6 +118,30 @@ fn an_item_with_a_space_in_it_or_a_kind_that_is_unknown_is_not_the_vaults() {
     assert!(client.locals.is_empty());
     assert_eq!(outcome.report.left_alone, 3);
     assert!(fake.account(EMAIL).items.values().all(|stored| stored.wire.revision == 1 && !stored.wire.deleted));
+}
+
+#[test]
+fn an_item_in_a_format_this_client_does_not_know_is_skipped_and_the_run_goes_on() {
+    let mut fake = server();
+    let old = "00000000-0000-4000-8000-0000000000e1";
+    let id = fake.plant_item(EMAIL, "login", &login_plain(old, "Old"));
+    // What an older server kept: the same item, in a format of its own
+    fake.account_mut(EMAIL).items.get_mut(&id).expect("the item").wire.format = "kem0".into();
+    let before = fake.wire_of(EMAIL, &id).unwrap();
+    fake.sign_manifest(EMAIL);
+    let mut client = Client::connect(&mut fake, EMAIL);
+    client.put("password", PASSWORD_ID, with_id(password("Mail", "sam", "p1", "mail.example"), PASSWORD_ID));
+    let outcome = client.sync(&mut fake);
+    assert_clean(&outcome.problem);
+    assert_eq!(outcome.report.created_there, 1);
+    // Not taken in, not sent back, not deleted: the server holds it as it did, and the manifest still lists it
+    assert_eq!(client.of_kind("password").len(), 1);
+    let after = fake.wire_of(EMAIL, &id).unwrap();
+    assert_eq!((after.format.as_str(), after.revision, after.deleted, after.ciphertext.clone()), ("kem0", 1, false, before.ciphertext.clone()));
+    assert!(fake.manifest(EMAIL).unwrap().entries.iter().any(|entry| entry.item_id.to_string() == id && !entry.deleted));
+    assert_clean(&client.sync(&mut fake).problem);
+    assert_eq!(fake.revision_of(EMAIL, &id), Some(1));
+    assert!(!fake.wire_of(EMAIL, &id).unwrap().deleted);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::common::*;
-use crate::kemlock::sync::api::{KemApi, hints_kemlock, read_config};
+use crate::kemlock::sync::api::{KemApi, read_config};
 use crate::kemlock::sync::dpop::DpopKey;
 use crate::kemlock::sync::fake::{self, FakeKemlock};
 use crate::kemlock::sync::word;
@@ -18,7 +18,7 @@ fn a_kemlock_servers_config_is_read_and_says_what_it_can_do() {
     let config = read_config(&api.config().unwrap()).expect("a Kemlock Server");
     assert_eq!(config.domain, fake::BASE);
     assert_eq!(config.version, "0.1.2");
-    for feature in ["opaque", "dpop", "sync", "manifest", "bitwarden-enrol"] {
+    for feature in ["opaque", "dpop", "sync", "manifest"] {
         assert!(config.has(feature), "{feature}");
     }
     // The config is the one call with no proof, and its answer already carries the nonce
@@ -28,15 +28,14 @@ fn a_kemlock_servers_config_is_read_and_says_what_it_can_do() {
 }
 
 #[test]
-fn a_vaultwarden_shaped_answer_is_not_kemlock() {
+fn an_answer_that_is_not_a_kemlock_servers_is_not_one() {
     let mut fake = server();
-    fake.config_override = Some((200, json!({"version": "2026.6.0", "server": {"name": "Vaultwarden"}, "kemlock": {"api": "https://x/kem/v1", "versions": ["v1"]}})));
+    fake.config_override = Some((200, json!({"version": "2026.6.0", "server": {"name": "Something else"}})));
     let key = DpopKey::generate();
     let address = fake.server();
-    // Even with the Bitwarden config's hint, only `/kem/v1/config` decides
+    // Only `/kem/v1/config` decides
     let answer = KemApi::new(&mut fake, &address, &key).config().unwrap();
     assert!(read_config(&answer).is_none());
-    assert!(hints_kemlock(&json!({"kemlock": {"versions": ["v1"]}})));
     let attempted = sign(&mut fake, EMAIL, PASSWORD, &key, |_| {});
     assert_eq!(attempted.err(), Some(Problem::Kemlock(word::NOT_KEMLOCK)));
     // Nothing but the config was asked

@@ -13,12 +13,12 @@
 #      prompt, the fingerprint on a virtual reader), what closes it (the screen, a suspend, idle, the service killed, no core), what
 #      is idle (the service, an open vault), the authenticator, SSH
 #   3. protected files, the machine's root and a signed PDF, a hidden vault, the sealed backup, forgetting and restoring, the
-#      network (and a Vaultwarden container), SELinux's denials
+#      network, SELinux's denials
 #   4. after a restart: closed, the files and the root still there, and everything given back
 #
 # Not run, and said so where each would be: a FIDO2 security key (cargo holds the slot against stand-ins), the camera, a picture's QR
-# through the window's file chooser, Bitwarden's browser extension against a Vaultwarden (the maintainer's, by hand), a second account with a seat of its own, and Bitwarden's own server
-# (the maintainer's, by hand). BackMyCodes' own app reading what this writes is done by hand when a format changes.
+# through the window's file chooser, a second account with a seat of its own, and a Kemlock Server
+# (cargo's sync tests hold it against the fake one). BackMyCodes' own app reading what this writes is done by hand when a format changes.
 # vmlab-paths: apps/vault* @sf/usr/libexec/amethystora-vault* @sf/usr/lib/systemd/system/amethystora-vault* @sf/usr/share/polkit-1/actions/org.amethystora.vault.policy @sf/usr/share/amethystora/just/vault.just @sf/usr/bin/amethystora-vault @sf/usr/lib/sysusers.d/amethystora-vault* @sf/usr/share/amethystora/vault/* @sf/usr/libexec/amethystora-backup
 source "$(dirname "$0")/lib.sh"
 
@@ -864,30 +864,7 @@ fi
 
 # --- 16. The network -------------------------------------------------------------------------------------------------------------
 same "the network service is stopped until sync is connected" "$(systemctl is-active amethystora-vault-net.service)" inactive
-if command -v podman >/dev/null && wait_for 60 sh -c 'getent hosts docker.io >/dev/null'; then
-    IMAGE=docker.io/vaultwarden/server@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
-    if podman pull -q "${IMAGE}" >/dev/null 2>&1; then
-        podman rm -f vmlab-vaultwarden >/dev/null 2>&1
-        podman run -d --name vmlab-vaultwarden -p 127.0.0.1:8080:8080 --tmpfs /data -e I_REALLY_WANT_VOLATILE_STORAGE=true \
-            -e DOMAIN=http://127.0.0.1:8080 -e ROCKET_PORT=8080 -e SIGNUPS_ALLOWED=true -e SIGNUPS_VERIFY=false -e DISABLE_ICON_DOWNLOAD=true "${IMAGE}" >/dev/null 2>&1
-        if wait_for 90 sh -c 'curl -sf http://127.0.0.1:8080/alive >/dev/null'; then ok "Vaultwarden, pinned by digest, answers on this machine"; else not_ok "Vaultwarden did not start"; fi
-        # A registered account needs a web vault's key derivation in the browser, which the program never has; vault-net's own
-        # Vaultwarden test registers one (cargo, apps/vault-net/tests/vaultwarden.rs). Here the real binaries meet the real server
-        # with an account that does not exist: the network service starts only now, reaches only that host, and nothing is kept
-        out="$(av 120 "${PW[@]}" 'Email address of the account: ' $'nobody@example.org\r' 'Type key or password: ' $'password\r' 'Master password' $'not-a-real-password\r' -- sync connect http://127.0.0.1:8080)"
-        rc=$?
-        if ((rc != 0)); then ok "connecting to a server with no such account fails, and says so"; else not_ok "sync connected to an account that does not exist"; fi
-        echo "# the network service after a connection attempt: $(systemctl is-active amethystora-vault-net.service)"
-        same "sync's address is not a row of what the machine sends: nothing is connected" "$(tester_session 'ame security sends' 2>&1 | grep -c vault-sync || true)" 0
-        skip "every kind both ways, a conflict keeping both, an old sealed note moved to its plain form, a stopped server and nothing failing: they need an account the server knows (cargo's vaultwarden.rs does them against this same image)"
-        podman rm -f vmlab-vaultwarden >/dev/null 2>&1
-    else
-        skip "Vaultwarden could not be pulled here (no registry reachable from the lab): sync against it is cargo's, apps/vault-net/tests/vaultwarden.rs"
-    fi
-else
-    skip "no podman, or no network, to start Vaultwarden in: sync against it is cargo's, apps/vault-net/tests/vaultwarden.rs"
-fi
-skip "Bitwarden's own server: by hand, with the maintainer's test account"
+same "sync's address is not a row of what the machine sends: nothing is connected" "$(tester_session 'ame security sends' 2>&1 | grep -c vault-sync || true)" 0
 
 # --- 17. SELinux stayed out of the way ---------------------------------------------------------------------------------------------
 same "SELinux is enforcing" "$(getenforce 2>/dev/null)" Enforcing

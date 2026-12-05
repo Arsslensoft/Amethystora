@@ -88,14 +88,12 @@ words := '''
 # N_ 'A program calling itself $(program) asks to connect Amethystora Vault to the server and account “$(item)”. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.'
 # N_ 'A program calling itself $(program) asks to connect Amethystora Vault to “$(item)”, trusting the certificate with that fingerprint for this connection. Whatever in the vault syncs is sent to that account, and whoever opens the vault can reach all of it.'
 # N_ 'A program calling itself $(program) asks to stop syncing Amethystora Vault with its server.'
-# N_ 'A program calling itself $(program) asks to send “$(item)” to the server Amethystora Vault syncs with. A copy already there in another form is moved to the trash of the server, or the fields the vault wrote are taken out of it.'
-# N_ 'A program calling itself $(program) asks to stop syncing “$(item)”, which moves its copy on the server to the trash of the server, or takes the fields the vault wrote out of it if the copy holds anything else.'
 # N_ 'A program calling itself $(program) asks to let Amethystora Vault take, on its next sync, the items that went from the server or came from it.'
-# N_ 'A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the server it syncs with, as items that every Bitwarden app of that account opens, protected there by the encryption of the server alone. Those set to ask every time are included. A copy already there in another form is moved to the trash, or the fields the vault wrote are taken out of it.'
-# N_ 'A program calling itself $(program) asks to stop syncing every one of your $(item), which moves their copies on the server to the trash of the server, or takes the fields the vault wrote out of a copy that holds anything else.'
 # N_ 'A program calling itself $(program) asks to send “$(item)” to the Kemlock Server Amethystora Vault syncs with, as an item the Kemlock apps open, encrypted on this computer with the keys of the account.'
 # N_ 'A program calling itself $(program) asks to stop syncing “$(item)”. Its copy on the Kemlock Server Amethystora Vault syncs with is removed if the vault made it, and stays there as it is if a Kemlock app made it.'
 # N_ 'A program calling itself $(program) asks to send every one of your $(item) in Amethystora Vault, and every one added later, to the Kemlock Server it syncs with, as items the Kemlock apps open, encrypted on this computer with the keys of the account. Those set to ask every time are included.'
+# N_ 'A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault. They are only read from that server and added to the vault as items; nothing is written there.'
+# N_ 'A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault, trusting the certificate with that fingerprint for this connection. They are only read from that server and added to the vault as items; nothing is written there.'
 # N_ 'A program calling itself $(program) asks to stop syncing every one of your $(item). Their copies on the Kemlock Server Amethystora Vault syncs with are removed where the vault made them, and stay there as they are where a Kemlock app made them.'
 
 # Set up a vault on this account: password, approval (fingerprint or account password) or no-prompt. It ends with a recovery key that you type back
@@ -538,7 +536,7 @@ helpers *ARGS:
         fi
     done <<<"$output"
 
-# Sync with a Kemlock Server (its own API, every kind of item) or a Vaultwarden or Bitwarden server. connect ADDRESS [kemlock|bitwarden], now [accept], status, off, kind KIND off|on (KIND: passwords, codes, backup-codes, keys, certificates, files; on goes plain, which every Bitwarden app opens), choose KIND ID on|off (one item)
+# Sync with a Kemlock Server. connect ADDRESS, now [accept], status, off, kind KIND off|on (KIND: passwords, codes, backup-codes, keys, certificates, files), choose KIND ID on|off (one item), move ADDRESS (Move from Vaultwarden: a one-time, read-only move of an old Vaultwarden account's items into the vault)
 [positional-arguments]
 sync *ARGS:
     #!/usr/bin/bash
@@ -547,11 +545,9 @@ sync *ARGS:
     source gettext.sh
     {{ words }}
     options=(
-        --say-sync-intro="$(gettext "What this vault holds that syncs becomes items in that account, encrypted with the account's own key, and the account's changes come back. On a Kemlock Server every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. On a Vaultwarden or Bitwarden server, passwords, authenticator codes and backup codes go as plain items that Bitwarden's apps open, and keys, certificates and protected files only when you choose it, as a plain secure note or SSH key item where Bitwarden has no type for them. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice. It works with Kemlock, Bitwarden and Vaultwarden accounts, and is not Bitwarden.")"
+        --say-sync-intro="$(gettext "What this vault holds that syncs becomes items in that account on the Kemlock Server, encrypted with the account's own key, and the account's changes come back. Every kind goes as the Kemlock apps' own items, keys, certificates and protected files included, unless you turn a kind off. The server learns how many items there are, of which kind, how long each is and when it changed. The account's key is kept in this vault, so whoever opens this vault can reach that whole account. A dedicated account for the vault is the better choice.")"
+        --say-sync-move-intro="$(gettext "This reads the items of an account on an old Vaultwarden server and adds them to this vault, once. Nothing is written to that server, and the email and master password are not kept.")"
         --say-sync-email="$(gettext 'Email address of the account: ')"
-        --say-sync-method="$(gettext 'Log in with the personal API key (Vaultwarden and Bitwarden only; it asks for no code) or the master password? Type key, or press Enter for the password: ')"
-        --say-sync-api-id="$(gettext 'API key client_id: ')"
-        --say-sync-api-secret="$(gettext 'API key client_secret: ')"
         --say-sync-password="$(gettext "Master password (it opens the account's key here and is not kept): ")"
         --say-sync-trust="$(gettext "The server's certificate is not one this machine knows. To trust it for this connection only, give the fingerprint of it that the server's owner gave you:")"
         --say-sync-subject="$(gettext 'Subject:')"
@@ -560,18 +556,16 @@ sync *ARGS:
         --say-sync-trust-type="$(gettext "SHA-256 fingerprint from the server's owner: ")"
         --say-sync-trust-mismatch="$(gettext "That is not this certificate's fingerprint. Nothing was trusted.")"
         --say-sync-kdf-memory="$(n='{n}' eval_gettext "This account's key takes \${n} MiB of memory to make, which is a lot, and it is made in a program of its own that is gone afterwards. Type yes to go on: ")"
-        --say-sync-kdf="$(n='{n}' eval_gettext "This account's key is made with only \${n} rounds, which is far fewer than Bitwarden's default, and makes the master password easier to guess. Type yes to go on: ")"
+        --say-sync-kdf="$(n='{n}' eval_gettext "This account's key is made with only \${n} rounds, which is far fewer than is usual, and makes the master password easier to guess. Type yes to go on: ")"
         --say-sync-kdf-weak="$(m='{m}' n='{n}' eval_gettext "This account's key is made with \${m} MiB and \${n} passes, which is less than Kemlock's own 64 MiB and 3, and makes the master password easier to guess. Type yes to go on: ")"
         --say-sync-provider="$(gettext 'Which one? Type its number or name, or press Enter for the first: ')"
         --say-sync-provider-intro="$(gettext 'Second steps this account has:')"
         --say-sync-provider-app="$(gettext 'Authenticator app')"
         --say-sync-provider-email="$(gettext 'Code sent by email')"
-        --say-sync-provider-yubikey="$(gettext 'YubiKey')"
         --say-sync-provider-key="$(gettext 'Security key or passkey')"
         --say-sync-provider-recovery="$(gettext "Recovery code (a last resort: it turns off all of the account's second steps)")"
         --say-sync-provider-bad="$(gettext 'That is not one of the choices.')"
         --say-sync-unsupported="$(names='{names}' eval_gettext "This account also has second steps the vault cannot do: \${names}.")"
-        --say-sync-yubikey-hint="$(gettext "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way.")"
         --say-sync-only-recovery="$(gettext "None of this account's second steps is one the vault can do. The only way in from here is the recovery code, which turns off all of the account's second steps. Type recovery to use it, or press Enter to stop: ")"
         --say-sync-email-sent="$(gettext "A code was sent to the account's email.")"
         --say-sync-key-touch="$(gettext 'Plug in the security key and touch it when it blinks. If it asks for its PIN, type it here.')"
@@ -584,24 +578,17 @@ sync *ARGS:
         --say-sync-key-failed="$(gettext 'The security key could not do that.')"
         --say-sync-code-recovery="$(gettext "Recovery code (it turns off the account's second steps): ")"
         --say-sync-kemlock="$(gettext 'This is a Kemlock Server, and the vault synced with its own API: every kind of item goes, and the Kemlock apps open them.')"
-        --say-sync-enrolled="$(gettext "This account was made through Bitwarden's API, so the Bitwarden hash of its master password was sent to the server once, to give the account its Kemlock keys. From now on the password signs in to both.")"
-        --say-sync-moved="$(gettext "The vault's items were moved from their Bitwarden copies to Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more.")"
-        --say-sync-move-first="$(gettext "This vault syncs with this server through Bitwarden's API. Moving to the Kemlock API writes the vault's items there as Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more, so Bitwarden's apps and browser extension will not see what changes from now on.")"
-        --say-sync-move-ask="$(gettext 'Type yes to move to the Kemlock API: ')"
         --say-sync-code-app="$(gettext 'Code from your authenticator app: ')"
         --say-sync-code-email="$(gettext 'Code sent to your email, or type resend to send it again: ')"
-        --say-sync-code-yubikey="$(gettext 'Touch your YubiKey: ')"
         --say-sync-device="$(gettext "This server checks new devices, and sent a code to the account's email. Code, or type resend: ")"
         --say-sync-done="$(gettext 'Connected. While the vault is open, it and the account keep each other up to date.')"
         --say-problem-not-an-address="$(gettext 'That is not an address of a server.')"
         --say-problem-not-https="$(gettext 'Only a server on this machine may be reached without https.')"
-        --say-problem-unsupported-server="$(gettext 'This kind of server is not supported.')"
         --say-problem-already-connected="$(gettext 'A server is connected already. Reconnect it, or turn sync off first.')"
         --say-problem-other-account="$(gettext 'That is another account than the one connected. Turn sync off first.')"
         --say-problem-not-connected="$(gettext 'No server is connected. Connect one with: ame vault sync connect ADDRESS')"
         --say-problem-not-syncable="$(gettext 'That kind of item does not sync.')"
         --say-problem-not-exportable="$(gettext 'That key was made so that it cannot leave the vault.')"
-        --say-problem-sealed-gone="$(gettext 'Sealed sync is gone: an item syncs plain or not at all. Choose on or off.')"
         --say-problem-bad-request="$(gettext 'That was not understood.')"
         --say-problem-unreachable="$(gettext 'The server could not be reached.')"
         --say-problem-untrusted="$(gettext "The server's certificate is not trusted.")"
@@ -610,9 +597,9 @@ sync *ARGS:
         --say-problem-not-allowed="$(gettext 'The vault would not go where the server pointed it.')"
         --say-problem-server-down="$(gettext 'The server is not answering right now. The vault goes on, and tries again later.')"
         --say-problem-rate-limited="$(gettext 'The server asks for fewer tries. Wait a while.')"
-        --say-problem-server-refused="$(gettext 'The server refused the connection itself. The personal API key may get through where the password does not.')"
+        --say-problem-server-refused="$(gettext 'The server refused the connection itself.')"
         --say-problem-server-said="$(gettext 'The server said:')"
-        --say-problem-two-factor-unoffered="$(gettext 'This account asks for a second step the vault cannot do. The personal API key does not ask for one.')"
+        --say-problem-two-factor-unoffered="$(gettext 'This account asks for a second step the vault cannot do.')"
         --say-problem-kdf-unknown="$(gettext 'The server asked for a kind of key stretching the vault does not know.')"
         --say-problem-kdf-too-weak="$(gettext 'The server asks for far too little work to make the key. The vault will not log in.')"
         --say-problem-kdf-too-strong="$(gettext 'The server asks for more work than the vault will do.')"
@@ -620,7 +607,7 @@ sync *ARGS:
         --say-problem-salt-changed="$(gettext "The server gave another salt than the account's email. Something is wrong.")"
         --say-problem-unsupported="$(gettext 'This account logs in in a way the vault does not support (single sign-on, a key connector, or no master password).')"
         --say-problem-password-reset="$(gettext 'The account must change its master password first. Do that in its web vault.')"
-        --say-problem-newer-encryption="$(gettext "This account uses Bitwarden's newer encryption, which the vault cannot read yet. Nothing was changed on either side.")"
+        --say-problem-newer-encryption="$(gettext "This account uses a newer encryption, which the vault cannot read yet. Nothing was changed.")"
         --say-problem-cannot-open="$(gettext "The account's key did not open. The master password may be wrong.")"
         --say-problem-no-key="$(gettext 'The server sent no usable key for this account. Nothing was changed.')"
         --say-problem-keys-changed="$(gettext "The account's key changed on the server, as it does when the master password is changed elsewhere. Connect again to prove the new one.")"
@@ -640,7 +627,6 @@ sync *ARGS:
         --say-problem-sso-only="$(gettext "This account signs in with single sign-on, which the vault does not do.")"
         --say-problem-account-refused="$(gettext "The server refused this account: it may be disabled, or being deleted.")"
         --say-problem-wrong-password-or-server="$(gettext "The master password is wrong, or this is not the server the account was set up on.")"
-        --say-problem-enrol-needs-totp="$(gettext "This account was made through Bitwarden's API and its only second step is not an authenticator app. Sign in to its web vault once first.")"
         --say-problem-keys-invalid="$(gettext "The account's keys on the server do not check out. Nothing was kept.")"
         --say-problem-manifest-invalid="$(gettext "The server's signed list of items does not verify. Nothing was changed.")"
         --say-problem-manifest-rolled-back="$(gettext "The server's signed list of items is older than one the vault saw. A server giving an old copy back is what that is, so nothing was changed.")"
@@ -649,7 +635,6 @@ sync *ARGS:
         --say-problem-item-resurrected="$(gettext "An item that was deleted came back with no signed list naming it. Nothing was changed.")"
         --say-problem-items-unlisted="$(gettext "Items that no signed list names have waited for a day. If they are yours, accept them with: ame vault sync now accept")"
         --say-problem-files-bucket="$(gettext "This server keeps files in a storage bucket, which the vault does not use.")"
-        --say-problem-move-check="$(gettext "What was moved did not read back as it was sent. The vault will send what differs again.")"
         --say-problem-second-step-refused="$(gettext "The second step was refused. The code may be wrong or already used.")"
         --say-problem-second-step-unavailable="$(gettext "The server would not start that second step. The account may not have it set up, or the service behind it may be down.")"
         --say-problem-key-request-refused="$(gettext "The server asked the security key to sign for another site than itself, so nothing was sent to the key.")"
@@ -663,8 +648,8 @@ sync *ARGS:
             output=$(/usr/libexec/amethystora-vault-cli sync "$@" "${options[@]}") || vault_says $?
             while IFS=$'\t' read -r what a; do
                 case "$what" in
+                    note) [[ "$a" != legacy-removed ]] || { gettext "The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use: ame vault sync move ADDRESS"; echo; } ;;
                     connected) [[ "$a" == yes ]] || { gettext "No server is connected."; echo; } ;;
-                    backend) case "$a" in kemlock) gettext 'Kind of server: Kemlock Server, through its own API'; echo ;; *) gettext 'Kind of server: Vaultwarden or Bitwarden'; echo ;; esac ;;
                     address) eval_gettext 'Server: ${a}'; echo ;;
                     email) eval_gettext 'Account: ${a}'; echo ;;
                     linked) eval_gettext 'Items linked with the server: ${a}'; echo ;;
@@ -683,7 +668,6 @@ sync *ARGS:
                             *) eval_gettext "Not sent: \${what}"; echo ;;
                         esac
                         ;;
-                    no-files) eval_gettext 'Files are not sent to this server (${a}). Running "ame vault sync now" tries again.'; echo ;;
                     last) when=$(date -d "@${a}" '+%Y-%m-%d %H:%M'); eval_gettext 'Last synced: ${when}'; echo ;;
                     problem) eval_gettext 'Stopped: ${a}'; echo ;;
                 esac
@@ -697,28 +681,34 @@ sync *ARGS:
                     sent) eval_gettext 'Sent to the server: ${a}'; echo ;;
                     received) eval_gettext 'Taken from the server: ${a}'; echo ;;
                     conflicts) [[ "$a" == 0 ]] || { eval_gettext 'Changed on both sides, both kept: ${a}'; echo; } ;;
-                    organization) [[ "$a" == 0 ]] || { eval_gettext 'Items of an organization, left alone: ${a}'; echo; } ;;
                     refused)
                         case "$a" in
                             file-too-large) gettext "Not synced: an item is larger than the vault sends."; echo ;;
-                            attachments-cloud) gettext "Not synced: Bitwarden's own servers keep files at a storage host that the vault does not use. This item stays on this computer. Vaultwarden or a server of your own can hold it."; echo ;;
-                            attachments-premium) gettext "Not synced: the account has no premium, which Bitwarden's server asks for files. This item stays on this computer."; echo ;;
-                            attachments-refused) gettext "Not synced: the server does not take files, or the account's room for them is spent. This item stays on this computer."; echo ;;
-                            attachments-elsewhere) gettext "Not synced: this server keeps files at another host, which the vault never contacts. This item stays on this computer."; echo ;;
-                            attachment-lost) gettext "Not synced: the server no longer has the file of an item. The item stays as it is here, and goes again when it changes, or when you run: ame vault sync now accept"; echo ;;
-                            unreadable-note) gettext "Not taken from the server: a note of an item changed so that it no longer reads as what it was. The vault kept its own."; echo ;;
-                            too-long) gettext "Not synced: an item has a field longer than Bitwarden accepts."; echo ;;
-                            no-link) gettext "Not synced: an authenticator account of a kind Bitwarden's apps cannot read."; echo ;;
-                            fields-swapped) gettext "Not taken from the server: an item had its fields moved around, which a server can do to an item. The vault kept its own."; echo ;;
-                            copy) gettext "Not taken from the server: an item had the same ciphertext as another, which only a server copying one item does."; echo ;;
-                            too-big) gettext "Not synced: an item is larger or nested deeper than any of a person's, and was left alone."; echo ;;
-                            future-date) gettext "Not taken from the server: an item is dated far ahead of this machine's clock, and was left alone."; echo ;;
-                            unreadable) gettext "Not taken from the server: an item did not open, so it was left as it is."; echo ;;
-                            rolled-back) gettext "Not taken from the server: an item came back older than the vault knows. It was left as it is."; echo ;;
-                            key-removed | type-changed | moved-to-organization) gettext "Not taken from the server: an item changed in a way only a tampering server does. It was left as it is."; echo ;;
+                            files-refused) gettext "Not synced: the server does not take files, or the account's room for them is spent. This item stays on this computer."; echo ;;
+                            files-bucket) gettext "Not synced: this server keeps files in a storage bucket, which the vault never contacts. This item stays on this computer."; echo ;;
+                            too-large) gettext "Not synced: an item is larger than the server takes for one item. It stays on this computer."; echo ;;
+                            kind-changed) gettext "Not synced: the server holds an item as another kind of item than the vault does. The vault kept its own."; echo ;;
+                            unreadable) gettext "Not synced: something in an item cannot be written the way the server holds it. It stays on this computer."; echo ;;
                             *) eval_gettext 'Not synced: ${a}'; echo ;;
                         esac
                         ;;
+                esac
+            done <<<"$output"
+            [[ $code -eq 1 ]] && exit 1
+            vault_says "$code"
+            ;;
+        move)
+            code=0
+            output=$(/usr/libexec/amethystora-vault-cli sync "$@" "${options[@]}") || code=$?
+            while IFS=$'\t' read -r what a; do
+                case "$what" in
+                    added) eval_gettext 'Added to the vault: ${a}'; echo ;;
+                    skipped) eval_gettext 'Already in the vault, skipped: ${a}'; echo ;;
+                    full) eval_gettext 'Not added, the vault has no more room: ${a}'; echo ;;
+                    left-alone) eval_gettext 'Left alone (cards, identities, notes, SSH keys, empty logins): ${a}'; echo ;;
+                    organization) eval_gettext 'Items of an organization, left alone: ${a}'; echo ;;
+                    trashed) eval_gettext "In the old server's trash, left alone: \${a}"; echo ;;
+                    unreadable) eval_gettext 'Not read, so not added: ${a}'; echo ;;
                 esac
             done <<<"$output"
             [[ $code -eq 1 ]] && exit 1
@@ -732,7 +722,7 @@ sync *ARGS:
             if [[ "$1" == off ]]; then gettext "Sync is off. The vault and the account keep what they have."; echo; fi
             ;;
         *)
-            echo "usage: ame vault sync connect ADDRESS [kemlock|bitwarden] | now [accept] | status | off | kind KIND off|on | choose KIND ID on|off (KIND of kind is passwords, codes, backup-codes, keys, certificates or files; on goes plain)"
+            echo "usage: ame vault sync connect ADDRESS | move ADDRESS | now [accept] | status | off | kind KIND off|on | choose KIND ID on|off (KIND of kind is passwords, codes, backup-codes, keys, certificates or files)"
             exit 64
             ;;
     esac
