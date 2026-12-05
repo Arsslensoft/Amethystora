@@ -1,7 +1,7 @@
-//! amethystora-vault-net, the Vault's only way out (plans/done/PLAN-vault.md, "Sync with Vaultwarden and Bitwarden"). The vault's
-//! service, which has no network, hands it one request at a time over a socket only that service can open, and it hands
-//! back what the server said. It holds no key and keeps nothing: Bitwarden's protocol encrypts on the client, so what passes
-//! through here is ciphertext, a token and at a password login the master password's hash, each for the one request.
+//! amethystora-vault-net, the Vault's only way out (plans/done/PLAN-vault.md, sync with Kemlock Server and Move from Vaultwarden). The
+//! vault's service, which has no network, hands it one request at a time over a socket only that service can open, and it hands
+//! back what the server said. It holds no key and keeps nothing: the protocols encrypt on the client, so what passes through here is
+//! ciphertext, a token and, at a password login to an old server, the master password's hash, each for the one request.
 //!
 //! One line of JSON each way, as the Vault's own socket:
 //!
@@ -27,7 +27,7 @@ use zeroize::Zeroizing;
 use http::{Failure, Session};
 
 pub const SOCKET: &str = "/run/amethystora/vault-net.sock";
-/// A request's line: a 16 MiB file of Kemlock's, in base64 and in a little JSON (an item of Bitwarden's is far under this)
+/// A request's line: a 16 MiB file of Kemlock's, in base64 and in a little JSON (an item is far under this)
 pub const MOST_REQUEST: usize = 24 * 1024 * 1024;
 /// An answer's line: the largest body, in base64, and a little JSON
 pub const MOST_ANSWER: usize = http::MOST_BODY / 3 * 4 + 4096;

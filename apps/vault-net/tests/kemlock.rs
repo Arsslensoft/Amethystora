@@ -1,7 +1,7 @@
 //! Against the real Kemlock Server in a container (plans/vault-kemlock/spec-protocol.md section 11): the Vault's Kemlock back end
 //! (`amethystora_vault_core::kemlock::sync`: sign-in, the run, the signed manifest, files), through this crate's own HTTP code,
-//! to the published image, pinned by digest. Run by hand (`-- --ignored`). The accounts are made here, by test code only:
-//! a Kemlock-only one through `/kem/v1/accounts/register`, a Compatible one through the Bitwarden API.
+//! to the published image, pinned by digest. Run by hand (`-- --ignored`). The accounts are made here, by test code only, through
+//! `/kem/v1/accounts/register`.
 //!
 //! The server's `DOMAIN` must be exactly the address the client uses, so the address is the one thing to agree on. Either start a
 //! container on a user network and run cargo on the same network (nothing on the host is published):
@@ -51,13 +51,10 @@ use amethystora_vault_core::kemlock::sync::word;
 use amethystora_vault_core::kemlock::{Key, RootKey};
 use amethystora_vault_core::protocol::Approval;
 use amethystora_vault_core::sync::address::Server;
-use amethystora_vault_core::sync::api::{Extra, Http, NetFailure, Problem, Request, Response};
-use amethystora_vault_core::sync::cipher::{self, Content, LOGIN};
+use amethystora_vault_core::sync::api::{Http, NetFailure, Problem, Request, Response};
 use amethystora_vault_core::sync::convert::Direct;
-use amethystora_vault_core::sync::crypto::{self, Kdf};
 use amethystora_vault_core::sync::map::{self, Local};
 use amethystora_vault_core::sync::merge::{self, Access, Connection, Link, Outcome};
-use amethystora_vault_core::sync::register;
 use amethystora_vault_net::http::Session;
 
 const IMAGE: &str = "ghcr.io/arsslensoft/kemlock-server@sha256:efd2f339fd8b3844174e1d8f8c4b2c19af19a696296d58d5ec78e8ae362c6e6d";
@@ -194,39 +191,6 @@ fn register_kemlock(net: &mut Net, server: &Server, email: &str, password: &str)
     id.to_string()
 }
 
-fn bw_kdf() -> Kdf {
-    Kdf { kind: 0, iterations: 600_000, memory: None, parallelism: None }
-}
-
-/// A raw call to the Bitwarden API, as a second client would make it
-fn bw_raw(net: &mut Net, method: &'static str, url: &str, access: &str, body: Option<&Value>) -> (u16, Value) {
-    let headers = vec![
-        ("Accept", "application/json".to_string()),
-        ("Content-Type", "application/json".to_string()),
-        ("Device-Type", "8".to_string()),
-        ("Authorization", format!("Bearer {access}")),
-        ("Bitwarden-Client-Version", amethystora_vault_core::sync::CLIENT_VERSION.to_string()),
-    ];
-    let body = Zeroizing::new(body.map(|body| serde_json::to_vec(body).unwrap()).unwrap_or_default());
-    let response = net.call(Request { method, url: url.to_string(), headers, body }).expect("an answer");
-    (response.status, serde_json::from_slice(&response.body).unwrap_or(Value::Null))
-}
-
-/// A Compatible account: made through the Bitwarden API, no Kemlock keys. Returns the Bitwarden device identifier its login used
-/// and the user key as the Bitwarden API keeps it, with one cipher made there.
-fn register_compatible(net: &mut Net, server: &Server, email: &str) -> (String, Vec<u8>, String) {
-    register::register(net, &server.identity, email, PASSWORD, &bw_kdf()).expect("registered through Bitwarden's API");
-    let device = merge::new_device_id();
-    let pending = merge::prepare(net, &crypto::master_key, server.clone(), email, PASSWORD.as_bytes(), None, None, None, device.clone()).expect("prelogin");
-    let (connection, access) = merge::finish(net, &pending, &Extra::default()).expect("a Bitwarden login");
-    let user = connection.key().expect("the user key");
-    let content = Content { kind: LOGIN, name: "A Bitwarden login".into(), username: Some("person".into()), password: Some("bw-secret-1".into()), uri: Some("https://example.test/bw".into()), ..Content::default() };
-    let body = cipher::create_body(&content, &connection.user_id, &user).unwrap();
-    let (status, created) = bw_raw(net, "POST", &format!("{}/ciphers", server.api), &access.token, Some(&body));
-    assert_eq!(status, 200, "{created}");
-    (device, user.bytes().to_vec(), created["id"].as_str().unwrap().to_string())
-}
-
 // --- A device of the person's -----------------------------------------------------------------------------------------------
 
 fn derive(password: &str, salt: &[u8], params: &KdfParams) -> Result<Key, Problem> {
@@ -235,8 +199,6 @@ fn derive(password: &str, salt: &[u8], params: &KdfParams) -> Result<Key, Proble
 
 struct Settings<'a> {
     device_id: Option<&'a str>,
-    bitwarden_device: Option<&'a str>,
-    opaque_seen: bool,
     second: Option<(&'a str, &'a str)>,
 }
 
@@ -251,11 +213,9 @@ fn sign_in(net: &mut Net, server: &Server, email: &str, password: &str, settings
         start: None,
         pinned: None,
         device_id: settings.device_id,
-        bitwarden_device: settings.bitwarden_device,
-        opaque_seen: settings.opaque_seen,
         dpop: &key,
     };
-    signin::sign_in(net, &attempt, &derive, &crypto::master_key)
+    signin::sign_in(net, &attempt, &derive)
 }
 
 fn connected(step: Result<Step, Problem>) -> Connected {
@@ -280,30 +240,20 @@ struct Client {
 fn connection_of(done: &Connected, server: &Server, email: &str) -> Connection {
     Connection {
         address: server.address.clone(),
-        identity: server.identity.clone(),
-        api: server.api.clone(),
         email: email.to_string(),
         user_id: done.tokens.user_id.clone(),
         user_key: amethystora_vault_core::seal::hex(done.root.as_bytes()),
-        protected_key: String::new(),
-        kdf: Kdf { kind: 1, iterations: 3, memory: Some(64), parallelism: Some(4) },
         device: "dev-1".into(),
-        api_key: None,
         refresh: Some(done.tokens.refresh.to_string()),
-        remember: None,
         ca: None,
         pin: None,
         choices: BTreeMap::new(),
         kinds: BTreeMap::new(),
-        no_files: None,
-        files_read: false,
-        pending: Vec::new(),
-        last_revision: None,
         last_success_ms: None,
         last: None,
         waiting_since_ms: None,
         recent: Vec::new(),
-        kemlock: Some(done.state.clone()),
+        kemlock: done.state.clone(),
     }
 }
 
@@ -318,7 +268,7 @@ impl Client {
     }
 
     fn state(&self) -> &amethystora_vault_core::kemlock::sync::state::KemlockState {
-        self.connection.kemlock.as_ref().unwrap()
+        &self.connection.kemlock
     }
 
     fn server(&self) -> Server {
@@ -629,8 +579,7 @@ fn vault_of(client: &Client) -> BTreeMap<(String, String), Value> {
     client.locals.iter().filter(|(_, local)| !map::deleted(local)).map(|(key, local)| (key.clone(), local.value.clone())).collect()
 }
 
-/// `bw_ciphers`: the ids of the account's Bitwarden ciphers, which the Kemlock API lists as `bw` items and the run must leave alone
-fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_ciphers: &[String], ids: &Ids) {
+fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, ids: &Ids) {
     // --- The first device sends everything: one run, every kind, the files first, then the notes, then the manifest
     every_kind(first, ids);
     let first_run = log_len();
@@ -655,13 +604,7 @@ fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_
         assert_eq!((wire.kind.as_str(), wire.format.as_str(), wire.revision, wire.key_version, wire.deleted), (kind, "kem1", 1, 1, false), "{vault_id}");
         assert_eq!(plain_of(first, wire)["id"], vault_id, "the vault's own id is inside the item");
     }
-    // The bw copies of a Compatible account are listed, in their format, and were not touched
-    for cipher in bw_ciphers {
-        let wire = find(&items, cipher);
-        assert_eq!((wire.format.as_str(), wire.key_version, wire.revision, wire.deleted), ("bw", 0, 1, false), "{cipher}");
-        assert!(wire.item_key.is_none());
-    }
-    assert_eq!(items.len(), 9 + bw_ciphers.len());
+    assert_eq!(items.len(), 9);
     // A file: KMA1 bytes of 70 000 bytes, two chunks, and a note naming it
     let file_wire = find(&items, &server_id(first, FILE_ID));
     let file_plain = plain_of(first, file_wire);
@@ -673,8 +616,7 @@ fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_
     let key = amethystora_vault_core::kemlock::sync::items::attachment_key(&file_plain["attachments"][0]).expect("the attachment's key");
     assert_eq!(&amethystora_vault_core::kemlock::kma1::decrypt(&key, &stored, 1 << 20).expect("the file opens with its key")[..], &big_file()[..]);
     assert!(amethystora_vault_core::kemlock::kma1::decrypt(&Key::random(), &stored, 1 << 20).is_err());
-    let bw_before: Vec<(String, Option<String>)> = bw_ciphers.iter().map(|id| (id.clone(), find(&items, id).ciphertext.clone())).collect();
-    // The manifest: signed by the account, one entry for each item including the bw ones (by the hash of the cipher's bytes)
+    // The manifest: signed by the account, one entry for each item
     let manifest = server_manifest(net, first).expect("a manifest");
     assert_eq!(manifest.counter, 1);
     assert_eq!(manifest.entries.len(), items.len());
@@ -690,7 +632,7 @@ fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_
     assert!(requests(first_run, "POST", "/accounts/register") == 0);
 
     // --- A second device, its own key and session: it reads everything back
-    let settings = Settings { device_id: None, bitwarden_device: None, opaque_seen: true, second: None };
+    let settings = Settings { device_id: None, second: None };
     let mut second = Client::connect(net, server, email, &settings);
     assert_ne!(second.state().device_id, first.state().device_id, "a second device of its own");
     assert_ne!(second.state().dpop_key, first.state().dpop_key);
@@ -809,7 +751,7 @@ fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_
     assert!(seen.len() > at - before, "and before the next request");
     assert!(seen[at - before..].iter().all(|(_, path, _, _)| path != "/kem/v1/auth/token"));
     // The old one is spent: a device that used it again would end its session
-    let done = connected(sign_in(net, server, email, PASSWORD, &Settings { device_id: None, bitwarden_device: None, opaque_seen: true, second: None }));
+    let done = connected(sign_in(net, server, email, PASSWORD, &Settings { device_id: None, second: None }));
     let mut third = Client::from(&done, server, email);
     let spent = third.connection.refresh.clone().unwrap();
     third.access = None;
@@ -826,13 +768,6 @@ fn scenario(net: &mut Net, server: &Server, email: &str, first: &mut Client, bw_
     assert!(devices.iter().any(|d| d["id"] == second.state().device_id.as_str()));
 
     // --- Sign out: the device is gone, its refresh token is refused
-    // Nothing of all this touched a Bitwarden copy
-    let items = server_items(net, first);
-    for (id, ciphertext) in &bw_before {
-        let wire = find(&items, id);
-        assert_eq!((wire.revision, wire.deleted, &wire.ciphertext), (1, false, ciphertext), "a bw item changed");
-    }
-
     let (device, refresh) = (second.state().device_id.clone(), second.connection.refresh.clone().unwrap());
     second.with_api(net, |api| api.sign_out(&device)).expect("signed out");
     let devices = first.with_api(net, |api| api.devices()).expect("a token");
@@ -855,10 +790,9 @@ fn a_kemlock_only_account_signs_in_syncs_every_kind_both_ways_and_signs_the_mani
 
     // Connecting: the real Argon2id, OPAQUE, the keys opened and the bundle's signature checked
     let started = Instant::now();
-    let done = connected(sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: None, opaque_seen: false, second: None }));
+    let done = connected(sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, second: None }));
     println!("sign-in took {:?}", started.elapsed());
     assert_eq!(done.tokens.user_id, id);
-    assert!(done.state.opaque_seen && !done.enrolled, "a Kemlock-only account is signed in by OPAQUE alone");
     assert_eq!((done.state.key_version, done.state.kdf_memory_kib, done.state.kdf_iterations, done.state.kdf_parallelism), (1, 65_536, 3, 4));
     let mut first = Client::from(&done, &server, &email);
     // Its device is listed as this Vault
@@ -866,149 +800,9 @@ fn a_kemlock_only_account_signs_in_syncs_every_kind_both_ways_and_signs_the_mani
     let ours = devices["devices"].as_array().unwrap().iter().find(|d| d["current"] == json!(true)).expect("a current device").clone();
     assert_eq!((ours["name"].as_str(), ours["kind"].as_str()), (Some("Amethystora Vault"), Some("amethystora")));
 
-    // A wrong password with the Bitwarden route closed: said as such, and nothing of Bitwarden's was asked
-    let before = log_len();
-    let wrong = sign_in(&mut net, &server, &email, "not the password", &Settings { device_id: None, bitwarden_device: None, opaque_seen: true, second: None });
+    // A wrong password is said as such
+    let wrong = sign_in(&mut net, &server, &email, "not the password", &Settings { device_id: None, second: None });
     assert_eq!(wrong.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert_eq!(requests(before, "POST", "/auth/bitwarden"), 0, "the Bitwarden hash was sent after OPAQUE had been seen");
 
-    scenario(&mut net, &server, &email, &mut first, &[], &fresh_ids());
-}
-
-#[test]
-#[ignore = "needs the Kemlock Server container"]
-fn a_compatible_account_is_enrolled_once_and_its_bitwarden_copies_are_left_alone() {
-    let container = container();
-    let server = server_of(&container);
-    let mut net = Net::new(&container.address);
-    let email = unique_email("compatible");
-    let (bw_device, bw_user_key, cipher_id) = register_compatible(&mut net, &server, &email);
-
-    // The first sign-in on the Kemlock API: OPAQUE fails (no record yet), the Bitwarden hash goes once, the account's own key is opened
-    let before = log_len();
-    let done = connected(sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: Some(&bw_device), opaque_seen: false, second: None }));
-    assert!(done.enrolled, "the Compatible account was enrolled");
-    assert!(done.state.opaque_seen);
-    assert_eq!(done.root.as_bytes()[..], bw_user_key[..], "the root key is the Bitwarden user key: the same 64 bytes open both copies");
-    assert_eq!(requests(before, "POST", "/auth/bitwarden/start"), 1);
-    assert_eq!(requests(before, "POST", "/auth/bitwarden/finish"), 1);
-    assert_eq!(done.state.key_version, 1);
-    assert_eq!((done.state.kdf_memory_kib, done.state.kdf_iterations, done.state.kdf_parallelism), (65_536, 3, 4));
-    let mut first = Client::from(&done, &server, &email);
-
-    // One device row for both APIs
-    let devices = first.with_api(&mut net, |api| api.devices()).unwrap();
-    let ours: Vec<&Value> = devices["devices"].as_array().unwrap().iter().filter(|d| d["name"] == "Amethystora Vault").collect();
-    assert_eq!(ours.len(), 1, "{devices}");
-    assert_eq!(ours[0]["kind"], "amethystora");
-    println!("the device: {}", ours[0]);
-
-    // A second connection: OPAQUE works now, the Bitwarden route is not taken, and with opaque_seen it is closed
-    let before = log_len();
-    let again = connected(sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: Some(&done.tokens.device_id), bitwarden_device: Some(&bw_device), opaque_seen: true, second: None }));
-    assert!(!again.enrolled && again.state.opaque_seen);
-    assert_eq!(again.root.as_bytes()[..], done.root.as_bytes()[..]);
-    assert_eq!(again.tokens.device_id, done.tokens.device_id, "the same device when its id is given back");
-    // A reconnection under the same device id replaces its session: the earlier refresh token is spent, so this is the device now
-    let mut first = Client::from(&again, &server, &email);
-    assert_eq!(requests(before, "POST", "/auth/bitwarden"), 0);
-    let wrong = sign_in(&mut net, &server, &email, "not the password", &Settings { device_id: None, bitwarden_device: None, opaque_seen: true, second: None });
-    assert_eq!(wrong.err(), Some(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)));
-    assert_eq!(requests(before, "POST", "/auth/bitwarden"), 0, "the Bitwarden hash is never sent again");
-    // The account stays Compatible: Bitwarden's own login still works with the same password
-    let pending = merge::prepare(&mut net, &crypto::master_key, server.clone(), &email, PASSWORD.as_bytes(), None, None, None, bw_device.clone()).expect("prelogin");
-    let (bw_connection, _) = merge::finish(&mut net, &pending, &Extra::default()).expect("a Bitwarden login after enrolment");
-    assert_eq!(bw_connection.key().unwrap().bytes(), &bw_user_key[..]);
-
-    scenario(&mut net, &server, &email, &mut first, std::slice::from_ref(&cipher_id), &fresh_ids());
-    // And the cipher is still what Bitwarden's API shows, untouched by anything the Kemlock back end did
-    let access = merge::finish(&mut net, &pending, &Extra::default()).unwrap().1;
-    let (status, sync) = bw_raw(&mut net, "GET", &format!("{}/sync?excludeDomains=true", server.api), &access.token, None);
-    assert_eq!(status, 200);
-    let ciphers = sync["ciphers"].as_array().unwrap();
-    assert_eq!(ciphers.len(), 1, "the Bitwarden API shows no kem1 item: {sync}");
-    assert_eq!(ciphers[0]["id"], cipher_id.as_str());
-}
-
-/// The code an authenticator app shows for a base32 secret at a time
-fn totp_at(secret: &str, unix: i64) -> String {
-    let account = Account { kind: Some(OtpKind::Totp), secret: Secret::new(secret), algorithm: "SHA1".into(), digits: 6, period: 30, ..Account::default() };
-    let code = amethystora_vault_core::otp::code_at(&account, unix, 0);
-    assert!(code.is_usable(), "a code");
-    code.as_str().to_string()
-}
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
-}
-
-/// Waits for the next 30-second step and a second more, so that a code is not one the server spent already
-fn next_step() -> i64 {
-    let now = unix_now();
-    let wait = 30 - now.rem_euclid(30) + 1;
-    println!("waiting {wait} s for the next authenticator step");
-    std::thread::sleep(Duration::from_secs(wait as u64));
-    unix_now()
-}
-
-#[test]
-#[ignore = "needs the Kemlock Server container; waits up to a minute for authenticator steps"]
-fn a_compatible_account_with_an_authenticator_is_enrolled_with_a_code_and_then_asked_for_another() {
-    let container = container();
-    let server = server_of(&container);
-    let mut net = Net::new(&container.address);
-    let email = unique_email("compatible-totp");
-    let (bw_device, bw_user_key, cipher_id) = register_compatible(&mut net, &server, &email);
-
-    // The account turns an authenticator on through the Bitwarden API, as it would in a Bitwarden app, before it ever meets Kemlock's
-    let pending = merge::prepare(&mut net, &crypto::master_key, server.clone(), &email, PASSWORD.as_bytes(), None, None, None, bw_device.clone()).expect("prelogin");
-    let (_, access) = merge::finish(&mut net, &pending, &Extra::default()).expect("a Bitwarden login");
-    let master = crypto::master_key(PASSWORD.as_bytes(), &email, &bw_kdf()).unwrap();
-    let hash = crypto::master_hash(&master, PASSWORD.as_bytes());
-    let (status, got) = bw_raw(&mut net, "POST", &format!("{}/two-factor/get-authenticator", server.api), &access.token, Some(&json!({"masterPasswordHash": hash.as_str()})));
-    assert_eq!(status, 200, "{got}");
-    let (secret, verification) = (got["authenticator"]["key"].as_str().unwrap().to_string(), got["userVerificationToken"].as_str().unwrap().to_string());
-    let (status, on) = bw_raw(&mut net, "PUT", &format!("{}/two-factor/authenticator", server.api), &access.token, Some(&json!({"key": secret, "token": totp_at(&secret, unix_now()), "userVerificationToken": verification})));
-    assert_eq!(status, 200, "{on}");
-
-    // 1. No code given: OPAQUE fails (no record), the Bitwarden hash goes, and the account says it wants an authenticator code
-    let before = log_len();
-    let asked = sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: Some(&bw_device), opaque_seen: false, second: None });
-    assert_eq!(asked.err(), Some(Problem::TwoFactor(vec![0])));
-    assert_eq!(requests(before, "POST", "/auth/bitwarden/start"), 1);
-    assert_eq!(requests(before, "POST", "/auth/bitwarden/finish"), 0, "nothing was enrolled without the code");
-
-    // 2. A code of the next step: the enrolment goes through with it, and the sign-in after it asks for yet another (a code is used once)
-    let unix = next_step();
-    let code = totp_at(&secret, unix);
-    let before = log_len();
-    let again = sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: Some(&bw_device), opaque_seen: false, second: Some(("totp", &code)) });
-    println!("after enrolling with a code: {:?}", again.as_ref().err());
-    assert_eq!(again.err(), Some(Problem::TwoFactor(vec![0])), "enrolled; the account's second step is asked again");
-    assert_eq!(requests(before, "POST", "/auth/bitwarden/finish"), 1);
-    assert_eq!(log_since(before).iter().find(|(_, path, _, _)| path.ends_with("/auth/bitwarden/finish")).map(|l| l.2), Some(204));
-
-    // 3. Enrolled now: OPAQUE signs in, the second step is the next step's code, and the account's keys open
-    let unix = next_step();
-    let code = totp_at(&secret, unix);
-    let before = log_len();
-    let done = connected(sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: Some(&bw_device), opaque_seen: false, second: Some(("totp", &code)) }));
-    assert!(!done.enrolled && done.state.opaque_seen);
-    assert_eq!(done.root.as_bytes()[..], bw_user_key[..], "the Bitwarden user key is the root key");
-    assert_eq!(requests(before, "POST", "/auth/bitwarden"), 0);
-    assert_eq!(requests(before, "POST", "/auth/two-factor"), 1);
-    // A wrong code is refused as a second step, not as a wrong password
-    let wrong = sign_in(&mut net, &server, &email, PASSWORD, &Settings { device_id: None, bitwarden_device: Some(&bw_device), opaque_seen: true, second: Some(("totp", "000000")) });
-    assert_eq!(wrong.err(), Some(Problem::Kemlock(word::SECOND_STEP_REFUSED)));
-
-    // 4. And it syncs: one password goes up beside the Bitwarden cipher, which stays
-    let mut client = Client::from(&done, &server, &email);
-    let ids = fresh_ids();
-    client.put("password", ids.password, with_id(password("Larkspur Mail", "sam@example.org", "cobalt-otter-41", "https://mail.larkspur.example/login"), ids.password));
-    let outcome = client.sync(&mut net);
-    assert_clean(&outcome, "a run for an account with a second step");
-    let items = server_items(&mut net, &mut client);
-    assert_eq!(items.len(), 2);
-    assert_eq!(find(&items, &cipher_id).format, "bw");
-    assert_eq!(server_manifest(&mut net, &mut client).unwrap().entries.len(), 2);
+    scenario(&mut net, &server, &email, &mut first, &fresh_ids());
 }

@@ -1,5 +1,5 @@
-# amethystora-vault-net: the only part of Amethystora Vault with the network (plans/done/PLAN-vault.md, "Sync with Vaultwarden and
-# Bitwarden"). Its own user, no key, no state, no home: one request at a time from the vault's service, to the one server
+# amethystora-vault-net: the only part of Amethystora Vault with the network (plans/done/PLAN-vault.md, sync with Kemlock Server and
+# Move from Vaultwarden). Its own user, no key, no state, no home: one request at a time from the vault's service, to the one server
 # that account is connected to. TLS is Fedora's libcrypto through the openssl crate the workspace has already; HTTP/1.1 is
 # written here (src/http.rs), which is less than a crate for it would bring.
 [package]
@@ -32,10 +32,10 @@ name = "kemlock"
 required-features = ["plain-http-for-tests"]
 
 [features]
-# Plain http to a test network's server, for the tests against Vaultwarden in a container. Nothing shipped has it.
+# Plain http to a test network's server, for the tests against a Kemlock Server in a container. Nothing shipped has it.
 plain-http-for-tests = ["amethystora-vault-core/plain-http-for-tests"]
 
 [dev-dependencies]
 amethystora-vault-client.workspace = true
-# Against Vaultwarden in a container (tests/vaultwarden.rs, `-- --ignored`): the account is made by test code only
+# The test servers of the core: the account is made by test code only
 amethystora-vault-core = { workspace = true, features = ["fake-server"] }
