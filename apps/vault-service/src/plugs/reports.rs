@@ -417,9 +417,12 @@ fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_
     let access = service.sync.take_access(uid);
     let persist = service.sync.persists.persister(uid, closes, connection.kemlock.device_id.clone());
     let cancel = service.sync.start_running(uid);
+    let own = cancel.clone();
     service.touch(uid);
+    // The thread and what follows it on the loop both hold the account's busy flag, as a run's do: a sync run cannot start between them
+    let held = busy.clone();
     let job = move || {
-        let _held = busy;
+        let _held = held;
         let mut http = match NetHttp::open(&net, &connection.server(), connection.ca.as_deref(), connection.pin.as_deref(), cancel, Instant::now() + SERVER_TIME) {
             Ok(http) => http,
             Err(failure) => return engine::Called { result: Err(Problem::Net(failure)), access, refresh: None },
@@ -427,7 +430,8 @@ fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_
         engine::call_once(&mut http, &connection, access, merge::now_ms(), &*persist, route)
     };
     Next::slow(job, move |service, _, called: engine::Called<ReportAnswer>| {
-        service.sync.stop_running(uid);
+        let _busy = busy;
+        service.sync.finish_call(uid, &own);
         service.sync.give_access(uid, called.access);
         if service.closes_so_far(uid) == closes {
             keep_news(service, uid, called.refresh.as_ref());

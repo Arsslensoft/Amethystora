@@ -477,6 +477,15 @@ impl Hub {
         self.applying.retain(|applying| applying.uid != uid);
     }
 
+    /// A call that is not a run is over: only its own cancel leaves `running`. By now a run of sync's may have begun (the call's busy
+    /// flag goes with the thread, and a run starts the moment it is free), and what that one holds is its own, to be stopped by a
+    /// lock and nothing else; `applying` is a run's, which this never touches.
+    pub(crate) fn finish_call(&mut self, uid: u32, cancel: &Arc<Cancel>) {
+        if self.running.get(&uid).is_some_and(|own| Arc::ptr_eq(own, cancel)) {
+            self.running.remove(&uid);
+        }
+    }
+
     /// The vault closed: what its run was doing ends at once, and what it had decided is not put anywhere
     pub fn closed(&mut self, uid: u32) {
         self.stop_running(uid);
