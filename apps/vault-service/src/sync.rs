@@ -218,6 +218,13 @@ impl NetHttp {
         Ok(NetHttp { reader: BufReader::new(stream), writer, cancel, until })
     }
 
+    /// A session for some origins alone, with no CA of its own: a public service that is not the connected server (Pwned Passwords)
+    pub fn open_origins(path: &Path, origins: &[String], cancel: Arc<Cancel>, until: Instant) -> Result<NetHttp, NetFailure> {
+        let mut net = NetHttp::connect(path, cancel, until)?;
+        net.exchange(&json!({"v": 1, "op": "session", "origins": origins}))?;
+        Ok(net)
+    }
+
     /// A session for the connected server alone, with its private CA if the person trusted one
     pub fn open(path: &Path, server: &Server, ca: Option<&str>, pin: Option<&str>, cancel: Arc<Cancel>, until: Instant) -> Result<NetHttp, NetFailure> {
         let mut net = NetHttp::connect(path, cancel, until)?;
@@ -483,21 +490,37 @@ impl Hub {
         self.users.clear();
     }
 
+    /// The access token the account's last call left, for a call that is not a run to use and give back (`give_access`)
+    pub fn take_access(&mut self, uid: u32) -> Option<Access> {
+        self.users.get_mut(&uid).and_then(|user| user.access.take())
+    }
+
+    pub fn give_access(&mut self, uid: u32, access: Option<Access>) {
+        if access.is_some() {
+            self.users.entry(uid).or_default().access = access;
+        }
+    }
+
     pub fn take_jobs(&mut self) -> Vec<Job> {
         std::mem::take(&mut self.jobs)
     }
 
-    fn take_busy(&mut self, uid: u32) -> Option<Arc<Busy>> {
+    pub(crate) fn take_busy(&mut self, uid: u32) -> Option<Arc<Busy>> {
         let flag = self.busy.entry(uid).or_default();
         flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).ok()?;
         Some(Arc::new(Busy(flag.clone())))
     }
 
     /// A cancel for the thing an account is about to do, known to the hub so that a lock can stop it
-    fn start_running(&mut self, uid: u32) -> Arc<Cancel> {
+    pub(crate) fn start_running(&mut self, uid: u32) -> Arc<Cancel> {
         let cancel = Cancel::new();
         self.running.insert(uid, cancel.clone());
         cancel
+    }
+
+    /// What `start_running` began is over
+    pub(crate) fn stop_running(&mut self, uid: u32) {
+        self.running.remove(&uid);
     }
 
     /// The person said yes to this: for the connection that asked, and nothing else
@@ -667,7 +690,7 @@ enum Ran {
     Done(Box<Finished>),
 }
 
-fn is_metered(helper: &Path) -> bool {
+pub(crate) fn is_metered(helper: &Path) -> bool {
     Command::new(helper).arg("metered").env_clear().env("PATH", "/usr/bin:/usr/sbin").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
 }
 
@@ -848,7 +871,7 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
 }
 
 /// The refresh token a server rotated, kept in a vault that was closed and opened again while the run was at the server
-fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>) {
+pub(crate) fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>) {
     if let Some(store) = service.first_open(uid)
         && let Some(mut connection) = load_connection(store)
         && let Some(refresh) = refresh

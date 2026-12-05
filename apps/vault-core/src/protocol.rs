@@ -110,7 +110,7 @@ pub const KIND_ACCOUNT_CA: &str = "account-ca";
 /// What a client never gets by `get` and never sets by `put`: the service holds these and hands back what is made with them.
 /// A password stays out, since handing it over once approved is what it is for. Backup codes are here so that one at a time is
 /// `codes-next`, and showing them all takes a question of its own.
-pub const SERVICE_ONLY: &[&str] = &[crate::store::DATA_KEY, crate::items::KIND_ACCOUNT, crate::items::KIND_BACKUP_CODES, KIND_KEY, KIND_CERTIFICATE, KIND_ACCOUNT_CA, crate::sync::merge::KIND_CONNECTION, crate::sync::merge::KIND_LINK, crate::items::KIND_SETTINGS];
+pub const SERVICE_ONLY: &[&str] = &[crate::store::DATA_KEY, crate::items::KIND_ACCOUNT, crate::items::KIND_BACKUP_CODES, KIND_KEY, KIND_CERTIFICATE, KIND_ACCOUNT_CA, crate::sync::merge::KIND_CONNECTION, crate::sync::merge::KIND_LINK, crate::items::KIND_SETTINGS, crate::reports::settings::KIND_LOCAL];
 
 /// Of those, the ones with no setting a person chooses: nothing but the service ever uses them
 pub const NO_SETTING: &[&str] = &[crate::store::DATA_KEY, KIND_ACCOUNT_CA];

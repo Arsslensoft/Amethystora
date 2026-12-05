@@ -76,6 +76,10 @@ pub mod say {
     pub const SYNC_KIND_OFF: &str = "A program calling itself $(program) asks to stop syncing every one of your $(item). Their copies on the Kemlock Server Amethystora Vault syncs with are removed where the vault made them, and stay there as they are where a Kemlock app made them.";
     pub const SYNC_MOVE: &str = "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault. They are only read from that server and added to the vault as items; nothing is written there.";
     pub const SYNC_MOVE_CA: &str = "A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault, trusting the certificate with that fingerprint for this connection. They are only read from that server and added to the vault as items; nothing is written there.";
+    pub const REPORT_CHECK: &str = "A program calling itself $(program) asks Amethystora Vault to check every password in it, to tell which are weak, used more than once or found in a data breach.";
+    pub const REPORT_CHANGE: &str = "A program calling itself $(program) asks to change what the security report of Amethystora Vault keeps: the findings you dismissed, and its settings.";
+    pub const REPORT_EMAIL: &str = "A program calling itself $(program) asks to send the address “$(item)” to the Kemlock Server Amethystora Vault syncs with, which asks Have I Been Pwned whether it is in a data breach.";
+    pub const REPORT_PROOF: &str = "A program calling itself $(program) asks the Kemlock Server Amethystora Vault syncs with to email a code to “$(item)”, to prove that the address is yours.";
 }
 
 /// Who an account is, as the machine says, for a certificate's name: never what a client says

@@ -1391,7 +1391,7 @@ impl Service {
         let mut items = Vec::new();
         for store in session.vaults.iter().rev() {
             // The reports' settings are an item for sync and for the reports alone: no list shows them
-            for entry in store.entries().filter(|entry| entry.kind != amethystora_vault_core::items::KIND_SETTINGS && kind.is_none_or(|kind| kind == entry.kind)) {
+            for entry in store.entries().filter(|entry| entry.kind != amethystora_vault_core::items::KIND_SETTINGS && entry.kind != amethystora_vault_core::reports::settings::KIND_LOCAL && kind.is_none_or(|kind| kind == entry.kind)) {
                 items.push(json!({"vault": store.id(), "kind": entry.kind, "id": entry.id, "name": entry.name, "meta": entry.meta, "approval": entry.approval.name(), "changed": entry.changed}));
             }
         }

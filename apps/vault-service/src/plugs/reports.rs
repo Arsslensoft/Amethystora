@@ -1,0 +1,473 @@
+//! Security reports (docs/security-reports.md of kemlock-core; `apps/vault-core/src/reports`). The findings are worked out here, in the
+//! service, because only here are the passwords: the window is told which items and what is the matter with them, never a password, and
+//! a program of the account that asks needs the person's approval, since which logins are weak, reused or in a breach is something of
+//! the vault's that no program may learn without it (`password-reused` answers only about what a program could already read).
+//!
+//! Only the first vault is reported: it is the one with sync, and a hidden vault is in no report. The reports' settings are one item of
+//! it (`settings`, which sync carries) and what this computer decided (`report-local`, which it does not) another; neither is listed.
+//!
+//! The network is the network service's, as for sync: Pwned Passwords by k-anonymity (five digits of a hash, padded) to the one public
+//! origin it needs, and the Kemlock Server's own routes (contract section 9) for the email lookup, through the same login a run uses.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use zeroize::Zeroizing;
+
+use amethystora_vault_core::items::{Account, Password, KIND_ACCOUNT, KIND_PASSWORD, KIND_SETTINGS};
+use amethystora_vault_core::kemlock::sync::api::{KemApi, ReportAnswer};
+use amethystora_vault_core::kemlock::sync::engine;
+use amethystora_vault_core::protocol::{valid_id, Approval, Refusal};
+use amethystora_vault_core::reports::domain::Psl;
+use amethystora_vault_core::reports::settings::{self, Confirmation, ReportSettings, KIND_LOCAL, LOCAL_ID};
+use amethystora_vault_core::reports::{self, data, map, pwned, Finding, Kind, ReportResult};
+use amethystora_vault_core::store::Store;
+use amethystora_vault_core::sync::api::{Expired, Http, NetFailure, Problem, Request as HttpRequest};
+use amethystora_vault_core::sync::map as sync_map;
+use amethystora_vault_core::sync::merge::{self, Connection};
+
+use super::{extra_of, flag, must_be_open, now_ms, number, optional_text, text};
+use crate::outside::{say, Action};
+use crate::peer::Peer;
+use crate::service::{Next, Service};
+use crate::sync::{is_metered, keep_news, load_connection, Cancel, NetHttp};
+
+/// The most logins one dismissal names
+const MOST_IDS: usize = 2000;
+/// How long Pwned Passwords may take for one report: what it has answered by then counts, the rest is said not to have been checked
+const PWNED_TIME: Duration = Duration::from_secs(4 * 60);
+/// How long one of the Kemlock Server's routes may take
+const SERVER_TIME: Duration = Duration::from_secs(90);
+
+// --- What the first vault holds -------------------------------------------------------------------------------------------------
+
+/// What the reports read from the first vault, and what this computer decided
+struct Held {
+    vault: String,
+    logins: Vec<Password>,
+    accounts: Vec<Account>,
+    settings: ReportSettings,
+    confirmation: Confirmation,
+    /// Where the settings item of a server account's is, and the account's address, when a Kemlock Server is connected
+    email: Option<String>,
+}
+
+fn settings_id(vault: &str, connection: Option<&Connection>) -> String {
+    connection.map_or_else(|| settings::local_item_id(vault), |connection| settings::item_id(&connection.user_id))
+}
+
+/// The settings as the vault holds them: the account's item and, from before a server was connected, the vault's own, merged
+fn read_settings(store: &mut Store, connection: Option<&Connection>) -> ReportSettings {
+    let vault = store.id().to_string();
+    let active = settings_id(&vault, connection);
+    let mut found = ReportSettings::defaults(&active);
+    for id in [active.clone(), settings::local_item_id(&vault)] {
+        if store.entry(KIND_SETTINGS, &id).is_some()
+            && let Ok(value) = store.get(KIND_SETTINGS, &id)
+        {
+            found = found.merge(&ReportSettings::from_json(&value));
+        }
+    }
+    found.id = active;
+    found
+}
+
+fn read_confirmation(store: &mut Store) -> Confirmation {
+    if store.entry(KIND_LOCAL, LOCAL_ID).is_none() {
+        return Confirmation::NotAsked;
+    }
+    store.get(KIND_LOCAL, LOCAL_ID).ok().and_then(|value| value.get("leakCheck").and_then(Value::as_str).and_then(Confirmation::from_name)).unwrap_or_default()
+}
+
+fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
+    let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
+    let connection = load_connection(store);
+    let settings = read_settings(store, connection.as_ref());
+    let confirmation = read_confirmation(store);
+    let ids_of = |store: &Store, kind: &str| -> Vec<String> { store.entries().filter(|entry| entry.kind == kind).map(|entry| entry.id.clone()).collect() };
+    let mut logins = Vec::new();
+    for id in ids_of(store, KIND_PASSWORD) {
+        if let Ok(value) = store.get(KIND_PASSWORD, &id)
+            && let Ok(password) = serde_json::from_value::<Password>(value)
+        {
+            logins.push(password);
+        }
+    }
+    let mut accounts = Vec::new();
+    for id in ids_of(store, KIND_ACCOUNT) {
+        if let Ok(value) = store.get(KIND_ACCOUNT, &id)
+            && let Ok(account) = serde_json::from_value::<Account>(value)
+        {
+            accounts.push(account);
+        }
+    }
+    Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email) })
+}
+
+/// A switch the synced settings turned off takes this computer's yes with it (contract section 7): the next time it is turned on, the
+/// person is asked again
+fn settle(service: &mut Service, uid: u32, held: &mut Held) -> Result<(), Next> {
+    if !held.settings.leak_check.value && held.confirmation != Confirmation::NotAsked {
+        write_confirmation(service, uid, &held.vault, Confirmation::NotAsked)?;
+        held.confirmation = Confirmation::NotAsked;
+    }
+    Ok(())
+}
+
+fn write_confirmation(service: &mut Service, uid: u32, vault: &str, confirmation: Confirmation) -> Result<(), Next> {
+    let value = json!({"leakCheck": confirmation.name()});
+    let extra = extra_of("device", &Value::Null, &value);
+    service.write_in(uid, vault, KIND_LOCAL, LOCAL_ID, extra, |store| store.put(KIND_LOCAL, LOCAL_ID, "device", &Value::Null, Approval::Never, &value).map(|_| ())).map_err(Next::trouble)
+}
+
+/// The settings written under the id they have, and the vault's own item from before a server was connected taken away once the
+/// account's holds what it held
+fn write_settings(service: &mut Service, uid: u32, vault: &str, settings: &ReportSettings) -> Result<(), Next> {
+    let value = settings.to_json();
+    let id = settings.id.clone();
+    let local = settings::local_item_id(vault);
+    let extra = extra_of("settings", &Value::Null, &value);
+    service
+        .write_in(uid, vault, KIND_SETTINGS, &id, extra, |store| {
+            store.put(KIND_SETTINGS, &id, "settings", &json!({}), Approval::Never, &value)?;
+            if local != id && store.entry(KIND_SETTINGS, &local).is_some() {
+                store.remove(KIND_SETTINGS, &local)?;
+            }
+            Ok(())
+        })
+        .map_err(Next::trouble)?;
+    service.touch(uid);
+    Ok(())
+}
+
+fn keep_password(service: &mut Service, uid: u32, vault: &str, password: &Password) -> Result<(), Next> {
+    let value = serde_json::to_value(password).map_err(|_| Next::refuse(Refusal::Failed))?;
+    let name = sync_map::name_of(KIND_PASSWORD, &value);
+    let meta = sync_map::meta_of(KIND_PASSWORD, &value);
+    let approval = service.store_of(uid, vault).map_err(Next::refuse)?.entry(KIND_PASSWORD, &password.id).map_or(Approval::WhileOpen, |entry| entry.approval);
+    let extra = extra_of(&name, &meta, &value);
+    service.write_in(uid, vault, KIND_PASSWORD, &password.id, extra, |store| store.put(KIND_PASSWORD, &password.id, &name, &meta, approval, &value).map(|_| ())).map_err(Next::trouble)
+}
+
+fn settings_json(settings: &ReportSettings) -> Value {
+    json!({"leakCheck": settings.leak_check.value, "listRefresh": settings.list_refresh.value, "oldPasswordDays": settings.old_password_days.value})
+}
+
+// --- The report ---------------------------------------------------------------------------------------------------------------
+
+/// What a run of the report made, off the loop
+struct Ran {
+    result: ReportResult,
+    /// `off`, `not-confirmed`, `metered`, `checked` or `partial`
+    pwned: &'static str,
+    net: Option<&'static str>,
+}
+
+/// The ranges of Pwned Passwords for these prefixes, as far as they were asked for before something stopped (and what stopped it)
+fn fetch_ranges(net: &Path, prefixes: &BTreeSet<String>) -> (HashMap<String, HashMap<String, u64>>, Option<NetFailure>) {
+    let mut ranges = HashMap::new();
+    let until = Instant::now() + PWNED_TIME;
+    let mut http = match NetHttp::open_origins(net, &[pwned::ORIGIN.to_string()], Cancel::new(), until) {
+        Ok(http) => http,
+        Err(failure) => return (ranges, Some(failure)),
+    };
+    for prefix in prefixes {
+        let request = HttpRequest {
+            method: "GET",
+            url: pwned::range_url(prefix),
+            headers: vec![("Add-Padding", "true".to_string()), ("Accept", "text/plain".to_string()), ("User-Agent", amethystora_vault_core::sync::USER_AGENT.to_string())],
+            body: Zeroizing::new(Vec::new()),
+        };
+        match http.call(request) {
+            Ok(reply) if reply.status == 200 => {
+                ranges.insert(prefix.clone(), pwned::parse_range(&String::from_utf8_lossy(&reply.body)));
+            }
+            Ok(_) => return (ranges, Some(NetFailure::Unreachable)),
+            Err(failure) => return (ranges, Some(failure)),
+        }
+    }
+    (ranges, None)
+}
+
+/// The report of the first vault. A person's approval is asked each time, as for any use of every password at once.
+pub fn run(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    // Set to run on a connection that counts what it carries too
+    let force = flag(body, "force")?.unwrap_or(false);
+    Ok(Next::approve(Action::Use, say::REPORT_CHECK, "", move |service, peer| start(service, peer.uid, force)))
+}
+
+fn start(service: &mut Service, uid: u32, force: bool) -> Next {
+    let mut held = match gather(service, uid) {
+        Ok(held) => held,
+        Err(next) => return next,
+    };
+    if let Err(next) = settle(service, uid, &mut held) {
+        return next;
+    }
+    service.touch(uid);
+    let state = match (held.settings.leak_check.value, held.confirmation) {
+        (false, _) => "off",
+        (true, Confirmation::Confirmed) => "on",
+        (true, _) => "not-confirmed",
+    };
+    let now = now_ms();
+    let input = map::report_input(&held.logins, &held.accounts, &held.settings, HashMap::new(), data::bundled().clone(), now, Psl::shared());
+    let settings = settings_json(&held.settings);
+    let (net, helper) = (service.sync.net.clone(), service.sync.metered.clone());
+    let want_pwned = state == "on";
+    let job = move || -> Ran {
+        let mut input = input;
+        let (mut checked, mut net_word) = (state, None);
+        if want_pwned {
+            if !force && is_metered(&helper) {
+                checked = "metered";
+            } else {
+                let prefixes: BTreeSet<String> = input.logins.iter().filter_map(|login| login.password.as_ref()).filter(|password| !password.is_empty()).map(|password| pwned::split_hash(password.as_str()).0).collect();
+                let (ranges, failure) = fetch_ranges(&net, &prefixes);
+                input.pwned = pwned::counts(input.logins.iter().filter_map(|login| login.password.as_ref()).filter(|password| !password.is_empty()).map(|password| password.as_str()), &ranges);
+                checked = if failure.is_none() { "checked" } else { "partial" };
+                net_word = failure.map(NetFailure::name);
+            }
+        }
+        let result = reports::report(&input);
+        Ran { result, pwned: checked, net: net_word }
+    };
+    Next::slow(job, move |_, _, ran: Ran| {
+        let report = serde_json::to_value(&ran.result).unwrap_or(Value::Null);
+        Next::Answer(json!({"ok": true, "report": report, "pwned": ran.pwned, "net": ran.net, "settings": settings, "now": now}))
+    })
+}
+
+// --- Dismissing ---------------------------------------------------------------------------------------------------------------
+
+fn ids_of(body: &Value) -> Result<Vec<String>, Refusal> {
+    let list = body.get("ids").and_then(Value::as_array).ok_or(Refusal::BadRequest)?;
+    if list.is_empty() || list.len() > MOST_IDS {
+        return Err(Refusal::BadRequest);
+    }
+    list.iter().map(|id| id.as_str().filter(|id| valid_id(id)).map(str::to_string).ok_or(Refusal::BadRequest)).collect()
+}
+
+/// A dismissal of a finding on the logins it names, or its being taken back: `kind`, `ids` and, for a breach, the `context` (its day)
+fn change(service: &mut Service, peer: &Rc<Peer>, body: &Value, restoring: bool) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    let kind = Kind::from_name(text(body, "kind")?).ok_or(Refusal::BadRequest)?;
+    let ids = ids_of(body)?;
+    let context = optional_text(body, "context")?.unwrap_or("").to_string();
+    if context.chars().count() > 64 || context.chars().any(char::is_control) {
+        return Err(Refusal::BadRequest);
+    }
+    Ok(Next::approve(Action::Use, say::REPORT_CHANGE, "", move |service, peer| apply_change(service, peer.uid, kind, ids, context, restoring)))
+}
+
+fn apply_change(service: &mut Service, uid: u32, kind: Kind, ids: Vec<String>, context: String, restoring: bool) -> Next {
+    let Some(vault) = service.first_open(uid).map(|store| store.id().to_string()) else { return Next::refuse(Refusal::Closed) };
+    let finding = Finding::new(kind, ids.clone(), context, json!({}));
+    let now = now_ms();
+    let mut changed = 0;
+    for id in &ids {
+        let read = service.store_of(uid, &vault).map_err(Next::refuse).and_then(|store| store.get(KIND_PASSWORD, id).map_err(Next::trouble));
+        let Ok(value) = read else { continue };
+        let Ok(mut password) = serde_json::from_value::<Password>(value) else { continue };
+        if restoring {
+            map::restore(&mut password, &finding, now);
+        } else {
+            map::dismiss(&mut password, &finding, now);
+        }
+        if let Err(next) = keep_password(service, uid, &vault, &password) {
+            return next;
+        }
+        changed += 1;
+    }
+    service.touch(uid);
+    Next::Answer(json!({"ok": true, "changed": changed}))
+}
+
+pub fn dismiss(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    change(service, peer, body, false)
+}
+
+pub fn restore(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    change(service, peer, body, true)
+}
+
+/// Switch to https: a login's `http://` address is made `https://`, with the rest of it as it was. It asks as changing the item does.
+pub fn https(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    let id = text(body, "id")?;
+    if !valid_id(id) {
+        return Err(Refusal::BadRequest);
+    }
+    let id = id.to_string();
+    let id_there = id.clone();
+    Ok(service.with_approval(uid, KIND_PASSWORD, &id_there, Action::Use, say::CHANGE_ITEM, false, move |service, vault| {
+        let read = service.store_of(uid, vault).map_err(Next::refuse).and_then(|store| store.get(KIND_PASSWORD, &id).map_err(Next::trouble));
+        let Ok(value) = read else { return Next::refuse(Refusal::Refused) };
+        let Ok(mut password) = serde_json::from_value::<Password>(value) else { return Next::refuse(Refusal::Refused) };
+        let address = password.address.trim().to_string();
+        let lower = address.to_ascii_lowercase();
+        let Some(rest) = lower.strip_prefix("http://").map(|_| &address["http://".len()..]) else { return Next::refuse(Refusal::BadRequest) };
+        password.address = format!("https://{rest}");
+        password.updated_at = Some(now_ms());
+        match keep_password(service, uid, vault, &password) {
+            Ok(()) => {
+                service.touch(uid);
+                Next::Answer(json!({"ok": true, "address": password.address}))
+            }
+            Err(next) => next,
+        }
+    }))
+}
+
+// --- The settings ---------------------------------------------------------------------------------------------------------------
+
+/// The settings and whether this computer confirmed the Pwned Passwords check, and with `set` (`leakCheck`, `listRefresh`,
+/// `oldPasswordDays`, and `confirm`: `confirmed`, `declined` or `not-asked`) a change of them, which asks. Reading them asks nothing: they
+/// say no more than the page does.
+pub fn settings_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    let Some(set) = body.get("set").filter(|set| !set.is_null()) else {
+        let mut held = match gather_settings(service, uid) {
+            Ok(held) => held,
+            Err(next) => return Ok(next),
+        };
+        if let Err(next) = settle(service, uid, &mut held) {
+            return Ok(next);
+        }
+        return Ok(Next::Answer(json!({"ok": true, "settings": settings_json(&held.settings), "confirmation": held.confirmation.name(), "connected": held.email.is_some(), "email": held.email})));
+    };
+    let leak_check = flag(set, "leakCheck")?;
+    let list_refresh = flag(set, "listRefresh")?;
+    let days = number(set, "oldPasswordDays", 0..=36_500)?;
+    let confirm = match optional_text(set, "confirm")? {
+        Some(word) => Some(Confirmation::from_name(word).ok_or(Refusal::BadRequest)?),
+        None => None,
+    };
+    Ok(Next::approve(Action::Use, say::REPORT_CHANGE, "", move |service, peer| {
+        let uid = peer.uid;
+        let mut held = match gather_settings(service, uid) {
+            Ok(held) => held,
+            Err(next) => return next,
+        };
+        let now = now_ms();
+        let mut settings = held.settings.clone();
+        if let Some(value) = leak_check {
+            settings = settings.with_leak_check(value, now);
+        }
+        if let Some(value) = list_refresh {
+            settings = settings.with_list_refresh(value, now);
+        }
+        if let Some(value) = days {
+            settings = settings.with_old_password_days(value as i64, now);
+        }
+        if settings != held.settings
+            && let Err(next) = write_settings(service, uid, &held.vault, &settings)
+        {
+            return next;
+        }
+        held.settings = settings;
+        // A switch turned off ends this computer's yes; a yes or a no the person gave is kept
+        let wanted = if !held.settings.leak_check.value { Some(Confirmation::NotAsked) } else { confirm };
+        if let Some(confirmation) = wanted.filter(|confirmation| *confirmation != held.confirmation) {
+            if let Err(next) = write_confirmation(service, uid, &held.vault, confirmation) {
+                return next;
+            }
+            held.confirmation = confirmation;
+        }
+        Next::Answer(json!({"ok": true, "settings": settings_json(&held.settings), "confirmation": held.confirmation.name()}))
+    }))
+}
+
+/// `gather` without reading every login: only what the settings page needs
+fn gather_settings(service: &mut Service, uid: u32) -> Result<Held, Next> {
+    let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
+    let connection = load_connection(store);
+    let settings = read_settings(store, connection.as_ref());
+    let confirmation = read_confirmation(store);
+    Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email) })
+}
+
+// --- Data breach by email, through the Kemlock Server ----------------------------------------------------------------------------
+
+/// What an address must look like to be sent: one `@` with something either side, no space or control character, at most 254
+fn valid_email(text: &str) -> bool {
+    let trimmed = text.trim();
+    trimmed.len() >= 3 && trimmed.len() <= 254 && trimmed.matches('@').count() == 1 && !trimmed.starts_with('@') && !trimmed.ends_with('@') && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// One of the Kemlock Server's reports routes, over the account's login: never while a sync is running (two logins at once would use the
+/// refresh token twice, which a server takes for a theft)
+fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_>) -> Result<ReportAnswer, Expired> + Send + 'static) -> Next {
+    let Some(store) = service.first_open(uid) else { return Next::refuse(Refusal::Closed) };
+    let Some(connection) = load_connection(store) else { return Next::Answer(json!({"ok": true, "net": "not-connected"})) };
+    let Some(busy) = service.sync.take_busy(uid) else { return Next::refuse(Refusal::Failed) };
+    let net = service.sync.net.clone();
+    let closes = service.closes_so_far(uid);
+    let access = service.sync.take_access(uid);
+    let persist = service.sync.persists.persister(uid, closes, connection.kemlock.device_id.clone());
+    let cancel = service.sync.start_running(uid);
+    service.touch(uid);
+    let job = move || {
+        let _held = busy;
+        let mut http = match NetHttp::open(&net, &connection.server(), connection.ca.as_deref(), connection.pin.as_deref(), cancel, Instant::now() + SERVER_TIME) {
+            Ok(http) => http,
+            Err(failure) => return engine::Called { result: Err(Problem::Net(failure)), access, refresh: None },
+        };
+        engine::call_once(&mut http, &connection, access, merge::now_ms(), &*persist, route)
+    };
+    Next::slow(job, move |service, _, called: engine::Called<ReportAnswer>| {
+        service.sync.stop_running(uid);
+        service.sync.give_access(uid, called.access);
+        if service.closes_so_far(uid) == closes {
+            keep_news(service, uid, called.refresh.as_ref());
+        }
+        Next::Answer(match called.result {
+            Ok(answer) => json!({"ok": true, "status": answer.status, "slug": answer.slug, "retry_after": answer.retry_after, "body": answer.json}),
+            Err(problem) => json!({"ok": true, "net": problem.name()}),
+        })
+    })
+}
+
+/// `action`: `config` (what the server offers: asks nothing), `lookup` (`email`: asks, and sends the address to the server, which asks
+/// Have I Been Pwned), `proof-start` (the server emails a code to the account's address: asks) and `proof-finish` (`code`). The server's
+/// own status and words come back as they are: `status`, `slug`, `retry_after` and `body`, or `net` when it was not reached.
+pub fn email_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
+    let uid = peer.uid;
+    must_be_open(service, uid)?;
+    match text(body, "action")? {
+        "config" => Ok(server_call(service, uid, |api| api.report_call("GET", "/reports/config", None))),
+        "lookup" => {
+            let email = text(body, "email")?.trim().to_string();
+            if !valid_email(&email) {
+                return Err(Refusal::BadRequest);
+            }
+            let shown = email.clone();
+            Ok(Next::approve(Action::Use, say::REPORT_EMAIL, &shown, move |service, peer| {
+                server_call(service, peer.uid, move |api| api.report_call("POST", "/reports/breached-account", Some(&json!({"email": email}))))
+            }))
+        }
+        "proof-start" => {
+            let shown = match gather_settings(service, uid) {
+                Ok(held) => held.email.unwrap_or_default(),
+                Err(next) => return Ok(next),
+            };
+            Ok(Next::approve(Action::Use, say::REPORT_PROOF, &shown, move |service, peer| server_call(service, peer.uid, |api| api.report_call("POST", "/reports/email-proof/start", None))))
+        }
+        "proof-finish" => {
+            let code = text(body, "code")?.trim().to_string();
+            if code.is_empty() || code.len() > 32 || code.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err(Refusal::BadRequest);
+            }
+            Ok(server_call(service, uid, move |api| api.report_call("POST", "/reports/email-proof/finish", Some(&json!({"code": code})))))
+        }
+        _ => Err(Refusal::BadRequest),
+    }
+}

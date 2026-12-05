@@ -17506,6 +17506,22 @@ msgid "A program calling itself $(program) asks to stop syncing every one of you
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks Amethystora Vault to check every password in it, to tell which are weak, used more than once or found in a data breach."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to change what the security report of Amethystora Vault keeps: the findings you dismissed, and its settings."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to send the address “$(item)” to the Kemlock Server Amethystora Vault syncs with, which asks Have I Been Pwned whether it is in a data breach."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks the Kemlock Server Amethystora Vault syncs with to email a code to “$(item)”, to prove that the address is yours."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "No prompt stops a program that reads your files, a copied backup and a Flatpak with access to your home. It does not stop a program of this account that asks."
 msgstr ""
 

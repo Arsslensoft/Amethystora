@@ -1033,6 +1033,33 @@ fn sign_manifest(session: &mut Session<'_>, run: &Run<'_>, counter: &mut u64, sh
 
 // --- A run --------------------------------------------------------------------------------------------------------------------
 
+/// What a call outside a run came to: its answer, and what the login it made leaves for the caller to keep (the access token it holds, and
+/// a new refresh token, which `persist` already handed over)
+pub struct Called<T> {
+    pub result: Result<T, Problem>,
+    pub access: Option<Access>,
+    pub refresh: Option<Zeroizing<String>>,
+}
+
+/// One call of the account that is not a sync (the reports' lookups), signing in first if the token is not good, as a run does: with the
+/// same rule for a refresh token, which is kept by `persist` before anything uses it
+pub fn call_once<T>(http: &mut dyn Http, connection: &Connection, access: Option<Access>, now_ms: i64, persist: &Persist<'_>, what: impl FnMut(&mut KemApi<'_>) -> Result<T, Expired>) -> Called<T> {
+    let Some(key) = DpopKey::from_hex(&connection.kemlock.dpop_key) else { return Called { result: Err(Problem::CannotOpen), access, refresh: None } };
+    let server: Server = connection.server();
+    let mut session = Session {
+        api: KemApi::new(http, &server, &key),
+        connection,
+        refresh: connection.refresh.clone().map(Zeroizing::new),
+        until_ms: access.as_ref().map_or(0, |a| a.until_ms),
+        now_ms,
+        renewed: false,
+        persist,
+    };
+    session.api.access = access.map(|a| a.token);
+    let result = session.call(what);
+    Called { result, access: session.api.access.clone().map(|token| Access { token, until_ms: session.until_ms }), refresh: session.refresh.clone() }
+}
+
 pub fn run(http: &mut dyn Http, convert: &dyn Convert, input: Input, persist: &Persist<'_>) -> Outcome {
     let Input { connection, access, links, mut locals, accept, full, now_ms, local_unreadable, links_unreadable } = input;
     let mut outcome = Outcome { problem: None, access: None, refresh: None, groups: Vec::new(), report: Report::default(), churn: 0, accepted: accept, kemlock: None };

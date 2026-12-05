@@ -12,6 +12,10 @@ use super::cmp_units;
 
 /// The kind of the item, on the vault's side and on the server's
 pub const KIND: &str = "settings";
+/// What this computer alone decided: one item of the first vault that sync never carries (`kinds::may_sync` has no word for it), and
+/// that no program reads or writes (`protocol::SERVICE_ONLY`)
+pub const KIND_LOCAL: &str = "report-local";
+pub const LOCAL_ID: &str = "device";
 pub const DEFAULT_OLD_PASSWORD_DAYS: i64 = 365;
 
 /// The id of an account's one settings item: the first 16 bytes of `SHA-256("kemlock-settings-v1|" + userId)`, as a version 8
