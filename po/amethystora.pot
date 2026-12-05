@@ -18124,6 +18124,10 @@ msgid "What the vault keeps of its sync did not read. Turn sync off and connect 
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "The old sync of this vault was removed. Every item is still here. To bring items over from an old Vaultwarden server, use: ame vault sync move ADDRESS"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "No server is connected."
 msgstr ""
 
@@ -18182,11 +18186,6 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "Files are not sent to this server (${a}). Running \"ame vault sync now\" tries again."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-#, sh-format
 msgid "Last synced: ${when}"
 msgstr ""
 
@@ -18211,11 +18210,6 @@ msgid "Changed on both sides, both kept: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-#, sh-format
-msgid "Items of an organization, left alone: ${a}"
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
 msgid "Not synced: an item is larger than the vault sends."
 msgstr ""
 
@@ -18224,43 +18218,19 @@ msgid "Not synced: the server does not take files, or the account's room for the
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: this server keeps files at another host, which the vault never contacts. This item stays on this computer."
+msgid "Not synced: this server keeps files in a storage bucket, which the vault never contacts. This item stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not synced: the server no longer has the file of an item. The item stays as it is here, and goes again when it changes, or when you run: ame vault sync now accept"
+msgid "Not synced: an item is larger than the server takes for one item. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: a note of an item changed so that it no longer reads as what it was. The vault kept its own."
+msgid "Not synced: the server holds an item as another kind of item than the vault does. The vault kept its own."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had its fields moved around, which a server can do to an item. The vault kept its own."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item had the same ciphertext as another, which only a server copying one item does."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not synced: an item is larger or nested deeper than any of a person's, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item is dated far ahead of this machine's clock, and was left alone."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item did not open, so it was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item came back older than the vault knows. It was left as it is."
-msgstr ""
-
-#: usr/share/amethystora/just/vault.just
-msgid "Not taken from the server: an item changed in a way only a tampering server does. It was left as it is."
+msgid "Not synced: something in an item cannot be written the way the server holds it. It stays on this computer."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18280,7 +18250,27 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 #, sh-format
-msgid "Left alone (cards, identities, notes, SSH keys, items of organizations): ${a}"
+msgid "Not added, the vault has no more room: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Left alone (cards, identities, notes, SSH keys, empty logins): ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Items of an organization, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "In the old server's trash, left alone: ${a}"
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+#, sh-format
+msgid "Not read, so not added: ${a}"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
