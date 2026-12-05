@@ -1464,7 +1464,7 @@ grep -q '^walk-away ACTION="":' /usr/share/amethystora/just/security.just
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/privacy.js" \
     "${UI_EXTENSION}/modules/privacy")" ]]
 [[ "$(grep -rhoE "Util\.spawn\([^)]*\)|Subprocess\.new\(\[[A-Z_]+" "${UI_EXTENSION}/modules/privacy" | LC_ALL=C sort -u | paste -sd ' ')" == \
-    "Subprocess.new([CONFIG Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/network']) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
+    "Subprocess.new([CONFIG Subprocess.new([PKEXEC Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/devices']) Util.spawn([SECURITY, 'settings/network']) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
 grep -q "^const SECURITY = '/usr/bin/amethystora-security';" "${UI_EXTENSION}/modules/privacy/shield.js"
 grep -q "^const CONFIG = '/usr/libexec/amethystora-security-config';" "${UI_EXTENSION}/modules/privacy/away.js"
 [[ "$(/usr/libexec/amethystora-security-config WALK_AWAY)" == off ]]
