@@ -250,8 +250,15 @@ impl Session {
 
 /// The only POSTs an old server is sent: the prelogin, the token endpoint, and the two calls that send a code. None of them changes
 /// anything there that a login does not.
+/// Each is the whole route after the server's base path, written the way the server reads it (no dot segment, escape or empty
+/// segment for it to resolve into another route, as for Kemlock's own)
 fn is_old_server_read(path: &str) -> bool {
-    ["/identity/accounts/prelogin/password", "/identity/accounts/prelogin", "/identity/connect/token", "/api/two-factor/send-email-login", "/api/accounts/resend-new-device-otp"].iter().any(|route| path.ends_with(route))
+    ["/identity/accounts/prelogin/password", "/identity/accounts/prelogin", "/identity/connect/token", "/api/two-factor/send-email-login", "/api/accounts/resend-new-device-otp"].iter().any(|route| path.ends_with(route)) && is_plain(path)
+}
+
+/// No dot segment, escape, empty segment or backslash: nothing for a server to resolve into some other route
+fn is_plain(path: &str) -> bool {
+    !path.contains("..") && !path.contains("/./") && !path.contains('%') && !path.contains("//") && !path.contains('\\')
 }
 
 /// The first segments of the routes of Kemlock's API
@@ -268,7 +275,7 @@ fn in_kemlock_root(path: &str) -> bool {
 /// A path under Kemlock's API, written the way the server reads it: no dot segment, escape or empty segment for a server to resolve
 /// into some other route (a POST there must not turn into a write on an old server)
 fn is_kemlock(path: &str) -> bool {
-    in_kemlock_root(path) && !path.contains("..") && !path.contains("/./") && !path.contains('%') && !path.contains("//") && !path.contains('\\')
+    in_kemlock_root(path) && is_plain(path)
 }
 
 fn is_uuid(text: &str) -> bool {
@@ -585,6 +592,11 @@ mod tests {
             ("POST", "/api/accounts/delete".to_string()),
             ("POST", "/identity/connect/token/extra".to_string()),
             ("POST", "/api/sync".to_string()),
+            // A route that a server would resolve into another
+            ("POST", "/api/ciphers/../../identity/connect/token".to_string()),
+            ("POST", "/api/ciphers/%2e%2e/identity/connect/token".to_string()),
+            ("POST", "/api//identity/connect/token".to_string()),
+            ("POST", "/api/ciphers\\..\\identity/connect/token".to_string()),
         ] {
             assert_eq!(session.request(method, &format!("http://127.0.0.1:9{path}"), &[], b"").err(), Some(Failure::NotAllowed), "{method} {path}");
         }
