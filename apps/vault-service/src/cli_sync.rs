@@ -1,4 +1,4 @@
-//! `ame vault sync ...`: connecting the vault to a Vaultwarden or Bitwarden server, and running it. The words come from
+//! `ame vault sync ...`: connecting the vault to a Kemlock Server and running it, and moving the items of an old Vaultwarden server into it. The words come from
 //! `vault.just` through `--say-...` options, which is where gettext has them; what is printed to a script is tab-separated.
 //! A secret is read with its echo off, or from standard input, and travels to the service only as base64 in a request.
 
@@ -138,7 +138,6 @@ fn second_step_label(args: &Args, provider: u8) -> String {
     match provider {
         second::TOTP => said(args, "say-sync-provider-app", "Authenticator app", &[]),
         second::EMAIL => said(args, "say-sync-provider-email", "Code sent by email", &[]),
-        second::YUBIKEY => said(args, "say-sync-provider-yubikey", "YubiKey", &[]),
         second::WEBAUTHN => said(args, "say-sync-provider-key", "Security key or passkey", &[]),
         _ => said(args, "say-sync-provider-recovery", "Recovery code (a last resort: it turns off all of the account's second steps)", &[]),
     }
@@ -149,12 +148,9 @@ fn second_step_label(args: &Args, provider: u8) -> String {
 fn chosen_second_step(args: &Args, talk: &mut Talk, providers: &[u8], unsupported: &[String]) -> Result<u8, u8> {
     if !unsupported.is_empty() {
         eprintln!("{}", said(args, "say-sync-unsupported", "This account also has second steps the vault cannot do: {names}.", &[("names", &unsupported.join(", "))]));
-        if unsupported.iter().any(|name| name == "yubikey") {
-            eprintln!("{}", said(args, "say-sync-yubikey-hint", "A YubiKey's one-time codes are not done: use the YubiKey as a security key instead, if the account has it set up that way.", &[]));
-        }
     }
     match providers {
-        // Only what Bitwarden's login offers, and one thing: nothing to choose
+        // One thing on offer: nothing to choose
         [one] if *one != second::RECOVERY => return Ok(*one),
         [] => return Err(1),
         _ => {}
@@ -303,6 +299,7 @@ fn remove_marker() {
 pub fn run(args: &Args) -> Result<(), u8> {
     match args.word(1).ok_or(USAGE)? {
         "connect" => connect(args),
+        "move" => move_in(args),
         "now" => now(args),
         "status" => status(args),
         "off" => off(),
@@ -328,7 +325,6 @@ fn status(args: &Args) -> Result<(), u8> {
     }
     write_marker(answer["address"].as_str().unwrap_or(""));
     println!("connected\tyes");
-    println!("backend\t{}", answer["backend"].as_str().unwrap_or("bitwarden"));
     println!("address\t{}", data(answer["address"].as_str().unwrap_or("")));
     println!("email\t{}", data(answer["email"].as_str().unwrap_or("")));
     println!("linked\t{}", answer["linked"]);
@@ -338,9 +334,6 @@ fn status(args: &Args) -> Result<(), u8> {
     }
     for (word, _) in amethystora_vault_core::sync::kinds::ALL {
         println!("kind\t{word}\t{}", answer["kinds"][word].as_str().unwrap_or("off"));
-    }
-    if let Some(why) = answer["no_files"].as_str() {
-        println!("no-files\t{}", data(why));
     }
     if let Some(problem) = answer["problem"].as_object() {
         let detail = problem.get("detail");
@@ -357,7 +350,7 @@ fn now(args: &Args) -> Result<(), u8> {
         return Err(refusal_code(&answer));
     }
     let report = &answer["report"];
-    for (name, label) in [("sent", "sent"), ("received", "received"), ("created_there", "created-there"), ("created_here", "created-here"), ("trashed_there", "trashed-there"), ("trashed_here", "trashed-here"), ("conflicts", "conflicts"), ("organization", "organization"), ("left_alone", "left-alone")] {
+    for (name, label) in [("sent", "sent"), ("received", "received"), ("created_there", "created-there"), ("created_here", "created-here"), ("trashed_there", "trashed-there"), ("trashed_here", "trashed-here"), ("conflicts", "conflicts"), ("left_alone", "left-alone")] {
         if let Some(count) = report[name].as_u64() {
             println!("{label}\t{count}");
         }
@@ -393,9 +386,8 @@ fn choose(args: &Args) -> Result<(), u8> {
 
 /// `kind KIND off|on`: the one switch of a kind, in the words a person types (`passwords`, `codes`, `backup-codes`, `keys`, `certificates`, `files`)
 fn kind(args: &Args) -> Result<(), u8> {
-    // `sealed` goes to the service all the same: it is the one that says, in a word of its own, that it is gone
     let (word, choice) = (args.word(2).ok_or(USAGE)?, args.word(3).ok_or(USAGE)?);
-    if amethystora_vault_core::sync::kinds::ALL.iter().all(|(name, _)| *name != word) || !matches!(choice, "off" | "on" | "sealed") {
+    if amethystora_vault_core::sync::kinds::ALL.iter().all(|(name, _)| *name != word) || !matches!(choice, "off" | "on") {
         return Err(USAGE);
     }
     let answer = ask(json!({"op": "sync-kind", "kind": word, "choice": choice}))?;
@@ -419,43 +411,41 @@ fn chosen(chain: &[Value]) -> Option<&Value> {
 }
 
 fn connect(args: &Args) -> Result<(), u8> {
-    let address = args.word(2).ok_or(USAGE)?;
-    let backend = match args.word(3) {
-        None => None,
-        Some(word @ ("kemlock" | "bitwarden")) => Some(word),
-        Some(_) => return Err(USAGE),
-    };
-    // Choosing the Kemlock API for a vault that syncs through Bitwarden's moves it, and the person is told what that does before anything is asked
-    let mut reconnect = false;
-    if backend == Some("kemlock") {
+    if args.word(3).is_some() {
+        return Err(USAGE);
+    }
+    sign_in(args, false)
+}
+
+/// `move ADDRESS`: the items of an old Vaultwarden server read into the vault, once. Nothing is written to that server and nothing the
+/// person types is kept.
+fn move_in(args: &Args) -> Result<(), u8> {
+    if args.word(3).is_some() {
+        return Err(USAGE);
+    }
+    sign_in(args, true)
+}
+
+/// What the person is asked and what is sent are the same for a connection and for a move: the address, the email, the master password, and then
+/// whatever the server wants before it goes on (a certificate to trust, a confirmation of the key's cost, a second step, and, for a move, a new
+/// device's code). Only the op, the second steps that are offered and what is said at the end differ.
+fn sign_in(args: &Args, moving: bool) -> Result<(), u8> {
+    let address = args.word(2).ok_or(USAGE)?.to_string();
+    let mut request = json!({"op": if moving { "sync-move" } else { "sync-connect" }, "address": address});
+    // A connection that exists is signed in to again, which the service asks for by name
+    if !moving {
         let status = ask(json!({"op": "sync-status"}))?;
         if status["connected"] == json!(true) {
-            reconnect = true;
-            if status["backend"] != json!("kemlock") {
-                eprintln!("{}", said(args, "say-sync-move-first", "This vault syncs with this server through Bitwarden's API. Moving to the Kemlock API writes the vault's items there as Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more, so Bitwarden's apps and browser extension will not see what changes from now on.", &[]));
-                if plain(&said(args, "say-sync-move-ask", "Type yes to move to the Kemlock API: ", &[])).as_deref() != Some("yes") {
-                    return Err(1);
-                }
-            }
+            request["reconnect"] = json!(true);
         }
     }
-    eprintln!("{}", said(args, "say-sync-intro", "This sends what the vault holds that syncs to the server, encrypted, and keeps it in step. Whoever opens this vault can reach that whole account, so a dedicated account is the better choice.", &[]));
-    let address = address.to_string();
+    if moving {
+        eprintln!("{}", said(args, "say-sync-move-intro", "This reads the items of an old Vaultwarden server and adds them to this vault. Nothing is changed on that server, and what you type here is not kept.", &[]));
+    } else {
+        eprintln!("{}", said(args, "say-sync-intro", "This sends what the vault holds that syncs to the server, encrypted, and keeps it in step. Whoever opens this vault can reach that whole account, so a dedicated account is the better choice.", &[]));
+    }
     let email = plain(&said(args, "say-sync-email", "Email address of the account: ", &[])).ok_or(1u8)?;
-    // Enter is the master password: a Kemlock Server has no API key, and says so by being the server that answers
-    let method = if backend == Some("kemlock") { "password".to_string() } else { plain(&said(args, "say-sync-method", "Log in with the personal API key (Vaultwarden and Bitwarden only; it asks no code) or the master password? Type key, or press Enter for the password: ", &[])).unwrap_or_else(|| "password".to_string()) };
-    let mut request = json!({"op": "sync-connect", "address": address, "email": email});
-    if let Some(backend) = backend {
-        request["backend"] = json!(backend);
-    }
-    if reconnect {
-        request["reconnect"] = json!(true);
-    }
-    if method == "key" {
-        let id = plain(&said(args, "say-sync-api-id", "API key client_id: ", &[])).ok_or(1u8)?;
-        let secret = read_secret(&said(args, "say-sync-api-secret", "API key client_secret: ", &[])).ok_or(1u8)?;
-        request["api_key"] = json!({"id": id, "secret": secret.as_str()});
-    }
+    request["email"] = json!(email);
     let password = read_secret(&said(args, "say-sync-password", "Master password (it opens the account's key here and is not kept): ", &[])).ok_or(1u8)?;
     request["secret"] = json!(encode(password.as_bytes()));
     // Only now: what was typed above took longer than the service keeps a quiet connection
@@ -511,14 +501,15 @@ fn connect(args: &Args) -> Result<(), u8> {
             }
             "kdf-confirm" => {
                 let rounds = answer["iterations"].as_u64().unwrap_or(0);
-                let typed = kept(&mut talk, || plain(&said(args, "say-sync-kdf", "This account's key is made with only {n} rounds, which is far fewer than Bitwarden's default and easier to guess a password against. Type yes to go on: ", &[("n", &rounds.to_string())]))).ok_or(1u8)?;
+                let typed = kept(&mut talk, || plain(&said(args, "say-sync-kdf", "This account's key is made with only {n} rounds, which is far fewer than is usual and easier to guess a password against. Type yes to go on: ", &[("n", &rounds.to_string())]))).ok_or(1u8)?;
                 if typed != "yes" {
                     return Err(1);
                 }
                 request["confirm_kdf"] = json!(rounds);
             }
             "two-factor" => {
-                let providers: Vec<u8> = answer["providers"].as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|n| u8::try_from(n).ok()).collect();
+                // A move offers the old server's app and email only: its recovery code and keys are not what a move does
+                let providers: Vec<u8> = answer["providers"].as_array().into_iter().flatten().filter_map(Value::as_u64).filter_map(|n| u8::try_from(n).ok()).filter(|n| !moving || matches!(*n, second::TOTP | second::EMAIL)).collect();
                 let unsupported: Vec<String> = answer["unsupported"].as_array().into_iter().flatten().filter_map(Value::as_str).map(data).collect();
                 let provider = chosen_second_step(args, &mut talk, &providers, &unsupported)?;
                 let code = match provider {
@@ -534,7 +525,7 @@ fn connect(args: &Args) -> Result<(), u8> {
                             eprintln!("{}", said(args, "say-sync-email-sent", "A code was sent to the account's email.", &[]));
                         }
                     }
-                    second::WEBAUTHN => {
+                    second::WEBAUTHN if !moving => {
                         let started = start_second(args, &mut talk, &request, "start_second", json!("webauthn"))?;
                         eprintln!("{}", said(args, "say-sync-key-touch", "Plug in the security key and touch it when it blinks. If it asks for its PIN, type it here.", &[]));
                         let ask = started["webauthn"].clone();
@@ -543,15 +534,14 @@ fn connect(args: &Args) -> Result<(), u8> {
                     other => {
                         let prompt = match other {
                             second::TOTP => said(args, "say-sync-code-app", "Code from your authenticator app: ", &[]),
-                            second::RECOVERY => said(args, "say-sync-code-recovery", "Recovery code (it turns off the account's second steps): ", &[]),
-                            _ => said(args, "say-sync-code-yubikey", "Touch your YubiKey: ", &[]),
+                            _ => said(args, "say-sync-code-recovery", "Recovery code (it turns off the account's second steps): ", &[]),
                         };
                         kept(&mut talk, || read_secret(&prompt)).ok_or(1u8)?
                     }
                 };
                 request["two_factor"] = json!({"provider": provider, "code": code.as_str(), "remember": false});
             }
-            "new-device" => loop {
+            "new-device" if moving => loop {
                 let typed = kept(&mut talk, || read_secret(&said(args, "say-sync-device", "This server checks new devices, and sent a code to the account's email. Code, or type resend: ", &[]))).ok_or(1u8)?;
                 if typed.as_str() == "resend" {
                     let mut resend = request.clone();
@@ -568,17 +558,22 @@ fn connect(args: &Args) -> Result<(), u8> {
             }
         }
     };
+    if moving {
+        let moved = &answer["moved"];
+        let count = |name: &str| moved[name].as_u64().unwrap_or(0);
+        println!("added\t{}", count("added"));
+        println!("skipped\t{}", count("skipped"));
+        println!("left-alone\t{}", count("left_alone"));
+        for (name, label) in [("organization", "organization"), ("trashed", "trashed"), ("unreadable", "unreadable")] {
+            if count(name) > 0 {
+                println!("{label}\t{}", count(name));
+            }
+        }
+        return Ok(());
+    }
     write_marker(&address);
     eprintln!("{}", said(args, "say-sync-done", "Connected. While the vault is open, it and the account keep each other up to date.", &[]));
     println!("connected\t{}", data(answer["address"].as_str().unwrap_or("")));
-    if answer["backend"] == json!("kemlock") {
-        eprintln!("{}", said(args, "say-sync-kemlock", "This is a Kemlock Server, and the vault synced with its own API: every kind of item goes, and the Kemlock apps open them.", &[]));
-    }
-    if answer["enrolled"] == json!(true) {
-        eprintln!("{}", said(args, "say-sync-enrolled", "This account was made through Bitwarden's API, so the Bitwarden hash of its master password was sent to the server once, to give the account its Kemlock keys. From now on the password signs in to both.", &[]));
-    }
-    if answer["moved"] == json!(true) {
-        eprintln!("{}", said(args, "say-sync-moved", "The vault's items were moved from their Bitwarden copies to Kemlock's own items. The Bitwarden copies stay on the server as they are and are not updated any more.", &[]));
-    }
+    eprintln!("{}", said(args, "say-sync-kemlock", "This is a Kemlock Server, and the vault synced with its own API: every kind of item goes, and the Kemlock apps open them.", &[]));
     Ok(())
 }

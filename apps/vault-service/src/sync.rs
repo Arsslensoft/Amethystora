@@ -1,16 +1,16 @@
-//! Sync with a Vaultwarden or Bitwarden server, the service's side (plans/done/PLAN-vault.md, "Sync with Vaultwarden and
-//! Bitwarden"; the protocol is `apps/vault-core/src/sync`, written from plans/vault-sync/spec-protocol.md).
+//! Sync with a Kemlock Server, the service's side (plans/done/PLAN-vault.md, plans/vault-kemlock; the protocol is
+//! `apps/vault-core/src/kemlock/sync`), and Move from Vaultwarden, the one-way read of an old server's items into the vault.
 //!
 //! This service has no network. It reaches `amethystora-vault-net` (its own user, the network, no key) by a socket only this
-//! service can open, and that one carries ciphertext, a token and at a password login the master password's hash, for one
-//! request at a time. A run is a thread of its own, since a slow server must never hold up anyone's scrypt: it reads what the
-//! vault holds on the loop, goes to the server on the thread, seals what it decided into files beside the items' places on the
+//! service can open, and that one carries ciphertext, a token and, at a password login to an old server, the master password's
+//! hash, for one request at a time. A run is a thread of its own, since a slow server must never hold up anyone's scrypt: it reads what
+//! the vault holds on the loop, goes to the server on the thread, seals what it decided into files beside the items' places on the
 //! thread too, and puts them in place on the loop a slice at a time, each group only if the items it was decided from are still as
 //! they were. A lock stops it at once: nothing more is asked of the server, and the socket to the network service is shut.
 //!
 //! Sync is of the first vault only, which a hidden vault can never be. It runs only while that vault is open: on opening, a
 //! little after a change, and every 15 minutes, never at all while a vault is closed. Its connection, with the account's
-//! decrypted key, and one link for each of the server's items are items of the vault, service-only like a data key.
+//! root key, and one link for each of the server's items are items of the vault, service-only like a data key.
 
 use std::any::Any;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -31,12 +31,12 @@ use zeroize::Zeroizing;
 use amethystora_vault_core::protocol::{Approval, Refusal, Request};
 use amethystora_vault_core::store::{BatchItem, BatchWriter, Store, Trouble};
 use amethystora_vault_core::sync::address::Server;
-use amethystora_vault_core::sync::api::{self, Extra, Http, NetFailure, Problem, Request as HttpRequest, Response, MOST_BODY};
+use amethystora_vault_core::sync::api::{self, Http, KdfProblem, NetFailure, Problem, Request as HttpRequest, Response, MOST_BODY};
 use amethystora_vault_core::sync::convert::{CertFacts, Convert, KeyRead, SshForms};
-use amethystora_vault_core::sync::crypto::{self, Kdf, KdfProblem};
+use amethystora_vault_core::kemlock::sync::moving::crypto::{self, Kdf};
 use amethystora_vault_core::sync::kinds;
 use amethystora_vault_core::sync::map::{self, Local};
-use amethystora_vault_core::sync::merge::{self, Access, Basis, Connection, Group, Input, Leftover, Link, Outcome, CONNECTION_ID, KIND_CONNECTION, KIND_LINK};
+use amethystora_vault_core::sync::merge::{self, Access, Connection, Group, Link, Outcome, CONNECTION_ID, KIND_CONNECTION, KIND_LINK};
 use amethystora_vault_core::vaults::Account;
 
 use crate::outside::{say, Action};
@@ -281,14 +281,9 @@ fn probe(path: &Path, origin: &str, cancel: Arc<Cancel>) -> Result<Value, NetFai
 
 // --- Argon2, in a child -------------------------------------------------------------------------------------------------
 
-/// The master key. PBKDF2 is made here; Argon2, which takes up to a gigabyte, is made by a short-lived child of this very program,
-/// so that the service that holds every account's keys never grows by it, and what it took goes back to the system with the child.
-/// The password goes to the child on its standard input, never as an argument or in the environment.
-/// Bitwarden's master key for a Compatible account's one-time enrolment on the Kemlock API: the same child as a Bitwarden login uses
-pub(crate) fn derive_for_kemlock(exe: &Path, password: &[u8], email: &str, kdf: &Kdf) -> Result<Zeroizing<[u8; 32]>, KdfProblem> {
-    derive_in(exe, password, email, kdf)
-}
-
+/// The old server's master key, for Move from Vaultwarden. PBKDF2 is made here; Argon2, which takes up to a gigabyte, is made by a
+/// short-lived child of this very program, so that the service that holds every account's keys never grows by it, and what it took goes
+/// back to the system with the child. The password goes to the child on its standard input, never as an argument or in the environment.
 fn derive_in(exe: &Path, password: &[u8], email: &str, kdf: &Kdf) -> Result<Zeroizing<[u8; 32]>, KdfProblem> {
     if kdf.kind != 1 {
         return crypto::master_key(password, email, kdf);
@@ -321,6 +316,7 @@ pub fn kdf_child() -> ExitCode {
     if request.get("kemlock") == Some(&json!(true)) {
         return crate::sync_kemlock::kdf_child(&request);
     }
+    // The old server's key (Move from Vaultwarden)
     let password = request.get("password").and_then(Value::as_str).and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok()).map(Zeroizing::new);
     let (Some(password), Some(email), Some(kdf)) = (password, request.get("email").and_then(Value::as_str), request.get("kdf").and_then(|kdf| serde_json::from_value::<Kdf>(kdf.clone()).ok())) else { return ExitCode::FAILURE };
     match crypto::master_key(&password, email, &kdf) {
@@ -547,10 +543,23 @@ pub fn tick(service: &mut Service, now: Instant) {
 
 pub(crate) fn load_connection(store: &mut Store) -> Option<Connection> {
     let value = store.get(KIND_CONNECTION, CONNECTION_ID).ok()?;
-    // Sealed sync is gone. What an earlier version stored as `sealed` stays so: the item waits for the person (Connection::waiting), who
-    // said yes to a copy only this vault opens, not to a plain one, until they turn it on (the Export question) or off
     let connection: Connection = serde_json::from_value(value).ok()?;
     Some(connection)
+}
+
+/// A connection stored by an earlier version of a kind this one no longer has (it holds no Kemlock state) is no connection: the vault
+/// keeps its items as they are, and the stored key, token and links go. The person can run Move from Vaultwarden and connect a Kemlock
+/// Server from there.
+pub(crate) fn drop_legacy(store: &mut Store) {
+    if !store.meta.first || store.entry(KIND_CONNECTION, CONNECTION_ID).is_none() {
+        return;
+    }
+    if store.get(KIND_CONNECTION, CONNECTION_ID).is_ok_and(|value| value.get("kemlock").is_none_or(Value::is_null)) {
+        for shard in merge::SHARDS.chars() {
+            let _ = store.remove(KIND_LINK, &shard.to_string());
+        }
+        let _ = store.remove(KIND_CONNECTION, CONNECTION_ID);
+    }
 }
 
 pub(crate) fn save_connection(store: &mut Store, connection: &Connection) -> Result<(), Trouble> {
@@ -663,8 +672,8 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
     // A refresh token the connection could not take when it was given (the vault closed on the run): written now that the vault is open, over the
     // spent one it holds
     let mut written = false;
-    let kept = match (kept, connection.kemlock.as_ref()) {
-        (Some((device, refresh)), Some(state)) if state.device_id == device && connection.api_key.is_none() => Some(refresh),
+    let kept = match kept {
+        Some((device, refresh)) if connection.kemlock.device_id == device => Some(refresh),
         _ => None,
     };
     if let Some(refresh) = kept {
@@ -672,7 +681,6 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
         written = save_connection(store, &connection).is_ok();
     }
     let Gathered { links, locals, unreadable, links_unreadable } = gather(store, &connection);
-    let sealing = Some((store.key().copy(), store.id().to_string()));
     let writer = store.batch_writer();
     if written {
         service.sync.persists.forget(uid);
@@ -690,7 +698,7 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
     let cancel = service.sync.start_running(uid);
     let limit = service.sync.run_limit;
     let held = busy.clone();
-    let persist = connection.kemlock.as_ref().map(|state| service.sync.persists.persister(uid, closes, state.device_id.clone()));
+    let persist = service.sync.persists.persister(uid, closes, connection.kemlock.device_id.clone());
     let job = move || -> Done {
         let _held = held;
         let now_ms = merge::now_ms();
@@ -703,13 +711,8 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
             Ok(http) => http,
             Err(failure) => return Box::new(Ran::Net(failure)),
         };
-        let outcome = if let Some(persist) = persist {
-            let input = amethystora_vault_core::kemlock::sync::engine::Input { connection, access, links, locals, accept, full, now_ms, local_unreadable: unreadable, links_unreadable };
-            amethystora_vault_core::kemlock::sync::engine::run(&mut http, &worker, input, &*persist)
-        } else {
-            let input = Input { connection, access, links, locals, sealing, accept, full, now_ms, local_unreadable: unreadable, links_unreadable, retry_files: manual };
-            merge::run(&mut http, &worker, input)
-        };
+        let input = amethystora_vault_core::kemlock::sync::engine::Input { connection, access, links, locals, accept, full, now_ms, local_unreadable: unreadable, links_unreadable };
+        let outcome = amethystora_vault_core::kemlock::sync::engine::run(&mut http, &worker, input, &*persist);
         let files = write_files(&writer, &outcome.groups);
         Box::new(Ran::Done(Box::new(Finished { outcome, files })))
     };
@@ -721,17 +724,10 @@ struct Finish {
     problem: Option<Problem>,
     report: Value,
     refresh: Option<Zeroizing<String>>,
-    revision: Option<u64>,
     access: Option<Access>,
     churn: u32,
     accepted: bool,
-    purge: Vec<Basis>,
-    /// What files came to on this server: why none is tried (a word), and whether one came back whole
-    no_files: Option<Option<String>>,
-    files_read: Option<bool>,
-    /// What the run left on the server to be cleaned up, as it stands
-    pending: Option<Vec<Leftover>>,
-    /// What a run on Kemlock's API keeps in its connection
+    /// What a run keeps in its connection
     kemlock: Option<amethystora_vault_core::kemlock::sync::state::News>,
 }
 
@@ -776,7 +772,7 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
         if let Ran::Done(finished) = *ran
             && service.is_open(uid)
         {
-            keep_news(service, uid, finished.outcome.refresh.as_ref(), &finished.outcome.pending);
+            keep_news(service, uid, finished.outcome.refresh.as_ref());
         }
         return json!({"ok": false, "why": Refusal::Closed.name()});
     }
@@ -784,7 +780,7 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
     if service.first_open(uid).is_none_or(|store| !is_connected(store)) {
         return refused("not-connected");
     }
-    let mut finish = Finish { problem: None, report: json!({}), refresh: None, revision: None, access: None, churn: 0, accepted: false, purge: Vec::new(), no_files: None, files_read: None, pending: None, kemlock: None };
+    let mut finish = Finish { problem: None, report: json!({}), refresh: None, access: None, churn: 0, accepted: false, kemlock: None };
     let mut groups = VecDeque::new();
     match *ran {
         Ran::Waiting => {
@@ -803,15 +799,9 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
             finish.problem = outcome.problem.take();
             finish.report = serde_json::to_value(&outcome.report).unwrap_or_default();
             finish.refresh = outcome.refresh.take();
-            finish.revision = outcome.revision;
             finish.access = outcome.access.take();
             finish.churn = outcome.churn;
             finish.accepted = outcome.accepted;
-            finish.purge = std::mem::take(&mut outcome.purge);
-            // A run that stopped before it asked about files hands back what the connection had
-            finish.no_files = Some(outcome.no_files.take());
-            finish.files_read = Some(outcome.files_read);
-            finish.pending = Some(std::mem::take(&mut outcome.pending));
             finish.kemlock = outcome.kemlock.take();
             // By shard, so that a slice touches few of the sixteen items the links are in; the order within a cipher is kept
             let mut together: Vec<(Group, Vec<Option<BatchItem>>)> = outcome.groups.drain(..).zip(files).collect();
@@ -832,19 +822,14 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
 }
 
 /// The refresh token a server rotated, kept in a vault that was closed and opened again while the run was at the server
-/// What the run learned that must outlive it: the refresh token a server rotated, and the ciphers and slots it made and could not clean up
-fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>, pending: &[Leftover]) {
+fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>) {
     if let Some(store) = service.first_open(uid)
         && let Some(mut connection) = load_connection(store)
+        && let Some(refresh) = refresh
+        && connection.refresh.as_deref() != Some(refresh.as_str())
     {
-        let before = (connection.refresh.clone(), connection.pending.clone());
-        if let (Some(refresh), None) = (refresh, &connection.api_key) {
-            connection.refresh = Some(refresh.to_string());
-        }
-        connection.pending = pending.to_vec();
-        if (connection.refresh.clone(), connection.pending.clone()) != before {
-            let _ = save_connection(store, &connection);
-        }
+        connection.refresh = Some(refresh.to_string());
+        let _ = save_connection(store, &connection);
     }
 }
 
@@ -941,28 +926,18 @@ fn apply_slice(service: &mut Service) {
     }
 }
 
-/// Every group is in place: the tombstones past their days go, the connection hears how it went, and the next run is set
+/// Every group is in place: the connection hears how it went, and the next run is set
 fn conclude(service: &mut Service, applying: &mut Applying) -> Value {
     let uid = applying.uid;
     let Some(finish) = applying.finish.take() else { return json!({"ok": false}) };
     let interval = service.sync.interval;
     let now = Instant::now();
-    let Finish { problem, mut report, refresh, revision, access, churn, accepted, purge, no_files, files_read, pending, kemlock } = finish;
+    let Finish { problem, mut report, refresh, access, churn, accepted, kemlock } = finish;
     let skipped_any = applying.skipped_groups > 0 || applying.full;
     report["applied"] = json!(applying.applied);
     report["skipped"] = json!(applying.skipped_groups);
     if applying.full {
         report["full"] = json!(true);
-    }
-    if let Some(store) = service.first_open(uid) {
-        for basis in &purge {
-            if let Some(local) = local_of(store, &basis.kind, &basis.id)
-                && map::deleted(&local)
-                && Some(map::hash(&local)) == basis.hash
-            {
-                let _ = store.remove(&basis.kind, &basis.id);
-            }
-        }
     }
     let passes = problem.as_ref().is_none_or(Problem::passes);
     let summary = summary_of(&problem);
@@ -976,28 +951,16 @@ fn conclude(service: &mut Service, applying: &mut Applying) -> Value {
         && let Some(mut connection) = load_connection(store)
     {
         let before = serde_json::to_value(&connection).unwrap_or_default();
-        if problem.is_none() {
-            connection.last_revision = revision.or(connection.last_revision);
-        }
-        if let (Some(refresh), None) = (&refresh, &connection.api_key) {
+        if let Some(refresh) = &refresh {
             connection.refresh = Some(refresh.to_string());
         }
         connection.record(churn, accepted, merge::now_ms());
-        if let (Some(mut news), Some(state)) = (kemlock, connection.kemlock.as_mut()) {
+        if let Some(mut news) = kemlock {
             // A group that was not put in place leaves its item's news to a later look: the cursor stays where it was
             if skipped_any {
                 news.cursor = None;
             }
-            state.apply(news);
-        }
-        if let Some(no_files) = no_files {
-            connection.no_files = no_files;
-        }
-        if let Some(files_read) = files_read {
-            connection.files_read = files_read;
-        }
-        if let Some(pending) = pending {
-            connection.pending = pending;
+            connection.kemlock.apply(news);
         }
         connection.last = Some(json!({"at_ms": merge::now_ms(), "problem": summary, "report": report}));
         if problem.is_none() && report.get("waiting").is_none() {
@@ -1099,19 +1062,19 @@ struct Attempt {
     server: Server,
     email: String,
     password: Zeroizing<Vec<u8>>,
-    api_key: Option<merge::ApiKey>,
     confirmed: Option<u32>,
-    two_factor: Option<(u8, Zeroizing<String>, bool)>,
+    /// A second step: its provider number and the code
+    two_factor: Option<(u8, Zeroizing<String>)>,
+    /// A new device's code (Move from Vaultwarden only)
     new_device: Option<Zeroizing<String>>,
     email_code: bool,
-    /// A Kemlock second step that is started with a request of the server: `webauthn` (`send_email_code` starts the email's)
+    /// A Kemlock second step that is started with a request of the server: `webauthn` (`email_code` starts the email's)
     start_second: Option<amethystora_vault_core::kemlock::sync::signin::Start>,
+    /// Have the old server send a new device's code again (Move from Vaultwarden only)
     resend_device: bool,
     ca: Option<String>,
     pin: Option<String>,
     reconnect: bool,
-    /// `kemlock` or `bitwarden`: which API, when the person chose; none lets the server's own answer decide
-    backend: Option<&'static str>,
 }
 
 fn attempt(body: &Value) -> Result<Attempt, Value> {
@@ -1119,21 +1082,14 @@ fn attempt(body: &Value) -> Result<Attempt, Value> {
     let server = Server::from_address(text(body, "address", 300).ok_or_else(bad)?).map_err(|why| refused(why.name()))?;
     let email = text(body, "email", 254).filter(|email| email.contains('@')).ok_or_else(bad)?.to_string();
     let password = body.get("secret").and_then(Value::as_str).and_then(|secret| base64::engine::general_purpose::STANDARD.decode(secret).ok()).filter(|secret| !secret.is_empty() && secret.len() <= 1024).ok_or_else(bad)?;
-    let api_key = match body.get("api_key") {
-        None | Some(Value::Null) => None,
-        Some(key) => {
-            let (id, secret) = (text(key, "id", 128).ok_or_else(bad)?, text(key, "secret", 128).ok_or_else(bad)?);
-            Some(merge::ApiKey { id: id.to_string(), secret: secret.to_string() })
-        }
-    };
     let confirmed = body.get("confirm_kdf").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
     let two_factor = match body.get("two_factor") {
         None | Some(Value::Null) => None,
         Some(factor) => {
-            let provider = factor.get("provider").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()).filter(|n| matches!(n, 0 | 1 | 3 | 7 | 8)).ok_or_else(bad)?;
+            let provider = factor.get("provider").and_then(Value::as_u64).and_then(|n| u8::try_from(n).ok()).filter(|n| matches!(n, 0 | 1 | 7 | 8)).ok_or_else(bad)?;
             // A security key's answer is longer than a code
             let most = if provider == 7 { 8192 } else { 64 };
-            Some((provider, Zeroizing::new(text(factor, "code", most).ok_or_else(bad)?.to_string()), factor.get("remember") == Some(&json!(true))))
+            Some((provider, Zeroizing::new(text(factor, "code", most).ok_or_else(bad)?.to_string())))
         }
     };
     let new_device = match body.get("new_device") {
@@ -1155,7 +1111,6 @@ fn attempt(body: &Value) -> Result<Attempt, Value> {
         server,
         email: crypto::normalize_email(&email),
         password: Zeroizing::new(password),
-        api_key,
         confirmed,
         two_factor,
         new_device,
@@ -1169,12 +1124,6 @@ fn attempt(body: &Value) -> Result<Attempt, Value> {
         ca,
         pin,
         reconnect: body.get("reconnect") == Some(&json!(true)),
-        backend: match body.get("backend").and_then(Value::as_str) {
-            None => None,
-            Some("kemlock") => Some("kemlock"),
-            Some("bitwarden") => Some("bitwarden"),
-            Some(_) => return Err(bad()),
-        },
     })
 }
 
@@ -1185,10 +1134,7 @@ fn text_with_lines<'a>(body: &'a Value, name: &str, most: usize) -> Option<&'a s
 
 /// What a connection step brings back
 enum Step {
-    /// The email code was asked for, or a new device's code asked for again
-    Sent,
-    Connected(Box<(Connection, Access)>),
-    /// Kemlock's own API answered: what its sign-in made
+    /// What a Kemlock sign-in made
     Kemlock(Box<amethystora_vault_core::kemlock::sync::signin::Connected>),
     /// A Kemlock login that sent the email's code
     Email(Box<amethystora_vault_core::kemlock::sync::signin::Pending>),
@@ -1236,86 +1182,38 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
         if old.is_some() && !attempt.reconnect {
             return Ok(Next::Answer(refused("already-connected")));
         }
-        // A reconnection keeps what the last login pinned, and the device the server knows; another account needs `off` first
-        let pinned = old.as_ref().map(|old| old.kdf);
-        let device = old.as_ref().map_or_else(merge::new_device_id, |old| old.device.clone());
-        let remembered = old.as_ref().and_then(|old| old.remember.clone());
         let closes = service.closes_so_far(uid);
         let busy = service.sync.take_busy(uid).ok_or(Refusal::Failed)?;
         let net = service.sync.net.clone();
         let exe = service.sync.kdf_child.clone();
         let limit = service.sync.run_limit;
         let cancel = service.sync.start_running(uid);
+        // A reconnection keeps what the last login pinned, and the device the server knows; another account needs `off` first
         let (ca, pin) = (attempt.ca.clone().or_else(|| old.as_ref().and_then(|old| old.ca.clone())), attempt.pin.clone().or_else(|| old.as_ref().and_then(|old| old.pin.clone())));
         let (keep_ca, keep_pin) = (ca.clone(), pin.clone());
         let server = attempt.server.clone();
-        // What a Kemlock sign-in starts from: an earlier one's pin and device, or the Bitwarden connection's identifier
-        let kem_old = old.as_ref().and_then(|old| old.kemlock.clone());
-        let kem_pinned = kem_old.as_ref().map(|state| state.params());
-        let kem_device = kem_old.as_ref().map(|state| state.device_id.clone());
-        let kem_opaque = kem_old.as_ref().is_some_and(|state| state.opaque_seen);
-        let kem_bitwarden = old.as_ref().and_then(|old| if old.kemlock.is_some() { old.kemlock.as_ref().and_then(|state| state.bitwarden_device.clone()) } else { Some(old.device.clone()) });
+        let kem_pinned = old.as_ref().map(|old| old.kemlock.params());
+        let kem_device = old.as_ref().map(|old| old.kemlock.device_id.clone());
         let kem_pending = match &attempt.two_factor {
-            Some((1 | 7, _, _)) => service.sync.users.get_mut(&uid).and_then(|user| user.kem_pending.take()).filter(|(address, email, _)| *address == attempt.server.address && *email == attempt.email).map(|(_, _, pending)| pending),
+            Some((1 | 7, _)) => service.sync.users.get_mut(&uid).and_then(|user| user.kem_pending.take()).filter(|(address, email, _)| *address == attempt.server.address && *email == attempt.email).map(|(_, _, pending)| pending),
             _ => None,
         };
         let (kem_email, kem_address) = (attempt.email.clone(), attempt.server.address.clone());
-        let backend = attempt.backend;
-        // Which API the connection being replaced was on, if there is one: a connection stays on its own unless the person chooses the other
-        let was_kemlock = old.as_ref().map(|old| old.kemlock.is_some());
         let job = move || -> Step {
             let _busy = busy;
             let mut http = match NetHttp::open(&net, &server, keep_ca.as_deref(), keep_pin.as_deref(), cancel, Instant::now() + limit) {
                 Ok(http) => http,
                 Err(failure) => return Step::Problem(Problem::Net(failure)),
             };
-            let Attempt { server, email, password, api_key, confirmed, two_factor, new_device, email_code, start_second, resend_device, .. } = attempt;
-            // A new connection goes by the server's own word: a Kemlock Server is signed in to on its own, a Vaultwarden or Bitwarden as ever. A
-            // connection that exists stays on its API: a Kemlock one never falls back to Bitwarden's login because a question failed (which would
-            // send the master password's Bitwarden hash, the one thing its no-downgrade record is there to stop), and a Bitwarden one moves to
-            // Kemlock's own items only when the person chose `kemlock`.
-            let kemlock = match (backend, was_kemlock) {
-                (Some("bitwarden"), _) => false,
-                (Some(_), _) | (None, Some(true)) => true,
-                (None, Some(false)) => false,
-                (None, None) => api_key.is_none() && crate::sync_kemlock::discover(&mut http, &server).is_some(),
-            };
-            if kemlock {
-                let Ok(text) = std::str::from_utf8(&password) else { return Step::Problem(Problem::BadResponse) };
-                let second = two_factor.as_ref().and_then(|(provider, code, _)| Some((amethystora_vault_core::kemlock::sync::signin::method_of(*provider)?, code.as_str())));
-                let attempt = crate::sync_kemlock::KemAttempt { server: &server, email: &email, password: text, confirmed, second, start: start_second.or(email_code.then_some(amethystora_vault_core::kemlock::sync::signin::Start::Email)), pinned: kem_pinned, device_id: kem_device.as_deref(), bitwarden_device: kem_bitwarden.as_deref(), opaque_seen: kem_opaque, pending: kem_pending };
-                return match crate::sync_kemlock::connect(&mut http, attempt, &exe) {
-                    crate::sync_kemlock::KemStep::Connected(connected) => Step::Kemlock(connected),
-                    crate::sync_kemlock::KemStep::Email(pending) => Step::Email(pending),
-                    crate::sync_kemlock::KemStep::Prompt(pending, prompt) => Step::Prompt(pending, prompt),
-                    crate::sync_kemlock::KemStep::Problem(problem) => Step::Problem(problem),
-                };
-            }
-            // A security key is a second step of Kemlock's own API: Bitwarden's login here does not do it
-            if start_second.is_some() || two_factor.as_ref().is_some_and(|(provider, _, _)| matches!(provider, 7)) {
-                return Step::Problem(Problem::Unsupported);
-            }
-            let derive = |password: &[u8], email: &str, kdf: &Kdf| derive_in(&exe, password, email, kdf);
-            let pending = match merge::prepare(&mut http, &derive, server.clone(), &email, &password, confirmed, pinned.as_ref(), api_key, device) {
-                Ok(pending) => pending,
-                Err(problem) => return Step::Problem(problem),
-            };
-            if email_code || resend_device {
-                let hash = pending.hash.as_ref().map(|hash| hash.as_str()).unwrap_or("");
-                let sent = if email_code { api::send_email_code(&mut http, &server, &email, hash, &pending.device) } else { api::resend_device_code(&mut http, &server, &email, hash) };
-                return match sent {
-                    Ok(()) => Step::Sent,
-                    Err(problem) => Step::Problem(problem),
-                };
-            }
-            let extra = Extra {
-                two_factor: two_factor.as_ref().map(|(provider, code, remember)| (*provider, code.as_str(), *remember)),
-                remembered: remembered.as_deref(),
-                new_device: new_device.as_ref().map(|code| code.as_str()),
-            };
-            match merge::finish(&mut http, &pending, &extra) {
-                Ok(connected) => Step::Connected(Box::new(connected)),
-                Err(problem) => Step::Problem(problem),
+            let Attempt { server, email, password, confirmed, two_factor, email_code, start_second, .. } = attempt;
+            let Ok(text) = std::str::from_utf8(&password) else { return Step::Problem(Problem::BadResponse) };
+            let second = two_factor.as_ref().and_then(|(provider, code)| Some((amethystora_vault_core::kemlock::sync::signin::method_of(*provider)?, code.as_str())));
+            let attempt = crate::sync_kemlock::KemAttempt { server: &server, email: &email, password: text, confirmed, second, start: start_second.or(email_code.then_some(amethystora_vault_core::kemlock::sync::signin::Start::Email)), pinned: kem_pinned, device_id: kem_device.as_deref(), pending: kem_pending };
+            match crate::sync_kemlock::connect(&mut http, attempt, &exe) {
+                crate::sync_kemlock::KemStep::Connected(connected) => Step::Kemlock(connected),
+                crate::sync_kemlock::KemStep::Email(pending) => Step::Email(pending),
+                crate::sync_kemlock::KemStep::Prompt(pending, prompt) => Step::Prompt(pending, prompt),
+                crate::sync_kemlock::KemStep::Problem(problem) => Step::Problem(problem),
             }
         };
         Ok(Next::slow(job, move |service, peer, step: Step| {
@@ -1325,7 +1223,6 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
                 return Next::refuse(Refusal::Closed);
             }
             match step {
-                Step::Sent => Next::ok(),
                 Step::Email(pending) => {
                     service.sync.users.entry(uid).or_default().kem_pending = Some((kem_address, kem_email, pending));
                     Next::ok()
@@ -1339,70 +1236,25 @@ fn start_connect(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Ne
                 }
                 Step::Kemlock(connected) => kemlock_connected(service, uid, *connected, &kem_address, &kem_email, ca, pin),
                 Step::Problem(problem) => Next::Answer(problem_answer(&problem)),
-                Step::Connected(connected) => {
-                    let (mut connection, access) = *connected;
-                    let Some(store) = service.first_open(uid) else { return Next::refuse(Refusal::Closed) };
-                    if let Some(old) = load_connection(store) {
-                        if old.user_id != connection.user_id {
-                            return Next::Answer(refused("other-account"));
-                        }
-                        connection.choices = old.choices.clone();
-                        // What was linked on Kemlock's API is nothing on this one: a link to an id this server has no cipher for reads as gone
-                        if old.kemlock.is_some() {
-                            for shard in merge::SHARDS.chars() {
-                                let _ = store.remove(KIND_LINK, &shard.to_string());
-                            }
-                        }
-                    }
-                    connection.ca = ca;
-                    connection.pin = pin;
-                    if let Err(trouble) = save_connection(store, &connection) {
-                        return Next::trouble(trouble);
-                    }
-                    let (address, email) = (connection.address.clone(), connection.email.clone());
-                    let user = service.sync.users.entry(uid).or_default();
-                    user.access = Some(access);
-                    user.stopped = None;
-                    user.approved = None;
-                    user.full = true;
-                    user.manual = true;
-                    user.due = Some(Instant::now());
-                    Next::Answer(json!({"ok": true, "connected": true, "backend": "bitwarden", "address": address, "email": email}))
-                }
             }
         }))
     })())
 }
 
-/// A Kemlock sign-in made: the connection, over a Bitwarden connection of the same account if there was one (its items are moved by
-/// the first run), saved, and the first run asked for
+/// A Kemlock sign-in made: the connection, over an earlier one of the same account if there was one (what the person chose and where the
+/// sync stood are kept), saved, and the first run asked for
 fn kemlock_connected(service: &mut Service, uid: u32, connected: amethystora_vault_core::kemlock::sync::signin::Connected, address: &str, email: &str, ca: Option<String>, pin: Option<String>) -> Next {
     let Some(store) = service.first_open(uid) else { return Next::refuse(Refusal::Closed) };
-    let enrolled = connected.enrolled;
     let Ok(server) = Server::from_address(address) else { return Next::Answer(refused("not-an-address")) };
     let old = load_connection(store);
     let now_ms = merge::now_ms();
     let device = old.as_ref().map_or_else(merge::new_device_id, |old| old.device.clone());
     let (mut connection, access) = crate::sync_kemlock::connection_from(connected, &server, email, device, now_ms);
-    let mut moving = false;
     if let Some(old) = &old {
         if old.user_id != connection.user_id {
             return Next::Answer(refused("other-account"));
         }
-        let mut links = Vec::new();
-        for shard in merge::SHARDS.chars() {
-            if let Ok(mut found) = read_shard(store, shard) {
-                links.append(&mut found);
-            }
-        }
-        crate::sync_kemlock::carry_over(&mut connection, old, &links, now_ms);
-        // Bitwarden's links are of no use here: the first run pairs the vault's items with Kemlock's own
-        if old.kemlock.is_none() {
-            moving = true;
-            for shard in merge::SHARDS.chars() {
-                let _ = store.remove(KIND_LINK, &shard.to_string());
-            }
-        }
+        crate::sync_kemlock::carry_over(&mut connection, old);
     }
     connection.ca = ca;
     connection.pin = pin;
@@ -1416,7 +1268,167 @@ fn kemlock_connected(service: &mut Service, uid: u32, connected: amethystora_vau
     user.full = true;
     user.manual = true;
     user.due = Some(Instant::now());
-    Next::Answer(json!({"ok": true, "connected": true, "backend": "kemlock", "address": connection.address, "email": connection.email, "enrolled": enrolled, "moved": moving}))
+    Next::Answer(json!({"ok": true, "connected": true, "address": connection.address, "email": connection.email}))
+}
+
+// --- Move from Vaultwarden --------------------------------------------------------------------------------------------------------
+
+/// What the thread of a move brings back
+enum Moving {
+    /// A code was sent: the email's, or a new device's again
+    Sent,
+    Problem(Problem),
+    Read(Box<Fetched>),
+}
+
+/// What a move read, sealed into files beside the items' places on the thread, for the loop to put in place
+struct Fetched {
+    items: Vec<(amethystora_vault_core::sync::merge::Write, Option<BatchItem>)>,
+    skipped: usize,
+    counts: amethystora_vault_core::kemlock::sync::moving::items::Counts,
+}
+
+/// Move from Vaultwarden: reads the items of an old server and adds them to the vault. The person is asked once, naming the address and
+/// the account, as for a connection; the steps of one login (a code, a confirmation) are not asked again. Nothing is written to the old
+/// server (`amethystora-vault-net` refuses it), and nothing the person typed is kept.
+fn move_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
+    answer_or((|| {
+        let uid = peer.uid;
+        need_first(service, uid)?;
+        let attempt = match attempt(body) {
+            Ok(attempt) => attempt,
+            Err(answer) => return Ok(Next::Answer(answer)),
+        };
+        // An old server asks for an authenticator code or an email's; a security key is for Kemlock's own API
+        if attempt.two_factor.as_ref().is_some_and(|(provider, _)| !matches!(provider, 0 | 1)) || attempt.start_second.is_some() || attempt.reconnect {
+            return Ok(Next::refuse(Refusal::BadRequest));
+        }
+        let (address, email, pin) = (attempt.server.address.clone(), attempt.email.clone(), attempt.pin.clone());
+        if service.sync.approved(peer, &address, &email, pin.as_deref()) {
+            return Ok(start_move(service, peer, attempt));
+        }
+        let (message, item) = match &pin {
+            Some(pin) => (say::SYNC_MOVE_CA, format!("{} ({}), SHA-256 {}", api::clean(&address), api::clean(&email), pin)),
+            None => (say::SYNC_MOVE, format!("{} ({})", api::clean(&address), api::clean(&email))),
+        };
+        Ok(Next::approve(Action::Open, message, &item, move |service, peer| {
+            service.sync.approve(peer, &address, &email, pin.as_deref());
+            start_move(service, peer, attempt)
+        }))
+    })())
+}
+
+/// The move itself, once it is said yes to
+fn start_move(service: &mut Service, peer: &Rc<Peer>, attempt: Attempt) -> Next {
+    answer_or((|| {
+        let uid = peer.uid;
+        need_first(service, uid)?;
+        let closes = service.closes_so_far(uid);
+        let busy = service.sync.take_busy(uid).ok_or(Refusal::Failed)?;
+        let net = service.sync.net.clone();
+        let exe = service.sync.kdf_child.clone();
+        let limit = service.sync.run_limit;
+        let cancel = service.sync.start_running(uid);
+        // What the vault holds already, so that a second move, or a vault filled by hand, adds nothing twice
+        let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
+        let wanted: Vec<(String, String)> = store.entries().filter(|entry| entry.kind == amethystora_vault_core::items::KIND_PASSWORD || entry.kind == amethystora_vault_core::items::KIND_ACCOUNT).map(|entry| (entry.kind.clone(), entry.id.clone())).collect();
+        let held: Vec<Local> = wanted.iter().filter_map(|(kind, id)| local_of(store, kind, id)).collect();
+        let writer = store.batch_writer();
+        let (ca, pin) = (attempt.ca.clone(), attempt.pin.clone());
+        let server = attempt.server.clone();
+        let job = move || -> Moving {
+            let _busy = busy;
+            let mut http = match NetHttp::open(&net, &server, ca.as_deref(), pin.as_deref(), cancel, Instant::now() + limit) {
+                Ok(http) => http,
+                Err(failure) => return Moving::Problem(Problem::Net(failure)),
+            };
+            let Attempt { server, email, password, confirmed, two_factor, new_device, email_code, resend_device, .. } = attempt;
+            let derive = |password: &[u8], email: &str, kdf: &Kdf| derive_in(&exe, password, email, kdf);
+            let device = merge::new_device_id();
+            let ask = amethystora_vault_core::kemlock::sync::moving::Ask {
+                server: &server,
+                email: &email,
+                password: &password,
+                confirmed,
+                two_factor: two_factor.as_ref().map(|(provider, code)| (*provider, code.as_str())),
+                new_device: new_device.as_ref().map(|code| code.as_str()),
+                device: &device,
+            };
+            if email_code || resend_device {
+                return match amethystora_vault_core::kemlock::sync::moving::send_code(&mut http, &derive, &ask, resend_device) {
+                    Ok(()) => Moving::Sent,
+                    Err(problem) => Moving::Problem(problem),
+                };
+            }
+            match amethystora_vault_core::kemlock::sync::moving::read(&mut http, &derive, &ask, merge::now_ms()) {
+                Ok(moved) => {
+                    let (new, old): (Vec<_>, Vec<_>) = moved.writes.into_iter().partition(|write| !amethystora_vault_core::kemlock::sync::moving::items::already_there(write, &held));
+                    let items: Vec<_> = new
+                        .into_iter()
+                        .map(|write| {
+                            let file = writer.write(&write.kind, &write.id, &write.name, &write.meta, write.approval, &write.value).ok();
+                            (write, file)
+                        })
+                        .collect();
+                    if writer.flush().is_err() {
+                        return Moving::Read(Box::new(Fetched { items: items.into_iter().map(|(write, file)| { discard(vec![file]); (write, None) }).collect(), skipped: old.len(), counts: moved.counts }));
+                    }
+                    Moving::Read(Box::new(Fetched { items, skipped: old.len(), counts: moved.counts }))
+                }
+                Err(problem) => Moving::Problem(problem),
+            }
+        };
+        Ok(Next::slow(job, move |service, peer, done: Moving| {
+            let uid = peer.uid;
+            service.sync.running.remove(&uid);
+            let read = match done {
+                Moving::Read(read) => *read,
+                Moving::Sent => return if service.closes_so_far(uid) == closes { Next::ok() } else { Next::refuse(Refusal::Closed) },
+                Moving::Problem(problem) => return if service.closes_so_far(uid) == closes { Next::Answer(problem_answer(&problem)) } else { Next::refuse(Refusal::Closed) },
+            };
+            // Nothing is written into a vault that closed, or closed and opened again, while the thread was at the server
+            let same_vault = service.closes_so_far(uid) == closes;
+            let Some(store) = service.first_open(uid).filter(|_| same_vault) else {
+                discard(read.items.into_iter().map(|(_, file)| file).collect());
+                return Next::refuse(Refusal::Closed);
+            };
+            let Fetched { items, skipped, counts } = read;
+            let (mut entries_left, mut bytes_left) = store.room();
+            let mut taken = Vec::new();
+            let mut full = 0usize;
+            for (write, file) in items {
+                let size = write.name.len() + write.meta.to_string().len();
+                match file {
+                    Some(file) if entries_left > 0 && size <= bytes_left => {
+                        entries_left -= 1;
+                        bytes_left -= size;
+                        taken.push(file);
+                    }
+                    other => {
+                        full += 1;
+                        discard(vec![other]);
+                    }
+                }
+            }
+            let added = taken.len();
+            if !taken.is_empty()
+                && let Err(trouble) = store.commit_batch(taken)
+            {
+                return Next::trouble(trouble);
+            }
+            // What the person added by moving syncs like anything else they add
+            service.sync.changed(uid);
+            Next::Answer(json!({"ok": true, "moved": {
+                "added": added,
+                "skipped": skipped,
+                "full": full,
+                "left_alone": counts.left_alone,
+                "organization": counts.organization,
+                "trashed": counts.trashed,
+                "unreadable": counts.unreadable,
+            }}))
+        }))
+    })())
 }
 
 fn status_next(service: &mut Service, peer: &Rc<Peer>, _body: &Value) -> Next {
@@ -1435,8 +1447,6 @@ fn status_next(service: &mut Service, peer: &Rc<Peer>, _body: &Value) -> Next {
         Ok(Next::Answer(json!({
             "ok": true,
             "connected": true,
-            "backend": if connection.kemlock.is_some() { "kemlock" } else { "bitwarden" },
-            "moved": connection.kemlock.as_ref().and_then(|state| state.moved.as_ref()).map(|record| json!({"started_ms": record.started_ms, "finished_ms": record.finished_ms})),
             "address": connection.address,
             "email": connection.email,
             "linked": linked,
@@ -1449,13 +1459,6 @@ fn status_next(service: &mut Service, peer: &Rc<Peer>, _body: &Value) -> Next {
             "choices": choices,
             "kinds": kinds::ALL.iter().map(|(word, kind)| (word.to_string(), connection.kind_choice(kind).to_string())).collect::<std::collections::BTreeMap<_, _>>(),
             "kinds_said": kinds::ALL.iter().filter(|(_, kind)| connection.kinds.contains_key(*kind)).map(|(word, _)| *word).collect::<Vec<_>>(),
-            // What an earlier version synced sealed and waits for the person: the kinds, and the items chosen one by one
-            "waiting": {
-                "kinds": kinds::ALL.iter().filter(|(_, kind)| connection.kinds.get(*kind).map(String::as_str) == Some("sealed")).map(|(word, _)| *word).collect::<Vec<_>>(),
-                "items": connection.choices.values().filter(|choice| *choice == "sealed").count(),
-            },
-            "no_files": connection.no_files,
-            "files_read": connection.files_read,
             "private_ca": connection.ca.is_some(),
         })))
     })())
@@ -1493,8 +1496,8 @@ fn off_next(service: &mut Service, peer: &Rc<Peer>, _body: &Value) -> Next {
         Ok(Next::approve(Action::Use, say::SYNC_OFF, "", move |service, peer| {
             let uid = peer.uid;
             service.sync.stop_running(uid);
-            // A Kemlock connection signs its device out on the server first, best effort: whatever the server answers, it ends
-            if let Some(connection) = service.first_open(uid).and_then(load_connection).filter(|connection| connection.kemlock.is_some()) {
+            // The connection signs its device out on the server first, best effort: whatever the server answers, it ends
+            if let Some(connection) = service.first_open(uid).and_then(load_connection) {
                 let net = service.sync.net.clone();
                 let job = move || {
                     if let Ok(mut http) = NetHttp::open(&net, &connection.server(), connection.ca.as_deref(), connection.pin.as_deref(), Cancel::new(), Instant::now() + Duration::from_secs(60)) {
@@ -1522,18 +1525,16 @@ fn end_connection(service: &mut Service, uid: u32) -> Next {
     Next::ok()
 }
 
-/// The word a person gave for what an item or a kind does: `on` or `off`. A request for `sealed` gets the refusal that says it is gone.
+/// The word a person gave for what an item or a kind does: `on` or `off`
 fn choice_of(body: &Value) -> Result<String, Next> {
     match text(body, "choice", 8) {
         Some(choice @ ("on" | "off")) => Ok(choice.to_string()),
-        Some("sealed") => Err(Next::Answer(refused("sealed-gone"))),
         _ => Err(Next::refuse(Refusal::BadRequest)),
     }
 }
 
 /// What an item does in sync: `on` (its kind's default for the kinds that sync) or `off`. Sending an item is a person's approved
-/// choice, and so is taking it off the server: the second moves its copy there to the trash. `sealed` was a third choice once and is
-/// refused now, in a word of its own.
+/// choice, and so is taking it off the server: the second removes its copy there if the vault made it.
 fn choose_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
     answer_or((|| {
         let uid = peer.uid;
@@ -1575,19 +1576,12 @@ fn choose_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
                 Err(trouble) => Next::trouble(trouble),
             }
         };
-        let kemlock = service.first_open(uid).and_then(load_connection).is_some_and(|connection| connection.kemlock.is_some());
-        let message = match (off, kemlock) {
-            (true, false) => say::SYNC_ITEM_OFF,
-            (false, false) => say::SYNC_ITEM,
-            (true, true) => say::SYNC_ITEM_OFF_KEM,
-            (false, true) => say::SYNC_ITEM_KEM,
-        };
+        let message = if off { say::SYNC_ITEM_OFF } else { say::SYNC_ITEM };
         Ok(Next::approve(if off { Action::Use } else { Action::Export }, message, &entry.name, apply))
     })())
 }
 
-/// What a whole kind does in sync: `off` or `on` (Bitwarden's own encryption alone, which every app of the account opens; a kind
-/// Bitwarden has no type for goes as a plain note). It covers every item of the kind, those set to ask every time and those added later
+/// What a whole kind does in sync: `off` or `on`. It covers every item of the kind, those set to ask every time and those added later
 /// included, and one question is asked for all of them: to send, an export of them; to stop, a use. An item's own choice still wins over it.
 fn kind_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
     answer_or((|| {
@@ -1600,13 +1594,10 @@ fn kind_next(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Next {
         };
         let Some((_, kind)) = kinds::ALL.iter().find(|(name, kind)| *name == word || *kind == word).copied() else { return Ok(Next::Answer(refused("not-syncable"))) };
         let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
-        let Some(connection) = load_connection(store) else { return Ok(Next::Answer(refused("not-connected"))) };
-        let message = match (choice == "off", connection.kemlock.is_some()) {
-            (true, false) => say::SYNC_KIND_OFF,
-            (false, false) => say::SYNC_KIND_ON,
-            (true, true) => say::SYNC_KIND_OFF_KEM,
-            (false, true) => say::SYNC_KIND_ON_KEM,
-        };
+        if load_connection(store).is_none() {
+            return Ok(Next::Answer(refused("not-connected")));
+        }
+        let message = if choice == "off" { say::SYNC_KIND_OFF } else { say::SYNC_KIND_ON };
         let off = choice == "off";
         let apply = move |service: &mut Service, peer: &Rc<Peer>| {
             let Some(store) = service.first_open(peer.uid) else { return Next::refuse(Refusal::Closed) };
@@ -1639,6 +1630,7 @@ op!(now, now_next);
 op!(off, off_next);
 op!(choose, choose_next);
 op!(kind, kind_next);
+op!(move_op, move_next);
 
 pub const OPS: &[(&str, crate::plugs::Plug)] = &[
     ("sync-probe", probe_op),
@@ -1648,4 +1640,5 @@ pub const OPS: &[(&str, crate::plugs::Plug)] = &[
     ("sync-off", off),
     ("sync-choose", choose),
     ("sync-kind", kind),
+    ("sync-move", move_op),
 ];
