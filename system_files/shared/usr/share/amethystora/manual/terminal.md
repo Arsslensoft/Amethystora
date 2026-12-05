@@ -30,9 +30,12 @@ carries and Ptyxis finds among the image's fonts.
 
 A new window, tab or split opens in the folder you are in. `Ctrl+Shift+Return` splits the window in front
 along its longer side, `Ctrl+Shift+]` and `Ctrl+Shift+[` move between the splits, and `Ctrl+Shift+L` shows one
-at a time and back. A tab whose window printed something while it was behind carries a ●. Pointing at a link
-shows where it really goes. From a terminal of `ame agent profile terminal` the new one is on the same
-profile ([agent profiles](agent-profiles.md#two-at-once)).
+at a time and back. Each split has a bar over it with its own title, which a program such as Claude Code
+sets to what it is doing, so splits running the same program can be told apart; a split running an agent
+(Claude Code, Opencode, Codex and the like) also shows the agent profile it runs on and the folder it works in.
+A tab whose window printed something while it was behind carries a ●. Pointing at a link shows where it really
+goes. From a terminal of `ame agent profile terminal` the new one is on the same profile
+([agent profiles](agent-profiles.md#two-at-once)).
 
 `Ctrl+Shift+/` searches what scrolled past, `Ctrl+Shift+G` shows the last command's output alone,
 `Ctrl+Shift+E` picks a link to open with the keyboard, `Ctrl+Shift+P` then `F` a path to type, and

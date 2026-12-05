@@ -206,6 +206,8 @@ if not (o.font_size == 11.0 and o.update_check_interval == 0): raise SystemExit(
 # ...splits and new windows start in the folder in front, a link shows its target, the character picker has a key
 # IBus does not take first (Ctrl+Shift+I), and / on the keypad searches too (terminal.md)
 if not (o.enabled_layouts[0] == "splits" and o.show_hyperlink_targets == "always"): raise SystemExit((o.enabled_layouts, o.show_hyperlink_targets))
+# ...each split shows its own title once a tab holds two (terminal.md)
+if not (o.window_title_bar == "top" and o.window_title_bar_min_windows == 2): raise SystemExit((o.window_title_bar, o.window_title_bar_min_windows))
 maps = {x.definition for v in o.keyboard_modes[""].keymap.values() for x in v}
 kitten = "kitten /usr/lib/amethystora/kitty/profile_window.py"
 if not {f"{kitten} split", f"{kitten} tab", f"{kitten} os-window"} <= maps: raise SystemExit(maps)
@@ -300,6 +302,17 @@ n = create_default_opts().notify_on_cmd_finish
 if (n.when, n.duration, n.action) != ("unfocused", 10.0, "notify"): raise SystemExit(n)'
 [[ "$(grep -v '^#' /etc/xdg/kitty/kitty.conf | grep -v '^$' | tail -n1)" == "include ~/.config/amethystora/kitty.conf" ]]
 test -x /usr/share/amethystora/user-setup.hooks.d/28-kitty-options.sh
+# ...each split's bar names an agent's profile and folder, from kitty's hook beside its kitty.conf, which user-setup links
+# into an account's own kitty folder (terminal.md)
+grep -q '{custom}' /etc/xdg/kitty/kitty.conf
+test -x /usr/share/amethystora/user-setup.hooks.d/31-kitty-title-bar.sh
+kitty +runpy '
+import runpy
+m = runpy.run_path("/etc/xdg/kitty/window_title_bar.py")
+h = m["_harness"]
+if not (h(["claude"]) and h(["node", "/x/codex.js"]) and h(["python3", "-m", "aider"])): raise SystemExit("harness")
+if h(["bash"]) or h(["node", "server.js"]): raise SystemExit("not a harness")
+if not callable(m.get("draw_window_title")): raise SystemExit("draw_window_title")'
 # ...the search's time and reminder answers and the pill's meetings, whose link the helper reads from Evolution Data
 # Server with the typelibs it needs, by rules that count a call's link and nothing else
 UI_EXTENSION=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io
