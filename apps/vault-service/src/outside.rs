@@ -55,8 +55,8 @@ pub mod say {
     pub const IDLE_LONGER: &str = "A program calling itself $(program) asks to keep Amethystora Vault open for longer before it closes by itself.";
     pub const EXPORT_ITEM: &str = "A program calling itself $(program) asks to take “$(item)” out of Amethystora Vault.";
     pub const SHOW_QR: &str = "A program calling itself $(program) asks to show the key of “$(item)”. Anyone who sees it can make your codes.";
-    pub const SHOW_CODES: &str = "A program calling itself $(program) asks to show every backup code of “$(item)”.";
-    pub const EXPORT_ALL: &str = "A program calling itself $(program) asks to take every authenticator account and backup code out of Amethystora Vault.";
+    pub const SHOW_CODES: &str = "A program calling itself $(program) asks to show every recovery code of “$(item)”.";
+    pub const EXPORT_ALL: &str = "A program calling itself $(program) asks to take every authenticator account and recovery code out of Amethystora Vault.";
     pub const REPLACE_ITEMS: &str = "A program calling itself $(program) asks to replace your authenticator accounts in Amethystora Vault with an import.";
     pub const ISSUE_CERT: &str = "A program calling itself $(program) asks Amethystora Vault to issue the certificate “$(item)”.";
     pub const DEVICE_IDENTITY: &str = "A program calling itself $(program) asks Amethystora Vault to issue the identity certificate of this machine, “$(item)”.";

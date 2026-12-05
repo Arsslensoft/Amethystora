@@ -32,7 +32,7 @@ pub(super) fn meta_of(service: &BackupService) -> Value {
 }
 
 pub(super) fn name_of(service: &BackupService) -> String {
-    clean_name(&service.service_name, "Backup codes")
+    clean_name(&service.service_name, "Recovery codes")
 }
 
 pub(super) fn well_made(service: &BackupService) -> bool {

@@ -81,7 +81,7 @@ impl Section {
         match self {
             Section::Passwords => t!("Passwords"),
             Section::Authenticator => t!("Authenticator"),
-            Section::Codes => t!("Backup codes"),
+            Section::Codes => t!("Recovery codes"),
             Section::Keys => t!("Keys"),
             Section::Certificates => t!("Certificates"),
             Section::Protected => t!("Protected files"),

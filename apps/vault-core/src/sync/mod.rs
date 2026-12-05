@@ -51,7 +51,7 @@ pub mod kinds {
         match kind {
             PASSWORD => "passwords",
             ACCOUNT => "authenticator codes",
-            BACKUP_CODES => "backup codes",
+            BACKUP_CODES => "recovery codes",
             KEY => "keys",
             CERTIFICATE => "certificates",
             _ => "protected files",

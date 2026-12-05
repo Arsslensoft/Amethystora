@@ -51,13 +51,13 @@ impl Codes {
         let weak = Rc::downgrade(vault);
         let list = ListPage::new(
             &t!("Search codes"),
-            &t!("Save backup codes"),
+            &t!("Save recovery codes"),
             move || {
                 if let Some(vault) = weak.upgrade() {
                     save_sheet(&vault);
                 }
             },
-            &t!("No backup codes yet. Save some with the plus above."),
+            &t!("No recovery codes yet. Save some with the plus above."),
         );
         let coverage = ui::vbox(6, &["coverage"]);
         coverage.set_visible(false);
@@ -341,7 +341,7 @@ impl Codes {
     fn edit(&self, id: &str, found: &Value) {
         let (service_was, account_was) = (found["service"].as_str().unwrap_or("").to_string(), found["account"].as_str().unwrap_or("").to_string());
         let has_note = found["has_note"] == json!(true);
-        let sheet = widgets::sheet(&t!("Edit the backup codes"), 480);
+        let sheet = widgets::sheet(&t!("Edit the recovery codes"), 480);
         let (service, account) = (widgets::entry(&service_was, ""), widgets::entry(&account_was, ""));
         sheet.body.append(&widgets::field(&t!("Service"), &service, &[]));
         sheet.body.append(&widgets::field(&t!("Account, if any"), &account, &[]));
@@ -413,7 +413,7 @@ impl Codes {
         if total == 0 {
             return;
         }
-        coverage.append(&ui::line(&t!("{covered} of {total} accounts have backup codes", covered = covered, total = total), &["coverage-title"]));
+        coverage.append(&ui::line(&t!("{covered} of {total} accounts have recovery codes", covered = covered, total = total), &["coverage-title"]));
         let directory = self.directory.borrow();
         for account in missing.iter().take(6) {
             let name = account["name"].as_str().unwrap_or("");
@@ -466,7 +466,7 @@ fn add_to(vault: &Rc<Vault>, id: String, name: String) {
 
 /// Paste or pick a file, see how many, and say yes
 fn codes_sheet(vault: &Rc<Vault>, to: Option<(String, String)>) {
-    let sheet = widgets::sheet(&if to.is_some() { t!("Add more codes") } else { t!("Save backup codes") }, 540);
+    let sheet = widgets::sheet(&if to.is_some() { t!("Add more codes") } else { t!("Save recovery codes") }, 540);
     let (service, account) = (widgets::entry(to.as_ref().map_or("", |(_, name)| name.as_str()), ""), widgets::entry("", ""));
     // New codes go to the vault chosen; more codes go where the set is
     let target = vault.target();

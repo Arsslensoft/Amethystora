@@ -4,7 +4,7 @@ The ways to sign in besides your password, the switches that guard a login, and 
 
 ## Passwords, codes and keys
 
-**Vault** keeps your passwords, authenticator codes, backup codes, keys and certificates where the programs you run
+**Vault** keeps your passwords, authenticator codes, recovery codes, keys and certificates where the programs you run
 cannot read them, and asks you before each use ([Vault](vault.md)). It is a security feature of its own, with its own
 window, and no switch here.
 

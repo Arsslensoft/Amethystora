@@ -9352,7 +9352,7 @@ msgstr ""
 
 #: usr/libexec/amethystora-sends
 #, sh-format
-msgid "While the vault is open, what it holds that syncs (every kind unless you turned one off: passwords, authenticator codes, backup codes, keys, certificates and protected files, which go as the item's own file up to 16 MiB) is sent to the Kemlock Server at ${SYNC_ADDRESS}, encrypted with the account's key, and the account's changes are fetched, on opening, after a change and every 15 minutes. The server sees how many items there are, of which kind, how long each is and when it changed."
+msgid "While the vault is open, what it holds that syncs (every kind unless you turned one off: passwords, authenticator codes, recovery codes, keys, certificates and protected files, which go as the item's own file up to 16 MiB) is sent to the Kemlock Server at ${SYNC_ADDRESS}, encrypted with the account's key, and the account's changes are fetched, on opening, after a change and every 15 minutes. The server sees how many items there are, of which kind, how long each is and when it changed."
 msgstr ""
 
 #: usr/libexec/amethystora-sends
@@ -17422,11 +17422,11 @@ msgid "A program calling itself $(program) asks to show the key of “$(item)”
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to show every backup code of “$(item)”."
+msgid "A program calling itself $(program) asks to show every recovery code of “$(item)”."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "A program calling itself $(program) asks to take every authenticator account and backup code out of Amethystora Vault."
+msgid "A program calling itself $(program) asks to take every authenticator account and recovery code out of Amethystora Vault."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
@@ -18191,7 +18191,7 @@ msgid "authenticator codes"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
-msgid "backup codes"
+msgid "recovery codes"
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

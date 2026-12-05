@@ -1,6 +1,6 @@
 # Vault
 
-**Vault** in the app grid keeps your passwords, authenticator codes, backup codes, keys, certificates and secret files away
+**Vault** in the app grid keeps your passwords, authenticator codes, recovery codes, keys, certificates and secret files away
 from the programs on your computer. It takes the place of a password manager, an authenticator app and a folder of key files.
 
 Nothing leaves this computer unless you connect a server of your own ([Sync](vault-sync.md#sync)) or turn on
@@ -89,8 +89,8 @@ to close counts as closed: it fails closed.
 | **Never ask** | Not at all while the vault is open | Nothing |
 
 **Never ask** is chosen in the window, after it says what you give up: any program of your account can then take that item
-unasked. The list of names needs an open vault and no approval. Taking a secret *out* (a key, a PFX file, every backup code, a
-QR code) always asks every time, whatever the setting. Backup codes come one at a time, and the next one asks again once you
+unasked. The list of names needs an open vault and no approval. Taking a secret *out* (a key, a PFX file, every recovery code, a
+QR code) always asks every time, whatever the setting. Recovery codes come one at a time, and the next one asks again once you
 have marked one used.
 
 ### SSH access
@@ -184,7 +184,7 @@ window.
 | `ame vault setup`, `open`, `lock`, `status`, `vaults` | Make, open, close and list vaults |
 | `ame vault methods` | Ways it opens: `add`, `remove`, `idle MINUTES`, `background on|off` |
 | `ame vault change-password`, `new`, `rename`, `remove-this`, `forget` | Passwords and vaults |
-| `ame vault password`, `codes`, `auth`, `key`, `cert` | Passwords, backup codes, authenticator codes, keys, certificates |
+| `ame vault password`, `codes`, `auth`, `key`, `cert` | Passwords, recovery codes, authenticator codes, keys, certificates |
 | `ame vault pdf sign FILE`, `root`, `root rotate` | Signing and the machine's root |
 | `ame vault ssh on|off|status`, `helpers`, `get`, `run`, `protect`, `protected`, `unprotect` | Using a secret without handing it over |
 | `ame vault sync`, `logos`, `tls` | Sync, service logos, trusting the local CA |
