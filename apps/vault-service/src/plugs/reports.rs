@@ -432,8 +432,10 @@ fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_
     Next::slow(job, move |service, _, called: engine::Called<ReportAnswer>| {
         let _busy = busy;
         service.sync.finish_call(uid, &own);
-        service.sync.give_access(uid, called.access);
+        // After a lock the access token is not given back: the lock removed the account's entry, and this would make a new one. A
+        // refresh token the connection could not take is the persister's, and kept in memory until a run writes it.
         if service.closes_so_far(uid) == closes {
+            service.sync.give_access(uid, called.access);
             keep_news(service, uid, called.refresh.as_ref());
         }
         Next::Answer(match called.result {
