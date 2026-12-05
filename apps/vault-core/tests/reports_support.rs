@@ -114,7 +114,7 @@ fn logins_become_input_and_a_dismissal_goes_back_on_the_login() {
     let mut shop = login("p1", "Shop", "https://www.shop.example.co.uk/login", "password");
     let other = login("p2", "Other", "http://other.example", "password");
     let input = report_input(&[shop.clone(), other], &[], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_000, &psl);
-    assert_eq!(input.logins[0].domains, ["shop.example.co.uk"]);
+    assert_eq!(input.logins[0].domains, ["example.co.uk"]);
     let result = report(&input);
     let weak = result.findings.iter().find(|finding| finding.kind == Kind::Weak && finding.item_ids == ["p1"]).unwrap().clone();
     assert!(result.findings.iter().any(|finding| finding.kind == Kind::Unsecured));

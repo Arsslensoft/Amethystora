@@ -24,14 +24,21 @@ pub const MOST_LIST_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct Breaches {
-    #[serde(default)]
     rows: Vec<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
 struct Sites {
-    #[serde(default)]
     sites: HashMap<String, SiteInfo>,
+}
+
+/// A list file is a JSON object, as core reads it: serde would also take a struct from an array (`[]` as an empty list).
+fn from_object<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    if !value.is_object() {
+        return None;
+    }
+    serde_json::from_value(value).ok()
 }
 
 fn is_day(text: &str) -> bool {
@@ -44,7 +51,7 @@ pub fn parse_breaches(text: &str) -> Option<Vec<BreachRow>> {
     if text.len() > MOST_LIST_BYTES {
         return None;
     }
-    let list: Breaches = serde_json::from_str(text).ok()?;
+    let list: Breaches = from_object(text)?;
     Some(
         list.rows
             .into_iter()
@@ -60,7 +67,7 @@ pub fn parse_sites(text: &str, psl: &Psl) -> Option<HashMap<String, SiteInfo>> {
     if text.len() > MOST_LIST_BYTES {
         return None;
     }
-    let list: Sites = serde_json::from_str(text).ok()?;
+    let list: Sites = from_object(text)?;
     let mut out: HashMap<String, SiteInfo> = HashMap::new();
     for (site, info) in list.sites {
         let documentation = info.documentation.filter(|url| url.starts_with("https://"));
