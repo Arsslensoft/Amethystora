@@ -96,7 +96,8 @@ impl Connection {
     pub fn kind_choice(&self, kind: &str) -> &str {
         match self.kinds.get(kind).map(String::as_str) {
             Some("on") => "on",
-            Some("off") => "off",
+            // `sealed` was a choice of the removed sync of Bitwarden: it reads as off, never as on
+            Some("off" | "sealed") => "off",
             _ if !kinds::OFF_BY_DEFAULT.contains(&kind) => "on",
             _ => kinds::default_choice(kind),
         }
@@ -106,7 +107,8 @@ impl Connection {
     pub fn choice(&self, kind: &str, id: &str) -> &str {
         match self.choices.get(&format!("{kind}.{id}")).map(String::as_str) {
             Some("on") => "on",
-            Some("off") => "off",
+            // `sealed` was a choice of the removed sync of Bitwarden: it reads as off, never as on
+            Some("off" | "sealed") => "off",
             _ => self.kind_choice(kind),
         }
     }
