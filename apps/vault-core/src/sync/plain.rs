@@ -1,54 +1,29 @@
-//! What a key, a certificate and a protected file become when the person chooses Plain (plans/done/PLAN-vault.md's table), and back: a
-//! secure note Bitwarden's apps open, or for an SSH key an SSH key item. The private part is in a hidden field (an SSH item's own
-//! three strings), and a file, or text that does not fit its field, is the note's attachment (spec 7, spec-attachments 4.4 and 8).
-//!
-//! Every text that goes is written the same way each time, so that a note is not rewritten for nothing; every text that comes back
-//! is read for what it says and not for how it is wrapped, since an app's single-line input may have taken the line breaks out.
+//! What a protected file or folder is to a sync: the file itself, a folder as a tar of what it holds, and back; and the PEM blocks of a
+//! text, read for what they say and not for how they are wrapped.
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
-use super::cipher::{self, Content, Field, Ssh, FIELD_EXPIRES, FIELD_KIND, FIELD_PRIVATE, MARKER_CERT, MARKER_FILE, MARKER_KEY, NOTE, SSH};
 use super::convert::Convert;
 use super::map::{Local, Unmapped};
 
-/// The most plaintext a field's value may hold, and a note's (spec 7)
-const MOST_FIELD: usize = 3695;
-const MOST_NOTES: usize = 7439;
 /// A protected folder holds at most this many files and folders (`protect.rs`'s own bound)
 const MOST_ENTRIES: usize = 256;
 const MOST_TAR: usize = crate::protocol::MAX_DATA + 64 * 1024;
 
-pub const KIND_KEY: &str = crate::protocol::KIND_KEY;
-pub const KIND_CERTIFICATE: &str = crate::protocol::KIND_CERTIFICATE;
 pub const KIND_PROTECTED: &str = "protected";
 
-/// A file to be the note's attachment
+/// A file to be an item's attachment
 pub struct File {
     pub name: String,
     pub bytes: Zeroizing<Vec<u8>>,
 }
 
-/// What an item goes as: the note or SSH item, and the file with it where there is one
+/// What a protected item goes as: the file that carries it
 pub struct Made {
-    pub content: Content,
     pub file: Option<File>,
-}
-
-/// Whether a kind goes as one of these when it is Plain
-pub fn is_plain_kind(kind: &str) -> bool {
-    matches!(kind, KIND_KEY | KIND_CERTIFICATE | KIND_PROTECTED)
-}
-
-/// Which marker a plain kind's note carries
-pub fn marker_of(kind: &str) -> &'static str {
-    match kind {
-        KIND_KEY => MARKER_KEY,
-        KIND_CERTIFICATE => MARKER_CERT,
-        _ => MARKER_FILE,
-    }
 }
 
 // --- Text ------------------------------------------------------------------------------------------------------------------
@@ -75,51 +50,6 @@ pub fn pem_blocks(text: &str) -> Vec<(String, Vec<u8>)> {
     found
 }
 
-/// The same blocks, each wrapped the one way: 64 columns, and 70 for an OpenSSH key as `ssh-keygen` writes it. A text with no block is
-/// not a PEM and stays as it is.
-pub fn repem(text: &str) -> String {
-    let blocks = pem_blocks(text);
-    if blocks.is_empty() {
-        return text.to_string();
-    }
-    let mut out = String::new();
-    for (label, bytes) in blocks {
-        let width = if label == "OPENSSH PRIVATE KEY" { 70 } else { 64 };
-        out.push_str(&format!("-----BEGIN {label}-----\n"));
-        for line in STANDARD.encode(&bytes).as_bytes().chunks(width) {
-            out.push_str(std::str::from_utf8(line).unwrap_or(""));
-            out.push('\n');
-        }
-        out.push_str(&format!("-----END {label}-----\n"));
-    }
-    out
-}
-
-/// What a note and its fields say, wrapped the one way, to be compared with what this side would write
-pub fn canon(content: &mut Content) {
-    if content.marker.as_deref().is_some_and(|marker| matches!(marker, MARKER_KEY | MARKER_CERT)) || content.kind == SSH {
-        if let Some(notes) = &mut content.notes
-            && notes.contains("-----BEGIN ")
-        {
-            *notes = repem(notes);
-        }
-        for field in content.fields.iter_mut().filter(|field| field.hidden) {
-            field.value = repem(&field.value);
-        }
-        if let Some(ssh) = &mut content.ssh {
-            ssh.private = repem(&ssh.private);
-        }
-    }
-}
-
-fn plain_field(name: &str, value: &str) -> Field {
-    Field { name: name.to_string(), value: value.to_string(), hidden: false }
-}
-
-fn hidden_field(value: &str) -> Field {
-    Field { name: FIELD_PRIVATE.to_string(), value: value.to_string(), hidden: true }
-}
-
 fn base_of(name: &str) -> String {
     name.rsplit('/').next().unwrap_or(name).to_string()
 }
@@ -128,151 +58,6 @@ fn b64(value: &Value, name: &str) -> Option<Zeroizing<Vec<u8>>> {
     STANDARD.decode(value.get(name)?.as_str()?).ok().map(Zeroizing::new)
 }
 
-/// A private key as the text a person copies out: PKCS#8 PEM, or an AES key's base64 line
-fn key_text(key_type: &str, bytes: &[u8]) -> Zeroizing<String> {
-    if key_type == "aes-256" { Zeroizing::new(format!("{}\n", STANDARD.encode(bytes))) } else { Zeroizing::new(crate::keys::pem("PRIVATE KEY", bytes)) }
-}
-
-// --- A key -----------------------------------------------------------------------------------------------------------------
-
-/// A key as an SSH key item where it is one of the six Bitwarden's tools make, and its text fits; otherwise a note with its public text,
-/// its private key in a hidden field, and where that does not fit the field, `NAME.pem` as the attachment
-///
-/// `fixed` is for a cipher that exists: it keeps its form, and a key that cannot be written in it (the worker gave no answer, the key is of
-/// a kind an SSH item does not hold, or its text no longer fits) is not written at all rather than made into a note in its place.
-pub fn key_made(local: &Local, convert: &dyn Convert, ssh_items: bool, fixed: bool) -> Result<Made, Unmapped> {
-    let value = &local.value;
-    let (Some(key_type), Some(bytes)) = (value["type"].as_str(), b64(value, "key")) else { return Err(Unmapped::Unreadable) };
-    let kind = plain_field(FIELD_KIND, "key");
-    if ssh_items && value["key_kind"] == json!("ssh") && let Some(forms) = convert.ssh_forms(key_type, &bytes) {
-        let ssh = Ssh { private: forms.private.to_string(), public: forms.public, fingerprint: forms.fingerprint };
-        let content = Content { kind: SSH, name: local.name.clone(), marker: Some(MARKER_KEY.to_string()), fields: vec![kind.clone()], ssh: Some(ssh), ..Content::default() };
-        if content.check_lengths().is_ok() {
-            return Ok(Made { content, file: None });
-        }
-    }
-    if fixed && ssh_items && value["key_kind"] == json!("ssh") {
-        return Err(Unmapped::Unreadable);
-    }
-    let text = key_text(key_type, &bytes);
-    let public = value["public"]["openssh"].as_str().map(str::to_string).or_else(|| value["public"]["pem"].as_str().map(str::to_string));
-    let mut content = Content { kind: NOTE, name: local.name.clone(), marker: Some(MARKER_KEY.to_string()), notes: public.filter(|public| public.len() <= MOST_NOTES), fields: vec![kind], ..Content::default() };
-    if text.len() <= MOST_FIELD {
-        content.fields.push(hidden_field(&text));
-        content.fields.sort_by(|a, b| a.name.cmp(&b.name));
-        return Ok(Made { content, file: None });
-    }
-    Ok(Made { content, file: Some(File { name: format!("{}.pem", base_of(&local.name)), bytes: Zeroizing::new(text.as_bytes().to_vec()) }) })
-}
-
-/// A key back from the server's note, SSH item or file, as the item it was or a new one. None: it no longer reads as a key, or as this
-/// one, which is a conflict and never a deletion.
-pub fn key_read(existing: Option<&Local>, content: &Content, file: Option<&[u8]>, convert: &dyn Convert) -> Option<Read> {
-    let text: Zeroizing<String> = match (&content.ssh, content.fields.iter().find(|field| field.name == FIELD_PRIVATE), file) {
-        (Some(ssh), _, _) => Zeroizing::new(ssh.private.clone()),
-        (None, Some(field), _) => Zeroizing::new(field.value.clone()),
-        (None, None, Some(file)) => Zeroizing::new(String::from_utf8(file.to_vec()).ok()?),
-        _ => return None,
-    };
-    let read = convert.key_from_text(&repem(&text))?;
-    if !read.agree {
-        return None;
-    }
-    let comment = existing.and_then(|local| local.value["comment"].as_str().map(str::to_string));
-    let (mut value, mut meta) = match existing {
-        Some(local) => {
-            // Only the same key is taken back: its type, and its public key (or, with none, its bytes). Another key is the server's version
-            // for the caller to keep beside it, never a replacement of what the vault signs and logs in with.
-            if local.value["type"].as_str() != Some(read.key_type.as_str()) {
-                return None;
-            }
-            let same = match (local.value["public"]["sha256"].as_str(), read.public["sha256"].as_str()) {
-                (Some(held), Some(read)) => held == read,
-                _ => b64(&local.value, "key").is_some_and(|held| crate::seal::same(&held, &read.key)),
-            };
-            if !same {
-                return None;
-            }
-            (local.value.clone(), local.meta.clone())
-        }
-        None => {
-            let key_kind = if content.ssh.is_some() { "ssh" } else { "signing" };
-            (json!({"key_kind": key_kind, "type": read.key_type, "exportable": true, "comment": comment}), json!({"key_kind": key_kind, "type": read.key_type, "exportable": true}))
-        }
-    };
-    value["key"] = json!(STANDARD.encode(&*read.key));
-    value["public"] = read.public.clone();
-    for field in ["sha256", "ssh_sha256", "openssh"] {
-        match read.public.get(field).filter(|found| !found.is_null()) {
-            Some(found) => meta[field] = found.clone(),
-            None => {
-                if let Some(object) = meta.as_object_mut() {
-                    object.remove(field);
-                }
-            }
-        }
-    }
-    Some(Read { value, name: content.name.clone(), meta })
-}
-
-// --- A certificate -----------------------------------------------------------------------------------------------------------
-
-/// The chain as PEM in the note, the key as PEM in a hidden field, its kind and expiry as text; where either does not fit, both go as
-/// `NAME.pem` and the note says nothing more
-pub fn cert_made(local: &Local) -> Result<Made, Unmapped> {
-    let value = &local.value;
-    let (Some(key_type), Some(key), Some(cert)) = (value["type"].as_str(), b64(value, "key"), b64(value, "cert")) else { return Err(Unmapped::Unreadable) };
-    let mut chain = crate::keys::pem("CERTIFICATE", &cert);
-    for one in value["chain"].as_array().ok_or(Unmapped::Unreadable)? {
-        let der = STANDARD.decode(one.as_str().ok_or(Unmapped::Unreadable)?).map_err(|_| Unmapped::Unreadable)?;
-        chain.push_str(&crate::keys::pem("CERTIFICATE", &der));
-    }
-    let private = key_text(key_type, &key);
-    let mut fields = vec![plain_field(FIELD_KIND, "certificate")];
-    if let Some(until) = local.meta["not_after"].as_i64() {
-        fields.push(plain_field(FIELD_EXPIRES, &cipher::time_text(until, None)));
-    }
-    let mut content = Content { kind: NOTE, name: local.name.clone(), marker: Some(MARKER_CERT.to_string()), fields, ..Content::default() };
-    if chain.len() <= MOST_NOTES && private.len() <= MOST_FIELD {
-        content.notes = Some(chain);
-        content.fields.push(hidden_field(&private));
-        content.fields.sort_by(|a, b| a.name.cmp(&b.name));
-        return Ok(Made { content, file: None });
-    }
-    let mut both = Zeroizing::new(private.to_string());
-    both.push_str(&chain);
-    content.fields.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Made { content, file: Some(File { name: format!("{}.pem", base_of(&local.name)), bytes: Zeroizing::new(both.as_bytes().to_vec()) }) })
-}
-
-/// A certificate back: only its chain may change, and every certificate has to parse, the leaf be the one the item holds and the key
-/// the leaf's own. Anything else is no longer this certificate.
-pub fn cert_read(existing: &Local, content: &Content, file: Option<&[u8]>, convert: &dyn Convert) -> Option<Read> {
-    let (chain_text, key_text): (Zeroizing<String>, Option<Zeroizing<String>>) = match file {
-        Some(file) => {
-            let all = String::from_utf8(file.to_vec()).ok()?;
-            (Zeroizing::new(all.clone()), Some(Zeroizing::new(all)))
-        }
-        None => (Zeroizing::new(content.notes.clone()?), content.fields.iter().find(|field| field.name == FIELD_PRIVATE).map(|field| Zeroizing::new(field.value.clone()))),
-    };
-    let certs: Vec<Vec<u8>> = pem_blocks(&chain_text).into_iter().filter(|(label, _)| label == "CERTIFICATE").map(|(_, der)| der).collect();
-    let key = convert.key_from_text(&repem(&key_text?))?;
-    let held = (existing.value["type"].as_str()?, b64(&existing.value, "key")?);
-    if key.key_type != held.0 || !crate::seal::same(&key.key, &held.1) || certs.is_empty() || certs.len() > 16 {
-        return None;
-    }
-    let facts = convert.cert_facts(&certs, Some((held.0, &key.key)))?;
-    if !facts.key_matches || !facts.chain_ok || existing.meta["sha256"].as_str() != Some(facts.leaf_sha256.as_str()) || existing.meta["spki_sha256"].as_str() != Some(facts.spki_sha256.as_str()) {
-        return None;
-    }
-    let mut value = existing.value.clone();
-    value["cert"] = json!(STANDARD.encode(&certs[0]));
-    value["chain"] = json!(certs[1..].iter().map(|der| STANDARD.encode(der)).collect::<Vec<_>>());
-    Some(Read { value, name: content.name.clone(), meta: existing.meta.clone() })
-}
-
-// --- A protected file ----------------------------------------------------------------------------------------------------------
-
 /// The item's name for what it holds: the last name of its path
 fn path_name(local: &Local) -> String {
     let path = local.meta["path"].as_str().unwrap_or(&local.name);
@@ -280,7 +65,7 @@ fn path_name(local: &Local) -> String {
     if name.is_empty() { "file".to_string() } else { name }
 }
 
-/// A protected file as a note named after it, and the file as its attachment: a file's own bytes, a folder as a tar of what it holds
+/// A protected file as a file named after it: a file's own bytes, a folder as a tar of what it holds
 pub fn file_made(local: &Local) -> Result<Made, Unmapped> {
     let value = &local.value;
     let files = value["files"].as_array().ok_or(Unmapped::Unreadable)?;
@@ -290,8 +75,7 @@ pub fn file_made(local: &Local) -> Result<Made, Unmapped> {
         Some("folder") => (format!("{name}.tar"), tar_of(value).ok_or(Unmapped::Unreadable)?),
         _ => return Err(Unmapped::Unreadable),
     };
-    let content = Content { kind: NOTE, name: local.name.clone(), marker: Some(MARKER_FILE.to_string()), fields: vec![plain_field(FIELD_KIND, "file")], ..Content::default() };
-    Ok(Made { content, file: Some(File { name: file_name, bytes }) })
+    Ok(Made { file: Some(File { name: file_name, bytes }) })
 }
 
 /// A file back, which a replaced attachment is: the bytes as the item's single file (its mode kept), or the tar as its tree. The same
@@ -306,13 +90,6 @@ pub fn file_read(existing: &Local, bytes: &[u8], convert: &dyn Convert) -> Optio
         _ => tree_of_tar(bytes).filter(|tree| tree["files"].as_array().is_some_and(|files| !files.is_empty()))?,
     };
     convert.accepts(KIND_PROTECTED, &value).then_some(value)
-}
-
-/// What a plain item reads back as
-pub struct Read {
-    pub value: Value,
-    pub name: String,
-    pub meta: Value,
 }
 
 // --- Tar ---------------------------------------------------------------------------------------------------------------------
@@ -484,13 +261,12 @@ mod tests {
         let proper = crate::keys::pem("PRIVATE KEY", &der);
         let joined = format!("-----BEGIN PRIVATE KEY-----{}-----END PRIVATE KEY-----", proper.lines().filter(|line| !line.starts_with("-----")).collect::<String>());
         let spaced = proper.replace('\n', "  \r\n ");
-        assert_eq!(repem(&joined), proper);
-        assert_eq!(repem(&spaced), proper);
         assert_eq!(pem_blocks(&joined), vec![("PRIVATE KEY".to_string(), der.clone())]);
+        assert_eq!(pem_blocks(&spaced), vec![("PRIVATE KEY".to_string(), der.clone())]);
         // Two blocks, a text with none, and a block that does not decode
         let two = format!("{proper}{}", crate::keys::pem("CERTIFICATE", &der));
         assert_eq!(pem_blocks(&two).len(), 2);
-        assert_eq!(repem("ssh-ed25519 AAAA"), "ssh-ed25519 AAAA");
+        assert!(pem_blocks("ssh-ed25519 AAAA").is_empty());
         assert!(pem_blocks("-----BEGIN PRIVATE KEY-----\n!!!\n-----END PRIVATE KEY-----").is_empty());
         assert!(pem_blocks("-----BEGIN PRIVATE KEY-----\nAAAA\n").is_empty());
     }

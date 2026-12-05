@@ -1,6 +1,5 @@
-//! Signing in to Kemlock Server (`spec-protocol.md` 2): Argon2id and OPAQUE for an account made on the Kemlock API, the one-time
-//! enrolment through the Bitwarden hash for a Compatible account (one made through Bitwarden's API), the second steps a desktop
-//! can do headlessly, and the account's keys opened and checked at the end. What a connection keeps comes out as a `KemlockState`.
+//! Signing in to Kemlock Server (`spec-protocol.md` 2): Argon2id and OPAQUE, the second steps a desktop can do headlessly, and the
+//! account's keys opened and checked at the end. What a connection keeps comes out as a `KemlockState`.
 //!
 //! Nothing is kept here: a failure leaves nothing behind, and the master password is never an argument past `derive`.
 
@@ -8,14 +7,12 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::kemlock::conv::{Uuid, b64_decode, b64_encode};
-use crate::kemlock::keys::{PrivateKeys, password_wrap_key, unwrap_root_key, user_key, wrap_root_key};
-use crate::kemlock::master::{Confirm, DEFAULT_PARAMS, KdfParams};
+use crate::kemlock::keys::{password_wrap_key, unwrap_root_key};
+use crate::kemlock::master::{Confirm, KdfParams};
 use crate::kemlock::opaque;
 use crate::kemlock::{Key, RootKey, Secret};
 use crate::sync::address::Server;
-use crate::sync::api::{self, Expired, Http, Problem};
-use crate::sync::crypto::{self, KdfProblem};
-use crate::sync::merge::Derive as BitwardenDerive;
+use crate::sync::api::{self, Expired, Http, KdfProblem, Problem};
 
 use super::account::{self, Account};
 use super::api::{KemApi, SignedIn, Tokens, read_config, same_domain};
@@ -49,10 +46,6 @@ pub struct Attempt<'a> {
     pub pinned: Option<KdfParams>,
     /// The device id an earlier sign-in was given
     pub device_id: Option<&'a str>,
-    /// The identifier the same account's Bitwarden sign-in used, so that both are one device on the server
-    pub bitwarden_device: Option<&'a str>,
-    /// OPAQUE worked for this account on this Vault before: the Bitwarden-hash route is closed
-    pub opaque_seen: bool,
     pub dpop: &'a DpopKey,
 }
 
@@ -75,8 +68,6 @@ pub struct Connected {
     pub state: KemlockState,
     pub root: RootKey,
     pub tokens: Tokens,
-    /// The Bitwarden hash went to the server, once, to make the account's Kemlock keys
-    pub enrolled: bool,
     /// The server's DPoP nonce and the clock skew this sign-in learned, for the first run to start from
     pub nonce: Option<String>,
     pub skew: i64,
@@ -91,8 +82,6 @@ pub struct Pending {
     pub params: KdfParams,
     pub salt: Vec<u8>,
     pub device: Value,
-    pub opaque_seen: bool,
-    pub enrolled: bool,
     pub born: i64,
     /// A security key's `clientDataJSON`, which its answer is read with
     pub client_data: Option<Vec<u8>>,
@@ -137,17 +126,14 @@ fn read_prelogin(body: &Value, pinned: Option<&KdfParams>) -> Result<(KdfParams,
 
 fn device_of(attempt: &Attempt<'_>) -> Value {
     let mut device = json!({"name": DEVICE_NAME, "kind": DEVICE_KIND});
-    if let Some(identifier) = attempt.bitwarden_device.filter(|id| super::is_device_identifier(id)) {
-        // One row on both APIs: the server ignores `id` then
-        device["bitwardenDeviceIdentifier"] = json!(identifier);
-    } else if let Some(id) = attempt.device_id.filter(|id| api::is_uuid(id)) {
+    if let Some(id) = attempt.device_id.filter(|id| api::is_uuid(id)) {
         device["id"] = json!(id);
     }
     device
 }
 
-/// OPAQUE's two rounds. `Ok(None)` is a server proof that did not verify: a wrong password, a Compatible account with no OPAQUE
-/// record yet, or a server that is not the one registered with: the caller cannot tell which.
+/// OPAQUE's two rounds. `Ok(None)` is a server proof that did not verify: a wrong password, or a server that is not the one registered
+/// with: the caller cannot tell which.
 fn opaque_login(api: &mut KemApi<'_>, email: &str, master: &Key, device: &Value) -> Result<Option<(opaque::LoggedIn, SignedIn)>, Problem> {
     let (state, ke1) = opaque::login_start(master).map_err(|_| Problem::BadResponse)?;
     let (ke2, login_state) = api.opaque_start(email, &ke1)?;
@@ -160,8 +146,8 @@ fn opaque_login(api: &mut KemApi<'_>, email: &str, master: &Key, device: &Value)
     Ok(Some((logged, signed)))
 }
 
-/// The methods an account asks for as the numbers the window's second step knows (Bitwarden's provider numbers, `second`): every one this
-/// client does in the server's order, and the recovery code (8) last, which the server takes whatever the account has
+/// The methods an account asks for as the numbers the window's second step knows (`second`): every one this client does in the
+/// server's order, and the recovery code (8) last, which the server takes whatever the account has
 pub fn providers_of(methods: &[String]) -> Vec<u8> {
     second::offered(methods).providers
 }
@@ -176,7 +162,7 @@ fn two_factor_of(methods: &[String]) -> Problem {
 
 /// Signs in. A step that needs the person (a second step, a confirmation) is a `Problem` that says so; the same attempt is made
 /// again with what they gave.
-pub fn sign_in(http: &mut dyn Http, attempt: &Attempt<'_>, derive: &Derive<'_>, bitwarden: &BitwardenDerive<'_>) -> Result<Step, Problem> {
+pub fn sign_in(http: &mut dyn Http, attempt: &Attempt<'_>, derive: &Derive<'_>) -> Result<Step, Problem> {
     let mut api = KemApi::new(http, attempt.server, attempt.dpop);
     let config = read_config(&api.config()?).ok_or(Problem::Kemlock(word::NOT_KEMLOCK))?;
     if !["opaque", "dpop", "sync"].iter().all(|feature| config.has(feature)) {
@@ -200,23 +186,14 @@ pub fn sign_in(http: &mut dyn Http, attempt: &Attempt<'_>, derive: &Derive<'_>, 
     }
     let master = derive(attempt.password, &salt, &params)?;
     let device = device_of(attempt);
-    match opaque_login(&mut api, attempt.email, &master, &device)? {
-        Some((logged, signed)) => with_signed(&mut api, attempt, master, logged.export_key, params, salt, device, signed, true, false),
-        None => {
-            // A wrong password, a Compatible account's first sign-in, or a server that is not the one registered with. Only the first
-            // may send Bitwarden's hash, and only if this Vault never saw OPAQUE work for the account, which a hostile server cannot
-            // fake and a rolled-back one cannot undo.
-            if attempt.opaque_seen || !config.has("bitwarden-enrol") {
-                return Err(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER));
-            }
-            enrol(&mut api, attempt, derive, bitwarden)
-        }
-    }
+    // A wrong password, or a server that is not the one registered with: the caller cannot tell which
+    let Some((logged, signed)) = opaque_login(&mut api, attempt.email, &master, &device)? else { return Err(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)) };
+    with_signed(&mut api, attempt, master, logged.export_key, params, salt, device, signed)
 }
 
 /// After OPAQUE: the tokens, through the second step if one is owed, and the account's keys
 #[allow(clippy::too_many_arguments)]
-fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secret<64>, params: KdfParams, salt: Vec<u8>, device: Value, signed: SignedIn, opaque_seen: bool, enrolled: bool) -> Result<Step, Problem> {
+fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secret<64>, params: KdfParams, salt: Vec<u8>, device: Value, signed: SignedIn) -> Result<Step, Problem> {
     let tokens = match signed {
         SignedIn::Tokens(tokens) => tokens,
         SignedIn::SecondStep { challenge, methods } => match (&attempt.second, attempt.start) {
@@ -240,8 +217,6 @@ fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export:
                     params,
                     salt,
                     device,
-                    opaque_seen,
-                    enrolled,
                     born: super::api::unix_now(),
                     client_data,
                 });
@@ -253,17 +228,17 @@ fn with_signed(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export:
             (None, None) => return Err(two_factor_of(&methods)),
         },
     };
-    finish(api, attempt, master, export, params, salt, tokens, opaque_seen, enrolled)
+    finish(api, attempt, master, export, params, salt, tokens)
 }
 
 /// The email's code, for a login that kept what it needed
-pub fn finish_email(http: &mut dyn Http, server: &Server, pending: Pending, code: &str, bitwarden_device: Option<&str>) -> Result<Step, Problem> {
-    finish_pending(http, server, pending, Second { method: "email", code }, bitwarden_device)
+pub fn finish_email(http: &mut dyn Http, server: &Server, pending: Pending, code: &str) -> Result<Step, Problem> {
+    finish_pending(http, server, pending, Second { method: "email", code })
 }
 
 /// The answer to a second step that was started (`Attempt::start`): the email's code, or a security key's answer
 /// (`second::key_answer`)
-pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, answer: Second<'_>, bitwarden_device: Option<&str>) -> Result<Step, Problem> {
+pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, answer: Second<'_>) -> Result<Step, Problem> {
     const LIFE: i64 = 5 * 60;
     if super::api::unix_now() - pending.born > LIFE {
         return Err(Problem::LoginExpired);
@@ -281,12 +256,12 @@ pub fn finish_pending(http: &mut dyn Http, server: &Server, pending: Pending, an
         }
         _ => return Err(Problem::Unsupported),
     };
-    let attempt = Attempt { server, email: "", password: "", confirmed: None, second: None, start: None, pinned: None, device_id: None, bitwarden_device, opaque_seen: pending.opaque_seen, dpop: &dpop };
-    finish(&mut api, &attempt, pending.master.clone(), pending.export.clone(), pending.params, pending.salt.clone(), tokens, pending.opaque_seen, pending.enrolled)
+    let attempt = Attempt { server, email: "", password: "", confirmed: None, second: None, start: None, pinned: None, device_id: None, dpop: &dpop };
+    finish(&mut api, &attempt, pending.master.clone(), pending.export.clone(), pending.params, pending.salt.clone(), tokens)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn finish(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secret<64>, params: KdfParams, salt: Vec<u8>, tokens: Tokens, opaque_seen: bool, enrolled: bool) -> Result<Step, Problem> {
+fn finish(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secret<64>, params: KdfParams, salt: Vec<u8>, tokens: Tokens) -> Result<Step, Problem> {
     api.access = Some(tokens.access.clone());
     let keys = api.account_keys().map_err(|expired| match expired {
         Expired::Token => Problem::LoginExpired,
@@ -309,70 +284,10 @@ fn finish(api: &mut KemApi<'_>, attempt: &Attempt<'_>, master: Key, export: Secr
         public_bundle: b64_encode(&bundle),
         bundle_signature: b64_encode(&signature),
         sealed_private_keys: b64_encode(&sealed),
-        opaque_seen,
-        bitwarden_device: attempt.bitwarden_device.map(str::to_string),
         ..KemlockState::default()
     };
     let _ = salt;
-    Ok(Step::Connected(Box::new(Connected { state, root, tokens, enrolled, nonce: api.nonce.clone(), skew: api.skew })))
-}
-
-/// A Compatible account's first sign-in on this API (`spec-protocol.md` 2.4): the Bitwarden hash, once, makes its OPAQUE record and
-/// its Kemlock keys, which are wrapped around the key the account already has. Then OPAQUE signs in as for any other.
-fn enrol(api: &mut KemApi<'_>, attempt: &Attempt<'_>, derive: &Derive<'_>, bitwarden: &BitwardenDerive<'_>) -> Result<Step, Problem> {
-    let wrong = || Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER);
-    // Bitwarden's own prelogin on the same server, held to the same bounds
-    let kdf = api::prelogin(&mut *api.http, attempt.server, attempt.email).map_err(|_| wrong())?;
-    if kdf.check().map_err(Problem::Kdf)? && attempt.confirmed != Some(kdf.iterations) {
-        return Err(Problem::KdfConfirm(kdf.iterations));
-    }
-    let password = attempt.password.as_bytes();
-    let bw_master = bitwarden(password, attempt.email, &kdf).map_err(Problem::Kdf)?;
-    let hash = crypto::master_hash(&bw_master, password);
-    let stretched = crypto::stretch(&bw_master);
-    let salt: [u8; 16] = crate::seal::random_array();
-    let master = derive(attempt.password, &salt, &DEFAULT_PARAMS)?;
-    let (registration, request) = opaque::registration_start(&master).map_err(|_| Problem::BadResponse)?;
-    let start = api.bitwarden_start(attempt.email, &hash, &request)?;
-    let two_factor = !start.two_factor.is_empty();
-    if two_factor && !start.two_factor.iter().any(|method| method == "totp") {
-        return Err(Problem::Kemlock(word::ENROL_NEEDS_TOTP));
-    }
-    let code = match (&attempt.second, two_factor) {
-        (Some(second), true) if second.method == "totp" => Some(second.code),
-        (_, true) => return Err(Problem::TwoFactor(vec![0])),
-        _ => None,
-    };
-    // The account's own key, which is what every Kemlock key of it is made around
-    let user = api::unwrap_user_key(&start.key, &stretched)?;
-    let root = RootKey::from_slice(&user.bytes()[..]).ok_or(Problem::CannotOpen)?;
-    let account_id = Uuid::parse(&start.user_id).map_err(|_| Problem::BadResponse)?;
-    let registered = opaque::registration_finish(registration, &master, &start.response).map_err(|_| Problem::BadResponse)?;
-    let private = PrivateKeys::generate();
-    let bundle = crate::kemlock::bundle::Bundle { account_id, key_version: 1, kx1: private.kx1.public_key(), sig1: private.sig1.public_key() };
-    let signature = bundle.sign(&private.sig1).map_err(|_| Problem::BadResponse)?;
-    let sealed = private.seal(&user_key(&root), &account_id, 1);
-    let wrapped = wrap_root_key(&root, &password_wrap_key(&master, registered.export_key.as_bytes()), &account_id, 1);
-    let mut body = json!({
-        "ticket": start.ticket,
-        "upload": b64_encode(&registered.upload),
-        "kdf": {"memoryKib": DEFAULT_PARAMS.memory_kib, "iterations": DEFAULT_PARAMS.iterations, "parallelism": DEFAULT_PARAMS.parallelism, "salt": b64_encode(&salt)},
-        "publicBundle": b64_encode(&bundle.to_bytes()),
-        "bundleSignature": b64_encode(&signature),
-        "sealedPrivateKeys": b64_encode(&sealed),
-        "wrappedRootKey": b64_encode(&wrapped),
-    });
-    if let Some(code) = code {
-        body["twoFactorCode"] = json!(code);
-    }
-    api.bitwarden_finish(&body)?;
-    if two_factor {
-        // A code is used once, and the sign-in that follows asks for a second step again: the person gives the next
-        return Err(Problem::TwoFactor(vec![0]));
-    }
-    let device = device_of(attempt);
-    let Some((logged, signed)) = opaque_login(api, attempt.email, &master, &device)? else { return Err(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER)) };
-    with_signed(api, attempt, master, logged.export_key, DEFAULT_PARAMS, salt.to_vec(), device, signed, true, true)
+    Ok(Step::Connected(Box::new(Connected { state, root, tokens, nonce: api.nonce.clone(), skew: api.skew })))
 }
 
 /// A new access token from the refresh token, which is spent by it

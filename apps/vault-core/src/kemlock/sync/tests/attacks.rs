@@ -39,7 +39,7 @@ fn a_manifest_with_a_lower_counter_than_one_already_seen_stops_the_run() {
     fake.plant_item(EMAIL, "login", &login_plain("00000000-0000-4000-8000-000000000001", "Other"));
     assert_eq!(fake.sign_manifest(EMAIL), 2);
     assert_clean(&client.sync(&mut fake).problem);
-    assert_eq!(client.connection.kemlock.as_ref().unwrap().manifest_counter, 2);
+    assert_eq!(client.connection.kemlock.manifest_counter, 2);
     // Served the first one again: older than what it has seen
     fake.attack(Attack::ManifestRolledBack);
     let outcome = client.sync(&mut fake);

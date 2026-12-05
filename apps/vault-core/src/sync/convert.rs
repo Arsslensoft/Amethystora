@@ -40,7 +40,7 @@ pub struct CertFacts {
 }
 
 pub trait Convert {
-    /// An SSH item's strings, for the six types Bitwarden's tools make (Ed25519, RSA 3072 and 4096, ECDSA on P-256, P-384 and P-521)
+    /// An SSH item's strings, for the six types an SSH key item holds (Ed25519, RSA 3072 and 4096, ECDSA on P-256, P-384 and P-521)
     fn ssh_forms(&self, key_type: &str, key: &[u8]) -> Option<SshForms>;
     /// A private key from the text of a note's hidden field or an SSH item: PEM, or OpenSSH's form, or an AES key's base64 line
     fn key_from_text(&self, text: &str) -> Option<KeyRead>;

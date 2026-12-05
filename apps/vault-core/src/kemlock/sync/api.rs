@@ -318,247 +318,12 @@ impl<'a> KemApi<'a> {
         let answer = self.json_post("/auth/two-factor/email/send", &json!({"challenge": challenge}), Mode::Proof)?;
         if answer.ok() { Ok(()) } else { Err(answer.problem()) }
     }
-
-    /// The Compatible account's one-time enrolment, its first call: the Bitwarden user key as the Bitwarden API keeps it, OPAQUE's
-    /// registration response and a ticket
-    pub fn bitwarden_start(&mut self, email: &str, hash: &str, request: &[u8]) -> Result<BitwardenStart, Problem> {
-        let answer = self.json_post("/auth/bitwarden/start", &json!({"email": email, "masterPasswordHash": hash, "request": b64_encode(request)}), Mode::Proof)?;
-        if matches!(answer.status, 401 | 409) {
-            return Err(Problem::Kemlock(word::WRONG_PASSWORD_OR_SERVER));
-        }
-        if !answer.ok() {
-            return Err(answer.problem());
-        }
-        let body = answer.json()?;
-        let text = |name: &str| body.get(name).and_then(Value::as_str);
-        Ok(BitwardenStart {
-            user_id: text("userId").filter(|id| api::is_uuid(id)).ok_or(Problem::BadResponse)?.to_string(),
-            key: text("key").ok_or(Problem::BadResponse)?.to_string(),
-            response: text("response").and_then(|text| b64_decode(text).ok()).ok_or(Problem::BadResponse)?,
-            ticket: text("ticket").filter(|ticket| ticket.len() <= 4096).ok_or(Problem::BadResponse)?.to_string(),
-            two_factor: body.get("twoFactor").and_then(Value::as_array).into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect(),
-        })
-    }
-
-    pub fn bitwarden_finish(&mut self, body: &Value) -> Result<(), Problem> {
-        let answer = self.json_post("/auth/bitwarden/finish", body, Mode::Proof)?;
-        if answer.status == 401 {
-            return Err(Problem::Kemlock(word::SECOND_STEP_REFUSED));
-        }
-        if answer.ok() { Ok(()) } else { Err(answer.problem()) }
-    }
-
-    /// A new token pair for a refresh token, which is spent by it
-    pub fn refresh(&mut self, refresh_token: &str) -> Result<Tokens, Problem> {
-        let answer = self.json_post("/auth/token", &json!({"grantType": "refresh_token", "refreshToken": refresh_token}), Mode::Proof)?;
-        if answer.status == 401 && answer.slug.as_deref() != Some("session-ended") {
-            return Err(Problem::LoginExpired);
-        }
-        if !answer.ok() {
-            return Err(answer.problem());
-        }
-        tokens(&answer.json()?)
-    }
-
-    pub fn account_keys(&mut self) -> Result<Value, Expired> {
-        let answer = self.authed("GET", "/account/keys", None)?;
-        if !answer.ok() {
-            return Err(Expired::Problem(answer.problem()));
-        }
-        answer.json().map_err(Expired::Problem)
-    }
-
-    pub fn sign_out(&mut self, device: &str) -> Result<(), Expired> {
-        let answer = self.authed("POST", "/devices/sign-out", Some(serde_json::to_vec(&json!({"deviceId": device})).unwrap_or_default()))?;
-        if answer.ok() || answer.status == 404 { Ok(()) } else { Err(Expired::Problem(answer.problem())) }
-    }
-
-    pub fn devices(&mut self) -> Result<Value, Expired> {
-        let answer = self.authed("GET", "/devices", None)?;
-        if !answer.ok() {
-            return Err(Expired::Problem(answer.problem()));
-        }
-        answer.json().map_err(Expired::Problem)
-    }
-
-    // --- Signed in --------------------------------------------------------------------------------------------------------
-
-    /// A call with the token: `Expired::Token` when the server says the token is not good, for the caller to refresh and try again
-    pub fn authed(&mut self, method: &'static str, path: &str, body: Option<Vec<u8>>) -> Result<Answer, Expired> {
-        self.authed_with(method, path, body, "application/json", &[])
-    }
-
-    pub fn authed_with(&mut self, method: &'static str, path: &str, body: Option<Vec<u8>>, content_type: &'static str, extra: &[(&'static str, String)]) -> Result<Answer, Expired> {
-        let answer = self.send(method, path, body, content_type, Mode::Token, extra)?;
-        if answer.token_refused() {
-            return Err(Expired::Token);
-        }
-        Ok(answer)
-    }
-
-    /// One page of changes since a cursor. `None` is a 304: nothing since. `Err(FullSync)` is a 410.
-    pub fn sync(&mut self, since: Option<&str>) -> Result<Result<Option<Page>, FullSync>, Expired> {
-        let answer = match since {
-            Some(cursor) if cursor.len() > LONG_CURSOR => self.authed("POST", "/sync", Some(serde_json::to_vec(&json!({"since": cursor, "limit": PAGE_LIMIT})).unwrap_or_default()))?,
-            Some(cursor) => self.authed("GET", &format!("/sync?since={}&limit={PAGE_LIMIT}", query(cursor)), None)?,
-            None => self.authed("GET", &format!("/sync?limit={PAGE_LIMIT}"), None)?,
-        };
-        match answer.status {
-            304 => return Ok(Ok(None)),
-            410 => return Ok(Err(FullSync)),
-            _ if !answer.ok() => return Err(Expired::Problem(answer.problem())),
-            _ => {}
-        }
-        let body = answer.json().map_err(Expired::Problem)?;
-        page(&body).map(|page| Ok(Some(page))).ok_or(Expired::Problem(Problem::BadResponse))
-    }
-
-    /// A batch of writes, all or none. `Ok(Err(refused))` names the write the server refused.
-    pub fn batch(&mut self, writes: &[(Option<u64>, &WireItem)]) -> Result<Result<Vec<Value>, Refused>, Expired> {
-        let writes: Vec<Value> = writes.iter().map(|(expected, item)| json!({"expectedRevision": expected, "item": item})).collect();
-        let body = serde_json::to_vec(&json!({"writes": writes})).map_err(|_| Expired::Problem(Problem::BadResponse))?;
-        let answer = self.authed("POST", "/items:batch", Some(body))?;
-        refusal_or(&answer, |answer| {
-            let body = answer.json()?;
-            body.get("items").and_then(Value::as_array).cloned().ok_or(Problem::BadResponse)
-        })
-    }
-
-    pub fn manifest(&mut self, owner: &str) -> Result<Option<Value>, Expired> {
-        let answer = self.authed("GET", &format!("/manifests/{}", query(owner)), None)?;
-        if answer.status == 404 {
-            return Ok(None);
-        }
-        if !answer.ok() {
-            return Err(Expired::Problem(answer.problem()));
-        }
-        answer.json().map(Some).map_err(Expired::Problem)
-    }
-
-    /// Stores a signed manifest: `Ok(Err(counter))` when another device signed first, with the counter it holds
-    pub fn put_manifest(&mut self, owner: &str, manifest: &[u8], signature: &[u8]) -> Result<Result<(), Option<u64>>, Expired> {
-        let body = serde_json::to_vec(&json!({"manifest": b64_encode(manifest), "signature": b64_encode(signature)})).map_err(|_| Expired::Problem(Problem::BadResponse))?;
-        let answer = self.authed("PUT", &format!("/manifests/{}", query(owner)), Some(body))?;
-        if answer.status == 409 && answer.slug.as_deref() == Some("stale-manifest") {
-            return Ok(Err(answer.current_counter()));
-        }
-        if answer.ok() { Ok(Ok(())) } else { Err(Expired::Problem(answer.problem())) }
-    }
-
-    // --- Files ------------------------------------------------------------------------------------------------------------
-
-    /// Opens a file for an item: its id, and the server's limit
-    pub fn file_start(&mut self, item: &str, size: u64) -> Result<Result<FileSlot, FileRefusal>, Expired> {
-        let answer = self.authed("POST", &format!("/items/{item}/files"), Some(serde_json::to_vec(&json!({"size": size})).unwrap_or_default()))?;
-        match answer.status {
-            413 => return Ok(Err(FileRefusal::TooBig(answer.max_size()))),
-            403 => return Ok(Err(FileRefusal::NotAllowed)),
-            _ if !answer.ok() => return Err(Expired::Problem(answer.problem())),
-            _ => {}
-        }
-        let body = answer.json().map_err(Expired::Problem)?;
-        let file = body.get("fileId").and_then(Value::as_str).filter(|id| api::is_uuid(id)).ok_or(Expired::Problem(Problem::BadResponse))?.to_string();
-        let presigned = body.get("presigned").and_then(Value::as_bool).unwrap_or(false);
-        Ok(Ok(FileSlot { file, presigned, max_size: body.get("maxSize").and_then(Value::as_u64) }))
-    }
-
-    pub fn file_upload(&mut self, item: &str, file: &str, bytes: Vec<u8>) -> Result<Result<(), FileRefusal>, Expired> {
-        let answer = self.authed_with("PUT", &format!("/items/{item}/files/{file}"), Some(bytes), "application/octet-stream", &[])?;
-        match answer.status {
-            413 => Ok(Err(FileRefusal::TooBig(answer.max_size()))),
-            409 | 415 | 400 => Ok(Err(FileRefusal::Refused)),
-            _ if answer.ok() => Ok(Ok(())),
-            _ => Err(Expired::Problem(answer.problem())),
-        }
-    }
-
-    /// A file's bytes, at most `most`: more than that is not the file
-    pub fn file_download(&mut self, item: &str, file: &str, most: usize) -> Result<Option<Zeroizing<Vec<u8>>>, Expired> {
-        let answer = self.authed_with("GET", &format!("/items/{item}/files/{file}"), None, "", &[("Accept", "application/octet-stream".to_string())])?;
-        if answer.status == 404 {
-            return Ok(None);
-        }
-        if !answer.ok() {
-            return Err(Expired::Problem(answer.problem()));
-        }
-        if answer.body.len() > most {
-            return Ok(None);
-        }
-        Ok(Some(answer.body))
-    }
-
-    pub fn file_delete(&mut self, item: &str, file: &str) -> Result<(), Expired> {
-        let answer = self.authed("DELETE", &format!("/items/{item}/files/{file}"), None)?;
-        if answer.ok() || answer.status == 404 { Ok(()) } else { Err(Expired::Problem(answer.problem())) }
-    }
-}
-
-/// A value in a query: what is not plain is escaped
-fn query(text: &str) -> String {
-    text.bytes().map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b':') { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-}
-
-/// `410 full-sync-required`
-pub struct FullSync;
-
-/// What the server refused a write for
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refused {
-    /// 409 `stale-revision`: the item and the revision it holds (none when the item is not there)
-    Stale { item: Option<String>, current: Option<u64> },
-    /// 422 `invalid-revision`, `invalid-item` and the like: a bug here, or an id that is another kind's
-    Invalid(String),
-    TooLarge,
-}
-
-fn refusal_or<T>(answer: &Answer, ok: impl FnOnce(&Answer) -> Result<T, Problem>) -> Result<Result<T, Refused>, Expired> {
-    match (answer.status, answer.slug.as_deref()) {
-        (409, Some("stale-revision")) => Ok(Err(Refused::Stale { item: answer.item_id(), current: answer.current_revision() })),
-        (409, Some("already-exists")) | (422, _) | (400, Some("invalid-item" | "invalid-request")) => Ok(Err(Refused::Invalid(answer.slug.clone().unwrap_or_default()))),
-        (413, _) => Ok(Err(Refused::TooLarge)),
-        _ if answer.ok() => ok(answer).map(Ok).map_err(Expired::Problem),
-        _ => Err(Expired::Problem(answer.problem())),
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum FileRefusal {
-    /// 413: the server's limit, if it said
-    TooBig(Option<u64>),
-    /// The server keeps its files in a bucket, which the Vault does not use
-    Bucket,
-    /// 403: the account's file storage is off or spent
-    NotAllowed,
-    Refused,
-}
-
-pub struct FileSlot {
-    pub file: String,
-    pub presigned: bool,
-    pub max_size: Option<u64>,
-}
-
-/// A token pair and who it is for
-pub struct Tokens {
-    pub access: Zeroizing<String>,
-    pub refresh: Zeroizing<String>,
-    pub expires_in: i64,
-    pub user_id: String,
-    pub device_id: String,
 }
 
 pub enum SignedIn {
     Tokens(Tokens),
     /// A second step is owed: the challenge, and the methods the account has
     SecondStep { challenge: String, methods: Vec<String> },
-}
-
-pub struct BitwardenStart {
-    pub user_id: String,
-    pub key: String,
-    pub response: Vec<u8>,
-    pub ticket: String,
-    pub two_factor: Vec<String>,
 }
 
 fn tokens(body: &Value) -> Result<Tokens, Problem> {
@@ -648,7 +413,7 @@ impl ServerConfig {
 }
 
 /// The server is a Kemlock Server when, and only when, its own config says so: the answer is 200, JSON, `server` is
-/// `kemlock-server` and `apiVersions` holds `v1`. Anything else is not one, which keeps the Bitwarden back end.
+/// `kemlock-server` and `apiVersions` holds `v1`. Anything else is not one.
 pub fn read_config(answer: &Answer) -> Option<ServerConfig> {
     if answer.status != 200 || answer.body.len() > 512 * 1024 {
         return None;
@@ -668,11 +433,6 @@ pub fn read_config(answer: &Answer) -> Option<ServerConfig> {
 /// checked against the second, so a difference makes every proof fail
 pub fn same_domain(typed: &str, domain: &str) -> bool {
     super::dpop::htu(typed.trim_end_matches('/')).trim_end_matches('/') == super::dpop::htu(domain.trim_end_matches('/')).trim_end_matches('/')
-}
-
-/// Asked of the Bitwarden API's config: the hint that `/kem/v1` exists. Only a hint; the answer of `/kem/v1/config` decides.
-pub fn hints_kemlock(config: &Value) -> bool {
-    config.get("kemlock").and_then(|kemlock| kemlock.get("versions")).and_then(Value::as_array).is_some_and(|versions| versions.iter().any(|v| v.as_str() == Some("v1")))
 }
 
 #[cfg(test)]
@@ -695,13 +455,6 @@ mod tests {
         assert!(!same_domain("https://vault.test/x", "https://vault.test"));
     }
 
-    #[test]
-    fn the_bitwarden_configs_hint_is_only_a_hint() {
-        assert!(hints_kemlock(&json!({"kemlock": {"api": "https://x/kem/v1", "versions": ["v1"]}})));
-        assert!(!hints_kemlock(&json!({"server": {"name": "Vaultwarden"}})));
-        assert!(!hints_kemlock(&json!({"kemlock": {"versions": ["v2"]}})));
-    }
-
     fn answer(status: u16, body: Value) -> Answer {
         let slug = body.get("type").and_then(Value::as_str).and_then(|t| t.strip_prefix("urn:kemlock:problem:")).map(str::to_string);
         Answer { status, body: Zeroizing::new(serde_json::to_vec(&body).unwrap()), headers: Vec::new(), slug }
@@ -712,7 +465,7 @@ mod tests {
         let ok = answer(200, json!({"server": "kemlock-server", "apiVersions": ["v1"], "version": "0.1.2", "domain": "http://x", "features": ["opaque", "dpop", "sync"]}));
         let config = read_config(&ok).unwrap();
         assert!(config.has("dpop") && !config.has("manifest"));
-        assert!(read_config(&answer(200, json!({"server": "Vaultwarden", "apiVersions": ["v1"]}))).is_none());
+        assert!(read_config(&answer(200, json!({"server": "something-else", "apiVersions": ["v1"]}))).is_none());
         assert!(read_config(&answer(200, json!({"server": "kemlock-server", "apiVersions": ["v2"]}))).is_none());
         assert!(read_config(&answer(404, json!({}))).is_none());
     }

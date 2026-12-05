@@ -1,7 +1,7 @@
-//! A sync run on the Kemlock API (`spec-protocol.md` 5, 6, 7, 10; `spec-items.md`): read what changed since the cursor, check it
+//! A sync run on the Kemlock API (`spec-protocol.md` 5, 6, 7; `spec-items.md`): read what changed since the cursor, check it
 //! against the signed manifest, decide for each item what moved where, write to the server (batches, files, the manifest), and say
-//! what the vault should write, as `sync::merge`'s run does for Bitwarden: the same `Outcome`, which the service puts in place a
-//! slice at a time, each group only if the items it was decided from are still as they were.
+//! what the vault should write, as an `Outcome`, which the service puts in place a slice at a time, each group only if the items it
+//! was decided from are still as they were.
 //!
 //! A link is one item of the server (`Link.cipher` is its id) and, when it is one of this client's, the vault item it pairs with.
 //! What the link keeps in `raw` is what the cache needs: the item's kind, revision, hash and, for an item this client reads, the
@@ -30,7 +30,7 @@ use super::account::{self, Account};
 use super::api::{FileRefusal, FullSync, KemApi, Page, Refused};
 use super::dpop::DpopKey;
 use super::items::{self, Mapped, Taken};
-use super::state::{MoveRecord, News};
+use super::state::News;
 use super::word;
 
 /// The most items one batch holds, and the most JSON: the server's limits are 500 and 2 MiB
@@ -133,7 +133,7 @@ impl Cached {
         if self.retry {
             raw["retry"] = json!(true);
         }
-        Link { cipher: id.to_string(), revision: self.revision.to_string(), raw, deleted: self.deleted, sealed: false, seal: 0, atts: Vec::new(), file: None, made: self.made, parts: self.part.iter().cloned().collect() }
+        Link { cipher: id.to_string(), revision: self.revision.to_string(), raw, deleted: self.deleted, made: self.made, parts: self.part.iter().cloned().collect() }
     }
 
     fn entry(&self, id: &str) -> Option<Entry> {
@@ -217,9 +217,6 @@ struct Run<'a> {
     groups: BTreeMap<String, Group>,
     planned: Vec<Planned>,
     report: Report,
-    sent_hashes: BTreeMap<String, String>,
-    /// The revision each of them was written at
-    sent_revisions: BTreeMap<String, u64>,
     first_pull: bool,
     /// The vault items the links paired at the start of the run, with their items: only those can leave (an item this run paired is not a leaver)
     linked: Vec<((String, String), String)>,
@@ -353,11 +350,9 @@ fn classify(run: &Run<'_>, wire: &WireItem) -> Result<Seen, Problem> {
     if Uuid::parse(&id).is_err() {
         return Err(bad());
     }
-    // A Bitwarden copy: opaque, listed by the hash of its bytes
+    // Every item of the account is a `kem1` item: any other format is not what the protocol says
     if wire.format != "kem1" {
-        let bytes = if wire.deleted { None } else { Some(wire.ciphertext.as_deref().and_then(|c| b64_decode(c).ok()).ok_or_else(bad)?) };
-        let hash = bytes.as_deref().map_or([0; 32], sha256);
-        return Ok(Seen::Item { id, cached: Box::new(Cached { kind: wire.kind.clone(), format: wire.format.clone(), revision: wire.revision, hash, deleted: wire.deleted, key_version: wire.key_version, plain: None, part: None, file: None, held: false, retry: false, made: false }) });
+        return Err(bad());
     }
     // A tombstone with ciphertext, a live item without, a bad length: the server is not honest
     let kem = wire.kem1().map_err(|_| bad())?;
@@ -530,7 +525,7 @@ fn paired<'a>(run: &Run<'a>, id: &str, cached: &Cached) -> Option<&'a Local> {
     if let Some(part) = &cached.part {
         return run.local_of(part);
     }
-    // A vault item an adoption paired with this item (the move), or one with the plaintext's own id, not linked to anything yet
+    // A vault item this run paired with this item, or one with the plaintext's own id, not linked to anything yet
     if let Some(key) = run.by_part.iter().find(|(_, other)| other.as_str() == id).map(|(key, _)| key.clone()) {
         return run.locals.get(&key).copied();
     }
@@ -824,7 +819,7 @@ fn take_theirs(run: &mut Run<'_>, id: &str, local: &Local, theirs: Local) {
 // --- Sending ------------------------------------------------------------------------------------------------------------------
 
 /// Plans what the vault has that the server lacks or has differently
-fn plan_local(run: &mut Run<'_>, connection: &Connection, fresh: &BTreeSet<String>, redo: &BTreeSet<String>, churn: &mut (usize, usize)) {
+fn plan_local(run: &mut Run<'_>, connection: &Connection, fresh: &BTreeSet<String>, churn: &mut (usize, usize)) {
     let mut locals: Vec<&Local> = run.locals.values().copied().collect();
     locals.sort_by(|a, b| (&a.kind, &a.id).cmp(&(&b.kind, &b.id)));
     for local in locals {
@@ -846,13 +841,11 @@ fn plan_local(run: &mut Run<'_>, connection: &Connection, fresh: &BTreeSet<Strin
                     continue;
                 }
                 // What was read this run was decided with the vault's item in front of it: a merge that had to be sent is planned already
-                // (an item the move's check found different is sent again whatever was read: the server's copy is not what was sent)
-                let again = redo.contains(&id);
-                if (fresh.contains(&id) && !again) || run.planned.iter().any(|planned| planned.id == id) {
+                if fresh.contains(&id) || run.planned.iter().any(|planned| planned.id == id) {
                     continue;
                 }
-                let moved = again || c.part.as_ref().is_none_or(|part| part.hash != map::hash(local));
-                if moved {
+                let changed = c.part.as_ref().is_none_or(|part| part.hash != map::hash(local));
+                if changed {
                     match run.plan_write(local, &id) {
                         Ok(()) => run.report.sent += 1,
                         Err(why) => run.refuse(&format!("{}.{}", local.kind, local.id), why),
@@ -986,10 +979,6 @@ fn send(session: &mut Session<'_>, run: &mut Run<'_>) -> Result<bool, Problem> {
                 let _ = session.call(|api| api.file_delete(&plan.id, server));
             }
         }
-        if let Some(hash) = plan.cached.plain.as_ref().map(items::canonical) {
-            run.sent_hashes.insert(plan.id.clone(), hex32(&sha256(&hash)));
-            run.sent_revisions.insert(plan.id.clone(), plan.cached.revision);
-        }
         run.cache.insert(plan.id.clone(), plan.cached);
         run.touched.insert(plan.id);
     }
@@ -1031,64 +1020,18 @@ fn sign_manifest(session: &mut Session<'_>, run: &Run<'_>, counter: &mut u64, sh
     Err(Problem::Kemlock(word::MANIFEST_INVALID))
 }
 
-// --- The move's check ------------------------------------------------------------------------------------------------------
-
-/// Reads everything again from nothing and holds it to what the move sent (`spec-protocol.md` 10.2, step 4)
-fn check_move(session: &mut Session<'_>, run: &Run<'_>, record: &mut MoveRecord) -> Result<Vec<String>, Problem> {
-    // Per item: its revision, and what it opens to unless it is deleted
-    let mut found: BTreeMap<String, (u64, Option<Value>)> = BTreeMap::new();
-    let mut since: Option<String> = None;
-    while let Ok(Some(page)) = session.call(|api| api.sync(since.as_deref()))? {
-        for wire in &page.items {
-            let Ok(kem) = wire.kem1() else { continue };
-            if kem.owner != run.owner {
-                continue;
-            }
-            if kem.deleted() {
-                found.insert(wire.id.clone(), (kem.revision, None));
-            } else if let Ok((_, json)) = kem.open(&run.account.item_wrap)
-                && let Ok(plain) = serde_json::from_slice::<Value>(&json)
-            {
-                found.insert(wire.id.clone(), (kem.revision, Some(plain)));
-            }
-        }
-        if !page.more {
-            break;
-        }
-        since = Some(page.cursor);
-    }
-    let mut differs = Vec::new();
-    let mut edited = Vec::new();
-    for (id, hash) in &record.sent {
-        match found.get(id) {
-            Some((_, Some(plain))) if hex32(&sha256(&items::canonical(plain))) == *hash => {}
-            // Written at a later revision than the move's, or deleted since: someone changed it after the copy, which is no mismatch
-            Some((revision, _)) if record.revisions.get(id).is_some_and(|sent| revision > sent) => edited.push(id.clone()),
-            _ => differs.push(id.clone()),
-        }
-    }
-    for id in edited {
-        record.sent.remove(&id);
-        record.revisions.remove(&id);
-    }
-    Ok(differs)
-}
-
 // --- A run --------------------------------------------------------------------------------------------------------------------
 
 pub fn run(http: &mut dyn Http, convert: &dyn Convert, input: Input, persist: &Persist<'_>) -> Outcome {
     let Input { connection, access, links, mut locals, accept, full, now_ms, local_unreadable, links_unreadable } = input;
-    let mut outcome = Outcome { problem: None, access: None, refresh: None, revision: None, groups: Vec::new(), report: Report::default(), churn: 0, accepted: accept, purge: Vec::new(), no_files: None, files_read: connection.files_read, pending: connection.pending.clone(), kemlock: None };
+    let mut outcome = Outcome { problem: None, access: None, refresh: None, groups: Vec::new(), report: Report::default(), churn: 0, accepted: accept, kemlock: None };
     if links_unreadable {
         outcome.problem = Some(Problem::LinksUnreadable);
     } else if local_unreadable > 0 {
         outcome.problem = Some(Problem::LocalUnreadable(local_unreadable));
-    } else if connection.kemlock.is_none() {
-        outcome.problem = Some(Problem::CannotOpen);
     }
-    if outcome.problem.is_none()
-        && let Some(state) = &connection.kemlock
-    {
+    if outcome.problem.is_none() {
+        let state = &connection.kemlock;
         let server: Server = connection.server();
         match (account::open_state(&connection.user_key, &connection.user_id, state), DpopKey::from_hex(&state.dpop_key)) {
             (Ok(account), Some(key)) => {
@@ -1122,7 +1065,7 @@ pub fn run(http: &mut dyn Http, convert: &dyn Convert, input: Input, persist: &P
 
 #[allow(clippy::too_many_arguments)]
 fn attempts(session: &mut Session<'_>, convert: &dyn Convert, connection: &Connection, account: Account, owner: Owner, links: &[Link], locals: &[Local], accept: bool, full: bool, now_ms: i64, outcome: &mut Outcome, news: &mut News) -> Result<(), Problem> {
-    let state = connection.kemlock.clone().unwrap_or_default();
+    let state = connection.kemlock.clone();
     let mut account = Some(account);
     for _ in 1..=ATTEMPTS {
         let keys = match account.take() {
@@ -1144,8 +1087,6 @@ fn attempts(session: &mut Session<'_>, convert: &dyn Convert, connection: &Conne
             groups: BTreeMap::new(),
             planned: Vec::new(),
             report: Report::default(),
-            sent_hashes: BTreeMap::new(),
-            sent_revisions: BTreeMap::new(),
             first_pull: links.is_empty(),
             linked: Vec::new(),
             trashed_now: BTreeSet::new(),
@@ -1154,13 +1095,6 @@ fn attempts(session: &mut Session<'_>, convert: &dyn Convert, connection: &Conne
             for part in &link.parts {
                 run.by_part.insert((part.kind.clone(), part.id.clone()), link.cipher.clone());
                 run.linked.push(((part.kind.clone(), part.id.clone()), link.cipher.clone()));
-            }
-        }
-        // Items this client was told to adopt (the move: Kemlock's own item for a login both hold) are paired before anything is read
-        for adoption in &state.adopt {
-            let id = item_uuid(&owner, &adoption.entry).to_string();
-            if !run.by_part.contains_key(&(adoption.kind.clone(), adoption.id.clone())) && !run.cache.contains_key(&id) {
-                run.by_part.insert((adoption.kind.clone(), adoption.id.clone()), id);
             }
         }
         match steps(session, &mut run, connection, &state, accept, full, now_ms, outcome, news)? {
@@ -1233,8 +1167,7 @@ fn steps(session: &mut Session<'_>, run: &mut Run<'_>, connection: &Connection, 
     let mut churn = (0usize, 0usize);
     decide(session, run, &fresh, &mut churn)?;
     let links_total = run.cache.values().filter(|c| c.part.is_some()).count();
-    let redo: BTreeSet<String> = state.moved.as_ref().filter(|record| record.finished_ms.is_none()).map(|record| record.redo.iter().cloned().collect()).unwrap_or_default();
-    plan_local(run, connection, &fresh, &redo, &mut churn);
+    plan_local(run, connection, &fresh, &mut churn);
     if !accept && !run.first_pull {
         let (removed, arriving) = churn;
         let total = removed + arriving;
@@ -1249,27 +1182,11 @@ fn steps(session: &mut Session<'_>, run: &mut Run<'_>, connection: &Connection, 
     outcome.churn = if run.first_pull { 0 } else { u32::try_from(churn.0 + churn.1).unwrap_or(u32::MAX) };
 
     let wrote = !run.planned.is_empty();
-    let moving = state.moved.as_ref().filter(|record| record.finished_ms.is_none()).cloned();
     if !send(session, run)? {
         return Ok(Step::Again);
     }
     if wrote || accept && checked.listed.len() != run.cache.len() {
         sign_manifest(session, run, &mut counter, &mut sha)?;
-    }
-    if let Some(mut record) = moving {
-        record.sent.extend(std::mem::take(&mut run.sent_hashes));
-        record.revisions.extend(std::mem::take(&mut run.sent_revisions));
-        let differs = check_move(session, run, &mut record)?;
-        if differs.is_empty() {
-            record.finished_ms = Some(now_ms);
-            record.redo.clear();
-        } else {
-            record.redone += 1;
-            record.redo = differs;
-            news.moved = Some(record);
-            return Err(Problem::Kemlock(word::MOVE_CHECK));
-        }
-        news.moved = Some(record);
     }
     // Links: every item this run read or wrote, and the parts that went
     let touched: Vec<String> = run.touched.iter().cloned().collect();
@@ -1285,9 +1202,6 @@ fn steps(session: &mut Session<'_>, run: &mut Run<'_>, connection: &Connection, 
     news.manifest_counter = Some(counter);
     news.manifest_sha256 = sha;
     news.held = Some(held_since.into_iter().filter(|(id, _)| run.cache.get(id).is_some_and(|c| c.held)).collect());
-    if !state.adopt.is_empty() {
-        news.adopted = true;
-    }
     Ok(Step::Done(std::mem::take(&mut run.report)))
 }
 

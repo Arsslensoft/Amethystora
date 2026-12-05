@@ -14,7 +14,6 @@ use crate::kemlock::master::KdfParams;
 use crate::sync::address::Server;
 use crate::sync::api::Problem;
 use crate::sync::convert::Direct;
-use crate::sync::crypto::Kdf;
 use crate::sync::map::{self, Local};
 use crate::sync::merge::{Access, Connection, Link, Outcome};
 
@@ -47,8 +46,6 @@ pub struct Tweak {
     pub start: Option<Start>,
     pub pinned: Option<KdfParams>,
     pub device_id: Option<String>,
-    pub bitwarden_device: Option<String>,
-    pub opaque_seen: bool,
 }
 
 impl Tweak {
@@ -62,8 +59,6 @@ impl Tweak {
             start: self.start.or(self.send_email.then_some(Start::Email)),
             pinned: self.pinned,
             device_id: self.device_id.as_deref(),
-            bitwarden_device: self.bitwarden_device.as_deref(),
-            opaque_seen: self.opaque_seen,
             dpop: key,
         }
     }
@@ -75,7 +70,7 @@ pub fn sign(fake: &mut FakeKemlock, email: &str, password: &str, key: &DpopKey, 
     tweak(&mut tweaked);
     let address = fake.server();
     let attempt = tweaked.attempt(&address, email, password, key);
-    signin::sign_in(fake, &attempt, &fake::derive, &fake::bitwarden_derive)
+    signin::sign_in(fake, &attempt, &fake::derive)
 }
 
 pub fn connected(step: Result<Step, Problem>) -> Connected {
@@ -87,36 +82,26 @@ pub fn connected(step: Result<Step, Problem>) -> Connected {
     }
 }
 
-/// The connection the service would keep after a sign-in: the root key where the Bitwarden user key goes, the refresh token, the state
+/// The connection the service would keep after a sign-in: the account's root key, the refresh token, the state
 pub fn connection_of(connected: &Connected, address: &Server, email: &str) -> Connection {
     Connection {
         address: address.address.clone(),
-        identity: address.identity.clone(),
-        api: address.api.clone(),
         email: email.to_string(),
         user_id: connected.tokens.user_id.clone(),
         user_key: crate::seal::hex(connected.root.as_bytes()),
-        protected_key: String::new(),
-        kdf: Kdf { kind: 1, iterations: 3, memory: Some(64), parallelism: Some(4) },
         device: "dev-1".into(),
-        api_key: None,
         refresh: Some(connected.tokens.refresh.to_string()),
-        remember: None,
         ca: None,
         pin: None,
         choices: BTreeMap::new(),
         // Keys, certificates and files go only once chosen (Connection::kind_choice): the person here has turned them on, as the
         // window's Export question does. every_kind_but_keys_certificates_and_files_is_on_by_default holds the default itself
         kinds: crate::sync::kinds::OFF_BY_DEFAULT.iter().map(|kind| (kind.to_string(), "on".to_string())).collect(),
-        no_files: None,
-        files_read: false,
-        pending: Vec::new(),
-        last_revision: None,
         last_success_ms: None,
         last: None,
         waiting_since_ms: None,
         recent: Vec::new(),
-        kemlock: Some(connected.state.clone()),
+        kemlock: connected.state.clone(),
     }
 }
 
@@ -225,8 +210,8 @@ impl Client {
             self.connection.refresh = Some(refresh.to_string());
         }
         self.access = outcome.access.take();
-        if let (Some(news), Some(state)) = (outcome.kemlock.take(), self.connection.kemlock.as_mut()) {
-            state.apply(news);
+        if let Some(news) = outcome.kemlock.take() {
+            self.connection.kemlock.apply(news);
         }
     }
 

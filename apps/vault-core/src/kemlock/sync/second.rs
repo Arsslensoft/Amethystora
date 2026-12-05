@@ -2,9 +2,9 @@
 //! person is offered them, how a choice is read, and the one that needs more than a code: a security key or passkey (the assertion
 //! the key signs and the credential the server reads it as). Nothing here talks to the network or to a key: the service asks the server, and a terminal asks the key.
 //!
-//! The numbers are Bitwarden's provider numbers, which the service's socket already speaks: 0 an authenticator app, 1 an email's
-//! code, 3 a YubiKey OTP (only Bitwarden's API has it: Kemlock's API does not, so a Kemlock account's `yubikey` and `duo` are unsupported names,
-//! and the YubiKey is used as a security key instead), 7 a security key or passkey, 8 the recovery code.
+//! The numbers are the provider numbers the service's socket speaks: 0 an authenticator app, 1 an email's code, 7 a security key or
+//! passkey, 8 the recovery code. A YubiKey's one-time codes and Duo are not done: a Kemlock account's `yubikey` and `duo` are unsupported
+//! names, and a YubiKey is used as a security key instead.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -19,7 +19,6 @@ use super::word;
 
 pub const TOTP: u8 = 0;
 pub const EMAIL: u8 = 1;
-pub const YUBIKEY: u8 = 3;
 pub const WEBAUTHN: u8 = 7;
 pub const RECOVERY: u8 = 8;
 
@@ -90,7 +89,6 @@ pub fn choose(typed: &str, providers: &[u8]) -> Option<u8> {
         match typed.as_str() {
             "authenticator" | "app" | "totp" => Some(TOTP),
             "email" | "mail" => Some(EMAIL),
-                "yubikey" | "otp" => Some(YUBIKEY),
             "key" | "security" | "security-key" | "passkey" | "webauthn" | "fido" | "fido2" => Some(WEBAUTHN),
             "recovery" => Some(RECOVERY),
             _ => None,
@@ -242,7 +240,7 @@ mod tests {
         assert_eq!(only.unsupported, vec!["yubikey".to_string(), "duo".to_string()]);
         assert_eq!(provider_of("yubikey"), None);
         assert_eq!(provider_of("duo"), None);
-        assert_eq!(method_of(YUBIKEY), None);
+        assert_eq!(method_of(3), None);
     }
 
     #[test]
@@ -273,8 +271,7 @@ mod tests {
         assert_eq!(choose("0", &providers), None);
         assert_eq!(choose("pigeon", &providers), None);
         assert_eq!(choose("app", &[TOTP, RECOVERY]), Some(TOTP));
-        // Bitwarden's login offers a YubiKey's OTP, which is its own
-        assert_eq!(choose("yubikey", &[YUBIKEY, RECOVERY]), Some(YUBIKEY));
+        assert_eq!(choose("yubikey", &[TOTP, RECOVERY]), None);
         assert_eq!(choose("", &[RECOVERY, TOTP]), Some(TOTP));
     }
 

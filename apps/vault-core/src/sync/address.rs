@@ -1,13 +1,11 @@
-//! Choosing a server (spec 1): from what the person typed, the two bases a connection ever uses, and the origins the network
-//! service may reach. No URL a server hands over is ever used.
+//! Choosing a server: from what the person typed, the address every request goes under, and the origin the network service may
+//! reach. No URL a server hands over is ever used.
 
 /// Where a connected account's requests go
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Server {
     /// What the person typed, tidied: what is shown and kept
     pub address: String,
-    pub identity: String,
-    pub api: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,8 +14,6 @@ pub enum Refused {
     NotAnAddress,
     /// Plain http to a host other than this machine
     NotHttps,
-    /// Bitwarden's government region: out of scope
-    Unsupported,
 }
 
 impl Refused {
@@ -25,7 +21,6 @@ impl Refused {
         match self {
             Refused::NotAnAddress => "not-an-address",
             Refused::NotHttps => "not-https",
-            Refused::Unsupported => "unsupported-server",
         }
     }
 }
@@ -88,20 +83,6 @@ impl Server {
         if !typed.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(Refused::NotAnAddress);
         }
-        let bare = typed.trim_end_matches('/').to_ascii_lowercase();
-        let bare = bare.strip_prefix("https://").unwrap_or(&bare);
-        for (names, region) in [(["bitwarden.com", "vault.bitwarden.com"], "com"), (["bitwarden.eu", "vault.bitwarden.eu"], "eu")] {
-            if names.contains(&bare) {
-                return Ok(Server {
-                    address: format!("https://vault.bitwarden.{region}"),
-                    identity: format!("https://identity.bitwarden.{region}"),
-                    api: format!("https://api.bitwarden.{region}"),
-                });
-            }
-        }
-        if bare.contains("bitwarden-gov.com") {
-            return Err(Refused::Unsupported);
-        }
         let with_scheme = if typed.contains("://") { typed.to_string() } else { format!("https://{typed}") };
         let address = with_scheme.trim_end_matches('/').to_string();
         let (scheme, host, _, path) = split_url(&address).ok_or(Refused::NotAnAddress)?;
@@ -111,27 +92,19 @@ impl Server {
         if scheme != "https" && !loopback(&host) {
             return Err(Refused::NotHttps);
         }
-        Ok(Server { identity: format!("{address}/identity"), api: format!("{address}/api"), address })
+        Ok(Server { address })
     }
 
-    /// Bitwarden's own servers, which keep attachments at a storage host this program never contacts (spec-attachments 2.4)
-    pub fn is_cloud(&self) -> bool {
-        ["https://vault.bitwarden.com", "https://vault.bitwarden.eu"].contains(&self.address.as_str())
-    }
-
-    /// The origins of the two bases: all a connection ever reaches
+    /// The origin of the address: all a connection ever reaches
     pub fn origins(&self) -> Vec<String> {
-        let mut origins: Vec<String> = [&self.identity, &self.api].iter().filter_map(|base| origin_of(base)).collect();
-        origins.dedup();
-        origins
+        origin_of(&self.address).into_iter().collect()
     }
 
-    /// Only for tests against a server on a test network, which answers plain http there (plans/vault-sync/IMPLEMENTERS.md 3).
-    /// The shipped program has no way to it: no setting and no variable.
+    /// Only for tests against a server on a test network, which answers plain http there. The shipped program has no way to it: no
+    /// setting and no variable.
     #[cfg(any(test, feature = "plain-http-for-tests"))]
     pub fn plain_for_tests(address: &str) -> Server {
-        let address = address.trim_end_matches('/').to_string();
-        Server { identity: format!("{address}/identity"), api: format!("{address}/api"), address }
+        Server { address: address.trim_end_matches('/').to_string() }
     }
 }
 
@@ -140,16 +113,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_address_comes_to_two_bases() {
-        let cloud = Server::from_address("bitwarden.com").unwrap();
-        assert_eq!((cloud.identity.as_str(), cloud.api.as_str()), ("https://identity.bitwarden.com", "https://api.bitwarden.com"));
-        assert_eq!(Server::from_address("https://vault.bitwarden.eu/").unwrap().api, "https://api.bitwarden.eu");
-        let own = Server::from_address("https://vault.example.test/bw//").unwrap();
-        assert_eq!(own.identity, "https://vault.example.test/bw/identity");
-        assert_eq!(own.api, "https://vault.example.test/bw/api");
+    fn an_address_comes_to_one_origin() {
+        let own = Server::from_address("https://vault.example.test/kem//").unwrap();
+        assert_eq!(own.address, "https://vault.example.test/kem");
         assert_eq!(own.origins(), vec!["https://vault.example.test:443".to_string()]);
         assert_eq!(Server::from_address("vault.example.test:8443").unwrap().origins(), vec!["https://vault.example.test:8443".to_string()]);
-        assert_eq!(cloud.origins().len(), 2);
     }
 
     #[test]
@@ -166,7 +134,6 @@ mod tests {
         assert_eq!(Server::from_address("https://vault.example.test/a\u{202e}b"), Err(Refused::NotAnAddress));
         assert_eq!(Server::from_address("https://vault.example.test/\u{200f}"), Err(Refused::NotAnAddress));
         assert_eq!(Server::from_address("https://v\u{e4}ult.example.test"), Err(Refused::NotAnAddress));
-        assert_eq!(Server::from_address("https://bitwarden-gov.com"), Err(Refused::Unsupported));
     }
 
     #[test]

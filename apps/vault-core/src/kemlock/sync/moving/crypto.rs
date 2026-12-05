@@ -1,5 +1,5 @@
-//! The account's cryptography (spec 2 and 4): the KDFs within bounds, the stretch, the master password hash, the 64-byte
-//! keys and type 2 EncStrings. Nothing else: no RSA, no type 0, no key is ever made for an account here.
+//! The old server's cryptography, read only: the KDFs within bounds, the stretch, the master password hash, the 64-byte keys and
+//! type 2 EncStrings opened. Nothing else: no RSA, no type 0, and nothing is ever sealed for the server here.
 
 use std::fmt;
 
@@ -11,9 +11,22 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
-use super::bounds;
+use crate::sync::api::KdfProblem;
 
 type HmacSha256 = Hmac<Sha256>;
+
+/// The KDF settings this client computes at all
+pub mod bounds {
+    pub const PBKDF2_FLOOR: u32 = 100_000;
+    /// Below this, and at or above the floor, the person is shown the number and confirms
+    pub const PBKDF2_CONFIRM_BELOW: u32 = 600_000;
+    pub const PBKDF2_MOST: u32 = 2_000_000;
+    pub const ARGON2_PASSES: (u32, u32) = (2, 10);
+    pub const ARGON2_MIB: (u32, u32) = (16, 1024);
+    /// Above this much memory the person confirms first: it is spent in a child process of its own, and one that a server asked for
+    pub const ARGON2_CONFIRM_ABOVE_MIB: u32 = 256;
+    pub const ARGON2_LANES: (u32, u32) = (1, 16);
+}
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
@@ -28,6 +41,7 @@ impl SymKey {
         Some(SymKey(Zeroizing::new(*bytes)))
     }
 
+    #[cfg(any(test, feature = "fake-server"))]
     pub fn random() -> SymKey {
         let mut key = Zeroizing::new([0u8; 64]);
         crate::seal::random(&mut key[..]);
@@ -55,7 +69,7 @@ impl fmt::Debug for SymKey {
 
 // --- KDF settings ---------------------------------------------------------------------------------------------------
 
-/// The account's KDF as the server describes it: `kind` 0 PBKDF2-SHA256, 1 Argon2id; memory in MiB
+/// The account's KDF as the old server describes it: `kind` 0 PBKDF2-SHA256, 1 Argon2id; memory in MiB
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kdf {
     pub kind: u8,
@@ -64,30 +78,6 @@ pub struct Kdf {
     pub memory: Option<u32>,
     #[serde(default)]
     pub parallelism: Option<u32>,
-}
-
-/// Why settings are not computed
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KdfProblem {
-    /// A KDF this client does not know
-    Unknown,
-    /// Less work than the floor: cheap to attack offline
-    TooWeak,
-    /// More than a machine should spend: a server could use up its memory or an hour of its processor
-    TooStrong,
-    /// Less than the last login used, or another KDF: a server lowering the work (BW07)
-    BelowPin,
-}
-
-impl KdfProblem {
-    pub fn name(self) -> &'static str {
-        match self {
-            KdfProblem::Unknown => "kdf-unknown",
-            KdfProblem::TooWeak => "kdf-too-weak",
-            KdfProblem::TooStrong => "kdf-too-strong",
-            KdfProblem::BelowPin => "kdf-lowered",
-        }
-    }
 }
 
 fn within(value: Option<u32>, (low, high): (u32, u32)) -> Result<u32, KdfProblem> {
@@ -100,7 +90,7 @@ fn within(value: Option<u32>, (low, high): (u32, u32)) -> Result<u32, KdfProblem
 }
 
 impl Kdf {
-    /// Within the bounds of spec 2.1. Ok(true) when the person must confirm first (PBKDF2 between the floor and 600,000).
+    /// Within the bounds. Ok(true) when the person must confirm first (PBKDF2 between the floor and 600,000).
     pub fn check(&self) -> Result<bool, KdfProblem> {
         match self.kind {
             0 => {
@@ -121,15 +111,6 @@ impl Kdf {
             }
             _ => Err(KdfProblem::Unknown),
         }
-    }
-
-    /// Asks for less work than `pinned` in any parameter, or is another KDF. A raise is taken.
-    pub fn below(&self, pinned: &Kdf) -> bool {
-        if self.kind != pinned.kind {
-            return true;
-        }
-        let less = |a: Option<u32>, b: Option<u32>| a.unwrap_or(0) < b.unwrap_or(0);
-        self.iterations < pinned.iterations || less(self.memory, pinned.memory) || less(self.parallelism, pinned.parallelism)
     }
 
     /// The same settings, with PBKDF2's absent memory and lanes taken as equal to zero ones
@@ -271,13 +252,15 @@ impl EncString {
         Ok(Zeroizing::new(text.to_string()))
     }
 
-    /// A fresh IV from the kernel for every string, never reused
+    /// A fresh IV from the kernel for every string: for the tests and the test server, which make what an old server holds
+    #[cfg(any(test, feature = "fake-server"))]
     pub fn seal(key: &SymKey, plain: &[u8]) -> EncString {
         let mut iv = [0u8; 16];
         crate::seal::random(&mut iv);
         EncString::seal_with_iv(key, plain, iv)
     }
 
+    #[cfg(any(test, feature = "fake-server"))]
     pub(crate) fn seal_with_iv(key: &SymKey, plain: &[u8], iv: [u8; 16]) -> EncString {
         let aes = Aes256::new_from_slice(key.enc()).expect("a 32-byte key");
         let pad = 16 - plain.len() % 16;
@@ -298,32 +281,13 @@ impl EncString {
         EncString { iv, ct: ct.to_vec(), mac }
     }
 
+    #[cfg(any(test, feature = "fake-server"))]
     pub fn text(&self) -> String {
         format!("2.{}|{}|{}", B64.encode(self.iv), B64.encode(&self.ct), B64.encode(self.mac))
     }
-
-    /// The binary form an attachment's file is kept in (spec-attachments 3.4): the type byte, the IV, the MAC, the ciphertext
-    pub fn binary(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(49 + self.ct.len());
-        out.push(2);
-        out.extend_from_slice(&self.iv);
-        out.extend_from_slice(&self.mac);
-        out.extend_from_slice(&self.ct);
-        out
-    }
-
-    /// The binary form read: at least 65 bytes, whole blocks after the 49 of the head, and type byte 2, nothing else
-    pub fn from_binary(bytes: &[u8]) -> Result<EncString, Unreadable> {
-        if bytes.len() < 65 || !(bytes.len() - 49).is_multiple_of(16) || bytes[0] != 2 {
-            return Err(Unreadable);
-        }
-        let iv: [u8; 16] = bytes[1..17].try_into().map_err(|_| Unreadable)?;
-        let mac: [u8; 32] = bytes[17..49].try_into().map_err(|_| Unreadable)?;
-        Ok(EncString { iv, ct: bytes[49..].to_vec(), mac })
-    }
 }
 
-/// A key wrapped as a type 2 EncString under another, opened: exactly 64 bytes, or refused (spec 4.3, 4.4)
+/// A key wrapped as a type 2 EncString under another, opened: exactly 64 bytes, or refused 
 pub fn open_key(wrapped: &str, under: &SymKey) -> Result<SymKey, Unreadable> {
     let plain = EncString::parse(wrapped)?.open(under)?;
     SymKey::from_slice(&plain).ok_or(Unreadable)
@@ -332,10 +296,6 @@ pub fn open_key(wrapped: &str, under: &SymKey) -> Result<SymKey, Unreadable> {
 /// The plaintext length of a wrapped key, to tell the newer format (longer than 64) from a wrong key
 pub fn wrapped_length(wrapped: &str, under: &SymKey) -> Option<usize> {
     EncString::parse(wrapped).ok()?.open(under).ok().map(|plain| plain.len())
-}
-
-pub fn seal_text(key: &SymKey, text: &str) -> String {
-    EncString::seal(key, text.as_bytes()).text()
 }
 
 pub fn open_text(text: &str, key: &SymKey) -> Result<Zeroizing<String>, Unreadable> {
@@ -463,16 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn vector_7_the_length_formula() {
-        for (plain, chars) in [(11, 96), (687, 992), (3695, 5000), (7439, 9992), (74_943, 100_000)] {
-            assert_eq!(crate::sync::lengths::encstring(plain), chars);
-            assert_eq!(EncString::seal(&user_key(), &vec![b'x'; plain]).text().len(), chars);
-        }
-        assert!(crate::sync::lengths::encstring(688) > 1000);
-    }
-
-    #[test]
-    fn the_bounds_and_the_pin() {
+    fn the_bounds() {
         let pbkdf2 = |n| Kdf { kind: 0, iterations: n, memory: None, parallelism: None };
         let argon = |t, m, p| Kdf { kind: 1, iterations: t, memory: Some(m), parallelism: Some(p) };
         assert_eq!(pbkdf2(99_999).check(), Err(KdfProblem::TooWeak));
@@ -494,15 +445,6 @@ mod tests {
         assert_eq!(Kdf { kind: 2, iterations: 3, memory: None, parallelism: None }.check(), Err(KdfProblem::Unknown));
         // Nothing out of bounds is ever computed
         assert_eq!(master_key(b"x", "a@b", &pbkdf2(5000)).err(), Some(KdfProblem::TooWeak));
-        // The pin: less in any parameter, or another KDF, is below; more is a raise
-        assert!(pbkdf2(600_000).below(&pbkdf2(600_001)));
-        assert!(!pbkdf2(700_000).below(&pbkdf2(600_000)));
-        assert!(argon(3, 32, 4).below(&argon(3, 64, 4)));
-        assert!(argon(3, 64, 2).below(&argon(3, 64, 4)));
-        assert!(argon(2, 64, 4).below(&argon(3, 64, 4)));
-        assert!(!argon(3, 128, 4).below(&argon(3, 64, 4)));
-        assert!(pbkdf2(2_000_000).below(&argon(2, 16, 1)));
-        assert!(argon(10, 1024, 16).below(&pbkdf2(100_000)));
     }
 
     #[test]

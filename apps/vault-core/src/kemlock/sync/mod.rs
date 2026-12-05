@@ -1,9 +1,12 @@
-//! The Vault on Kemlock Server's own API (`/kem/v1`): plans/vault-kemlock, written from `spec-protocol.md` and `spec-items.md`
-//! beside the Bitwarden back end (`crate::sync`), which it never touches. Nothing here opens a socket or a file: the service
-//! gives a run an `Http` that reaches the network service, the vault's items and the connection, and writes back what the run says.
+//! The Vault on Kemlock Server's own API (`/kem/v1`): plans/vault-kemlock, written from `spec-protocol.md` and `spec-items.md`. Nothing
+//! here opens a socket or a file: the service gives a run an `Http` that reaches the network service, the vault's items and the
+//! connection, and writes back what the run says.
 //!
 //! No libcrypto: every byte format is `crate::kemlock`'s, in pure Rust, so the service that runs this never loads it. What does need
-//! libcrypto (a key's halves, a certificate's chain) is asked through `crate::sync::convert::Convert`, as the Bitwarden side does.
+//! libcrypto (a key's halves, a certificate's chain) is asked through `crate::sync::convert::Convert`.
+//!
+//! `moving` is the one other thing here: Move from Vaultwarden, which reads an old server's Logins into the vault and writes nothing
+//! to it.
 
 pub mod account;
 pub mod api;
@@ -12,6 +15,7 @@ pub mod engine;
 #[cfg(any(test, feature = "fake-server"))]
 pub mod fake;
 pub mod items;
+pub mod moving;
 pub mod second;
 pub mod signin;
 pub mod state;
@@ -40,10 +44,8 @@ pub mod word {
     pub const SSO_ONLY: &str = "sso-only";
     /// 403 `account-disabled`, `account-being-deleted` or `forbidden`
     pub const ACCOUNT_REFUSED: &str = "account-refused";
-    /// OPAQUE did not verify and the Bitwarden route is not open: a wrong password, or not the server that was set up
+    /// OPAQUE did not verify: a wrong password, or not the server that was set up
     pub const WRONG_PASSWORD_OR_SERVER: &str = "wrong-password-or-server";
-    /// A Compatible account whose only second step is not an authenticator code
-    pub const ENROL_NEEDS_TOTP: &str = "enrol-needs-totp";
     /// The server's keys for the account do not check out (the bundle's signature, its id, its keys)
     pub const KEYS_INVALID: &str = "keys-invalid";
     /// Items under another key version than the one connected
@@ -62,8 +64,6 @@ pub mod word {
     pub const ITEMS_UNLISTED: &str = "items-unlisted";
     /// The server keeps files in a bucket, which the Vault does not use
     pub const FILES_BUCKET: &str = "files-bucket";
-    /// What the move wrote did not read back as it was sent
-    pub const MOVE_CHECK: &str = "move-check";
     /// The server stopped the person: the account's second step was refused
     pub const SECOND_STEP_REFUSED: &str = "second-step-refused";
     /// The server would not start the second step (the account has no such key)
@@ -85,9 +85,4 @@ pub mod kind {
     pub const KEY: &str = "key";
     pub const CERTIFICATE: &str = "certificate";
     pub const NOTE: &str = "note";
-}
-
-/// The device identifier a Kemlock sign-in sends as `bitwardenDeviceIdentifier`, when the same connection used the Bitwarden API
-pub fn is_device_identifier(text: &str) -> bool {
-    (1..=256).contains(&text.len())
 }
