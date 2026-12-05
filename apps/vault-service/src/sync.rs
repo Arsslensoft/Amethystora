@@ -411,6 +411,8 @@ pub struct Hub {
     busy: HashMap<u32, Arc<AtomicBool>>,
     /// The run or the connection step each account has going, to be stopped by a lock
     running: HashMap<u32, Arc<Cancel>>,
+    /// The report runs each account has going: they hold no busy flag and any number may be, and a lock stops them all
+    watching: HashMap<u32, Vec<Arc<Cancel>>>,
     jobs: Vec<Job>,
     /// What runs have decided, waiting to be put in place a slice at a time
     applying: VecDeque<Applying>,
@@ -429,6 +431,7 @@ impl Default for Hub {
             users: HashMap::new(),
             busy: HashMap::new(),
             running: HashMap::new(),
+            watching: HashMap::new(),
             jobs: Vec::new(),
             applying: VecDeque::new(),
         }
@@ -489,13 +492,15 @@ impl Hub {
     /// The vault closed: what its run was doing ends at once, and what it had decided is not put anywhere
     pub fn closed(&mut self, uid: u32) {
         self.stop_running(uid);
+        self.stop_watching(uid);
         self.users.remove(&uid);
     }
 
     pub fn closed_all(&mut self) {
-        let uids: Vec<u32> = self.running.keys().copied().chain(self.applying.iter().map(|applying| applying.uid)).collect();
+        let uids: Vec<u32> = self.running.keys().copied().chain(self.watching.keys().copied()).chain(self.applying.iter().map(|applying| applying.uid)).collect();
         for uid in uids {
             self.stop_running(uid);
+            self.stop_watching(uid);
         }
         self.users.clear();
     }
@@ -519,6 +524,29 @@ impl Hub {
         let flag = self.busy.entry(uid).or_default();
         flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).ok()?;
         Some(Arc::new(Busy(flag.clone())))
+    }
+
+    /// A cancel for a report run, which holds no busy flag (it touches nothing of a sync's): known to the hub so that a lock stops it
+    pub(crate) fn watch(&mut self, uid: u32) -> Arc<Cancel> {
+        let cancel = Cancel::new();
+        self.watching.entry(uid).or_default().push(cancel.clone());
+        cancel
+    }
+
+    /// What `watch` began is over
+    pub(crate) fn unwatch(&mut self, uid: u32, cancel: &Arc<Cancel>) {
+        if let Some(all) = self.watching.get_mut(&uid) {
+            all.retain(|own| !Arc::ptr_eq(own, cancel));
+            if all.is_empty() {
+                self.watching.remove(&uid);
+            }
+        }
+    }
+
+    fn stop_watching(&mut self, uid: u32) {
+        for cancel in self.watching.remove(&uid).into_iter().flatten() {
+            cancel.stop();
+        }
     }
 
     /// A cancel for the thing an account is about to do, known to the hub so that a lock can stop it
@@ -1701,3 +1729,27 @@ pub const OPS: &[(&str, crate::plugs::Plug)] = &[
     ("sync-kind", kind),
     ("sync-move", move_op),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_stops_a_report_run_and_a_call_that_ended_leaves_a_runs_cancel_alone() {
+        let mut hub = Hub::default();
+        let report = hub.watch(7);
+        let other = hub.watch(8);
+        hub.closed(7);
+        assert!(report.stopped());
+        assert!(!other.stopped());
+        // The call's own cancel leaves `running`; a run that began after it is not touched
+        let call = hub.start_running(7);
+        let run = hub.start_running(7);
+        hub.finish_call(7, &call);
+        assert!(!run.stopped());
+        hub.finish_call(7, &run);
+        assert!(hub.running.is_empty());
+        hub.unwatch(8, &other);
+        assert!(hub.watching.is_empty());
+    }
+}

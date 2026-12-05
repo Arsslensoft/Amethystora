@@ -12,6 +12,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -167,10 +168,10 @@ struct Ran {
 }
 
 /// The ranges of Pwned Passwords for these prefixes, as far as they were asked for before something stopped (and what stopped it)
-fn fetch_ranges(net: &Path, prefixes: &BTreeSet<String>) -> (HashMap<String, HashMap<String, u64>>, Option<NetFailure>) {
+fn fetch_ranges(net: &Path, prefixes: &BTreeSet<String>, cancel: Arc<Cancel>) -> (HashMap<String, HashMap<String, u64>>, Option<NetFailure>) {
     let mut ranges = HashMap::new();
     let until = Instant::now() + PWNED_TIME;
-    let mut http = match NetHttp::open_origins(net, &[pwned::ORIGIN.to_string()], Cancel::new(), until) {
+    let mut http = match NetHttp::open_origins(net, &[pwned::ORIGIN.to_string()], cancel, until) {
         Ok(http) => http,
         Err(failure) => return (ranges, Some(failure)),
     };
@@ -202,6 +203,7 @@ pub fn run(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next,
 }
 
 fn start(service: &mut Service, uid: u32, force: bool) -> Next {
+    let closes = service.closes_so_far(uid);
     let mut held = match gather(service, uid) {
         Ok(held) => held,
         Err(next) => return next,
@@ -220,6 +222,9 @@ fn start(service: &mut Service, uid: u32, force: bool) -> Next {
     let settings = settings_json(&held.settings);
     let (net, helper) = (service.sync.net.clone(), service.sync.metered.clone());
     let want_pwned = state == "on";
+    // A lock stops the run at once (the hub holds this cancel), and what it made is then not given to anyone
+    let cancel = service.sync.watch(uid);
+    let own = cancel.clone();
     let job = move || -> Ran {
         let mut input = input;
         let (mut checked, mut net_word) = (state, None);
@@ -228,7 +233,7 @@ fn start(service: &mut Service, uid: u32, force: bool) -> Next {
                 checked = "metered";
             } else {
                 let prefixes: BTreeSet<String> = input.logins.iter().filter_map(|login| login.password.as_ref()).filter(|password| !password.is_empty()).map(|password| pwned::split_hash(password.as_str()).0).collect();
-                let (ranges, failure) = fetch_ranges(&net, &prefixes);
+                let (ranges, failure) = fetch_ranges(&net, &prefixes, cancel);
                 input.pwned = pwned::counts(input.logins.iter().filter_map(|login| login.password.as_ref()).filter(|password| !password.is_empty()).map(|password| password.as_str()), &ranges);
                 checked = if failure.is_none() { "checked" } else { "partial" };
                 net_word = failure.map(NetFailure::name);
@@ -237,7 +242,11 @@ fn start(service: &mut Service, uid: u32, force: bool) -> Next {
         let result = reports::report(&input);
         Ran { result, pwned: checked, net: net_word }
     };
-    Next::slow(job, move |_, _, ran: Ran| {
+    Next::slow(job, move |service, _, ran: Ran| {
+        service.sync.unwatch(uid, &own);
+        if service.closes_so_far(uid) != closes {
+            return Next::refuse(Refusal::Closed);
+        }
         let report = serde_json::to_value(&ran.result).unwrap_or(Value::Null);
         Next::Answer(json!({"ok": true, "report": report, "pwned": ran.pwned, "net": ran.net, "settings": settings, "now": now}))
     })

@@ -106,7 +106,8 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
         added_at: Some(password.added_at).filter(|at| *at > 0),
         imported: false,
         linked_passkey_ids: Vec::new(),
-        previous_passwords: password.history.iter().map(|old| old.password.clone()).collect(),
+        // Phase 1 does not read them (historyReused is phase 2), so they are not copied out of the item
+        previous_passwords: Vec::new(),
         pinned: false,
         health_ignore,
     }
