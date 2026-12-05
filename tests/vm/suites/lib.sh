@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by every suite (run.mjs runs each as root in the VM, beside this file). A suite says one line per
 # check, as TAP does, and ends with `finish`:
 #
