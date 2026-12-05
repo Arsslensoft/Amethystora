@@ -3,7 +3,7 @@
 # Take away the file the Vault's browser switch of an earlier image put in the account's browsers' native-messaging folders.
 #
 # The Vault had a browser extension of its own, and this one small file let the browser start the program behind it. The extension
-# is gone (Bitwarden's works with the same account that the Vault's sync uses: the manual's Vault page says how), and so is the
+# is gone, and so is the
 # program, so the file now names nothing, and the security watcher no longer knows it as the image's own.
 #
 # Only that file goes, and only a plain file, never through a link, whose `path` is exactly the program that is gone: a manifest

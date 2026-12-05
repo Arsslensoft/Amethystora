@@ -52,8 +52,8 @@ The firmware catalogue is fetched at most once a day and says nothing about this
 
 ### The Vault
 
-The Vault sends nothing by itself. Only if you connect a Bitwarden or Vaultwarden server (its address is
-then a row of `ame security sends`) or turn on its service logos does it contact anything, and each says
+The Vault sends nothing by itself. Only if you connect a Kemlock Server (its address is
+then a row of `ame security sends`), run Move from Vaultwarden once, or turn on its service logos does it contact anything, and each says
 what it sends first ([Sync](vault-sync.md#sync), [Service logos](vault-items.md#service-logos)).
 
 ### Everything else

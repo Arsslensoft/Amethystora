@@ -4,10 +4,10 @@ Documentation=file:///usr/share/amethystora/manual/vault.md
 Requires=amethystora-vault-net.socket
 After=amethystora-vault-net.socket
 
-# The only part of the Vault with the network, and the part that holds nothing: no key, no state and no home. Bitwarden's
-# protocol encrypts on the client, so what passes through is ciphertext and what a login needs: the access token, at a password
-# login the master password's hash, at an API key login its client_secret, the refresh and remember tokens, a second step's or a
-# new device's code, the account's email, and a private CA's certificate. Never the master password, the master key or the user
+# The only part of the Vault with the network, and the part that holds nothing: no key, no state and no home. The Vault encrypts on
+# its side, so what passes through is ciphertext and what a login needs: the access tokens, OPAQUE's messages, a second step's code
+# or a security key's answer, the account's email, and a private CA's certificate. Move from Vaultwarden sends the old server's
+# master password hash, once, to sign in. Never the master password, the master key or the user
 # key: those stay in the Vault's service, which makes the master key itself. The Vault's own service stays without a network and
 # asks this one over the socket for the one server its account is connected to, on a connection for each account that syncs. It
 # exits when sync has nothing more to ask.
