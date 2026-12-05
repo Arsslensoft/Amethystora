@@ -399,6 +399,17 @@ License, which the file holds and which ships in usr/share/licenses/2fa-director
 
   - 2fa.directory  https://github.com/2factorauth/twofactorauth
 
+The Vault's security reports (apps/vault-core/assets/reports, copies of the files of kemlock-core's data/reports, which the Kemlock apps
+share) carry four data sets, each saying where it is from and under which licence, which the Security page repeats under the reports:
+the password strength estimator's lists and keyboard graphs, from Dropbox's zxcvbn 4.4.2 (MIT, Copyright (c) 2012-2016 Dan Wheeler and
+Dropbox, Inc.), whose guess estimation the Vault ports; the breaches, from Have I Been Pwned (CC BY 4.0, https://haveibeenpwned.com); the
+sites that offer two-step codes, from 2FA Directory by 2factorauth (MIT); and the sites that offer passkeys, from 2FA Directory by 2factorauth
+(CC BY 4.0, https://2fa.directory). Pwned Passwords is asked by k-anonymity, with its padding, at api.pwnedpasswords.com, only when the person
+turns it on and confirms it on this computer.
+
+  - zxcvbn  https://github.com/dropbox/zxcvbn
+  - Have I Been Pwned  https://haveibeenpwned.com
+
 The Vault's client of Kemlock Server (apps/vault-core/src/kemlock) is written from that server's documented byte formats,
 by the server's own author, and is held to its known-answer test vectors, which are public domain (CC0-1.0) and are copied
 unchanged, with their licence, into apps/vault-core/tests/kemlock-vectors (commit 05a71bbf of github.com/Arsslensoft/Kemlock-Server).
