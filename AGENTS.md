@@ -1398,8 +1398,8 @@ approval**: those two halves are the whole design, and every rule below serves o
   recovery key a vault, never split, and nobody (not Amethystora) can make another.
 - **Tested** by cargo in the apps layer (`VAULT_VERIFIERS_REQUIRED=1`, with `openssl`, `osslsigncode`, `pdfsig`, `certutil`, `jarsigner`, `ssh` and `oathtool` as separate programs, so
   that no test passes by skipping; also on OpenSSL 4), by `build_files/shared/test-vault.sh` from `20-tests.sh` (the unit, the policy, the sockets, the recipes, the sentences,
-  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`,
-  a Kemlock Server's image). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Acrobat,
+  the crates, the data), and by `tests/vm/suites/74-vault.sh` on a booted image (real polkit, SELinux enforcing, a virtual fingerprint reader, the TPM, `ssh`, `pdfsig`;
+  it runs no Kemlock Server, which cargo's sync tests hold against a fake one). **By hand, and not in CI**: BackMyCodes' own app reading what this writes, Acrobat,
   a real TPM and reader.
 
 ### The Control app
