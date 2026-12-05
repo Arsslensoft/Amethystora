@@ -115,8 +115,8 @@ pub fn convert(ciphers: &[Value], user: &SymKey, now_ms: i64) -> Moved {
             moved.counts.left_alone += 1;
             continue;
         }
-        moved.counts.logins += 1;
-        let has_login = content.password.is_some() || content.username.is_some() || content.uri.is_some() || content.totp.is_none();
+        let written = moved.writes.len();
+        let has_login = content.password.is_some() || content.username.is_some() || content.uri.is_some() || content.totp.is_none() || content.notes.is_some();
         if has_login {
             let id = fresh();
             moved.writes.push(new_write(KIND_PASSWORD, &id, serde_json::to_value(password_of(content, now_ms, &id, opened.uri_unproven)).unwrap_or_default()));
@@ -124,6 +124,12 @@ pub fn convert(ciphers: &[Value], user: &SymKey, now_ms: i64) -> Moved {
         let id = fresh();
         if let Some(account) = account_of(content, now_ms, &id) {
             moved.writes.push(new_write(KIND_ACCOUNT, &id, serde_json::to_value(account).unwrap_or_default()));
+        }
+        // Nothing written for it is an item that could not be brought in, not one that was
+        if moved.writes.len() == written {
+            moved.counts.unreadable += 1;
+        } else {
+            moved.counts.logins += 1;
         }
     }
     moved

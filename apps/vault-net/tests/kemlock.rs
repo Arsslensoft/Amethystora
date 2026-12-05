@@ -350,8 +350,8 @@ impl Client {
             self.connection.refresh = Some(refresh.to_string());
         }
         self.access = outcome.access.take();
-        if let (Some(news), Some(state)) = (outcome.kemlock.take(), self.connection.kemlock.as_mut()) {
-            state.apply(news);
+        if let Some(news) = outcome.kemlock.take() {
+            self.connection.kemlock.apply(news);
         }
     }
 

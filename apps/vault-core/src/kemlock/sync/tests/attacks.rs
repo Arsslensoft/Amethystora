@@ -121,6 +121,30 @@ fn an_item_with_a_space_in_it_or_a_kind_that_is_unknown_is_not_the_vaults() {
 }
 
 #[test]
+fn an_item_in_a_format_this_client_does_not_know_is_skipped_and_the_run_goes_on() {
+    let mut fake = server();
+    let old = "00000000-0000-4000-8000-0000000000e1";
+    let id = fake.plant_item(EMAIL, "login", &login_plain(old, "Old"));
+    // What an older server kept: the same item, in a format of its own
+    fake.account_mut(EMAIL).items.get_mut(&id).expect("the item").wire.format = "kem0".into();
+    let before = fake.wire_of(EMAIL, &id).unwrap();
+    fake.sign_manifest(EMAIL);
+    let mut client = Client::connect(&mut fake, EMAIL);
+    client.put("password", PASSWORD_ID, with_id(password("Mail", "sam", "p1", "mail.example"), PASSWORD_ID));
+    let outcome = client.sync(&mut fake);
+    assert_clean(&outcome.problem);
+    assert_eq!(outcome.report.created_there, 1);
+    // Not taken in, not sent back, not deleted: the server holds it as it did, and the manifest still lists it
+    assert_eq!(client.of_kind("password").len(), 1);
+    let after = fake.wire_of(EMAIL, &id).unwrap();
+    assert_eq!((after.format.as_str(), after.revision, after.deleted, after.ciphertext.clone()), ("kem0", 1, false, before.ciphertext.clone()));
+    assert!(fake.manifest(EMAIL).unwrap().entries.iter().any(|entry| entry.item_id.to_string() == id && !entry.deleted));
+    assert_clean(&client.sync(&mut fake).problem);
+    assert_eq!(fake.revision_of(EMAIL, &id), Some(1));
+    assert!(!fake.wire_of(EMAIL, &id).unwrap().deleted);
+}
+
+#[test]
 fn an_item_served_under_another_kind_stays_opaque() {
     let (mut fake, _, id) = with_one();
     let mut fresh = Client::connect(&mut fake, EMAIL);

@@ -350,9 +350,15 @@ fn classify(run: &Run<'_>, wire: &WireItem) -> Result<Seen, Problem> {
     if Uuid::parse(&id).is_err() {
         return Err(bad());
     }
-    // Every item of the account is a `kem1` item: any other format is not what the protocol says
+    // An item in a format this client does not know (an older server's) is not ours to read: it is held as the server has it, listed
+    // in the manifest as it is, never sent back and never deleted, and the run goes on
     if wire.format != "kem1" {
-        return Err(bad());
+        if wire.revision == 0 || wire.revision > i64::MAX as u64 {
+            return Err(bad());
+        }
+        let bytes = wire.ciphertext.as_deref().and_then(|text| b64_decode(text).ok()).unwrap_or_default();
+        let cached = Cached { kind: wire.kind.clone(), format: wire.format.clone(), revision: wire.revision, hash: sha256(&bytes), deleted: wire.deleted, key_version: wire.key_version, plain: None, part: None, file: None, held: false, retry: false, made: false };
+        return Ok(Seen::Item { id, cached: Box::new(cached) });
     }
     // A tombstone with ciphertext, a live item without, a bad length: the server is not honest
     let kem = wire.kem1().map_err(|_| bad())?;

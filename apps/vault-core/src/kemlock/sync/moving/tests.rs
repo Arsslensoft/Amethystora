@@ -40,6 +40,18 @@ fn stocked() -> Fake {
 }
 
 #[test]
+fn a_code_with_notes_brings_the_notes_and_a_login_that_makes_nothing_is_unreadable() {
+    let mut fake = Fake::default();
+    fake.add_login("Code and notes", "", "", "", Some("JBSWY3DPEHPK3PXP"), Some("where the backup is"));
+    fake.add_login("Nothing usable", "", "", "", Some("not a secret!"), None);
+    let server = server();
+    let moved = read(&mut fake, &derive, &ask(&server, PASSWORD.as_bytes()), 1_800_000_000_000).unwrap();
+    assert_eq!((moved.counts.logins, moved.counts.unreadable), (1, 1));
+    let kinds: Vec<&str> = moved.writes.iter().map(|write| write.kind.as_str()).collect();
+    assert_eq!(kinds, [KIND_PASSWORD, KIND_ACCOUNT]);
+}
+
+#[test]
 fn logins_come_in_as_password_items_and_a_login_with_a_code_brings_an_authenticator_account_too() {
     let mut fake = stocked();
     fake.add_other(2, "A note");
