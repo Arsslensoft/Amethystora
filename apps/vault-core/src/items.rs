@@ -321,19 +321,24 @@ pub struct Password {
 }
 
 impl Password {
-    /// The new password in place, the old one first in the history unless it was empty or did not change. A change also dates the
-    /// password and ends the dismissals that were made for the old one (`reports`, contract section 6).
+    /// The new password in place, the old one first in the history unless it was empty or did not change. A change ends the
+    /// dismissals that were made for the old one (`reports`, contract section 6), and a change *from a password* dates the new one:
+    /// a login that had none (a new or an imported one) is dated by when it was added, never by when it was first filled in, or
+    /// every breach older than the import would be hidden.
     pub fn set_password(&mut self, new: Secret, now_ms: i64) {
         let changed = self.password.as_str() != new.as_str();
-        if !self.password.is_empty() && changed {
+        let replaces = !self.password.is_empty() && changed;
+        if replaces {
             let old = std::mem::replace(&mut self.password, new);
             self.history.insert(0, OldPassword { password: old, changed_at: now_ms });
             self.history.truncate(PASSWORD_HISTORY);
         } else {
             self.password = new;
         }
-        if changed {
+        if replaces {
             self.password_changed_at = Some(now_ms);
+        }
+        if changed {
             self.clear_password_dismissals();
         }
         self.updated_at = Some(now_ms);
