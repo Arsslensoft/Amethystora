@@ -104,7 +104,7 @@ fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
             accounts.push(account);
         }
     }
-    Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email) })
+    Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
 /// A switch the synced settings turned off takes this computer's yes with it (contract section 7): the next time it is turned on, the
@@ -392,7 +392,7 @@ fn gather_settings(service: &mut Service, uid: u32) -> Result<Held, Next> {
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
     let confirmation = read_confirmation(store);
-    Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email) })
+    Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
 // --- Data breach by email, through the Kemlock Server ----------------------------------------------------------------------------

@@ -469,7 +469,8 @@ impl Hub {
         }
     }
 
-    fn stop_running(&mut self, uid: u32) {
+    /// What `start_running` began is over, or is stopped
+    pub(crate) fn stop_running(&mut self, uid: u32) {
         if let Some(cancel) = self.running.remove(&uid) {
             cancel.stop();
         }
@@ -516,11 +517,6 @@ impl Hub {
         let cancel = Cancel::new();
         self.running.insert(uid, cancel.clone());
         cancel
-    }
-
-    /// What `start_running` began is over
-    pub(crate) fn stop_running(&mut self, uid: u32) {
-        self.running.remove(&uid);
     }
 
     /// The person said yes to this: for the connection that asked, and nothing else
