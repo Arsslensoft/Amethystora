@@ -3,7 +3,9 @@
 //! a `ReportInput`: no I/O, no clock (`now` is the time) and no network. What needs the network (Pwned Passwords counts, a list
 //! refresh, the email lookup) is done by the caller and put into the input.
 //!
-//! This is phase 1: `exposed`, `compromisedSite`, `reused`, `weak`, `unsecured` and `noTwoStep`, with the dismissals of section 6.
+//! Phase 1 is `exposed`, `compromisedSite`, `reused`, `weak`, `unsecured` and `noTwoStep`. Phase 2 adds `old`, `expired`, `expiring`,
+//! `historyReused`, `passkeyAvailable`, `missingFields` and the score, with the dismissals of section 6. `report` computes phase 2; the
+//! vector files that declare `"phase": 1` run with `report_phase(input, 1)`, as contract section 1 says, and a program never does.
 //! The types read and write the JSON of the shared vectors (`tests/vectors/reports`).
 //!
 //! A password never leaves the input as plain text more than it has to: it is a `Secret`, which wipes, and logins are grouped by a
@@ -11,13 +13,15 @@
 
 pub mod data;
 pub mod domain;
+pub mod expiry;
+pub mod links;
 pub mod map;
 pub mod pwned;
 pub mod settings;
 pub mod strength;
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -26,6 +30,7 @@ use sha2::Sha256;
 use zeroize::Zeroize;
 
 use crate::items::Secret;
+use expiry::{DAY_MS, MAX_EXPIRES_AT, lead_days, utc_date_of};
 
 /// What a login's `match` says of a website rule: a regular expression and never are no site
 const MATCH_REGEX: i64 = 4;
@@ -121,7 +126,8 @@ pub struct Passkey {
     pub domains: Vec<String>,
 }
 
-/// An item with a date, for phase 2; phase 1 passes none
+/// An item with an expiry (a card, an identity document, a key: contract section 2), for phase 2; phase 1 passes none. `expires_at` is the
+/// last millisecond at which the item is still valid.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dated {
@@ -134,6 +140,9 @@ pub struct Dated {
     pub pinned: bool,
     #[serde(default)]
     pub health_ignore: BTreeMap<String, Dismissal>,
+    /// This device's own dismissals, as on a login: absent means none
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub local_ignore: BTreeMap<String, Dismissal>,
 }
 
 /// `[name, title, domain, breachDate, addedDate, pwnCount, passwords]`: core's trimmed row of a breach
@@ -309,21 +318,32 @@ pub struct ReportResult {
 
 type PasswordKey = [u8; 32];
 
-/// Whether the person dismissed `finding` (section 6): every login it names carries an entry of its kind that still holds
-fn is_dismissed(finding: &Finding, by_id: &HashMap<&str, &ReportLogin>) -> bool {
-    // The union of both maps: the later `at` does not win, so a newer entry that no longer holds never hides an older one that does
-    let holds = |login: &ReportLogin, entries: &BTreeMap<String, Dismissal>| -> bool {
-        let Some(entry) = entries.get(finding.kind.name()) else { return false };
-        if finding.kind.depends_on_password() && login.password_changed_at.is_some_and(|changed| entry.at < changed) {
-            return false;
+/// Whether `entries`, an item's dismissals (its `healthIgnore` or this computer's `localIgnore`), hold one of `finding`'s kind that still
+/// holds (section 6). `changed` is when the item's password last changed, none for an item with no password.
+fn entry_holds(finding: &Finding, changed: Option<i64>, entries: &BTreeMap<String, Dismissal>) -> bool {
+    let Some(entry) = entries.get(finding.kind.name()) else { return false };
+    if finding.kind.depends_on_password() && changed.is_some_and(|changed| entry.at < changed) {
+        return false;
+    }
+    match finding.kind {
+        Kind::CompromisedSite => cmp_units(&entry.context, &finding.context) != Ordering::Less,
+        Kind::Reused => entry.context == finding.item_ids.join(","),
+        Kind::Expired | Kind::Expiring => entry.context == finding.context,
+        _ => true,
+    }
+}
+
+/// Whether the person dismissed `finding` (section 6): every item it names carries an entry of its kind that still holds. The union of
+/// both maps: the later `at` does not win, so a newer entry that no longer holds never hides an older one that does.
+fn is_dismissed(finding: &Finding, logins: &HashMap<&str, &ReportLogin>, dated: &HashMap<&str, &Dated>) -> bool {
+    let is_dated = matches!(finding.kind, Kind::Expired | Kind::Expiring);
+    finding.item_ids.iter().all(|id| {
+        if is_dated {
+            dated.get(id.as_str()).is_some_and(|item| entry_holds(finding, None, &item.health_ignore) || entry_holds(finding, None, &item.local_ignore))
+        } else {
+            logins.get(id.as_str()).is_some_and(|login| entry_holds(finding, login.password_changed_at, &login.health_ignore) || entry_holds(finding, login.password_changed_at, &login.local_ignore))
         }
-        match finding.kind {
-            Kind::CompromisedSite => cmp_units(&entry.context, &finding.context) != Ordering::Less,
-            Kind::Reused => entry.context == finding.item_ids.join(","),
-            _ => true,
-        }
-    };
-    finding.item_ids.iter().all(|id| by_id.get(id.as_str()).is_some_and(|login| holds(login, &login.health_ignore) || holds(login, &login.local_ignore)))
+    })
 }
 
 /// The strings the strength estimator is given for a login, in this order, which ranks them: its name and user name lower-cased, the
@@ -471,15 +491,96 @@ fn compare_findings(a: &Finding, b: &Finding) -> Ordering {
     a.severity.cmp(&b.severity).then(a.kind.cmp(&b.kind)).then_with(|| cmp_units(&a.id, &b.id))
 }
 
-/// The findings of `input`, with the dismissals of section 6 applied (contract sections 3, 4 and 6)
+/// What an item weighs, in the total and in the penalty: a pinned item counts double
+fn item_weight(pinned: bool) -> i64 {
+    if pinned { 2 } else { 1 }
+}
+
+/// What one finding of each severity weighs
+fn severity_weight(severity: Severity) -> i64 {
+    match severity {
+        Severity::Critical => 8,
+        Severity::High => 4,
+        Severity::Medium => 2,
+        Severity::Info => 0,
+    }
+}
+
+/// The score of a report (section 4, "The score"), or none when there is none yet (a vault with no logins): `findings` are the kept ones,
+/// `logins` every login of the input and `dated` the entries of `expiring` the engine accepts. With `T` the sum of the weights of the
+/// logins and dated items, and `P` the sum over the findings of their severity weight times the weights of the items they name, it is
+/// `floor((1005 * T + 2 * P) / (10 * T + 4 * P))`, in integers.
+fn report_score(findings: &[Finding], logins: &[ReportLogin], dated: &[&Dated]) -> Option<i64> {
+    if logins.is_empty() {
+        return None;
+    }
+    let login_weight: HashMap<&str, i64> = logins.iter().map(|login| (login.id.as_str(), item_weight(login.pinned))).collect();
+    let dated_weight: HashMap<&str, i64> = dated.iter().map(|item| (item.id.as_str(), item_weight(item.pinned))).collect();
+    let total: i64 = logins.iter().map(|login| item_weight(login.pinned)).sum::<i64>() + dated.iter().map(|item| item_weight(item.pinned)).sum::<i64>();
+    let mut penalty = 0;
+    for finding in findings {
+        let weight = severity_weight(finding.severity);
+        if weight == 0 {
+            continue;
+        }
+        let weights = if matches!(finding.kind, Kind::Expired | Kind::Expiring) { &dated_weight } else { &login_weight };
+        // An item that is no longer in the input counts as one
+        let items: i64 = finding.item_ids.iter().map(|id| weights.get(id.as_str()).copied().unwrap_or(1)).sum();
+        penalty += weight * items;
+    }
+    Some((1005 * total + 2 * penalty) / (10 * total + 4 * penalty))
+}
+
+/// The entries of `items` the engine reads: of a type it knows, with an `expiresAt` from 1 to `MAX_EXPIRES_AT`, and the first one of each id
+fn accepted_dated(items: &[Dated]) -> Vec<&Dated> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    items.iter().filter(|item| lead_days(&item.kind).is_some() && (1..=MAX_EXPIRES_AT).contains(&item.expires_at) && seen.insert(item.id.as_str())).collect()
+}
+
+/// The whole days since a login's password was set, or none when it has no date that counts: `passwordChangedAt`, else `addedAt` for a login
+/// made in Kemlock. A floor, so a date after `now` is negative.
+fn old_days(login: &ReportLogin, now: i64) -> Option<i64> {
+    let date = login.password_changed_at.or(if login.imported { None } else { login.added_at })?;
+    Some((now - date).div_euclid(DAY_MS))
+}
+
+/// The domain a passkey is available for on a login, or none when it has none (plan 12): the first of its domains, in sorted order, that
+/// the passkeys list names, when no passkey of the vault covers any of its domains
+fn passkey_available(login: &ReportLogin, data: &ReportData, passkey_domains: &HashSet<&str>) -> Option<String> {
+    if login.domains.iter().any(|domain| passkey_domains.contains(domain.as_str())) {
+        return None;
+    }
+    login.domains.iter().filter(|domain| data.passkey_sites.contains_key(*domain)).min_by(|a, b| cmp_units(a, b)).cloned()
+}
+
+/// The findings of `input`, with the dismissals of section 6 applied (contract sections 3, 4 and 6): phase 2, which computes every kind and
+/// the score
 pub fn report(input: &ReportInput) -> ReportResult {
+    report_phase(input, 2)
+}
+
+/// `report` with a `phase` (contract section 1): 1 computes only the six phase 1 kinds and leaves the score none, as phase 1 did. The vector
+/// files that declare `"phase": 1` run with it; a program never passes it.
+pub fn report_phase(input: &ReportInput, phase: u8) -> ReportResult {
+    let second = phase >= 2;
     let mut findings: Vec<Finding> = Vec::new();
     // Logins share a password when they share this key's HMAC of it: the key lives for this run only, so the digests mean nothing
     // outside it and the plaintext is never a map key
     let mut key = crate::seal::random_array::<32>();
+    let keyed = |text: &str| -> PasswordKey {
+        let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&key).expect("HMAC takes a key of any length");
+        mac.update(text.as_bytes());
+        let mut digest: PasswordKey = [0u8; 32];
+        digest.copy_from_slice(&mac.finalize().into_bytes());
+        digest
+    };
     let mut groups: Vec<(PasswordKey, Vec<String>)> = Vec::new();
     let mut group_of: HashMap<PasswordKey, usize> = HashMap::new();
+    // Each login that has a password, with its digest, and who holds a digest among their old passwords
+    let mut current: BTreeMap<String, PasswordKey> = BTreeMap::new();
+    let mut history_owners: HashMap<PasswordKey, BTreeSet<String>> = HashMap::new();
     let passkeys: HashMap<&str, &Passkey> = input.passkeys.iter().map(|passkey| (passkey.id.as_str(), passkey)).collect();
+    let passkey_domains: HashSet<&str> = input.passkeys.iter().flat_map(|passkey| passkey.domains.iter().map(String::as_str)).collect();
 
     for login in &input.logins {
         if let Some(password) = login.password.as_ref().filter(|password| !login.hidden_password && !password.is_empty()) {
@@ -488,10 +589,7 @@ pub fn report(input: &ReportInput) -> ReportResult {
             if count > 0 {
                 findings.push(Finding::new(Kind::Exposed, vec![login.id.clone()], String::new(), json!({"count": count})));
             }
-            let mut mac = <Hmac<Sha256> as hmac::KeyInit>::new_from_slice(&key).expect("HMAC takes a key of any length");
-            mac.update(text.as_bytes());
-            let mut digest: PasswordKey = [0u8; 32];
-            digest.copy_from_slice(&mac.finalize().into_bytes());
+            let digest = keyed(text);
             match group_of.get(&digest) {
                 Some(at) => groups[*at].1.push(login.id.clone()),
                 None => {
@@ -499,9 +597,21 @@ pub fn report(input: &ReportInput) -> ReportResult {
                     groups.push((digest, vec![login.id.clone()]));
                 }
             }
+            current.insert(login.id.clone(), digest);
             let strength = strength::strength(text, &user_inputs(login));
             if strength.score < 3 {
                 findings.push(Finding::new(Kind::Weak, vec![login.id.clone()], String::new(), json!({"score": strength.score, "guessesLog10": strength.guesses_log10})));
+            }
+            if second
+                && input.settings.old_password_days > 0
+                && let Some(days) = old_days(login, input.now).filter(|days| *days >= input.settings.old_password_days)
+            {
+                findings.push(Finding::new(Kind::Old, vec![login.id.clone()], String::new(), json!({"days": days})));
+            }
+        }
+        if second && !login.hidden_password {
+            for previous in login.previous_passwords.iter().filter(|previous| !previous.is_empty()) {
+                history_owners.entry(keyed(previous.as_str())).or_default().insert(login.id.clone());
             }
         }
         let unsecured = unsecured_uris(login);
@@ -514,20 +624,54 @@ pub fn report(input: &ReportInput) -> ReportResult {
         if let Some((names, newest)) = compromised_site(login, &input.data.breaches) {
             findings.push(Finding::new(Kind::CompromisedSite, vec![login.id.clone()], newest.clone(), json!({"breaches": names, "breachDate": newest})));
         }
+        if second {
+            if let Some(domain) = passkey_available(login, &input.data, &passkey_domains) {
+                findings.push(Finding::new(Kind::PasskeyAvailable, vec![login.id.clone()], String::new(), json!({"domain": domain})));
+            }
+            // A hidden password is a password this person can't see, not a missing one
+            let no_password = !login.hidden_password && login.password.as_ref().is_none_or(Secret::is_empty);
+            let no_website = !login.uris.iter().any(|rule| !rule.uri.trim().is_empty());
+            if no_password || no_website {
+                findings.push(Finding::new(Kind::MissingFields, vec![login.id.clone()], String::new(), json!({"password": no_password, "website": no_website})));
+            }
+        }
     }
-    key.zeroize();
     for (_, ids) in groups {
         if ids.len() > 1 {
             let size = ids.len();
             findings.push(Finding::new(Kind::Reused, ids, String::new(), json!({"size": size})));
         }
     }
+    if second {
+        for (id, digest) in &current {
+            let mut others: Vec<String> = history_owners.get(digest).into_iter().flatten().filter(|owner| *owner != id).cloned().collect();
+            others.sort_by(|a, b| cmp_units(a, b));
+            if !others.is_empty() {
+                findings.push(Finding::new(Kind::HistoryReused, vec![id.clone()], String::new(), json!({"with": others})));
+            }
+        }
+    }
+    key.zeroize();
+    let dated = if second { accepted_dated(&input.expiring) } else { Vec::new() };
+    for item in &dated {
+        let remaining = item.expires_at - input.now;
+        let context = utc_date_of(item.expires_at);
+        if remaining < 0 {
+            findings.push(Finding::new(Kind::Expired, vec![item.id.clone()], context, json!({"type": item.kind})));
+        } else {
+            let days = remaining / DAY_MS;
+            if lead_days(&item.kind).is_some_and(|lead| days <= lead) {
+                findings.push(Finding::new(Kind::Expiring, vec![item.id.clone()], context, json!({"type": item.kind, "days": days})));
+            }
+        }
+    }
 
     let by_id: HashMap<&str, &ReportLogin> = input.logins.iter().map(|login| (login.id.as_str(), login)).collect();
+    let dated_by_id: HashMap<&str, &Dated> = dated.iter().map(|item| (item.id.as_str(), *item)).collect();
     let mut kept = Vec::new();
     let mut dismissed = Vec::new();
     for finding in findings {
-        if is_dismissed(&finding, &by_id) {
+        if is_dismissed(&finding, &by_id, &dated_by_id) {
             dismissed.push(finding.id);
         } else {
             kept.push(finding);
@@ -539,5 +683,6 @@ pub fn report(input: &ReportInput) -> ReportResult {
     for finding in &kept {
         *counts.entry(finding.kind).or_insert(0) += 1;
     }
-    ReportResult { findings: kept, counts, dismissed, score: None }
+    let score = if second { report_score(&kept, &input.logins, &dated) } else { None };
+    ReportResult { findings: kept, counts, dismissed, score }
 }
