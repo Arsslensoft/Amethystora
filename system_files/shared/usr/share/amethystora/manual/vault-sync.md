@@ -17,7 +17,7 @@ from then on the address is on *What this machine sends* (`ame security sends`).
 
 The vault asks the server what it is, and connects only to one that answers like a Kemlock Server, through its own API.
 
-- **What syncs.** Every kind, plain, as Kemlock's own items (a login, a code, backup codes, an SSH key, a key, a certificate, a note),
+- **What syncs.** Every kind, plain, as Kemlock's own items (a login, a code, recovery codes, an SSH key, a key, a certificate, a note),
   so the Kemlock app and web vault open what the vault wrote, and the vault opens what they wrote. **Every kind starts On but keys,
   certificates and protected files**: connecting an account is no yes to sending a
   private key. Turn them On, and it asks first; turn any kind off the same way. A file goes as the item's own file, up to 16 MiB; a
@@ -41,7 +41,7 @@ takes the item's own away.
 |---|---|---|
 | Password | A login | On |
 | Authenticator code | A one-time code | On |
-| Backup codes | Backup codes | On |
+| Recovery codes | Recovery codes | On |
 | Key | An SSH key, a key or a note | Off |
 | Certificate | A certificate | Off |
 | Protected file | A note with the file as its attachment (a folder as a `.tar` of what it holds) | Off |

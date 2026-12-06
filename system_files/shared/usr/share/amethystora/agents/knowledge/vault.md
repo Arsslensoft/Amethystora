@@ -6,7 +6,7 @@ for a password, a code or a key.
 ## The agent stays out
 
 The Vault (the **Vault** app, `amethystora-vault`; `ame vault` in a terminal) keeps the person's passwords,
-authenticator codes, backup codes, keys, certificates and protected files, sealed, in a service of its own that no
+authenticator codes, recovery codes, keys, certificates and protected files, sealed, in a service of its own that no
 program of the account can read. Every use of a secret asks the person at the screen. The agent is one of the
 programs of the account, and **never gets in**:
 
@@ -32,7 +32,7 @@ Say what the Vault is for in one or two sentences, and give the way, never the s
 
 | The person wants | Tell them |
 | --- | --- |
-| A password, a sign-in code, a backup code | Open **Vault**: Passwords, Authenticator or Backup codes. It asks them first, then Copy. |
+| A password, a sign-in code, a recovery code | Open **Vault**: Passwords, Authenticator or Recovery codes. It asks them first, then Copy. |
 | To keep a password out of a note or a file | Put it in **Vault**, and take it out of the note. |
 | To use an SSH key without it lying in `~/.ssh` | `ame vault ssh on`, then `ame vault key import`, in their own terminal; `ssh` then asks the Vault. |
 | To keep a login file out of the home folder | `ame vault protect PATH`, and `ame vault run NAME -- COMMAND` to use it. It says first what that cannot do. |

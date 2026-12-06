@@ -262,7 +262,7 @@ fn is_plain(path: &str) -> bool {
 }
 
 /// The first segments of the routes of Kemlock's API
-const KEMLOCK_ROUTES: [&str; 10] = ["config", "account", "accounts", "auth", "devices", "items", "items:batch", "manifests", "sync", "live"];
+const KEMLOCK_ROUTES: [&str; 11] = ["config", "account", "accounts", "auth", "devices", "items", "items:batch", "manifests", "sync", "live", "reports"];
 
 /// The API's own root, `/kem/v1/` right after the server's base path (the first one in the path), followed by one of its routes: an
 /// old server whose base path has `/kem/v1/` in it keeps its own routes after that, which are none of Kemlock's

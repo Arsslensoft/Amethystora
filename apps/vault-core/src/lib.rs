@@ -18,3 +18,4 @@ pub mod keys;
 pub mod pki;
 pub mod sync;
 pub mod kemlock;
+pub mod reports;

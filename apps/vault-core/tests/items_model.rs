@@ -102,6 +102,20 @@ fn a_password_keeps_the_last_five() {
 }
 
 #[test]
+fn a_password_is_dated_only_by_a_change_from_a_password() {
+    // Filling in a new or imported login is no change of password: it keeps no date, so the breaches before it still count
+    let mut imported = Password::default();
+    imported.set_password(Secret::new("first"), 100);
+    assert_eq!((imported.password_changed_at, imported.updated_at), (None, Some(100)));
+    // The same password again is none either
+    imported.set_password(Secret::new("first"), 200);
+    assert_eq!(imported.password_changed_at, None);
+    // A different one is
+    imported.set_password(Secret::new("second"), 300);
+    assert_eq!(imported.password_changed_at, Some(300));
+}
+
+#[test]
 fn every_kind_goes_through_json_by_its_name() {
     let items = [
         Item::Password(Password { id: "a".to_string(), password: Secret::new("p"), added_at: 1, ..Password::default() }),

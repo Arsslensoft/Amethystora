@@ -58,7 +58,7 @@ fn remember_export(vault: &Vault, from: Option<&str>) {
 
 pub fn show(vault: &Rc<Vault>) {
     let sheet = widgets::sheet(&t!("Move or save your codes"), 540);
-    sheet.body.append(&widgets::p(&t!("Both are locked with a password you choose, and both hold the secrets of every account and all your backup codes in the vault you choose."), &["soft"]));
+    sheet.body.append(&widgets::p(&t!("Both are locked with a password you choose, and both hold the secrets of every account and all your recovery codes in the vault you choose."), &["soft"]));
     // Which vault: it is named in the request, and said when asked for
     let target = vault.target();
     if let Some(field) = target.field() {

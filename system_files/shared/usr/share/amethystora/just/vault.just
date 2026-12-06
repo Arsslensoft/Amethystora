@@ -74,8 +74,8 @@ words := '''
 # N_ 'A program calling itself $(program) asks to keep Amethystora Vault open for longer before it closes by itself.'
 # N_ 'A program calling itself $(program) asks to take “$(item)” out of Amethystora Vault.'
 # N_ 'A program calling itself $(program) asks to show the key of “$(item)”. Anyone who sees it can make your codes.'
-# N_ 'A program calling itself $(program) asks to show every backup code of “$(item)”.'
-# N_ 'A program calling itself $(program) asks to take every authenticator account and backup code out of Amethystora Vault.'
+# N_ 'A program calling itself $(program) asks to show every recovery code of “$(item)”.'
+# N_ 'A program calling itself $(program) asks to take every authenticator account and recovery code out of Amethystora Vault.'
 # N_ 'A program calling itself $(program) asks to replace your authenticator accounts in Amethystora Vault with an import.'
 # N_ 'A program calling itself $(program) asks Amethystora Vault to issue the certificate “$(item)”.'
 # N_ 'A program calling itself $(program) asks Amethystora Vault to issue the identity certificate of this machine, “$(item)”.'
@@ -95,6 +95,11 @@ words := '''
 # N_ 'A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault. They are only read from that server and added to the vault as items; nothing is written there.'
 # N_ 'A program calling itself $(program) asks to move the items of the Vaultwarden account “$(item)” into Amethystora Vault, trusting the certificate with that fingerprint for this connection. They are only read from that server and added to the vault as items; nothing is written there.'
 # N_ 'A program calling itself $(program) asks to stop syncing every one of your $(item). Their copies on the Kemlock Server Amethystora Vault syncs with are removed where the vault made them, and stay there as they are where a Kemlock app made them.'
+# N_ 'A program calling itself $(program) asks Amethystora Vault to check every password in it, to tell which are weak, used more than once or found in a data breach.'
+# N_ 'A program calling itself $(program) asks to change what the security report of Amethystora Vault keeps: the findings you dismissed, and its settings.'
+# N_ 'A program calling itself $(program) asks to let the security report of Amethystora Vault check your passwords against Pwned Passwords. The first five characters of the SHA-1 hash of each password, never the password itself, are sent to api.pwnedpasswords.com each time the report runs.'
+# N_ 'A program calling itself $(program) asks to send the address “$(item)” to the Kemlock Server Amethystora Vault syncs with, which asks Have I Been Pwned whether it is in a data breach.'
+# N_ 'A program calling itself $(program) asks the Kemlock Server Amethystora Vault syncs with to email a code to “$(item)”, to prove that the address is yours.'
 
 # Set up a vault on this account: password, approval (fingerprint or account password) or no-prompt. It ends with a recovery key that you type back
 [positional-arguments]
@@ -658,7 +663,7 @@ sync *ARGS:
                         case "$what" in
                             passwords) what=$(gettext 'passwords') ;;
                             codes) what=$(gettext 'authenticator codes') ;;
-                            backup-codes) what=$(gettext 'backup codes') ;;
+                            backup-codes) what=$(gettext 'recovery codes') ;;
                             keys) what=$(gettext 'keys') ;;
                             certificates) what=$(gettext 'certificates') ;;
                             files) what=$(gettext 'protected files') ;;

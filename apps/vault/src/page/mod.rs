@@ -17,6 +17,7 @@ mod generator;
 mod keys;
 mod passwords;
 mod protect;
+mod security;
 mod sync;
 mod vaults;
 
@@ -52,6 +53,7 @@ pub enum Section {
     Sync,
     Vaults,
     Access,
+    Security,
 }
 
 impl Section {
@@ -67,24 +69,26 @@ impl Section {
             Section::Sync => "sync",
             Section::Vaults => "vaults",
             Section::Access => "ssh-access",
+            Section::Security => "security",
         }
     }
 
     fn from_name(name: &str) -> Option<Section> {
-        NAV.iter().map(|(section, _, _)| *section).chain([Section::Vaults, Section::Access]).find(|section| section.name() == name)
+        NAV.iter().map(|(section, _, _)| *section).chain([Section::Vaults, Section::Access, Section::Security]).find(|section| section.name() == name)
     }
 
     fn words(self) -> String {
         match self {
             Section::Passwords => t!("Passwords"),
             Section::Authenticator => t!("Authenticator"),
-            Section::Codes => t!("Backup codes"),
+            Section::Codes => t!("Recovery codes"),
             Section::Keys => t!("Keys"),
             Section::Certificates => t!("Certificates"),
             Section::Protected => t!("Protected files"),
             Section::Sync => t!("Sync"),
             Section::Vaults => t!("Your vaults"),
             Section::Access => t!("SSH access"),
+            Section::Security => t!("Security"),
         }
     }
 }
@@ -680,7 +684,7 @@ impl Vault {
             self.nav.borrow_mut().push((section, button, count));
         }
         // Apart from what the vault holds: the vaults themselves, and what asked for an SSH key
-        for (at, (section, glyph)) in [(Section::Vaults, "vaults"), (Section::Access, "shield")].into_iter().enumerate() {
+        for (at, (section, glyph)) in [(Section::Vaults, "vaults"), (Section::Access, "shield"), (Section::Security, "check")].into_iter().enumerate() {
             let button = NavButton::new(icon(glyph, 17), &section.words(), 10);
             button.button.update_property(&[gtk::accessible::Property::Label(&section.words())]);
             let weak = self.me.clone();
@@ -830,6 +834,7 @@ impl Vault {
             Section::Sync => sync::SyncPage::new(&this),
             Section::Vaults => vaults::Vaults::new(&this),
             Section::Access => access::Access::new(&this),
+            Section::Security => security::SecurityPage::new(&this),
         };
         self.main.add_named(&page.widget(), Some(section.name()));
         page.width(self.width.get());

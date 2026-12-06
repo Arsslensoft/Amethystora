@@ -144,6 +144,12 @@ fn a_hosts_websites_and_rules_agree_whatever_the_address_looks_like() {
         ("https://user:pw@Example.ORG/", Some("example.org")),
         ("example.org", Some("example.org")),
         ("//example.org/path", Some("example.org")),
+        // A backslash ends the host as a slash does (a browser reads it so, and so do core and the web vault), so what follows an `@` after
+        // one is not the host
+        ("https://bank.example\\@evil.example/", Some("bank.example")),
+        ("https://bank.example\\login", Some("bank.example")),
+        ("bank.example\\@evil.example", Some("bank.example")),
+        ("https://\\evil.example/", None),
         ("localhost", None),
         ("https://[::1]/", None),
         ("a b.example", None),
@@ -394,4 +400,146 @@ fn what_a_vault_item_becomes_is_decided_by_its_kind_and_its_key_kind() {
     assert_eq!(kind_of(&file_local("f", "f", b"x")), Some("note"));
     assert_eq!(kind_of(&local("logo", "l", json!({}))), None);
     assert_eq!(kind_of(&local("anything-else", "l", json!({}))), None);
+}
+
+// --- the reports' keys ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_dismissal_the_kemlock_app_wrote_is_read_kept_and_written_back() {
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "GitHub", "username": "sam", "password": "hunter2-but-longer",
+                       "websites": ["github.com"], "addedAt": 1_762_000_000_000i64, "passwordChangedAt": 1_763_000_000_000i64,
+                       "healthIgnore": {"weak": {"at": 1_764_000_000_000i64, "context": ""}}, "codeWarning": false});
+    let read = read("login", &plain, None);
+    assert_eq!(read.value["healthIgnore"], plain["healthIgnore"]);
+    assert_eq!(read.value["passwordChangedAt"], 1_763_000_000_000i64);
+    assert_eq!(read.value["codeWarning"], false);
+    // An edit of the note leaves them as they were
+    let mut edited = local("password", &read.id, read.value.clone());
+    edited.value["note"] = json!("a note");
+    let again = compose(&edited, Some(&plain));
+    assert_contains(&again.plain, &json!({"healthIgnore": plain["healthIgnore"].clone(), "passwordChangedAt": 1_763_000_000_000i64, "codeWarning": false}));
+    // A dismissal made here goes with the others, and one taken back here goes from the server's copy
+    edited.value["healthIgnore"]["noTwoStep"] = json!({"at": 1_765_000_000_000i64, "context": ""});
+    assert_eq!(compose(&edited, Some(&plain)).plain["healthIgnore"]["noTwoStep"], json!({"at": 1_765_000_000_000i64, "context": ""}));
+    edited.value["healthIgnore"] = json!({});
+    assert!(compose(&edited, Some(&plain)).plain.get("healthIgnore").is_none());
+}
+
+#[test]
+fn an_item_that_never_read_the_reports_keys_leaves_the_servers_alone() {
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Larkspur Mail", "password": "cobalt-otter-41", "websites": ["mail.larkspur.example"],
+                       "healthIgnore": {"weak": {"at": 1, "context": ""}}, "codeWarning": false, "passwordChangedAt": 7});
+    let held = vault_login();
+    let again = compose(&held, Some(&plain));
+    assert_contains(&again.plain, &json!({"healthIgnore": plain["healthIgnore"].clone(), "codeWarning": false, "passwordChangedAt": 7}));
+}
+
+#[test]
+fn the_settings_go_as_an_item_of_their_own_and_merge_when_both_sides_changed() {
+    use crate::reports::settings::{ReportSettings, item_id};
+    let id = item_id("user-1");
+    let theirs = json!({"id": id, "leakCheck": {"value": true, "changedAt": 20}, "listRefresh": {"value": false, "changedAt": 0}, "oldPasswordDays": {"value": 365, "changedAt": 0}, "future": 1});
+    let taken = read("settings", &theirs, None);
+    assert_eq!((taken.kind, taken.id.as_str()), ("settings", id.as_str()));
+    let held = local("settings", &id, ReportSettings::defaults(&id).with_old_password_days(90, 30).to_json());
+    let composed = compose(&held, Some(&theirs));
+    assert_eq!(composed.kind, "settings");
+    // Written over the server's own copy, so a field this version does not know stays
+    assert_eq!(composed.plain["future"], 1);
+    assert_eq!(composed.plain["oldPasswordDays"]["value"], 90);
+    // The run's merge keeps each side's newer field
+    let mut winner = held.clone();
+    let loser = local("settings", &id, taken.value.clone());
+    let merged = ReportSettings::from_json(&winner.value).merge(&ReportSettings::from_json(&loser.value));
+    winner.value = merged.to_json();
+    assert_eq!(winner.value["leakCheck"]["value"], true);
+    assert_eq!(winner.value["oldPasswordDays"]["value"], 90);
+}
+
+#[test]
+fn where_a_login_came_from_is_kept_both_ways_and_decides_whether_it_counts_as_imported() {
+    use crate::reports::{domain::Psl, map::report_login};
+    // The server's word is kept on the item and goes back
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Shop", "password": "p", "websites": ["shop.example"], "source": "csv", "addedAt": 5});
+    let taken = read("login", &plain, None);
+    assert_eq!(taken.value["source"], "csv");
+    let held = local("password", &taken.id, taken.value.clone());
+    assert_eq!(compose(&held, Some(&plain)).plain["source"], "csv");
+    // One of the vault's own that has not synced yet keeps it when the server has none
+    let bare = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Shop", "password": "p", "websites": ["shop.example"], "addedAt": 5});
+    assert_eq!(read("login", &bare, Some(&held)).value["source"], "csv");
+    // Only a source other than AutoFill is an import
+    let psl = Psl::default();
+    let login_from = |source: Option<&str>| report_login(&Password { source: source.map(str::to_string), ..Password::default() }, &[], &psl);
+    assert!(login_from(Some("csv")).imported && login_from(Some("vaultwarden")).imported);
+    assert!(!login_from(Some("autofill")).imported && !login_from(None).imported);
+}
+
+#[test]
+fn a_keys_expiry_and_dismissals_go_both_ways_and_a_member_of_another_shape_stays() {
+    let held = key_local(SSH_ID, "deploy key", "ssh", KeyType::Ed25519);
+    let mapped = compose(&held, None);
+    assert!(mapped.plain.get("expiresOn").is_none() && mapped.plain.get("healthIgnore").is_none(), "nothing is written that the key does not have");
+    // A Kemlock app gave the key an expiry, dismissed its alert and added a member this client has never heard of
+    let mut plain = mapped.plain.clone();
+    plain["expiresOn"] = json!("2027-03-15");
+    plain["healthIgnore"] = json!({"expiring": {"at": 1_764_000_000_000i64, "context": "2027-03-15"}});
+    plain["agentHint"] = json!("later");
+    let back = read("ssh-key", &plain, Some(&held));
+    assert_eq!((&back.value["expiresOn"], &back.value["healthIgnore"]), (&plain["expiresOn"], &plain["healthIgnore"]));
+    // An edit made here keeps all three
+    let mut edited = held.clone();
+    edited.value = back.value.clone();
+    assert_contains(&compose(&edited, Some(&plain)).plain, &json!({"expiresOn": "2027-03-15", "healthIgnore": plain["healthIgnore"].clone(), "agentHint": "later"}));
+    // A dismissal made here goes with the others, and every one taken back takes the key off the server's copy
+    edited.value["healthIgnore"]["expired"] = json!({"at": 1_765_000_000_000i64, "context": "2027-03-15"});
+    assert_eq!(compose(&edited, Some(&plain)).plain["healthIgnore"]["expired"], json!({"at": 1_765_000_000_000i64, "context": "2027-03-15"}));
+    edited.value["healthIgnore"] = json!({});
+    let emptied = compose(&edited, Some(&plain)).plain;
+    assert!(emptied.get("healthIgnore").is_none());
+    assert_eq!((&emptied["expiresOn"], &emptied["agentHint"]), (&json!("2027-03-15"), &json!("later")));
+    // The app took the expiry off again: the vault's copy follows
+    let mut cleared = plain.clone();
+    cleared.as_object_mut().unwrap().remove("expiresOn");
+    cleared.as_object_mut().unwrap().remove("healthIgnore");
+    let after = read("ssh-key", &cleared, Some(&Local { value: back.value.clone(), ..held.clone() }));
+    assert!(after.value.get("expiresOn").is_none() && after.value.get("healthIgnore").is_none());
+    // A member of another shape is the server's own: not read in, and written back as it was found
+    let mut odd = plain.clone();
+    odd["expiresOn"] = json!(20_270_315);
+    let taken = read("ssh-key", &odd, Some(&held));
+    assert!(taken.value.get("expiresOn").is_none());
+    let mut over = held.clone();
+    over.value = taken.value.clone();
+    assert_eq!(compose(&over, Some(&odd)).plain["expiresOn"], json!(20_270_315));
+    // A key new to the vault comes in with them too
+    assert_eq!(read("ssh-key", &plain, None).value["expiresOn"], "2027-03-15");
+}
+
+#[test]
+fn a_certificate_says_the_day_it_ends_and_keeps_the_dismissals_the_app_wrote() {
+    let held = cert_local(CERT_ID, "Document signing");
+    let not_after = held.meta["not_after"].as_i64().unwrap();
+    let mapped = compose(&held, None);
+    // The UTC day of its `not_after`, which is what the Kemlock apps read as a key's expiry
+    assert_eq!(mapped.plain["expiresOn"], json!(crate::reports::expiry::utc_date_of(not_after * 1000)));
+    assert!(mapped.plain.get("healthIgnore").is_none());
+    // One a renewal replaced no longer says so, and a member of another shape is left as the server had it
+    let mut replaced = held.clone();
+    replaced.meta["renewed_by"] = json!("c2");
+    assert!(compose(&replaced, Some(&mapped.plain)).plain.get("expiresOn").is_none());
+    let mut odd = mapped.plain.clone();
+    odd["expiresOn"] = json!(5);
+    assert_eq!(compose(&replaced, Some(&odd)).plain["expiresOn"], json!(5));
+    // A dismissal the app wrote is read, kept and written back; the date is the certificate's own and is not read in
+    let mut plain = mapped.plain.clone();
+    plain["healthIgnore"] = json!({"expired": {"at": 1, "context": "2026-01-01"}});
+    plain["expiresOn"] = json!("2001-01-01");
+    let back = read("certificate", &plain, Some(&held));
+    assert_eq!(back.value["healthIgnore"], plain["healthIgnore"]);
+    assert!(back.value.get("expiresOn").is_none());
+    let mut edited = held.clone();
+    edited.value = back.value.clone();
+    assert_eq!(compose(&edited, Some(&plain)).plain["healthIgnore"], plain["healthIgnore"]);
+    assert_eq!(compose(&edited, Some(&plain)).plain["expiresOn"], mapped.plain["expiresOn"]);
 }

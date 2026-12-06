@@ -36,7 +36,8 @@ pub mod kinds {
     pub const ALL: &[(&str, &str)] = &[("passwords", PASSWORD), ("codes", ACCOUNT), ("backup-codes", BACKUP_CODES), ("keys", KEY), ("certificates", CERTIFICATE), ("files", PROTECTED)];
 
     pub fn may_sync(kind: &str) -> bool {
-        ON_BY_DEFAULT.contains(&kind) || OFF_BY_DEFAULT.contains(&kind)
+        // The reports' settings go with the connection and have no switch of their own: they hold no secret of the vault
+        ON_BY_DEFAULT.contains(&kind) || OFF_BY_DEFAULT.contains(&kind) || kind == crate::items::KIND_SETTINGS
     }
 
     /// An item no kind covers: it goes by its own word alone. The identity of this machine (its device certificate, whose issue asked an
@@ -50,7 +51,7 @@ pub mod kinds {
         match kind {
             PASSWORD => "passwords",
             ACCOUNT => "authenticator codes",
-            BACKUP_CODES => "backup codes",
+            BACKUP_CODES => "recovery codes",
             KEY => "keys",
             CERTIFICATE => "certificates",
             _ => "protected files",
