@@ -798,6 +798,17 @@ if /usr/libexec/amethystora-dns paused; then
         "$(gettext "The network's own DNS servers answer in plain text until the pause ends by itself, ten minutes after it began. End it now with:")"
 fi
 
+# How long, in seconds, the watcher may go without finishing a run before the report says so: an hour at its
+# 15 minutes, and two of its runs and an hour more at the longer intervals of WATCH_EVERY
+watch_late() {
+    case "${SETTING[WATCH_EVERY]:-15min}" in
+        hourly) echo $((3 * 3600)) ;;
+        6h) echo $((13 * 3600)) ;;
+        daily) echo $((49 * 3600)) ;;
+        *) echo 3600 ;;
+    esac
+}
+
 # The security watcher (/usr/libexec/amethystora-security-watch). What it noticed and nobody has looked
 # at yet is in a root-only file, whose size shows through /var/log, as the virus scan's findings do.
 if [[ -s /var/log/amethystora-security-events.new ]]; then
@@ -823,8 +834,8 @@ elif [[ "${SETTING[ON_BATTERY]:-skip}" == skip && "${SETTING[REALTIME_WATCH]}" !
         "$(gettext "On battery, the security watcher waits for mains power, and then reads what was recorded meanwhile")" \
         "$(gettext "To have it run on battery too:")"
 elif CHECKED="$(jq -r '.checked // empty' "${WATCH_STATUS}" 2>/dev/null)" && [[ "${CHECKED}" =~ ^[0-9]+$ ]] &&
-    [[ $((NOW - CHECKED)) -gt 3600 && "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | cut -d. -f1)" -gt 3600 ]]; then
-    # It runs every 15 minutes; one that has not finished for an hour is stuck or kept from running
+    [[ $((NOW - CHECKED)) -gt "$(watch_late)" && "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | cut -d. -f1)" -gt 3600 ]]; then
+    # It runs as often as WATCH_EVERY says; one that has missed about two runs is stuck or kept from running
     COMMAND="journalctl -u amethystora-security-watch.service -n 40"
     HOURS="$(((NOW - CHECKED) / 3600))"
     report watching security-watcher check "$(gettext "Security watcher")" \

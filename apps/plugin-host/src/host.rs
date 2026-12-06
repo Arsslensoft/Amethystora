@@ -201,19 +201,102 @@ pub fn policy_of(env: &Env, id: &str) -> Policy {
 }
 
 fn dir_size(path: &Path, depth: u32) -> u64 {
+    dir_size_watched(path, depth, None, &mut false)
+}
+
+/// As dir_size, and with `notify`, each folder is watched by that inotify descriptor before it is read: what is written after the
+/// count wakes the run's wait (RunWait), and what was written before is in the count. `missed` is set when a folder could not be watched
+fn dir_size_watched(path: &Path, depth: u32, notify: Option<i32>, missed: &mut bool) -> u64 {
     if depth > 8 {
         return u64::MAX / 2;
+    }
+    if let Some(fd) = notify {
+        use std::os::unix::ffi::OsStrExt;
+        if let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) {
+            // SAFETY: a valid descriptor and a NUL-terminated path; the same folder twice gives back the same watch
+            if unsafe { libc::inotify_add_watch(fd, name.as_ptr(), WATCH_MASK) } < 0 {
+                *missed = true;
+            }
+        } else {
+            *missed = true;
+        }
     }
     std::fs::read_dir(path)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| match e.metadata() {
-            Ok(m) if m.is_dir() => dir_size(&e.path(), depth + 1),
+            Ok(m) if m.is_dir() => dir_size_watched(&e.path(), depth + 1, notify, missed),
             Ok(m) => m.len(),
             Err(_) => 0,
         })
         .sum()
+}
+
+/// How often, at most, a running plugin's state folder is counted
+const STATE_CHECK: Duration = Duration::from_millis(500);
+/// What, in a state folder, makes it worth counting again: anything written, made or moved in
+const WATCH_MASK: u32 = libc::IN_MODIFY | libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
+
+/// What a run's wait sleeps on, instead of looking every few milliseconds for up to eight hours: the plugin ending (a pidfd), its
+/// output going over (an eventfd the reader writes) and its state folder changing (inotify, its folders added as they are
+/// counted). Without a pidfd it looks every 50 ms as before; without inotify the folder is counted every STATE_CHECK.
+struct RunWait {
+    pid: Option<std::os::fd::OwnedFd>,
+    overflow: Option<Arc<std::os::fd::OwnedFd>>,
+    notify: Option<std::os::fd::OwnedFd>,
+}
+
+impl RunWait {
+    fn new(pid: u32) -> Self {
+        use std::os::fd::FromRawFd;
+        // SAFETY: given only what the calls below return, a new descriptor that nothing else owns
+        let own = |fd: libc::c_long| (fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd as i32) });
+        // SAFETY: each call returns a new descriptor (close-on-exec: a pidfd always is) that is owned from here, or -1
+        let pidfd = own(unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) });
+        let overflow = own(unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) } as libc::c_long).map(Arc::new);
+        let notify = own(unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) } as libc::c_long);
+        RunWait { pid: pidfd, overflow, notify }
+    }
+
+    fn overflow_fd(&self) -> Option<Arc<std::os::fd::OwnedFd>> {
+        self.overflow.clone()
+    }
+
+    fn notify_fd(&self) -> Option<i32> {
+        self.notify.as_ref().map(|f| f.as_raw_fd())
+    }
+
+    fn stop_watching(&mut self) {
+        self.notify = None;
+    }
+
+    fn watching(&self) -> bool {
+        self.notify.is_some()
+    }
+
+    /// Sleeps until something happened or `timeout` is over; true when the state folder changed
+    fn wait(&mut self, timeout: Duration) -> bool {
+        let timeout = if self.pid.is_some() { timeout } else { timeout.min(Duration::from_millis(50)) };
+        let fd = |f: Option<i32>| libc::pollfd { fd: f.unwrap_or(-1), events: libc::POLLIN, revents: 0 };
+        let mut fds = [
+            fd(self.pid.as_ref().map(|f| f.as_raw_fd())),
+            fd(self.overflow.as_ref().map(|f| f.as_raw_fd())),
+            fd(self.notify_fd()),
+        ];
+        // Rounded up, so that it does not wake just before the time it waits for and spin
+        let ms = timeout.as_micros().div_ceil(1000).min(i32::MAX as u128) as i32;
+        // SAFETY: three pollfds in a live array; a negative descriptor is skipped
+        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
+        if ready <= 0 || fds[2].revents == 0 {
+            return false;
+        }
+        // Read every event there is: only that something changed matters, and the count that follows sees what
+        let mut buf = [0u8; 4096];
+        // SAFETY: reads into a live buffer of its length, from a non-blocking descriptor, until it has nothing more
+        while unsafe { libc::read(fds[2].fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {}
+        true
+    }
 }
 
 type Told = Arc<dyn Fn(&str, &str) + Send + Sync>;
@@ -505,39 +588,65 @@ impl Runner {
             None => Box::new(std::io::empty()),
         };
         let overflow = Arc::new(AtomicBool::new(false));
+        let mut wait = RunWait::new(child.id());
         let reader = std::thread::spawn({
             let overflow = overflow.clone();
+            let told = wait.overflow_fd();
             move || {
                 let mut text = Vec::new();
                 let _ = (&mut stdout).take(MAX_OUTPUT as u64 + 1).read_to_end(&mut text);
                 if text.len() > MAX_OUTPUT {
                     overflow.store(true, Ordering::Relaxed);
+                    if let Some(fd) = told {
+                        // SAFETY: eight bytes from a live u64 to the eventfd, which this thread holds a share of
+                        unsafe { libc::write(fd.as_raw_fd(), (&1u64 as *const u64).cast(), 8) };
+                    }
                 }
                 text
             }
         });
         let started = Instant::now();
+        let limit = if panel { PANEL_LIMIT } else { RUN_LIMIT };
         let mut failure = None;
         let state = self.env.state_dir(id);
-        let mut ticks = 0u32;
+        // The state folder is counted at most every STATE_CHECK, and, once it is watched, only after something in it changed
+        let mut last_check = started;
+        let mut changed = true;
         let status = loop {
             if let Ok(Some(status)) = child.try_wait() {
                 break Some(status);
             }
-            if started.elapsed() > if panel { PANEL_LIMIT } else { RUN_LIMIT } {
+            let now = Instant::now();
+            if now.duration_since(started) > limit {
                 failure = Some(if panel { "its window was open eight hours, and was closed".to_string() } else { "it took longer than 30 seconds, and was stopped".to_string() });
-            } else if ticks % 10 == 9 && dir_size(&state, 0) > STATE_LIMIT {
-                failure = Some("its state folder grew past 8 MiB, and it was stopped".to_string());
             } else if overflow.load(Ordering::Relaxed) {
                 failure = Some("it printed more than 64 KiB, and was stopped".to_string());
+            } else if (changed || !wait.watching()) && now >= last_check + STATE_CHECK {
+                last_check = now;
+                changed = false;
+                let mut missed = false;
+                if dir_size_watched(&state, 0, wait.notify_fd(), &mut missed) > STATE_LIMIT {
+                    failure = Some("its state folder grew past 8 MiB, and it was stopped".to_string());
+                }
+                // A folder that could not be watched (too many watches, or gone) is counted every STATE_CHECK from then on
+                if missed {
+                    wait.stop_watching();
+                }
             }
             if failure.is_some() {
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
             }
-            ticks += 1;
-            std::thread::sleep(Duration::from_millis(50));
+            // Asleep until the plugin ends, prints too much, its state folder changes or its time is up: a panel open for hours
+            // costs nothing while it does nothing
+            let mut until = started + limit + Duration::from_millis(1);
+            if changed || !wait.watching() {
+                until = until.min(last_check + STATE_CHECK);
+            }
+            if wait.wait(until.saturating_duration_since(Instant::now())) {
+                changed = true;
+            }
         };
         let text = reader.join().unwrap_or_default();
         if let Some(why) = failure {
@@ -658,5 +767,30 @@ mod tests {
         assert_eq!(classify("it ran a moment ago: a plugin runs at most once in five seconds"), "gap");
         assert_eq!(classify("it is still running from the last time"), "gap");
         assert_eq!(classify("it ended with exit status: 1"), "other");
+    }
+
+    /// The wait sleeps until the plugin ends or its state folder changes, not a fixed tick, and a change in a folder made
+    /// during the run is seen once that folder has been counted
+    #[test]
+    fn run_wait_wakes_on_exit_and_on_writes() {
+        use super::{RunWait, dir_size_watched};
+        use std::process::Command;
+        use std::time::{Duration, Instant};
+        let dir = std::env::temp_dir().join(format!("amethystora-runwait-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let mut child = Command::new("sleep").arg("0.3").spawn().unwrap();
+        let mut wait = RunWait::new(child.id());
+        assert!(wait.pid.is_some() && wait.watching());
+        let mut missed = false;
+        assert_eq!(dir_size_watched(&dir, 0, wait.notify_fd(), &mut missed), 0);
+        assert!(!missed);
+        std::fs::write(dir.join("sub/a"), b"four").unwrap();
+        assert!(wait.wait(Duration::from_secs(5)));
+        assert!(!wait.wait(Duration::from_millis(10)), "every event was read");
+        let started = Instant::now();
+        assert!(!wait.wait(Duration::from_secs(5)));
+        assert!(started.elapsed() < Duration::from_secs(2), "woken by the end of the process, not the timeout");
+        assert!(child.try_wait().unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

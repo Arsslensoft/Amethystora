@@ -1,11 +1,11 @@
 #!/usr/bin/bash
 # Whether tailscaled runs on this machine. It takes some 33 MB from boot on whether or not the machine ever
 # joins a tailnet, so it runs once somebody turned Tailscale on here, or on a machine that had joined a
-# tailnet already, and on no other.
+# tailnet already, and on no other. The image leaves it disabled; `on` enables it and `off` disables it.
 #
 #   amethystora-tailscale wanted       0 when tailscaled should run (its unit's ExecCondition)
-#   amethystora-tailscale on [ARGS]    run it from now on, and join a tailnet (tailscale up ARGS)
-#   amethystora-tailscale off          stop it, and keep it stopped; the tailnet's settings stay for later
+#   amethystora-tailscale on [ARGS]    enable and start it, and join a tailnet (tailscale up ARGS)
+#   amethystora-tailscale off          stop and disable it; the tailnet's settings stay for later
 #   amethystora-tailscale status       whether it is on, off or follows an earlier login
 set -euo pipefail
 
@@ -30,13 +30,13 @@ case "${1:-}" in
         shift
         mkdir -p "${CHOICE%/*}"
         echo on >"${CHOICE}"
-        systemctl start tailscaled.service
+        systemctl enable --now tailscaled.service
         exec tailscale up "$@"
         ;;
     off)
         mkdir -p "${CHOICE%/*}"
         echo off >"${CHOICE}"
-        systemctl stop tailscaled.service
+        systemctl disable --now tailscaled.service
         echo "Tailscale is off; \`ame system tailscale on\` turns it back on."
         ;;
     status)

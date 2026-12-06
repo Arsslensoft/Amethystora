@@ -7084,6 +7084,10 @@ msgid "On battery"
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
+msgid "How often the watcher runs"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
 msgid "Accounts"
 msgstr ""
 
@@ -7117,6 +7121,10 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-config
 msgid "Commands a session finds first"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Virus scanner speed"
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
@@ -7236,6 +7244,10 @@ msgid "Whether the watcher's runs every 15 minutes go on while the machine is on
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
+msgid "How often the watcher runs: every 15 minutes, hourly, every 6 hours or daily, the last three by the clock and made up when the computer was off. Less often costs less, and what changed is said later. Real-time watching is not slowed by it, and On battery still decides whether a run waits for mains power. No profile changes it."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
 msgid "Reads each change as the audit log records it, instead of every 15 minutes."
 msgstr ""
 
@@ -7293,6 +7305,10 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-config
 msgid "ClamAV. Off: no scanning, and no signatures kept in memory or downloaded. Manual: scans only when you start one. Weekly: and every Sunday, the home and temporary folders."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "How much of the processor a scan may take. Normal shares it evenly with the desktop and uses the disk only when nothing else does. Background takes a small share and at most half of one core. Fast takes a large share and the disk as anything else has it, so that installing a package or starting a Windows program waits least on its scan. No profile changes it."
 msgstr ""
 
 #: usr/libexec/amethystora-security-config

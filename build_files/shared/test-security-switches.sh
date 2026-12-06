@@ -18,13 +18,15 @@ fail() { echo "test-security-switches: $*" >&2; exit 1; }
 
 # --- The settings helper ----------------------------------------------------------------------------
 
-[[ "$("${CONFIG}" WATCHER)" == on && "$("${CONFIG}" VIRUS_SCAN)" == weekly ]] || fail "defaults"
+# What watches and scans is opt-in: off as the image ships
+[[ "$("${CONFIG}" WATCHER)" == off && "$("${CONFIG}" AUDIT_LOG)" == off && "$("${CONFIG}" VIRUS_SCAN)" == off &&
+    "$("${CONFIG}" SETTINGS_AUDIT)" == off ]] || fail "defaults"
 [[ "$("${CONFIG}" --profile)" == default ]] || fail "the shipped file is not the default profile"
-"${CONFIG}" --is VIRUS_SCAN manual weekly || fail "--is with two values"
-"${CONFIG}" --is VIRUS_SCAN off && fail "--is matched a value it is not"
+"${CONFIG}" --is VIRUS_SCAN off manual || fail "--is with two values"
+"${CONFIG}" --is VIRUS_SCAN weekly && fail "--is matched a value it is not"
 # A value it does not know is the default, and a key it does not know is refused
 echo "VIRUS_SCAN=everything" >>"${AMETHYSTORA_SECURITY_CONF}"
-[[ "$("${CONFIG}" VIRUS_SCAN)" == weekly ]] || fail "an unknown value is not the default"
+[[ "$("${CONFIG}" VIRUS_SCAN)" == off ]] || fail "an unknown value is not the default"
 "${CONFIG}" NOT_A_KEY >/dev/null 2>&1 && fail "an unknown key was read"
 # The halves of REALTIME follow it until they are set themselves
 "${CONFIG}" set REALTIME on
@@ -52,7 +54,7 @@ for profile in light balanced thorough; do
     [[ "$("${CONFIG}" --profile)" == "${profile}" ]] || fail "profile ${profile} reads as $("${CONFIG}" --profile)"
     "${CONFIG}" --list --json | jq -e 'all(.settings[] | select(.sends | IN("none", "downloads") | not); .value == "off")' >/dev/null ||
         fail "profile ${profile} turned on something that sends away"
-    [[ "$("${CONFIG}" WATCHER)" == on && "$("${CONFIG}" VIRUS_SCAN)" == weekly ]] || fail "profile ${profile} changed an existing key"
+    [[ "$("${CONFIG}" WATCHER)" == on && "$("${CONFIG}" VIRUS_SCAN)" == weekly ]] || fail "profile ${profile} did not turn the watching on"
     # Every profile checks the apps against their updates, and records what reaches into other programs' memory,
     # which balanced and thorough say
     [[ "$("${CONFIG}" APP_INTEGRITY)" == on ]] || fail "profile ${profile} leaves the apps unchecked"
@@ -73,6 +75,20 @@ for profile in light balanced thorough; do
 done
 "${CONFIG}" profile default
 [[ "$("${CONFIG}" PULL_KEY)" == off ]] || fail "back to the defaults left pull the key on"
+# How often the watcher runs and how fast clamd scans are the owner's: a profile but default leaves them, and the
+# profile the switches match does not depend on them. A value may hold digits.
+"${CONFIG}" set WATCH_EVERY 6h
+"${CONFIG}" set VIRUS_SCAN_SPEED fast
+[[ "$("${CONFIG}" WATCH_EVERY)" == 6h && "$("${CONFIG}" --profile)" == default ]] || fail "WATCH_EVERY=6h, or the profile it left"
+for profile in off light balanced thorough; do
+    "${CONFIG}" profile "${profile}"
+    [[ "$("${CONFIG}" WATCH_EVERY)" == 6h && "$("${CONFIG}" VIRUS_SCAN_SPEED)" == fast && "$("${CONFIG}" --profile)" == "${profile}" ]] ||
+        fail "profile ${profile} touched how often or how fast things run"
+done
+"${CONFIG}" profile default
+[[ "$("${CONFIG}" WATCH_EVERY)" == 15min && "$("${CONFIG}" VIRUS_SCAN_SPEED)" == normal ]] ||
+    fail "back to the defaults left the watcher's frequency or clamd's speed"
+"${CONFIG}" set WATCH_EVERY 5min 2>/dev/null && fail "WATCH_EVERY took a value it does not know"
 # Every setting is in the file, said or as a comment, where somebody editing it by hand finds it
 for key in $("${CONFIG}" --list --json | jq -r '.settings[].key'); do
     grep -qE "^#?${key}=" /etc/amethystora/security.conf || fail "${key} is not in security.conf"
@@ -85,7 +101,33 @@ done
 
 # --- The units read their keys ------------------------------------------------------------------------
 
-AMETHYSTORA_SECURITY_CONF=/dev/null /usr/libexec/amethystora-clamav-scan --check || fail "the weekly scan is off by default"
+# What no ExecCondition can apply, amethystora-security-generator writes as drop-ins: nothing for the defaults,
+# the watcher's interval for WATCH_EVERY, and clamd's share for VIRUS_SCAN_SPEED
+GENERATOR=/usr/lib/systemd/system-generators/amethystora-security-generator
+[[ -x "${GENERATOR}" ]] || fail "no ${GENERATOR}"
+mkdir -p "${T}/gen-default" "${T}/gen-set" "${T}/gen-fast"
+AMETHYSTORA_SECURITY_CONF=/dev/null "${GENERATOR}" "${T}/gen-default" "${T}/gen-default" "${T}/gen-default" ||
+    fail "the generator failed on the defaults"
+[[ -z "$(ls -A "${T}/gen-default")" ]] || fail "the generator wrote something for the defaults: $(ls -A "${T}/gen-default")"
+printf 'WATCH_EVERY=hourly\nVIRUS_SCAN_SPEED=background\n' >"${T}/gen.conf"
+AMETHYSTORA_SECURITY_CONF="${T}/gen.conf" "${GENERATOR}" "${T}/gen-set" "${T}/gen-set" "${T}/gen-set" || fail "the generator failed"
+grep -qx 'OnCalendar=hourly' "${T}/gen-set/amethystora-security-watch.timer.d/50-amethystora-watch-every.conf" ||
+    fail "WATCH_EVERY=hourly did not reach the timer"
+grep -qx 'CPUQuota=50%' "${T}/gen-set/clamd@scan.service.d/50-amethystora-virus-scan-speed.conf" ||
+    fail "VIRUS_SCAN_SPEED=background did not cap clamd"
+printf 'WATCH_EVERY=daily\nVIRUS_SCAN_SPEED=fast\n' >"${T}/gen.conf"
+AMETHYSTORA_SECURITY_CONF="${T}/gen.conf" "${GENERATOR}" "${T}/gen-fast" "${T}/gen-fast" "${T}/gen-fast" || fail "the generator failed"
+grep -qx 'OnCalendar=daily' "${T}/gen-fast/amethystora-security-watch.timer.d/50-amethystora-watch-every.conf" ||
+    fail "WATCH_EVERY=daily did not reach the timer"
+grep -qx 'CPUWeight=400' "${T}/gen-fast/clamd@scan.service.d/50-amethystora-virus-scan-speed.conf" ||
+    fail "VIRUS_SCAN_SPEED=fast did not reach clamd"
+for dropin in "${T}"/gen-*/*.d/*.conf; do
+    grep -qE '^\[(Timer|Service)\]$' "${dropin}" || fail "${dropin} has no section"
+done
+
+AMETHYSTORA_SECURITY_CONF=/dev/null /usr/libexec/amethystora-clamav-scan --check && fail "the virus scan runs as the image ships"
+echo "VIRUS_SCAN=weekly" >"${T}/weekly.conf"
+AMETHYSTORA_SECURITY_CONF="${T}/weekly.conf" /usr/libexec/amethystora-clamav-scan --check || fail "no scan with the scanner weekly"
 echo "VIRUS_SCAN=manual" >"${T}/manual.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/manual.conf" /usr/libexec/amethystora-clamav-scan --check ||
     fail "a scan asked for while the scanner is manual"
@@ -105,7 +147,8 @@ mkdir -p "${R}/etc/audit/rules.d" "${R}/var/home"
 mkdir -m 0700 "${R}/var/home/alice"
 chown 4300:4300 "${R}/var/home/alice"
 echo "alice:x:4300:4300::${R}/var/home/alice:/bin/bash" >>"${R}/etc/passwd"
-printf 'INPUT_CAPTURE=off\nPERSISTENCE=off\n' >"${T}/keys.conf"
+# The audit log ships off, and with it off no key gets a rule: each fixture turns it on
+printf 'AUDIT_LOG=on\nINPUT_CAPTURE=off\nPERSISTENCE=off\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 SYSTEM_RULES="${R}/etc/audit/rules.d/60-amethystora.rules"
 HOME_RULES="${R}/etc/audit/rules.d/61-amethystora-home.rules"
@@ -119,7 +162,7 @@ grep -qE -- '-k exec-watch$' "${SYSTEM_RULES}" "${HOME_RULES}" && fail "what is 
 # auditctl at that line
 mkdir -m 0700 "${R}/var/home/alice/.cache" "${R}/var/home/alice/Downloads"
 chown 4300:4300 "${R}/var/home/alice/.cache" "${R}/var/home/alice/Downloads"
-printf 'EXEC_WATCH=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nEXEC_WATCH=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 for dir in /tmp /var/tmp "${R}/var/home/alice/.cache" "${R}/var/home/alice/Downloads"; do
     grep -qxF -- "-a always,exit -F arch=b64 -S execve,execveat -F dir=${dir} -F auid>=1000 -F auid!=unset -k exec-watch" \
@@ -135,7 +178,7 @@ touch "${A}/.local/share/claude/versions/2.1.0" "${A}/.opencode/bin/opencode" "$
 ln -s "${A}/.local/share/claude/versions/2.1.0" "${A}/.local/bin/claude"
 ln -s /usr/bin/true "${A}/.local/bin/codex"
 chown -R -h 4300:4300 "${A}/.local" "${A}/.opencode"
-printf 'AGENT_CLIS=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nAGENT_CLIS=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 AGENT_RULES="$(grep -- '-k agent-clis$' "${HOME_RULES}" | grep -oE 'dir=[^ ]+' | cut -d= -f2 | sort)"
 [[ "${AGENT_RULES}" == "$(printf '%s\n' "${A}/.local/bin" "${A}/.local/share/claude/versions" "${A}/.opencode/bin" | sort)" ]] ||
@@ -146,7 +189,7 @@ mkdir -p "${A}/.ssh" "${A}/.local/share/keyrings" "${A}/.config/amethystora"
 touch "${A}/.ssh/id_ed25519" "${A}/.ssh/id_ed25519.pub" "${A}/.npmrc" "${A}/.config/amethystora/backup-password"
 echo 'RESTIC_PASSWORD_FILE="~/.config/amethystora/backup-password"' >"${A}/.config/amethystora/backup.env"
 chown -R 4300:4300 "${A}/.ssh" "${A}/.local" "${A}/.config" "${A}/.npmrc"
-printf 'CREDENTIALS=on\nDECOY=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nCREDENTIALS=on\nDECOY=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 for rule in "path=${A}/.ssh/id_ed25519" "path=${A}/.npmrc" "dir=${A}/.local/share/keyrings" \
     "path=${A}/.config/amethystora/backup-password"; do
@@ -164,11 +207,11 @@ grep -qxF -- "-a always,exit -F arch=b64 -S open,openat,openat2 -F inode=$(stat 
 [[ "$(stat -c '%u %a' "${A}/.ssh/id_backup")" == "4300 600" ]] || fail "the decoy is not the account's own, 0600"
 grep -qxF -- "-a always,exit -F arch=b64 -F path=${A}/.ssh/id_backup -F perm=r -F auid>=1000 -F auid!=unset -k decoy" "${HOME_RULES}" ||
     fail "no rule on reading the decoy"
-printf 'CREDENTIALS=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nCREDENTIALS=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 [[ ! -e "${A}/.ssh/id_backup" ]] || fail "the decoy stayed with its switch off"
 # The audit log off (profile off) watches nothing: the decoy goes with it, and no rule is written
-printf 'CREDENTIALS=on\nDECOY=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nCREDENTIALS=on\nDECOY=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 [[ -e "${A}/.ssh/id_backup" ]] || fail "no decoy made with its switch on"
 printf 'AUDIT_LOG=off\nCREDENTIALS=on\nDECOY=on\n' >"${T}/keys.conf"
@@ -176,16 +219,28 @@ AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /u
 [[ ! -e "${A}/.ssh/id_backup" ]] || fail "the decoy stayed with the audit log off"
 grep -q -- '^-[wa] ' "${HOME_RULES}" && fail "a rule written with the audit log off: $(grep -- '^-[wa] ' "${HOME_RULES}" | head -n 3)"
 echo "a key of alice's own" >"${A}/.ssh/id_backup"
-printf 'DECOY=on\n' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\nDECOY=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 grep -qx "a key of alice's own" "${A}/.ssh/id_backup" || fail "a key of the account's own was replaced by a decoy"
 grep -q -- '-k decoy$' "${HOME_RULES}" && fail "a key of the account's own was taken for the decoy"
-printf '' >"${T}/keys.conf"
+printf 'AUDIT_LOG=on\n' >"${T}/keys.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/keys.conf" AMETHYSTORA_AUDIT_ROOT="${R}" bash /usr/libexec/amethystora-audit-home-rules
 [[ -e "${A}/.ssh/id_backup" ]] || fail "a key of the account's own was taken away"
 
 # --- The report: off is not a fault ------------------------------------------------------------------
 
+# As the image ships, the watcher, the audit log, the virus scan and the settings audit are off: a fresh install
+# is told so, with the command that turns each on, and warned about none of them
+"${CONFIG}" profile default
+REPORT="$(/usr/libexec/amethystora-security-status --json)"
+jq -e '[.checks[] | select(.id | IN("security-watcher", "audit-log", "audit-rules", "virus-scan",
+    "virus-scan-schedule", "signatures", "settings-audit", "realtime-running")) | select(.state == "check" or .state == "off")] | length == 0' \
+    <<<"${REPORT}" >/dev/null || fail "the report warns about a feature that ships off"
+for id in security-watcher audit-log virus-scan settings-audit; do
+    jq -e --arg id "${id}" 'any(.checks[]; .id == $id and .state == "info" and .command != null and .switched_off)' <<<"${REPORT}" >/dev/null ||
+        fail "${id} does not say it ships off, with the command that turns it on"
+done
+jq -e '.settings.profile == "default" and .settings.virus_scan == "off"' <<<"${REPORT}" >/dev/null || fail "the report's default settings"
 "${CONFIG}" profile off
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
 jq -e '[.checks[] | select(.id | IN("security-watcher", "audit-log", "audit-rules", "virus-scan",

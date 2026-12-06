@@ -34,6 +34,9 @@ if ! wait_for 300 has_session; then
     skip "no session for ${TEST_USER} (10-account.sh)"
     finish
 fi
+# The watcher and the virus scanner ship off: on, as `ame security settings` turns them on, for the watcher's look
+# at what a session finds first and the scan of a package file
+security_on WATCHER VIRUS_SCAN
 TUID="$(id -u "${TEST_USER}")"
 # A terminal in the account's session, for what asks there: term.py types the answers (in_terminal)
 AS_TESTER=(runuser -u "${TEST_USER}" -- env "XDG_RUNTIME_DIR=/run/user/${TUID}"

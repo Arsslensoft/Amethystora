@@ -19,6 +19,8 @@ HISTORY=/var/log/amethystora-security-events.jsonl
 STARTED="$(mktemp)"
 
 wait_for 300 has_session || { not_ok "the test account has a session"; finish; }
+# The watcher ships off: on, as `ame security settings watcher on` turns it on
+security_on WATCHER
 
 # --- Made, and what it made ----------------------------------------------------------------------------------------------
 check "ame dev service add mailpit labmail" in_session ame dev service add mailpit labmail

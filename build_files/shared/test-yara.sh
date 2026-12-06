@@ -127,7 +127,10 @@ as_clamupdate() {
 
 : >"${AMETHYSTORA_SECURITY_CONF}"
 "${YARA}" due && fail "something to do with every source off"
+# The sets go to ClamAV, so a source is on only while the virus scanner is, which ships off
 printf 'YARA_ELASTIC=on\nYARA_SIGNATURE_BASE=on\nYARA_FORGE=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
+"${YARA}" due && fail "something to do with the virus scanner off"
+printf 'VIRUS_SCAN=weekly\nYARA_ELASTIC=on\nYARA_SIGNATURE_BASE=on\nYARA_FORGE=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
 "${YARA}" due || fail "nothing to do with the sources on"
 as_clamupdate update >/dev/null || fail "the update failed"
 
@@ -157,7 +160,7 @@ LINE="$(clamscan --no-summary -d "${DB}" "${T}/sample" | AMETHYSTORA_YARA_ROOT="
 [[ -z "$("${YARA}" credit Eicar-Signature)" ]] || fail "a signature that is no YARA rule's got a credit"
 
 # Off takes the rules away, and leaves nothing to do
-printf 'YARA_ELASTIC=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
+printf 'VIRUS_SCAN=weekly\nYARA_ELASTIC=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
 as_clamupdate update >/dev/null || fail "the update after turning two off failed"
 [[ ! -e "${DB}/amethystora-yara-forge.yar" && ! -e "${DB}/amethystora-yara-signature-base.yar" ]] || fail "a source turned off kept its rules"
 : >"${AMETHYSTORA_SECURITY_CONF}"
@@ -227,7 +230,7 @@ rule After_Include {
 }
 EOF
 tar -C "${T}/s" -czf "${AMETHYSTORA_YARA_ARCHIVE}.signature-base" .
-printf 'YARA_ELASTIC=on\nYARA_SIGNATURE_BASE=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
+printf 'VIRUS_SCAN=weekly\nYARA_ELASTIC=on\nYARA_SIGNATURE_BASE=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
 chown -R clamupdate "${T}"
 as_clamupdate update >/dev/null 2>"${T}/said" || fail "the update with includes failed"
 [[ "$(names "${DB}/amethystora-yara-elastic.yar")" == "Linux_Trojan_Test_1 " ]] || fail "elastic with an include: $(names "${DB}/amethystora-yara-elastic.yar")"

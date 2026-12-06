@@ -49,6 +49,8 @@ PY
     [[ "${out}" == "refused 5" ]] && ok "a program cannot write over its own code through /proc/self/mem" ||
         not_ok "a write over its own code through /proc/self/mem: ${out}"
     check "INJECTION goes on" "${config}" set INJECTION on
+    # The watcher and the audit log ship off, and the sensor and the audit rules need both: on, for the restart
+    security_on WATCHER AUDIT_LOG || true
     reboot_and_continue
 fi
 

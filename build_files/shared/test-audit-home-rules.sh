@@ -16,6 +16,9 @@ R="${AMETHYSTORA_AUDIT_ROOT}"
 RULES="${R}/etc/audit/rules.d/61-amethystora-home.rules"
 mkdir -p "${R}/etc/audit/rules.d" "${R}/var/home" "${T}/system/systemd/user" "${T}/system/containers/systemd"
 : >"${R}/etc/passwd"
+# The audit log ships off, and with it off no home gets a rule: every run here has it on
+export AMETHYSTORA_SECURITY_CONF="${T}/security.conf"
+printf 'AUDIT_LOG=on\n' >"${AMETHYSTORA_SECURITY_CONF}"
 
 account() {
     mkdir -m 0700 "${R}/var/home/$1"
@@ -100,7 +103,7 @@ as 4204 mkdir -p "${O}/.config/glab-cli" "${O}/.azure" "${O}/.local/share/kwalle
 as 4204 touch "${O}/.pgpass" "${O}/.config/glab-cli/config.yml" "${O}/.azure/msal_token_cache.json" "${O}/.azure/azureProfile.json"
 # A profile folder whose name holds a line break gets no watch, and adds no line of its own to the list
 as 4204 bash -c 'd="$1/.config/chromium/a"$'"'"'\n'"'"'"tree credentials "; mkdir -p "$d" && : >"$d/Login Data"' _ "${R}/var/home/omega"
-printf 'CREDENTIALS=on\n' >"${T}/security.conf"
+printf 'AUDIT_LOG=on\nCREDENTIALS=on\n' >"${T}/security.conf"
 AMETHYSTORA_SECURITY_CONF="${T}/security.conf" AMETHYSTORA_SENSOR_FORCE=sensor bash "${GENERATOR}"
 RUN="${R}/run/amethystora/sensor"
 grep -qx 4203 "${RUN}/skipped" || { echo "a home that cost too much was not said"; false; }
