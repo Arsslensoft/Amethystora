@@ -146,25 +146,30 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
 /// `meta` and `value` are those of the item, `kind` is `key` or `certificate`.
 ///
 /// Both are `sshKey`, the contract's type for every key that is not a PGP key (the Vault holds no PGP key, no card and no identity): a
-/// key's expiry is the `expiresOn` a Kemlock client set (a `YYYY-MM-DD`, the last UTC day it is valid), and a certificate's is the UTC day
-/// its `not_after` falls on, which is what `expiresOn` it is synced as (none for one a renewal replaced). An AES key is a note to the Kemlock apps, with no expiry.
+/// key's expiry is the `expiresOn` a Kemlock client set (a `YYYY-MM-DD`, the last UTC day it is valid), and a certificate's is its `not_after`, to the
+/// second, and the UTC day that falls on is what it is synced as `expiresOn` and the context of its findings (none for one a renewal replaced). An AES key is a note to the Kemlock apps, with no expiry.
 pub fn dated_item(kind: &str, id: &str, meta: &Value, value: &Value) -> Option<Dated> {
     let expires_at = match kind {
         KIND_KEY if value.get("type").and_then(Value::as_str) != Some("aes-256") => expires_at_of_date(value.get("expiresOn")?.as_str()?)?,
-        KIND_CERTIFICATE => expires_at_of_date(&certificate_expires_on(meta)?)?,
+        KIND_CERTIFICATE => certificate_expires_at(meta)?,
         _ => return None,
     };
     Some(Dated { id: id.to_string(), kind: "sshKey".to_string(), expires_at, pinned: false, health_ignore: dismissals_from(value.get("healthIgnore").and_then(Value::as_object)), local_ignore: BTreeMap::new() })
 }
 
-/// The `expiresOn` of a certificate: the UTC day of its `not_after` (seconds), from the item's `meta`. None for one that a renewal replaced
-/// (`renewed_by`): its successor is the one to watch, as the newer of two passports is.
-pub fn certificate_expires_on(meta: &Value) -> Option<String> {
+/// When a certificate ends, in epoch milliseconds: its own `not_after` (seconds, from the item's `meta`), to the second, so that one that
+/// has ended is expired at once and not at the end of its day. None for one that a renewal replaced (`renewed_by`): its successor is the
+/// one to watch, as the newer of two passports is.
+pub fn certificate_expires_at(meta: &Value) -> Option<i64> {
     if meta.get("renewed_by").is_some_and(|by| !by.is_null()) {
         return None;
     }
-    let not_after = meta.get("not_after")?.as_i64().filter(|at| *at > 0)?;
-    Some(utc_date_of(not_after.checked_mul(1000)?))
+    meta.get("not_after")?.as_i64().filter(|at| *at > 0)?.checked_mul(1000)
+}
+
+/// The `expiresOn` of a certificate: the UTC day of its `not_after`, which is also the `context` of its findings
+pub fn certificate_expires_on(meta: &Value) -> Option<String> {
+    certificate_expires_at(meta).map(utc_date_of)
 }
 
 /// What a report needs, from the logins and codes of the first vault, and its keys and certificates with an expiry (`dated`, from

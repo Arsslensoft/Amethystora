@@ -249,7 +249,15 @@ fn a_key_expires_on_its_date_and_a_certificate_on_the_day_it_ends() {
     let meta = json!({"not_after": 1_798_761_599i64, "sha256": "aa"});
     assert_eq!(certificate_expires_on(&meta).as_deref(), Some("2026-12-31"));
     let cert = dated_item("certificate", "c1", &meta, &json!({"type": "ed25519"})).unwrap();
-    assert_eq!((cert.kind.as_str(), cert.expires_at), ("sshKey", 1_798_761_599_999));
+    // Its end is its own `not_after`, to the second, so that it is expired at once and not at the end of its day
+    assert_eq!((cert.kind.as_str(), cert.expires_at), ("sshKey", 1_798_761_599_000));
+    let psl = Psl::built_in();
+    let at = |now: i64| report(&report_input(&[], &[], vec![cert.clone()], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), now, &psl));
+    let ended = at(1_798_761_599_000 + 1);
+    assert_eq!(ended.findings.iter().map(|finding| finding.id.as_str()).collect::<Vec<_>>(), ["expired:c1@2026-12-31"]);
+    // On its last millisecond it is still valid, with no day left; the context is the UTC day of `not_after` either way
+    let last = at(1_798_761_599_000);
+    assert_eq!((last.findings[0].id.as_str(), &last.findings[0].detail), ("expiring:c1@2026-12-31", &json!({"type": "sshKey", "days": 0})));
     // One a renewal replaced, one with no end and one that is neither a key nor a certificate are none
     assert!(dated_item("certificate", "c1", &json!({"not_after": 1_798_761_599i64, "renewed_by": "c2"}), &json!({})).is_none());
     assert!(dated_item("certificate", "c1", &json!({"not_after": 0}), &json!({})).is_none());
