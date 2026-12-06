@@ -146,7 +146,8 @@ pub fn host_of(address: &str) -> Option<String> {
     } else if let Some(stripped) = rest.strip_prefix("//") {
         rest = stripped;
     }
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    // A backslash ends it as a slash does, as in a browser: `https://bank.example\@evil.example/` is bank.example's
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
     let mut authority = &rest[..end];
     if let Some(at) = authority.rfind('@') {
         authority = &authority[at + 1..];

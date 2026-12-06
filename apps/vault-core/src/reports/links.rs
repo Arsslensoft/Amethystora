@@ -118,6 +118,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_backslash_ends_the_host_as_it_does_in_a_browser() {
+        // The browser goes to bank.example, so "Change on site" must not go to the host after the `@`
+        for address in ["https://bank.example\\@evil.example/", "https://bank.example\\evil.example", "bank.example\\@evil.example"] {
+            let (change, site) = links_of_address(address).unwrap_or_else(|| panic!("{address}"));
+            assert_eq!((change.as_str(), site.as_str()), ("https://bank.example/.well-known/change-password", "https://bank.example/"), "{address}");
+        }
+        // And one that starts with it has no host
+        assert_eq!(links_of_address("https://\\evil.example/"), None);
+    }
+
     fn compromised(id: &str, date: &str) -> Finding {
         Finding::new(Kind::CompromisedSite, vec![id.into()], date.into(), json!({}))
     }

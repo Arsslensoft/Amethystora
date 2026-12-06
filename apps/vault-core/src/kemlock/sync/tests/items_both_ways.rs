@@ -144,6 +144,12 @@ fn a_hosts_websites_and_rules_agree_whatever_the_address_looks_like() {
         ("https://user:pw@Example.ORG/", Some("example.org")),
         ("example.org", Some("example.org")),
         ("//example.org/path", Some("example.org")),
+        // A backslash ends the host as a slash does (a browser reads it so, and so do core and the web vault), so what follows an `@` after
+        // one is not the host
+        ("https://bank.example\\@evil.example/", Some("bank.example")),
+        ("https://bank.example\\login", Some("bank.example")),
+        ("bank.example\\@evil.example", Some("bank.example")),
+        ("https://\\evil.example/", None),
         ("localhost", None),
         ("https://[::1]/", None),
         ("a b.example", None),
