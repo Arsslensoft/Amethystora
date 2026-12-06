@@ -5,6 +5,7 @@
 use super::data::{Dict, Graph, StrengthData};
 use super::scoring;
 use std::collections::HashSet;
+use zeroize::{Zeroize, Zeroizing};
 
 pub type Units = Vec<u16>;
 
@@ -21,14 +22,16 @@ pub fn js_lower(units: &[u16]) -> Units {
     if units.iter().all(|&u| u < 0x80) {
         return units.iter().map(|&u| (u as u8).to_ascii_lowercase() as u16).collect();
     }
-    fn flush(run: &mut String, out: &mut Units) {
+    // The text of a password is wiped where it stands: `clear` leaves it behind
+    fn flush(run: &mut Zeroizing<String>, out: &mut Units) {
         if !run.is_empty() {
-            out.extend(run.to_lowercase().encode_utf16());
-            run.clear();
+            let lowered = Zeroizing::new(run.to_lowercase());
+            out.extend(lowered.encode_utf16());
+            run.zeroize();
         }
     }
     let mut out = Vec::with_capacity(units.len());
-    let mut run = String::new();
+    let mut run = Zeroizing::new(String::new());
     for decoded in char::decode_utf16(units.iter().copied()) {
         match decoded {
             Ok(c) => run.push(c),
@@ -79,6 +82,17 @@ pub struct Match {
     /// Worked out by the scoring once, as zxcvbn keeps it on the match
     pub guesses: Option<f64>,
     pub kind: Kind,
+}
+
+impl Drop for Match {
+    /// The token is the password's own text, and a dictionary match holds the word it matched: both are wiped where they stand
+    fn drop(&mut self) {
+        self.token.zeroize();
+        if let Kind::Dictionary { matched_word, sub, .. } = &mut self.kind {
+            matched_word.zeroize();
+            sub.zeroize();
+        }
+    }
 }
 
 impl Match {
@@ -141,7 +155,7 @@ impl<'a> Matcher<'a> {
 
     pub fn dictionary_match(&self, password: &[u16]) -> Vec<Match> {
         let len = password.len();
-        let lower = js_lower(password);
+        let lower = Zeroizing::new(js_lower(password));
         let mut matches = Vec::new();
         for dict in self.dicts() {
             if dict.words.is_empty() {
@@ -172,7 +186,7 @@ impl<'a> Matcher<'a> {
 
     pub fn reverse_dictionary_match(&self, password: &[u16]) -> Vec<Match> {
         let len = password.len();
-        let reversed: Units = password.iter().rev().copied().collect();
+        let reversed: Zeroizing<Units> = Zeroizing::new(password.iter().rev().copied().collect());
         let mut matches = self.dictionary_match(&reversed);
         for m in &mut matches {
             m.token.reverse();
@@ -192,11 +206,11 @@ impl<'a> Matcher<'a> {
             if sub.is_empty() {
                 break;
             }
-            let subbed_password: Units = password.iter().map(|c| sub.iter().find(|(l, _)| l == c).map_or(*c, |(_, letter)| *letter)).collect();
+            let subbed_password: Zeroizing<Units> = Zeroizing::new(password.iter().map(|c| sub.iter().find(|(l, _)| l == c).map_or(*c, |(_, letter)| *letter)).collect());
             for mut m in self.dictionary_match(&subbed_password) {
-                let token = slice(password, m.i, m.j + 1).to_vec();
+                let mut token = Zeroizing::new(slice(password, m.i, m.j + 1).to_vec());
                 let Kind::Dictionary { matched_word, .. } = &m.kind else { continue };
-                if js_lower(&token) == *matched_word {
+                if *Zeroizing::new(js_lower(&token)) == *matched_word {
                     continue;
                 }
                 let match_sub: Vec<(u16, u16)> = sub.iter().filter(|(subbed, _)| token.contains(subbed)).copied().collect();
@@ -204,7 +218,9 @@ impl<'a> Matcher<'a> {
                     *l33t = true;
                     *sub = match_sub;
                 }
-                m.token = token;
+                // What the match held (the substituted text) is wiped, not just dropped
+                m.token.zeroize();
+                m.token = std::mem::take(&mut *token);
                 matches.push(m);
             }
         }
@@ -231,7 +247,7 @@ impl<'a> Matcher<'a> {
             };
             let i = found.start;
             let j = i + total - 1;
-            let base_token = password[i..i + base_len].to_vec();
+            let base_token = Zeroizing::new(password[i..i + base_len].to_vec());
             let base_guesses = scoring::most_guessable_guesses(self, &base_token, self.omnimatch(&base_token));
             matches.push(Match::new(
                 i,

@@ -12,6 +12,7 @@ pub use data::{STRENGTH_DATA_JSON, StrengthData};
 pub use scoring::REFERENCE_YEAR;
 
 use data::Dict;
+use zeroize::Zeroizing;
 use matching::{Matcher, js_lower};
 
 /// A password is cut to its first 100 code points before matching
@@ -43,8 +44,11 @@ fn score_of(guesses: f64) -> u8 {
     }
 }
 
+/// The first `code_points` of `text` as UTF-16 code units. The copy of a password is the caller's to wipe, and the text it goes by is
+/// wiped here.
 fn cut(text: &str, code_points: usize) -> Vec<u16> {
-    text.chars().take(code_points).collect::<String>().encode_utf16().collect()
+    let kept: Zeroizing<String> = Zeroizing::new(text.chars().take(code_points).collect());
+    kept.encode_utf16().collect()
 }
 
 /// The strength of `password`. `user_inputs` are words the person's own (name, user name, site) that a guess would start
@@ -55,7 +59,7 @@ pub fn strength<S: AsRef<str>>(password: &str, user_inputs: &[S]) -> Strength {
 
 /// As `strength`, with data other than the bundled one
 pub fn strength_with<S: AsRef<str>>(data: &StrengthData, password: &str, user_inputs: &[S]) -> Strength {
-    let password = cut(password, MAX_PASSWORD_CODE_POINTS);
+    let password = Zeroizing::new(cut(password, MAX_PASSWORD_CODE_POINTS));
     let user = Dict::ranked(user_inputs.iter().take(MAX_USER_INPUTS).map(|w| js_lower(&cut(w.as_ref(), MAX_USER_INPUT_CODE_POINTS))));
     let matcher = Matcher { data, user };
     let matches = if password.is_empty() { Vec::new() } else { matcher.omnimatch(&password) };
