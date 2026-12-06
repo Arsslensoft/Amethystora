@@ -181,3 +181,28 @@ fn dismissing_no_two_step_also_writes_the_older_key() {
     let coded = login("p3", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
     assert!(report(&report_input(&[coded], &[account], &ReportSettings::defaults("x"), HashMap::new(), data, 10, &psl)).findings.is_empty());
 }
+
+#[test]
+fn a_code_answers_a_login_only_by_an_exact_name_and_never_from_the_trash() {
+    let psl = Psl::built_in();
+    let mut data = amethystora_vault_core::reports::ReportData::default();
+    data.two_factor.insert("mail.example".into(), Default::default());
+    let has_two_step_finding = |accounts: &[Account], login: &Password| {
+        let input = report_input(std::slice::from_ref(login), accounts, &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl);
+        report(&input).findings.iter().any(|finding| finding.kind == Kind::NoTwoStep)
+    };
+    let mail = login("p1", "Mail", "https://mail.example", "kQ9#vZp2!xLm7");
+    let account = |issuer: &str, label: &str| Account { issuer: issuer.into(), label: label.into(), ..Account::default() };
+    // "Gmail" is not "Mail", an issuer that merely holds the name is not it, and a label that starts with the login's title says nothing
+    assert!(has_two_step_finding(&[account("Gmail", "me@x")], &mail));
+    assert!(has_two_step_finding(&[account("Mail Order Co", "me@x")], &mail));
+    assert!(has_two_step_finding(&[account("", "Mail: me@x")], &mail));
+    // The first label of the domain, the whole domain, and a case that differs are
+    assert!(!has_two_step_finding(&[account("MAIL", "")], &mail));
+    assert!(!has_two_step_finding(&[account("mail.example", "")], &mail));
+    // An account in the trash is none, and a link the login names is one
+    let trashed = Account { deleted_at: Some(5), ..account("mail", "") };
+    assert!(has_two_step_finding(&[trashed], &mail));
+    let linked = Password { account_id: Some("a1".into()), ..mail };
+    assert!(!has_two_step_finding(&[], &linked));
+}

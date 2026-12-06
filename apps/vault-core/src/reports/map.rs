@@ -60,23 +60,24 @@ pub fn restore(password: &mut Password, finding: &Finding, now: i64) {
     }
 }
 
-/// Whether some authenticator account is likely this login's: the Vault has no link between the two, so an account whose issuer or
-/// label is the login's name, or the first label of a site of it, counts. **A heuristic**: a login whose code has another name is
-/// reported as having none, and can be dismissed.
+/// Whether an authenticator account is this login's: the Vault has no two-way link, so a login has a code when it names one
+/// (`accountId`, the Kemlock app's link) or an account's issuer is exactly the login's registrable domain or its first label
+/// (`github.com` or `github` for a login at `github.com`), without regard to case. **A heuristic**: a login whose code has another
+/// name is reported as having none, and can be dismissed; one that only looks alike ("Mail" and "Gmail", a label that starts with the
+/// login's title) is not taken for a link. An account in the trash is none.
 fn has_code(password: &Password, domains: &[String], accounts: &[Account]) -> bool {
     if password.account_id.as_deref().is_some_and(|id| !id.is_empty()) {
         return true;
     }
-    let mut names: Vec<String> = vec![password.title.trim().to_lowercase()];
+    let mut names: Vec<String> = Vec::new();
     for domain in domains {
-        names.push(domain.split('.').next().unwrap_or("").to_string());
         names.push(domain.clone());
+        names.push(domain.split('.').next().unwrap_or("").to_string());
     }
     names.retain(|name| name.chars().count() >= 3);
-    accounts.iter().any(|account| {
+    accounts.iter().filter(|account| account.deleted_at.is_none()).any(|account| {
         let issuer = account.issuer.trim().to_lowercase();
-        let label = account.label.trim().to_lowercase();
-        names.iter().any(|name| (!issuer.is_empty() && (issuer == *name || issuer.contains(name.as_str()))) || (!label.is_empty() && label.starts_with(name.as_str())))
+        !issuer.is_empty() && names.iter().any(|name| issuer == *name)
     })
 }
 
