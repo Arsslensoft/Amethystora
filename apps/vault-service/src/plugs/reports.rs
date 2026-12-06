@@ -91,13 +91,10 @@ fn confirmation_file(state: &Path, uid: u32, vault: &str) -> Option<PathBuf> {
     valid_id(vault).then(|| account_folder(state, uid).join("report-local").join(vault))
 }
 
-fn read_confirmation(state: &Path, uid: u32, vault: &str) -> Confirmation {
+/// This computer's answer, as the settings as they are now make it count (`settings::confirmation_from_json`)
+fn read_confirmation(state: &Path, uid: u32, vault: &str, settings: &ReportSettings) -> Confirmation {
     let Some(file) = confirmation_file(state, uid, vault) else { return Confirmation::NotAsked };
-    read_bounded(&file, 1024)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|value| value.get("leakCheck").and_then(Value::as_str).and_then(Confirmation::from_name))
-        .unwrap_or_default()
+    read_bounded(&file, 1024).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).map_or(Confirmation::NotAsked, |stored| settings::confirmation_from_json(&stored, settings))
 }
 
 fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
@@ -105,7 +102,7 @@ fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
     let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
-    let confirmation = read_confirmation(&state, uid, store.id());
+    let confirmation = read_confirmation(&state, uid, store.id(), &settings);
     let ids_of = |store: &Store, kind: &str| -> Vec<String> { store.entries().filter(|entry| entry.kind == kind).map(|entry| entry.id.clone()).collect() };
     let mut logins = Vec::new();
     for id in ids_of(store, KIND_PASSWORD) {
@@ -128,19 +125,31 @@ fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
     Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
-/// A switch the synced settings turned off takes this computer's yes with it (contract section 7): the next time it is turned on, the
-/// person is asked again
+/// A switch the synced settings turned off takes this computer's yes with it (contract section 7): it no longer counts, and the stored
+/// answer is deleted, since it is no longer needed for correctness
 fn settle(service: &mut Service, uid: u32, held: &mut Held) -> Result<(), Next> {
-    if !held.settings.leak_check.value && held.confirmation != Confirmation::NotAsked {
-        write_confirmation(service, uid, &held.vault, Confirmation::NotAsked)?;
+    if !held.settings.leak_check.value {
+        forget_confirmation(service, uid, &held.vault);
         held.confirmation = Confirmation::NotAsked;
     }
     Ok(())
 }
 
-fn write_confirmation(service: &mut Service, uid: u32, vault: &str, confirmation: Confirmation) -> Result<(), Next> {
+fn forget_confirmation(service: &Service, uid: u32, vault: &str) {
+    if let Some(file) = confirmation_file(&service.config.state, uid, vault) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// The answer written with the stamp it is for, the synced `leakCheck.changedAt` of `settings`, which must be the settings as already
+/// written: turning the check on writes the synced value first and confirms with the new settings, so that the stamps match
+fn write_confirmation(service: &mut Service, uid: u32, vault: &str, confirmation: Confirmation, settings: &ReportSettings) -> Result<(), Next> {
+    if confirmation == Confirmation::NotAsked {
+        forget_confirmation(service, uid, vault);
+        return Ok(());
+    }
     let file = confirmation_file(&service.config.state, uid, vault).ok_or_else(|| Next::refuse(Refusal::BadRequest))?;
-    let bytes = serde_json::to_vec(&json!({"leakCheck": confirmation.name()})).map_err(|_| Next::refuse(Refusal::Failed))?;
+    let bytes = serde_json::to_vec(&settings::confirmation_json(confirmation, settings)).map_err(|_| Next::refuse(Refusal::Failed))?;
     let written = file.parent().map_or(Err(std::io::ErrorKind::NotFound.into()), make_folder).and_then(|()| write_atomic(&file, &bytes));
     written.map_err(|_| Next::trouble(Trouble::Disk))
 }
@@ -418,10 +427,11 @@ pub fn settings_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Resu
             return next;
         }
         held.settings = settings;
-        // A switch turned off ends this computer's yes; a yes or a no the person gave is kept
+        // The synced value is written (above), and only then this computer's answer, stamped with the new settings. A switch turned
+        // off ends this computer's yes; a yes or a no the person gave is kept
         let wanted = if !held.settings.leak_check.value { Some(Confirmation::NotAsked) } else { confirm };
-        if let Some(confirmation) = wanted.filter(|confirmation| *confirmation != held.confirmation) {
-            if let Err(next) = write_confirmation(service, uid, &held.vault, confirmation) {
+        if let Some(confirmation) = wanted.filter(|confirmation| *confirmation != held.confirmation || *confirmation == Confirmation::NotAsked) {
+            if let Err(next) = write_confirmation(service, uid, &held.vault, confirmation, &held.settings) {
                 return next;
             }
             held.confirmation = confirmation;
@@ -436,7 +446,7 @@ fn gather_settings(service: &mut Service, uid: u32) -> Result<Held, Next> {
     let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
-    let confirmation = read_confirmation(&state, uid, store.id());
+    let confirmation = read_confirmation(&state, uid, store.id(), &settings);
     Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
@@ -599,14 +609,20 @@ mod tests {
     #[test]
     fn this_computers_yes_is_a_file_beside_the_vaults_and_never_a_path_a_program_names() {
         let state = std::env::temp_dir().join(format!("avs-report-local-{}", amethystora_vault_core::seal::random_hex(4)));
-        assert_eq!(read_confirmation(&state, 1000, "v1"), Confirmation::NotAsked);
+        assert_eq!(read_confirmation(&state, 1000, "v1", &ReportSettings::defaults("x")), Confirmation::NotAsked);
         let file = confirmation_file(&state, 1000, "v1").unwrap();
         // Outside `vaults/`, which is all that a backup of the vault's items reads
         assert_eq!(file, state.join("1000").join("report-local").join("v1"));
         make_folder(file.parent().unwrap()).unwrap();
+        // The answer counts while its stamp is the setting's change time and the switch is on
+        let on = ReportSettings::defaults("x").with_leak_check(true, 40);
+        write_atomic(&file, br#"{"choice":"confirmed","stamp":40}"#).unwrap();
+        assert_eq!(read_confirmation(&state, 1000, "v1", &on), Confirmation::Confirmed);
+        assert_eq!(read_confirmation(&state, 1001, "v1", &on), Confirmation::NotAsked);
+        assert_eq!(read_confirmation(&state, 1000, "v1", &on.clone().with_leak_check(false, 50).with_leak_check(true, 60)), Confirmation::NotAsked);
+        // An older build's unstamped word is no answer
         write_atomic(&file, br#"{"leakCheck":"confirmed"}"#).unwrap();
-        assert_eq!(read_confirmation(&state, 1000, "v1"), Confirmation::Confirmed);
-        assert_eq!(read_confirmation(&state, 1001, "v1"), Confirmation::NotAsked);
+        assert_eq!(read_confirmation(&state, 1000, "v1", &on), Confirmation::NotAsked);
         assert!(confirmation_file(&state, 1000, "../account").is_none());
         let _ = std::fs::remove_dir_all(&state);
     }

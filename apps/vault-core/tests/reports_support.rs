@@ -5,7 +5,7 @@ use amethystora_vault_core::reports::data::{self, accept, parse_breaches, parse_
 use amethystora_vault_core::reports::domain::{Psl, registrable_of_address};
 use amethystora_vault_core::reports::map::{dismiss, report_input, restore};
 use amethystora_vault_core::reports::pwned::{counts, parse_range, split_hash};
-use amethystora_vault_core::reports::settings::{Confirmation, ReportSettings, item_id, leak_check_runs, local_item_id};
+use amethystora_vault_core::reports::settings::{Confirmation, ReportSettings, confirmation_from_json, confirmation_json, item_id, leak_check_runs, local_item_id};
 use amethystora_vault_core::reports::{Kind, report};
 use serde_json::json;
 use std::collections::HashMap;
@@ -199,4 +199,22 @@ fn a_code_answers_a_login_only_by_an_exact_name_and_never_from_the_trash() {
     assert!(has_two_step_finding(&[trashed], &mail));
     let linked = Password { account_id: Some("a1".into()), ..mail };
     assert!(!has_two_step_finding(&[], &linked));
+}
+
+#[test]
+fn an_answer_counts_only_while_its_stamp_is_the_switchs_change_time() {
+    let on = ReportSettings::defaults("x").with_leak_check(true, 100);
+    let stored = confirmation_json(Confirmation::Confirmed, &on);
+    assert_eq!(stored, json!({"choice": "confirmed", "stamp": 100}));
+    assert_eq!(confirmation_from_json(&stored, &on), Confirmation::Confirmed);
+    assert_eq!(confirmation_from_json(&confirmation_json(Confirmation::Declined, &on), &on), Confirmation::Declined);
+    // Another device turned it off and on again: the change time moved, and this device is asked again
+    let again = on.clone().with_leak_check(false, 200).with_leak_check(true, 300);
+    assert_eq!(confirmation_from_json(&stored, &again), Confirmation::NotAsked);
+    // Off, whatever the stamp
+    assert_eq!(confirmation_from_json(&stored, &on.clone().with_leak_check(false, 100)), Confirmation::NotAsked);
+    // An older build's word, a missing or fractional stamp and another choice are no answer
+    for bad in [json!({"leakCheck": "confirmed"}), json!("confirmed"), json!({"choice": "confirmed"}), json!({"choice": "confirmed", "stamp": 100.5}), json!({"choice": "not-asked", "stamp": 100}), json!({"choice": "yes", "stamp": 100})] {
+        assert_eq!(confirmation_from_json(&bad, &on), Confirmation::NotAsked, "{bad}");
+    }
 }

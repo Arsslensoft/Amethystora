@@ -261,6 +261,27 @@ impl Confirmation {
     }
 }
 
+/// What this computer stores of its answer (contract section 7): `{"choice": "confirmed" | "declined", "stamp": n}`, where `stamp` is
+/// the synced `leakCheck.changedAt` at the moment of the answer
+pub fn confirmation_json(confirmation: Confirmation, settings: &ReportSettings) -> Value {
+    json!({"choice": confirmation.name(), "stamp": settings.leak_check.changed_at})
+}
+
+/// The answer a stored value is, given the settings as they are now: it counts only while its stamp is the current `leakCheck.changedAt`
+/// and the switch is on, so that another device's turning the check off and on again asks this one again. A value that is not that JSON
+/// (an older build stored `{"leakCheck": "confirmed"}`), has no whole `stamp` or has another `choice` is no answer.
+pub fn confirmation_from_json(stored: &Value, settings: &ReportSettings) -> Confirmation {
+    let choice = match stored.get("choice").and_then(Value::as_str) {
+        Some("confirmed") => Confirmation::Confirmed,
+        Some("declined") => Confirmation::Declined,
+        _ => return Confirmation::NotAsked,
+    };
+    match stored.get("stamp").and_then(Value::as_i64) {
+        Some(stamp) if settings.leak_check.value && stamp == settings.leak_check.changed_at => choice,
+        _ => Confirmation::NotAsked,
+    }
+}
+
 /// Whether the Pwned Passwords check may run now: the synced switch is on, and this device said yes. A switch turned off clears
 /// the device's yes, which the caller writes (`Confirmation::NotAsked`).
 pub fn leak_check_runs(settings: &ReportSettings, confirmation: Confirmation) -> bool {
