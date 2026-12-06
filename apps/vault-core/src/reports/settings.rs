@@ -2,8 +2,8 @@
 //! Kemlock apps, the web vault and this Vault read and merge alike. Per field, the later `changedAt` wins; on a tie, the value that
 //! sends less over the network wins (`false` over `true`, the smaller number of days). Fields this version does not know are kept.
 //!
-//! What is not synced is the per-device confirmation of the Pwned Passwords check: it stays in this computer's own record
-//! (`Local`, below), so that no device checks on another's say-so.
+//! What is not synced is the per-device confirmation of the Pwned Passwords check: it stays in this computer's own state, outside the
+//! vault (so that a backup does not carry it either), and no device checks on another's say-so.
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -12,8 +12,9 @@ use super::cmp_units;
 
 /// The kind of the item, on the vault's side and on the server's
 pub const KIND: &str = "settings";
-/// What this computer alone decided: one item of the first vault that sync never carries (`kinds::may_sync` has no word for it), and
-/// that no program reads or writes (`protocol::SERVICE_ONLY`)
+/// What an earlier build kept this computer's Pwned Passwords confirmation in: an item of the first vault, which `vault-backup` and a
+/// restore carried to another computer. Nothing reads or writes it now (the confirmation is a file of the service's state folder, beside
+/// the vaults, named by the vault's id); the kind stays so that a list never shows one an earlier build left
 pub const KIND_LOCAL: &str = "report-local";
 pub const LOCAL_ID: &str = "device";
 pub const DEFAULT_OLD_PASSWORD_DAYS: i64 = 365;

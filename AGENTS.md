@@ -1416,8 +1416,8 @@ approval**: those two halves are the whole design, and every rule below serves o
   (`strength/`, on UTF-16 code units; `assets/reports/strength_data.json` and the vectors are copies of core's, whose SHA-256 `tests/reports_strength.rs`
   holds, and `assets/reports/README.md` says how to move the pin), the bundled breach, two-step and passkey lists, registrable domains (the system's Public
   Suffix List if `/usr/share/publicsuffix/public_suffix_list.dat` is there, a host stands for itself without it, as in core, and the breach rows and 2FA Directory's keys go through the same function: no crate), the synced `settings` item
-  (`settings.rs`, one of the first vault, **service-only and never listed**; whether this computer confirmed Pwned Passwords is `report-local`, which
-  sync never carries) and a login's `healthIgnore`, `passwordChangedAt`, `accountId` and `codeWarning`, which sync keeps (written back only where the
+  (`settings.rs`, one of the first vault, **service-only and never listed**; whether this computer confirmed Pwned Passwords is a file of the service's
+  state folder, `<uid>/report-local/<vault id>`, outside the vault so that sync and `vault-backup` never carry it) and a login's `healthIgnore`, `passwordChangedAt`, `accountId` and `codeWarning`, which sync keeps (written back only where the
   vault holds a value). The service works the report out (`plugs/reports.rs`, `report-run`), because only it has the passwords: **every run asks the
   person** (`say::REPORT_CHECK`), since which logins are weak, reused or leaked is not for a program to learn for nothing. Pwned Passwords is asked by
   k-anonymity with `Add-Padding` through `amethystora-vault-net` to `api.pwnedpasswords.com` only when the synced switch is on and this computer said

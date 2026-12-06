@@ -4,13 +4,15 @@
 //! the vault's that no program may learn without it (`password-reused` answers only about what a program could already read).
 //!
 //! Only the first vault is reported: it is the one with sync, and a hidden vault is in no report. The reports' settings are one item of
-//! it (`settings`, which sync carries) and what this computer decided (`report-local`, which it does not) another; neither is listed.
+//! it (`settings`, which sync carries, and which is not listed). What this computer decided about Pwned Passwords is not in the vault at
+//! all but in a file of the account's state folder beside its vaults, named by the vault's id: `vault-backup` and a restore carry a
+//! vault's items to another computer, and a yes must not go with them.
 //!
 //! The network is the network service's, as for sync: Pwned Passwords by k-anonymity (five digits of a hash, padded) to the one public
 //! origin it needs, and the Kemlock Server's own routes (contract section 9) for the email lookup, through the same login a run uses.
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,9 +25,10 @@ use amethystora_vault_core::kemlock::sync::api::{KemApi, ReportAnswer};
 use amethystora_vault_core::kemlock::sync::engine;
 use amethystora_vault_core::protocol::{valid_id, Approval, Refusal};
 use amethystora_vault_core::reports::domain::Psl;
-use amethystora_vault_core::reports::settings::{self, Confirmation, ReportSettings, KIND_LOCAL, LOCAL_ID};
+use amethystora_vault_core::reports::settings::{self, Confirmation, ReportSettings};
 use amethystora_vault_core::reports::{self, data, map, pwned, Finding, Kind, ReportResult};
-use amethystora_vault_core::store::Store;
+use amethystora_vault_core::store::{make_folder, read_bounded, write_atomic, Store, Trouble};
+use amethystora_vault_core::vaults::account_folder;
 use amethystora_vault_core::sync::api::{Expired, Http, NetFailure, Problem, Request as HttpRequest};
 use amethystora_vault_core::sync::map as sync_map;
 use amethystora_vault_core::sync::merge::{self, Connection};
@@ -76,18 +79,26 @@ fn read_settings(store: &mut Store, connection: Option<&Connection>) -> ReportSe
     found
 }
 
-fn read_confirmation(store: &mut Store) -> Confirmation {
-    if store.entry(KIND_LOCAL, LOCAL_ID).is_none() {
-        return Confirmation::NotAsked;
-    }
-    store.get(KIND_LOCAL, LOCAL_ID).ok().and_then(|value| value.get("leakCheck").and_then(Value::as_str).and_then(Confirmation::from_name)).unwrap_or_default()
+/// Where this computer's yes for a vault is kept: the account's state folder, which a backup of the vault's items does not hold
+fn confirmation_file(state: &Path, uid: u32, vault: &str) -> Option<PathBuf> {
+    valid_id(vault).then(|| account_folder(state, uid).join("report-local").join(vault))
+}
+
+fn read_confirmation(state: &Path, uid: u32, vault: &str) -> Confirmation {
+    let Some(file) = confirmation_file(state, uid, vault) else { return Confirmation::NotAsked };
+    read_bounded(&file, 1024)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|value| value.get("leakCheck").and_then(Value::as_str).and_then(Confirmation::from_name))
+        .unwrap_or_default()
 }
 
 fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
+    let state = service.config.state.clone();
     let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
-    let confirmation = read_confirmation(store);
+    let confirmation = read_confirmation(&state, uid, store.id());
     let ids_of = |store: &Store, kind: &str| -> Vec<String> { store.entries().filter(|entry| entry.kind == kind).map(|entry| entry.id.clone()).collect() };
     let mut logins = Vec::new();
     for id in ids_of(store, KIND_PASSWORD) {
@@ -121,9 +132,10 @@ fn settle(service: &mut Service, uid: u32, held: &mut Held) -> Result<(), Next> 
 }
 
 fn write_confirmation(service: &mut Service, uid: u32, vault: &str, confirmation: Confirmation) -> Result<(), Next> {
-    let value = json!({"leakCheck": confirmation.name()});
-    let extra = extra_of("device", &Value::Null, &value);
-    service.write_in(uid, vault, KIND_LOCAL, LOCAL_ID, extra, |store| store.put(KIND_LOCAL, LOCAL_ID, "device", &Value::Null, Approval::Never, &value).map(|_| ())).map_err(Next::trouble)
+    let file = confirmation_file(&service.config.state, uid, vault).ok_or_else(|| Next::refuse(Refusal::BadRequest))?;
+    let bytes = serde_json::to_vec(&json!({"leakCheck": confirmation.name()})).map_err(|_| Next::refuse(Refusal::Failed))?;
+    let written = file.parent().map_or(Err(std::io::ErrorKind::NotFound.into()), make_folder).and_then(|()| write_atomic(&file, &bytes));
+    written.map_err(|_| Next::trouble(Trouble::Disk))
 }
 
 /// The settings written under the id they have, and the vault's own item from before a server was connected taken away once the
@@ -399,10 +411,11 @@ pub fn settings_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Resu
 
 /// `gather` without reading every login: only what the settings page needs
 fn gather_settings(service: &mut Service, uid: u32) -> Result<Held, Next> {
+    let state = service.config.state.clone();
     let Some(store) = service.first_open(uid) else { return Err(Next::refuse(Refusal::Closed)) };
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
-    let confirmation = read_confirmation(store);
+    let confirmation = read_confirmation(&state, uid, store.id());
     Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
@@ -489,5 +502,25 @@ pub fn email_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<
             Ok(server_call(service, uid, move |api| api.report_call("POST", "/reports/email-proof/finish", Some(&json!({"code": code})))))
         }
         _ => Err(Refusal::BadRequest),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_computers_yes_is_a_file_beside_the_vaults_and_never_a_path_a_program_names() {
+        let state = std::env::temp_dir().join(format!("avs-report-local-{}", amethystora_vault_core::seal::random_hex(4)));
+        assert_eq!(read_confirmation(&state, 1000, "v1"), Confirmation::NotAsked);
+        let file = confirmation_file(&state, 1000, "v1").unwrap();
+        // Outside `vaults/`, which is all that a backup of the vault's items reads
+        assert_eq!(file, state.join("1000").join("report-local").join("v1"));
+        make_folder(file.parent().unwrap()).unwrap();
+        write_atomic(&file, br#"{"leakCheck":"confirmed"}"#).unwrap();
+        assert_eq!(read_confirmation(&state, 1000, "v1"), Confirmation::Confirmed);
+        assert_eq!(read_confirmation(&state, 1001, "v1"), Confirmation::NotAsked);
+        assert!(confirmation_file(&state, 1000, "../account").is_none());
+        let _ = std::fs::remove_dir_all(&state);
     }
 }
