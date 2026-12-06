@@ -97,14 +97,16 @@ fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
             logins.push(password);
         }
     }
-    let mut accounts = Vec::new();
-    for id in ids_of(store, KIND_ACCOUNT) {
-        if let Ok(value) = store.get(KIND_ACCOUNT, &id)
-            && let Ok(account) = serde_json::from_value::<Account>(value)
-        {
-            accounts.push(account);
-        }
-    }
+    // The report reads of an authenticator account only its issuer, its label and whether it is in the trash, which its entry's `meta`
+    // holds in the clear: the secret is never opened for it
+    let accounts = store
+        .entries()
+        .filter(|entry| entry.kind == KIND_ACCOUNT)
+        .map(|entry| {
+            let text = |name: &str| entry.meta.get(name).and_then(Value::as_str).unwrap_or("").to_string();
+            Account { id: entry.id.clone(), issuer: text("issuer"), label: text("label"), deleted_at: entry.meta.get("deletedAt").and_then(Value::as_i64), ..Account::default() }
+        })
+        .collect();
     Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
