@@ -57,7 +57,7 @@ fn the_lists_rules_are_read_as_they_are_written() {
 fn a_range_answer_gives_counts_and_leaves_the_padding_out() {
     let (prefix, suffix) = split_hash("password");
     assert_eq!((prefix.as_str(), suffix.as_str()), ("5BAA6", "1E4C9B93F3F0682250B6CF8331B7EE68FD8"));
-    let body = format!("{suffix}:9545824\r\n0018A45C4D1DEF81644B54AB7F969B88D65:0\r\nnot a line\r\n003D68EB55068C33ACE09247EE4C639306B:3\r\n");
+    let body = format!("{}:9545824\r\n0018A45C4D1DEF81644B54AB7F969B88D65:0\r\nnot a line\r\n003D68EB55068C33ACE09247EE4C639306B:3\r\n", suffix.as_str());
     let range = parse_range(&body);
     assert_eq!(range.len(), 2);
     let mut ranges = HashMap::new();
@@ -65,6 +65,16 @@ fn a_range_answer_gives_counts_and_leaves_the_padding_out() {
     let found = counts(["password", "kQ9#vZp2!xLm7"], &ranges);
     assert_eq!(found.get("password"), Some(&9_545_824));
     assert_eq!(found.len(), 1);
+}
+
+#[test]
+fn a_password_two_logins_share_is_one_key_in_the_counts() {
+    let (prefix, suffix) = split_hash("password");
+    let mut ranges = HashMap::new();
+    ranges.insert(prefix, parse_range(&format!("{}:7\r\n", suffix.as_str())));
+    let found = counts(["password", "password", "other-one"], &ranges);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found["password"], 7);
 }
 
 #[test]
