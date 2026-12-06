@@ -28,7 +28,9 @@ use base64::Engine;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
+use amethystora_vault_core::items::KIND_SETTINGS;
 use amethystora_vault_core::protocol::{Approval, Refusal, Request};
+use amethystora_vault_core::reports::settings::{self as report_settings, ReportSettings};
 use amethystora_vault_core::store::{BatchItem, BatchWriter, Store, Trouble};
 use amethystora_vault_core::sync::address::Server;
 use amethystora_vault_core::sync::api::{self, Http, KdfProblem, NetFailure, Problem, Request as HttpRequest, Response, MOST_BODY};
@@ -218,6 +220,13 @@ impl NetHttp {
         Ok(NetHttp { reader: BufReader::new(stream), writer, cancel, until })
     }
 
+    /// A session for some origins alone, with no CA of its own: a public service that is not the connected server (Pwned Passwords)
+    pub fn open_origins(path: &Path, origins: &[String], cancel: Arc<Cancel>, until: Instant) -> Result<NetHttp, NetFailure> {
+        let mut net = NetHttp::connect(path, cancel, until)?;
+        net.exchange(&json!({"v": 1, "op": "session", "origins": origins}))?;
+        Ok(net)
+    }
+
     /// A session for the connected server alone, with its private CA if the person trusted one
     pub fn open(path: &Path, server: &Server, ca: Option<&str>, pin: Option<&str>, cancel: Arc<Cancel>, until: Instant) -> Result<NetHttp, NetFailure> {
         let mut net = NetHttp::connect(path, cancel, until)?;
@@ -404,6 +413,8 @@ pub struct Hub {
     busy: HashMap<u32, Arc<AtomicBool>>,
     /// The run or the connection step each account has going, to be stopped by a lock
     running: HashMap<u32, Arc<Cancel>>,
+    /// The report runs each account has going: they hold no busy flag and any number may be, and a lock stops them all
+    watching: HashMap<u32, Vec<Arc<Cancel>>>,
     jobs: Vec<Job>,
     /// What runs have decided, waiting to be put in place a slice at a time
     applying: VecDeque<Applying>,
@@ -422,6 +433,7 @@ impl Default for Hub {
             users: HashMap::new(),
             busy: HashMap::new(),
             running: HashMap::new(),
+            watching: HashMap::new(),
             jobs: Vec::new(),
             applying: VecDeque::new(),
         }
@@ -462,39 +474,85 @@ impl Hub {
         }
     }
 
-    fn stop_running(&mut self, uid: u32) {
+    /// What `start_running` began is over, or is stopped
+    pub(crate) fn stop_running(&mut self, uid: u32) {
         if let Some(cancel) = self.running.remove(&uid) {
             cancel.stop();
         }
         self.applying.retain(|applying| applying.uid != uid);
     }
 
+    /// A call that is not a run is over: only its own cancel leaves `running`. By now a run of sync's may have begun (the call's busy
+    /// flag goes with the thread, and a run starts the moment it is free), and what that one holds is its own, to be stopped by a
+    /// lock and nothing else; `applying` is a run's, which this never touches.
+    pub(crate) fn finish_call(&mut self, uid: u32, cancel: &Arc<Cancel>) {
+        if self.running.get(&uid).is_some_and(|own| Arc::ptr_eq(own, cancel)) {
+            self.running.remove(&uid);
+        }
+    }
+
     /// The vault closed: what its run was doing ends at once, and what it had decided is not put anywhere
     pub fn closed(&mut self, uid: u32) {
         self.stop_running(uid);
+        self.stop_watching(uid);
         self.users.remove(&uid);
     }
 
     pub fn closed_all(&mut self) {
-        let uids: Vec<u32> = self.running.keys().copied().chain(self.applying.iter().map(|applying| applying.uid)).collect();
+        let uids: Vec<u32> = self.running.keys().copied().chain(self.watching.keys().copied()).chain(self.applying.iter().map(|applying| applying.uid)).collect();
         for uid in uids {
             self.stop_running(uid);
+            self.stop_watching(uid);
         }
         self.users.clear();
+    }
+
+    /// The access token the account's last call left, for a call that is not a run to use and give back (`give_access`)
+    pub fn take_access(&mut self, uid: u32) -> Option<Access> {
+        self.users.get_mut(&uid).and_then(|user| user.access.take())
+    }
+
+    pub fn give_access(&mut self, uid: u32, access: Option<Access>) {
+        if access.is_some() {
+            self.users.entry(uid).or_default().access = access;
+        }
     }
 
     pub fn take_jobs(&mut self) -> Vec<Job> {
         std::mem::take(&mut self.jobs)
     }
 
-    fn take_busy(&mut self, uid: u32) -> Option<Arc<Busy>> {
+    pub(crate) fn take_busy(&mut self, uid: u32) -> Option<Arc<Busy>> {
         let flag = self.busy.entry(uid).or_default();
         flag.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).ok()?;
         Some(Arc::new(Busy(flag.clone())))
     }
 
+    /// A cancel for a report run, which holds no busy flag (it touches nothing of a sync's): known to the hub so that a lock stops it
+    pub(crate) fn watch(&mut self, uid: u32) -> Arc<Cancel> {
+        let cancel = Cancel::new();
+        self.watching.entry(uid).or_default().push(cancel.clone());
+        cancel
+    }
+
+    /// What `watch` began is over
+    pub(crate) fn unwatch(&mut self, uid: u32, cancel: &Arc<Cancel>) {
+        if let Some(all) = self.watching.get_mut(&uid) {
+            all.retain(|own| !Arc::ptr_eq(own, cancel));
+            if all.is_empty() {
+                self.watching.remove(&uid);
+            }
+        }
+    }
+
+    fn stop_watching(&mut self, uid: u32) {
+        for cancel in self.watching.remove(&uid).into_iter().flatten() {
+            cancel.stop();
+        }
+    }
+
     /// A cancel for the thing an account is about to do, known to the hub so that a lock can stop it
-    fn start_running(&mut self, uid: u32) -> Arc<Cancel> {
+    pub(crate) fn start_running(&mut self, uid: u32) -> Arc<Cancel> {
         let cancel = Cancel::new();
         self.running.insert(uid, cancel.clone());
         cancel
@@ -593,6 +651,30 @@ pub(crate) fn save_connection(store: &mut Store, connection: &Connection) -> Res
     store.put(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, Approval::Never, &value).map(|_| ())
 }
 
+/// The reports' settings written before a server was connected are an item under the vault's own id, which sync would send as a second
+/// `settings` item beside the account's. Once a connection exists they are merged, field by field as the contract says, into the
+/// account's item, and the vault's own is taken away. Nothing is changed when the account's item and the vault's are one, or the vault
+/// holds none of its own.
+pub(crate) fn adopt_local_settings(store: &mut Store, connection: &Connection) {
+    let local = report_settings::local_item_id(store.id());
+    let account = report_settings::item_id(&connection.user_id);
+    if local == account || store.entry(KIND_SETTINGS, &local).is_none() {
+        return;
+    }
+    let Ok(held) = store.get(KIND_SETTINGS, &local) else { return };
+    let mut merged = ReportSettings::from_json(&held);
+    if store.entry(KIND_SETTINGS, &account).is_some()
+        && let Ok(theirs) = store.get(KIND_SETTINGS, &account)
+    {
+        merged = ReportSettings::from_json(&theirs).merge(&merged);
+    }
+    merged.id = account.clone();
+    // The account's item first: the vault's own goes only once the account's holds what it held
+    if store.put(KIND_SETTINGS, &account, "settings", &json!({}), Approval::Never, &merged.to_json()).is_ok() {
+        let _ = store.remove(KIND_SETTINGS, &local);
+    }
+}
+
 fn local_of(store: &mut Store, kind: &str, id: &str) -> Option<Local> {
     let entry = store.entry(kind, id)?.clone();
     let value = store.get(kind, id).ok()?;
@@ -612,9 +694,11 @@ struct Gathered {
 /// certificate only where the person chose it. An item that is listed and does not read is counted, not left out: leaving it out
 /// would read as the person having removed it, and its copy on the server would go to the trash (the review's H6).
 fn gather(store: &mut Store, connection: &Connection) -> Gathered {
+    // The one settings item that goes is the account's: one under the vault's own id (written before this connection) is not sent
+    let settings_id = report_settings::item_id(&connection.user_id);
     let wanted: Vec<(String, String)> = store
         .entries()
-        .filter(|entry| kinds::may_sync(&entry.kind) && connection.choice_of(&entry.kind, &entry.id, &entry.meta) != "off")
+        .filter(|entry| (entry.kind != KIND_SETTINGS || entry.id == settings_id) && kinds::may_sync(&entry.kind) && connection.choice_of(&entry.kind, &entry.id, &entry.meta) != "off")
         .map(|entry| (entry.kind.clone(), entry.id.clone()))
         .collect();
     let mut locals = Vec::with_capacity(wanted.len());
@@ -667,7 +751,7 @@ enum Ran {
     Done(Box<Finished>),
 }
 
-fn is_metered(helper: &Path) -> bool {
+pub(crate) fn is_metered(helper: &Path) -> bool {
     Command::new(helper).arg("metered").env_clear().env("PATH", "/usr/bin:/usr/sbin").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success())
 }
 
@@ -683,6 +767,20 @@ fn write_files(writer: &BatchWriter, groups: &[Group]) -> Vec<Vec<Option<BatchIt
     files
 }
 
+/// A refresh token the connection could not take when it was given (the vault closed on the run) is written now that the vault is open,
+/// over the spent one it holds, and `connection` is the one that carries it. Whatever uses the connection's login (a run, a report's
+/// call to the server) does this first: the spent token is a theft to a server, which ends the session.
+pub(crate) fn apply_kept(persists: &crate::sync_kemlock::Persists, uid: u32, store: &mut Store, connection: &mut Connection) {
+    let Some((device, refresh)) = persists.kept_for(uid) else { return };
+    if connection.kemlock.device_id != device {
+        return;
+    }
+    connection.refresh = Some(refresh.to_string());
+    if save_connection(store, connection).is_ok() {
+        persists.forget(uid);
+    }
+}
+
 /// Reads what the run needs on the loop and makes the thread's work. `Failed` means a slow thing of this account's is still
 /// going.
 fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> Result<Prepared, Refusal> {
@@ -692,25 +790,13 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
     let closes = service.closes_so_far(uid);
     let full = service.sync.users.get(&uid).is_some_and(|user| user.full) || manual;
     let access = service.sync.users.get_mut(&uid).and_then(|user| user.access.take());
-    let kept = service.sync.persists.kept_for(uid);
+    let persists = service.sync.persists.clone();
     let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
     let Some(mut connection) = load_connection(store) else { return Err(Refusal::Refused) };
-    // A refresh token the connection could not take when it was given (the vault closed on the run): written now that the vault is open, over the
-    // spent one it holds
-    let mut written = false;
-    let kept = match kept {
-        Some((device, refresh)) if connection.kemlock.device_id == device => Some(refresh),
-        _ => None,
-    };
-    if let Some(refresh) = kept {
-        connection.refresh = Some(refresh.to_string());
-        written = save_connection(store, &connection).is_ok();
-    }
+    apply_kept(&persists, uid, store, &mut connection);
+    adopt_local_settings(store, &connection);
     let Gathered { links, locals, unreadable, links_unreadable } = gather(store, &connection);
     let writer = store.batch_writer();
-    if written {
-        service.sync.persists.forget(uid);
-    }
     let Some(busy) = service.sync.take_busy(uid) else {
         // Put the token back: this run did not start
         if let Some(user) = service.sync.users.get_mut(&uid) {
@@ -848,7 +934,7 @@ fn finish_run(service: &mut Service, uid: u32, closes: u64, done: Done, busy: Ar
 }
 
 /// The refresh token a server rotated, kept in a vault that was closed and opened again while the run was at the server
-fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>) {
+pub(crate) fn keep_news(service: &mut Service, uid: u32, refresh: Option<&Zeroizing<String>>) {
     if let Some(store) = service.first_open(uid)
         && let Some(mut connection) = load_connection(store)
         && let Some(refresh) = refresh
@@ -1672,3 +1758,27 @@ pub const OPS: &[(&str, crate::plugs::Plug)] = &[
     ("sync-kind", kind),
     ("sync-move", move_op),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lock_stops_a_report_run_and_a_call_that_ended_leaves_a_runs_cancel_alone() {
+        let mut hub = Hub::default();
+        let report = hub.watch(7);
+        let other = hub.watch(8);
+        hub.closed(7);
+        assert!(report.stopped());
+        assert!(!other.stopped());
+        // The call's own cancel leaves `running`; a run that began after it is not touched
+        let call = hub.start_running(7);
+        let run = hub.start_running(7);
+        hub.finish_call(7, &call);
+        assert!(!run.stopped());
+        hub.finish_call(7, &run);
+        assert!(hub.running.is_empty());
+        hub.unwatch(8, &other);
+        assert!(hub.watching.is_empty());
+    }
+}

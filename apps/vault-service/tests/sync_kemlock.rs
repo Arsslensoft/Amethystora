@@ -674,6 +674,28 @@ fn a_kind_and_an_item_are_switched_with_the_sentences_and_the_server_follows() {
 }
 
 #[test]
+fn settings_written_before_a_connection_join_the_accounts_and_are_never_sent_as_a_second_item() {
+    use amethystora_vault_core::reports::settings::{item_id, local_item_id, ReportSettings};
+    let rig = rig("kem-local-settings", Settings::default());
+    rig.set_up();
+    rig.password("p1", "Example", "person", "pw one", "");
+    let vault = rig.with_store(false, |store| store.id().to_string());
+    // A change made while no server was connected sits under the vault's own id
+    let local = local_item_id(&vault);
+    rig.inject("settings", &local, "settings", &json!({}), &ReportSettings::defaults(&local).with_old_password_days(90, 20).to_json());
+    assert_eq!(rig.connect()["ok"], json!(true));
+    rig.synced();
+    rig.settle();
+    let account = item_id(rig.connection()["user_id"].as_str().unwrap());
+    let (kept, left) = rig.with_store(false, |store| (store.get("settings", &account).ok(), store.entry("settings", &local).is_some()));
+    // Merged into the account's item, and the vault's own gone
+    assert_eq!(kept.unwrap()["oldPasswordDays"]["value"], json!(90));
+    assert!(!left);
+    // One settings item beside the login, not two
+    assert_eq!(rig.server_items().len(), 2);
+}
+
+#[test]
 fn the_new_refresh_token_is_kept_before_it_is_used_and_a_token_that_was_not_kept_is_never_used() {
     let rig = rig("kem-refresh", Settings::default());
     rig.set_up();

@@ -600,7 +600,7 @@ fn merge_request(accounts: Vec<Value>, services: Vec<Value>, source: &str) -> Va
 fn preview(vault: &Rc<Vault>, imported: Imported, plain: bool) {
     let plain = plain || imported.plain;
     let sheet = widgets::sheet(&t!("What this holds"), 540);
-    let count_words = t!("{accounts, plural, one {# account} other {# accounts}} and {services, plural, one {# set of backup codes} other {# sets of backup codes}}.", accounts = imported.accounts.len(), services = imported.services.len());
+    let count_words = t!("{accounts, plural, one {# account} other {# accounts}} and {services, plural, one {# set of recovery codes} other {# sets of recovery codes}}.", accounts = imported.accounts.len(), services = imported.services.len());
     sheet.body.append(&widgets::p(&count_words, &[]));
     if imported.skipped > 0 {
         sheet.body.append(&widgets::callout(&t!("{count, plural, one {# entry} other {# entries}} could not be read, and will be left out.", count = imported.skipped)));
@@ -675,7 +675,7 @@ fn preview(vault: &Rc<Vault>, imported: Imported, plain: bool) {
                 let target = vault.add_target.borrow().as_ref().and_then(|target| target.id());
                 let name = target.map(|id| vault.vault_name(&id)).filter(|name| !name.is_empty());
                 let body = match name {
-                    Some(name) => t!("Every account and set of backup codes in “{vault}” that the file does not hold will be removed.", vault = name),
+                    Some(name) => t!("Every account and set of recovery codes in “{vault}” that the file does not hold will be removed.", vault = name),
                     None => t!("Every account here that the file does not hold will be removed."),
                 };
                 if !vault.confirm(&t!("Replace what is here?"), &body, &t!("Replace"), true).await {

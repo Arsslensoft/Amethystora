@@ -96,6 +96,16 @@ impl Answer {
     }
 }
 
+/// What one of the reports' routes answered
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReportAnswer {
+    pub status: u16,
+    /// The problem's slug (`urn:kemlock:problem:<slug>`), on a refusal
+    pub slug: Option<String>,
+    pub retry_after: Option<String>,
+    pub json: Value,
+}
+
 /// How a request is signed
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -214,7 +224,8 @@ impl<'a> KemApi<'a> {
                 // The clock, or the address the server was set up under: never read as a wrong password, a wrong code or an expired login
                 return Err(Problem::Kemlock(word::DPOP_REFUSED));
             }
-            if answer.status >= 500 || answer.status == 429 {
+            // The reports' routes say why in the same words (`breach-lookup-off`, a 429's `Retry-After`): their callers read the answer
+            if (answer.status >= 500 || answer.status == 429) && !path.starts_with("/reports/") {
                 return Err(answer.problem());
             }
             return Ok(answer);
@@ -350,6 +361,21 @@ impl<'a> KemApi<'a> {
             return Err(Expired::Problem(answer.problem()));
         }
         answer.json().map_err(Expired::Problem)
+    }
+
+    // --- The reports' routes (docs/security-reports.md of kemlock-core, section 9) -----------------------------------------------
+
+    /// A call of one of them: its status, the problem's slug and the retry advice if it said any, and the body as JSON (null when it is
+    /// none). What the status means is for the caller; a token that ran out is `Expired::Token`, as everywhere.
+    pub fn report_call(&mut self, method: &'static str, path: &str, body: Option<&Value>) -> Result<ReportAnswer, Expired> {
+        debug_assert!(path.starts_with("/reports/"));
+        let bytes = match body {
+            Some(body) => Some(serde_json::to_vec(body).map_err(|_| Expired::Problem(Problem::BadResponse))?),
+            None => None,
+        };
+        let answer = self.authed(method, path, bytes)?;
+        let json = if answer.body.is_empty() { Value::Null } else { answer.json().unwrap_or(Value::Null) };
+        Ok(ReportAnswer { status: answer.status, slug: answer.slug.clone(), retry_after: answer.header("retry-after").map(str::to_string), json })
     }
 
     // --- Signed in --------------------------------------------------------------------------------------------------------

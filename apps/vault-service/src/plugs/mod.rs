@@ -13,6 +13,7 @@ pub mod keys;
 mod machine;
 mod moving;
 mod passwords;
+mod reports;
 pub mod work;
 
 use std::rc::Rc;
@@ -70,6 +71,12 @@ const TABLE: &[(&str, Plug)] = &[
     ("ca-cert", certs::ca_cert),
     ("machine", certs::machine),
     ("root-rotate", certs::rotate),
+    ("report-run", reports::run),
+    ("report-dismiss", reports::dismiss),
+    ("report-restore", reports::restore),
+    ("report-https", reports::https),
+    ("report-settings", reports::settings_op),
+    ("report-email", reports::email_op),
     ("vault-backup", moving::backup),
     ("vault-restore-put", moving::put),
     ("vault-restore", moving::restore),

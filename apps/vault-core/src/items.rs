@@ -13,6 +13,8 @@ use zeroize::{Zeroize, Zeroizing};
 pub const KIND_PASSWORD: &str = "password";
 pub const KIND_ACCOUNT: &str = "authenticator";
 pub const KIND_BACKUP_CODES: &str = "backup-codes";
+/// The reports' settings: one item of the first vault, never listed as an item (`reports::settings`)
+pub const KIND_SETTINGS: &str = crate::reports::settings::KIND;
 
 /// A password keeps this many before it
 pub const PASSWORD_HISTORY: usize = 5;
@@ -301,21 +303,57 @@ pub struct Password {
     pub updated_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted_at: Option<i64>,
+    /// When the password last changed (Kemlock's own key): what the reports date a password by
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_changed_at: Option<i64>,
+    /// The findings the person dismissed, by kind, each `{at, context}` (`reports`, contract section 6). Kept as the JSON it is, so
+    /// that an entry another client wrote is never lost to one this version reads differently.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health_ignore: Option<Map<String, Value>>,
+    /// Where the login came from, if it was brought in: `csv`, `vaultwarden`, a CXF exporter's name, or `autofill` for one the Kemlock
+    /// app's AutoFill saved (Kemlock's own key; the reports call a login imported unless this is none or `autofill`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// The authenticator account the Kemlock app linked to this login, if it did (Kemlock's own key, read only)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    /// Kemlock's older way to dismiss "no one-time code linked": false is a dismissal
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_warning: Option<bool>,
     #[serde(flatten)]
     pub unknown: Unknown,
 }
 
 impl Password {
-    /// The new password in place, the old one first in the history unless it was empty or did not change
+    /// The new password in place, the old one first in the history unless it was empty or did not change. A change ends the
+    /// dismissals that were made for the old one (`reports`, contract section 6), and a change *from a password* dates the new one:
+    /// a login that had none (a new or an imported one) is dated by when it was added, never by when it was first filled in, or
+    /// every breach older than the import would be hidden.
     pub fn set_password(&mut self, new: Secret, now_ms: i64) {
-        if !self.password.is_empty() && self.password.as_str() != new.as_str() {
+        let changed = self.password.as_str() != new.as_str();
+        let replaces = !self.password.is_empty() && changed;
+        if replaces {
             let old = std::mem::replace(&mut self.password, new);
             self.history.insert(0, OldPassword { password: old, changed_at: now_ms });
             self.history.truncate(PASSWORD_HISTORY);
         } else {
             self.password = new;
         }
+        if replaces {
+            self.password_changed_at = Some(now_ms);
+        }
+        if changed {
+            self.clear_password_dismissals();
+        }
         self.updated_at = Some(now_ms);
+    }
+
+    /// The dismissals that depend on the password go; the others stay
+    pub fn clear_password_dismissals(&mut self) {
+        if let Some(entries) = self.health_ignore.as_mut() {
+            // An empty map, not none, when the last goes: sync then takes the key off the server's copy too
+            entries.retain(|kind, _| !crate::reports::Kind::from_name(kind).is_some_and(crate::reports::Kind::depends_on_password));
+        }
     }
 }
 

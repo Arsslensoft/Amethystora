@@ -10,3 +10,9 @@ paths = [
     '''(^|/)tests/''',
     '''^build_files/shared/test-[^/]+$''',
 ]
+
+[[allowlists]]
+description = "zxcvbn's frequency lists of common passwords and words, which the strength estimator ranks guesses against: no secrets"
+paths = [
+  '''^apps/vault-core/assets/reports/strength_data\.json$''',
+]

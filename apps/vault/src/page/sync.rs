@@ -37,7 +37,7 @@ fn kind_names() -> [(&'static str, String); 6] {
     [
         ("passwords", t!("Passwords")),
         ("codes", t!("Authenticator codes")),
-        ("backup-codes", t!("Backup codes")),
+        ("backup-codes", t!("Recovery codes")),
         ("keys", t!("Keys")),
         ("certificates", t!("Certificates")),
         ("files", t!("Protected files")),

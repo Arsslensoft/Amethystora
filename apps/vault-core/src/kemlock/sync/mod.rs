@@ -85,4 +85,6 @@ pub mod kind {
     pub const KEY: &str = "key";
     pub const CERTIFICATE: &str = "certificate";
     pub const NOTE: &str = "note";
+    /// The reports' settings, one a account (`reports::settings`)
+    pub const SETTINGS: &str = "settings";
 }

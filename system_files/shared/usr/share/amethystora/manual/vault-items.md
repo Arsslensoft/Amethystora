@@ -1,6 +1,6 @@
 # Passwords, codes and keys
 
-What the Vault holds day to day: passwords, authenticator codes, backup codes and cryptographic keys. Certificates have
+What the Vault holds day to day: passwords, authenticator codes, recovery codes and cryptographic keys. Certificates have
 [a page of their own](vault-certificates.md).
 
 ## Passwords
@@ -74,7 +74,7 @@ someone at this address has an account there**, so a row on *What this machine s
 
 `ame vault logos on|off` in a terminal.
 
-## Backup codes
+## Recovery codes
 
 The one-time codes a service gives you in case you lose your phone. Each service is an item with the account, a note and its
 codes, and each code knows when it was used.
@@ -84,7 +84,7 @@ codes, and each code knows when it was used.
 - **Using them.** **Next code** shows one with **Copy** and **Mark used** (with **Undo**). A used code stays, struck through,
   with its date.
 - **A warning at two left**, with a link to the service's page for new ones.
-- **Accounts with none.** An authenticator account counts as covered when a service of the same name keeps backup codes here,
+- **Accounts with none.** An authenticator account counts as covered when a service of the same name keeps recovery codes here,
   unless you marked it as offering none; the list names the rest.
 - **Showing every code, or printing them,** asks every time. `ame vault codes` in a terminal.
 

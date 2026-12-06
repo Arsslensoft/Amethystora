@@ -504,7 +504,7 @@ impl Authenticator {
         }
         let pin_box = widgets::check(&t!("Keep at the top of the list"), found["pinned"] == json!(true), |_| {});
         sheet.body.append(&pin_box);
-        let no_codes_box = widgets::check(&t!("This service offers no backup codes"), found["no_backup_codes"] == json!(true), |_| {});
+        let no_codes_box = widgets::check(&t!("This service offers no recovery codes"), found["no_backup_codes"] == json!(true), |_| {});
         sheet.body.append(&no_codes_box);
         let order = ui::hbox(8, &[]);
         let (weak, here) = (self.me.borrow().clone(), id.to_string());
