@@ -958,6 +958,11 @@ fn value_words(value: &str) -> String {
         "weekly" => t!("Weekly"),
         "daily" => t!("Daily"),
         "hourly" => t!("Hourly"),
+        "15min" => t!("Every 15 minutes"),
+        "6h" => t!("Every 6 hours"),
+        "background" => t!("Background"),
+        "normal" => t!("Normal"),
+        "fast" => t!("Fast"),
         "all" => t!("All"),
         "critical" => t!("Critical only"),
         "none" => t!("None"),
@@ -1427,6 +1432,7 @@ impl Security {
             switches,
             events,
             snapshot_excludes,
+            usb,
         } = &*state;
         let report = report.as_ref().map(|report| backend::Report { checked: (report.checked / 60.0).floor(), ..report.clone() });
         let sections: std::collections::BTreeMap<_, _> = expanded_sections.iter().collect();
@@ -1435,7 +1441,7 @@ impl Security {
         self.drawn.changed(&(
             (page, search, sections, details, events_shown, notice, machine_asked),
             (report, scanner, running, result, network, inventory),
-            (permissions, switches, events, snapshot_excludes),
+            (permissions, switches, events, snapshot_excludes, usb),
             (&*self.history.borrow(), self.columns.get(), (now / 60.0).floor(), time(now), ui::animations_on()),
         ))
     }

@@ -11,6 +11,10 @@ source "$(dirname "$0")/lib.sh"
 HISTORY=/var/log/amethystora-security-events.jsonl
 plan=/run/amethystora/sensor/plan
 
+# The audit log and the watcher ship off, and the sensor runs only with both on: on, as `ame security settings`
+# turns them on, then a restart, since the sensor takes the boot
+security_on WATCHER AUDIT_LOG || reboot_and_continue
+
 if ! grep -qx 'identity sensor' "${plan}" 2>/dev/null; then
     if /usr/libexec/amethystora-hardening is-on audit-locked 2>/dev/null ||
         /usr/libexec/amethystora-security-config --is AUDIT_LOG off; then

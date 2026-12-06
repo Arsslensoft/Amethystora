@@ -76,6 +76,12 @@ impl JournalCoalescer {
         out
     }
 
+    /// When the first entry's window ends, and with it the summary of what it suppressed; none when nothing
+    /// was suppressed, since an entry that ends with nothing to say can wait for the next flush.
+    pub fn next_due(&self) -> Option<Instant> {
+        self.entries.values().filter(|e| e.suppressed > 0).map(|e| e.first_seen + self.window).min()
+    }
+
     /// Flushes all entries whose window has elapsed by `now`, returning repeat-count summary lines
     /// for any entry that suppressed one or more duplicates.
     pub fn flush_expired(&mut self, now: Instant) -> Vec<Vec<u8>> {

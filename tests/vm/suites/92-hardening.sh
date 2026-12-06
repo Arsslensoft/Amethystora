@@ -339,6 +339,9 @@ signed_updates_ran() {
 
 # --- Phase 1: the first half on, a package layered ---------------------------------------------------------------
 if [[ "${SUITE_PHASE}" == 1 ]]; then
+    # The watcher and the audit log ship off: on, as `ame security settings` turns them on. The audit log follows
+    # at the restart before phase 3, ahead of the phases that lock its rules and check the sensor
+    security_on WATCHER AUDIT_LOG || true
     # What the earlier suites left: no staged deployment, no switch away from the image's default
     rpm-ostree cleanup --pending >/dev/null 2>&1
     off_default="$("${H}" status --json | jq -c '[.[] | select(.state != .default) | .name] + [.[] | .arguments // [] | .[] | select(.state != .default) | .argument]')"

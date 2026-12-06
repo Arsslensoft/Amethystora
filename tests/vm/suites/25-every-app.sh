@@ -4,7 +4,7 @@
 # a few seconds, then closed. None may crash, none may be refused what it
 # needs (a Flatpak whose `flatpak-spawn --host` the image's global override denies says so on its output, as
 # Mission Center's gatherer did), and opening them may make the security watcher say nothing: with the image's
-# own settings, using the image's own apps is not news. Then a restart, after which a boot and a login make it
+# own settings and the watcher and the audit log turned on, using the image's own apps is not news. Then a restart, after which a boot and a login make it
 # say nothing either: loading its own audit rules, Fedora's sssd and tuned, and a program of the login once did.
 # Amethystora's own apps are 20-apps.sh's.
 # vmlab-paths: @sf/usr/share/flatpak/* @sf/etc/flatpak/* @sf/usr/libexec/amethystora-security-watch @sf/usr/share/applications/zz-amethystora-open-anything.desktop build_files/shared/open-anything-types.py @sf/usr/libexec/amethystora-uninstall @ui/*guide*
@@ -32,14 +32,17 @@ if [[ -e "${BOOTED}" ]]; then
     finish
 fi
 
-if ! has_session; then
+# The watcher and the audit log ship off: on, as `ame security settings` turns them on, then a restart, since the
+# audit log's rules load at boot. After it, the session comes back by itself (GDM signs the account in)
+security_on WATCHER AUDIT_LOG || reboot_and_continue
+if ! wait_for 300 has_session; then
     skip "no session for ${TEST_USER} (10-account.sh)"
     finish
 fi
 # The default Flatpaks install on the first boots with a network, as in 40-setup.sh
 preinstalled() { [[ "$(systemctl show flatpak-preinstall.service -p SubState -p Result --value | paste -sd ' ')" == "exited success" ]]; }
 if ! wait_for 600 preinstalled; then
-    if ((SUITE_PHASE < 4)); then
+    if ((SUITE_PHASE < 5)); then
         echo "# the default Flatpaks were still installing after 10 minutes: on with them after a restart"
         reboot_and_continue
     fi

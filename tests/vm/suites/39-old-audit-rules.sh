@@ -34,6 +34,9 @@ case "${SUITE_PHASE}" in
         fi
         remember original "$(booted)"
         cp "$(ostree admin --print-current-dir).origin" "${STATE}/origin"
+        # The audit log ships off, and with it off the generator writes no rules: on, as `ame security settings
+        # audit-log on` turns it on, before the deployment below takes /etc with it; it applies at the restart
+        security_on AUDIT_LOG || true
         # The older image: the running one, with the rules file it shipped (the start of the last one shipped,
         # at bc7da77^), labelled as its neighbours are
         dir="${REPO}/tmp/vmlab-old-audit-rules"

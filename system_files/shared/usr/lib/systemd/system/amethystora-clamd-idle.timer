@@ -1,9 +1,16 @@
 [Unit]
-Description=Stop clamd while nothing is scanning, every half hour
+Description=Stop clamd while nothing is scanning, five minutes after the last scan
+# Runs only while clamd does (the maintainer's choice of 2026-12-02): clamd's start starts it (WantedBy= below),
+# its stop stops it, so a machine that is not scanning has no timer waking it. clamd holds over a gigabyte of
+# signatures, which five minutes after a scan is long enough to keep for the next package installed in a row,
+# and short enough not to hold them through the evening as half an hour after the last check could.
+PartOf=clamd@scan.service
+After=clamd@scan.service
 
 [Timer]
-OnBootSec=30min
-OnUnitInactiveSec=30min
+OnActiveSec=5min
+OnUnitInactiveSec=5min
+AccuracySec=30s
 
 [Install]
-WantedBy=timers.target
+WantedBy=clamd@scan.service
