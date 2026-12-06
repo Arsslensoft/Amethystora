@@ -368,7 +368,8 @@ fn is_unsecured(uri: &str) -> bool {
         host = &host[at + 1..];
     }
     if host.starts_with('[') {
-        return host.find(']').is_some_and(|close| close > 0 && !is_local_ipv6(&host[1..close]));
+        // An empty address (`[]`, `[%zone]`) is no host: never flagged
+        return host.find(']').is_some_and(|close| close > 0 && !host[1..close].split('%').next().unwrap_or("").is_empty() && !is_local_ipv6(&host[1..close]));
     }
     if let Some(colon) = host.find(':') {
         host = &host[..colon];
