@@ -1,12 +1,12 @@
 //! What the reports stand on: registrable domains, Pwned Passwords' ranges, the synced settings and the Vault's items as report input.
 
-use amethystora_vault_core::items::{Account, Password, Secret};
+use amethystora_vault_core::items::{Account, OldPassword, Password, Secret};
 use amethystora_vault_core::reports::data::{self, accept, parse_breaches, parse_sites};
 use amethystora_vault_core::reports::domain::{Psl, registrable_of_address};
-use amethystora_vault_core::reports::map::{dismiss, report_input, restore};
+use amethystora_vault_core::reports::map::{certificate_expires_on, dated_item, dismiss, dismiss_dated, report_input, restore, restore_dated};
 use amethystora_vault_core::reports::pwned::{counts, parse_range, split_hash};
 use amethystora_vault_core::reports::settings::{Confirmation, ReportSettings, confirmation_from_json, confirmation_json, item_id, leak_check_runs, local_item_id};
-use amethystora_vault_core::reports::{Kind, report};
+use amethystora_vault_core::reports::{Finding, Kind, report};
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -134,7 +134,7 @@ fn logins_become_input_and_a_dismissal_goes_back_on_the_login() {
     let psl = Psl::built_in();
     let mut shop = login("p1", "Shop", "https://www.shop.example.co.uk/login", "password");
     let other = login("p2", "Other", "http://other.example", "password");
-    let input = report_input(&[shop.clone(), other], &[], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_000, &psl);
+    let input = report_input(&[shop.clone(), other], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_000, &psl);
     assert_eq!(input.logins[0].domains, ["example.co.uk"]);
     let result = report(&input);
     let weak = result.findings.iter().find(|finding| finding.kind == Kind::Weak && finding.item_ids == ["p1"]).unwrap().clone();
@@ -142,7 +142,7 @@ fn logins_become_input_and_a_dismissal_goes_back_on_the_login() {
     // Dismissed, the finding goes, and the entry is the contract's
     dismiss(&mut shop, &weak, 1_800_000_000_001);
     assert_eq!(shop.health_ignore.as_ref().unwrap()["weak"], json!({"at": 1_800_000_000_001i64, "context": ""}));
-    let again = report_input(&[shop.clone(), login("p2", "Other", "http://other.example", "password")], &[], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_002, &psl);
+    let again = report_input(&[shop.clone(), login("p2", "Other", "http://other.example", "password")], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_800_000_000_002, &psl);
     assert!(!report(&again).findings.iter().any(|finding| finding.id == "weak:p1"));
     // A new password ends it
     shop.set_password(Secret::new("another-password"), 1_800_000_000_003);
@@ -161,19 +161,19 @@ fn dismissing_no_two_step_also_writes_the_older_key() {
     let mut one = login("p1", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
     let mut data = amethystora_vault_core::reports::ReportData::default();
     data.two_factor.insert("shop.example".into(), Default::default());
-    let input = report_input(&[one.clone()], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 1, &psl);
+    let input = report_input(&[one.clone()], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 1, &psl);
     let finding = report(&input).findings.into_iter().find(|finding| finding.kind == Kind::NoTwoStep).unwrap();
     dismiss(&mut one, &finding, 9);
     assert_eq!(one.code_warning, Some(false));
-    assert!(report(&report_input(&[one.clone()], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
+    assert!(report(&report_input(&[one.clone()], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
     // A login that only has the older key counts as dismissed too
     let mut legacy = login("p2", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
     legacy.code_warning = Some(false);
-    assert!(report(&report_input(&[legacy], &[], &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
+    assert!(report(&report_input(&[legacy], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl)).findings.is_empty());
     // A code of the same name answers it
     let account = Account { issuer: "Shop".into(), label: "me@x".into(), ..Account::default() };
     let coded = login("p3", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
-    assert!(report(&report_input(&[coded], &[account], &ReportSettings::defaults("x"), HashMap::new(), data, 10, &psl)).findings.is_empty());
+    assert!(report(&report_input(&[coded], &[account], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data, 10, &psl)).findings.is_empty());
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn a_code_answers_a_login_only_by_an_exact_name_and_never_from_the_trash() {
     let mut data = amethystora_vault_core::reports::ReportData::default();
     data.two_factor.insert("mail.example".into(), Default::default());
     let has_two_step_finding = |accounts: &[Account], login: &Password| {
-        let input = report_input(std::slice::from_ref(login), accounts, &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl);
+        let input = report_input(std::slice::from_ref(login), accounts, Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 10, &psl);
         report(&input).findings.iter().any(|finding| finding.kind == Kind::NoTwoStep)
     };
     let mail = login("p1", "Mail", "https://mail.example", "kQ9#vZp2!xLm7");
@@ -217,4 +217,68 @@ fn an_answer_counts_only_while_its_stamp_is_the_switchs_change_time() {
     for bad in [json!({"leakCheck": "confirmed"}), json!("confirmed"), json!({"choice": "confirmed"}), json!({"choice": "confirmed", "stamp": 100.5}), json!({"choice": "not-asked", "stamp": 100}), json!({"choice": "yes", "stamp": 100})] {
         assert_eq!(confirmation_from_json(&bad, &on), Confirmation::NotAsked, "{bad}");
     }
+}
+
+#[test]
+fn a_logins_old_passwords_are_its_history_to_the_engine() {
+    let psl = Psl::built_in();
+    let mut one = login("p1", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
+    one.history = vec![OldPassword { password: Secret::new("Wn4$Hj7!Bc2&Ys5"), changed_at: 5 }, OldPassword { password: Secret::new("Tf6@Gp9#Ld3^Rv8"), changed_at: 4 }];
+    let other = login("p2", "Other", "https://other.example", "Wn4$Hj7!Bc2&Ys5");
+    let input = report_input(&[one, other], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), Default::default(), 1_700_000_000_001, &psl);
+    assert_eq!(input.logins[0].previous_passwords.iter().map(|old| old.as_str()).collect::<Vec<_>>(), ["Wn4$Hj7!Bc2&Ys5", "Tf6@Gp9#Ld3^Rv8"]);
+    let result = report(&input);
+    let found: Vec<_> = result.findings.iter().filter(|finding| finding.kind == Kind::HistoryReused).collect();
+    assert_eq!((found.len(), found[0].id.as_str(), &found[0].detail), (1, "historyReused:p2", &json!({"with": ["p1"]})));
+}
+
+#[test]
+fn a_key_expires_on_its_date_and_a_certificate_on_the_day_it_ends() {
+    // A key carries the `expiresOn` a Kemlock client gave it; an AES key, a key without one and one that does not read have none
+    let key = |value: serde_json::Value| dated_item("key", "k1", &json!({}), &value);
+    let dated = key(json!({"type": "ed25519", "expiresOn": "2027-03-15", "healthIgnore": {"expiring": {"at": 7, "context": "2027-03-15"}, "weak": 3}})).unwrap();
+    assert_eq!((dated.kind.as_str(), dated.expires_at, dated.id.as_str()), ("sshKey", 1_805_155_199_999, "k1"));
+    assert_eq!(dated.health_ignore["expiring"].context, "2027-03-15");
+    assert!(!dated.health_ignore.contains_key("weak"));
+    assert!(key(json!({"type": "aes-256", "expiresOn": "2027-03-15"})).is_none());
+    assert!(key(json!({"type": "ed25519"})).is_none());
+    for odd in [json!(20270315), json!("2027-3-15"), json!("2027-02-30"), json!(null)] {
+        assert!(key(json!({"type": "ed25519", "expiresOn": odd})).is_none(), "{odd}");
+    }
+    // A certificate: the UTC day of its `not_after`, which is in seconds
+    let meta = json!({"not_after": 1_798_761_599i64, "sha256": "aa"});
+    assert_eq!(certificate_expires_on(&meta).as_deref(), Some("2026-12-31"));
+    let cert = dated_item("certificate", "c1", &meta, &json!({"type": "ed25519"})).unwrap();
+    assert_eq!((cert.kind.as_str(), cert.expires_at), ("sshKey", 1_798_761_599_999));
+    // One a renewal replaced, one with no end and one that is neither a key nor a certificate are none
+    assert!(dated_item("certificate", "c1", &json!({"not_after": 1_798_761_599i64, "renewed_by": "c2"}), &json!({})).is_none());
+    assert!(dated_item("certificate", "c1", &json!({"not_after": 0}), &json!({})).is_none());
+    assert!(dated_item("certificate", "c1", &json!({}), &json!({})).is_none());
+    assert!(dated_item("password", "p1", &meta, &json!({"expiresOn": "2027-03-15"})).is_none());
+}
+
+#[test]
+fn a_dismissal_of_an_expiry_is_written_into_the_items_value_and_taken_back() {
+    let mut value = json!({"type": "ed25519", "key": "S0VZ", "expiresOn": "2027-03-15", "futureField": [1]});
+    let finding = Finding::new(Kind::Expiring, vec!["k1".into()], "2027-03-15".into(), json!({}));
+    dismiss_dated(&mut value, &finding, 99);
+    assert_eq!(value["healthIgnore"], json!({"expiring": {"at": 99, "context": "2027-03-15"}}));
+    assert_eq!(value["futureField"], json!([1]));
+    // It counts when the report reads the item again, until the date changes
+    let now = 1_805_155_199_999i64 - 10 * 86_400_000;
+    let psl = Psl::built_in();
+    let read = |value: &serde_json::Value| {
+        let input = report_input(&[], &[], vec![dated_item("key", "k1", &json!({}), value).unwrap()], &ReportSettings::defaults("x"), HashMap::new(), Default::default(), now, &psl);
+        report(&input)
+    };
+    assert!(read(&value).findings.is_empty());
+    // A renewed key, with another date inside the lead time, alerts again
+    let mut renewed = value.clone();
+    renewed["expiresOn"] = json!("2027-03-25");
+    assert_eq!(read(&renewed).findings.len(), 1);
+    // Taken back, the key is left as an empty map, and a second take back says there was nothing
+    assert!(restore_dated(&mut value, &finding));
+    assert_eq!(value["healthIgnore"], json!({}));
+    assert!(!restore_dated(&mut value, &finding));
+    assert_eq!(read(&value).findings.len(), 1);
 }

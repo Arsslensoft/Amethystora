@@ -4,22 +4,29 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::domain::{Psl, registrable_of_address};
+use super::expiry::{expires_at_of_date, utc_date_of};
 use super::settings::ReportSettings;
-use super::{cmp_units, Dismissal, Finding, InputSettings, Kind, ReportData, ReportInput, ReportLogin, Uri};
+use super::{cmp_units, Dated, Dismissal, Finding, InputSettings, Kind, ReportData, ReportInput, ReportLogin, Uri};
 use crate::items::{Account, Password, Secret};
+use crate::protocol::{KIND_CERTIFICATE, KIND_KEY};
 
-/// The entries a login's `healthIgnore` holds that read: an entry that does not is left out
-pub fn dismissals_of(password: &Password) -> BTreeMap<String, Dismissal> {
-    let mut entries = BTreeMap::new();
-    for (kind, value) in password.health_ignore.iter().flatten() {
+/// The entries of a `healthIgnore` that read: an entry that does not is left out
+pub fn dismissals_from(entries: Option<&Map<String, Value>>) -> BTreeMap<String, Dismissal> {
+    let mut found = BTreeMap::new();
+    for (kind, value) in entries.into_iter().flatten() {
         let Some(at) = value.get("at").and_then(whole) else { continue };
         let context = value.get("context").and_then(Value::as_str).unwrap_or("").to_string();
-        entries.insert(kind.clone(), Dismissal { at, context });
+        found.insert(kind.clone(), Dismissal { at, context });
     }
-    entries
+    found
+}
+
+/// The entries a login's `healthIgnore` holds that read
+pub fn dismissals_of(password: &Password) -> BTreeMap<String, Dismissal> {
+    dismissals_from(password.health_ignore.as_ref())
 }
 
 fn whole(value: &Value) -> Option<i64> {
@@ -29,6 +36,23 @@ fn whole(value: &Value) -> Option<i64> {
 /// What a dismissal of `finding` at `now` writes: the finding's context, and for a reuse group the ids it was made for
 pub fn dismissal_for(finding: &Finding, now: i64) -> Dismissal {
     Dismissal { at: now, context: if finding.kind == Kind::Reused { finding.item_ids.join(",") } else { finding.context.clone() } }
+}
+
+/// A dated item's `healthIgnore` entry written (`expired` and `expiring`, contract section 6) into its value, where `healthIgnore` is the
+/// Kemlock item's own key, so that sync carries it as it carries a login's. The value is a key's or a certificate's.
+pub fn dismiss_dated(value: &mut Value, finding: &Finding, now: i64) {
+    let entry = dismissal_for(finding, now);
+    let Some(object) = value.as_object_mut() else { return };
+    let entries = object.entry("healthIgnore").or_insert_with(|| json!({}));
+    if let Some(entries) = entries.as_object_mut() {
+        entries.insert(finding.kind.name().to_string(), json!({"at": entry.at, "context": entry.context}));
+    }
+}
+
+/// Takes the dismissal of `finding`'s kind off a dated item's value, and says whether there was one. An empty map stays, not none, so that
+/// sync takes the key off the server's copy too.
+pub fn restore_dated(value: &mut Value, finding: &Finding) -> bool {
+    value.get_mut("healthIgnore").and_then(Value::as_object_mut).is_some_and(|entries| entries.remove(finding.kind.name()).is_some())
 }
 
 /// Dismisses `finding` on a login it names: its `healthIgnore` entry, and for `noTwoStep` the older `codeWarning: false` as well, so
@@ -108,8 +132,9 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
         added_at: Some(password.added_at).filter(|at| *at > 0),
         imported: password.source.as_deref().is_some_and(|source| source != "autofill"),
         linked_passkey_ids: Vec::new(),
-        // Phase 1 does not read them (historyReused is phase 2), so they are not copied out of the item
-        previous_passwords: Vec::new(),
+        // The five the login keeps, as the report's `historyReused` reads them
+        previous_passwords: password.history.iter().map(|old| old.password.clone()).collect(),
+        // The Vault does not pin a login
         pinned: false,
         health_ignore,
         // The Vault has no item it may not change, so no dismissal of this computer's own
@@ -117,11 +142,38 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
     }
 }
 
-/// What a report needs, from the logins and codes of the first vault. Trashed logins are not reported. (The Vault has no spaces, so
-/// there is no read-only item that would keep a dismissal on this computer alone.)
-pub fn report_input(logins: &[Password], accounts: &[Account], settings: &ReportSettings, pwned: HashMap<String, u64>, data: ReportData, now: i64, psl: &Psl) -> ReportInput {
+/// A key or a certificate of the vault as the report's `expiring` list has it, or none when it has no expiry (contract sections 2 and 11).
+/// `meta` and `value` are those of the item, `kind` is `key` or `certificate`.
+///
+/// Both are `sshKey`, the contract's type for every key that is not a PGP key (the Vault holds no PGP key, no card and no identity): a
+/// key's expiry is the `expiresOn` a Kemlock client set (a `YYYY-MM-DD`, the last UTC day it is valid), and a certificate's is the UTC day
+/// its `not_after` falls on, which is what `expiresOn` it is synced as (none for one a renewal replaced). An AES key is a note to the Kemlock apps, with no expiry.
+pub fn dated_item(kind: &str, id: &str, meta: &Value, value: &Value) -> Option<Dated> {
+    let expires_at = match kind {
+        KIND_KEY if value.get("type").and_then(Value::as_str) != Some("aes-256") => expires_at_of_date(value.get("expiresOn")?.as_str()?)?,
+        KIND_CERTIFICATE => expires_at_of_date(&certificate_expires_on(meta)?)?,
+        _ => return None,
+    };
+    Some(Dated { id: id.to_string(), kind: "sshKey".to_string(), expires_at, pinned: false, health_ignore: dismissals_from(value.get("healthIgnore").and_then(Value::as_object)), local_ignore: BTreeMap::new() })
+}
+
+/// The `expiresOn` of a certificate: the UTC day of its `not_after` (seconds), from the item's `meta`. None for one that a renewal replaced
+/// (`renewed_by`): its successor is the one to watch, as the newer of two passports is.
+pub fn certificate_expires_on(meta: &Value) -> Option<String> {
+    if meta.get("renewed_by").is_some_and(|by| !by.is_null()) {
+        return None;
+    }
+    let not_after = meta.get("not_after")?.as_i64().filter(|at| *at > 0)?;
+    Some(utc_date_of(not_after.checked_mul(1000)?))
+}
+
+/// What a report needs, from the logins and codes of the first vault, and its keys and certificates with an expiry (`dated`, from
+/// `dated_item`). Trashed logins are not reported. (The Vault has no spaces, so there is no read-only item that would keep a dismissal on
+/// this computer alone.)
+pub fn report_input(logins: &[Password], accounts: &[Account], dated: Vec<Dated>, settings: &ReportSettings, pwned: HashMap<String, u64>, data: ReportData, now: i64, psl: &Psl) -> ReportInput {
     let mut input = ReportInput::default();
     input.now = now;
+    input.expiring = dated;
     input.settings = InputSettings { old_password_days: settings.old_password_days.value };
     input.logins = logins.iter().filter(|password| password.deleted_at.is_none()).map(|password| report_login(password, accounts, psl)).collect();
     input.pwned = pwned;
