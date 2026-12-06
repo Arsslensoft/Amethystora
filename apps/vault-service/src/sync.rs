@@ -28,7 +28,9 @@ use base64::Engine;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
+use amethystora_vault_core::items::KIND_SETTINGS;
 use amethystora_vault_core::protocol::{Approval, Refusal, Request};
+use amethystora_vault_core::reports::settings::{self as report_settings, ReportSettings};
 use amethystora_vault_core::store::{BatchItem, BatchWriter, Store, Trouble};
 use amethystora_vault_core::sync::address::Server;
 use amethystora_vault_core::sync::api::{self, Http, KdfProblem, NetFailure, Problem, Request as HttpRequest, Response, MOST_BODY};
@@ -649,6 +651,30 @@ pub(crate) fn save_connection(store: &mut Store, connection: &Connection) -> Res
     store.put(KIND_CONNECTION, CONNECTION_ID, "account", &Value::Null, Approval::Never, &value).map(|_| ())
 }
 
+/// The reports' settings written before a server was connected are an item under the vault's own id, which sync would send as a second
+/// `settings` item beside the account's. Once a connection exists they are merged, field by field as the contract says, into the
+/// account's item, and the vault's own is taken away. Nothing is changed when the account's item and the vault's are one, or the vault
+/// holds none of its own.
+pub(crate) fn adopt_local_settings(store: &mut Store, connection: &Connection) {
+    let local = report_settings::local_item_id(store.id());
+    let account = report_settings::item_id(&connection.user_id);
+    if local == account || store.entry(KIND_SETTINGS, &local).is_none() {
+        return;
+    }
+    let Ok(held) = store.get(KIND_SETTINGS, &local) else { return };
+    let mut merged = ReportSettings::from_json(&held);
+    if store.entry(KIND_SETTINGS, &account).is_some()
+        && let Ok(theirs) = store.get(KIND_SETTINGS, &account)
+    {
+        merged = ReportSettings::from_json(&theirs).merge(&merged);
+    }
+    merged.id = account.clone();
+    // The account's item first: the vault's own goes only once the account's holds what it held
+    if store.put(KIND_SETTINGS, &account, "settings", &json!({}), Approval::Never, &merged.to_json()).is_ok() {
+        let _ = store.remove(KIND_SETTINGS, &local);
+    }
+}
+
 fn local_of(store: &mut Store, kind: &str, id: &str) -> Option<Local> {
     let entry = store.entry(kind, id)?.clone();
     let value = store.get(kind, id).ok()?;
@@ -668,9 +694,11 @@ struct Gathered {
 /// certificate only where the person chose it. An item that is listed and does not read is counted, not left out: leaving it out
 /// would read as the person having removed it, and its copy on the server would go to the trash (the review's H6).
 fn gather(store: &mut Store, connection: &Connection) -> Gathered {
+    // The one settings item that goes is the account's: one under the vault's own id (written before this connection) is not sent
+    let settings_id = report_settings::item_id(&connection.user_id);
     let wanted: Vec<(String, String)> = store
         .entries()
-        .filter(|entry| kinds::may_sync(&entry.kind) && connection.choice_of(&entry.kind, &entry.id, &entry.meta) != "off")
+        .filter(|entry| (entry.kind != KIND_SETTINGS || entry.id == settings_id) && kinds::may_sync(&entry.kind) && connection.choice_of(&entry.kind, &entry.id, &entry.meta) != "off")
         .map(|entry| (entry.kind.clone(), entry.id.clone()))
         .collect();
     let mut locals = Vec::with_capacity(wanted.len());
@@ -766,6 +794,7 @@ fn prepare_run(service: &mut Service, uid: u32, manual: bool, accept: bool) -> R
     let Some(store) = service.first_open(uid) else { return Err(Refusal::Closed) };
     let Some(mut connection) = load_connection(store) else { return Err(Refusal::Refused) };
     apply_kept(&persists, uid, store, &mut connection);
+    adopt_local_settings(store, &connection);
     let Gathered { links, locals, unreadable, links_unreadable } = gather(store, &connection);
     let writer = store.batch_writer();
     let Some(busy) = service.sync.take_busy(uid) else {
