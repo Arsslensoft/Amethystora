@@ -77,7 +77,7 @@ fn has_code(password: &Password, domains: &[String], accounts: &[Account]) -> bo
     names.retain(|name| name.chars().count() >= 3);
     accounts.iter().filter(|account| account.deleted_at.is_none()).any(|account| {
         let issuer = account.issuer.trim().to_lowercase();
-        !issuer.is_empty() && names.iter().any(|name| issuer == *name)
+        !issuer.is_empty() && names.contains(&issuer)
     })
 }
 
