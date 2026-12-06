@@ -52,6 +52,8 @@ fn password_of(content: &Content, now_ms: i64, id: &str, uri_unproven: bool) -> 
     password.note = content.notes.clone().map(Secret::new);
     password.set_password(Secret::new(content.password.clone().unwrap_or_default()), now_ms);
     password.updated_at = Some(now_ms);
+    // The reports count a login that came in by a move as imported (contract section 2): older breaches are the person's to see
+    password.source = Some("vaultwarden".to_string());
     if uri_unproven && !password.address.is_empty() {
         password.unknown.0.insert("addressUnproven".into(), Value::Bool(true));
     }

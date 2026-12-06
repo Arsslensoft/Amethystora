@@ -310,6 +310,10 @@ pub struct Password {
     /// that an entry another client wrote is never lost to one this version reads differently.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_ignore: Option<Map<String, Value>>,
+    /// Where the login came from, if it was brought in: `csv`, `vaultwarden`, a CXF exporter's name, or `autofill` for one the Kemlock
+    /// app's AutoFill saved (Kemlock's own key; the reports call a login imported unless this is none or `autofill`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// The authenticator account the Kemlock app linked to this login, if it did (Kemlock's own key, read only)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,

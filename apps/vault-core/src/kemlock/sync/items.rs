@@ -387,6 +387,9 @@ fn login(object: &mut Map<String, Value>, local: &Local, now_ms: i64) -> Result<
     if let Some(warning) = password.code_warning {
         object.insert("codeWarning".into(), json!(warning));
     }
+    if let Some(source) = password.source.as_ref().filter(|source| !source.is_empty()) {
+        object.insert("source".into(), json!(source));
+    }
     let mut amethystora = object.get("amethystora").and_then(Value::as_object).cloned().unwrap_or_default();
     set_or_remove(&mut amethystora, "order", password.order.map(Value::from));
     set_or_remove(object, "amethystora", Some(Value::Object(amethystora)).filter(|o| o.as_object().is_some_and(|o| !o.is_empty())));
@@ -683,6 +686,8 @@ fn take_login(plain: &Value, existing: Option<&Local>, id: String) -> Taking {
     password.deleted_at = None;
     password.password_changed_at = plain.get("passwordChangedAt").and_then(number);
     password.health_ignore = plain.get("healthIgnore").and_then(Value::as_object).cloned();
+    // Where it came from: the server's word, else what the vault already holds of an import that has not synced yet
+    password.source = s(plain, "source").filter(|source| !source.is_empty()).or(password.source.take());
     password.account_id = s(plain, "accountId").filter(|id| !id.is_empty());
     password.code_warning = plain.get("codeWarning").and_then(Value::as_bool);
     let value = serde_json::to_value(&password).ok()?;

@@ -449,3 +449,22 @@ fn the_settings_go_as_an_item_of_their_own_and_merge_when_both_sides_changed() {
     assert_eq!(winner.value["leakCheck"]["value"], true);
     assert_eq!(winner.value["oldPasswordDays"]["value"], 90);
 }
+
+#[test]
+fn where_a_login_came_from_is_kept_both_ways_and_decides_whether_it_counts_as_imported() {
+    use crate::reports::{domain::Psl, map::report_login};
+    // The server's word is kept on the item and goes back
+    let plain = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Shop", "password": "p", "websites": ["shop.example"], "source": "csv", "addedAt": 5});
+    let taken = read("login", &plain, None);
+    assert_eq!(taken.value["source"], "csv");
+    let held = local("password", &taken.id, taken.value.clone());
+    assert_eq!(compose(&held, Some(&plain)).plain["source"], "csv");
+    // One of the vault's own that has not synced yet keeps it when the server has none
+    let bare = json!({"id": "1b712e6d-bbb9-4f9c-acf2-d3aad29f7257", "name": "Shop", "password": "p", "websites": ["shop.example"], "addedAt": 5});
+    assert_eq!(read("login", &bare, Some(&held)).value["source"], "csv");
+    // Only a source other than AutoFill is an import
+    let psl = Psl::default();
+    let login_from = |source: Option<&str>| report_login(&Password { source: source.map(str::to_string), ..Password::default() }, &[], &psl);
+    assert!(login_from(Some("csv")).imported && login_from(Some("vaultwarden")).imported);
+    assert!(!login_from(Some("autofill")).imported && !login_from(None).imported);
+}

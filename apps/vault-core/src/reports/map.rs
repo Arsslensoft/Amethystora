@@ -104,7 +104,7 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
         domains,
         password_changed_at: changed,
         added_at: Some(password.added_at).filter(|at| *at > 0),
-        imported: false,
+        imported: password.source.as_deref().is_some_and(|source| source != "autofill"),
         linked_passkey_ids: Vec::new(),
         // Phase 1 does not read them (historyReused is phase 2), so they are not copied out of the item
         previous_passwords: Vec::new(),
