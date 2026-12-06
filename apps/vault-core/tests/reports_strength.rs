@@ -7,16 +7,20 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 const VECTORS: &str = include_str!("vectors/reports/strength.json");
+/// The cases where lower-casing in Dart and in JavaScript can differ (contract section 5), made the same way
+const CASE_VECTORS: &str = include_str!("vectors/reports/strength_case.json");
 
 /// The SHA-256 of kemlock-core's `data/reports/strength_data.json` and `test/vectors/reports/strength.json` at the commit this tree pins
 /// (see `assets/reports/README.md`). A change to either is made in kemlock-core and copied here, never made here.
 const DATA_SHA256: &str = "e1b2c9988eb5a6c4a74b2b31cb53568c0baf71da74b88af544ba38d8c51c933b";
 const VECTORS_SHA256: &str = "4e6554a7be8b27c914e67f6885e88c88abdb8db11e2b5b533002d80ab9cc09fb";
+const CASE_VECTORS_SHA256: &str = "67c088451302fed69bc1d0aa2672700864c1652c8e751d56d5f7b22707d617e0";
 
 #[test]
 fn the_copies_are_the_files_of_the_pinned_core() {
     assert_eq!(hex(&Sha256::digest(STRENGTH_DATA_JSON.as_bytes())), DATA_SHA256);
     assert_eq!(hex(&Sha256::digest(VECTORS.as_bytes())), VECTORS_SHA256);
+    assert_eq!(hex(&Sha256::digest(CASE_VECTORS.as_bytes())), CASE_VECTORS_SHA256);
 }
 
 #[test]
@@ -37,11 +41,11 @@ fn a_file_of_another_format_is_not_data() {
     assert!(StrengthData::parse(&STRENGTH_DATA_JSON.replace("kemlock-strength-data", "other")).is_none());
 }
 
-#[test]
-fn every_vector_of_core() {
-    let file: Value = serde_json::from_str(VECTORS).unwrap();
+/// Every case of a vectors file: the score exactly, `guessesLog10` within 0.01
+fn wrong_in(text: &str, least: usize) -> Vec<String> {
+    let file: Value = serde_json::from_str(text).unwrap();
     let vectors = file["vectors"].as_array().unwrap();
-    assert!(vectors.len() >= 80);
+    assert!(vectors.len() >= least);
     let mut wrong = Vec::new();
     for vector in vectors {
         let password = vector["password"].as_str().unwrap();
@@ -52,7 +56,19 @@ fn every_vector_of_core() {
             wrong.push(format!("{password:?} {inputs:?}: got {} {}, want {score} {log10}", got.score, got.guesses_log10));
         }
     }
-    assert!(wrong.is_empty(), "{} of {} differ:\n{}", wrong.len(), vectors.len(), wrong.join("\n"));
+    wrong
+}
+
+#[test]
+fn every_vector_of_core() {
+    let wrong = wrong_in(VECTORS, 80);
+    assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn lower_casing_is_javascripts() {
+    let wrong = wrong_in(CASE_VECTORS, 10);
+    assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 #[test]
