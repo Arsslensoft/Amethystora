@@ -101,6 +101,10 @@ pub struct ReportLogin {
     pub pinned: bool,
     #[serde(default)]
     pub health_ignore: BTreeMap<String, Dismissal>,
+    /// This device's own dismissals of an item it may not change (section 6), in the shape of `health_ignore` and never merged into it:
+    /// absent means none. A finding is dismissed when either map's entry of its kind dismisses it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub local_ignore: BTreeMap<String, Dismissal>,
 }
 
 fn null_is_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
@@ -307,8 +311,9 @@ type PasswordKey = [u8; 32];
 
 /// Whether the person dismissed `finding` (section 6): every login it names carries an entry of its kind that still holds
 fn is_dismissed(finding: &Finding, by_id: &HashMap<&str, &ReportLogin>) -> bool {
-    let holds = |login: &ReportLogin| -> bool {
-        let Some(entry) = login.health_ignore.get(finding.kind.name()) else { return false };
+    // The union of both maps: the later `at` does not win, so a newer entry that no longer holds never hides an older one that does
+    let holds = |login: &ReportLogin, entries: &BTreeMap<String, Dismissal>| -> bool {
+        let Some(entry) = entries.get(finding.kind.name()) else { return false };
         if finding.kind.depends_on_password() && login.password_changed_at.is_some_and(|changed| entry.at < changed) {
             return false;
         }
@@ -318,7 +323,7 @@ fn is_dismissed(finding: &Finding, by_id: &HashMap<&str, &ReportLogin>) -> bool 
             _ => true,
         }
     };
-    finding.item_ids.iter().all(|id| by_id.get(id.as_str()).is_some_and(|login| holds(login)))
+    finding.item_ids.iter().all(|id| by_id.get(id.as_str()).is_some_and(|login| holds(login, &login.health_ignore) || holds(login, &login.local_ignore)))
 }
 
 /// The strings the strength estimator is given for a login, in this order, which ranks them: its name and user name lower-cased, the

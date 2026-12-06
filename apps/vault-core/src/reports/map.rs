@@ -112,6 +112,8 @@ pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> Rep
         previous_passwords: Vec::new(),
         pinned: false,
         health_ignore,
+        // The Vault has no item it may not change, so no dismissal of this computer's own
+        local_ignore: BTreeMap::new(),
     }
 }
 
