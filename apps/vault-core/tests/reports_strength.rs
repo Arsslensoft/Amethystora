@@ -23,6 +23,32 @@ fn the_copies_are_the_files_of_the_pinned_core() {
     assert_eq!(hex(&Sha256::digest(CASE_VECTORS.as_bytes())), CASE_VECTORS_SHA256);
 }
 
+/// The SHA-256 of each phase 2 vector file of kemlock-core at the commit this tree pins, which `every_vector_of_core` of
+/// `reports_engine.rs` runs. A change is made in kemlock-core and copied here, never made here.
+const PHASE_2_VECTORS_SHA256: [(&str, &str); 9] = [
+    ("dismissals_phase2.json", "903c5671dd611b4d356a58724cf3e7dbd898aac30b2431f9faba36554d9ed3fc"),
+    ("expiry.json", "a0a35689d13509194593ad5297b9fe454ac65a8c88706d89f79444e2e09e3eb5"),
+    ("history_reused.json", "147056c0d11269411d95b1c26ff93cf75e55c16c58ec13e7aac8b3c5c44b2464"),
+    ("missing_fields.json", "c86a533658c47add1c88f6efff8bd6623da155b9bcc2331d2ca39edbfbe6256c"),
+    ("mixed_phase2.json", "d16e1bf532a7cb6594dc2e2d2fada92a384a9f56eb5bb6372f88b627d3175fe7"),
+    ("old.json", "93cb0b4c52821210fb6431fd59708d506a7a109c613ff12ee20df81b3aa7c4f9"),
+    ("passkey_available.json", "13fe5aa4ee84b743b70e3737d197398c6cf1db12026881c4cf6017648b6b0480"),
+    ("score.json", "cb579631c3769be4ada456dd0e39984294caa1f97ed9d619d6983e1587e7c7ff"),
+    ("score_large.json", "ad9e64e0c4b345a7d9e3923f65cceae6deef912630f2bc2decc228829ac9bbc7"),
+];
+
+#[test]
+fn the_phase_2_vectors_are_the_files_of_the_pinned_core() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/reports/phase2");
+    for (name, sum) in PHASE_2_VECTORS_SHA256 {
+        let bytes = std::fs::read(folder.join(name)).unwrap_or_else(|_| panic!("{name} is missing"));
+        assert_eq!(hex(&Sha256::digest(&bytes)), sum, "{name}");
+    }
+    // And no file that is not pinned
+    let on_disk = std::fs::read_dir(&folder).unwrap().filter_map(Result::ok).filter(|entry| entry.path().extension().is_some_and(|ext| ext == "json")).count();
+    assert_eq!(on_disk, PHASE_2_VECTORS_SHA256.len());
+}
+
 #[test]
 fn the_data_reads() {
     let data = StrengthData::parse(STRENGTH_DATA_JSON).expect("the bundled data is the format it says");

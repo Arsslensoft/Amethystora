@@ -1,11 +1,12 @@
 # Report data and vectors
 
 `strength_data.json`, `breaches.json`, `two_factor.json` and `passkeys.json` here, and `../../tests/vectors/reports/` (`strength.json`, `strength_case.json` and
-`phase1/*.json`), are **copies** of kemlock-core's `data/reports` and `test/vectors/reports` (the Kemlock security-reports contract,
+`phase1/*.json` and `phase2/*.json`), are **copies** of kemlock-core's `data/reports` and `test/vectors/reports` (the Kemlock security-reports contract,
 `docs/security-reports.md` there), byte for byte. Never edit them here: a change is made in kemlock-core, and copied.
 
-`tests/reports_strength.rs` holds the SHA-256 of `strength_data.json`, `strength.json` and `strength_case.json`, and fails when a copy is not the file of the commit
-of kemlock-core this tree is pinned to. When the pin moves, copy the files again and update the three constants with `sha256sum`.
+`tests/reports_strength.rs` holds the SHA-256 of `strength_data.json`, `strength.json`, `strength_case.json` and each of the nine `phase2/*.json`, and fails when a
+copy is not the file of the commit of kemlock-core this tree is pinned to (nor when a `phase2` file is not pinned). When the pin moves, copy the files again and update the
+constants with `sha256sum`. Each vector file's `phase` header says which rules it runs with (contract section 1): `tests/reports_engine.rs` reads it.
 
 The sums of the other three data files at the commit they were copied from (their licences are in NOTICE):
 

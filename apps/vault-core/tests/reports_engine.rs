@@ -1,11 +1,20 @@
-//! The report engine (contract sections 1 to 4 and 6): the shared vectors of kemlock-core (`vectors/reports/phase1/*.json`, copied
-//! from it), and the checks that do not need a vector.
+//! The report engine (contract sections 1 to 4 and 6): the shared vectors of kemlock-core (`vectors/reports/phase1/*.json` and
+//! `phase2/*.json`, copied from it), each run with the `phase` its header declares, and the checks that do not need a vector.
 
-use amethystora_vault_core::reports::{Kind, ReportInput, ReportResult, report};
+use amethystora_vault_core::reports::expiry::{DAY_MS, MAX_EXPIRES_AT, expires_at_of_date};
+use amethystora_vault_core::reports::{Kind, ReportInput, ReportResult, report, report_phase};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::path::Path;
 
+/// A report of the phase 1 rules: what the unit tests below were written for
 fn run(input: Value) -> ReportResult {
+    let input: ReportInput = serde_json::from_value(input).unwrap();
+    report_phase(&input, 1)
+}
+
+/// A report as a client makes it: phase 2
+fn run2(input: Value) -> ReportResult {
     let input: ReportInput = serde_json::from_value(input).unwrap();
     report(&input)
 }
@@ -14,37 +23,68 @@ fn ids(result: &ReportResult) -> Vec<String> {
     result.findings.iter().map(|finding| finding.id.clone()).collect()
 }
 
-/// Numbers within what the contract allows (`guessesLog10` to 0.01), everything else exactly
-fn same(got: &Value, want: &Value) -> bool {
+/// Every number exactly, except `guessesLog10`, which the contract allows to differ by 0.01
+fn same(got: &Value, want: &Value, key: &str) -> bool {
     match (got, want) {
-        (Value::Number(a), Value::Number(b)) => (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() <= 0.0101,
-        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
-        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(key, value)| b.get(key).is_some_and(|other| same(value, other))),
+        (Value::Number(a), Value::Number(b)) => {
+            let tolerance = if key == "guessesLog10" { 0.0101 } else { 0.0 };
+            (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() <= tolerance
+        }
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b, key)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(key, value)| b.get(key).is_some_and(|other| same(value, other, key))),
         _ => got == want,
     }
 }
 
+/// The vector files of both phases, sorted: each with the phase its header declares
+fn vector_files() -> Vec<(String, Value)> {
+    let mut files = Vec::new();
+    for folder in ["phase1", "phase2"] {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/reports").join(folder);
+        let mut paths: Vec<_> = std::fs::read_dir(&folder).unwrap().filter_map(Result::ok).map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|ext| ext == "json")).collect();
+        paths.sort();
+        for path in paths {
+            let document: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            files.push((format!("{}/{}", folder.file_name().unwrap().to_string_lossy(), path.file_name().unwrap().to_string_lossy()), document));
+        }
+    }
+    files
+}
+
 #[test]
 fn every_vector_of_core() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/vectors/reports/phase1");
     let mut cases = 0;
+    let mut names = HashSet::new();
     let mut wrong = Vec::new();
-    let mut files: Vec<_> = std::fs::read_dir(&folder).map(|entries| entries.filter_map(Result::ok).map(|entry| entry.path()).collect()).unwrap_or_default();
-    files.sort();
-    for file in files.into_iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")) {
-        let text = std::fs::read_to_string(&file).unwrap();
-        let document: Value = serde_json::from_str(&text).unwrap();
-        let list = ["vectors", "cases"].iter().find_map(|key| document.get(*key).and_then(Value::as_array)).cloned().unwrap_or_else(|| vec![document.clone()]);
-        for case in list {
-            let (Some(input), Some(expected)) = (case.get("input"), case.get("expected").or_else(|| case.get("result"))) else { continue };
+    for (file, document) in vector_files() {
+        assert_eq!((document["format"].as_str(), document["version"].as_u64()), (Some("kemlock-report-vectors"), Some(1)), "{file}");
+        // A file's header says which phase's rules its vectors were written for (contract section 1)
+        let phase = document["phase"].as_u64().filter(|phase| matches!(phase, 1 | 2)).unwrap_or_else(|| panic!("{file} has no phase")) as u8;
+        for case in document["cases"].as_array().unwrap_or_else(|| panic!("{file} has no cases")) {
+            let name = format!("{file} / {}", case["name"].as_str().unwrap());
             cases += 1;
-            let got = serde_json::to_value(run(input.clone())).unwrap();
-            let comparable = |value: &Value| json!({"findings": value["findings"], "counts": value["counts"], "dismissed": value.get("dismissed").cloned().unwrap_or(json!([]))});
-            if !same(&comparable(&got), &comparable(expected)) {
-                wrong.push(format!("{} / {}", file.file_name().unwrap().to_string_lossy(), case.get("name").and_then(Value::as_str).unwrap_or("?")));
+            assert!(names.insert(case["name"].as_str().unwrap().to_string()), "{name}: a name used twice");
+            let expected = &case["expected"];
+            let make = |input: &Value| -> Value {
+                let input: ReportInput = serde_json::from_value(input.clone()).unwrap();
+                serde_json::to_value(report_phase(&input, phase)).unwrap()
+            };
+            if !same(&make(&case["input"]), expected, "") {
+                wrong.push(name.clone());
+            }
+            // The order the logins and dated items come in changes nothing, nor does the random key the grouping uses
+            let mut shuffled = case["input"].clone();
+            for list in ["logins", "expiring"] {
+                if let Some(items) = shuffled.get_mut(list).and_then(Value::as_array_mut) {
+                    items.reverse();
+                }
+            }
+            if !same(&make(&shuffled), expected, "") {
+                wrong.push(format!("{name} (reversed)"));
             }
         }
     }
+    assert!(cases >= 25, "{cases} vectors");
     assert!(wrong.is_empty(), "{} of {cases} differ: {wrong:?}", wrong.len());
 }
 
@@ -206,4 +246,225 @@ fn findings_are_sorted_by_severity_then_kind_then_id() {
     assert_eq!(ids(&result), ["exposed:a", "exposed:b", "reused:a,b", "weak:a", "weak:b", "unsecured:a"]);
     let severities: Vec<_> = result.findings.iter().map(|finding| finding.severity).collect();
     assert!(severities.windows(2).all(|pair| pair[0] <= pair[1]));
+}
+
+// --- Phase 2 ------------------------------------------------------------------------------------------------------------------
+
+const STRONG: &str = "kQ9#vZp2!xLm7";
+
+/// A login that has a password, a website and a date of now: nothing the phase 2 checks would say about it
+fn tidy(id: &str, password: &str, now: i64) -> Value {
+    json!({"id": id, "password": password, "uris": [{"uri": "https://example.com", "match": null}], "domains": ["example.com"], "addedAt": now})
+}
+
+fn of_kind(result: &ReportResult, kind: Kind) -> Vec<&amethystora_vault_core::reports::Finding> {
+    result.findings.iter().filter(|finding| finding.kind == kind).collect()
+}
+
+#[test]
+fn phase_1_computes_no_phase_2_kind_and_no_score() {
+    let input = json!({"now": 1_800_000_000_000i64, "logins": [login("l1", STRONG)], "expiring": [{"id": "c1", "type": "card", "expiresAt": 5}]});
+    let first: ReportInput = serde_json::from_value(input.clone()).unwrap();
+    let phase1 = report_phase(&first, 1);
+    assert!(phase1.findings.is_empty() && phase1.counts.is_empty() && phase1.score.is_none());
+    // And the default is phase 2: a login with no website, an old one, an expired card, and a score
+    let result = run2(input);
+    assert_eq!(ids(&result), ["old:l1", "expired:c1@1970-01-01", "missingFields:l1"]);
+    assert!(result.score.is_some());
+}
+
+#[test]
+fn a_password_is_old_after_the_days_the_setting_says() {
+    let now = 1_800_000_000_000i64;
+    let aged = |days: i64, extra: i64, setting: Value| {
+        let mut one = tidy("l1", STRONG, now);
+        one["passwordChangedAt"] = json!(now - days * DAY_MS + extra);
+        run2(json!({"now": now, "settings": setting, "logins": [one]}))
+    };
+    let result = aged(365, 0, json!({"oldPasswordDays": 365}));
+    assert_eq!(ids(&result), ["old:l1"]);
+    assert_eq!(result.findings[0].detail, json!({"days": 365}));
+    // A millisecond short of the day is the day before
+    assert!(aged(365, 1, json!({"oldPasswordDays": 365})).findings.is_empty());
+    // The setting's own number, and off at 0 or less
+    assert_eq!(ids(&aged(91, 0, json!({"oldPasswordDays": 90}))), ["old:l1"]);
+    assert!(aged(4000, 0, json!({"oldPasswordDays": 0})).findings.is_empty());
+    assert!(aged(4000, 0, json!({"oldPasswordDays": -5})).findings.is_empty());
+    // With no setting it is a year; a date after now is a negative number of days, never old
+    assert_eq!(ids(&aged(400, 0, json!({}))), ["old:l1"]);
+    assert!(aged(-3, 0, json!({})).findings.is_empty());
+    // A login made here is dated by when it was added, and an import with no date of its own is never old
+    let mut added = tidy("l1", STRONG, now - 800 * DAY_MS);
+    assert_eq!(ids(&run2(json!({"now": now, "logins": [added.clone()]}))), ["old:l1"]);
+    added["imported"] = json!(true);
+    assert!(run2(json!({"now": now, "logins": [added.clone()]})).findings.is_empty());
+    added["passwordChangedAt"] = json!(now - 800 * DAY_MS);
+    assert_eq!(ids(&run2(json!({"now": now, "logins": [added]}))), ["old:l1"]);
+    // A hidden password is skipped
+    let mut hidden = tidy("l1", STRONG, now - 800 * DAY_MS);
+    hidden["password"] = Value::Null;
+    hidden["hiddenPassword"] = json!(true);
+    assert!(run2(json!({"now": now, "logins": [hidden]})).findings.is_empty());
+}
+
+#[test]
+fn an_item_expires_after_its_last_millisecond_and_is_expiring_inside_its_lead_time() {
+    let end = expires_at_of_date("2026-12-31").unwrap();
+    let card = json!({"id": "c1", "type": "card", "expiresAt": end});
+    let at = |now: i64| run2(json!({"now": now, "expiring": [card.clone()]}));
+    // Sixty-two whole days away is outside the card's 61, and a millisecond later it is 61
+    assert!(at(end - 62 * DAY_MS).findings.is_empty());
+    let inside = at(end - 62 * DAY_MS + 1);
+    assert_eq!(ids(&inside), ["expiring:c1@2026-12-31"]);
+    assert_eq!(inside.findings[0].detail, json!({"type": "card", "days": 61}));
+    // Still expiring on the last millisecond, with no day left; expired from the next
+    let last = at(end);
+    assert_eq!(last.findings[0].detail, json!({"type": "card", "days": 0}));
+    let after = at(end + 1);
+    assert_eq!(ids(&after), ["expired:c1@2026-12-31"]);
+    assert_eq!(after.findings[0].detail, json!({"type": "card"}));
+    assert_eq!(after.counts[&Kind::Expired], 1);
+    // No logins, so no score: dated items alone don't make one
+    assert_eq!(after.score, None);
+    // Each type has its own lead time
+    for (kind, lead) in [("identity", 183), ("passport", 274), ("pgpKey", 60), ("sshKey", 60)] {
+        let item = json!({"id": "d", "type": kind, "expiresAt": end});
+        let now = |days: i64| end - days * DAY_MS;
+        assert_eq!(run2(json!({"now": now(lead), "expiring": [item.clone()]})).findings.len(), 1, "{kind}");
+        assert!(run2(json!({"now": now(lead + 1), "expiring": [item]})).findings.is_empty(), "{kind}");
+    }
+}
+
+#[test]
+fn a_dated_entry_the_engine_cannot_read_is_ignored_and_the_first_one_of_an_id_counts() {
+    let end = expires_at_of_date("2026-12-31").unwrap();
+    let expiring = json!([
+        {"id": "x", "type": "note", "expiresAt": end},
+        {"id": "x", "type": "card", "expiresAt": end},
+        {"id": "x", "type": "card", "expiresAt": end - 5 * DAY_MS},
+        {"id": "zero", "type": "sshKey", "expiresAt": 0},
+        {"id": "far", "type": "sshKey", "expiresAt": MAX_EXPIRES_AT + 1},
+        {"id": "last", "type": "sshKey", "expiresAt": MAX_EXPIRES_AT}
+    ]);
+    // The unreadable first entry never takes the id, the second does, and the third is the same id again
+    let result = run2(json!({"now": end + 1, "expiring": expiring}));
+    assert_eq!(ids(&result), ["expired:x@2026-12-31"]);
+}
+
+#[test]
+fn a_dismissal_of_an_expiry_holds_for_its_date_and_for_its_kind_alone() {
+    let end = expires_at_of_date("2026-12-31").unwrap();
+    let dismissal = |kind: &str, context: &str| {
+        let mut entries = serde_json::Map::new();
+        entries.insert(kind.to_string(), json!({"at": 5, "context": context}));
+        Value::Object(entries)
+    };
+    let item = |ignore: Value, local: Value| json!({"id": "k1", "type": "sshKey", "expiresAt": end, "healthIgnore": ignore, "localIgnore": local});
+    let soon = end - 10 * DAY_MS;
+    let result = run2(json!({"now": soon, "expiring": [item(dismissal("expiring", "2026-12-31"), json!({}))]}));
+    assert!(result.findings.is_empty());
+    assert_eq!(result.dismissed, ["expiring:k1@2026-12-31"]);
+    // The device's own dismissal counts as the synced one does
+    assert!(run2(json!({"now": soon, "expiring": [item(json!({}), dismissal("expiring", "2026-12-31"))]})).findings.is_empty());
+    // A renewed item, with another date, alerts again
+    assert_eq!(run2(json!({"now": soon, "expiring": [item(dismissal("expiring", "2025-12-31"), json!({}))]})).findings.len(), 1);
+    // Dismissing "expiring" does not hide the "expired" that follows it
+    assert_eq!(ids(&run2(json!({"now": end + 1, "expiring": [item(dismissal("expiring", "2026-12-31"), json!({}))]}))), ["expired:k1@2026-12-31"]);
+    assert!(run2(json!({"now": end + 1, "expiring": [item(dismissal("expired", "2026-12-31"), json!({}))]})).findings.is_empty());
+}
+
+#[test]
+fn a_password_in_another_logins_history_is_reused_from_history() {
+    let now = 1_800_000_000_000i64;
+    let mut holder = tidy("l1", "Wn4$Hj7!Bc2&Ys5", now);
+    holder["previousPasswords"] = json!([STRONG, ""]);
+    let mut again = tidy("l2", STRONG, now);
+    again["previousPasswords"] = json!([STRONG]);
+    let mut third = tidy("l3", "Tf6@Gp9#Ld3^Rv8", now);
+    third["previousPasswords"] = json!([STRONG]);
+    let result = run2(json!({"now": now, "logins": [holder, again, third]}));
+    let found = of_kind(&result, Kind::HistoryReused);
+    // l2's own history never counts; it is named once, with both logins that hold the password in their history
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].id.as_str(), &found[0].detail), ("historyReused:l2", &json!({"with": ["l1", "l3"]})));
+    // A login whose password is hidden neither gives nor takes
+    let mut hidden = tidy("l1", "Wn4$Hj7!Bc2&Ys5", now);
+    hidden["previousPasswords"] = json!([STRONG]);
+    hidden["hiddenPassword"] = json!(true);
+    let result = run2(json!({"now": now, "logins": [hidden, tidy("l2", STRONG, now)]}));
+    assert!(of_kind(&result, Kind::HistoryReused).is_empty());
+}
+
+#[test]
+fn a_passkey_is_available_when_the_site_offers_one_and_the_vault_has_none() {
+    let now = 1_800_000_000_000i64;
+    let data = json!({"passkeySites": {"example.com": {}, "other.org": {}}});
+    let mut one = tidy("l1", STRONG, now);
+    one["domains"] = json!(["other.org", "example.com"]);
+    let result = run2(json!({"now": now, "logins": [one.clone()], "data": data}));
+    assert_eq!(ids(&result), ["passkeyAvailable:l1"]);
+    assert_eq!(result.findings[0].detail, json!({"domain": "example.com"}));
+    // Any passkey of one of its domains, linked or not, answers it
+    let passkeys = json!([{"id": "p1", "rpId": "other.org", "domains": ["other.org"]}]);
+    assert!(run2(json!({"now": now, "logins": [one.clone()], "passkeys": passkeys, "data": data})).findings.is_empty());
+    // The password does not matter: a hidden one is still checked
+    one["password"] = Value::Null;
+    one["hiddenPassword"] = json!(true);
+    assert_eq!(ids(&run2(json!({"now": now, "logins": [one], "data": data}))), ["passkeyAvailable:l1"]);
+}
+
+#[test]
+fn a_login_without_a_password_or_a_website_says_which() {
+    let now = 1_800_000_000_000i64;
+    let mut bare = tidy("l1", "", now);
+    bare["uris"] = json!([{"uri": "   ", "match": null}]);
+    bare["password"] = Value::Null;
+    let result = run2(json!({"now": now, "logins": [bare.clone()]}));
+    assert_eq!(result.findings[0].detail, json!({"password": true, "website": true}));
+    // A hidden password is not a missing one, and a rule of the kind never is still a website
+    bare["hiddenPassword"] = json!(true);
+    bare["uris"] = json!([{"uri": "x", "match": 5}]);
+    assert!(run2(json!({"now": now, "logins": [bare]})).findings.is_empty());
+    let mut empty = tidy("l2", "", now);
+    empty["uris"] = json!([]);
+    assert_eq!(run2(json!({"now": now, "logins": [empty]})).findings[0].detail, json!({"password": true, "website": true}));
+}
+
+/// The contract's worked example: four logins, `l1` pinned
+fn example() -> Value {
+    let now = 1_800_000_000_000i64;
+    let mut l1 = tidy("l1", "password", now);
+    l1["pinned"] = json!(true);
+    let l2 = tidy("l2", STRONG, now);
+    let l3 = tidy("l3", STRONG, now);
+    let mut l4 = tidy("l4", "Tf6@Gp9#Ld3^Rv8", now);
+    l4["domains"] = json!(["shop.example"]);
+    json!({"now": now, "logins": [l1, l2, l3, l4], "data": {"twoFactor": {"shop.example": {}}, "passkeySites": {"shop.example": {}}}})
+}
+
+#[test]
+fn the_score_is_the_contracts_ratio_of_penalty_to_total() {
+    let result = run2(example());
+    assert_eq!(ids(&result), ["reused:l2,l3", "weak:l1", "noTwoStep:l4", "passkeyAvailable:l4"]);
+    // T = 2 + 1 + 1 + 1 = 5, P = 4 * 2 + 4 * (1 + 1) + 2 * 1 = 18: floor(5061 / 122)
+    assert_eq!(result.score, Some(41));
+    // Dismissing the weak finding of l1: P = 10, floor(5045 / 90)
+    let mut input = example();
+    input["logins"][0]["healthIgnore"] = json!({"weak": {"at": 5, "context": ""}});
+    let dismissed = run2(input);
+    assert_eq!(dismissed.dismissed, ["weak:l1"]);
+    assert_eq!(dismissed.score, Some(56));
+    // A vault with no findings is 100, and with no logins there is no score yet
+    assert_eq!(run2(json!({"now": 1, "logins": [tidy("l1", STRONG, 1)]})).score, Some(100));
+    assert_eq!(run2(json!({"now": 1, "logins": []})).score, None);
+}
+
+#[test]
+fn a_dated_item_weighs_in_the_total_and_in_the_penalty() {
+    let now = 1_800_000_000_000i64;
+    let expired = json!({"id": "c1", "type": "card", "expiresAt": now - DAY_MS, "pinned": true});
+    let result = run2(json!({"now": now, "logins": [tidy("l1", STRONG, now)], "expiring": [expired]}));
+    assert_eq!(ids(&result), ["expired:c1@".to_string() + &amethystora_vault_core::reports::expiry::utc_date_of(now - DAY_MS)]);
+    // T = 1 + 2, P = 2 * 2: floor(3023 / 46)
+    assert_eq!(result.score, Some(65));
 }
