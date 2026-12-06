@@ -5,8 +5,8 @@
 //! package `publicsuffix-list`; the `.dafsa` beside it is a binary form this does not read). **Without it a host stands for itself**,
 //! as in kemlock-core (`SiteMatcher`: no list, no guess): `www.` is dropped by the host's own rules (`host_of`), and nothing more, so
 //! that two sites are never made one by a suffix this program only thinks it knows. A short list of the commonly used suffixes
-//! (`built_in`) is for the tests alone. A login's sites, the breaches' domains and 2FA Directory's keys all go through `registrable`
-//! of the same list, so that they meet.
+//! (`built_in`) is for the tests alone. A login's sites and 2FA Directory's keys go through `registrable` of the same list, so that they
+//! meet; a breach row's domain is compared as it is, exactly as kemlock-core does.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
