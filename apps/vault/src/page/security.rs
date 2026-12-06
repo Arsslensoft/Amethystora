@@ -2,11 +2,13 @@
 //! each time, since which passwords are weak, used twice or in a breach is something no program may learn for nothing) and shown here
 //! with the numbers and the items. The window never holds a password: the service answers with the findings, which name logins.
 //!
-//! The reports are kemlock-core's contract, the same in every Kemlock client. This page lists the first phase's: passwords found in a
-//! breach (Pwned Passwords, by k-anonymity, only when turned on and confirmed on this computer), sites breached since the password was
-//! set, passwords used twice, weak passwords, sites with an http address, and sites that offer a code where none is linked. A finding can
-//! be dismissed, and taken back. Below are the settings (the Pwned Passwords switch is synced with the account, this computer's yes is
-//! not), and, when a Kemlock Server is connected, whether an email address is in a data breach, which the server asks Have I Been Pwned.
+//! The reports are kemlock-core's contract, the same in every Kemlock client. This page lists its kinds: passwords found in a breach
+//! (Pwned Passwords, by k-anonymity, only when turned on and confirmed on this computer), sites breached since the password was set,
+//! passwords used twice, weak, old or used before by another login, sites with an http address, sites that offer a code or a passkey where
+//! none is kept, logins with no password or website, and keys and certificates that expire, with a score for the lot. A finding can be
+//! dismissed, and taken back; a password finding links to the site's change-password page, which is opened and never asked first. Below
+//! are the settings (the Pwned Passwords switch and how old a password may be are synced with the account, this computer's yes is not),
+//! and, when a Kemlock Server is connected, whether an email address is in a data breach, which the server asks Have I Been Pwned.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -14,13 +16,20 @@ use std::rc::{Rc, Weak};
 
 use amethystora_ui::adw::prelude::*;
 use amethystora_ui::{gtk, process, t, ui};
+use amethystora_vault_core::reports::links::links_of_address;
 use serde_json::{json, Value};
 
 use super::{Page, Vault};
 use crate::widgets::{self, btn, say};
 
-/// The kinds this page lists, in the order the contract sorts them
-const KINDS: [&str; 6] = ["exposed", "compromisedSite", "reused", "weak", "unsecured", "noTwoStep"];
+/// The kinds this page lists, in the order the contract sorts them (by severity, then as its table has them)
+const KINDS: [&str; 12] = ["exposed", "compromisedSite", "reused", "weak", "unsecured", "noTwoStep", "old", "expired", "historyReused", "passkeyAvailable", "expiring", "missingFields"];
+
+/// The findings that are about a password, which "Change on site" and "Open site" are for (plan 13)
+const PASSWORD_KINDS: [&str; 5] = ["exposed", "compromisedSite", "reused", "weak", "old"];
+
+/// What a password may be left unchanged for, in days, as the page offers it: 0 is off
+const OLD_AFTER: [i64; 5] = [90, 180, 365, 730, 0];
 
 /// Only an address that starts with https:// is ever opened from here
 fn safe_link(url: &str) -> bool {
@@ -35,6 +44,12 @@ fn heading(kind: &str) -> String {
         "weak" => t!("Weak passwords"),
         "unsecured" => t!("Sites with an http address"),
         "noTwoStep" => t!("Sites that offer two-step codes"),
+        "old" => t!("Old passwords"),
+        "expired" => t!("Expired keys and certificates"),
+        "historyReused" => t!("Passwords another login used before"),
+        "passkeyAvailable" => t!("Sites that offer passkeys"),
+        "expiring" => t!("Keys and certificates that expire soon"),
+        "missingFields" => t!("Logins with no password or website"),
         _ => kind.to_string(),
     }
 }
@@ -47,6 +62,44 @@ fn explanation(kind: &str) -> String {
         "weak" => t!("A guess, helped by the name and the site, could find these quickly."),
         "unsecured" => t!("The address starts with http://, which anyone on the way can read. Switch it to https:// if the site has it."),
         "noTwoStep" => t!("The site can ask for a code at sign-in, and no code is kept with this login."),
+        "old" => t!("You set these passwords a long time ago. Change them on the site."),
+        "expired" => t!("These ended. Replace them before something that relies on them fails."),
+        "historyReused" => t!("The password of this login is one that another login used before. Change it, so that a leak of the old one does not open this account."),
+        "passkeyAvailable" => t!("The site lets you sign in with a passkey, and the vault holds none for it."),
+        "expiring" => t!("These end soon. Renew them before they stop working."),
+        "missingFields" => t!("A login with no password or no website cannot be filled in or checked."),
+        _ => String::new(),
+    }
+}
+
+/// How serious a kind is, as the contract has it: the word, and the chip's tone
+fn severity(kind: &str) -> (String, &'static str) {
+    match kind {
+        "exposed" | "compromisedSite" => (t!("Critical"), "bad"),
+        "reused" | "weak" | "unsecured" => (t!("High"), "warn"),
+        "noTwoStep" | "old" | "expired" => (t!("Medium"), "warn"),
+        _ => (t!("Info"), "accent"),
+    }
+}
+
+/// The tone of a score: 80 and over is good
+fn score_tone(score: i64) -> &'static str {
+    match score {
+        80.. => "ok",
+        50..=79 => "warn",
+        _ => "bad",
+    }
+}
+
+/// How long ago a password was set, or when an item ends, in words
+fn days_words(kind: &str, detail: &Value, context: &str) -> String {
+    match kind {
+        "old" => t!("{count, plural, one {Set # day ago} other {Set # days ago}}", count = detail["days"].as_u64().unwrap_or(0)),
+        "expired" => t!("Ended {date}", date = context),
+        "expiring" => match detail["days"].as_u64().unwrap_or(0) {
+            0 => t!("Ends today, {date}", date = context),
+            days => format!("{}, {context}", t!("{count, plural, one {Ends in # day} other {Ends in # days}}", count = days)),
+        },
         _ => String::new(),
     }
 }
@@ -79,6 +132,8 @@ pub struct SecurityPage {
     /// The last report the service made, and what the logins are called: kept so that a dismissal redraws without asking again
     report: RefCell<Option<Value>>,
     names: RefCell<HashMap<String, (String, String)>>,
+    /// A finding was dismissed here since the report was made: its score is not the one of what is shown
+    stale: Cell<bool>,
     running: Cell<bool>,
     me: RefCell<Weak<SecurityPage>>,
 }
@@ -97,7 +152,7 @@ impl SecurityPage {
         let settings = widgets::card();
         let email = widgets::card();
         let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).hexpand(true).vexpand(true).child(&page).build();
-        let this = Rc::new(SecurityPage { vault: vault.clone(), root, note, results, settings, email, report: RefCell::new(None), names: RefCell::new(HashMap::new()), running: Cell::new(false), me: RefCell::new(Weak::new()) });
+        let this = Rc::new(SecurityPage { vault: vault.clone(), root, note, results, settings, email, report: RefCell::new(None), names: RefCell::new(HashMap::new()), stale: Cell::new(false), running: Cell::new(false), me: RefCell::new(Weak::new()) });
         this.me.replace(Rc::downgrade(&this));
         let weak = Rc::downgrade(&this);
         let run = btn(&t!("Check passwords"), Some("check"), &["primary"], move || {
@@ -145,6 +200,7 @@ impl SecurityPage {
             match answer {
                 Ok(answer) => {
                     *page.names.borrow_mut() = names;
+                    page.stale.set(false);
                     let note = pwned_words(answer["pwned"].as_str().unwrap_or("off"), answer["net"].as_str()).unwrap_or_default();
                     page.note.set_label(&note);
                     *page.report.borrow_mut() = Some(answer["report"].clone());
@@ -169,6 +225,7 @@ impl SecurityPage {
         let Some(report) = report else { return self.show_nothing_yet() };
         let findings = report["findings"].as_array().cloned().unwrap_or_default();
         let dismissed: Vec<String> = report["dismissed"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_string)).collect();
+        self.results.append(&self.score_card(&report));
         if findings.is_empty() {
             self.results.append(&widgets::p(&t!("Nothing was found. Check again after you add or change logins."), &["soft"]));
         }
@@ -182,7 +239,9 @@ impl SecurityPage {
             let title = widgets::h2(&heading(kind));
             title.set_hexpand(true);
             head.append(&title);
-            head.append(&widgets::chip(&of_kind.len().to_string(), if matches!(kind, "exposed" | "compromisedSite") { "bad" } else { "warn" }));
+            let (word, tone) = severity(kind);
+            head.append(&widgets::chip(&word, tone));
+            head.append(&widgets::chip(&of_kind.len().to_string(), tone));
             card.append(&head);
             card.append(&widgets::p(&explanation(kind), &["soft", "small"]));
             for finding in of_kind {
@@ -212,11 +271,37 @@ impl SecurityPage {
         }
     }
 
+    /// The score, from 0 to 100, or that there is none yet (a vault with no logins)
+    fn score_card(&self, report: &Value) -> gtk::Box {
+        let card = widgets::card();
+        let head = ui::hbox(8, &[]);
+        let title = widgets::h2(&t!("Security score"));
+        title.set_hexpand(true);
+        head.append(&title);
+        let score = report["score"].as_i64();
+        match score {
+            Some(score) => head.append(&widgets::chip(&t!("{score} of 100", score = score), score_tone(score))),
+            None => head.append(&widgets::chip(&t!("No score yet"), "")),
+        }
+        card.append(&head);
+        let words = if score.is_some() {
+            t!("How serious the findings are and how many logins and items the vault has make the score. Dismissed findings do not count.")
+        } else {
+            t!("A score needs at least one login.")
+        };
+        card.append(&widgets::p(&words, &["soft", "small"]));
+        if self.stale.get() {
+            card.append(&widgets::p(&t!("Check again to update the score."), &["soft", "small"]));
+        }
+        card
+    }
+
     fn finding_row(&self, finding: &Value) -> gtk::Box {
         let kind = finding["kind"].as_str().unwrap_or("").to_string();
         let ids: Vec<String> = finding["itemIds"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_string)).collect();
         let context = finding["context"].as_str().unwrap_or("").to_string();
         let row = ui::hbox(10, &["finding"]);
+        let mut links: Option<gtk::Box> = None;
         let words = ui::vbox(2, &[]);
         words.set_hexpand(true);
         let titles: Vec<String> = ids.iter().map(|id| self.name_of(id).0).collect();
@@ -228,13 +313,47 @@ impl SecurityPage {
             "reused" => t!("{count, plural, one {Used on # login} other {Used on # logins}}", count = detail["size"].as_u64().unwrap_or(0)),
             "weak" => t!("Strength {score} of 4", score = detail["score"].as_u64().unwrap_or(0)),
             "unsecured" => detail["uris"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
-            "noTwoStep" => detail["domain"].as_str().unwrap_or("").to_string(),
+            "noTwoStep" | "passkeyAvailable" => detail["domain"].as_str().unwrap_or("").to_string(),
+            "old" | "expired" | "expiring" => days_words(&kind, detail, &context),
+            "historyReused" => {
+                let others: Vec<String> = detail["with"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|id| self.name_of(id).0).collect();
+                t!("Another login used it before: {names}", names = others.join(", "))
+            }
+            "missingFields" => match (detail["password"] == json!(true), detail["website"] == json!(true)) {
+                (true, true) => t!("No password and no website"),
+                (true, false) => t!("No password"),
+                _ => t!("No website"),
+            },
             _ => String::new(),
         };
         if !sub.is_empty() {
             words.append(&widgets::data(&sub, &["soft", "small"]));
         }
+        // A password finding goes to the site's own change-password page, which is opened and never asked for first. A group of logins gets a
+        // line each, since each has its own site; one whose host is not a public name has none.
+        if PASSWORD_KINDS.contains(&kind.as_str()) {
+            let own = ids.len() == 1;
+            for id in &ids {
+                let Some((change, site)) = links_of_address(&self.name_of(id).1).filter(|(change, site)| safe_link(change) && safe_link(site)) else { continue };
+                let line = ui::hbox(8, &[]);
+                if !own {
+                    let name = widgets::data(&self.name_of(id).0, &["small"]);
+                    name.set_hexpand(true);
+                    line.append(&name);
+                }
+                line.append(&widgets::link(&t!("Change on site"), move || process::open_uri(None, &change)));
+                line.append(&widgets::link(&t!("Open site"), move || process::open_uri(None, &site)));
+                if own {
+                    links = Some(line);
+                } else {
+                    words.append(&line);
+                }
+            }
+        }
         row.append(&words);
+        if let Some(links) = links {
+            row.append(&links);
+        }
         if kind == "noTwoStep"
             && let Some(url) = detail["documentation"].as_str().filter(|url| safe_link(url))
         {
@@ -270,6 +389,7 @@ impl SecurityPage {
             match answer {
                 Ok(_) => {
                     if op == "report-dismiss" {
+                        page.stale.set(true);
                         if let Some(report) = page.report.borrow_mut().as_mut() {
                             if let Some(list) = report["findings"].as_array_mut() {
                                 list.retain(|finding| finding["id"] != json!(finding_id));
@@ -361,6 +481,35 @@ impl SecurityPage {
             allow.set_halign(gtk::Align::Start);
             card.append(&allow);
         }
+        self.draw_old_after(card, answer["settings"]["oldPasswordDays"].as_i64().unwrap_or(365));
+    }
+
+    /// How long a password may stay as it is before it is listed as old: the choice is synced with the account, and 0 is off
+    fn draw_old_after(&self, card: &gtk::Box, days: i64) {
+        card.append(&widgets::h2(&t!("Old passwords")));
+        card.append(&widgets::p(&t!("A password you set longer ago than this is listed as old. The choice is kept with your account, so it is the same on your other devices."), &["soft", "small"]));
+        // What another device chose, if it is none of the offered, is offered as well, before Off
+        let mut options = OLD_AFTER.to_vec();
+        if !options.contains(&days) {
+            options.insert(options.len() - 1, days);
+        }
+        let labels: Vec<String> = options.iter().map(|days| old_after_words(*days)).collect();
+        let choice = gtk::DropDown::from_strings(&labels.iter().map(String::as_str).collect::<Vec<_>>());
+        choice.set_selected(options.iter().position(|offered| *offered == days).unwrap_or(2) as u32);
+        let (vault, weak) = (self.vault.clone(), self.me.borrow().clone());
+        choice.connect_selected_notify(move |choice| {
+            let Some(days) = options.get(choice.selected() as usize).copied() else { return };
+            let (vault, weak) = (vault.clone(), weak.clone());
+            vault.clone().spawn(async move |_| {
+                if let Err(trouble) = vault.call(json!({"op": "report-settings", "set": {"oldPasswordDays": days}})).await {
+                    vault.say(&trouble.words());
+                }
+                if let Some(page) = weak.upgrade() {
+                    page.reload();
+                }
+            });
+        });
+        card.append(&widgets::field(&t!("Call a password old after"), &choice, &[]));
     }
 
     // --- Data breach by email, through the Kemlock Server --------------------------------------------------------------------
@@ -496,13 +645,27 @@ fn show_breaches(answer: &Value, problem: &gtk::Label, list: &gtk::Box) {
     }
 }
 
-/// The names of the vault's logins and their addresses, by id, from the list (which has no secret)
+/// What a password may stay as it is for, in words
+fn old_after_words(days: i64) -> String {
+    match days {
+        90 => t!("3 months"),
+        180 => t!("6 months"),
+        365 => t!("1 year"),
+        730 => t!("2 years"),
+        0 => t!("Off"),
+        other => t!("{count, plural, one {# day} other {# days}}", count = other),
+    }
+}
+
+/// The names of the vault's logins, keys and certificates, and the logins' addresses, by id, from the lists (which have no secret)
 async fn names_of(vault: &Rc<Vault>) -> HashMap<String, (String, String)> {
     let mut names = HashMap::new();
-    if let Ok(answer) = vault.call(json!({"op": "list", "kind": "password"})).await {
-        for item in answer["items"].as_array().into_iter().flatten() {
-            if let Some(id) = item["id"].as_str() {
-                names.insert(id.to_string(), (item["name"].as_str().unwrap_or("").to_string(), item["meta"]["address"].as_str().unwrap_or("").to_string()));
+    for kind in ["password", "key", "certificate"] {
+        if let Ok(answer) = vault.call(json!({"op": "list", "kind": kind})).await {
+            for item in answer["items"].as_array().into_iter().flatten() {
+                if let Some(id) = item["id"].as_str() {
+                    names.insert(id.to_string(), (item["name"].as_str().unwrap_or("").to_string(), item["meta"]["address"].as_str().unwrap_or("").to_string()));
+                }
             }
         }
     }
@@ -531,5 +694,33 @@ impl Page for SecurityPage {
             let config = config.ok().filter(|answer| answer["status"].as_u64() == Some(200)).map(|answer| answer["body"].clone());
             page.draw_email(&account, config.as_ref());
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amethystora_vault_core::reports::Kind;
+
+    #[test]
+    fn the_page_lists_every_kind_the_engine_has_in_the_order_it_sorts_them() {
+        assert_eq!(KINDS.to_vec(), Kind::ALL.iter().map(|kind| kind.name()).collect::<Vec<_>>());
+        let severities: Vec<_> = Kind::ALL.iter().map(|kind| kind.severity()).collect();
+        assert!(severities.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(PASSWORD_KINDS.iter().all(|kind| KINDS.contains(kind)));
+    }
+
+    #[test]
+    fn a_findings_id_gives_its_items_and_its_context() {
+        assert_eq!(parse_id("expired:k1@2026-12-31"), Some(("expired".to_string(), vec!["k1".to_string()], "2026-12-31".to_string())));
+        assert_eq!(parse_id("reused:l1,l2"), Some(("reused".to_string(), vec!["l1".to_string(), "l2".to_string()], String::new())));
+        assert_eq!(parse_id("nothing"), None);
+    }
+
+    #[test]
+    fn a_score_is_good_from_80_and_bad_below_50() {
+        assert_eq!([100, 80, 79, 50, 49, 0, -3].map(score_tone), ["ok", "ok", "warn", "warn", "bad", "bad", "bad"]);
+        // The choices of how old a password may get: a few months to two years, and off
+        assert!(OLD_AFTER.iter().all(|days| *days >= 0) && OLD_AFTER.contains(&365) && OLD_AFTER.last() == Some(&0));
     }
 }
