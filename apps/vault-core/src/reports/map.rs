@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::domain::{Psl, registrable_of_address};
 use super::settings::ReportSettings;
-use super::{Dismissal, Finding, InputSettings, Kind, ReportData, ReportInput, ReportLogin, Uri};
+use super::{cmp_units, Dismissal, Finding, InputSettings, Kind, ReportData, ReportInput, ReportLogin, Uri};
 use crate::items::{Account, Password, Secret};
 
 /// The entries a login's `healthIgnore` holds that read: an entry that does not is left out
@@ -85,7 +85,8 @@ fn has_code(password: &Password, domains: &[String], accounts: &[Account]) -> bo
 pub fn report_login(password: &Password, accounts: &[Account], psl: &Psl) -> ReportLogin {
     let uris = if password.address.trim().is_empty() { Vec::new() } else { vec![Uri { uri: password.address.clone(), match_kind: None }] };
     let mut domains: Vec<String> = registrable_of_address(psl, &password.address).into_iter().collect();
-    domains.sort();
+    // Ascending by UTF-16 code unit, which is the contract's order (and not UTF-8 bytes', which differ above the basic plane)
+    domains.sort_by(|a, b| cmp_units(a, b));
     domains.dedup();
     let mut health_ignore = dismissals_of(password);
     // The older dismissal of "no one-time code linked" counts, from when nobody wrote a time down

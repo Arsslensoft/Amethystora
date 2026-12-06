@@ -322,7 +322,8 @@ fn is_dismissed(finding: &Finding, by_id: &HashMap<&str, &ReportLogin>) -> bool 
 }
 
 /// The strings the strength estimator is given for a login, in this order, which ranks them: its name and user name lower-cased, the
-/// part of the user name before an `@`, then each domain and its first label. An empty string is left out, nothing is de-duplicated.
+/// part of the user name before an `@`, then each domain (sorted by UTF-16 code unit, whatever order they were given in, since the order
+/// ranks them) and its first label. An empty string is left out, nothing is de-duplicated.
 pub fn user_inputs(login: &ReportLogin) -> Vec<String> {
     let mut inputs = Vec::new();
     let mut add = |text: String| {
@@ -336,7 +337,9 @@ pub fn user_inputs(login: &ReportLogin) -> Vec<String> {
     if let Some(at) = username.find('@').filter(|at| *at > 0) {
         add(username[..at].to_string());
     }
-    for domain in &login.domains {
+    let mut domains: Vec<&String> = login.domains.iter().collect();
+    domains.sort_by(|a, b| cmp_units(a, b));
+    for domain in domains {
         add(domain.clone());
         add(match domain.find('.') {
             Some(dot) if dot > 0 => domain[..dot].to_string(),
