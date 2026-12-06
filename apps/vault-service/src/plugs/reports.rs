@@ -3,6 +3,9 @@
 //! a program of the account that asks needs the person's approval, since which logins are weak, reused or in a breach is something of
 //! the vault's that no program may learn without it (`password-reused` answers only about what a program could already read).
 //!
+//! A report also names the vault's keys and certificates that expire (`expired` and `expiring`): a key by the `expiresOn` a Kemlock client
+//! gave it, a certificate by the day its `not_after` falls on. A dismissal of those is written into the item, as a login's is.
+//!
 //! Only the first vault is reported: it is the one with sync, and a hidden vault is in no report. The reports' settings are one item of
 //! it (`settings`, which sync carries, and which is not listed). What this computer decided about Pwned Passwords is not in the vault at
 //! all but in a file of the account's state folder beside its vaults, named by the vault's id: `vault-backup` and a restore carry a
@@ -24,10 +27,10 @@ use zeroize::Zeroizing;
 use amethystora_vault_core::items::{Account, Password, KIND_ACCOUNT, KIND_PASSWORD, KIND_SETTINGS};
 use amethystora_vault_core::kemlock::sync::api::{KemApi, ReportAnswer};
 use amethystora_vault_core::kemlock::sync::engine;
-use amethystora_vault_core::protocol::{valid_id, Approval, Refusal};
+use amethystora_vault_core::protocol::{valid_id, Approval, Refusal, KIND_CERTIFICATE, KIND_KEY};
 use amethystora_vault_core::reports::domain::Psl;
 use amethystora_vault_core::reports::settings::{self, Confirmation, ReportSettings};
-use amethystora_vault_core::reports::{self, data, map, pwned, Finding, Kind, ReportResult};
+use amethystora_vault_core::reports::{self, data, map, pwned, Dated, Finding, Kind, ReportResult};
 use amethystora_vault_core::store::{make_folder, read_bounded, write_atomic, Store, Trouble};
 use amethystora_vault_core::vaults::account_folder;
 use amethystora_vault_core::sync::api::{Expired, Http, NetFailure, Problem, Request as HttpRequest};
@@ -60,6 +63,8 @@ struct Held {
     vault: String,
     logins: Vec<Password>,
     accounts: Vec<Account>,
+    /// The keys and certificates that expire
+    dated: Vec<Dated>,
     settings: ReportSettings,
     confirmation: Confirmation,
     /// Where the settings item of a server account's is, and the account's address, when a Kemlock Server is connected
@@ -122,7 +127,32 @@ fn gather(service: &mut Service, uid: u32) -> Result<Held, Next> {
             Account { id: entry.id.clone(), issuer: text("issuer"), label: text("label"), deleted_at: entry.meta.get("deletedAt").and_then(Value::as_i64), ..Account::default() }
         })
         .collect();
-    Ok(Held { vault: store.id().to_string(), logins, accounts, settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
+    let dated = dated_items(store);
+    Ok(Held { vault: store.id().to_string(), logins, accounts, dated, settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
+}
+
+/// The keys and certificates of the vault that have an expiry, as the report reads them (`map::dated_item`). An AES key, a certificate
+/// without an end or one a renewal replaced has none, and is not opened; the others are opened here, in the service, for their date and
+/// their dismissals, and nothing of what they hold leaves it.
+fn dated_items(store: &mut Store) -> Vec<Dated> {
+    let wanted: Vec<(String, String, Value)> = store
+        .entries()
+        .filter(|entry| match entry.kind.as_str() {
+            KIND_KEY => entry.meta.get("type").and_then(Value::as_str) != Some("aes-256"),
+            KIND_CERTIFICATE => map::certificate_expires_on(&entry.meta).is_some(),
+            _ => false,
+        })
+        .map(|entry| (entry.kind.clone(), entry.id.clone(), entry.meta.clone()))
+        .collect();
+    let mut dated = Vec::new();
+    for (kind, id, meta) in wanted {
+        if let Ok(value) = store.get(&kind, &id)
+            && let Some(item) = map::dated_item(&kind, &id, &meta, &value)
+        {
+            dated.push(item);
+        }
+    }
+    dated
 }
 
 /// A switch the synced settings turned off takes this computer's yes with it (contract section 7): it no longer counts, and the stored
@@ -248,7 +278,7 @@ fn start(service: &mut Service, uid: u32, force: bool) -> Next {
         (true, _) => "not-confirmed",
     };
     let now = now_ms();
-    let input = map::report_input(&held.logins, &held.accounts, &held.settings, HashMap::new(), data::bundled().clone(), now, Psl::shared());
+    let input = map::report_input(&held.logins, &held.accounts, std::mem::take(&mut held.dated), &held.settings, HashMap::new(), data::bundled().clone(), now, Psl::shared());
     let settings = settings_json(&held.settings);
     let (net, helper) = (service.sync.net.clone(), service.sync.metered.clone());
     let want_pwned = state == "on";
@@ -292,14 +322,20 @@ fn ids_of(body: &Value) -> Result<Vec<String>, Refusal> {
     list.iter().map(|id| id.as_str().filter(|id| valid_id(id)).map(str::to_string).ok_or(Refusal::BadRequest)).collect()
 }
 
-/// Whether `context` is what a finding of `kind` has (contract section 6): the day of the newest breach, `YYYY-MM-DD`, for a
-/// compromised site; nothing for the others (a reuse group's own is made of the ids, and none else's is compared)
+/// Whether `text` is a `YYYY-MM-DD` day, as the breach list spells one (a day the calendar has is not asked of it)
+fn is_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10 && bytes.iter().enumerate().all(|(at, byte)| if at == 4 || at == 7 { *byte == b'-' } else { byte.is_ascii_digit() }) && reports::day_start_ms(text).is_some()
+}
+
+/// Whether `context` is what a finding of `kind` has (contract section 6): the day of the newest breach for a compromised site, and the
+/// UTC day an item expires, a day the calendar has, for an expired or expiring one, `YYYY-MM-DD`; nothing for the others (a reuse group's
+/// own is made of the ids, and none else's is compared)
 fn context_fits(kind: Kind, context: &str) -> bool {
-    if kind == Kind::CompromisedSite {
-        let bytes = context.as_bytes();
-        bytes.len() == 10 && bytes.iter().enumerate().all(|(at, byte)| if at == 4 || at == 7 { *byte == b'-' } else { byte.is_ascii_digit() }) && reports::day_start_ms(context).is_some()
-    } else {
-        context.is_empty()
+    match kind {
+        Kind::CompromisedSite => is_day(context),
+        Kind::Expired | Kind::Expiring => reports::expiry::expires_at_of_date(context).is_some(),
+        _ => context.is_empty(),
     }
 }
 
@@ -322,21 +358,48 @@ fn apply_change(service: &mut Service, uid: u32, kind: Kind, ids: Vec<String>, c
     let now = now_ms();
     let mut changed = 0;
     for id in &ids {
-        let read = service.store_of(uid, &vault).map_err(Next::refuse).and_then(|store| store.get(KIND_PASSWORD, id).map_err(Next::trouble));
-        let Ok(value) = read else { continue };
-        let Ok(mut password) = serde_json::from_value::<Password>(value) else { continue };
-        if restoring {
-            map::restore(&mut password, &finding, now);
-        } else {
-            map::dismiss(&mut password, &finding, now);
+        // What expires is a key or a certificate, and its dismissal goes in its value, as a login's goes in its own
+        let done = if matches!(kind, Kind::Expired | Kind::Expiring) { change_dated(service, uid, &vault, id, &finding, now, restoring) } else { change_login(service, uid, &vault, id, &finding, now, restoring) };
+        match done {
+            Ok(true) => changed += 1,
+            Ok(false) => {}
+            Err(next) => return next,
         }
-        if let Err(next) = keep_password(service, uid, &vault, &password) {
-            return next;
-        }
-        changed += 1;
     }
     service.touch(uid);
     Next::Answer(json!({"ok": true, "changed": changed}))
+}
+
+/// One login's dismissal, or its being taken back: whether the login was there to change
+fn change_login(service: &mut Service, uid: u32, vault: &str, id: &str, finding: &Finding, now: i64, restoring: bool) -> Result<bool, Next> {
+    let read = service.store_of(uid, vault).map_err(Next::refuse).and_then(|store| store.get(KIND_PASSWORD, id).map_err(Next::trouble));
+    let Ok(value) = read else { return Ok(false) };
+    let Ok(mut password) = serde_json::from_value::<Password>(value) else { return Ok(false) };
+    if restoring {
+        map::restore(&mut password, finding, now);
+    } else {
+        map::dismiss(&mut password, finding, now);
+    }
+    keep_password(service, uid, vault, &password)?;
+    Ok(true)
+}
+
+/// One key's or certificate's dismissal of `expired` or `expiring`, or its being taken back: whether there was one to change
+fn change_dated(service: &mut Service, uid: u32, vault: &str, id: &str, finding: &Finding, now: i64, restoring: bool) -> Result<bool, Next> {
+    let found = service.store_of(uid, vault).ok().and_then(|store| [KIND_KEY, KIND_CERTIFICATE].into_iter().find_map(|kind| store.entry(kind, id).cloned().map(|entry| (kind, entry))));
+    let Some((kind, entry)) = found else { return Ok(false) };
+    let read = service.store_of(uid, vault).map_err(Next::refuse).and_then(|store| store.get(kind, id).map_err(Next::trouble));
+    let Ok(mut value) = read else { return Ok(false) };
+    if restoring {
+        if !map::restore_dated(&mut value, finding) {
+            return Ok(false);
+        }
+    } else {
+        map::dismiss_dated(&mut value, finding, now);
+    }
+    let extra = extra_of(&entry.name, &entry.meta, &value);
+    service.write_in(uid, vault, kind, id, extra, |store| store.put(kind, id, &entry.name, &entry.meta, entry.approval, &value).map(|_| ())).map_err(Next::trouble)?;
+    Ok(true)
 }
 
 pub fn dismiss(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<Next, Refusal> {
@@ -447,7 +510,7 @@ fn gather_settings(service: &mut Service, uid: u32) -> Result<Held, Next> {
     let connection = load_connection(store);
     let settings = read_settings(store, connection.as_ref());
     let confirmation = read_confirmation(&state, uid, store.id(), &settings);
-    Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
+    Ok(Held { vault: store.id().to_string(), logins: Vec::new(), accounts: Vec::new(), dated: Vec::new(), settings, confirmation, email: connection.map(|connection| connection.email.clone()) })
 }
 
 // --- Data breach by email, through the Kemlock Server ----------------------------------------------------------------------------
@@ -644,14 +707,21 @@ mod tests {
     }
 
     #[test]
-    fn a_dismissals_context_is_a_day_for_a_breach_and_nothing_for_the_rest() {
+    fn a_dismissals_context_is_a_day_for_a_breach_or_an_expiry_and_nothing_for_the_rest() {
         assert!(context_fits(Kind::CompromisedSite, "2024-02-29"));
         for bad in ["", "2024-2-29", "2024-13-01", "20240229", "2024-02-290", "2024-02-0x", " 2024-02-2"] {
             assert!(!context_fits(Kind::CompromisedSite, bad), "{bad:?}");
         }
-        for kind in [Kind::Exposed, Kind::Reused, Kind::Weak, Kind::Unsecured, Kind::NoTwoStep] {
-            assert!(context_fits(kind, ""));
-            assert!(!context_fits(kind, "2024-02-29") && !context_fits(kind, "x"));
+        // An expiry is a day the calendar has: the finding's own context never is anything else
+        for kind in [Kind::Expired, Kind::Expiring] {
+            assert!(context_fits(kind, "2024-02-29") && context_fits(kind, "2026-12-31"));
+            for bad in ["", "2023-02-29", "2026-04-31", "2024-13-01", "2024-00-10", "20240229", "2024-02-290", "2024-02-0x", " 2024-02-2", "2024/02/29"] {
+                assert!(!context_fits(kind, bad), "{kind:?} {bad:?}");
+            }
+        }
+        for kind in [Kind::Exposed, Kind::Reused, Kind::Weak, Kind::Unsecured, Kind::NoTwoStep, Kind::Old, Kind::HistoryReused, Kind::PasskeyAvailable, Kind::MissingFields] {
+            assert!(context_fits(kind, ""), "{kind:?}");
+            assert!(!context_fits(kind, "2024-02-29") && !context_fits(kind, "x"), "{kind:?}");
         }
     }
 }
