@@ -444,6 +444,39 @@ fn amethystora_set(object: &mut Map<String, Value>, entries: Vec<(&str, Option<V
     set_or_remove(object, "amethystora", Some(Value::Object(amethystora)).filter(|o| o.as_object().is_some_and(|o| !o.is_empty())));
 }
 
+/// A key's or certificate's `healthIgnore` (contract section 6), written where the Vault holds one: an empty map (every dismissal taken
+/// back) takes the key off the server's copy, and where the Vault holds none the server's stays
+fn put_health_ignore(object: &mut Map<String, Value>, value: &Value) {
+    match value.get("healthIgnore").and_then(Value::as_object) {
+        Some(entries) if entries.is_empty() => {
+            object.remove("healthIgnore");
+        }
+        Some(entries) => {
+            object.insert("healthIgnore".into(), Value::Object(entries.clone()));
+        }
+        None => {}
+    }
+}
+
+/// The key's `expiresOn` (contract section 11), a `yyyy-mm-dd` string: set where the item has one. Where it has none the server's stays,
+/// and so does a member of another shape, which only an app that knows it may change.
+fn put_expires_on(object: &mut Map<String, Value>, expires_on: Option<&str>) {
+    if let Some(date) = expires_on {
+        object.insert("expiresOn".into(), json!(date));
+    }
+}
+
+/// What a read takes of the Kemlock item's own keys for a key or a certificate (`with_expiry`: the key's `expiresOn`, which a
+/// certificate has from its `not_after` instead): what is a string, or an object for `healthIgnore`, and nothing of another shape,
+/// which stays in the server's copy
+fn take_expiry_and_dismissals(value: &mut Value, plain: &Value, with_expiry: bool) {
+    let Some(object) = value.as_object_mut() else { return };
+    if with_expiry {
+        set_or_remove(object, "expiresOn", plain.get("expiresOn").filter(|date| date.is_string()).cloned());
+    }
+    set_or_remove(object, "healthIgnore", plain.get("healthIgnore").filter(|entries| entries.is_object()).cloned());
+}
+
 fn key_entry(object: &mut Map<String, Value>, local: &Local, kem_kind: &str, now_ms: i64) -> Result<(), Unmapped> {
     let value = &local.value;
     let (key_type, private) = (value["type"].as_str().ok_or(Unmapped::Unreadable)?, value["key"].as_str().ok_or(Unmapped::Unreadable)?);
@@ -472,6 +505,8 @@ fn key_entry(object: &mut Map<String, Value>, local: &Local, kem_kind: &str, now
     }
     let key_kind = (value["key_kind"] == json!("ssh") && kem_kind != kind::SSH_KEY).then(|| json!("ssh"));
     amethystora_set(object, vec![("comment", value["comment"].as_str().filter(|c| !c.is_empty()).map(Value::from)), ("key_kind", key_kind)]);
+    put_expires_on(object, value["expiresOn"].as_str());
+    put_health_ignore(object, value);
     Ok(())
 }
 
@@ -508,6 +543,17 @@ fn certificate(object: &mut Map<String, Value>, local: &Local, now_ms: i64, conv
     object.entry("origin").or_insert(json!("imported"));
     object.insert("certificate".into(), json!(crate::keys::pem("CERTIFICATE", &der)));
     object.entry("addedAt").or_insert(json!(now_ms));
+    // The day the certificate ends, which the Kemlock apps read as the key's `expiresOn` (contract section 11); a replaced one has none, and
+    // the one written before is taken off. A member of another shape is the server's own and stays.
+    match crate::reports::map::certificate_expires_on(&local.meta) {
+        Some(date) => put_expires_on(object, Some(date.as_str())),
+        None => {
+            if object.get("expiresOn").is_some_and(Value::is_string) {
+                object.remove("expiresOn");
+            }
+        }
+    }
+    put_health_ignore(object, value);
     let chain = value["chain"].as_array().cloned().unwrap_or_default();
     let meta = &local.meta;
     amethystora_set(
@@ -783,6 +829,7 @@ fn take_key(plain: &Value, existing: Option<&Local>, id: String, convert: &dyn C
     };
     value["key"] = json!(STANDARD.encode(&*read.key));
     value["public"] = read.public.clone();
+    take_expiry_and_dismissals(&mut value, plain, true);
     for field in ["sha256", "ssh_sha256", "openssh"] {
         match read.public.get(field).filter(|found| !found.is_null()) {
             Some(found) => meta[field] = found.clone(),
@@ -847,6 +894,7 @@ fn take_certificate(plain: &Value, existing: Option<&Local>, convert: &dyn Conve
     let mut value = held.value.clone();
     value["cert"] = json!(STANDARD.encode(leaf));
     value["chain"] = json!(chain.iter().map(|der| STANDARD.encode(der)).collect::<Vec<_>>());
+    take_expiry_and_dismissals(&mut value, plain, false);
     let name = s(plain, "name").unwrap_or_else(|| held.name.clone());
     Some(Ok(Read { kind: crate::protocol::KIND_CERTIFICATE, id: held.id.clone(), name, meta: held.meta.clone(), value, needs_file: false }))
 }
