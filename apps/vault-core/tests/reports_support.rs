@@ -1,7 +1,7 @@
 //! What the reports stand on: registrable domains, Pwned Passwords' ranges, the synced settings and the Vault's items as report input.
 
 use amethystora_vault_core::items::{Account, Password, Secret};
-use amethystora_vault_core::reports::data::{self, accept, parse_breaches, parse_sites};
+use amethystora_vault_core::reports::data::{self, accept, by_registrable, parse_breaches, parse_sites};
 use amethystora_vault_core::reports::domain::{Psl, registrable_of_address};
 use amethystora_vault_core::reports::map::{dismiss, report_input, restore};
 use amethystora_vault_core::reports::pwned::{counts, parse_range, split_hash};
@@ -24,6 +24,23 @@ fn a_site_is_its_registrable_domain() {
         assert_eq!(registrable_of_address(&psl, address).as_deref(), Some(domain), "{address}");
     }
     assert_eq!(registrable_of_address(&psl, "not a host"), None);
+}
+
+#[test]
+fn without_a_list_a_host_stands_for_itself_and_every_source_meets_there() {
+    // No Public Suffix List on the machine: kemlock-core's no-list behaviour, not a short list's guess
+    let none = Psl::default();
+    assert!(none.is_empty());
+    assert_eq!(none.registrable("a.b.example.com"), "a.b.example.com");
+    assert_eq!(none.registrable("a.example.org.uk"), "a.example.org.uk");
+    assert_eq!(registrable_of_address(&none, "https://www.example.com/login").as_deref(), Some("example.com"));
+    assert_eq!(registrable_of_address(&none, "http://192.168.1.5/x").as_deref(), Some("192.168.1.5"));
+    let rows = parse_breaches(r#"{"rows": [["adobe", "Adobe", "Forum.Example.com", "2020-01-01", "2020-02-01", 5, 1]]}"#).unwrap();
+    assert_eq!(by_registrable(rows.clone(), &none)[0].2, "forum.example.com");
+    // With a list, the breach's domain and the login's address are made the same way
+    let psl = Psl::parse("com\nco.uk\n");
+    assert_eq!(by_registrable(rows, &psl)[0].2, "example.com");
+    assert_eq!(registrable_of_address(&psl, "https://login.example.com").as_deref(), Some("example.com"));
 }
 
 #[test]

@@ -61,6 +61,12 @@ pub fn parse_breaches(text: &str) -> Option<Vec<BreachRow>> {
     )
 }
 
+/// The breach rows with each row's domain made a registrable domain by `psl`, as the logins' sites are: the rows must meet the same
+/// strings the engine is given, and a list with no suffixes (`Psl::default()`) leaves them as they are.
+pub fn by_registrable(rows: Vec<BreachRow>, psl: &Psl) -> Vec<BreachRow> {
+    rows.into_iter().map(|BreachRow(name, title, domain, breach, added, count, passwords)| BreachRow(name, title, psl.registrable(&domain), breach, added, count, passwords)).collect()
+}
+
 /// The sites of a list in core's format, each by its registrable domain, and a documentation address only if it is `https://`. When two
 /// keys make one domain, the one with a documentation address stands. `None` when the text is not such a list.
 pub fn parse_sites(text: &str, psl: &Psl) -> Option<HashMap<String, SiteInfo>> {
@@ -91,7 +97,7 @@ pub fn bundled() -> &'static ReportData {
     DATA.get_or_init(|| {
         let psl = Psl::shared();
         ReportData {
-            breaches: parse_breaches(BREACHES_JSON).unwrap_or_default(),
+            breaches: by_registrable(parse_breaches(BREACHES_JSON).unwrap_or_default(), psl),
             two_factor: parse_sites(TWO_FACTOR_JSON, psl).unwrap_or_default(),
             passkey_sites: parse_sites(PASSKEYS_JSON, psl).unwrap_or_default(),
         }

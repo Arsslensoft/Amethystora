@@ -2,9 +2,11 @@
 //! public suffix itself (contract section 2): the client does, here.
 //!
 //! The Public Suffix List is read from the system's copy when there is one (`/usr/share/publicsuffix/public_suffix_list.dat`, the
-//! package `publicsuffix-list`), and otherwise from a short list of the multi-label suffixes and shared hosts that logins are most
-//! often under. **That short list is a simplification**: a host under a suffix it lacks is taken to be under its last label alone, so
-//! two sites of one such suffix read as one. Its rules, the wildcards and the exceptions are the list's own.
+//! package `publicsuffix-list`; the `.dafsa` beside it is a binary form this does not read). **Without it a host stands for itself**,
+//! as in kemlock-core (`SiteMatcher`: no list, no guess): `www.` is dropped by the host's own rules (`host_of`), and nothing more, so
+//! that two sites are never made one by a suffix this program only thinks it knows. A short list of the commonly used suffixes
+//! (`built_in`) is for the tests alone. A login's sites, the breaches' domains and 2FA Directory's keys all go through `registrable`
+//! of the same list, so that they meet.
 
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -16,46 +18,8 @@ pub const SYSTEM_LIST: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
 /// a host with one of them after its first label stays as it is, as kemlock-core's `registrableDomain` has it
 const GOVERNMENT_LABELS: [&str; 9] = ["gov", "gouv", "govt", "gob", "gv", "go", "state", "admin", "mil"];
 
-/// The suffixes the short list holds: the common multi-label ones, and hosts anyone can open a site under
-const BUILT_IN: &str = "\
-co.uk org.uk ac.uk gov.uk me.uk ltd.uk plc.uk net.uk sch.uk
-com.au net.au org.au edu.au gov.au id.au asn.au
-co.nz org.nz net.nz govt.nz ac.nz school.nz
-co.jp ne.jp or.jp ac.jp go.jp ad.jp ed.jp gr.jp
-com.br net.br org.br gov.br edu.br
-com.cn net.cn org.cn gov.cn edu.cn
-co.in net.in org.in gov.in ac.in firm.in gen.in ind.in
-co.za org.za net.za gov.za ac.za
-co.kr or.kr go.kr ac.kr ne.kr
-co.il org.il net.il ac.il gov.il
-co.id or.id web.id ac.id go.id
-co.th in.th ac.th go.th or.th
-com.mx org.mx gob.mx edu.mx net.mx
-com.ar net.ar org.ar gob.ar edu.ar
-com.tr net.tr org.tr gov.tr edu.tr
-com.sg net.sg org.sg gov.sg edu.sg
-com.hk net.hk org.hk gov.hk edu.hk
-com.tw net.tw org.tw gov.tw edu.tw
-com.ua net.ua org.ua gov.ua edu.ua
-com.pl net.pl org.pl gov.pl edu.pl
-com.ru net.ru org.ru
-com.es org.es nom.es gob.es edu.es
-com.pt org.pt gov.pt edu.pt
-com.my net.my org.my gov.my edu.my
-com.ph net.ph org.ph gov.ph edu.ph
-com.vn net.vn org.vn gov.vn edu.vn
-com.eg org.eg gov.eg edu.eg
-com.sa org.sa gov.sa edu.sa
-com.ng org.ng gov.ng edu.ng
-com.pk org.pk gov.pk edu.pk
-com.co org.co gov.co edu.co
-com.pe org.pe gob.pe edu.pe
-com.ve org.ve gob.ve edu.ve
-com.de org.de
-co.ke or.ke go.ke ac.ke
-co.tz or.tz go.tz ac.tz
-github.io gitlab.io blogspot.com herokuapp.com netlify.app vercel.app pages.dev web.app firebaseapp.com appspot.com
-azurewebsites.net myshopify.com wixsite.com cloudfront.net amazonaws.com workers.dev onrender.com fly.dev";
+/// The suffixes the short list holds: what the tests need, a multi-label one of each shape
+const BUILT_IN: &str = "co.uk com.au github.io";
 
 /// A Public Suffix List: the rules, the wildcards (`*.ck` is held as `ck`) and the exceptions (`!www.ck` is held as `www.ck`)
 #[derive(Default)]
@@ -86,22 +50,27 @@ impl Psl {
         list
     }
 
-    /// The short list
+    /// A short list, for the tests: a host under a suffix it lacks is taken to be under its last label alone. The program never uses it.
     pub fn built_in() -> Psl {
         let mut list = Psl::default();
         list.exact.extend(BUILT_IN.split_whitespace().map(str::to_string));
         list
     }
 
-    /// The list the system has if it parses to something, else the short one
+    /// The list the system has if it parses to something, else none (`Psl::default()`), for which a host stands for itself
     pub fn load() -> Psl {
         match std::fs::read_to_string(SYSTEM_LIST) {
             Ok(text) if text.len() < 8 * 1024 * 1024 => {
                 let list = Psl::parse(&text);
-                if list.exact.len() > 1000 { list } else { Psl::built_in() }
+                if list.exact.len() > 1000 { list } else { Psl::default() }
             }
-            _ => Psl::built_in(),
+            _ => Psl::default(),
         }
+    }
+
+    /// Whether there are no rules at all: no list was found
+    pub fn is_empty(&self) -> bool {
+        self.exact.is_empty() && self.wildcard.is_empty() && self.exception.is_empty()
     }
 
     /// The list, loaded once
@@ -129,10 +98,11 @@ impl Psl {
     }
 
     /// The registrable domain of a host (lower case, as `host_of` makes it): the suffix and one label more. An address, a host with
-    /// fewer than three labels that is not under a longer suffix, a government host and a host that is itself a suffix stay as they are.
+    /// fewer than three labels that is not under a longer suffix, a government host and a host that is itself a suffix stay as they are,
+    /// and so does every host when there is no list.
     pub fn registrable(&self, host: &str) -> String {
         let lower = host.trim().to_lowercase();
-        if lower.starts_with('[') || is_ipv4(&lower) {
+        if self.is_empty() || lower.starts_with('[') || is_ipv4(&lower) {
             return lower;
         }
         let labels: Vec<&str> = lower.split('.').collect();
