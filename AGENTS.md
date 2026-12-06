@@ -1412,18 +1412,21 @@ approval**: those two halves are the whole design, and every rule below serves o
   a key or certificate read back) is `sync/convert.rs` and runs in `amethystora-vault-work` (`sync-ssh`, `sync-key`, `sync-certs`), never in this service. Spaces, Sends, emergency access and
   live nudges are not done. `never.rs` needs nothing new (all `ame vault` is refused already); the Sync page and `amethystora-sends` read the connection.
 - **Security reports** (2026-12-05, kemlock-core's `docs/security-reports.md` is the contract, held to its vectors) are `apps/vault-core/src/reports`:
-  the engine (`report()`, a pure function: exposed, compromisedSite, reused, weak, unsecured, noTwoStep), the port of zxcvbn 4.4.2
-  (`strength/`, on UTF-16 code units; `assets/reports/strength_data.json` and the vectors are copies of core's, whose SHA-256 `tests/reports_strength.rs`
+  the engine (`report()`, a pure function: phase 2 with every kind and the score, and `report_phase(input, 1)` for the six phase 1 kinds, which the vector files that declare `"phase": 1` run with: exposed, compromisedSite, reused, weak, unsecured, noTwoStep, old, expired, expiring, historyReused, passkeyAvailable, missingFields), `links.rs` (`public_hostname` and the "Change on site" and "Open site" addresses, which are never asked for first; `new_compromised_sites`), `expiry.rs` (UTC dates), the port of zxcvbn 4.4.2
+  (`strength/`, on UTF-16 code units; `assets/reports/strength_data.json` and the vectors, `phase1` and `phase2`, are copies of core's, whose SHA-256 `tests/reports_strength.rs`
   holds, and `assets/reports/README.md` says how to move the pin), the bundled breach, two-step and passkey lists, registrable domains (the system's Public
   Suffix List if `/usr/share/publicsuffix/public_suffix_list.dat` is there, a host stands for itself without it, as in core, and the 2FA Directory's keys go through the same function; breach rows keep their exact domain: no crate), the synced `settings` item
   (`settings.rs`, one of the first vault, **service-only and never listed**; whether this computer confirmed Pwned Passwords is a file of the service's
   state folder, `<uid>/report-local/<vault id>`, `{choice, stamp}` with the stamp the synced switch's `changedAt` at the answer, so that it counts only while that is still the switch's time; outside the vault so that sync and `vault-backup` never carry it) and a login's `healthIgnore`, `passwordChangedAt`, `accountId` and `codeWarning`, which sync keeps (written back only where the
-  vault holds a value). The service works the report out (`plugs/reports.rs`, `report-run`), because only it has the passwords: **every run asks the
+  vault holds a value); a key's `expiresOn` (contract section 11, a `yyyy-mm-dd` string, kept in the key's value and written back; one of another shape stays in the server's copy) and
+  the `healthIgnore` of keys and certificates go the same way, and a certificate is written with the UTC day of its `not_after` as its `expiresOn`. What expires is a key or a certificate
+  (the contract's `sshKey` type: the Vault holds no card, identity or PGP key); an AES key, a certificate a renewal replaced and a machine CA have no expiry, and the Vault holds no passkey. The service works the report out (`plugs/reports.rs`, `report-run`), because only it has the passwords: **every run asks the
   person** (`say::REPORT_CHECK`), since which logins are weak, reused or leaked is not for a program to learn for nothing. Pwned Passwords is asked by
   k-anonymity with `Add-Padding` through `amethystora-vault-net` to `api.pwnedpasswords.com` only when the synced switch is on and this computer said
   yes, and never on a metered connection unless forced; the email lookup and its proof go to the Kemlock Server's `/kem/v1/reports/*` over the
   account's login (`engine::call_once`, never while a run is going). Only the first vault is reported, never a hidden one. The window's page is
-  `page/security.rs`. Not done: the refresh of the lists (`listRefresh`), the phase 2 and 3 reports.
+  `page/security.rs` (the score, every kind, the old-password choice, the links). Not done: the refresh of the lists (`listRefresh`), so no notification of a new compromised site
+  (`new_compromised_sites` is there for it), and the phase 3 reports.
 - **Move from Vaultwarden** is the one place the old server's protocol is spoken: a one-time, one-way, **read-only** move (`ame vault sync move ADDRESS`, **Move from Vaultwarden** on the Sync page; the
   op `sync-move`). The person gives the old server's address, the account's email and master password (and a second step or new-device code if asked); the service signs in, reads the account's
   items, decrypts them here and **adds** them to the vault as ordinary items (a Login becomes a password item, its authenticator code an authenticator account); items the vault already holds are
