@@ -11,6 +11,7 @@
 //! The network is the network service's, as for sync: Pwned Passwords by k-anonymity (five digits of a hash, padded) to the one public
 //! origin it needs, and the Kemlock Server's own routes (contract section 9) for the email lookup, through the same login a run uses.
 
+use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -45,6 +46,12 @@ const MOST_IDS: usize = 2000;
 const PWNED_TIME: Duration = Duration::from_secs(4 * 60);
 /// How long one of the Kemlock Server's routes may take
 const SERVER_TIME: Duration = Duration::from_secs(90);
+/// How long what the server offers (`config`) is kept: the Security page asks on every view
+const CONFIG_KEPT: Duration = Duration::from_secs(5 * 60);
+/// The least time between two of an account's asks of the server that need no approval, so that no program makes the service hold the
+/// account's login and spend its tokens without end: `config` when nothing is kept, and a code to prove
+const CONFIG_GAP: Duration = Duration::from_secs(10);
+const PROOF_GAP: Duration = Duration::from_secs(3);
 
 // --- What the first vault holds -------------------------------------------------------------------------------------------------
 
@@ -427,12 +434,77 @@ fn valid_email(text: &str) -> bool {
     trimmed.len() >= 3 && trimmed.len() <= 254 && trimmed.matches('@').count() == 1 && !trimmed.starts_with('@') && !trimmed.ends_with('@') && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// What the loop remembers of each account's calls to the server, for the ones that ask nothing of the person
+#[derive(Default)]
+struct Gate {
+    /// What the server offers, for the connection (its address and account) it was asked of, and when it was kept
+    config: Option<(String, Instant, Value)>,
+    /// When each kind of call was last let through
+    last: HashMap<&'static str, Instant>,
+}
+
+thread_local! {
+    /// The service's loop is one thread, and so is this
+    static GATES: RefCell<HashMap<u32, Gate>> = RefCell::new(HashMap::new());
+}
+
+fn cached_config(uid: u32, key: &str) -> Option<Value> {
+    GATES.with_borrow(|gates| gates.get(&uid).and_then(|gate| gate.config.as_ref()).filter(|(held, at, _)| held == key && at.elapsed() < CONFIG_KEPT).map(|(_, _, answer)| answer.clone()))
+}
+
+fn keep_config(uid: u32, key: String, answer: Value) {
+    GATES.with_borrow_mut(|gates| gates.entry(uid).or_default().config = Some((key, Instant::now(), answer)));
+}
+
+/// How long to wait before `what` may be asked again, if it was asked less than `gap` ago; else it is let through, and noted
+fn wait_for(uid: u32, what: &'static str, gap: Duration) -> Option<Duration> {
+    GATES.with_borrow_mut(|gates| {
+        let gate = gates.entry(uid).or_default();
+        let now = Instant::now();
+        if let Some(wait) = gate.last.get(what).and_then(|at| gap.checked_sub(now.duration_since(*at))).filter(|wait| !wait.is_zero()) {
+            return Some(wait);
+        }
+        gate.last.insert(what, now);
+        None
+    })
+}
+
+/// The answer a call gets from the server, as the window reads it (`status`, `slug`, `retry_after`, `body`; `net` when it was not reached)
+fn answered(result: Result<ReportAnswer, Problem>) -> Value {
+    match result {
+        Ok(answer) => json!({"ok": true, "status": answer.status, "slug": answer.slug, "retry_after": answer.retry_after, "body": answer.json}),
+        Err(problem) => json!({"ok": true, "net": problem.name()}),
+    }
+}
+
+/// What a call too soon after the last of its kind is told: a 429 of this service's own, which the window reads as the server's
+fn slow_down(wait: Duration) -> Value {
+    json!({"ok": true, "status": 429, "slug": "slow-down", "retry_after": wait.as_secs().max(1).to_string(), "body": Value::Null})
+}
+
+/// How a call is held back: what it is called, the least time between two of them, and whether the server's answer is kept
+#[derive(Clone, Copy)]
+struct Hold {
+    what: &'static str,
+    gap: Duration,
+    keep: bool,
+}
+
 /// One of the Kemlock Server's reports routes, over the account's login: never while a sync is running (two logins at once would use the
-/// refresh token twice, which a server takes for a theft)
-fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_>) -> Result<ReportAnswer, Expired> + Send + 'static) -> Next {
+/// refresh token twice, which a server takes for a theft). A call that asks nothing of the person has a `Hold`.
+fn server_call(service: &mut Service, uid: u32, hold: Option<Hold>, route: impl FnMut(&mut KemApi<'_>) -> Result<ReportAnswer, Expired> + Send + 'static) -> Next {
     let persists = service.sync.persists.clone();
     let Some(store) = service.first_open(uid) else { return Next::refuse(Refusal::Closed) };
     let Some(mut connection) = load_connection(store) else { return Next::Answer(json!({"ok": true, "net": "not-connected"})) };
+    let key = format!("{}|{}", connection.address, connection.user_id);
+    if let Some(hold) = hold {
+        if hold.keep && let Some(answer) = cached_config(uid, &key) {
+            return Next::Answer(answer);
+        }
+        if let Some(wait) = wait_for(uid, hold.what, hold.gap) {
+            return Next::Answer(slow_down(wait));
+        }
+    }
     // A refresh token a run could not keep is the session's only live one: the spent one in the connection would end it
     apply_kept(&persists, uid, store, &mut connection);
     let Some(busy) = service.sync.take_busy(uid) else { return Next::refuse(Refusal::Failed) };
@@ -462,10 +534,11 @@ fn server_call(service: &mut Service, uid: u32, route: impl FnMut(&mut KemApi<'_
             service.sync.give_access(uid, called.access);
             keep_news(service, uid, called.refresh.as_ref());
         }
-        Next::Answer(match called.result {
-            Ok(answer) => json!({"ok": true, "status": answer.status, "slug": answer.slug, "retry_after": answer.retry_after, "body": answer.json}),
-            Err(problem) => json!({"ok": true, "net": problem.name()}),
-        })
+        let answer = answered(called.result);
+        if hold.is_some_and(|hold| hold.keep) && answer["status"] == json!(200) && service.closes_so_far(uid) == closes {
+            keep_config(uid, key, answer.clone());
+        }
+        Next::Answer(answer)
     })
 }
 
@@ -476,7 +549,7 @@ pub fn email_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<
     let uid = peer.uid;
     must_be_open(service, uid)?;
     match text(body, "action")? {
-        "config" => Ok(server_call(service, uid, |api| api.report_call("GET", "/reports/config", None))),
+        "config" => Ok(server_call(service, uid, Some(Hold { what: "config", gap: CONFIG_GAP, keep: true }), |api| api.report_call("GET", "/reports/config", None))),
         "lookup" => {
             let email = text(body, "email")?.trim().to_string();
             if !valid_email(&email) {
@@ -484,7 +557,7 @@ pub fn email_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<
             }
             let shown = email.clone();
             Ok(Next::approve(Action::Use, say::REPORT_EMAIL, &shown, move |service, peer| {
-                server_call(service, peer.uid, move |api| api.report_call("POST", "/reports/breached-account", Some(&json!({"email": email}))))
+                server_call(service, peer.uid, None, move |api| api.report_call("POST", "/reports/breached-account", Some(&json!({"email": email}))))
             }))
         }
         "proof-start" => {
@@ -492,14 +565,14 @@ pub fn email_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Result<
                 Ok(held) => held.email.unwrap_or_default(),
                 Err(next) => return Ok(next),
             };
-            Ok(Next::approve(Action::Use, say::REPORT_PROOF, &shown, move |service, peer| server_call(service, peer.uid, |api| api.report_call("POST", "/reports/email-proof/start", None))))
+            Ok(Next::approve(Action::Use, say::REPORT_PROOF, &shown, move |service, peer| server_call(service, peer.uid, None, |api| api.report_call("POST", "/reports/email-proof/start", None))))
         }
         "proof-finish" => {
             let code = text(body, "code")?.trim().to_string();
             if code.is_empty() || code.len() > 32 || code.chars().any(|c| c.is_whitespace() || c.is_control()) {
                 return Err(Refusal::BadRequest);
             }
-            Ok(server_call(service, uid, move |api| api.report_call("POST", "/reports/email-proof/finish", Some(&json!({"code": code})))))
+            Ok(server_call(service, uid, Some(Hold { what: "proof-finish", gap: PROOF_GAP, keep: false }), move |api| api.report_call("POST", "/reports/email-proof/finish", Some(&json!({"code": code})))))
         }
         _ => Err(Refusal::BadRequest),
     }
@@ -522,5 +595,21 @@ mod tests {
         assert_eq!(read_confirmation(&state, 1001, "v1"), Confirmation::NotAsked);
         assert!(confirmation_file(&state, 1000, "../account").is_none());
         let _ = std::fs::remove_dir_all(&state);
+    }
+
+    #[test]
+    fn a_call_that_asks_nothing_is_held_back_and_what_the_server_offers_is_kept() {
+        // Two asks of one kind in a row: the second waits, and another account or another kind does not
+        assert!(wait_for(7001, "proof-finish", Duration::from_secs(60)).is_none());
+        let wait = wait_for(7001, "proof-finish", Duration::from_secs(60)).unwrap();
+        assert!(wait > Duration::from_secs(50));
+        assert!(wait_for(7002, "proof-finish", Duration::from_secs(60)).is_none());
+        assert!(wait_for(7001, "config", Duration::from_secs(60)).is_none());
+        assert_eq!(slow_down(wait)["status"], json!(429));
+        // The offer is kept for the connection it came from, and for no other
+        assert!(cached_config(7003, "https://a|u1").is_none());
+        keep_config(7003, "https://a|u1".to_string(), json!({"ok": true, "status": 200}));
+        assert_eq!(cached_config(7003, "https://a|u1"), Some(json!({"ok": true, "status": 200})));
+        assert!(cached_config(7003, "https://b|u1").is_none());
     }
 }
