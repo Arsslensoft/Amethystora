@@ -51,40 +51,89 @@ fn vector_files() -> Vec<(String, Value)> {
     files
 }
 
+/// The cases of one file, with the file's name for the messages
+fn cases_of<'a>(file: &str, document: &'a Value) -> &'a Vec<Value> {
+    document["cases"].as_array().unwrap_or_else(|| panic!("{file} has no cases"))
+}
+
+/// What a link case wants: each address, or none
+fn link_differences(host: &str, expected: &Value) -> Vec<String> {
+    use amethystora_vault_core::reports::links::{change_password_url, public_hostname, site_url};
+    let mut wrong = Vec::new();
+    for (name, got) in [("publicHostname", public_hostname(host)), ("changePasswordUrl", change_password_url(host)), ("siteUrl", site_url(host))] {
+        let want = expected[name].as_str().map(str::to_string);
+        if got != want {
+            wrong.push(format!("{name} of {host:?}: got {got:?}, want {want:?}"));
+        }
+    }
+    wrong
+}
+
 #[test]
 fn every_vector_of_core() {
-    let mut cases = 0;
+    let (mut cases, mut engine) = (0, 0);
     let mut names = HashSet::new();
     let mut wrong = Vec::new();
     for (file, document) in vector_files() {
-        assert_eq!((document["format"].as_str(), document["version"].as_u64()), (Some("kemlock-report-vectors"), Some(1)), "{file}");
-        // A file's header says which phase's rules its vectors were written for (contract section 1)
+        // A file's header says which phase's rules its vectors were written for (contract section 1), and its format what its cases are
         let phase = document["phase"].as_u64().filter(|phase| matches!(phase, 1 | 2)).unwrap_or_else(|| panic!("{file} has no phase")) as u8;
-        for case in document["cases"].as_array().unwrap_or_else(|| panic!("{file} has no cases")) {
+        assert_eq!(document["version"].as_u64(), Some(1), "{file}");
+        let format = document["format"].as_str().unwrap_or("");
+        // A file of a format this runner does not know is skipped, so that a new format never breaks an older runner
+        if !matches!(format, "kemlock-report-vectors" | "kemlock-report-link-vectors" | "kemlock-report-builder-vectors") {
+            continue;
+        }
+        for case in cases_of(&file, &document) {
             let name = format!("{file} / {}", case["name"].as_str().unwrap());
             cases += 1;
             assert!(names.insert(case["name"].as_str().unwrap().to_string()), "{name}: a name used twice");
-            let expected = &case["expected"];
-            let make = |input: &Value| -> Value {
-                let input: ReportInput = serde_json::from_value(input.clone()).unwrap();
-                serde_json::to_value(report_phase(&input, phase)).unwrap()
-            };
-            if !same(&make(&case["input"]), expected, "") {
-                wrong.push(name.clone());
-            }
-            // The order the logins and dated items come in changes nothing, nor does the random key the grouping uses
-            let mut shuffled = case["input"].clone();
-            for list in ["logins", "expiring"] {
-                if let Some(items) = shuffled.get_mut(list).and_then(Value::as_array_mut) {
-                    items.reverse();
+            match format {
+                "kemlock-report-link-vectors" => {
+                    // The host is passed as written, with no trimming
+                    wrong.extend(link_differences(case["host"].as_str().unwrap(), &case["expected"]).into_iter().map(|difference| format!("{name}: {difference}")));
                 }
-            }
-            if !same(&make(&shuffled), expected, "") {
-                wrong.push(format!("{name} (reversed)"));
+                "kemlock-report-builder-vectors" => match case["kind"].as_str().unwrap() {
+                    "date" => {
+                        let got = case["input"]["text"].as_str().and_then(amethystora_vault_core::reports::expiry::expires_at_of_date);
+                        let want = case["expected"]["expiresAt"].as_i64();
+                        // A number in the file that is not an integer would be no answer at all: it must read as one or be null
+                        assert!(want.is_some() || case["expected"]["expiresAt"].is_null(), "{name}");
+                        if got != want {
+                            wrong.push(format!("{name}: got {got:?}, want {want:?}"));
+                        }
+                    }
+                    // The Vault has no cards and no identities, so there is nothing of its own to run these through. Any other kind fails.
+                    "card" | "identity" => {}
+                    other => panic!("{name}: a builder case of a kind this runner does not know: {other}"),
+                },
+                _ => {
+                    engine += 1;
+                    let expected = &case["expected"];
+                    let make = |input: &Value| -> Value {
+                        let input: ReportInput = serde_json::from_value(input.clone()).unwrap();
+                        serde_json::to_value(report_phase(&input, phase)).unwrap()
+                    };
+                    if !same(&make(&case["input"]), expected, "") {
+                        wrong.push(name.clone());
+                    }
+                    // The order the logins and dated items come in changes nothing, nor does the random key the grouping uses. A file that
+                    // says it is order sensitive is run only as written.
+                    if document["orderSensitive"] != json!(true) {
+                        let mut shuffled = case["input"].clone();
+                        for list in ["logins", "expiring"] {
+                            if let Some(items) = shuffled.get_mut(list).and_then(Value::as_array_mut) {
+                                items.reverse();
+                            }
+                        }
+                        if !same(&make(&shuffled), expected, "") {
+                            wrong.push(format!("{name} (reversed)"));
+                        }
+                    }
+                }
             }
         }
     }
-    assert!(cases >= 25, "{cases} vectors");
+    assert!(engine >= 25 && cases >= 25, "{engine} engine vectors of {cases}");
     assert!(wrong.is_empty(), "{} of {cases} differ: {wrong:?}", wrong.len());
 }
 

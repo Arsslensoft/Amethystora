@@ -25,10 +25,13 @@ fn the_copies_are_the_files_of_the_pinned_core() {
 
 /// The SHA-256 of each phase 2 vector file of kemlock-core at the commit this tree pins, which `every_vector_of_core` of
 /// `reports_engine.rs` runs. A change is made in kemlock-core and copied here, never made here.
-const PHASE_2_VECTORS_SHA256: [(&str, &str); 9] = [
+const PHASE_2_VECTORS_SHA256: [(&str, &str); 12] = [
+    ("dated_builder.json", "3dd28b164857d651681104cf2828f936ee27e882d7b4e96c274f7f7d91ef6010"),
+    ("dated_duplicates.json", "256d8ab419a8f719eb899cc4188b6aada8012b2b8b2d361be88a964323c0ba93"),
     ("dismissals_phase2.json", "903c5671dd611b4d356a58724cf3e7dbd898aac30b2431f9faba36554d9ed3fc"),
     ("expiry.json", "a0a35689d13509194593ad5297b9fe454ac65a8c88706d89f79444e2e09e3eb5"),
     ("history_reused.json", "147056c0d11269411d95b1c26ff93cf75e55c16c58ec13e7aac8b3c5c44b2464"),
+    ("links.json", "68b2cd806d011038cf4296f547f2e1021b3a5f59c41cb93e845df1011c8685fe"),
     ("missing_fields.json", "c86a533658c47add1c88f6efff8bd6623da155b9bcc2331d2ca39edbfbe6256c"),
     ("mixed_phase2.json", "d16e1bf532a7cb6594dc2e2d2fada92a384a9f56eb5bb6372f88b627d3175fe7"),
     ("old.json", "93cb0b4c52821210fb6431fd59708d506a7a109c613ff12ee20df81b3aa7c4f9"),
