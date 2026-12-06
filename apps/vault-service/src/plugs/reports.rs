@@ -283,6 +283,17 @@ fn ids_of(body: &Value) -> Result<Vec<String>, Refusal> {
     list.iter().map(|id| id.as_str().filter(|id| valid_id(id)).map(str::to_string).ok_or(Refusal::BadRequest)).collect()
 }
 
+/// Whether `context` is what a finding of `kind` has (contract section 6): the day of the newest breach, `YYYY-MM-DD`, for a
+/// compromised site; nothing for the others (a reuse group's own is made of the ids, and none else's is compared)
+fn context_fits(kind: Kind, context: &str) -> bool {
+    if kind == Kind::CompromisedSite {
+        let bytes = context.as_bytes();
+        bytes.len() == 10 && bytes.iter().enumerate().all(|(at, byte)| if at == 4 || at == 7 { *byte == b'-' } else { byte.is_ascii_digit() }) && reports::day_start_ms(context).is_some()
+    } else {
+        context.is_empty()
+    }
+}
+
 /// A dismissal of a finding on the logins it names, or its being taken back: `kind`, `ids` and, for a breach, the `context` (its day)
 fn change(service: &mut Service, peer: &Rc<Peer>, body: &Value, restoring: bool) -> Result<Next, Refusal> {
     let uid = peer.uid;
@@ -290,7 +301,7 @@ fn change(service: &mut Service, peer: &Rc<Peer>, body: &Value, restoring: bool)
     let kind = Kind::from_name(text(body, "kind")?).ok_or(Refusal::BadRequest)?;
     let ids = ids_of(body)?;
     let context = optional_text(body, "context")?.unwrap_or("").to_string();
-    if context.chars().count() > 64 || context.chars().any(char::is_control) {
+    if !context_fits(kind, &context) {
         return Err(Refusal::BadRequest);
     }
     Ok(Next::approve(Action::Use, say::REPORT_CHANGE, "", move |service, peer| apply_change(service, peer.uid, kind, ids, context, restoring)))
@@ -381,7 +392,10 @@ pub fn settings_op(service: &mut Service, peer: &Rc<Peer>, body: &Value) -> Resu
         Some(word) => Some(Confirmation::from_name(word).ok_or(Refusal::BadRequest)?),
         None => None,
     };
-    Ok(Next::approve(Action::Use, say::REPORT_CHANGE, "", move |service, peer| {
+    // This computer's yes to Pwned Passwords sends something off the computer on every report, so it is asked in words that say what
+    // and where, and not as a change of settings
+    let words = if confirm == Some(Confirmation::Confirmed) { say::REPORT_CONFIRM } else { say::REPORT_CHANGE };
+    Ok(Next::approve(Action::Use, words, "", move |service, peer| {
         let uid = peer.uid;
         let mut held = match gather_settings(service, uid) {
             Ok(held) => held,
@@ -611,5 +625,17 @@ mod tests {
         keep_config(7003, "https://a|u1".to_string(), json!({"ok": true, "status": 200}));
         assert_eq!(cached_config(7003, "https://a|u1"), Some(json!({"ok": true, "status": 200})));
         assert!(cached_config(7003, "https://b|u1").is_none());
+    }
+
+    #[test]
+    fn a_dismissals_context_is_a_day_for_a_breach_and_nothing_for_the_rest() {
+        assert!(context_fits(Kind::CompromisedSite, "2024-02-29"));
+        for bad in ["", "2024-2-29", "2024-13-01", "20240229", "2024-02-290", "2024-02-0x", " 2024-02-2"] {
+            assert!(!context_fits(Kind::CompromisedSite, bad), "{bad:?}");
+        }
+        for kind in [Kind::Exposed, Kind::Reused, Kind::Weak, Kind::Unsecured, Kind::NoTwoStep] {
+            assert!(context_fits(kind, ""));
+            assert!(!context_fits(kind, "2024-02-29") && !context_fits(kind, "x"));
+        }
     }
 }

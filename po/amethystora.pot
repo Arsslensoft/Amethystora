@@ -17514,6 +17514,10 @@ msgid "A program calling itself $(program) asks to change what the security repo
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to let the security report of Amethystora Vault check your passwords against Pwned Passwords. The first five characters of the SHA-1 hash of each password, never the password itself, are sent to api.pwnedpasswords.com each time the report runs."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to send the address “$(item)” to the Kemlock Server Amethystora Vault syncs with, which asks Have I Been Pwned whether it is in a data breach."
 msgstr ""
 

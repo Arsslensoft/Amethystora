@@ -97,6 +97,7 @@ words := '''
 # N_ 'A program calling itself $(program) asks to stop syncing every one of your $(item). Their copies on the Kemlock Server Amethystora Vault syncs with are removed where the vault made them, and stay there as they are where a Kemlock app made them.'
 # N_ 'A program calling itself $(program) asks Amethystora Vault to check every password in it, to tell which are weak, used more than once or found in a data breach.'
 # N_ 'A program calling itself $(program) asks to change what the security report of Amethystora Vault keeps: the findings you dismissed, and its settings.'
+# N_ 'A program calling itself $(program) asks to let the security report of Amethystora Vault check your passwords against Pwned Passwords. The first five characters of the SHA-1 hash of each password, never the password itself, are sent to api.pwnedpasswords.com each time the report runs.'
 # N_ 'A program calling itself $(program) asks to send the address “$(item)” to the Kemlock Server Amethystora Vault syncs with, which asks Have I Been Pwned whether it is in a data breach.'
 # N_ 'A program calling itself $(program) asks the Kemlock Server Amethystora Vault syncs with to email a code to “$(item)”, to prove that the address is yours.'
 
