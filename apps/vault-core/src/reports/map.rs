@@ -170,6 +170,7 @@ pub fn certificate_expires_on(meta: &Value) -> Option<String> {
 /// What a report needs, from the logins and codes of the first vault, and its keys and certificates with an expiry (`dated`, from
 /// `dated_item`). Trashed logins are not reported. (The Vault has no spaces, so there is no read-only item that would keep a dismissal on
 /// this computer alone.)
+#[allow(clippy::too_many_arguments)]
 pub fn report_input(logins: &[Password], accounts: &[Account], dated: Vec<Dated>, settings: &ReportSettings, pwned: HashMap<String, u64>, data: ReportData, now: i64, psl: &Psl) -> ReportInput {
     let mut input = ReportInput::default();
     input.now = now;
