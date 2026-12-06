@@ -290,3 +290,18 @@ fn a_dismissal_of_an_expiry_is_written_into_the_items_value_and_taken_back() {
     assert!(!restore_dated(&mut value, &finding));
     assert_eq!(read(&value).findings.len(), 1);
 }
+
+#[test]
+fn passkey_available_is_never_said_because_the_vault_cannot_see_passkeys() {
+    let psl = Psl::built_in();
+    let mut data = amethystora_vault_core::reports::ReportData::default();
+    data.passkey_sites.insert("shop.example".into(), Default::default());
+    let one = login("p1", "Shop", "https://shop.example", "kQ9#vZp2!xLm7");
+    let input = report_input(&[one], &[], Vec::new(), &ReportSettings::defaults("x"), HashMap::new(), data.clone(), 1, &psl);
+    assert!(input.data.passkey_sites.is_empty());
+    assert!(!report(&input).findings.iter().any(|finding| finding.kind == Kind::PasskeyAvailable));
+    // The engine itself still says it, for a client that does know the passkeys (the vectors)
+    let mut with_list = input;
+    with_list.data = data;
+    assert!(report(&with_list).findings.iter().any(|finding| finding.kind == Kind::PasskeyAvailable));
+}

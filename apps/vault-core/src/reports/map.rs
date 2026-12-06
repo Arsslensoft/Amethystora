@@ -184,5 +184,8 @@ pub fn report_input(logins: &[Password], accounts: &[Account], dated: Vec<Dated>
     input.logins = logins.iter().filter(|password| password.deleted_at.is_none()).map(|password| report_login(password, accounts, psl)).collect();
     input.pwned = pwned;
     input.data = data;
+    // The Vault can't see the person's passkeys (they live in a Kemlock app or a browser), so it can't say that none is held: with the
+    // list of sites that offer one left out, `passkeyAvailable` never fires here, rather than for every login on a site in the list
+    input.data.passkey_sites.clear();
     input
 }
