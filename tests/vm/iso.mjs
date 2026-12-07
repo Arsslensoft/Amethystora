@@ -391,6 +391,11 @@ async function webInstall() {
             `${KEYBOARD} shown as the layout`, 60);
           return;
         }
+        // Choosing the language makes anaconda-webui reset the layouts in the background (XLayouts emptied, then
+        // SetXKeyboardDefaults). A layout saved while that runs can leave the console keymap at something else (us-acentos
+        // where gb was chosen), so the dialog waits until the language's own defaults are shown: en_GB's are gb
+        await b.until("/\\bgb\\b|\\bUK\\b|United Kingdom/i.test(document.querySelector('#anaconda-screen-language-selected-keyboards')?.textContent || '')",
+          `the keyboard defaults of ${LANGUAGE} applied`, 60);
         await b.click('#anaconda-screen-language-change-system-keyboard-layout-modal-open-button', 'the button that changes the keyboard layout');
         await b.until(b.usable('#anaconda-screen-language-change-system-keyboard-layout-modal'), 'the keyboard layout dialog', 30);
         const option = optionOf('anaconda-screen-language-keyboard', KEYBOARD);
