@@ -197,7 +197,7 @@ jobs:
       # wherever its iso-dest output says it went
       - name: Build ISO
         id: titanoboa
-        uses: ublue-os/titanoboa@5c457c3d0518bd17e754be0fd98a60d29d26abb4 # main
+        uses: ublue-os/titanoboa@cb43b4bd9a015fa70dd12a92668fb8d928128416 # main
         with:
           image-ref: localhost/amethystora-live:stable
 
