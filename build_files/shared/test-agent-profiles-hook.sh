@@ -173,6 +173,36 @@ ${TOOLS} profile use default . >/dev/null" 2>/dev/null)"
 fi
 rm "${H}/.config/amethystora/agent-hook"
 
+# A terminal of `ame agent profile terminal` switched to another profile in place (agent-profile NAME), the hook off: the
+# profile's variables, the agents' keys gone on any profile but default (they are not brought back), and off refused, since
+# nothing follows the folder. A shell that is not pinned has no agent-profile while the hook is off
+got="$(cd "${H}/plain" && env AMETHYSTORA_AGENT_PROFILE_PIN=default ANTHROPIC_API_KEY=sk-personal bash --norc --noprofile -ic "source ${HOOK}
+declare -F claude >/dev/null && echo wrapped
+agent-profile work 2>/dev/null; echo \"pin=\${AMETHYSTORA_AGENT_PROFILE_PIN} key=\${ANTHROPIC_API_KEY:-none} dir=\${CLAUDE_CONFIG_DIR:-none}\"
+command claude
+agent-profile off 2>/dev/null || echo refused
+agent-profile default; echo \"pin=\${AMETHYSTORA_AGENT_PROFILE_PIN} key=\${ANTHROPIC_API_KEY:-none} dir=\${CLAUDE_CONFIG_DIR:-none}\"" 2>/dev/null)"
+expected="pin=work key=none dir=${WORK}
+name=none profile=work key=none dir=${WORK} args=
+refused
+pin=default key=none dir=none"
+[[ ${got} == "${expected}" ]] || fail "a pinned terminal switched in bash: ${got}"
+said="$(cd "${H}/plain" && env AMETHYSTORA_AGENT_PROFILE_PIN=default ANTHROPIC_API_KEY=sk-personal bash --norc --noprofile -ic "source ${HOOK}
+agent-profile work >/dev/null" 2>&1)"
+[[ ${said} == *"without ANTHROPIC_API_KEY"* ]] || fail "a switch to work does not say the key goes: ${said}"
+got="$(cd "${H}/plain" && bash --norc --noprofile -ic "source ${HOOK}
+declare -F agent-profile >/dev/null && echo defined || echo none" 2>/dev/null)"
+[[ ${got} == none ]] || fail "agent-profile in a shell neither hooked nor pinned"
+if command -v fish >/dev/null; then
+    got="$(cd "${H}/plain" && env AMETHYSTORA_AGENT_PROFILE_PIN=default ANTHROPIC_API_KEY=sk-personal fish --no-config -ic "source ${FISH_HOOK}
+functions -q claude; and echo wrapped
+agent-profile work 2>/dev/null; echo pin=\$AMETHYSTORA_AGENT_PROFILE_PIN key=(set -q ANTHROPIC_API_KEY; and echo \$ANTHROPIC_API_KEY; or echo none) dir=\$CLAUDE_CONFIG_DIR
+agent-profile off 2>/dev/null; or echo refused" 2>/dev/null)"
+    expected="pin=work key=none dir=${WORK}
+refused"
+    [[ ${got} == "${expected}" ]] || fail "a pinned terminal switched in fish: ${got}"
+fi
+
 # A terminal on a profile (ame agent profile terminal), without the agents' keys even where systemd-run gives it the user
 # manager's environment, which has one of its own here. kitty is started on it by its env option, which every window it
 # opens takes (Ctrl+Shift+Return, T and N), while kitty's own environment, which a link or a program it opens gets, stays
