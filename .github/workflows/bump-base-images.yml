@@ -11,9 +11,9 @@ on:
 # request is open. 20-tests.sh warns of a build whose base is more than 10 days older than itself.
 #
 # A pull request opened with the workflow's own token starts no workflows, so its checks would not run.
-# With a BASE_BUMP_TOKEN secret (a fine-grained token with Contents and Pull requests write on this
-# repository only) they do; without one, the pull request is opened all the same and its checks have to
-# be started by hand.
+# With a BASE_BUMP_TOKEN secret in the automation environment (a fine-grained token with Contents and
+# Pull requests write on this repository only) they do; without one, the pull request is opened all the
+# same and its checks have to be started by hand.
 
 permissions: {}
 
@@ -25,6 +25,9 @@ jobs:
     name: Bump
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # BASE_BUMP_TOKEN is the automation environment's, which admits main alone: a workflow on any other
+    # branch, a pull request's included, never holds it
+    environment: automation
     permissions:
       contents: write
       pull-requests: write
