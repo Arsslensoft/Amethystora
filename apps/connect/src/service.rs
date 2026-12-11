@@ -725,7 +725,7 @@ impl Service {
                     loop {
                         match socket.receive_from(&mut buffer[..], None::<&gio::Cancellable>) {
                             Ok((n, from)) => {
-                                if let Some((ip, _, scope)) = net::from_gio(&from) {
+                                if let Some((ip, _, scope)) = from.as_ref().and_then(net::from_gio) {
                                     service.on_datagram(&buffer[..n], ip, scope);
                                 }
                             }
