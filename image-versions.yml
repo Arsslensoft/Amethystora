@@ -8,7 +8,7 @@ images:
   - name: silverblue-main-45
     image: ghcr.io/ublue-os/silverblue-main
     tag: "45"
-    digest: sha256:c9a138ce4a71a5bb5d7df9f1de06485f5ed3df06b6ba228c01ccbe812eab5077
+    digest: sha256:68f3fd744adebbb3e8daeb3b42cffbd6eecc679ae6ef6d57afc50994a5bfd064
   - name: brew
     image: ghcr.io/ublue-os/brew
     tag: latest
