@@ -175,21 +175,29 @@ rm "${H}/.config/amethystora/agent-hook"
 
 # A terminal of `ame agent profile terminal` switched to another profile in place (agent-profile NAME), the hook off: the
 # profile's variables, the agents' keys gone on any profile but default (they are not brought back), and off refused, since
-# nothing follows the folder. A shell that is not pinned has no agent-profile while the hook is off
+# nothing follows the folder. A shell that is not pinned has no agent-profile while the hook is off. The keys go only with a
+# tool program that has profile env --keys: in the Unit and Integration workflows, which run the last published image with only
+# this change's system_files over it, an older one leaves them, so this waits for the image that has it (tests/ci/in-image.sh)
+key=none
+if ! ANTHROPIC_API_KEY=sk-personal AMETHYSTORA_AGENT_PROFILE_PIN=work "${TOOLS}" profile env --shell bash --dir "${H}/plain" --keys \
+    2>/dev/null | grep -qx "unset ANTHROPIC_API_KEY"; then
+    echo "::warning::test-agent-profiles-hook.sh waits for an image whose amethystora-agent-tools has profile env --keys"
+    key=sk-personal
+fi
 got="$(cd "${H}/plain" && env AMETHYSTORA_AGENT_PROFILE_PIN=default ANTHROPIC_API_KEY=sk-personal bash --norc --noprofile -ic "source ${HOOK}
 declare -F claude >/dev/null && echo wrapped
 agent-profile work 2>/dev/null; echo \"pin=\${AMETHYSTORA_AGENT_PROFILE_PIN} key=\${ANTHROPIC_API_KEY:-none} dir=\${CLAUDE_CONFIG_DIR:-none}\"
 command claude
 agent-profile off 2>/dev/null || echo refused
 agent-profile default; echo \"pin=\${AMETHYSTORA_AGENT_PROFILE_PIN} key=\${ANTHROPIC_API_KEY:-none} dir=\${CLAUDE_CONFIG_DIR:-none}\"" 2>/dev/null)"
-expected="pin=work key=none dir=${WORK}
-name=none profile=work key=none dir=${WORK} args=
+expected="pin=work key=${key} dir=${WORK}
+name=none profile=work key=${key} dir=${WORK} args=
 refused
-pin=default key=none dir=none"
+pin=default key=${key} dir=none"
 [[ ${got} == "${expected}" ]] || fail "a pinned terminal switched in bash: ${got}"
 said="$(cd "${H}/plain" && env AMETHYSTORA_AGENT_PROFILE_PIN=default ANTHROPIC_API_KEY=sk-personal bash --norc --noprofile -ic "source ${HOOK}
 agent-profile work >/dev/null" 2>&1)"
-[[ ${said} == *"without ANTHROPIC_API_KEY"* ]] || fail "a switch to work does not say the key goes: ${said}"
+[[ ${key} != none || ${said} == *"without ANTHROPIC_API_KEY"* ]] || fail "a switch to work does not say the key goes: ${said}"
 got="$(cd "${H}/plain" && bash --norc --noprofile -ic "source ${HOOK}
 declare -F agent-profile >/dev/null && echo defined || echo none" 2>/dev/null)"
 [[ ${got} == none ]] || fail "agent-profile in a shell neither hooked nor pinned"
@@ -198,7 +206,7 @@ if command -v fish >/dev/null; then
 functions -q claude; and echo wrapped
 agent-profile work 2>/dev/null; echo pin=\$AMETHYSTORA_AGENT_PROFILE_PIN key=(set -q ANTHROPIC_API_KEY; and echo \$ANTHROPIC_API_KEY; or echo none) dir=\$CLAUDE_CONFIG_DIR
 agent-profile off 2>/dev/null; or echo refused" 2>/dev/null)"
-    expected="pin=work key=none dir=${WORK}
+    expected="pin=work key=${key} dir=${WORK}
 refused"
     [[ ${got} == "${expected}" ]] || fail "a pinned terminal switched in fish: ${got}"
 fi
