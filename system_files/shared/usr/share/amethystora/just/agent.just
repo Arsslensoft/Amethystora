@@ -323,7 +323,7 @@ routines VERB="list" *ARGS:
             ;;
     esac
 
-# Several accounts of the same AI agent side by side, each a profile with its own login and history, picked by the folder an agent starts in (VERB: list, add NAME, login NAME [AGENT], use NAME [FOLDER], which [FOLDER], terminal NAME [FOLDER], running, ask NAME, remove NAME, hook on|off; without one, lists them)
+# Several accounts of the same AI agent side by side, each a profile with its own login and history, picked by the folder an agent starts in (VERB: list, add NAME, login NAME [AGENT], use NAME [FOLDER], which [FOLDER], terminal NAME [FOLDER], running, ask NAME, remove NAME, hook on|off; without one, lists them. In a terminal of `terminal`, agent-profile NAME switches it in place)
 [no-cd]
 [positional-arguments]
 profile VERB="list" *ARGS:
