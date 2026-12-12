@@ -1,1 +1,5 @@
 * @iarsslen
+
+# The pinned base images move by themselves (bump-base-images.yml) and merge once the required checks pass,
+# which verify each digest against Universal Blue's key: no code owner, so no owner's review is waited for
+/image-versions.yml

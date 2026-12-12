@@ -14,6 +14,12 @@ on:
 # With a BASE_BUMP_TOKEN secret in the automation environment (a fine-grained token with Contents and
 # Pull requests write on this repository only) they do; without one, the pull request is opened all the
 # same and its checks have to be started by hand.
+#
+# The pull request merges by itself: github-actions approves it (the token's owner, who opened it, cannot)
+# and auto-merge hands it to the merge queue once the required checks pass. Those checks build the image,
+# which verifies every pinned digest against Universal Blue's key again (just verify-container), so a
+# digest that is not theirs never merges. image-versions.yml has no code owner (.github/CODEOWNERS), so
+# no owner's review is waited for.
 
 permissions: {}
 
@@ -33,6 +39,8 @@ jobs:
       pull-requests: write
     env:
       BRANCH: automation/base-images
+      # A step's if cannot read secrets
+      HAS_BUMP_TOKEN: ${{ secrets.BASE_BUMP_TOKEN != '' }}
 
     steps:
       - name: Checkout
@@ -69,6 +77,7 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Open the pull request
+        id: pr
         if: steps.bump.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.BASE_BUMP_TOKEN || secrets.GITHUB_TOKEN }}
@@ -90,3 +99,20 @@ jobs:
           if [[ -z "$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[].number')" ]]; then
             gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file BODY
           fi
+          url="$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url')"
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+      # Only with BASE_BUMP_TOKEN: without it github-actions opened the pull request, cannot approve its own,
+      # and no checks run for auto-merge to wait on. Every push dismisses the last approval, so each run
+      # approves again
+      - name: Approve and merge once the checks pass
+        if: steps.pr.outputs.url != '' && env.HAS_BUMP_TOKEN == 'true'
+        env:
+          PR_URL: ${{ steps.pr.outputs.url }}
+          APPROVE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.BASE_BUMP_TOKEN }}
+        run: |
+          set -euo pipefail
+          GH_TOKEN="${APPROVE_TOKEN}" gh pr review --approve "${PR_URL}" \
+            --body "Each digest was verified against Universal Blue's key; the required checks verify it again."
+          gh pr merge --auto --squash "${PR_URL}"
