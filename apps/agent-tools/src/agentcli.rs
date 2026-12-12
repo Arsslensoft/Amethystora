@@ -2,7 +2,7 @@
 //! amethystora-agent. What asks the person (a removal, a permission) asks in the recipe's terminal before it comes here.
 //!
 //!   profile list [--json] | add NAME | use NAME [FOLDER] | which [FOLDER] [--agent AGENT] | running [--json]
-//!   profile in-use NAME | ask NAME | ask-profile | root NAME | env --shell bash|zsh|fish [--dir DIR]
+//!   profile in-use NAME | ask NAME | ask-profile | root NAME | env --shell bash|zsh|fish [--dir DIR] [--keys]
 //!   sandbox list [--json] | use FOLDER [open|closed] | off FOLDER | allow FOLDER PERMISSION | disallow FOLDER PERMISSION
 //!   sandbox cost PERMISSION [FOLDER] | show ... (agent-plan's options)
 
@@ -153,13 +153,27 @@ const WARNING_VAR: &str = "__amethystora_agent_warning";
 /// error and in the hook's own variable, the prompt says `agent ?`, the way-1 variables that point into a profile (the last
 /// folder's) are taken away and our profile variable says `?`: `command claude`, an IDE started from that shell or a script
 /// never goes on to the last folder's account. An agent typed there goes through agent-run, which refuses to start for the
-/// same reason.
+/// same reason. With --keys (a shell switched to a profile, agent-profile NAME) the agents' own key variables are taken
+/// away too on any profile but `default`, as `ame agent profile terminal` starts its shell without them.
 fn env(args: &[&str], home: &Path) -> i32 {
     let shell = args.windows(2).find(|pair| pair[0] == "--shell").map(|pair| pair[1]).unwrap_or("bash");
     let dir = args.windows(2).find(|pair| pair[0] == "--dir").map(|pair| PathBuf::from(pair[1]));
     let dir = dir.or_else(|| std::env::current_dir().ok()).unwrap_or_else(|| home.to_path_buf());
     let pin = std::env::var(agents::PIN).ok().filter(|pin| !pin.is_empty());
-    let (set, problems) = env_lines(table(), home, pin.as_deref(), &dir, &|name: &str| std::env::var_os(name));
+    let lookup = |name: &str| std::env::var_os(name);
+    let table = table();
+    let mut withheld = Vec::new();
+    if args.contains(&"--keys") {
+        if let (Ok(table), Ok((profile, _))) = (&table, agents::which(home, None, pin.as_deref(), &dir)) {
+            withheld = key_lines(table, &profile);
+        }
+    }
+    let (mut set, problems) = env_lines(table, home, pin.as_deref(), &dir, &lookup);
+    let said: Vec<&str> = withheld.iter().map(|(name, _)| name.as_str()).filter(|name| lookup(name).is_some_and(|value| !value.is_empty())).collect();
+    if !said.is_empty() {
+        eprintln!("This shell now goes without {}: its agents use the profile's own login.", said.join(", "));
+    }
+    set.extend(withheld);
     for (name, value) in set {
         let line = match (shell, value) {
             ("fish", Some(value)) => format!("set -gx {name} {}", fish_quoted(&value)),
@@ -178,6 +192,23 @@ fn env(args: &[&str], home: &Path) -> i32 {
         _ => println!("{WARNING_VAR}={}", quoted(&warning)),
     }
     if problems.is_empty() { 0 } else { 1 }
+}
+
+/// The agents' own key variables (the table's env lines, of the agents that have profiles), taken away from a shell switched
+/// to PROFILE: none on `default`, where a key is the person's to use
+fn key_lines(table: &Table, profile: &str) -> Vec<(String, Option<String>)> {
+    if profile == DEFAULT {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = table
+        .agents
+        .iter()
+        .filter(|(agent, _)| table.has_profiles(agent))
+        .flat_map(|(_, paths)| paths.env.iter().cloned())
+        .collect();
+    names.sort();
+    names.dedup();
+    names.into_iter().map(|name| (name, None)).collect()
 }
 
 /// The variables of way 1 in the shipped table (claude's and codex's), for when the table itself cannot be read
@@ -458,5 +489,21 @@ mod tests {
         assert_eq!(value(&set, "CLAUDE_CONFIG_DIR"), Some(&Some(dir)));
         assert_eq!(value(&set, agents::PROFILE_VAR), Some(&Some("work".to_string())));
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_switched_shell_goes_without_the_keys_of_agents_with_profiles() {
+        let mut text: String = agents::AGENTS
+            .iter()
+            .map(|agent| match *agent {
+                "claude" => "way claude var CLAUDE_CONFIG_DIR .claude\ndir claude .claude\nenv claude ANTHROPIC_API_KEY\n".to_string(),
+                "copilot" => "way copilot none\ndir copilot .copilot\nenv copilot GH_TOKEN\n".to_string(),
+                other => format!("way {other} mount\ndir {other} .{other}\n"),
+            })
+            .collect();
+        text.push_str("env codex ANTHROPIC_API_KEY\n");
+        let table = Table::parse(&text).unwrap();
+        assert_eq!(key_lines(&table, "work"), vec![("ANTHROPIC_API_KEY".to_string(), None)]);
+        assert!(key_lines(&table, DEFAULT).is_empty());
     }
 }

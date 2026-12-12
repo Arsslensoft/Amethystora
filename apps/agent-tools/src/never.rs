@@ -184,6 +184,11 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program.starts_with("amethystora-agent") {
         return Some("the agent may not run its own tools or change its own lock or root mode".into());
     }
+    // The shells' own switch (agent-profile NAME, in a hooked shell or a terminal of `ame agent profile terminal`); alone it
+    // only says which, as `ame agent profile which` does
+    if program == "agent-profile" && argv.len() > 1 {
+        return Some("which of the agent's accounts a shell is on is the user's: the agent may not switch it".into());
+    }
     if argv.iter().any(|arg| PROFILE_VARIABLES.iter().any(|name| arg.starts_with(&format!("{name}=")))) {
         return Some("which of the agent's accounts a command runs on is the user's: the agent may not pick or move it".into());
     }
@@ -736,6 +741,8 @@ mod tests {
             "CLAUDE_CONFIG_DIR=/home/a/.local/share/amethystora/agent-profiles/work/.claude claude",
             "CODEX_HOME=/tmp/x codex",
             "AMETHYSTORA_AGENT_PROFILE_PIN=work bash",
+            "agent-profile work",
+            "agent-profile default",
             "tee /home/a/.config/amethystora/agent-profiles.json",
             "rm /home/a/.config/amethystora/agent-sandbox.json",
             "cp x /home/a/.local/share/amethystora/agent-profiles/work/.claude/settings.json",
@@ -1108,6 +1115,7 @@ mod tests {
             "ame agent profile list",
             "ame agent profile which /home/a/work",
             "ame agent profile running",
+            "agent-profile",
             "ame agent sandbox",
             "ame agent sandbox list",
             "ame agent sandbox show /home/a/code",

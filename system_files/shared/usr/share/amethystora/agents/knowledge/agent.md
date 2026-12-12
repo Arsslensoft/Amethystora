@@ -48,7 +48,8 @@ A profile is another login of the same agent (a work account of Claude Code besi
 `~/.local/share/amethystora/agent-profiles/NAME/`; `default` is the home's own folders. The person sets it up; you never do:
 
 - `ame agent profile add NAME`, `ame agent profile login NAME [AGENT]` (a terminal), `ame agent profile use NAME [FOLDER]` (a folder and everything
-  under it uses it), `ame agent profile terminal NAME [FOLDER]`, `ame agent profile remove NAME` and `ame agent profile hook on|off`.
+  under it uses it), `ame agent profile terminal NAME [FOLDER]`, `agent-profile NAME` (switches such a terminal, or a hooked shell, in place),
+  `ame agent profile remove NAME` and `ame agent profile hook on|off`.
 - You may run `ame agent profile list`, `ame agent profile which [FOLDER]` (which account an agent started in that folder gets) and
   `ame agent profile running` (the sessions running now). Everything else of it is refused to you.
 - A launch gets `--profile NAME`, else the terminal's pin, else the folder's profile, else `default`. The folder's rule is the person's own file;

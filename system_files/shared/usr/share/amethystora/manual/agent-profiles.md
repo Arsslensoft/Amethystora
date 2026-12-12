@@ -68,6 +68,23 @@ nothing opens and kitty says why. While a sandboxed agent works in its own `/tmp
 folder of the shell that started it instead. Such a terminal starts kitty itself, so the options of your own
 `kitty.desktop` launcher (in `~/.local/share/applications`) are not used for it; put them in your kitty.conf.
 
+### Switching a terminal in place
+
+A terminal of `ame agent profile terminal` can move to another profile without opening a new one: type
+`agent-profile NAME` in it.
+
+```bash
+agent-profile personal   # this terminal on personal from now on
+agent-profile default    # on the home's
+agent-profile            # say which
+```
+
+It works in bash, zsh and fish, with the [hook](#in-your-shell) on or off. Agents already running keep their account;
+those you start after it use the new profile, and the prompt says so. On any profile but `default` the agents' key
+variables go, as when the terminal opened, and going back to `default` does not bring them back: open a new terminal for a
+key. `Ctrl+Shift+Return`, `T` and `N` still open a terminal on the profile the window was started on, never the one it was
+switched to.
+
 The question you ask in the [pill](agent-desktop.md#asking-in-the-pill) goes to `default`, or to the profile `ame agent profile ask NAME` names, never to the focused window's.
 
 The terminal's title says which one it is, such as **Claude Code · work**. Started from the key or the menu, which have
@@ -102,6 +119,9 @@ agent-profile off    # let the folder decide again
 agent-profile        # say which
 ```
 
+With the hook off, `agent-profile` is there only in a terminal of `ame agent profile terminal`, and `off` is refused
+there: nothing follows the folder, so use `agent-profile default` instead.
+
 `command claude` goes round the hook: it is a convenience, not a lock. A terminal opened with
 `ame agent profile terminal` starts without the agents' key variables; with the hook off, a key your own shell files set
 again is still seen by an agent you type there.
@@ -110,8 +130,8 @@ again is still seen by an agent you type there.
 
 - **A profile does not share one subscription between people.** Each is a login of its own, with whatever its maker's
   terms say about that. Use it for your own accounts.
-- **An agent never changes account by itself.** It cannot make, pick or switch a profile, and cannot set
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` for itself: Amethystora's tools refuse it. It may say which profile a folder uses
+- **An agent never changes account by itself.** It cannot make, pick or switch a profile (`agent-profile NAME` included),
+  and cannot set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` for itself: Amethystora's tools refuse it. It may say which profile a folder uses
   (`ame agent profile which`).
 - **A login protected in the [Vault](vault.md) is shared by the terminals that use it.** Each terminal asks you, as the
   first did. The login stays open for as long as any of them runs, and is sealed again when the last has ended, which may be after the first terminal has its prompt back. If the

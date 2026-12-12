@@ -532,7 +532,10 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
   `ame agent profile terminal` starts without the agents' key variables (all of them: systemd-run gives the user manager's
   environment), and kitty is started on the profile by its env option (`-o env=`), so every window it opens is too, never by
   its environment, which xdg-open and a single-instance terminal (Ptyxis) would pass on to plain programs (it starts kitty
-  directly, so an account's own kitty.desktop `Exec=` options are not used there). The launcher starts an agent where it was opened in a terminal (a diagnosis,
+  directly, so an account's own kitty.desktop `Exec=` options are not used there). Its shell switches in place with `agent-profile NAME`, which `hook.sh` and the fish hook define in a shell started pinned
+  even with the hook off (only that function: no wrappers, no prompt refresh, and `off` refused); it evaluates `profile env
+  --keys`, which also unsets the agents' key variables on any profile but `default`. kitty's keys still take the profile kitty
+  started the window on. `never.rs` refuses `agent-profile NAME` to an agent. The launcher starts an agent where it was opened in a terminal (a diagnosis,
   a triage and a selection's question still from the home). **A protected login in several terminals** is `ame vault run --shared`
   (`run_shared` in `apps/vault-service/src/tools.rs`, the launcher's only; plain `run` is untouched and still serves one command): the process the
   person started asks and fetches, its child the keeper holds the lock, the place and a door (a socket of the runtime folder that hands a
