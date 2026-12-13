@@ -216,6 +216,7 @@ The repository uses mandatory pre-commit validation:
   as `build-iso.yml` makes them (`iso/build-installer-iso.sh`, which that workflow runs too; `iso/live` with
   `LIVE_COPY_FROM`, the lab's archive, never set by a published build), the live ISO's forensic start, and each ISO
   installed and the installed machine started under Secure Boot (`tests/vm/iso.sh`); the job named ISOs sums them up
+- `renovate.yml` - Renovate (`.github/renovate.json5`) every four hours on main and by hand, as a GitHub App of the organization's own (the `automation` environment's `RENOVATE_CLIENT_ID` variable and `RENOVATE_PRIVATE_KEY` secret), not Mend's hosted app. Its commits are the app's, made through the API, so `check-dco.sh` passes them over. What `renovate.json5` lets merge by itself, Renovate opens with auto-merge on, and the job approves it with `BASE_BUMP_TOKEN`, whose owner is the code owner, and turns auto-merge on again as that owner (one turned on by github-actions was never queued): only a pull request the app opened and whose every commit is the app's, with auto-merge turned on by the app or the code owner. Version bumps wait for a review
 - `validate-renovate.yml` - Validates the Renovate configuration on pull requests
 - `check-windows-programs.yml` - Weekly, and on a change to the map: every Flatpak ID in `windows-programs.json` is still on Flathub (see Windows programs)
 - `scorecard.yml` - OpenSSF Scorecard supply-chain checks (weekly)
