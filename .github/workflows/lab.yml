@@ -361,14 +361,20 @@ jobs:
     steps:
       - name: Plan
         env:
+          EVENT: ${{ github.event_name }}
           PLAN_RESULT: ${{ needs.plan.result }}
           RUN: ${{ needs.plan.outputs.run }}
         run: |
+          # A merge group plans nothing (plan's if): its pull requests ran the lab
+          if [[ "${EVENT}" == merge_group && "${PLAN_RESULT}" == skipped ]]; then
+            echo "Nothing to run for a merge group: its pull requests ran the lab."
+            exit 0
+          fi
           if [[ "${PLAN_RESULT}" != success ]]; then
             echo "::error::The plan ended with ${PLAN_RESULT}, so no suite ran"
             exit 1
           fi
-          # A plan that chose to run nothing (Markdown alone, a merge group) passes
+          # A plan that chose to run nothing (Markdown alone) passes
           [[ "${RUN}" == true ]] || echo "Nothing to run for this change."
 
       - if: needs.plan.outputs.run == 'true'
