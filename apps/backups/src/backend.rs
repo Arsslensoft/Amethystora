@@ -129,7 +129,8 @@ pub struct SnapshotSettings {
     pub snapshots: Vec<SnapshotSize>,
 }
 
-/// Whether btrfs counts what the snapshots hold (off, simple, measuring or ready), and what all of them hold together
+/// Whether btrfs counts what the snapshots hold (off, simple, measuring or ready; elsewhere while they are kept on another
+/// drive), and what all of them hold together
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Sizes {

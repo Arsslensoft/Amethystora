@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use crate::policy;
 
 pub const TABLE: &str = "/usr/share/amethystora/agent-paths";
+/// Where the home folders' snapshots are kept when a folder was named for them (ame security ransomware location), which is
+/// hidden as /var/home/.snapshots is
+pub const SNAPSHOT_LOCATION: &str = "/etc/amethystora/snapshot-location";
 pub const CREDENTIALS: &str = "/usr/share/amethystora/credential-files";
 /// The agents amethystora-agent offers, by the command each starts with (its AGENTS, which 20-tests.sh holds this to)
 pub const AGENTS: [&str; 6] = ["claude", "opencode", "codex", "agy", "copilot", "cursor-agent"];
@@ -99,6 +102,13 @@ fn relative(path: &str) -> bool {
         && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
 }
 
+/// The folder a snapshot-location file names, as amethystora-home-snapshot reads it: its path= line, a plain absolute path
+fn snapshot_location(text: &str) -> Option<String> {
+    let path = text.lines().find_map(|line| line.strip_prefix("path="))?;
+    (path.len() > 1 && path.starts_with('/') && Path::new(path).components().skip(1).all(|part| matches!(part, Component::Normal(_))))
+        .then(|| path.to_string())
+}
+
 fn variable(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && !name.starts_with(|c: char| c.is_ascii_digit())
 }
@@ -106,7 +116,9 @@ fn variable(name: &str) -> bool {
 impl Table {
     pub fn load() -> Result<Table, String> {
         let text = std::fs::read_to_string(TABLE).map_err(|error| format!("{TABLE}: {error}"))?;
-        Table::parse(&text)
+        let mut table = Table::parse(&text)?;
+        table.hidden.extend(snapshot_location(&std::fs::read_to_string(SNAPSHOT_LOCATION).unwrap_or_default()));
+        Ok(table)
     }
 
     /// The table, read strictly: a line it does not understand is an error, never passed over, since a path left out of
@@ -619,6 +631,15 @@ mod tests {
             for login in &paths.logins {
                 assert!(paths.dirs.iter().any(|dir| Path::new(login).starts_with(dir)), "{agent} {login}");
             }
+        }
+    }
+
+    #[test]
+    fn the_folder_named_for_the_snapshots_is_read_as_the_taker_reads_it() {
+        let file = "# Where the snapshots ...\npath=/var/mnt/drive/snapshots\nuuid=1234-abcd\nmissing=fallback\n";
+        assert_eq!(snapshot_location(file), Some("/var/mnt/drive/snapshots".into()));
+        for bad in ["missing=skip\n", "path=\n", "path=/\n", "path=relative\n", "path=/var/../etc\n"] {
+            assert_eq!(snapshot_location(bad), None, "{bad}");
         }
     }
 
