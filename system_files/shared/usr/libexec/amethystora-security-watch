@@ -2317,7 +2317,7 @@ DRIFT_PATHS=(amethystora audit authselect brave/policies chromium/policies clamd
 # ...less what the image's own recipes and services write there as a matter of course
 EXPECTED_DRIFT=" amethystora/security.conf amethystora/agent.conf amethystora/ips-allowed amethystora/browser-extensions amethystora/browser-privacy \
 amethystora/hardening-off amethystora/hardening-on amethystora/firewall-home amethystora/vscodium-extensions \
-amethystora/abusech.key amethystora/snapshot-excludes \
+amethystora/abusech.key amethystora/snapshot-excludes amethystora/snapshot-location \
 audit/audit.rules audit/audit.rules.prev audit/rules.d/60-amethystora.rules audit/rules.d/61-amethystora-home.rules \
 brave/policies/managed/10-amethystora.json chromium/policies/managed/10-amethystora.json brave/policies/managed/11-amethystora-privacy.json chromium/policies/managed/11-amethystora-privacy.json \
 firefox/policies/policies.json modprobe.d/tuned.conf opt/chrome/policies/managed/10-amethystora.json opt/chrome/policies/managed/11-amethystora-privacy.json \
@@ -2345,6 +2345,16 @@ pull_key_rule_as_written() {
     ! grep -qvE '^(# Pulling the chosen USB device out locks or powers off the computer: ame security pull-key|# device: [0-9a-f]{4}:[0-9a-f]{4}:[A-Za-z0-9#+.:=@_-]{1,64}|ACTION=="remove", SUBSYSTEM=="usb", ENV\{DEVTYPE\}=="usb_device", ENV\{PRODUCT\}=="[0-9a-f]{1,4}/[0-9a-f]{1,4}/\*", RUN\+="/usr/bin/systemctl --no-block start amethystora-pull-key\.service")$' "$1" || return 1
     IFS=: read -r vendor product _ < <(sed -n 's/^# device: //p' "$1")
     [[ "$(grep '^ACTION' "$1")" == "ACTION==\"remove\", SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", ENV{PRODUCT}==\"$(printf '%x/%x' "0x${vendor}" "0x${product}")/*\", RUN+=\"/usr/bin/systemctl --no-block start amethystora-pull-key.service\"" ]]
+}
+
+# The drive the snapshots are kept on, a system disk for udisks, exactly as amethystora-snapshot-settings writes its rule,
+# for the drive /etc/amethystora/snapshot-location names
+snapshot_drive_rule_as_written() {
+    local uuid
+    uuid="$(sed -n 's/^uuid=\([0-9A-Za-z-]*\)$/\1/p' /etc/amethystora/snapshot-location 2>/dev/null | head -n 1)"
+    [[ -n "${uuid}" ]] || return 1
+    cmp -s "$1" <(printf '%s\n' "# The drive the home folders' snapshots are kept on (ame security ransomware location): the system's alone" \
+        "ENV{ID_FS_UUID}==\"${uuid}\", ENV{UDISKS_SYSTEM}=\"1\", ENV{UDISKS_IGNORE}=\"1\"")
 }
 
 # The lab devices' rules (ame system lab-devices on) as the image ships them
@@ -2433,6 +2443,8 @@ drift() {
         [[ "${rel}" == udev/rules.d/90-amethystora-wake.rules ]] && wake_rules_as_written "${etc}" && continue
         # The USB device whose pulling locks or powers off the computer (ame security pull-key), exactly as the helper writes its rule
         [[ "${rel}" == udev/rules.d/90-amethystora-pull-key.rules ]] && pull_key_rule_as_written "${etc}" && continue
+        # The drive the snapshots are kept on (ame security ransomware location), exactly as the helper writes its rule
+        [[ "${rel}" == udev/rules.d/60-amethystora-snapshot-drive.rules ]] && snapshot_drive_rule_as_written "${etc}" && continue
         # Seat access to debug probes, serial adapters and logic analysers (ame system lab-devices on), byte for byte as shipped
         [[ "${rel}" == udev/rules.d/70-amethystora-lab-devices.rules ]] && cmp -s "${etc}" "${LAB_DEVICES_RULES}" && continue
         # External screens' brightness, exactly as ame desktop screen-brightness on copies it (the report says it is on)

@@ -7,6 +7,8 @@
 #   amethystora-snapshot-settings sizes on|off      measure that space, with btrfs quota groups (root)
 #   amethystora-snapshot-settings group             the quota group a new snapshot joins, while they are measured
 #   amethystora-snapshot-settings every             how many seconds apart they are taken, and nothing else
+#   amethystora-snapshot-settings location PATH|default   where they are kept (root)
+#   amethystora-snapshot-settings missing fallback|skip   what happens while that drive is not there (root)
 #
 # How often is a drop-in for amethystora-home-snapshot.timer in /etc, which only this writes and whose second line
 # says the value; without one the timer's own, every hour, holds. What is said is what systemd has, the timer's
@@ -25,10 +27,22 @@
 # still holds it, so they would say every snapshot takes nothing: with those on, nothing is said either. sizes off
 # turns quota groups off only when sizes on turned them on (/var/lib/amethystora/snapshot-sizes says so).
 #
+# Where they are kept is /etc/amethystora/snapshot-location, which amethystora-home-snapshot reads (its header says how
+# each is kept): /var/home/.snapshots without one. A folder named must be one that no account can reach to change: its
+# own path and every folder on the way to it root's and written by root alone, no link on the way, on btrfs, and empty
+# or holding only snapshots. On another drive than the home folders', that drive must be mounted by the system at every
+# start (an /etc/fstab line or a mount unit, never mounted for an account under /media or /run/media, and never with an
+# option that lets an account unmount it or delete a subvolume), and a udev rule marks it a system disk that udisks
+# neither shows nor lets an account format or unmount without an administrator's password. Its snapshots are counted
+# on that drive, so they are not measured here (sizes "elsewhere"). The snapshots of a folder no longer named stay
+# where they were, which is said; those of /var/home/.snapshots move into the folder named, at the next snapshot.
+#
 # AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_TIMER_DIR, AMETHYSTORA_SNAPSHOT_SYSFS, AMETHYSTORA_SNAPSHOT_SIZES,
 # AMETHYSTORA_SNAPSHOT_PRUNED and AMETHYSTORA_SNAPSHOT_TEST are for build_files/shared/test-snapshot-exclude.sh, which runs
-# against stand-ins: with the last one set nothing is changed in systemd, and the btrfs, systemctl and systemd-analyze on
-# the PATH are the test's.
+# against stand-ins: with the last one set nothing is changed in systemd or udev, and the btrfs, systemctl,
+# systemd-analyze and findmnt on the PATH are the test's. AMETHYSTORA_SNAPSHOT_LOCATION, AMETHYSTORA_SNAPSHOT_LOCATION_STATE,
+# AMETHYSTORA_SNAPSHOT_UDEV, AMETHYSTORA_SNAPSHOT_OWNER (the owner the folders on the way must have) and
+# AMETHYSTORA_SNAPSHOT_TRUSTED (the folder from which they are looked at) are test-snapshot-location.sh's.
 
 set -euo pipefail
 
@@ -41,6 +55,12 @@ SIZES="${AMETHYSTORA_SNAPSHOT_SIZES:-/var/lib/amethystora/snapshot-sizes}"
 # How long the latest snapshot took to leave the folders out, as amethystora-home-snapshot writes it
 PRUNED="${AMETHYSTORA_SNAPSHOT_PRUNED:-/var/lib/amethystora/snapshot-pruned}"
 TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
+LOCATION="${AMETHYSTORA_SNAPSHOT_LOCATION:-/etc/amethystora/snapshot-location}"
+STATE="${AMETHYSTORA_SNAPSHOT_LOCATION_STATE:-/var/lib/amethystora/snapshot-location-state}"
+UDEV_RULE="${AMETHYSTORA_SNAPSHOT_UDEV:-/etc/udev/rules.d/60-amethystora-snapshot-drive.rules}"
+OWNER="${AMETHYSTORA_SNAPSHOT_OWNER:-0}"
+TRUSTED="${AMETHYSTORA_SNAPSHOT_TRUSTED:-/}"
+TAKER=/usr/libexec/amethystora-home-snapshot
 GROUP=1/100
 NAME='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$'
 # The values, in order, and what each is for systemd and in seconds
@@ -52,7 +72,7 @@ declare -A WORDS=([15min]="every 15 minutes" [30min]="every 30 minutes" [hourly]
 
 usage() {
     local IFS='|'
-    echo "usage: amethystora-snapshot-settings show [--json] | frequency ${FREQUENCIES[*]} | sizes on|off | group | every" >&2
+    echo "usage: amethystora-snapshot-settings show [--json] | frequency ${FREQUENCIES[*]} | sizes on|off | group | every | location PATH|default | missing fallback|skip" >&2
     exit 64
 }
 
@@ -132,6 +152,7 @@ sysfs() {
 
 # off, simple, measuring or ready: whether btrfs counts what each snapshot holds alone, and has counted it
 sizes_state() {
+    [[ "$(kind)" != drive ]] || { echo elsewhere; return; }
     local qgroups
     qgroups="$(sysfs)/qgroups"
     [[ -d "${qgroups}" ]] || { echo off; return; }
@@ -161,6 +182,48 @@ snapshot_sizes() {
     done
 }
 
+# The folder named and its file system's UUID, and what happens while it is not there, as amethystora-home-snapshot reads them
+WHERE=""
+WHERE_UUID=""
+MISSING=fallback
+read_location() {
+    local key value
+    WHERE=""
+    WHERE_UUID=""
+    MISSING=fallback
+    [[ -f "${LOCATION}" && ! -L "${LOCATION}" ]] || return 0
+    while IFS='=' read -r key value; do
+        case "${key}" in
+            path) WHERE="${value}" ;;
+            uuid) WHERE_UUID="${value}" ;;
+            missing) [[ "${value}" == skip ]] && MISSING=skip ;;
+        esac
+    done < <(LC_ALL=C grep -E '^(path|uuid|missing)=[^[:cntrl:]]*$' "${LOCATION}" || true)
+    [[ "${WHERE}" == /?* && "${WHERE}" != "${HOMES}" && "${WHERE}" != "${HOMES}/"* ]] || WHERE=""
+    return 0
+}
+read_location
+
+# home (the snapshots' own folder), same (a folder on the home folders' disk) or drive (another drive)
+kind() {
+    [[ -n "${WHERE}" ]] || { echo home; return; }
+    if [[ "${WHERE_UUID}" == "$(findmnt -no UUID -T "${HOMES}" 2>/dev/null | head -n 1)" ]]; then echo same; else echo drive; fi
+}
+
+write_location() {
+    local tmp
+    mkdir -p -- "${LOCATION%/*}"
+    tmp="$(mktemp "${LOCATION}.XXXXXX")"
+    {
+        echo "# Where the snapshots of the home folders are kept, and what happens while that drive is not there:"
+        echo "# ame security ransomware location. Written by amethystora-snapshot-settings, read by amethystora-home-snapshot."
+        [[ -z "${WHERE}" ]] || printf 'path=%s\nuuid=%s\n' "${WHERE}" "${WHERE_UUID}"
+        printf 'missing=%s\n' "${MISSING}"
+    } >"${tmp}"
+    chmod 0644 -- "${tmp}"
+    mv -f -- "${tmp}" "${LOCATION}"
+}
+
 cmd_show() {
     local json=false frequency every state total=null rows group=false here=false group_here=false took seconds="" files=""
     [[ "${1:-}" == --json ]] && json=true
@@ -173,12 +236,25 @@ cmd_show() {
     [[ -d "$(sysfs)/qgroups/${GROUP/\//_}" ]] && group=true
     [[ "${state}" == ready && "${group}" == true ]] && total="$(bytes "$(sysfs)/qgroups/${GROUP/\//_}/exclusive")"
     rows="$(snapshot_sizes "${state}")"
+    local where_kind reach="" since="" why=""
+    where_kind="$(kind)"
+    if [[ "${where_kind}" != home ]]; then
+        reach=true
+        read -r reach since why _ 2>/dev/null <"${STATE}" || true
+        if [[ "${reach}" == missing && "${since}" =~ ^[0-9]+$ ]]; then reach=false; else reach=true since="" why=""; fi
+    fi
     if [[ "${json}" == true ]]; then
         jq -n --arg frequency "${frequency}" --argjson every "${every}" --arg state "${state}" \
             --argjson total "${total}" --argjson group "${group}" --argjson here "${here}" --argjson group_here "${group_here}" --arg rows "${rows}" \
             --arg seconds "${seconds}" --arg files "${files}" \
+            --arg where "${WHERE:-${SNAPSHOTS}}" --arg kind "${where_kind}" --arg missing "${MISSING}" --arg reach "${reach}" \
+            --arg since "${since}" --arg why "${why}" \
             --argjson frequencies "$(printf '%s\n' "${FREQUENCIES[@]}" | jq -Rsc 'split("\n") | map(select(. != ""))')" '
             {version: 1, $frequency, $every, $frequencies,
+             location: {path: $where, $kind, $missing,
+                        reachable: (if $reach == "" then null else ($reach == "true") end),
+                        missing_since: (if $since == "" then null else ($since | tonumber) end),
+                        why: (if $why == "" then null else $why end)},
              pruned: (if $seconds == "" then null else {seconds: ($seconds | tonumber), files: ($files | tonumber)} end),
              sizes: {$state, on: $group, $total, enabled_here: $here, $group_here},
              snapshots: [$rows | split("\n")[] | select(. != "") | split("\t") | {id: .[0], exclusive: (.[1] | fromjson)}]}'
@@ -190,10 +266,30 @@ cmd_show() {
         echo "Snapshots taken:  ${WORDS[${frequency}]} (${frequency})"
     fi
     [[ -n "${seconds}" ]] && echo "Leaving out:      ${files} files took ${seconds} s in the latest snapshot"
+    case "${where_kind}" in
+        home) echo "Kept in:          ${SNAPSHOTS}" ;;
+        same) echo "Kept in:          ${WHERE}, on the home folders' disk" ;;
+        drive) echo "Kept in:          ${WHERE}, on another drive, each sent there after it is taken" ;;
+    esac
+    if [[ "${where_kind}" != home ]]; then
+        if [[ "${MISSING}" == skip ]]; then
+            echo "While it is away: none is taken until it is back"
+        else
+            echo "While it is away: they are kept on the home folders' disk, and moved there once it is back"
+        fi
+        if [[ "${reach}" == false ]]; then
+            if [[ "${why}" == send ]]; then
+                echo "Not reachable:    sending to it has failed since $(date -d "@${since}" '+%Y-%m-%d %H:%M')"
+            else
+                echo "Not reachable:    not there since $(date -d "@${since}" '+%Y-%m-%d %H:%M')"
+            fi
+        fi
+    fi
     case "${state}" in
         off) echo "Space they hold:  not measured. Measure it with: ame security ransomware sizes on" ;;
         simple) echo "Space they hold:  not known: simple quotas are on, which cannot tell what a snapshot holds alone" ;;
         measuring) echo "Space they hold:  being measured, which takes a while the first time" ;;
+        elsewhere) echo "Space they hold:  on the drive they are kept on, which is not measured here" ;;
         ready)
             if [[ "${total}" != null ]]; then
                 echo "Space they hold:  $(numfmt --to=si --suffix=B "${total}") all together, which deleting every one would free"
@@ -252,6 +348,8 @@ cmd_sizes() {
     [[ -n "${TEST}" || ( "$(stat -f -c %T "${HOMES}" 2>/dev/null)" == btrfs && "$(stat -c %i "${HOMES}" 2>/dev/null)" == 256 ) ]] ||
         fail "The home folders are not on a btrfs subvolume of their own, so there are no snapshots to measure."
     state="$(sizes_state)"
+    [[ "$1" == off || "${state}" != elsewhere ]] ||
+        fail "The snapshots are kept on another drive, so the space they hold is not on this disk to measure."
     if [[ "$1" == off ]]; then
         sizes_off
         return
@@ -322,9 +420,160 @@ sizes_off() {
     echo "${said}"
 }
 
+# PATH and every folder on the way to it are root's and written by root alone (from TRUSTED, which the test sets),
+# and none is a link
+owned_all_the_way() {
+    local at="$1" mode owner
+    while :; do
+        [[ ! -L "${at}" ]] || fail "${at} is a link: name the folder it leads to."
+        read -r owner mode < <(stat -c '%u %a' -- "${at}") || fail "${at} cannot be looked at."
+        [[ "${owner}" == "${OWNER}" ]] || fail "${at} is not root's, so its owner could delete the snapshots: name a folder of root's."
+        (( (8#${mode} & 8#022) == 0 )) || fail "${at} can be written by others than root, who could delete the snapshots: name a folder only root writes to."
+        [[ "${at}" != "${TRUSTED}" && "${at}" != / ]] || return 0
+        at="${at%/*}"
+        at="${at:-/}"
+    done
+}
+
+# The mount the folder is on, if it is on another drive, is the system's own, at every start, out of the accounts' reach
+mounted_for_good() {
+    local target="$1" options fstab unit
+    case "${target}" in
+        /media/* | /run/media/* | /run/user/*)
+            fail "${target} is mounted for an account, who can unmount it or format the drive: mount it at every start with an /etc/fstab line (with nofail), such as at /var/mnt/snapshots." ;;
+    esac
+    options="$(findmnt -no OPTIONS -T "${target}" 2>/dev/null | head -n 1)"
+    [[ ",${options}," != *,user_subvol_rm_allowed,* ]] ||
+        fail "${target} is mounted with user_subvol_rm_allowed, which lets an account delete a snapshot: mount it without."
+    if fstab="$(findmnt -s -no OPTIONS -M "${target}" 2>/dev/null)" && [[ -n "${fstab}" ]]; then
+        [[ ! ",${fstab}," =~ ,(user|users|owner|group), ]] ||
+            fail "/etc/fstab lets an account mount and unmount ${target} (user, users, owner or group): take that option out."
+        return 0
+    fi
+    if [[ -z "${TEST}" ]]; then
+        unit="$(systemd-escape -p --suffix=mount -- "${target}")"
+        [[ "$(systemctl show -p FragmentPath --value -- "${unit}" 2>/dev/null)" == /etc/* ]] && return 0
+    fi
+    fail "${target} is not mounted at every start, so the snapshots would stop when it is not: add an /etc/fstab line for it (with nofail), or a mount unit in /etc/systemd/system."
+}
+
+cmd_location() {
+    [[ $# -eq 1 && -n "$1" ]] || usage
+    need_root location "$1"
+    local want="$1" before="${WHERE}" before_kind uuid fstype target name
+    before_kind="$(kind)"
+    if [[ "${want}" == default || "${want}" == "${SNAPSHOTS}" ]]; then
+        [[ -n "${before}" ]] || { echo "The snapshots are kept in ${SNAPSHOTS} already."; return 0; }
+        WHERE=""
+        WHERE_UUID=""
+        write_location
+        drive_rule ""
+        place
+        echo "The snapshots are kept in ${SNAPSHOTS} from the next one on."
+        if [[ -n "$(dated_in "${before}")" ]]; then
+            echo "Those already taken stay in ${before}: they are deleted only by hand there (sudo btrfs subvolume delete ${before}/<date_time>)."
+        fi
+        return 0
+    fi
+    local LC_ALL=C
+    [[ "${want}" != *[[:cntrl:]]* ]] || fail "The folder's name has a control character: name another."
+    [[ "${want}" == /* ]] || fail "Name the folder by its whole path, from /."
+    want="${want%/}"
+    [[ "${want}" != *//* && "/${want}/" != */./* && "/${want}/" != */../* ]] || fail "Name the folder as it is, without . or .. or //."
+    [[ "${want}" != "${HOMES}" && "${want}" != "${HOMES}/"* ]] ||
+        fail "A folder inside the home folders is not one to keep their snapshots in: name one outside ${HOMES}, or default."
+    [[ -d "${want%/*}/" ]] || fail "There is no folder ${want%/*}: make it first, or name another."
+    owned_all_the_way "${want%/*}"
+    if [[ -e "${want}" || -L "${want}" ]]; then
+        [[ -d "${want}" ]] || fail "${want} is not a folder."
+        owned_all_the_way "${want}"
+        while IFS= read -r name; do
+            [[ "${name}" =~ ${NAME} || "${name}" == .taking ]] ||
+                fail "${want} holds other things than snapshots (${name}): name an empty folder, which can be made for them."
+        done < <(ls -A -- "${want}")
+    fi
+    fstype="$(findmnt -no FSTYPE -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    [[ "${fstype}" == btrfs ]] || fail "${want} is not on btrfs (${fstype:-not known}), which the snapshots need: format that drive as btrfs, or name another."
+    uuid="$(findmnt -no UUID -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    [[ "${uuid}" =~ ^[0-9A-Za-z-]+$ ]] || fail "The file system of ${want} has no UUID to know it by."
+    target="$(findmnt -no TARGET -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    if [[ "${uuid}" != "$(findmnt -no UUID -T "${HOMES}" 2>/dev/null | head -n 1)" ]]; then
+        mounted_for_good "${target}"
+    fi
+    [[ -d "${want}" ]] || mkdir -m 0755 -- "${want}"
+    chmod 0755 -- "${want}"
+    WHERE="${want}"
+    WHERE_UUID="${uuid}"
+    if [[ "$(kind)" == drive ]]; then
+        drive_rule "${uuid}"
+    else
+        drive_rule ""
+    fi
+    write_location
+    place
+    if [[ "$(kind)" == drive ]]; then
+        echo "The snapshots are kept in ${WHERE} from the next one on: each is sent there after it is taken, and only the latest stays on this disk as well."
+        echo "Those taken before move there at the next one, which takes as long as copying the home folders once."
+    else
+        echo "The snapshots are kept in ${WHERE} from the next one on, and those taken before move there with it."
+    fi
+    if [[ "${before_kind}" != home && "${before}" != "${WHERE}" && -n "$(dated_in "${before}")" ]]; then
+        echo "Those already taken in ${before} stay there: they are deleted only by hand (sudo btrfs subvolume delete ${before}/<date_time>)."
+    fi
+}
+
+cmd_missing() {
+    [[ $# -eq 1 && ( "$1" == fallback || "$1" == skip ) ]] || usage
+    need_root missing "$1"
+    MISSING="$1"
+    write_location
+    [[ -n "${TEST}" ]] || /usr/libexec/amethystora-security-config note snapshot-missing "$1" >/dev/null 2>&1 || true
+    if [[ "$1" == skip ]]; then
+        echo "While the drive the snapshots are kept on is away, none is taken until it is back, and the report says so."
+    else
+        echo "While the drive the snapshots are kept on is away, they are kept on the home folders' disk and moved there once it is back, and the report says so."
+    fi
+}
+
+# The snapshots in FOLDER, by name
+dated_in() {
+    local dir
+    for dir in "$1"/*; do
+        [[ "${dir##*/}" =~ ${NAME} && -d "${dir}" ]] && echo "${dir##*/}"
+    done
+    return 0
+}
+
+# A drive the snapshots are kept on is a system disk for udisks, which then neither shows it nor lets an account format
+# or unmount it without an administrator's password; UUID nothing takes the rule away
+drive_rule() {
+    if [[ -z "$1" ]]; then
+        [[ -e "${UDEV_RULE}" ]] || return 0
+        rm -f -- "${UDEV_RULE}"
+    else
+        mkdir -p -- "${UDEV_RULE%/*}"
+        printf '%s\n' "# The drive the home folders' snapshots are kept on (ame security ransomware location): the system's alone" \
+            "ENV{ID_FS_UUID}==\"$1\", ENV{UDISKS_SYSTEM}=\"1\", ENV{UDISKS_IGNORE}=\"1\"" >"${UDEV_RULE}.new"
+        chmod 0644 -- "${UDEV_RULE}.new"
+        mv -f -- "${UDEV_RULE}.new" "${UDEV_RULE}"
+    fi
+    [[ -n "${TEST}" ]] && return 0
+    udevadm control --reload 2>/dev/null || true
+    [[ -z "$1" ]] || udevadm trigger --action=change --subsystem-match=block --property-match=ID_FS_UUID="$1" 2>/dev/null || true
+}
+
+# The folder named mounted where the snapshots are read, and what costs nothing moved, now rather than at the next one
+place() {
+    [[ -z "${TEST}" ]] || return 0
+    "${TAKER}" --place || echo "The snapshots' folder is mounted again at the next snapshot." >&2
+    /usr/libexec/amethystora-security-config note snapshot-location "$(kind)" >/dev/null 2>&1 || true
+}
+
 # The group a new snapshot joins, or nothing while they are not measured
 cmd_group() {
-    [[ "$(sizes_state)" != off && "$(sizes_state)" != simple && -d "$(sysfs)/qgroups/${GROUP/\//_}" ]] && echo "${GROUP}"
+    local state
+    state="$(sizes_state)"
+    [[ "${state}" != off && "${state}" != simple && "${state}" != elsewhere && -d "$(sysfs)/qgroups/${GROUP/\//_}" ]] && echo "${GROUP}"
     return 0
 }
 
@@ -334,5 +583,7 @@ case "${1:-}" in
     sizes) shift; cmd_sizes "$@" ;;
     group) shift; cmd_group "$@" ;;
     every) shift; [[ $# -eq 0 ]] || usage; frequency_now | cut -f2 ;;
+    location) shift; cmd_location "$@" ;;
+    missing) shift; cmd_missing "$@" ;;
     *) usage ;;
 esac

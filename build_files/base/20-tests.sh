@@ -1507,10 +1507,17 @@ grep -qx 'OnCalendar=hourly' /usr/lib/systemd/system/amethystora-home-snapshot.t
 [[ "$(systemctl is-enabled amethystora-snapshot-exclude-recover.service)" == enabled ]]
 grep -qx 'ConditionPathExists=|/var/home/.amethystora-snapshot-exclude' /usr/lib/systemd/system/amethystora-snapshot-exclude-recover.service
 grep -qx 'ExecStart=/usr/libexec/amethystora-snapshot-exclude recover --at-boot' /usr/lib/systemd/system/amethystora-snapshot-exclude-recover.service
+# Where they are kept: the snapshots' own folder until a folder is named, and the unit that mounts one at every start
+test ! -e /etc/amethystora/snapshot-location
+test ! -e /etc/udev/rules.d/60-amethystora-snapshot-drive.rules
+[[ "$(systemctl is-enabled amethystora-snapshot-location.service)" == enabled ]]
+grep -qx 'ConditionPathExists=/etc/amethystora/snapshot-location' /usr/lib/systemd/system/amethystora-snapshot-location.service
+grep -qx 'ExecStart=/usr/libexec/amethystora-home-snapshot --place' /usr/lib/systemd/system/amethystora-snapshot-location.service
 grep -q 'amethystora/snapshot-excludes' /usr/libexec/amethystora-security-watch
 grep -q '^ransomware ACTION="" \*MORE:' /usr/share/amethystora/just/security.just
 grep -q 'exec /usr/libexec/amethystora-backup-exclude' /usr/share/amethystora/just/backup.just
 bash /ctx/build_files/shared/test-snapshot-exclude.sh
+bash /ctx/build_files/shared/test-snapshot-location.sh
 # GNOME's own rest reminders are what ame desktop breaks writes: the key and its two kinds of break are there
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.break-reminders selected-breaks)" == "@as []" ]]
 GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.desktop.break-reminders.eyesight | grep -qx interval-seconds

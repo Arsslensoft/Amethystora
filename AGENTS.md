@@ -1574,6 +1574,26 @@ report's `backup-runs` check reads `status`. Never work out a point, a path or a
   consistent (turning them on waits for btrfs's first count, `rescan -W`, before any snapshot joins the group), never
   with simple quotas; `sizes off` undoes only what `sizes on` did (`/var/lib/amethystora/snapshot-sizes`: enabled, group), members out of the group first. All three are on the agent's never list but reading.
   `test-snapshot-exclude.sh` holds the helpers and the snapshot to stand-ins, suite 70 all of it on a real disk.
+- **Where the snapshots are kept** (`ame security ransomware location`, `amethystora-snapshot-settings location|missing`,
+  `/etc/amethystora/snapshot-location`: `path=`, `uuid=` of its file system, `missing=fallback|skip`). Everything that
+  reads the snapshots keeps reading `/var/home/.snapshots`: with a folder named, `amethystora-home-snapshot` bind-mounts
+  it there (nosuid, nodev), at every snapshot and at start (`amethystora-snapshot-location.service`, `--place`, which
+  takes and sends nothing), and reaches what is under the mount through a private, non-recursive bind of the homes. A
+  folder on the home folders' disk is snapshotted into directly. btrfs cannot snapshot onto another disk, so on another
+  drive each is taken in `/var/home/.snapshots-sending` and sent (`btrfs send -p` the one before | `receive`), and only
+  the latest stays there as the next one's parent (a read-only subvolume cannot be moved between folders, so the
+  parent never moves); one received half (not read-only) is deleted and sent again, one the drive cannot match whole.
+  While the folder is away (another UUID at its path, gone, or a send failing), `fallback` keeps taking them in
+  `.snapshots-sending`, shown at `.snapshots` and thinned out but for the oldest, and `skip` takes none;
+  `/var/lib/amethystora/snapshot-location-state` says so, and the report's `snapshot-location` check with it. A folder
+  is taken only where no account can reach it (the maintainer's request of 2026-12-16): root's all the way and written
+  by root alone, no link on the way, outside the homes, btrfs, empty or only snapshots; on another drive mounted at
+  every start (fstab without `user`/`users`/`owner`/`group`, or a mount unit in /etc), never under /media or /run/media,
+  never `user_subvol_rm_allowed`, and given `60-amethystora-snapshot-drive.rules` (`UDISKS_SYSTEM`, `UDISKS_IGNORE`),
+  which the watcher accepts only as written for that UUID. The snapshots of `/var/home/.snapshots` move into a folder
+  named; those of a folder no longer named stay there, said. Sizes are not measured on another drive (`elsewhere`).
+  The agent sandbox hides the folder named and `.snapshots-sending`; the never list keeps all of it the person's.
+  `test-snapshot-location.sh` holds it to stand-ins.
 - **The last good backup** is the stamp `amethystora-backup` writes to
   `~/.local/state/amethystora/backup-last-success`. A daily run with none for 7 days is stale, which the
   window and the report's `backup-runs` check say. The security watcher runs as root, sees no account's
