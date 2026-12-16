@@ -499,6 +499,11 @@ def generate_changelog(
                 PATTERN_PKGREL_CHANGED.format(prev=prev_versions[pkg], new=v),
             )
 
+    # A major package the images do not have (Nvidia, the DX packages, paused) has no row, and a table left with no
+    # row no heading: never a {pkgrel:...} placeholder in a release
+    changelog = re.sub(r"^\| \*\*[^\n]*\*\* \| \{pkgrel:[^}]+\} \|\n", "", changelog, flags=re.M)
+    changelog = re.sub(r"^### [^\n]+\n\| Name \| Version \|\n\| --- \| --- \|\n(?=\n)", "", changelog, flags=re.M)
+
     changes = ""
     changes += get_commits(prev_manifests, manifests, workdir)
     common = calculate_changes(common, prev_versions, versions)
