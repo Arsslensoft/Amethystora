@@ -247,6 +247,8 @@ const HIDDEN = kind === 'installer' ? ['network', 'date-time', 'accounts'] : ['a
 const PASSED = ['network', 'date-time', 'installation-source', 'software-selection'];
 // Two hours from the live ISO: the copy it installs is read from the squashed system on a virtual DVD
 const INSTALL_MINUTES = kind === 'live' ? 120 : 75;
+// ...but neither the page nor the installer's logs changing for this long is a hang, not a slow copy
+const STALLED_MINUTES = 20;
 // The live session's Install entry, which runs liveinst. anaconda-live installs it as liveinst.desktop, and livesys's
 // GNOME setup renames it anaconda.desktop at every start (GNOME Shell's dash wants that name): the session has only that one.
 // Not a glob of *anaconda*: it finds anaconda-webui's anaconda-gnome-control-center.desktop first, which is not the installer
@@ -277,7 +279,15 @@ while True:
         threading.Thread(target=pipe, args=(a, b), daemon=True).start()
 `;
 const onPage = (id) => `location.hash === '#/anaconda-screen-${id}'`;
-const installerLog = async () => (await value('echo "--- anaconda.log"; grep -vE " DBG " /tmp/anaconda.log 2>/dev/null | tail -n 25 | cut -c1-300', 30).catch(() => '(the installer does not answer)'));
+// What the installer was doing when a step failed: its own log, and, for an installation that hangs (one stopped on the live
+// ISO at "Setting disklabel on /dev/vda" with nothing in anaconda.log to say why), what storage and the programs it ran
+// say, the kernel's hung tasks, and who holds the disk
+const installerLog = async () => (await value('echo "--- anaconda.log"; grep -vE " DBG " /tmp/anaconda.log 2>/dev/null | tail -n 25 | cut -c1-300; ' +
+  'echo "--- storage.log"; grep -vE " DBG " /tmp/storage.log 2>/dev/null | tail -n 25 | cut -c1-300; ' +
+  'echo "--- program.log"; tail -n 20 /tmp/program.log 2>/dev/null | cut -c1-300; ' +
+  'echo "--- the kernel"; journalctl -k -b --no-pager -o cat -n 400 2>/dev/null | grep -iE "blocked for more than|hung_task|vda|I/O error|dm-" | tail -n 15 | cut -c1-300; ' +
+  'echo "--- the disk"; lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS /dev/vda 2>&1 | head -n 12; fuser -vm /dev/vda* 2>&1 | head -n 10; ' +
+  'echo "--- udisks and blivet"; journalctl -b --no-pager -o cat -n 15 -u udisks2 2>/dev/null | cut -c1-300', 60).catch(() => '(the installer does not answer)'));
 
 async function webInstall() {
   if (kind === 'live') {
@@ -331,10 +341,24 @@ async function webInstall() {
   const optionOf = (prefix, id) => `[id^="${prefix}-option-"][id$="-${id}"]`;
   // Next, and Next again past the pages a person passes as they come, to target: any other page is an error. A hidden page
   // passed on the way is caught at the review
+  // A click on Next as soon as it can be clicked is sometimes lost while the page still checks what was typed (the page
+  // stayed, Next shown and usable, for 180 s): clicked again while the page has not moved and Next is still there to click,
+  // which can never pass a page, since a page that moved has no such Next
+  const nextFrom = async (from) => {
+    const moved = `location.hash !== ${JSON.stringify(from)} && location.hash`;
+    for (let tries = 1; ; tries++) {
+      await next();
+      try {
+        return await b.until(moved, `the page after ${from}`, tries < 4 ? 30 : 90);
+      } catch (error) {
+        if (tries >= 4 || !(await b.evaluate(b.usable('#installation-next-btn')).catch(() => false))) throw error;
+        note(`Next on ${from} led nowhere in 30 s: clicked again (${tries + 1})`);
+      }
+    }
+  };
   const nextTo = async (target) => {
     for (let from = await b.evaluate('location.hash'); ;) {
-      await next();
-      const at = await b.until(`location.hash !== ${JSON.stringify(from)} && location.hash`, `the page after ${from}`, 180);
+      const at = await nextFrom(from);
       if (at === `#/anaconda-screen-${target}`) return;
       const page = at.replace('#/anaconda-screen-', '');
       if (!PASSED.includes(page)) throw new Error(`Next led to ${at}, not to the ${target} page`);
@@ -454,9 +478,26 @@ async function webInstall() {
         await b.until(`${onPage('progress')} || Boolean(document.querySelector('[class*="progress-stepper"]'))`, 'the progress page', 120);
       })
       && await step('Anaconda installs, and says it has', async () => {
-        const end = await b.until("document.querySelector('.anaconda-screen-progress-status-success') ? 'success' : " +
-          "(document.querySelector('.anaconda-screen-progress-status-danger, #critical-error-bz-report-modal, #anaconda-screen-progress-installation-error-dialog') ? 'failed' : '')",
-        'the end of the installation', INSTALL_MINUTES * 60);
+        // Until it ends, for INSTALL_MINUTES at most; but an installation whose page and logs have not changed for
+        // STALLED_MINUTES has hung (a whole one takes about 15), and is said then, not two hours later
+        const ended = "document.querySelector('.anaconda-screen-progress-status-success') ? 'success' : " +
+          "(document.querySelector('.anaconda-screen-progress-status-danger, #critical-error-bz-report-modal, #anaconda-screen-progress-installation-error-dialog') ? 'failed' : '')";
+        const shown = "(document.querySelector('[class*=\"wizard__main\"]') || document.body).innerText.slice(0, 2000)";
+        let end = '';
+        let last = '';
+        let since = Date.now();
+        for (const until = Date.now() + INSTALL_MINUTES * 60000; !end && Date.now() < until; await sleep(10000)) {
+          end = await b.evaluate(ended).catch(() => '');
+          if (end) break;
+          const now = `${await b.evaluate(shown).catch(() => '')}|${await value('stat -c %s /tmp/anaconda.log /tmp/storage.log /tmp/program.log /tmp/packaging.log 2>/dev/null | paste -sd+', 30).catch(() => '')}`;
+          if (now !== last) {
+            last = now;
+            since = Date.now();
+          } else if (Date.now() - since > STALLED_MINUTES * 60000) {
+            throw new Error(`the installation has not moved for ${STALLED_MINUTES} minutes, at:\n${last.split('|')[0].slice(0, 600)}`);
+          }
+        }
+        if (!end) throw new Error(`waited ${INSTALL_MINUTES} minutes for the end of the installation`);
         if (end !== 'success') throw new Error('the installation failed');
       })
       && await step('Reboot ends the installer', async () => {

@@ -30,8 +30,18 @@ if [[ -n "${VMLAB_VOLUME:-}" ]]; then
 else
     docker cp "${iso}" "amevm:${LAB}/${kind}.iso"
 fi
+# Tried twice: the installer's web interface sometimes fails on its own (a lost click, an installation that hangs), which
+# blocked every automatic update of the base image, whose pull requests run this. A second try that passes still says,
+# as a warning on the run, that the first did not, and keeps the first's files beside it; a change that breaks the ISOs
+# fails both. Each try starts from a new disk and a new folder of results (iso.mjs)
 status=0
-docker exec amevm sh -c "cd ${LAB} && node iso.mjs ${kind} ${LAB}/${kind}.iso $*" || status=$?
+for try in 1 2; do
+    status=0
+    docker exec amevm sh -c "cd ${LAB} && node iso.mjs ${kind} ${LAB}/${kind}.iso $*" || status=$?
+    [[ "${status}" -ne 0 && "${try}" -eq 1 ]] || break
+    echo "::warning::The ${kind} ISO's test failed once, and runs again: its first results are in iso/${kind}-first-try"
+    docker exec amevm sh -c "rm -rf /vm/iso/${kind}-first-try; cp -a /vm/iso/${kind} /vm/iso/${kind}-first-try; cp -f /vm/vms/iso-${kind}.serial /vm/vms/iso-${kind}.log /vm/iso/${kind}-first-try/ 2>/dev/null" || true
+done
 # The screenshots and the console beside the results, for the run's files
 docker exec amevm sh -c "cp -f /vm/vms/iso-${kind}.serial /vm/vms/iso-${kind}.log /vm/iso/${kind}/ 2>/dev/null; rm -f ${LAB}/${kind}.iso /vm/vms/iso-${kind}.qcow2" || true
 exit "${status}"
