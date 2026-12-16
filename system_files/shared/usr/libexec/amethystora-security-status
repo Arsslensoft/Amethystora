@@ -939,6 +939,25 @@ if [[ "${SNAPSHOT_TIMER}" == true ]]; then
                 "${SAID}"
         fi
     fi
+    # The drive they are kept on (ame security ransomware location), while amethystora-home-snapshot finds it away: what
+    # happens meanwhile is the setting's
+    read -r WHERE_STATE WHERE_SINCE WHERE_WHY WHERE_MEANWHILE _ 2>/dev/null </var/lib/amethystora/snapshot-location-state || true
+    WHERE="$(sed -n 's/^path=\(\/[^[:cntrl:]]*\)$/\1/p' /etc/amethystora/snapshot-location 2>/dev/null | head -n 1)"
+    if [[ -n "${WHERE}" && "${WHERE_STATE:-}" == missing && "${WHERE_SINCE:-}" =~ ^[0-9]+$ ]]; then
+        COMMAND="ame security ransomware location"
+        SINCE="$(date -d "@${WHERE_SINCE}" '+%Y-%m-%d %H:%M')"
+        if [[ "${WHERE_WHY:-}" == send ]]; then
+            TITLE="$(eval_gettext "The snapshots cannot be sent to \${WHERE}, where they are kept, since \${SINCE}")"
+        else
+            TITLE="$(eval_gettext "\${WHERE}, where the snapshots are kept, is not there since \${SINCE}")"
+        fi
+        if [[ "${WHERE_MEANWHILE:-}" == skip ]]; then
+            SAID="$(gettext "No snapshot is taken until it is back. Connect the drive, or choose where they are kept with:")"
+        else
+            SAID="$(gettext "They are kept on the home folders' disk meanwhile, and moved there once it is back. Connect the drive, or choose where they are kept with:")"
+        fi
+        report watching snapshot-location check "$(gettext "Ransomware protection")" "${TITLE}" "${SAID}"
+    fi
 fi
 
 # The daily backup, while it is on, is expected to have succeeded within the week, when Time Machine warns

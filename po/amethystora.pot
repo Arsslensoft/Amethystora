@@ -983,6 +983,24 @@ msgid_plural "${LEFT_OUT} folders are left out of them. See which with:"
 msgstr[0] ""
 msgstr[1] ""
 
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "The snapshots cannot be sent to ${WHERE}, where they are kept, since ${SINCE}"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "${WHERE}, where the snapshots are kept, is not there since ${SINCE}"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "No snapshot is taken until it is back. Connect the drive, or choose where they are kept with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "They are kept on the home folders' disk meanwhile, and moved there once it is back. Connect the drive, or choose where they are kept with:"
+msgstr ""
+
 #: usr/libexec/amethystora-security-status usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/backupdisk.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js
 msgid "Backups"
 msgstr ""
@@ -16517,11 +16535,80 @@ msgid "Measure the space the snapshots hold?"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "Keep them in another folder or on another drive"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Keep them on the home folders' disk again"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Choose what happens while the drive is away"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Where the snapshots are kept"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Which folder? (its whole path, such as /var/mnt/snapshots on a drive mounted there)"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Keep taking them on the home folders' disk, and move them there once it is back"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Take none until it is back"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "While the drive the snapshots are kept on is away"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "While the drive is away, the snapshots are taken on the home folders' disk as before, and moved to the drive once it is back. Protection never stops, and the home folders' disk holds them meanwhile."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "While the drive is away, no snapshot is taken, so what changes meanwhile is not kept: ransomware that strikes then can be undone only from the snapshots before, or from a backup. The home folders' disk holds none of them."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Do that from now on?"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "The snapshots are taken on the home folders' disk again, in /var/home/.snapshots. Those already kept elsewhere stay there."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Keep the snapshots on the home folders' disk?"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "A folder on the home folders' disk holds them as before. On another drive, each snapshot is sent there after it is taken, as what changed since the one before: the first takes as long as copying the home folders once, and the drive holds them all, which keeps them when this disk fails."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "The drive must be btrfs and mounted by the system at every start (an /etc/fstab line with nofail), never by Files for you: ransomware running as you can unmount or format a drive Files mounted. It becomes a system disk that only an administrator can unmount or format."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Keep the snapshots in ${value}?"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "Put files back"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
 msgid "Change how often"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Change where they are kept"
 msgstr ""
 
 #: usr/share/amethystora/just/security.just

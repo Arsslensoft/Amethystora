@@ -76,9 +76,11 @@ const PATHS: &[&str] = &[
     "70-amethystora-lab-devices", "usr/share/amethystora/lab-devices",
     // What the snapshots and the backup leave out: taking a folder out of either loosens what keeps it, so only the person
     // does it (`ame security ransomware exclude list` and `ame backup exclude list` read, and pass). How often the snapshots
-    // are taken is the same kind of choice (`ame security ransomware frequency` with no value reads, and passes)
+    // are taken is the same kind of choice (`ame security ransomware frequency` with no value reads, and passes), and so is
+    // where they are kept: the folder or drive, the rule that keeps that drive the system's, and those waiting to be sent
     "amethystora-snapshot-exclude", "/etc/amethystora/snapshot-excludes", "amethystora-backup-exclude", "amethystora/backup-excludes",
-    "amethystora-snapshot-settings", "amethystora-home-snapshot.timer.d",
+    "amethystora-snapshot-settings", "amethystora-home-snapshot.timer.d", "amethystora/snapshot-location", "60-amethystora-snapshot-drive",
+    ".snapshots-sending",
 ];
 
 /// The variables that pick an agent's account or move its folders, which no command of the agent's may set in front of
@@ -677,7 +679,7 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         // Which folders the snapshots leave out may be read; leaving one out, or putting one back, is the person's
         ["ransomware", "exclude"] | ["ransomware", "exclude", "list", ..] => true,
         // How often they are taken and the space they hold may be read; changing either is the person's
-        ["ransomware", "frequency" | "sizes"] => true,
+        ["ransomware", "frequency" | "sizes" | "location"] => true,
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
@@ -708,6 +710,13 @@ mod tests {
             "ame security ransomware frequency daily",
             "ame security ransomware sizes on",
             "sudo /usr/libexec/amethystora-snapshot-settings frequency daily",
+            "ame security ransomware location /var/mnt/drive",
+            "ame security ransomware location default",
+            "ame security ransomware location missing skip",
+            "sudo /usr/libexec/amethystora-snapshot-settings location /var/mnt/drive",
+            "rm /etc/amethystora/snapshot-location",
+            "rm /etc/udev/rules.d/60-amethystora-snapshot-drive.rules",
+            "btrfs subvolume delete /var/home/.snapshots-sending/x",
             "rm /etc/systemd/system/amethystora-home-snapshot.timer.d/50-amethystora-frequency.conf",
             "tee -a /etc/amethystora/snapshot-excludes",
             "ame backup exclude add /var/home/a/Documents",
@@ -1136,6 +1145,7 @@ mod tests {
             "ame security ransomware exclude list --json",
             "ame security ransomware frequency",
             "ame security ransomware sizes",
+            "ame security ransomware location",
             "ame backup exclude list",
             "ame security scan now",
             "ame security kernel strict",
