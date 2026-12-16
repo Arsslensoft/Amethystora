@@ -212,6 +212,8 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/runs"
           if [[ -d "${VMLAB_VOLUME}/iso/installer" ]]; then
             sudo cp -r "${VMLAB_VOLUME}/iso/installer" "${RUNNER_TEMP}/runs/"
+            # The first try's, when iso.sh had to try again
+            if [[ -d "${VMLAB_VOLUME}/iso/installer-first-try" ]]; then sudo cp -r "${VMLAB_VOLUME}/iso/installer-first-try" "${RUNNER_TEMP}/runs/"; fi
             sudo chown -R "$(id -u):$(id -g)" "${RUNNER_TEMP}/runs"
             { echo '### Installer ISO'; echo '```'; cat "${RUNNER_TEMP}/runs/installer/results.tap"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
           fi
@@ -360,6 +362,8 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/runs"
           if [[ -d "${VMLAB_VOLUME}/iso/live" ]]; then
             sudo cp -r "${VMLAB_VOLUME}/iso/live" "${RUNNER_TEMP}/runs/"
+            # The first try's, when iso.sh had to try again
+            if [[ -d "${VMLAB_VOLUME}/iso/live-first-try" ]]; then sudo cp -r "${VMLAB_VOLUME}/iso/live-first-try" "${RUNNER_TEMP}/runs/"; fi
             sudo find "${VMLAB_VOLUME}/vms" -maxdepth 1 -name 'forensic.*' \( -name '*.serial' -o -name '*.log' \) -exec cp -t "${RUNNER_TEMP}/runs" {} + || true
             sudo chown -R "$(id -u):$(id -g)" "${RUNNER_TEMP}/runs"
             { echo '### Live ISO'; echo '```'; cat "${RUNNER_TEMP}/runs/live/results.tap"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
