@@ -1,6 +1,8 @@
 [Unit]
 Description=Behaviour sensor (Falco), for the security watcher
 Documentation=https://falco.org/docs/
+# BEHAVIOUR defaults to off; skip without forking or creating namespaces when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
 # Falco's own units, which the image never enables, would run a second probe beside this one
 Conflicts=falco-modern-bpf.service falco-kmod.service falco-custom.service
 

@@ -187,33 +187,86 @@ fi
 # and an earlier version of this script handed it to the account, which made it root at the next boot.
 # Nothing of the account's runs yet this early in boot, so nothing can swap a name between look and act.
 
-# The real path of HOME/NAME, printed only when it is inside HOME and one word of plain characters. An
+# Resolves HOME/NAME into RESOLVED only when it is inside HOME and one word of plain characters. An
 # audit watch follows no link, so the rule names the real path; one that leads out of the home gets no
 # watch at all, since root would watch whatever the account pointed it at, and a watch on / is refused by
 # the kernel, which stops auditctl loading every rule after it, -e 2 included. auditctl also splits a rule
 # on spaces, and stops the same way at a line it cannot read.
-inside() {
-    local real
-    real="$(realpath -e -- "$1/$2" 2>/dev/null)" || return 1
-    [[ "${real}" == "$1"/* && "${real}" =~ ^[[:alnum:]._/@+-]+$ ]] && echo "${real}"
+# Fast path: since HOME is already canonical (realpath -q), walking plain non-symlink components in-process
+# proves the canonical path without forking realpath(1); any symlink or dot segment falls back to realpath -e.
+RESOLVED=""
+resolve_inside() {
+    local home="$1" rel="$2" p="${1}" comp fast=true
+    local -a comps
+    if [[ -n "${rel}" && "${rel}" != /* && "${rel}" != *//* ]]; then
+        IFS=/ read -ra comps <<<"${rel}"
+        for comp in "${comps[@]}"; do
+            if [[ -z "${comp}" || "${comp}" == "." || "${comp}" == ".." ]]; then
+                fast=false
+                break
+            fi
+            p+="/${comp}"
+            if [[ -L "${p}" ]]; then
+                fast=false
+                break
+            fi
+        done
+    else
+        fast=false
+    fi
+    if [[ "${fast}" == true ]]; then
+        [[ -e "${p}" ]] || return 1
+        RESOLVED="${p}"
+    else
+        RESOLVED="$(realpath -e -- "$1/$2" 2>/dev/null)" || return 1
+    fi
+    [[ "${RESOLVED}" == "$1"/* && "${RESOLVED}" =~ ^[[:alnum:]._/@+-]+$ ]]
 }
 
-# Gives the account back each folder on the way from its home to NAME that root owns: what an older version
-# of this script left behind when it made them as root with install -o. One name at a time, stopping at the
-# first that is not a plain folder reached without a link. Shared prefixes are checked once per account.
-give_back() {
-    local home="$1" uid="$2" gid="$3" part="$1" component
+inside() {
+    resolve_inside "$1" "$2" && printf '%s\n' "${RESOLVED}"
+}
+
+# Collects every plain non-symlink folder on the way from a canonical HOME to NAME that has not been
+# checked yet, so one batched stat(1) per home can find and give back any left owned by root by an older
+# version of this script. Stops at the first component that is a symlink or not a directory.
+collect_give_back() {
+    local part="$1" component
     local -a parts
-    IFS=/ read -ra parts <<<"$4"
+    IFS=/ read -ra parts <<<"$2"
     for component in "${parts[@]}"; do
+        [[ -n "${component}" && "${component}" != "." && "${component}" != ".." ]] || return 0
         part+="/${component}"
-        [[ -z "${GIVEN_BACK["${part}"]+set}" ]] || continue
-        [[ ! -L "${part}" && -d "${part}" && "$(realpath -e -- "${part}" 2>/dev/null)" == "${part}" ]] || return 0
-        GIVEN_BACK["${part}"]=1
-        if [[ "$(stat -c '%u' -- "${part}")" == 0 ]] && ! chown -h -- "${uid}:${gid}" "${part}"; then
-            echo "Could not give ${part} back to UID ${uid}" >&2
+        if [[ -z "${GIVEN_BACK["${part}"]+set}" ]]; then
+            [[ ! -L "${part}" && -d "${part}" ]] || return 0
+            GIVEN_BACK["${part}"]=1
+            GIVE_BACK_CANDIDATES+=("${part}")
         fi
     done
+}
+
+flush_give_back() {
+    local uid="$1" gid="$2" owner path
+    [[ ${#GIVE_BACK_CANDIDATES[@]} -gt 0 ]] || return 0
+    while IFS=$'\t' read -r owner path; do
+        if [[ "${owner}" == 0 ]] && ! chown -h -- "${uid}:${gid}" "${path}"; then
+            echo "Could not give ${path} back to UID ${uid}" >&2
+        fi
+    done < <(stat -c $'%u\t%n' -- "${GIVE_BACK_CANDIDATES[@]}" 2>/dev/null)
+    GIVE_BACK_CANDIDATES=()
+}
+
+# Atomically install a generated rules file only when its content or permissions changed, avoiding
+# redundant /etc writes and SELinux restorecon policy loads (~100-200 ms each) on unchanged boots.
+install_rules() {
+    local src="$1" dst="$2"
+    if [[ -f "${dst}" ]] && cmp -s "${src}" "${dst}" && [[ "$(stat -c '%a' -- "${dst}" 2>/dev/null)" == 600 ]]; then
+        rm -f "${src}"
+        return 0
+    fi
+    mv "${src}" "${dst}"
+    chmod 0600 "${dst}"
+    restorecon "${dst}" 2>/dev/null || true
 }
 
 # Decide the sensor once, then write the plan (one wanted key a line, "KEY sensor" or "KEY audit") and start
@@ -243,7 +296,8 @@ mkdir -p "${RUNDIR}"
     fi
     for shipped in "${SHIPPED}"/*.rules; do
         [[ -f "${shipped}" ]] || continue
-        key="$(basename "${shipped}" .rules)"
+        key="${shipped##*/}"
+        key="${key%.rules}"
         echo
         if ! wanted "${key}"; then
             echo "## ${key} is off"
@@ -263,9 +317,7 @@ mkdir -p "${RUNDIR}"
         done <"${shipped}"
     done
 } >"${SYSTEM_RULES}.new"
-mv "${SYSTEM_RULES}.new" "${SYSTEM_RULES}"
-chmod 0600 "${SYSTEM_RULES}"
-restorecon "${SYSTEM_RULES}" 2>/dev/null || true
+install_rules "${SYSTEM_RULES}.new" "${SYSTEM_RULES}"
 # The plan and the system's half of the watch list stand from here, before any home is read: in sensor mode the
 # system rules above hold only `-a never,task`, and a run that goes no further (the unit's time, a home that
 # takes long) must not leave the sensor with no plan and the machine unwatched. The homes' lines join them at the end.
@@ -390,6 +442,7 @@ download_dir() {
         [[ -n "${home}" && -d "${home}" ]] || continue
         home_gid="$(stat -c '%g' -- "${home}")"
         declare -A GIVEN_BACK=()
+        GIVE_BACK_CANDIDATES=()
 
         echo "## ${user}"
         for dir in "${WATCH_DIRS[@]}" "${PROGRAM_DIRS[@]}"; do
@@ -405,31 +458,32 @@ download_dir() {
                 setpriv --reuid="${uid}" --regid="${home_gid}" --clear-groups \
                     mkdir -p -m 0700 "${home}/${dir}" || continue
             fi
-            give_back "${home}" "${uid}" "${home_gid}" "${dir}"
-            if real="$(inside "${home}" "${dir}")"; then
-                emit tree "${key}" "${real}"
+            collect_give_back "${home}" "${dir}"
+            if resolve_inside "${home}" "${dir}"; then
+                emit tree "${key}" "${RESOLVED}"
             fi
         done
+        flush_give_back "${uid}" "${home_gid}"
         for file in "${WATCH_FILES[@]}"; do
             [[ "${PERSISTENCE}" == true ]] || break
-            [[ -f "${home}/${file}" ]] && real="$(inside "${home}" "${file}")" && emit file persistence "${real}"
+            [[ -f "${home}/${file}" ]] && resolve_inside "${home}" "${file}" && emit file persistence "${RESOLVED}"
         done
         for file in "${PROGRAM_FILES[@]}"; do
             [[ "${USER_PROGRAMS}" == true ]] || break
-            [[ -f "${home}/${file}" ]] && real="$(inside "${home}" "${file}")" && emit file user-programs "${real}"
+            [[ -f "${home}/${file}" ]] && resolve_inside "${home}" "${file}" && emit file user-programs "${RESOLVED}"
         done
         for dir in "${WATCH_EXISTING_DIRS[@]}"; do
             [[ "${PERSISTENCE}" == true ]] || break
-            [[ -d "${home}/${dir}" ]] && real="$(inside "${home}" "${dir}")" && emit tree persistence "${real}"
+            [[ -d "${home}/${dir}" ]] && resolve_inside "${home}" "${dir}" && emit tree persistence "${RESOLVED}"
         done
         # ~/bin is in the PATH a shell sets up, but only where it is there: nobody is given one to watch
-        [[ "${USER_PROGRAMS}" == true && -d "${home}/bin" && ! -L "${home}/bin" ]] && real="$(inside "${home}" bin)" &&
-            emit tree user-programs "${real}"
+        [[ "${USER_PROGRAMS}" == true && -d "${home}/bin" && ! -L "${home}/bin" ]] && resolve_inside "${home}" bin &&
+            emit tree user-programs "${RESOLVED}"
         # A program run from the cache or the download folder (EXEC_WATCH), where they are
         if [[ "${EXEC_WATCH}" == true ]]; then
             for dir in .cache "$(download_dir "${home}")"; do
-                if [[ -d "${home}/${dir}" ]] && real="$(inside "${home}" "${dir}")"; then
-                    emit exec-tree exec-watch "${real}"
+                if [[ -d "${home}/${dir}" ]] && resolve_inside "${home}" "${dir}"; then
+                    emit exec-tree exec-watch "${RESOLVED}"
                 fi
             done
         fi
@@ -437,8 +491,8 @@ download_dir() {
         # installed after this boot is covered from the next; odd processes see it until then.
         if [[ "${AGENT_CLIS}" == true ]]; then
             for command in "${AGENT_COMMANDS[@]}"; do
-                if [[ -e "${home}/${command}" ]] && real="$(inside "${home}" "${command}")"; then
-                    echo "${real%/*}"
+                if [[ -e "${home}/${command}" ]] && resolve_inside "${home}" "${command}"; then
+                    echo "${RESOLVED%/*}"
                 fi
             done | sort -u | while read -r dir; do
                 if [[ -d "${dir}" ]]; then
@@ -459,21 +513,42 @@ download_dir() {
                     for file in "${home}"/${pattern}; do
                         [[ -f "${file}" && "${file}" != *.pub ]] || continue
                         over_bound "${uid}" && break 2
-                        if real="$(inside "${home}" "${file#"${home}/"}")"; then
-                            emit read-file credentials "${real}"
+                        if resolve_inside "${home}" "${file#"${home}/"}"; then
+                            emit read-file credentials "${RESOLVED}"
                         fi
                     done
                 done
                 for dir in "${CREDENTIAL_DIRS[@]}"; do
-                    if [[ -d "${home}/${dir}" ]] && real="$(inside "${home}" "${dir}")"; then
-                        emit read-tree credentials "${real}"
+                    if [[ -d "${home}/${dir}" ]] && resolve_inside "${home}" "${dir}"; then
+                        emit read-tree credentials "${RESOLVED}"
                     fi
                 done
                 for pattern in "${CREDENTIAL_INODES[@]}"; do
                     for file in "${home}"/${pattern}; do
                         [[ -f "${file}" ]] || continue
                         over_bound "${uid}" && break 2
-                        [[ "$(realpath -e -- "${file}" 2>/dev/null)" == "${file}" ]] || continue
+                        # Fast non-symlink check before falling back to realpath -e
+                        if [[ "${file}" == "${home}"/* ]]; then
+                            local_rel="${file#"${home}/"}"
+                            local_p="${home}" local_plain=true
+                            IFS=/ read -ra local_parts <<<"${local_rel}"
+                            for local_c in "${local_parts[@]}"; do
+                                if [[ -z "${local_c}" || "${local_c}" == "." || "${local_c}" == ".." ]]; then
+                                    local_plain=false
+                                    break
+                                fi
+                                local_p+="/${local_c}"
+                                if [[ -L "${local_p}" ]]; then
+                                    local_plain=false
+                                    break
+                                fi
+                            done
+                            if [[ "${local_plain}" != true ]]; then
+                                [[ "$(realpath -e -- "${file}" 2>/dev/null)" == "${file}" ]] || continue
+                            fi
+                        else
+                            [[ "$(realpath -e -- "${file}" 2>/dev/null)" == "${file}" ]] || continue
+                        fi
                         # The sensor matches "Login Data" by folder and name (a space and all), so it needs
                         # no inode; audit cannot hold the space, so there it stays an inode rule.
                         if [[ "${USE_SENSOR}" == true ]]; then
@@ -487,8 +562,8 @@ download_dir() {
                 if [[ -f "${settings}" && ! -L "${settings}" ]]; then
                     file="$(head -c 8192 -- "${settings}" | sed -n 's/^RESTIC_PASSWORD_FILE="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -n1)"
                     file="${file/#\~/${home}}"
-                    if [[ "${file}" == "${home}"/* && -f "${file}" ]] && real="$(inside "${home}" "${file#"${home}/"}")"; then
-                        emit read-file credentials "${real}"
+                    if [[ "${file}" == "${home}"/* && -f "${file}" ]] && resolve_inside "${home}" "${file#"${home}/"}"; then
+                        emit read-file credentials "${RESOLVED}"
                     fi
                 fi
             } | sort -u
@@ -496,11 +571,11 @@ download_dir() {
         # The decoy (DECOY): made as the account when on, and taken back when off, only ever this script's own
         if [[ "${DECOY}" == true ]]; then
             if make_decoy "${home}" "${uid}" && own_decoy "${home}/${DECOY_FILE}" &&
-                real="$(inside "${home}" "${DECOY_FILE}")"; then
-                emit read-file decoy "${real}"
+                resolve_inside "${home}" "${DECOY_FILE}"; then
+                emit read-file decoy "${RESOLVED}"
             fi
-        elif own_decoy "${home}/${DECOY_FILE}" && real="$(inside "${home}" "${DECOY_FILE}")"; then
-            setpriv --reuid="${uid}" --regid="$(stat -c '%g' "${home}")" --clear-groups rm -f -- "${real}" || true
+        elif own_decoy "${home}/${DECOY_FILE}" && resolve_inside "${home}" "${DECOY_FILE}"; then
+            setpriv --reuid="${uid}" --regid="$(stat -c '%g' "${home}")" --clear-groups rm -f -- "${RESOLVED}" || true
         fi
         echo
     done < <({
@@ -522,9 +597,7 @@ download_dir() {
     fi
 } >"${RULES}.new"
 
-mv "${RULES}.new" "${RULES}"
-chmod 0600 "${RULES}"
-restorecon "${RULES}" 2>/dev/null || true
+install_rules "${RULES}.new" "${RULES}"
 
 # The sensor's plan and watch list, written together with the rules from the one set of decisions above.
 chmod 0600 "${WATCHLIST}.new"

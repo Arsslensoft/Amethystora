@@ -3,9 +3,14 @@ Description=Find devices whose driver is missing, refused or without its firmwar
 Documentation=file:///usr/share/amethystora/manual/hardware.md
 # 99-amethystora-displaylink.rules starts it with the service that tries to load the dock's driver
 After=displaylink.service
+# Defer boot-time USB coldplug checks until after the login screen is up; hotplug after boot runs immediately
+After=graphical.target
 
 [Service]
 Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
 ExecStart=/usr/libexec/amethystora-driver-status check
 # It waits for a notification to be answered, which can take as long as a person likes
 TimeoutStartSec=infinity

@@ -1,6 +1,8 @@
 [Unit]
 Description=Odd names in DNS (security watcher)
 Documentation=man:resolvectl(1)
+# DNS_NAMES defaults to off; skip without forking or creating namespaces when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
 After=systemd-resolved.service
 Requisite=systemd-resolved.service
 

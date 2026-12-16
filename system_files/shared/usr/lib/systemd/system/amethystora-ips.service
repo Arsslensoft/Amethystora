@@ -1,6 +1,8 @@
 [Unit]
 Description=Network protection (Suricata, inline)
 Documentation=man:suricata(1)
+# NETWORK defaults to off; skip without forking or creating namespaces when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
 After=network-pre.target firewalld.service
 # Stopped for good, it is said out loud: the network still works, uninspected, and nobody would notice
 OnFailure=amethystora-scan-alert@%n.service
@@ -12,13 +14,15 @@ ExecCondition=/usr/libexec/amethystora-ips enabled
 # The table that queues this machine's traffic to Suricata, and lets it through while nothing reads the
 # queue (/usr/share/amethystora/ips/amethystora-ips.nft)
 ExecStartPre=/usr/sbin/nft -f /usr/share/amethystora/ips/amethystora-ips.nft
+ExecStartPre=/usr/bin/touch /run/amethystora-ips.active
 # The pid file the package's log rotation signals, to have eve.json reopened
 ExecStartPre=/usr/bin/rm -f /run/suricata.pid
 ExecStart=/usr/bin/suricata -c /usr/share/amethystora/ips/suricata.yaml --pidfile /run/suricata.pid \
     -q 0 -q 1 -q 2 -q 3 --runmode workers --user suricata --group suricata
 # New rules are swapped in while the old ones go on inspecting (amethystora-ips rules)
 ExecReload=/usr/bin/kill -USR2 $MAINPID
-ExecStopPost=-/usr/sbin/nft delete table inet amethystora-ips
+# Guard cleanup so skipped ExecCondition boots do not spawn nft (~210 ms) to delete a table never loaded
+ExecStopPost=-/usr/bin/bash -c '[[ -e /run/amethystora-ips.active ]] && { /usr/bin/rm -f /run/amethystora-ips.active; /usr/sbin/nft delete table inet amethystora-ips; } || true'
 Restart=on-failure
 RestartSec=10
 # As the package's own unit has it, and what else Suricata does without

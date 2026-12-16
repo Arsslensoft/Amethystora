@@ -25,6 +25,9 @@ EOF
 systemctl enable docker.socket
 systemctl enable podman.socket
 systemctl enable libvirt-workaround.service
+# Keep modular libvirt daemons socket-activated instead of launching four daemons alongside GDM on every boot
+# (their .socket units remain enabled via Fedora preset, and libvirt-workaround runs before virtqemud on demand).
+systemctl disable virtqemud.service virtlxcd.service virtvboxd.service virtxend.service || true
 
 # Validate all repos are disabled before committing
 /ctx/build_files/shared/validate-repos.sh

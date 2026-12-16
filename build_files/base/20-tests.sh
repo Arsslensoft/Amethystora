@@ -5792,6 +5792,9 @@ if [[ "${IMAGE_NAME}" =~ nvidia ]]; then
         systemctl is-enabled -q "${unit}"
     done
     [[ "$(systemctl is-enabled nvidia-cdi-refresh.service 2>/dev/null)" == "enabled" ]] && false
+    if [[ -f /usr/lib/udev/rules.d/99-nvidia-cdi-refresh.rules ]]; then
+        grep -q 'ENV{SYSTEMD_WANTS}+="nvidia-cdi-refresh\.service"' /usr/lib/udev/rules.d/99-nvidia-cdi-refresh.rules && false
+    fi
     for unit in docker.service podman.socket; do
         grep -qx "Wants=nvidia-cdi-refresh.service" "/usr/lib/systemd/system/${unit}.d/20-amethystora-nvidia-cdi.conf"
     done

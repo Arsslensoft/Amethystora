@@ -36,11 +36,19 @@ grep -q "^\[Flatpak Preinstall org.gnome.Builder\]$" /usr/share/flatpak/preinsta
 IMPORTANT_UNITS=(
     docker.socket
     podman.socket
+    virtqemud.socket
 )
 
 for unit in "${IMPORTANT_UNITS[@]}"; do
     if ! systemctl is-enabled "$unit" 2>/dev/null | grep -q "^enabled$"; then
         echo "${unit} is not enabled"
+        exit 1
+    fi
+done
+
+for unit in virtqemud.service virtlxcd.service virtvboxd.service virtxend.service; do
+    if systemctl is-enabled "$unit" 2>/dev/null | grep -q "^enabled$"; then
+        echo "${unit} should be socket-activated, not enabled at boot"
         exit 1
     fi
 done

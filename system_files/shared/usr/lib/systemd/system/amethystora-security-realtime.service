@@ -1,6 +1,8 @@
 [Unit]
 Description=Real-time security watching
 Documentation=man:ausearch(8)
+# REALTIME and NETWORK both default to off; skip without forking when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
 After=auditd.service
 Wants=auditd.service
 

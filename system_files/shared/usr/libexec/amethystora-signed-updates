@@ -32,18 +32,14 @@
 set -euo pipefail
 
 STATUS="$(bootc status --format=json)"
-booted="$(jq -r '.status.booted.image.image.image // empty' <<<"${STATUS}")"
-signature="$(jq -r '.status.booted.image.image.signature // "none" | tostring' <<<"${STATUS}")"
-staged="$(jq -r '.status.staged.image.image.signature // "none" | tostring' <<<"${STATUS}")"
-
-layered="$(jq -r '.status.booted.incompatible // false | tostring' <<<"${STATUS}")"
-if [[ "${layered}" != "true" ]]; then
-    count="$(rpm-ostree status --json 2>/dev/null |
-        jq -r '[.deployments[] | select(.booted)][0] | ((.packages // []) + (."requested-local-packages" // [])) | length' 2>/dev/null || echo 0)"
-    if [[ "${count:-0}" != "0" ]]; then
-        layered=true
-    fi
-fi
+IFS=$'\x1f' read -r booted signature staged layered < <(
+    jq -r '[
+        (.status.booted.image.image.image // ""),
+        (.status.booted.image.image.signature // "none" | tostring),
+        (.status.staged.image.image.signature // "none" | tostring),
+        (.status.booted.incompatible // false | tostring)
+    ] | join("\u001f")' <<<"${STATUS}"
+)
 
 if [[ "${booted}" != ghcr.io/arsslensoft/* ]]; then
     echo "Not an Amethystora image (${booted:-unknown}), leaving update verification alone"
@@ -56,6 +52,16 @@ fi
 if [[ "${staged}" == "containerPolicy" ]]; then
     echo "Signature-checked updates of ${booted} are staged and take effect at the next restart"
     exit 0
+fi
+
+# Only check rpm-ostree for layered packages when an unsigned origin actually needs to switch:
+# querying rpm-ostree status on already-signed boots D-Bus-activates rpm-ostreed on every boot.
+if [[ "${layered}" != "true" ]]; then
+    count="$(rpm-ostree status --json 2>/dev/null |
+        jq -r '[.deployments[] | select(.booted)][0] | ((.packages // []) + (."requested-local-packages" // [])) | length' 2>/dev/null || echo 0)"
+    if [[ "${count:-0}" != "0" ]]; then
+        layered=true
+    fi
 fi
 
 echo "Updates of ${booted} are not signature-checked. Staging the switch to checked updates."
