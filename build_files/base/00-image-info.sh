@@ -41,26 +41,40 @@ cat >$IMAGE_INFO <<EOF
 }
 EOF
 
-# OS Release File
-sed -i "s|^VARIANT_ID=.*|VARIANT_ID=$IMAGE_NAME|" /usr/lib/os-release
-sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"${IMAGE_PRETTY_NAME} (Version: ${VERSION})\"|" /usr/lib/os-release
-sed -i "s|^NAME=.*|NAME=\"$IMAGE_PRETTY_NAME\"|" /usr/lib/os-release
-sed -i "s|^HOME_URL=.*|HOME_URL=\"$HOME_URL\"|" /usr/lib/os-release
-sed -i "s|^DOCUMENTATION_URL=.*|DOCUMENTATION_URL=\"$DOCUMENTATION_URL\"|" /usr/lib/os-release
-sed -i "s|^SUPPORT_URL=.*|SUPPORT_URL=\"$SUPPORT_URL\"|" /usr/lib/os-release
-sed -i "s|^BUG_REPORT_URL=.*|BUG_REPORT_URL=\"$BUG_SUPPORT_URL\"|" /usr/lib/os-release
-sed -i "s|^CPE_NAME=\"cpe:/o:fedoraproject:fedora|CPE_NAME=\"cpe:/o:${IMAGE_VENDOR}:${IMAGE_PRETTY_NAME,}|" /usr/lib/os-release
-sed -i "s|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME=\"${IMAGE_PRETTY_NAME,}\"|" /usr/lib/os-release
-sed -i "s|^ID=fedora|ID=${IMAGE_PRETTY_NAME,}\nID_LIKE=\"${IMAGE_LIKE}\"|" /usr/lib/os-release
-sed -i "/^REDHAT_BUGZILLA_PRODUCT=/d; /^REDHAT_BUGZILLA_PRODUCT_VERSION=/d; /^REDHAT_SUPPORT_PRODUCT=/d; /^REDHAT_SUPPORT_PRODUCT_VERSION=/d" /usr/lib/os-release
-if grep -q "^LOGO=" /usr/lib/os-release; then
-  sed -i "s|^LOGO=.*|LOGO=amethystora-logo|" /usr/lib/os-release
-else
-  echo "LOGO=amethystora-logo" >> /usr/lib/os-release
+# OS Release File. Every field that names the system is set whatever the base had there: Universal Blue's base
+# images change their own identity from time to time (ID=fedora became ID="fedora-remix", quoted, with an ID_LIKE
+# and a CPE_NAME of their own, in December 2026), and a sed that only matched the old text left them in place, which
+# the identity checks of 20-tests.sh then failed on every update of the base. A field is set by deleting every line
+# of it, quoted or not, and writing ours; what the base says of its own version (VERSION_ID, PLATFORM_ID,
+# SUPPORT_END, VARIANT...) is kept as it is.
+OS_RELEASE=/usr/lib/os-release
+set_release() {
+  local key="$1" value="$2" tmp
+  tmp="$(mktemp)"
+  grep -v "^${key}=" "${OS_RELEASE}" >"${tmp}" || true
+  printf '%s=%s\n' "${key}" "${value}" >>"${tmp}"
+  cat "${tmp}" >"${OS_RELEASE}"
+  rm -f "${tmp}"
+}
+set_release NAME "\"${IMAGE_PRETTY_NAME}\""
+set_release ID "${IMAGE_PRETTY_NAME,}"
+set_release ID_LIKE "\"${IMAGE_LIKE}\""
+set_release PRETTY_NAME "\"${IMAGE_PRETTY_NAME} (Version: ${VERSION})\""
+set_release VERSION "\"${VERSION}\""
+set_release VERSION_CODENAME "\"${CODE_NAME}\""
+set_release VARIANT_ID "${IMAGE_NAME}"
+set_release CPE_NAME "\"cpe:/o:${IMAGE_VENDOR}:${IMAGE_PRETTY_NAME,}:${FEDORA_MAJOR_VERSION}\""
+set_release DEFAULT_HOSTNAME "\"${IMAGE_PRETTY_NAME,}\""
+set_release HOME_URL "\"${HOME_URL}\""
+set_release DOCUMENTATION_URL "\"${DOCUMENTATION_URL}\""
+set_release SUPPORT_URL "\"${SUPPORT_URL}\""
+set_release BUG_REPORT_URL "\"${BUG_SUPPORT_URL}\""
+set_release LOGO amethystora-logo
+sed -i "/^REDHAT_BUGZILLA_PRODUCT=/d; /^REDHAT_BUGZILLA_PRODUCT_VERSION=/d; /^REDHAT_SUPPORT_PRODUCT=/d; /^REDHAT_SUPPORT_PRODUCT_VERSION=/d" "${OS_RELEASE}"
+# rpm-ostree reads it on an ostree image, where the base always has one
+if grep -q '^OSTREE_VERSION=' "${OS_RELEASE}"; then
+  set_release OSTREE_VERSION "'${VERSION}'"
 fi
-sed -i "s|^VERSION_CODENAME=.*|VERSION_CODENAME=\"$CODE_NAME\"|" /usr/lib/os-release
-sed -i "s|^VERSION=.*|VERSION=\"${VERSION}\"|" /usr/lib/os-release
-sed -i "s|^OSTREE_VERSION=.*|OSTREE_VERSION=\'${VERSION}\'|" /usr/lib/os-release
 
 if [[ -n "${SHA_HEAD_SHORT:-}" ]]; then
   echo "BUILD_ID=\"$SHA_HEAD_SHORT\"" >>/usr/lib/os-release
@@ -77,6 +91,26 @@ echo "IMAGE_VERSION=\"${VERSION}\"" >> /usr/lib/os-release
 echo "${IMAGE_PRETTY_NAME} release ${FEDORA_MAJOR_VERSION} (${CODE_NAME})" >/usr/lib/fedora-release
 echo "cpe:/o:${IMAGE_VENDOR}:${IMAGE_PRETTY_NAME,}:${FEDORA_MAJOR_VERSION}" >/usr/lib/system-release-cpe
 rm -rf /usr/lib/swidtag/fedoraproject.org /etc/swid/swidtags.d/fedoraproject.org
+
+# What the system calls itself, read as systemd and every other reader reads it: here, at the first step, rather than
+# at the tests at the end of the build, so that a base that changes its identity again fails at once and says how
+(
+  set +x
+  # shellcheck source=/dev/null
+  . "${OS_RELEASE}"
+  said=""
+  [[ "${ID:-}" == "${IMAGE_PRETTY_NAME,}" ]] || said+=" ID=${ID:-}"
+  [[ "${ID_LIKE:-}" == "${IMAGE_LIKE}" ]] || said+=" ID_LIKE=${ID_LIKE:-}"
+  [[ "${NAME:-}" == "${IMAGE_PRETTY_NAME}" ]] || said+=" NAME=${NAME:-}"
+  [[ "${CPE_NAME:-}" == "cpe:/o:${IMAGE_VENDOR}:"* ]] || said+=" CPE_NAME=${CPE_NAME:-}"
+  [[ -n "${VERSION_ID:-}" ]] || said+=" VERSION_ID missing"
+  dup="$(cut -s -d= -f1 "${OS_RELEASE}" | sort | uniq -d | paste -sd' ')"
+  [[ -z "${dup}" ]] || said+=" twice: ${dup}"
+  if [[ -n "${said}" ]]; then
+    echo "::error::${OS_RELEASE} does not name the system as Amethystora:${said}. The base image changed its os-release: see 00-image-info.sh"
+    exit 1
+  fi
+)
 
 # Fix issues caused by ID no longer being fedora
 sed -i "s|^EFIDIR=.*|EFIDIR=\"fedora\"|" /usr/sbin/grub2-switch-to-blscfg
