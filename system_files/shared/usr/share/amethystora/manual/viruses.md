@@ -86,6 +86,30 @@ says it is being measured, never a number that is not right yet. Each snapshot's
 holds, which deleting it would free, and the total what all of them hold together. They hold every
 account's home folder.
 
+### Where they are kept
+
+They are kept in `/var/home/.snapshots`, on the home folders' own disk, unless you name another folder:
+**Security**, **Settings**, **Ransomware protection**, **Where they are kept**, **Change…**, or here:
+
+```bash
+ame security ransomware location                     # where now, and whether it is there
+ame security ransomware location /var/mnt/snapshots  # another folder, or a folder on another drive
+ame security ransomware location default             # back to the home folders' disk
+ame security ransomware location missing skip        # while that drive is away: skip, or fallback
+```
+
+A folder on the same disk holds them as before. On another drive, which keeps them when this disk fails,
+each snapshot is sent there after it is taken, as what changed since the one before: the first takes as long
+as copying the home folders once, and this disk keeps only the latest. The drive must be btrfs and mounted
+by the system at every start, with an `/etc/fstab` line (with `nofail`), never by Files for you: ransomware
+running as you could unmount or format a drive Files mounted. Once named, it becomes a system disk that only
+an administrator can unmount or format. Either way, `/var/home/.snapshots` shows them, so Backups and
+`ame security ransomware restore` find them there.
+
+While the drive is away, **fallback** (the default) keeps taking them on the home folders' disk and sends
+them once it is back; **skip** takes none until then. The report says when the drive is away. The snapshots
+already taken in a folder you stop using stay there.
+
 ### Leaving a folder out
 
 A folder that changes a lot and comes back by itself, such as games, containers or virtual machines, can

@@ -662,6 +662,26 @@ pub fn ransomware(on: bool) {
     process::in_terminal(&[AME, "security", "ransomware", if on { "on" } else { "off" }]);
 }
 
+/// Where the snapshots are kept, if a folder was named for them (ame security ransomware location): the path= line of the
+/// file amethystora-snapshot-settings writes for anyone to read, as the taker reads it
+pub const SNAPSHOT_LOCATION: &str = "/etc/amethystora/snapshot-location";
+
+pub fn snapshot_location_of(text: &str) -> Option<String> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("path="))
+        .filter(|path| path.len() > 1 && path.starts_with('/') && !path.chars().any(char::is_control) && !path.starts_with("/var/home"))
+        .map(str::to_string)
+}
+
+pub fn snapshot_location() -> Option<String> {
+    snapshot_location_of(&std::fs::read_to_string(SNAPSHOT_LOCATION).unwrap_or_default())
+}
+
+/// Choosing where they are kept, and what happens while that drive is away, in a terminal that asks for the password
+pub fn ransomware_location() {
+    process::in_terminal(&[AME, "security", "ransomware", "location", "choose"]);
+}
+
 // --- The scanner ----------------------------------------------------------------------------------------------
 
 /// Days since the signatures were updated, and whether that is too long
@@ -1626,6 +1646,14 @@ pub async fn set_network(list: &[App], id: &str, allow: bool) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_folder_named_for_the_snapshots() {
+        assert_eq!(snapshot_location_of("# where\npath=/var/mnt/drive/snapshots\nuuid=ab-12\nmissing=skip\n"), Some("/var/mnt/drive/snapshots".into()));
+        for bad in ["missing=skip\n", "path=\n", "path=/\n", "path=relative\n", "path=/var/home/a\n", "path=/a\u{7}b\n"] {
+            assert_eq!(snapshot_location_of(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn root_is_asked_by_its_full_path() {

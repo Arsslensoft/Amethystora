@@ -69,6 +69,9 @@ systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.serv
 # A folder an earlier version's snapshot exclusion left in its folder of root's goes back to its owner at the next start
 # (amethystora-snapshot-exclude recover). Skipped on every machine where none was left.
 systemctl enable amethystora-snapshot-exclude-recover.service
+# The folder `ame security ransomware location` named, mounted at /var/home/.snapshots at every start. Skipped where
+# none was named.
+systemctl enable amethystora-snapshot-location.service
 # The image's kernel arguments for an update rpm-ostree stages, at the same restart (amethystora-kargs): after each
 # staging, and at shutdown just before ostree finalizes it. Both are skipped on a sealed image.
 systemctl enable amethystora-kargs.path amethystora-kargs-finalize.service

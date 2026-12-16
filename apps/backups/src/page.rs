@@ -1414,6 +1414,10 @@ impl Backups {
                 (t!("Being measured"), body)
             }
             "simple" => (t!("Not known"), vec![text(t!("This disk has simple quotas on, which count who wrote a block rather than who still holds it, so they cannot tell what a snapshot holds alone."))]),
+            "elsewhere" => (
+                t!("On another drive"),
+                vec![text(t!("The snapshots are kept on another drive, whose space they hold: this disk keeps only the latest, which the next is sent against."))],
+            ),
             _ => (
                 t!("Not measured"),
                 vec![

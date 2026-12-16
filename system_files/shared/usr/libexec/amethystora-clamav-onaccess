@@ -24,8 +24,10 @@ FINDINGS=/var/log/amethystora-clamav-findings.log
             [[ -d "${dir}" && "$(realpath -e -- "${dir}" 2>/dev/null)" == "${dir}" ]] && echo "${dir}"
         done
     done
-    # Ransomware protection's snapshots: read-only, and a copy of every home folder each
+    # Ransomware protection's snapshots: read-only, and a copy of every home folder each, and those waiting to be sent to
+    # the drive they are kept on (ame security ransomware location)
     [[ -d /var/home/.snapshots ]] && echo /var/home/.snapshots
+    [[ -d /var/home/.snapshots-sending ]] && echo /var/home/.snapshots-sending
 } >"${EXCLUDES}"
 
 : >"${LOG}"

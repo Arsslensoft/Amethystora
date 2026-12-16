@@ -472,10 +472,17 @@ rechunk $image="amethystora" $tag="latest" $flavor="main" ghcr="0" pipeline="0":
     # Label Version
     VERSION=$(${SUDOIF} ${PODMAN} inspect $CREF | jq -r '.[].Config.Labels["org.opencontainers.image.version"]')
 
-    # Git SHA
+    # Git SHA: the commit the workflow builds (AMETHYSTORA_REVISION, reusable-build.yml), which the files a build
+    # leaves in the checkout cannot hide (every stable image said dedbeef, and its release listed no commits); else
+    # HEAD, when nothing in the checkout differs from it
     SHA="dedbeef"
-    if [[ -z "$(git status -s)" ]]; then
+    if [[ "${AMETHYSTORA_REVISION:-}" =~ ^[0-9a-f]{40}$ ]]; then
+        SHA="${AMETHYSTORA_REVISION}"
+    elif [[ -z "$(git status -s)" ]]; then
         SHA=$(git rev-parse HEAD)
+    else
+        echo "::warning::The checkout differs from HEAD, so the image names no commit (dedbeef):"
+        git status -s | head -20
     fi
 
     # Rest of Labels

@@ -15,6 +15,8 @@ on:
         type: choice
         options:
           - '["stable"]'
+          - '["latest"]'
+          - '["beta"]'
 
 permissions: {}
 
@@ -60,12 +62,19 @@ jobs:
           echo "title=${TITLE}" >> $GITHUB_OUTPUT
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
 
+      # A release for each update of a stream, when its image was published: stable's weekly one (stable-daily
+      # gets none), and every latest and beta, by the rule reusable-build.yml publishes them by (PUBLISH). latest
+      # and beta are pre-releases, so that GitHub's latest release stays stable's
       - name: Create Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        if: github.ref == 'refs/heads/main' && contains(fromJson('["stable"]'), matrix.version) && (github.event.schedule == '0 1 * * TUE' || contains(fromJson('["workflow_dispatch", "workflow_call"]'), github.event_name))
+        if: >-
+          (matrix.version == 'stable' && github.ref == 'refs/heads/main' &&
+           (github.event.schedule == '0 1 * * TUE' || contains(fromJson('["workflow_dispatch", "workflow_call"]'), github.event_name)))
+          || (contains(fromJson('["latest", "beta"]'), matrix.version) && github.event_name != 'pull_request' &&
+           (github.ref == 'refs/heads/main' || (matrix.version == 'beta' && github.ref == 'refs/heads/beta')))
         with:
           name: ${{ steps.generate-release-text.outputs.title }}
           tag_name: ${{ steps.generate-release-text.outputs.tag }}
           body_path: ./changelog.md
           make_latest: ${{ matrix.version == 'stable' }}
-          prerelease: false
+          prerelease: ${{ matrix.version != 'stable' }}

@@ -23,25 +23,56 @@
 # (a read-only subvolume cannot be renamed). The writable one is then deleted, which frees nothing the
 # kept one holds. A run stopped half way leaves only a writable snapshot there, which the next deletes.
 #
+# Where they are kept (ame security ransomware location, /etc/amethystora/snapshot-location, which
+# amethystora-snapshot-settings writes): /var/home/.snapshots unless a folder is named, which everything that
+# reads the snapshots goes on finding there, since that folder is then the named one, mounted on it (bind, nosuid,
+# nodev). A folder on the home folders' own disk is snapshotted into directly. btrfs cannot snapshot onto another
+# disk, so for a folder on another drive each snapshot is taken in /var/home/.snapshots-sending and sent (btrfs
+# send | receive) as what changed since the one sent before, which stays there for the next to be sent against:
+# that drive holds them all, and this disk only the latest. One that stopped half way, not read-only, is deleted
+# there and sent again; one sent against a parent the drive no longer has is sent whole.
+#
+# While that drive is not there (not mounted, another file system at its folder, or a send that fails), what
+# happens is the setting's: fallback (the default) keeps taking them in .snapshots-sending, which is shown at
+# /var/home/.snapshots meanwhile, and sends them all when it is back; skip takes none. Either way the report says
+# so (/var/lib/amethystora/snapshot-location-state). A folder on the home folders' disk that is not there falls
+# back to /var/home/.snapshots itself, whose snapshots are moved into it once it is. The snapshots taken before a
+# folder was named are moved into it the same way; those of a folder no longer named stay where they are.
+# --place (amethystora-snapshot-location.service at start, and the settings after a change) only mounts the
+# right folder at /var/home/.snapshots and moves what moving costs nothing: it takes and sends nothing.
+#
 # While the snapshots are measured (ame security ransomware sizes), each joins the quota group whose
 # exclusive bytes are what all of them hold together (amethystora-snapshot-settings group).
 #
-# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_SNAPSHOT_SETTINGS, AMETHYSTORA_SNAPSHOT_PRUNED
-# and AMETHYSTORA_SNAPSHOT_HOME_LINK are for build_files/shared/test-snapshot-exclude.sh, with a btrfs of its own on the
-# PATH and AMETHYSTORA_SNAPSHOT_TEST set.
+# AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_SNAPSHOT_SETTINGS, AMETHYSTORA_SNAPSHOT_PRUNED,
+# AMETHYSTORA_SNAPSHOT_HOME_LINK, AMETHYSTORA_SNAPSHOT_LOCATION, AMETHYSTORA_SNAPSHOT_LOCATION_STATE and
+# AMETHYSTORA_SNAPSHOT_VIEW are for build_files/shared/test-snapshot-exclude.sh and test-snapshot-location.sh, with a
+# btrfs and a findmnt of their own on the PATH and AMETHYSTORA_SNAPSHOT_TEST set, where nothing is mounted: the folder
+# that would be mounted at the snapshots' is written to AMETHYSTORA_SNAPSHOT_VIEW instead.
 
 set -euo pipefail
 
 HOMES="${AMETHYSTORA_SNAPSHOT_HOMES:-/var/home}"
 SNAPSHOTS="${HOMES}/.snapshots"
-TAKING="${SNAPSHOTS}/.taking"
+SENDING="${HOMES}/.snapshots-sending"
 LIST="${AMETHYSTORA_SNAPSHOT_EXCLUDES:-/etc/amethystora/snapshot-excludes}"
 SETTINGS="${AMETHYSTORA_SNAPSHOT_SETTINGS:-/usr/libexec/amethystora-snapshot-settings}"
 # How long the latest snapshot took to leave the folders out, and how many files that was, for ame security ransomware
 # frequency and Backups to say: deleting them from the snapshot's own copy is what leaving a folder out costs each time
 PRUNED="${AMETHYSTORA_SNAPSHOT_PRUNED:-/var/lib/amethystora/snapshot-pruned}"
+LOCATION="${AMETHYSTORA_SNAPSHOT_LOCATION:-/etc/amethystora/snapshot-location}"
+STATE="${AMETHYSTORA_SNAPSHOT_LOCATION_STATE:-/var/lib/amethystora/snapshot-location-state}"
 TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
+VIEW="${AMETHYSTORA_SNAPSHOT_VIEW:-}"
 KEEP_DAYS=14
+DATED='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$'
+
+PLACE=false
+case "${1:-}" in
+    "") ;;
+    --place) PLACE=true ;;
+    *) echo "usage: amethystora-home-snapshot [--place]" >&2; exit 64 ;;
+esac
 
 # Only a btrfs subvolume can be snapshotted, and the root directory of one is always inode 256
 if [[ -z "${TEST}" && ( "$(stat -f -c %T "${HOMES}")" != btrfs || "$(stat -c %i "${HOMES}")" != 256 ) ]]; then
@@ -51,6 +82,159 @@ fi
 
 # Readable by everyone, as /var/home is: each home inside a snapshot keeps its own permissions
 mkdir -p -m 0755 "${SNAPSHOTS}"
+
+# The snapshots' own folder on the home folders' disk, under whatever is mounted on it: through a mount of the homes
+# of root's alone (not recursive, so what is mounted at .snapshots stays behind, and private, so that mounting there
+# later does not reach it)
+UNDER="${SNAPSHOTS}"
+UNDER_MOUNT=""
+leave() {
+    if [[ -n "${UNDER_MOUNT}" ]]; then
+        umount -- "${UNDER_MOUNT}" 2>/dev/null || umount -l -- "${UNDER_MOUNT}" 2>/dev/null || true
+        rmdir -- "${UNDER_MOUNT}" 2>/dev/null || true
+    fi
+}
+trap leave EXIT
+if [[ -z "${TEST}" ]] && mountpoint -q -- "${SNAPSHOTS}"; then
+    UNDER_MOUNT="$(mktemp -d /run/amethystora-snapshot-homes.XXXXXX)"
+    mount --bind -- "${HOMES}" "${UNDER_MOUNT}"
+    mount --make-private -- "${UNDER_MOUNT}"
+    UNDER="${UNDER_MOUNT}/.snapshots"
+fi
+TAKING="${UNDER}/.taking"
+
+# The folder named, its file system's UUID, and what happens while it is not there
+WHERE=""
+WHERE_UUID=""
+MISSING=fallback
+if [[ -f "${LOCATION}" && ! -L "${LOCATION}" ]]; then
+    while IFS='=' read -r key value; do
+        case "${key}" in
+            path) WHERE="${value}" ;;
+            uuid) WHERE_UUID="${value}" ;;
+            missing) [[ "${value}" == skip ]] && MISSING=skip ;;
+        esac
+    done < <(LC_ALL=C grep -E '^(path|uuid|missing)=[^[:cntrl:]]*$' "${LOCATION}" || true)
+fi
+[[ "${WHERE}" == /?* && "${WHERE}" != "${HOMES}" && "${WHERE}" != "${HOMES}/"* ]] || WHERE=""
+
+uuid_of() {
+    timeout 20 findmnt -no UUID -T "$1" 2>/dev/null | head -n 1
+}
+
+# The folder named is there: a folder, on the file system it was named on, that answers (a drive pulled out while
+# mounted answers with errors, or not at all)
+reachable() {
+    [[ -n "${WHERE_UUID}" && -d "${WHERE}" && ! -L "${WHERE}" ]] || return 1
+    [[ "$(uuid_of "${WHERE}")" == "${WHERE_UUID}" ]] || return 1
+    timeout 20 ls -- "${WHERE}" >/dev/null 2>&1
+}
+
+# FOLDER mounted at the snapshots' folder, or nothing mounted there
+view() {
+    local want="$1" tries
+    if [[ -n "${TEST}" ]]; then
+        [[ -z "${VIEW}" ]] || printf '%s\n' "${want}" >"${VIEW}"
+        return 0
+    fi
+    if [[ -n "${want}" ]] && mountpoint -q -- "${SNAPSHOTS}" &&
+        [[ "$(timeout 20 stat -c %d:%i -- "${SNAPSHOTS}")" == "$(timeout 20 stat -c %d:%i -- "${want}")" ]]; then
+        return 0
+    fi
+    for tries in 1 2 3 4 5; do
+        timeout 20 mountpoint -q -- "${SNAPSHOTS}" || break
+        umount -- "${SNAPSHOTS}" 2>/dev/null || umount -l -- "${SNAPSHOTS}"
+    done
+    [[ -n "${want}" ]] || return 0
+    mount --bind -- "${want}" "${SNAPSHOTS}"
+    mount -o remount,bind,nosuid,nodev -- "${SNAPSHOTS}"
+}
+
+# What the report says of the folder named: ok, or missing since when, why (absent or send) and what happens meanwhile
+note() {
+    local since="${NOW}" before="" seconds=""
+    mkdir -p -- "${STATE%/*}"
+    if [[ "$1" == missing ]]; then
+        read -r before seconds _ 2>/dev/null <"${STATE}" || true
+        [[ "${before}" == missing && "${seconds:-}" =~ ^[0-9]+$ ]] && since="${seconds}"
+        printf 'missing %s %s %s\n' "${since}" "$2" "${MISSING}" >"${STATE}.new"
+    else
+        echo ok >"${STATE}.new"
+    fi
+    chmod 0644 -- "${STATE}.new"
+    mv -f -- "${STATE}.new" "${STATE}"
+}
+
+# The snapshots in FOLDER, oldest first, as their names sort
+dated() {
+    local dir
+    for dir in "$1"/*; do
+        [[ "${dir##*/}" =~ ${DATED} && -d "${dir}" && ! -L "${dir}" ]] && printf '%s\n' "${dir##*/}"
+    done
+    return 0
+}
+
+# Each snapshot in FROM made one in TO (instant on the same disk), and deleted from FROM: never over one TO has
+move_all() {
+    local from="$1" to="$2" name
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] || continue
+        if [[ ! -e "${to}/${name}" ]]; then
+            btrfs subvolume snapshot -r "${from}/${name}" "${to}/${name}" >/dev/null || { echo "${from}/${name} could not be moved to ${to}: the next run tries again." >&2; continue; }
+        fi
+        btrfs subvolume delete "${from}/${name}" >/dev/null || echo "${from}/${name} could not be deleted: the next run tries again." >&2
+    done < <(dated "${from}")
+}
+
+# A snapshot received whole: receive makes it read-only only once it has all of it
+received() {
+    [[ "$(btrfs property get -ts "$1" ro 2>/dev/null)" == ro=true ]]
+}
+
+# SOURCE sent to the folder named, as what changed since PARENT when one is given
+send_one() {
+    local source="$1" parent="$2"
+    local -a against=()
+    [[ -z "${parent}" ]] || against=(-p "${parent}")
+    if btrfs send -q "${against[@]}" "${source}" | btrfs receive -q "${WHERE}" >/dev/null && received "${WHERE}/${source##*/}"; then
+        return 0
+    fi
+    [[ ! -e "${WHERE}/${source##*/}" ]] || btrfs subvolume delete "${WHERE}/${source##*/}" >/dev/null 2>&1 || true
+    return 1
+}
+
+# Every snapshot here that the drive lacks, oldest first, each against the one before; then all but the newest deleted
+# here, which the next is sent against. The snapshots of the home folders' own folder go too, which are those from
+# before the drive was named
+deliver() {
+    local name source parent=""
+    local -a sent=()
+    while IFS= read -r name; do
+        [[ -n "${name}" ]] || continue
+        source="${SENDING}/${name}"
+        if [[ ! -d "${source}" ]]; then
+            source="${UNDER}/${name}"
+        elif [[ -d "${UNDER}/${name}" ]]; then
+            # The same minute twice: the one waiting to be sent is the one sent
+            btrfs subvolume delete "${UNDER}/${name}" >/dev/null || true
+        fi
+        if [[ -e "${WHERE}/${name}" ]] && ! received "${WHERE}/${name}"; then
+            btrfs subvolume delete "${WHERE}/${name}" >/dev/null || return 1
+        fi
+        if [[ ! -e "${WHERE}/${name}" ]]; then
+            if ! send_one "${source}" "${parent}"; then
+                [[ -n "${parent}" ]] && send_one "${source}" "" || return 1
+            fi
+        fi
+        parent="${source}"
+        sent+=("${source}")
+    done < <({ dated "${UNDER}"; dated "${SENDING}"; } | sort -u)
+    local count=${#sent[@]} i
+    for ((i = 0; i < count - 1; i++)); do
+        btrfs subvolume delete "${sent[i]}" >/dev/null || echo "${sent[i]} could not be deleted: the next run tries again." >&2
+    done
+    return 0
+}
 
 # The folders left out, inside the homes and relative to them (account/folder), one a line, each once, read as
 # amethystora-snapshot-exclude reads them: a slash at the end, or /home where that is a link to the homes, the same
@@ -81,8 +265,85 @@ empty_in() {
 }
 REMOVED=0
 
+# Thins out the snapshots in FOLDER; with keep-oldest, the oldest stays whatever its age: the one the next is sent against
+prune() {
+    local folder="$1" keep_oldest="${2:-}" dir day taken age first=true
+    # Oldest first, as the names sort, so the first one met of each day is the one that day keeps
+    local -A day_kept=()
+    for dir in "${folder}"/*; do
+        [[ "${dir##*/}" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2})$ ]] || continue
+        if [[ "${first}" == true ]]; then
+            first=false
+            [[ -z "${keep_oldest}" ]] || continue
+        fi
+        day="${BASH_REMATCH[1]}"
+        taken="$(date -d "${day} ${BASH_REMATCH[2]}:${BASH_REMATCH[3]}" +%s)" || continue
+        age=$((NOW - taken))
+        if [[ "${age}" -lt 86400 ]]; then
+            continue
+        elif [[ "${age}" -lt $((KEEP_DAYS * 86400)) && -z "${day_kept[${day}]+set}" ]]; then
+            day_kept["${day}"]=1
+            continue
+        fi
+        btrfs subvolume delete "${dir}"
+    done
+}
+
 NOW="$(date +%s)"
 NAME="$(date -d "@${NOW}" +%Y-%m-%d_%H%M)"
+
+# Where this run's snapshot goes (nowhere: none is taken), and how it is kept: home (the snapshots' own folder), same
+# (a folder on the same disk) or send (a folder on another drive)
+KIND=home
+UP=false
+if [[ -n "${WHERE}" ]]; then
+    if [[ "${WHERE_UUID}" == "$(uuid_of "${HOMES}")" ]]; then KIND=same; else KIND=send; fi
+    reachable && UP=true
+fi
+case "${KIND}" in
+    home)
+        # No folder named, or no longer: what waited to be sent is kept with the others
+        view ""
+        if [[ -d "${SENDING}" ]]; then
+            move_all "${SENDING}" "${UNDER}"
+            rmdir -- "${SENDING}" 2>/dev/null || true
+        fi
+        rm -f -- "${STATE}"
+        DEST="${UNDER}"
+        ;;
+    same)
+        if [[ "${UP}" == true ]]; then
+            move_all "${UNDER}" "${WHERE}"
+            view "${WHERE}"
+            note ok
+            DEST="${WHERE}"
+        else
+            view ""
+            note missing absent
+            DEST="${UNDER}"
+            [[ "${MISSING}" == fallback ]] || DEST=""
+        fi
+        ;;
+    send)
+        mkdir -p -m 0755 "${SENDING}"
+        DEST="${SENDING}"
+        if [[ "${UP}" != true ]]; then
+            note missing absent
+            [[ "${MISSING}" == fallback ]] || DEST=""
+        fi
+        ;;
+esac
+
+if [[ "${PLACE}" == true ]]; then
+    if [[ "${KIND}" == send ]]; then
+        if [[ "${UP}" == true ]]; then view "${WHERE}"; else view "${SENDING}"; fi
+    fi
+    exit 0
+fi
+
+if [[ -z "${DEST}" ]]; then
+    echo "${WHERE}, where the snapshots are kept, is not there, so none is taken until it is (ame security ransomware location)." >&2
+fi
 
 # What a run stopped half way left: writable snapshots, never anyone's files
 if [[ -e "${TAKING}" || -L "${TAKING}" ]]; then
@@ -95,9 +356,10 @@ if [[ -e "${TAKING}" || -L "${TAKING}" ]]; then
     done
 fi
 
-if [[ ! -e "${SNAPSHOTS}/${NAME}" ]]; then
+if [[ -n "${DEST}" && ! -e "${DEST}/${NAME}" ]]; then
     GROUP=()
-    group="$("${SETTINGS}" group 2>/dev/null || true)"
+    # Measuring them counts this disk's: one sent to another drive is not
+    [[ "${KIND}" == send ]] || group="$("${SETTINGS}" group 2>/dev/null || true)"
     if [[ -n "${group:-}" ]]; then GROUP=(-i "${group}"); fi
     mapfile -t OUT < <(left_out)
     if [[ ${#OUT[@]} -eq 0 ]]; then
@@ -118,26 +380,29 @@ if [[ ! -e "${SNAPSHOTS}/${NAME}" ]]; then
         FROM="${TAKING}/${NAME}"
     fi
     # Measured or not, the snapshot is taken: a group that cannot be joined is no reason to go without one
-    btrfs subvolume snapshot -r "${GROUP[@]}" "${FROM}" "${SNAPSHOTS}/${NAME}" ||
-        { [[ ${#GROUP[@]} -gt 0 ]] && btrfs subvolume snapshot -r "${FROM}" "${SNAPSHOTS}/${NAME}"; }
+    btrfs subvolume snapshot -r "${GROUP[@]}" "${FROM}" "${DEST}/${NAME}" ||
+        { [[ ${#GROUP[@]} -gt 0 ]] && btrfs subvolume snapshot -r "${FROM}" "${DEST}/${NAME}"; }
     [[ "${FROM}" == "${HOMES}" ]] || btrfs subvolume delete "${FROM}" >/dev/null || echo "${FROM} could not be deleted: the next run tries again." >&2
 fi
 
-# Oldest first, as the names sort, so the first one met of each day is the one that day keeps
-declare -A DAY_KEPT=()
-for dir in "${SNAPSHOTS}"/*; do
-    [[ "${dir##*/}" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2})$ ]] || continue
-    day="${BASH_REMATCH[1]}"
-    taken="$(date -d "${day} ${BASH_REMATCH[2]}:${BASH_REMATCH[3]}" +%s)" || continue
-    age=$((NOW - taken))
-    if [[ "${age}" -lt 86400 ]]; then
-        continue
-    elif [[ "${age}" -lt $((KEEP_DAYS * 86400)) && -z "${DAY_KEPT[${day}]+set}" ]]; then
-        DAY_KEPT["${day}"]=1
-        continue
+if [[ "${KIND}" == send ]]; then
+    if [[ "${UP}" == true ]] && deliver; then
+        note ok
+        view "${WHERE}"
+        prune "${WHERE}"
+    else
+        if [[ "${UP}" == true ]]; then
+            echo "The snapshots could not be sent to ${WHERE}: they are kept here until they can." >&2
+            note missing send
+        fi
+        view "${SENDING}"
+        prune "${SENDING}" keep-oldest
     fi
-    btrfs subvolume delete "${dir}"
-done
+elif [[ "${KIND}" == same && "${UP}" == true ]]; then
+    prune "${WHERE}"
+else
+    prune "${UNDER}"
+fi
 
 # The quota groups of the snapshots deleted, while they are measured
 [[ -z "${group:-}" ]] || btrfs qgroup clear-stale "${HOMES}" >/dev/null 2>&1 || true

@@ -1895,7 +1895,8 @@ disk-unlock ACTION="":
     echo "$(gettext "Done. It takes effect at the next boot.")"
 
 # Read-only snapshots of the home folders, every hour unless `frequency` says otherwise, which ransomware running as you cannot
-# change or delete; `sizes` measures the disk space they hold, `exclude` the folders they leave out where they are
+# change or delete; `sizes` measures the disk space they hold, `exclude` the folders they leave out where they are, and
+# `location` the folder or drive they are kept in, and what happens while that drive is away
 [positional-arguments]
 ransomware ACTION="" *MORE:
     #!/usr/bin/bash
@@ -1997,9 +1998,79 @@ ransomware ACTION="" *MORE:
         esac
         exit 0
     fi
+    # Where they are kept: shown to anyone, changed by root after saying what it means (choose asks which). A folder on
+    # another drive must be mounted by the system at every start, which the helper checks and says how to do
+    if [[ "${action}" == location ]]; then
+        value="${2:-}"
+        if [[ -z "${value}" ]]; then
+            exec "${SETTINGS}" show
+        fi
+        if [[ "${value}" == choose ]]; then
+            choose_folder="$(gettext "Keep them in another folder or on another drive")"
+            back_home="$(gettext "Keep them on the home folders' disk again")"
+            when_away="$(gettext "Choose what happens while the drive is away")"
+            cancel="$(gettext "Cancel")"
+            how="$(gum choose --header "$(gettext "Where the snapshots are kept")" "${choose_folder}" "${back_home}" "${when_away}" "${cancel}")" || exit 0
+            case "${how}" in
+                "${choose_folder}")
+                    value="$(gum input --header "$(gettext "Which folder? (its whole path, such as /var/mnt/snapshots on a drive mounted there)")" \
+                        --placeholder /var/mnt/snapshots)" || exit 0
+                    [[ -n "${value}" ]] || exit 0
+                    ;;
+                "${back_home}") value=default ;;
+                "${when_away}")
+                    fallback="$(gettext "Keep taking them on the home folders' disk, and move them there once it is back")"
+                    skip="$(gettext "Take none until it is back")"
+                    meanwhile="$(gum choose --header "$(gettext "While the drive the snapshots are kept on is away")" "${fallback}" "${skip}" "${cancel}")" || exit 0
+                    case "${meanwhile}" in
+                        "${fallback}") exec ame security ransomware location missing fallback ;;
+                        "${skip}") exec ame security ransomware location missing skip ;;
+                        *) exit 0 ;;
+                    esac
+                    ;;
+                *) exit 0 ;;
+            esac
+        fi
+        case "${value}" in
+            missing)
+                case "${3:-}" in
+                    fallback)
+                        echo "$(gettext "While the drive is away, the snapshots are taken on the home folders' disk as before, and moved to the drive once it is back. Protection never stops, and the home folders' disk holds them meanwhile.")"
+                        ;;
+                    skip)
+                        echo "$(gettext "While the drive is away, no snapshot is taken, so what changes meanwhile is not kept: ransomware that strikes then can be undone only from the snapshots before, or from a backup. The home folders' disk holds none of them.")"
+                        ;;
+                    *)
+                        echo "usage: ame security ransomware location missing [fallback | skip]" >&2
+                        exit 64
+                        ;;
+                esac
+                gum confirm "$(gettext "Do that from now on?")" || exit 0
+                sudo "${SETTINGS}" missing "${3}"
+                ;;
+            default)
+                echo "$(gettext "The snapshots are taken on the home folders' disk again, in /var/home/.snapshots. Those already kept elsewhere stay there.")"
+                gum confirm "$(gettext "Keep the snapshots on the home folders' disk?")" || exit 0
+                sudo "${SETTINGS}" location default
+                ;;
+            /*)
+                echo "$(gettext "A folder on the home folders' disk holds them as before. On another drive, each snapshot is sent there after it is taken, as what changed since the one before: the first takes as long as copying the home folders once, and the drive holds them all, which keeps them when this disk fails.")"
+                echo
+                echo "$(gettext "The drive must be btrfs and mounted by the system at every start (an /etc/fstab line with nofail), never by Files for you: ransomware running as you can unmount or format a drive Files mounted. It becomes a system disk that only an administrator can unmount or format.")"
+                gum confirm "$(eval_gettext "Keep the snapshots in \${value}?")" || exit 0
+                sudo "${SETTINGS}" location "${value}"
+                ;;
+            *)
+                echo "usage: ame security ransomware location [choose | FOLDER | default | missing fallback|skip]" >&2
+                exit 64
+                ;;
+        esac
+        exit 0
+    fi
     turn_on="$(gettext "Turn on")"
     put_back="$(gettext "Put files back")"
     how_often="$(gettext "Change how often")"
+    where_kept="$(gettext "Change where they are kept")"
     turn_off="$(gettext "Turn off")"
     cancel="$(gettext "Cancel")"
     # Newest first, by name, which is the time each was taken
@@ -2019,12 +2090,15 @@ ransomware ACTION="" *MORE:
     "${SETTINGS}" show 2>/dev/null || true
     if [[ -z "${action}" ]]; then
         action="$(gum choose --header "$(gettext "Ransomware protection (snapshots of the home folders)")" \
-            "${turn_on}" "${put_back}" "${how_often}" "${turn_off}" "${cancel}")" || exit 0
+            "${turn_on}" "${put_back}" "${how_often}" "${where_kept}" "${turn_off}" "${cancel}")" || exit 0
     fi
     case "${action}" in
         "${how_often}")
             value="$(gum choose --header "$(gettext "How often? (15min, 30min, hourly, 2h, 4h, 6h, 12h or daily)")" "${FREQUENCIES[@]}")" || exit 0
             exec ame security ransomware frequency "${value}"
+            ;;
+        "${where_kept}")
+            exec ame security ransomware location choose
             ;;
         "${turn_on}" | on)
             if [[ "$(stat -f -c %T /var/home)" != btrfs || "$(stat -c %i /var/home)" != 256 ]]; then
@@ -2106,6 +2180,11 @@ ransomware ACTION="" *MORE:
                 for snapshot in "${TAKEN[@]}"; do
                     sudo btrfs subvolume delete "${SNAPSHOTS}/${snapshot}"
                 done
+                # And those that wait to be sent to the drive they are kept on, or that the next is sent against
+                while IFS= read -r snapshot; do
+                    sudo btrfs subvolume delete "/var/home/.snapshots-sending/${snapshot}"
+                done < <(sudo find /var/home/.snapshots-sending -mindepth 1 -maxdepth 1 -regextype egrep \
+                    -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}' -printf '%f\n' 2>/dev/null)
             fi
             ;;
         *) exit 0 ;;
