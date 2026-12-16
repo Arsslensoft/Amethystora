@@ -241,14 +241,15 @@ class W:
     def tabref(self): return None
 class Away:
     env, is_clone_launch, pid, cwd, current_cwd = {}, "", 1, "/start", "/shell"
-    pid_for_cwd = os.getpid()
+    oldest = os.getpid()
+    def get_pid_for_cwd(self, oldest=False): return self.oldest if oldest else 2 ** 31 - 2
 work = {"AMETHYSTORA_AGENT_PROFILE_PIN": "work", "CLAUDE_CONFIG_DIR": home + "/w/.claude", "ANTHROPIC_API_KEY": DELETE_ENV_VAR}
 windows = {1: W(1, {}), 2: W(2, dict(work)), 3: W(3, {"AMETHYSTORA_AGENT_PROFILE_PIN": DELETE_ENV_VAR}), 4: W(4, dict(work), "1"),
            5: W(5, {"AMETHYSTORA_AGENT_PROFILE_PIN": "-work"}), 6: W(6, {"AMETHYSTORA_AGENT_PROFILE_PIN": "gone"}), 7: W(7, {}), 8: W(8, {})}
 windows[7].child = Away()
 # A program in front that cannot be looked at (here one that is gone): kitty decides, as before
 windows[8].child = Away()
-windows[8].child.pid_for_cwd = 2 ** 31 - 1
+windows[8].child.oldest = 2 ** 31 - 1
 # An overlay over window 2, in the group kitty's layout keeps, of which 2 is the main window
 class Group: main_window_id = 2
 class Tab:
@@ -267,23 +268,27 @@ def run(id, where="split", front=None, dispatch=None):
     del calls[:]
     h(["profile_window.py", where], None, id, Boss(front, dispatch))
     return calls[:]
-plain = [("launch", "--cwd=current", "--location=split")]
-for id in (1, 3, 4, 5, 99):
-    if run(id) != plain or run(id, "tab") != [("tab",)] or run(id, "os-window") != [("os-window",)]: raise SystemExit((id, calls))
+# The folder of the program started in the window (--cwd=oldest), never of the newest in its foreground group, which an
+# agent's helper started in /tmp can be
+plain = lambda id, where="--location=split": [("launch", "--cwd=oldest", f"--source-window=id:{id}", "--add-to-session=.", where)]
+for id in (1, 3, 4, 5):
+    if run(id) != plain(id) or run(id, "tab") != plain(id, "--type=tab") or run(id, "os-window") != plain(id, "--type=os-window"): raise SystemExit((id, calls))
+# No window to take a folder from: kitty's own actions
+if run(99) != [("launch", "--cwd=current", "--location=split")] or run(99, "tab") != [("tab",)] or run(99, "os-window") != [("os-window",)]: raise SystemExit(calls)
 for where, location, kind in (("split", "split", "window"), ("tab", "default", "tab"), ("os-window", "default", "os-window")):
-    if run(2, where) != [("profile", "current", location, kind, "id:2", ".", [], work)]: raise SystemExit(calls)
+    if run(2, where) != [("profile", "oldest", location, kind, "id:2", ".", [], work)]: raise SystemExit(calls)
 # The keys reach the kitten with the overlay in front (window 9), whose window is the profile's
-if run(9, front=windows[2]) != [("profile", "current", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
+if run(9, front=windows[2]) != [("profile", "oldest", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
 # ...as a key press gives it: dispatched to the overlay, which takes the keys
-if run(9, dispatch=overlay) != [("profile", "current", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
+if run(9, dispatch=overlay) != [("profile", "oldest", "split", "window", "id:2", ".", [], work)]: raise SystemExit(calls)
 if [c[0] for c in run(6)] != ["error"]: raise SystemExit(calls)
 set_default_env({"AMETHYSTORA_AGENT_PROFILE_PIN": "work"})
-if run(1) != plain: raise SystemExit(calls)
+if run(1) != plain(1): raise SystemExit(calls)
 set_default_env({"AMETHYSTORA_AGENT_PROFILE_PIN": "gone"})
 if [c[0] for c in run(1)] != ["error"]: raise SystemExit(calls)
 set_default_env()
 os.chdir("/")
-if run(7) != plain or run(8) != plain or run(8, "tab") != [("tab",)]: raise SystemExit(calls)
+if run(7) != plain(7) or run(8) != plain(8) or run(8, "tab") != plain(8, "--type=tab"): raise SystemExit(calls)
 away = tempfile.mkdtemp()
 os.chdir(away)
 os.rmdir(away)
