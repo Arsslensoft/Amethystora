@@ -12,6 +12,11 @@
 # anything printed to the terminal sets, and not a clone's (clone-in-kitty), whose variables are what its shell printed.
 # So nothing in a window, a sandboxed agent included, can make these keys open a terminal on another profile or with a
 # variable of its own choosing.
+#
+# The folder is that of the program you started in the window (kitty's --cwd=oldest), or the shell's own while it is at
+# its prompt, never kitty's --cwd=current's newest process in the window's foreground group: an AI agent such as Claude
+# Code keeps its helpers in that group (an MCP server's watchdog started in /tmp), and the newest one's folder, /tmp, is
+# where a split from an agent's window opened.
 import os
 import re
 from typing import Any
@@ -70,7 +75,7 @@ def shell_folder(window: Any) -> str | None:
     sandboxed agent in its own /tmp, which is not this side's); None when kitty's --cwd=current is right, and when the
     program cannot be looked at (a root shell, a setuid program), which kitty decides for as it always did"""
     child = window.child
-    pid = child.pid_for_cwd
+    pid = child.get_pid_for_cwd(oldest=True)
     if pid is None or pid == child.pid:
         return None
     try:
@@ -87,9 +92,9 @@ def shell_folder(window: Any) -> str | None:
 
 
 def plain(boss: Any, where: str, window: Any, folder: str | None) -> None:
-    if folder:
-        # In the window's session, as the actions below put what they open
-        boss.launch(f'--cwd={folder}', f'--source-window=id:{window.id}', '--add-to-session=.', *WHERE[where])
+    if window is not None:
+        # In the window's session, as kitty's own actions put what they open
+        boss.launch(f'--cwd={folder or "oldest"}', f'--source-window=id:{window.id}', '--add-to-session=.', *WHERE[where])
     elif where == 'tab':
         boss.new_tab_with_cwd()
     elif where == 'os-window':
@@ -117,7 +122,7 @@ def handle_result(args: list[str], answer: Any, target_window_id: int, boss: Any
         return
     from kitty.launch import launch, parse_launch_args
 
-    opts, rest = parse_launch_args([f'--cwd={folder or "current"}', *WHERE[where]])
+    opts, rest = parse_launch_args([f'--cwd={folder or "oldest"}', *WHERE[where]])
     opts.source_window = opts.next_to = f'id:{window.id}'
     opts.add_to_session = '.'
     launch(boss, opts, rest, base_env=env)
