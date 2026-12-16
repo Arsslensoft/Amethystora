@@ -4079,6 +4079,28 @@ impl Security {
     }
 
     /// Ransomware protection: on or off, and the folders the snapshots leave out
+    /// The folder the snapshots are kept in, and the way to choose another or another drive
+    fn snapshot_location_row(&self, unavailable: bool) -> gtk::Box {
+        let (path, text) = match backend::snapshot_location() {
+            Some(path) => (path, t!("A folder of its own, or another drive: each snapshot is kept there, and shown in /var/home/.snapshots.")),
+            None => ("/var/home/.snapshots".to_string(), t!("On the home folders' own disk. Another folder or drive can keep them instead.")),
+        };
+        let row = ui::hbox(18, &["list-row"]);
+        let words = ui::vbox(3, &["grow"]);
+        words.set_hexpand(true);
+        let shown = wrapping(&path, &["strong"]);
+        shown.set_direction(gtk::TextDirection::Ltr);
+        words.append(&shown);
+        words.append(&wrapping(&text, &["small-text"]));
+        row.append(&words);
+        let change = self.button(&t!("Change…"), Opts { small: true, icon: Some("terminal"), disabled: unavailable, ..Default::default() }, |_| {
+            backend::ransomware_location()
+        });
+        change.set_valign(gtk::Align::Start);
+        row.append(&change);
+        row
+    }
+
     fn snapshots_page(&self) -> gtk::Widget {
         let state = self.state.borrow();
         let check = state.report.as_ref().and_then(|report| report.checks.iter().find(|c| c.id == "ransomware-protection")).cloned();
@@ -4124,6 +4146,16 @@ impl Security {
         }
         extra_box.append(&actions(vec![switch.upcast()]));
         children.push(callout("info", &title, &short_text, Some(extra_box.upcast())).upcast());
+        children.push(
+            self.collapsible_section(
+                "snapshots:location",
+                &t!("Where they are kept"),
+                &list_card(vec![self.snapshot_location_row(unavailable).upcast()]),
+                Some(&t!("Changes ask for an administrator's password")),
+                true,
+            )
+            .upcast(),
+        );
         let mut rows: Vec<gtk::Widget> = list.excluded.iter().map(|entry| self.left_out_row(entry).upcast()).collect();
         if rows.is_empty() {
             rows.push(empty(&t!("Nothing is left out: every folder of your home is in the snapshots.")).upcast());

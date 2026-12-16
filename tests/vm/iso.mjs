@@ -342,18 +342,25 @@ async function webInstall() {
   // Next, and Next again past the pages a person passes as they come, to target: any other page is an error. A hidden page
   // passed on the way is caught at the review
   // A click on Next as soon as it can be clicked is sometimes lost while the page still checks what was typed (the page
-  // stayed, Next shown and usable, for 180 s): clicked again while the page has not moved and Next is still there to click,
-  // which can never pass a page, since a page that moved has no such Next
+  // stayed, Next shown and usable, for 180 s): clicked again after 30 s while the page has not moved and Next is usable
+  // again, which can never pass a page, since a page that moved has no such Next. While Next is off the installer is busy
+  // with the click (the storage configuration applies the partitioning, longer with encryption on a slow runner), which is
+  // waited for, up to NEXT_SECONDS in all
+  const NEXT_SECONDS = 300;
   const nextFrom = async (from) => {
     const moved = `location.hash !== ${JSON.stringify(from)} && location.hash`;
+    const usable = async () => b.evaluate(b.usable('#installation-next-btn')).catch(() => false);
+    const end = Date.now() + NEXT_SECONDS * 1000;
     for (let tries = 1; ; tries++) {
       await next();
-      try {
-        return await b.until(moved, `the page after ${from}`, tries < 4 ? 30 : 90);
-      } catch (error) {
-        if (tries >= 4 || !(await b.evaluate(b.usable('#installation-next-btn')).catch(() => false))) throw error;
-        note(`Next on ${from} led nowhere in 30 s: clicked again (${tries + 1})`);
+      for (const again = Date.now() + 30000; ;) {
+        const at = await b.evaluate(moved).catch(() => false);
+        if (at) return at;
+        if (Date.now() > end) throw new Error(`waited ${NEXT_SECONDS} s for the page after ${from} (Next clicked ${tries} times)`);
+        if (tries < 4 && Date.now() > again && (await usable())) break;
+        await sleep(1000);
       }
+      note(`Next on ${from} led nowhere in 30 s and can be clicked: clicked again (${tries + 1})`);
     }
   };
   const nextTo = async (target) => {
@@ -450,7 +457,8 @@ async function webInstall() {
         if (!(await checked('#disk-encryption-encrypt-devices'))) await b.click('#disk-encryption-encrypt-devices', 'Encrypt my data');
         await b.type('#disk-encryption-password-field', PASSPHRASE, 'the passphrase');
         await b.type('#disk-encryption-password-confirm-field', PASSPHRASE, 'the passphrase again');
-        await b.until(b.usable('#installation-next-btn'), 'Next, the passphrase accepted', 60);
+        // ...which the installer checks, every button off meanwhile, longer on a slow runner
+        await b.until(b.usable('#installation-next-btn'), 'Next, the passphrase accepted', 180);
       })
       && await step(`Next leads to the review, which shows ${LANGUAGE} and the disk vda, with no page the ISO hides on the way`, async () => {
         await nextTo('review');

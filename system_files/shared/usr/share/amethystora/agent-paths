@@ -263,6 +263,9 @@ hidden  -               .mysql_history
 hidden  -               .lesshst
 # The hourly snapshots of every home (amethystora-home-snapshot), where each home keeps its own permissions
 hidden  -               /var/home/.snapshots
+# ...those waiting to be sent to the drive they are kept on; the folder `ame security ransomware location` named is hidden
+# too, read from /etc/amethystora/snapshot-location (agents.rs)
+hidden  -               /var/home/.snapshots-sending
 
 # A closed sandbox's toolchains, read-only, each only where it is there
 tool    -               .gitconfig
