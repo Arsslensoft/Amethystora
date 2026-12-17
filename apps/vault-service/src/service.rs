@@ -133,6 +133,8 @@ struct Session {
     approved: HashMap<String, Option<Instant>>,
     last_use: Instant,
     idle: Duration,
+    /// The account's `open_when_locked`: its sessions locking leaves this open
+    open_when_locked: bool,
     /// What the account's folder takes on the disk, counted when it was first opened and kept up to date by what is written
     used: u64,
     /// What the SSH agent was asked while this was open, newest last, for the SSH access page: in memory only, and gone at closing
@@ -267,7 +269,12 @@ impl Service {
     /// What the outside said. An approval's answer is the server's to route.
     pub fn event(&mut self, event: &Event) {
         match event {
-            Event::Locked(uid) => self.close(*uid),
+            // Unless the person chose to keep it open behind the lock screen; sleeping and leaving still close it
+            Event::Locked(uid) => {
+                if !self.open_when_locked(*uid) {
+                    self.close(*uid);
+                }
+            }
             Event::Sleeping | Event::Lost => self.close_all(),
             Event::SessionsLeft(left) => {
                 let gone: Vec<u32> = self.sessions.keys().filter(|uid| !left.contains(uid)).copied().collect();
@@ -277,6 +284,11 @@ impl Service {
             }
             Event::Approved(..) | Event::NotAsked(_) => {}
         }
+    }
+
+    /// This account's vaults are open, and stay open when its sessions lock
+    pub(crate) fn open_when_locked(&self, uid: u32) -> bool {
+        self.sessions.get(&uid).is_some_and(|session| session.open_when_locked)
     }
 
     pub fn closes_so_far(&self, uid: u32) -> u64 {
@@ -325,6 +337,7 @@ impl Service {
             Request::Background { on } => self.background(uid, on),
             Request::ChangePassword { vault, current, secret } => self.change_password(uid, vault, current, secret),
             Request::SetIdle { minutes } => self.set_idle(uid, minutes),
+            Request::SetOpenWhenLocked { on } => self.set_open_when_locked(uid, on),
             Request::Rename { vault, name } => self.rename(uid, vault.as_deref(), name),
             Request::RemoveThis { vault } => self.remove_this(uid, vault.as_deref()),
             Request::ForgetEverything => self.forget_everything(),
@@ -459,6 +472,7 @@ impl Service {
             "tpm": self.chip.present(),
             "idle_minutes": account.file.idle_minutes,
             "background": account.file.background.is_some(),
+            "open_when_locked": account.file.open_when_locked,
             "vaults": vaults::describe(&account, &open),
         }))
     }
@@ -684,11 +698,13 @@ impl Service {
     fn add_store(&mut self, uid: u32, mut store: Store) {
         let account = self.account(uid).ok();
         let idle = account.as_ref().map_or(vaults::IDLE_MINUTES, |account| account.file.idle_minutes);
+        let open_when_locked = account.as_ref().is_some_and(|account| account.file.open_when_locked);
         let session = self.sessions.entry(uid).or_insert_with(|| Session {
             vaults: Vec::new(),
             approved: HashMap::new(),
             last_use: Instant::now(),
             idle: Duration::from_secs(u64::from(idle) * 60),
+            open_when_locked,
             used: account.as_ref().map_or(0, Account::disk_use),
             access: VecDeque::new(),
             next_access: 1,
@@ -980,6 +996,32 @@ impl Service {
             session.idle = Duration::from_secs(u64::from(minutes) * 60);
         }
         self.touch(uid);
+        Next::ok()
+    }
+
+    fn set_open_when_locked(&mut self, uid: u32, on: bool) -> Next {
+        if let Err(why) = self.account(uid) {
+            return Next::refuse(why);
+        }
+        // Closing at the lock is always safe; staying open behind it is the person's to say, as any program could ask
+        if on {
+            return Next::approve(Action::Open, say::OPEN_WHEN_LOCKED, "", |service, peer| service.apply_open_when_locked(peer.uid, true));
+        }
+        self.apply_open_when_locked(uid, false)
+    }
+
+    fn apply_open_when_locked(&mut self, uid: u32, on: bool) -> Next {
+        let mut account = match self.account(uid) {
+            Ok(account) => account,
+            Err(why) => return Next::refuse(why),
+        };
+        account.file.open_when_locked = on;
+        if let Err(trouble) = account.save() {
+            return Next::trouble(trouble);
+        }
+        if let Some(session) = self.sessions.get_mut(&uid) {
+            session.open_when_locked = on;
+        }
         Next::ok()
     }
 

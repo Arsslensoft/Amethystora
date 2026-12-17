@@ -355,6 +355,11 @@ fn methods(args: &Args) -> Result<(), u8> {
             let minutes: u32 = args.word(2).and_then(|minutes| minutes.parse().ok()).ok_or(USAGE)?;
             call(json!({"op": "set-idle", "minutes": minutes})).map(|_| ())
         }
+        Some("open-when-locked") => match args.word(2) {
+            Some("on") => call(json!({"op": "set-open-when-locked", "on": true})).map(|_| ()),
+            Some("off") => call(json!({"op": "set-open-when-locked", "on": false})).map(|_| ()),
+            _ => Err(USAGE),
+        },
         _ => Err(USAGE),
     }
 }
@@ -514,7 +519,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(USAGE) => {
-            eprintln!("usage: amethystora-vault-cli status | setup [METHOD] | open [METHOD] | lock | methods [add KIND | remove SLOT | background on|off | idle MINUTES] | change-password | new | vaults | rename | remove-this | forget | item put|get|list|remove|approval ... | ssh on|off|status | get NAME [aws|kube] | run [VARIABLE=]NAME -- COMMAND... | protect PATH | protected [usual] | unprotect NAME | helpers [git|docker|aws|kube|claude on|off ...] | password generate|add|new|list|get|remove | codes add|list|next|used|remove | auth add|list|code|qr|remove | key new|import|list|public|export|remove | cert new|list|show|chain|export|renew|ca|remove | pdf sign FILE [CERT] | root [rotate] | backup | restore FILE | tls trust browsers on|off | sync connect ADDRESS|move ADDRESS|now|status|off|kind|choose");
+            eprintln!("usage: amethystora-vault-cli status | setup [METHOD] | open [METHOD] | lock | methods [add KIND | remove SLOT | background on|off | idle MINUTES | open-when-locked on|off] | change-password | new | vaults | rename | remove-this | forget | item put|get|list|remove|approval ... | ssh on|off|status | get NAME [aws|kube] | run [VARIABLE=]NAME -- COMMAND... | protect PATH | protected [usual] | unprotect NAME | helpers [git|docker|aws|kube|claude on|off ...] | password generate|add|new|list|get|remove | codes add|list|next|used|remove | auth add|list|code|qr|remove | key new|import|list|public|export|remove | cert new|list|show|chain|export|renew|ca|remove | pdf sign FILE [CERT] | root [rotate] | backup | restore FILE | tls trust browsers on|off | sync connect ADDRESS|move ADDRESS|now|status|off|kind|choose");
             ExitCode::from(USAGE)
         }
         Err(code) => ExitCode::from(code),

@@ -17501,6 +17501,10 @@ msgid "A program calling itself $(program) asks to keep Amethystora Vault open f
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to keep Amethystora Vault open while the screen is locked, so that what you allowed goes on working behind it."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to take “$(item)” out of Amethystora Vault."
 msgstr ""
 
@@ -17644,6 +17648,10 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "This stops a program that reads your files, a copied backup and a Flatpak with access to your home. It does not stop a program of this account that asks."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "The vault then stays open while the screen is locked: what you allowed goes on working behind it, an agent pushing code among it, for anyone at this account. It still closes when the computer sleeps, when you log out and after its minutes without use."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

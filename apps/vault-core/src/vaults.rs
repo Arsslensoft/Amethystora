@@ -96,6 +96,10 @@ pub struct AccountFile {
     pub idle_minutes: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
+    /// The vault stays open when the screen locks, for work that goes on behind it (an agent pushing code): off unless the
+    /// person turned it on. Sleeping, logging out and the minutes without use still close it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_when_locked: bool,
 }
 
 fn default_idle() -> u32 {
@@ -169,7 +173,7 @@ impl Account {
 
     /// An account with no vault yet, for the first one a restore brings back
     pub fn empty(state: &Path, uid: u32, kdf: Kdf) -> Account {
-        Account { root: account_folder(state, uid), file: AccountFile { format: 1, kdf, passwords: Vec::new(), recoveries: Vec::new(), listed: Vec::new(), idle_minutes: IDLE_MINUTES, background: None } }
+        Account { root: account_folder(state, uid), file: AccountFile { format: 1, kdf, passwords: Vec::new(), recoveries: Vec::new(), listed: Vec::new(), idle_minutes: IDLE_MINUTES, background: None, open_when_locked: false } }
     }
 
     /// What the account's folder takes on the disk, every vault in it: counted once when the account is opened
@@ -371,7 +375,7 @@ impl Draft {
             Some(account) => account,
             None => Account {
                 root: account_folder(state, uid),
-                file: AccountFile { format: 1, kdf: self.kdf.clone(), passwords: Vec::new(), recoveries: Vec::new(), listed: Vec::new(), idle_minutes: IDLE_MINUTES, background: None },
+                file: AccountFile { format: 1, kdf: self.kdf.clone(), passwords: Vec::new(), recoveries: Vec::new(), listed: Vec::new(), idle_minutes: IDLE_MINUTES, background: None, open_when_locked: false },
             },
         };
         // Two setups approved one after the other would make two firsts, and only one the desktop could find

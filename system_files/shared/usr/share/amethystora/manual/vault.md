@@ -72,13 +72,30 @@ Add more than one way, and take one away again, with `ame vault methods`.
 
 The vault wipes its key from memory:
 
-- when you lock the screen, log out, or the computer sleeps (the sleep waits for the wipe);
+- when you lock the screen, log out, or the computer sleeps (the sleep waits for the wipe). The lock is the one you can
+  change: see [Open while the screen is locked](#open-while-the-screen-is-locked);
 - after 15 minutes without use (`ame vault methods idle MINUTES`, or in the window);
 - on **Lock now** or `ame vault lock`;
 - when the service stops, however it stops.
 
 Using an item keeps it open longer, and so does the Authenticator page while codes show; syncing never does. A vault that failed
 to close counts as closed: it fails closed.
+
+### Open while the screen is locked
+
+For work that goes on while you are away, such as an AI agent pushing code, the vault can stay open when you lock the screen:
+**Stay open while the screen is locked** in a vault's settings, or `ame vault methods open-when-locked on`. It is off unless you
+turn it on, and turning it on asks you first.
+
+While the screen is locked, what you allowed goes on working: a program you trusted with an SSH key logs in, and items that never
+ask, or that you allowed while the vault was open, are given. Anything that would ask you is refused until you unlock, since its
+question would show over the lock screen. The vault still closes when the computer sleeps, when you log out and after its minutes
+without use. Anyone who can use this account while you are away can use what you allowed, as you could.
+
+### The window
+
+**Hide window** (or Ctrl+H) takes the window off the screen and leaves the vault as it is: open Vault again to bring it back.
+Closing the window does not close the vault either; only the ways above do.
 
 ### How each item asks
 
@@ -100,7 +117,8 @@ which key, which program asked and what started it, whether it was a login, a si
 forwarded from another computer, and how it ended. Closing the vault clears the list; it is never written to the disk.
 
 Beside a login from this computer, **Allow program** trusts that program with that key. The Vault asks you first, every time.
-From then on it logs in to servers with that key without a prompt, while the vault is open and your screen is unlocked. The
+From then on it logs in to servers with that key without a prompt, while the vault is open and your screen is unlocked (or
+locked, when the vault [stays open while the screen is locked](#open-while-the-screen-is-locked)). The
 program is matched by name: the program, and what started it unless that was a shell (`ssh` started by `git` is trusted as
 `ssh ← git`; `ssh` typed in a terminal, as `ssh`).
 

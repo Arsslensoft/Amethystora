@@ -142,6 +142,7 @@ pub enum Request {
     Background { on: bool },
     ChangePassword { vault: Option<String>, current: Option<Secret>, secret: Secret },
     SetIdle { minutes: u32 },
+    SetOpenWhenLocked { on: bool },
     // Vaults
     Rename { vault: Option<String>, name: String },
     RemoveThis { vault: Option<String> },
@@ -252,6 +253,7 @@ pub fn parse(line: &[u8]) -> Result<Request, Refusal> {
             let minutes = body.get("minutes").and_then(Value::as_u64).filter(|minutes| (1..=1440).contains(minutes)).ok_or(Refusal::BadRequest)?;
             Request::SetIdle { minutes: minutes as u32 }
         }
+        "set-open-when-locked" => Request::SetOpenWhenLocked { on: body.get("on").and_then(Value::as_bool).ok_or(Refusal::BadRequest)? },
         "rename" => Request::Rename { vault: vault_id(&body)?, name: checked(text(&body, "name")?, valid_name)? },
         "remove-this" => Request::RemoveThis { vault: vault_id(&body)? },
         "forget-everything" => Request::ForgetEverything,

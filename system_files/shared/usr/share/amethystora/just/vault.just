@@ -72,6 +72,7 @@ words := '''
 # N_ 'A program calling itself $(program) asks to remove the vault “$(item)” and everything in it.'
 # N_ 'A program calling itself $(program) asks to remove every vault of this account and everything in them.'
 # N_ 'A program calling itself $(program) asks to keep Amethystora Vault open for longer before it closes by itself.'
+# N_ 'A program calling itself $(program) asks to keep Amethystora Vault open while the screen is locked, so that what you allowed goes on working behind it.'
 # N_ 'A program calling itself $(program) asks to take “$(item)” out of Amethystora Vault.'
 # N_ 'A program calling itself $(program) asks to show the key of “$(item)”. Anyone who sees it can make your codes.'
 # N_ 'A program calling itself $(program) asks to show every recovery code of “$(item)”.'
@@ -168,7 +169,7 @@ lock:
     {{ words }}
     run lock
 
-# How each vault opens, as JSON. add approval, no-prompt, security-key or password; remove SLOT; background on or off (a key for unattended work, on the TPM); idle MINUTES
+# How each vault opens, as JSON. add approval, no-prompt, security-key or password; remove SLOT; background on or off (a key for unattended work, on the TPM); idle MINUTES; open-when-locked on or off (it stays open while the screen is locked)
 [positional-arguments]
 methods *ARGS:
     #!/usr/bin/bash
@@ -181,6 +182,9 @@ methods *ARGS:
         printf '%s ' "$(gettext 'To choose it, type: no prompt')"
         read -r answer
         [[ "$answer" == "no prompt" ]] || exit 1
+    fi
+    if [[ "${1:-} ${2:-}" == "open-when-locked on" ]]; then
+        gettext "The vault then stays open while the screen is locked: what you allowed goes on working behind it, an agent pushing code among it, for anyone at this account. It still closes when the computer sleeps, when you log out and after its minutes without use."; echo
     fi
     run methods "$@"
 

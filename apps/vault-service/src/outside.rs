@@ -53,6 +53,7 @@ pub mod say {
     pub const REMOVE_VAULT: &str = "A program calling itself $(program) asks to remove the vault “$(item)” and everything in it.";
     pub const FORGET_ALL: &str = "A program calling itself $(program) asks to remove every vault of this account and everything in them.";
     pub const IDLE_LONGER: &str = "A program calling itself $(program) asks to keep Amethystora Vault open for longer before it closes by itself.";
+    pub const OPEN_WHEN_LOCKED: &str = "A program calling itself $(program) asks to keep Amethystora Vault open while the screen is locked, so that what you allowed goes on working behind it.";
     pub const EXPORT_ITEM: &str = "A program calling itself $(program) asks to take “$(item)” out of Amethystora Vault.";
     pub const SHOW_QR: &str = "A program calling itself $(program) asks to show the key of “$(item)”. Anyone who sees it can make your codes.";
     pub const SHOW_CODES: &str = "A program calling itself $(program) asks to show every recovery code of “$(item)”.";
