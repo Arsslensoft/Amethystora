@@ -2,6 +2,7 @@
 //! while it is open, and nothing else says it exists: not a count, and not by leaving something out that a person could notice.
 
 use crate::scan;
+use std::cell::Cell;
 use std::rc::Rc;
 
 use amethystora_ui::adw::prelude::*;
@@ -357,7 +358,39 @@ fn settings(vault: &Rc<Vault>, id: String, name: String, hidden: bool, first: bo
         });
     });
     closing.append(&widgets::field(&t!("Minutes without use"), &minutes, &[save_minutes.upcast()]));
-    closing.append(&widgets::p(&t!("It always closes when the screen locks, when the computer sleeps and when you log out."), &["soft", "small"]));
+    // Staying open behind the lock screen is asked of the person by the service; a no, or a failure, puts the box back
+    let staying = vault.status.borrow()["open_when_locked"].as_bool().unwrap_or(false);
+    let stay = gtk::CheckButton::builder().label(t!("Stay open while the screen is locked")).active(staying).css_classes(["check"]).build();
+    let putting_back = Rc::new(Cell::new(false));
+    let this = vault.clone();
+    stay.connect_toggled(move |stay| {
+        if putting_back.get() {
+            return;
+        }
+        let (vault, stay, putting_back, on) = (this.clone(), stay.clone(), putting_back.clone(), stay.is_active());
+        glib::spawn_future_local(async move {
+            match vault.call(json!({"op": "set-open-when-locked", "on": on})).await {
+                Ok(_) => {
+                    vault.say(&t!("Set."));
+                    vault.check();
+                }
+                Err(trouble) => {
+                    putting_back.set(true);
+                    stay.set_active(!on);
+                    putting_back.set(false);
+                    if !matches!(trouble, Trouble::Refused { wait: 0, problem: None }) {
+                        vault.say(&trouble.words());
+                    }
+                }
+            }
+        });
+    });
+    closing.append(&stay);
+    closing.append(&widgets::p(
+        &t!("For work that goes on while you are away, such as an agent pushing code: what you allowed goes on working behind the lock screen, and anything that would ask you waits until you are back. Off unless you turn it on."),
+        &["soft", "small"],
+    ));
+    closing.append(&widgets::p(&t!("It always closes when the computer sleeps and when you log out, and when the screen locks unless it stays open."), &["soft", "small"]));
     sheet.body.append(&closing);
 
     let dialog = sheet.dialog.clone();

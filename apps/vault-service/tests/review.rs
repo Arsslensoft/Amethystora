@@ -311,6 +311,26 @@ fn a_change_of_password_the_screen_locked_on_changes_nothing() {
 }
 
 #[test]
+fn keeping_the_vault_open_behind_the_lock_screen_is_the_person_s_to_say() {
+    let running = start("open-when-locked-asks");
+    running.set_up(PASSWORD);
+    let staying = || running.ask(json!({"op": "status"}))["open_when_locked"].clone();
+    assert_eq!(staying(), json!(false), "off unless turned on");
+    let asked = running.outside.asked();
+    refuse(&running, true);
+    assert_eq!(why(&running.ask(json!({"op": "set-open-when-locked", "on": true}))), "refused");
+    assert_eq!((staying(), running.outside.asked()), (json!(false), asked + 1));
+    refuse(&running, false);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    assert_eq!(staying(), json!(true));
+    // Closing at the lock again is nobody's risk
+    let asked = running.outside.asked();
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": false}))["ok"], json!(true));
+    assert_eq!((staying(), running.outside.asked()), (json!(false), asked));
+    assert_eq!(why(&running.ask(json!({"op": "set-open-when-locked"}))), "bad-request");
+}
+
+#[test]
 fn keeping_the_vault_open_for_longer_is_the_person_s_to_say() {
     let running = start("idle-raise");
     running.set_up(PASSWORD);

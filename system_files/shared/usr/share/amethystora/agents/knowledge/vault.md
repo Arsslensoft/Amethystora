@@ -55,10 +55,14 @@ The manual's page is `vault.md` (`amethystora-manual vault`); point to its secti
 - **"Can ssh stop asking every time?"** In the Vault window, **SSH access** lists what asked; **Allow program** beside a login
   trusts that program with that key (the Vault asks first), and the key's **Trusted programs** takes it back. Trust is by name
   only, covers logins from this computer and nothing else (commit signing and forwarded connections still ask), and only while
-  the vault is open and the screen unlocked. The person does it in the window; never suggest it for a key they would not want
+  the vault is open and the screen unlocked (or locked, if the person keeps the vault open behind the lock screen). The person does it in the window; never suggest it for a key they would not want
   used without a prompt.
 - **"The vault closed by itself."** By design: it closes when the screen locks, when the computer sleeps, at logout, and after
   15 minutes without use (a setting), and when its service stops. `ame vault open` opens it again (the person runs it).
+- **"An agent's push fails while I am away."** The vault closes when the screen locks unless the person turns on **Stay open
+  while the screen is locked** (a vault's settings, or `ame vault methods open-when-locked on`, which asks them first). Off by
+  default. With it on, trusted SSH keys and items that do not ask keep working behind the lock; anything that would ask is
+  refused until they unlock. Tell the person; the agent never turns it on.
 - **"The SSH agent lists nothing."** A closed vault gives an empty list. Open the vault, and a new login picks up
   `SSH_AUTH_SOCK` after `ame vault ssh on`.
 - **"Papers says the signature is untrusted."** The signer's root or CA is not trusted on that computer. The manual's

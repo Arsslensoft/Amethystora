@@ -527,6 +527,37 @@ fn it_closes_when_the_screen_locks() {
 }
 
 #[test]
+fn kept_open_behind_the_lock_screen_it_still_closes_when_the_machine_sleeps() {
+    let running = start("open-when-locked");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    assert_eq!(running.ask(json!({"op": "status"}))["open_when_locked"], json!(true));
+    running.outside.push(Event::Locked(me()));
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(opened(&running).len(), 1, "the screen locking leaves it open");
+    assert!(running.outside.said.lock().unwrap().watching);
+    running.outside.push(Event::Sleeping);
+    for _ in 0..200 {
+        if opened(&running).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(opened(&running).is_empty(), "sleeping closes it all the same");
+    // ...and once it is off again, the lock closes it as before
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": false}))["ok"], json!(true));
+    assert_eq!(running.ask(json!({"op": "unlock", "method": "password", "secret": b64(PASSWORD)}))["ok"], json!(true));
+    running.outside.push(Event::Locked(me()));
+    for _ in 0..200 {
+        if opened(&running).is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(opened(&running).is_empty());
+}
+
+#[test]
 fn it_closes_before_the_machine_sleeps() {
     closes_on(Event::Sleeping);
 }

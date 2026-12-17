@@ -395,6 +395,11 @@ fn sign(service: &mut Service, peer: &Rc<Peer>, forwarded: Option<String>, blob:
         let request = json!({"job": "sign-message", "type": key_type, "key": *held.key, "digest": digest, "data": encode(&data)});
         Next::work(move || work::run(&program, &request), move |_, _, answer: Value| signed_answer(format, &answer))
     };
+    // ...or while they are locked too, when the person keeps the vault open behind the lock screen: what was trusted goes on, an
+    // agent's push among it, and anything that would ask is still refused, since the question would show over the lock screen
+    if trusted && service.open_when_locked(uid) {
+        return go(service, &vault);
+    }
     if trusted {
         return Next::WhenUnlocked {
             then: Box::new(move |service, _, unlocked| {

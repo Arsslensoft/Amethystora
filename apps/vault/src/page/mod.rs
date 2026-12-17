@@ -595,9 +595,14 @@ impl Vault {
                     Some("/org/gnome/ScreenSaver"),
                     None,
                     gio::DBusSignalFlags::NONE,
-                    move |signal| {
-                        if signal.parameters.get::<(bool,)>().is_some_and(|(active,)| active) {
-                            lock();
+                    {
+                        // ...unless the person keeps it open behind the lock screen, as the service then does
+                        let weak = this.me.clone();
+                        move |signal| {
+                            let stays = weak.upgrade().is_some_and(|this| this.status.borrow()["open_when_locked"].as_bool().unwrap_or(false));
+                            if !stays && signal.parameters.get::<(bool,)>().is_some_and(|(active,)| active) {
+                                lock();
+                            }
                         }
                     },
                 ));
@@ -636,6 +641,7 @@ impl Vault {
             keys.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(trigger), Some(action)));
         };
         bind("<Control>l", Box::new(|this| this.lock_now()));
+        bind("<Control>h", Box::new(|this| this.hide_window()));
         bind("<Control>f", Box::new(|this| this.current_page(|page| page.find())));
         // Not over a sheet that is up already: they would stack
         bind("<Control>n", Box::new(|this| {
@@ -644,6 +650,13 @@ impl Vault {
             }
         }));
         self.shell.window.add_controller(keys);
+    }
+
+    /// The window goes, and the app and the vault stay as they are: opening Vault again brings it back (the app's window is
+    /// still its own, so the app keeps running). A secret copied from it goes, as at closing
+    pub fn hide_window(&self) {
+        secret::clear_if_ours();
+        self.shell.window.set_visible(false);
     }
 
     /// The names come off the screen first, and the service is asked after: a slow service must not leave them up
@@ -715,6 +728,14 @@ impl Vault {
         });
         self.foot.append(&lock);
         self.foot_lock.replace(Some(lock));
+        let weak = self.me.clone();
+        let hide = widgets::btn(&t!("Hide window"), None, &["small"], move || {
+            if let Some(this) = weak.upgrade() {
+                this.hide_window();
+            }
+        });
+        hide.set_tooltip_text(Some(&t!("The vault stays as it is: open Vault again to bring the window back")));
+        self.foot.append(&hide);
         self.sidebar.append(&self.foot);
         let manual = ui::button(&t!("Vault in the manual"), Some(icon("book", 15)), &["link", "quiet"], || process::manual("vault"));
         if let Some(content) = manual.child().and_then(|child| child.downcast::<gtk::Box>().ok()) {
