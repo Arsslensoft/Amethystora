@@ -4,7 +4,9 @@ ConditionPathExists=/sys/module/nvidia
 
 [Timer]
 Unit=nvidia-cdi-refresh.service
-OnBootSec=30s
+# OnActiveSec counts from when timers.target activates in real userspace, so a long LUKS passphrase prompt
+# in initrd never causes this timer to expire immediately at basic.target during boot.
+OnActiveSec=45s
 AccuracySec=5s
 
 [Install]

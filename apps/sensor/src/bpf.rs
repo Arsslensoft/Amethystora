@@ -4,6 +4,8 @@
 //! no second copy of libbpf.
 
 use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::os::fd::AsFd;
 
 use libbpf_rs::btf::types;
@@ -47,21 +49,44 @@ fn name_is(name: &OsStr, needle: &str) -> bool {
     name.to_str().map(|s| s.contains(needle)).unwrap_or(false)
 }
 
+/// Finds whether this kernel exports `do_file_open` (Fedora/RHEL) or `do_filp_open` (mainline).
+/// Scans `/proc/kallsyms` first (~1-2 ms) so we avoid parsing the entire multi-MB `/sys/kernel/btf/vmlinux`
+/// into userspace before `open.load()` parses it a second time for CO-RE. Falls back to vmlinux BTF if
+/// `/proc/kallsyms` cannot be read.
+fn detect_open_target() -> Option<String> {
+    if let Ok(file) = File::open("/proc/kallsyms") {
+        let mut found_filp = false;
+        for line in BufReader::new(file).lines().map_while(Result::ok) {
+            let mut parts = line.split_whitespace();
+            let _addr = parts.next();
+            let kind = parts.next();
+            let name = parts.next();
+            if matches!(kind, Some("t" | "T")) && parts.next().is_none() {
+                match name {
+                    Some("do_file_open") => return Some("do_file_open".to_string()),
+                    Some("do_filp_open") => found_filp = true,
+                    _ => {}
+                }
+            }
+        }
+        if found_filp {
+            return Some("do_filp_open".to_string());
+        }
+    }
+    let vmlinux = Btf::from_vmlinux().ok();
+    let has_func = |name: &str| vmlinux.as_ref().and_then(|b| b.type_by_name::<types::Func<'_>>(name)).is_some();
+    ["do_file_open", "do_filp_open"].into_iter().find(|n| has_func(n)).map(String::from)
+}
+
 /// Opens the object, runs only the programs the enabled keys need (every one when probing), loads and
 /// attaches it, and records its own pid and program ids.
 pub fn load(enabled_keys: u32, probe: bool) -> Result<Loaded, Box<dyn std::error::Error>> {
     let mut open = ObjectBuilder::default().open_memory(OBJECT)?;
 
     // The DAC-refused-open hook's kernel function is named do_file_open on the image's kernel and
-    // do_filp_open on mainline; point the program at whichever this kernel's BTF has, and skip it if
-    // neither (the rest of the sensor still loads, only pre-DAC refusals go unrecorded). The vmlinux BTF
-    // this reads is large, so it is dropped before load(), which loads its own copy for CO-RE: the two
-    // peaks do not then overlap.
-    let open_target: Option<String> = {
-        let vmlinux = Btf::from_vmlinux().ok();
-        let has_func = |name: &str| vmlinux.as_ref().and_then(|b| b.type_by_name::<types::Func<'_>>(name)).is_some();
-        ["do_file_open", "do_filp_open"].into_iter().find(|n| has_func(n)).map(String::from)
-    };
+    // do_filp_open on mainline; point the program at whichever this kernel exports, and skip it if
+    // neither (the rest of the sensor still loads, only pre-DAC refusals go unrecorded).
+    let open_target = detect_open_target();
 
     // The keys it runs for, into .rodata, before load: a key that is off leaves its code out, pruned by the
     // verifier. Its own pid goes into .bss the same way, so no window exists where it does not know itself.

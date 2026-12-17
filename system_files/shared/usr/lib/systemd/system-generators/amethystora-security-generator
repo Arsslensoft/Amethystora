@@ -18,7 +18,24 @@ PATH=/usr/bin:/usr/sbin
 
 OUT="${1:-}"
 [[ -n "${OUT}" && -d "${OUT}" ]] || { echo "usage: ${0##*/} NORMAL_DIR [EARLY_DIR LATE_DIR]" >&2; exit 64; }
+CONF="${AMETHYSTORA_SECURITY_CONF:-/etc/amethystora/security.conf}"
+# Fast path: both keys default to the shipped unit files, so when security.conf is absent or sets neither
+# key, exit without forking amethystora-security-config during early boot or daemon-reload.
+[[ -r "${CONF}" ]] || exit 0
 CONFIG=/usr/libexec/amethystora-security-config
+
+# Read both keys once if either is mentioned in the config file.
+WATCH_EVERY=""
+VIRUS_SCAN_SPEED=""
+# A last line with no newline counts too, as it does for amethystora-security-config
+while IFS='=' read -r k v || [[ -n "${k}" ]]; do
+    k="${k//[[:space:]]/}"
+    case "${k}" in
+        WATCH_EVERY) WATCH_EVERY="${v}" ;;
+        VIRUS_SCAN_SPEED) VIRUS_SCAN_SPEED="${v}" ;;
+    esac
+done <"${CONF}"
+[[ -n "${WATCH_EVERY}" || -n "${VIRUS_SCAN_SPEED}" ]] || exit 0
 
 # One drop-in, its folder made on the way
 dropin() {
@@ -27,6 +44,14 @@ dropin() {
     cat >"${OUT}/${unit}.d/${name}"
 }
 
+# Validate via amethystora-security-config only for keys actually set, keeping its unknown-value fallback.
+if [[ -n "${WATCH_EVERY}" ]]; then
+    WATCH_EVERY="$("${CONFIG}" WATCH_EVERY)"
+fi
+if [[ -n "${VIRUS_SCAN_SPEED}" ]]; then
+    VIRUS_SCAN_SPEED="$("${CONFIG}" VIRUS_SCAN_SPEED)"
+fi
+
 # As it ships, the timer counts 15 minutes from the watcher's last run (OnUnitActiveSec=). The longer intervals
 # are times of the clock instead, since a monotonic hour or day does not count while the machine sleeps: a
 # laptop asleep most of the day would otherwise see a daily run every few days. Persistent= makes up a run the
@@ -34,7 +59,7 @@ dropin() {
 # OnUnitActiveSec= clears every time the timer had, so the first run five minutes after boot is set again. On
 # battery a timed run still waits for mains power while ON_BATTERY=skip: that is the service's own
 # ExecCondition, which this leaves alone.
-case "$("${CONFIG}" WATCH_EVERY)" in
+case "${WATCH_EVERY}" in
     hourly) calendar=hourly spread=10min ;;
     6h) calendar='00/6:00' spread=30min ;;
     daily) calendar=daily spread=1h ;;
@@ -55,7 +80,7 @@ fi
 # Over clamd@.service.d/10-amethystora.conf, which is normal's: Nice=19, the idle disk class, CPUWeight=100.
 # background is the half core it was capped at before 2026-12-02, with a small share below that; fast takes a
 # large share and the disk as anything else has it, for whoever waits on a scan more than they use the desktop.
-case "$("${CONFIG}" VIRUS_SCAN_SPEED)" in
+case "${VIRUS_SCAN_SPEED}" in
     background)
         dropin clamd@scan.service 50-amethystora-virus-scan-speed.conf <<'EOF'
 # Written by amethystora-security-generator from VIRUS_SCAN_SPEED=background in /etc/amethystora/security.conf

@@ -136,8 +136,10 @@ always-show-log-out=true
 
 # GNOME's file index (localsearch) keeps every file name, and the text it reads from the files, in a plain database in the
 # home, and Fedora indexes the whole home: the Private folder (ame security private-folder), while it is open, would be in it,
-# and GNOME's own Files search would show its files. The index skips a directory of this name, at any depth, so the folder is
-# never read for it; the other four are Fedora's own defaults. Files by what you remember (amethystora-file-find) leaves the
-# folder out again itself.
+# and GNOME's own Files search would show its files. The index skips a directory of these names, at any depth, so Private is
+# never read for it, and heavy build/dependency/cache trees do not burn minutes of CPU right after login; the first four are
+# Fedora's own defaults. Files by what you remember (amethystora-file-find) leaves Private out again itself.
 [org.freedesktop.Tracker3.Miner.Files]
-ignored-directories=['po', 'CVS', 'core-dumps', 'lost+found', 'Private']
+ignored-directories=['po', 'CVS', 'core-dumps', 'lost+found', 'Private', 'node_modules', 'target', '__pycache__', '.venv', 'venv', '.cargo', '.rustup', '.npm', '.pnpm-store', '.gradle', '.m2', '.cache', 'containers']
+index-on-battery=false
+index-on-battery-first-time=false
