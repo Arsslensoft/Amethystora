@@ -173,6 +173,12 @@ systemctl mask systemd-nsresourced.socket
 # and ~1 s of setroubleshootd's CPU while the login screen started. The plugin turns itself off when its GRUB template
 # is missing; the image's kernel arguments are bootc's (/usr/lib/bootc/kargs.d).
 rm -f /etc/grub.d/00_tuned
+# Map GNOME's Performance power mode to amethystora-performance instead of TuneD's server-oriented
+# throughput-performance profile, which overwrote 60-amethystora-network.conf's bounded dirty_bytes
+# with 40% dirty_ratio (11+ GB on 32 GB machines), forced swappiness=10, and forced 2 MiB disk readahead.
+if [[ -f /etc/tuned/ppd.conf ]]; then
+    sed -i 's/^performance=throughput-performance$/performance=amethystora-performance/' /etc/tuned/ppd.conf
+fi
 systemctl enable amethystora-system-setup.service
 # Keeps updates signature-checked (/usr/libexec/amethystora-signed-updates)
 systemctl enable amethystora-signed-updates.service

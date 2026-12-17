@@ -159,10 +159,17 @@ EOF
         mkdir -p "/usr/lib/systemd/system/${unit}.d"
         printf '[Unit]\nConditionPathExists=/sys/module/nvidia\n' >"/usr/lib/systemd/system/${unit}.d/10-amethystora-driver.conf"
     done
-    # Take nvidia-cdi-refresh.service off multi-user.target so boot does not stall ~630 ms or wake a D3cold dGPU.
-    # Container runtimes (docker/podman) pull it on demand, and 17-cleanup.sh enables amethystora-nvidia-cdi-refresh.timer
-    # to refresh /var/run/cdi/nvidia.yaml shortly after boot for rootless podman and `ame dev gpu`.
+    # Take nvidia-cdi-refresh.service off multi-user.target AND off module-load udev coldplug so boot does not
+    # stall ~500-630 ms or wake a D3cold dGPU. Container runtimes (docker/podman) pull it on demand, and
+    # 17-cleanup.sh enables amethystora-nvidia-cdi-refresh.timer to refresh /var/run/cdi/nvidia.yaml shortly
+    # after userspace starts for rootless podman and `ame dev gpu`. The module's udev rule starts that timer rather
+    # than the service: the timer checks for the module once, at boot, so a module loaded after it (late coldplug, an
+    # eGPU, a dGPU woken from D3cold) would otherwise leave the spec missing until the next boot
     systemctl disable nvidia-cdi-refresh.service
+    if [[ -f /usr/lib/udev/rules.d/99-nvidia-cdi-refresh.rules ]]; then
+        sed -i 's/ENV{SYSTEMD_WANTS}+="nvidia-cdi-refresh\.service"/ENV{SYSTEMD_WANTS}+="amethystora-nvidia-cdi-refresh.timer"/' \
+            /usr/lib/udev/rules.d/99-nvidia-cdi-refresh.rules
+    fi
     for unit in docker.service podman.socket; do
         mkdir -p "/usr/lib/systemd/system/${unit}.d"
         printf '[Unit]\nWants=nvidia-cdi-refresh.service\nAfter=nvidia-cdi-refresh.service\n' \

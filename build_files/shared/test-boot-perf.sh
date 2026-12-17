@@ -52,14 +52,27 @@ test -x "${ROOT}/usr/lib/NetworkManager/dispatcher.d/90-amethystora-flatpak-prei
     fail "NetworkManager flatpak-preinstall dispatcher not executable"
 
 # --- 3. Deferred post-boot / login timers ---
-for timer in amethystora-freshclam.timer amethystora-mandb-update.timer amethystora-nvidia-cdi-refresh.timer; do
+for timer in amethystora-freshclam.timer amethystora-mandb-update.timer; do
     [[ -f "${UNITS}/${timer}" ]] || fail "missing ${timer}"
     grep -q '^OnBootSec=' "${UNITS}/${timer}" || fail "${timer} missing OnBootSec="
 done
+[[ -f "${UNITS}/amethystora-nvidia-cdi-refresh.timer" ]] || fail "missing amethystora-nvidia-cdi-refresh.timer"
+grep -q '^OnActiveSec=' "${UNITS}/amethystora-nvidia-cdi-refresh.timer" ||
+    fail "amethystora-nvidia-cdi-refresh.timer should use OnActiveSec= so LUKS prompts do not expire it at boot"
 [[ -f "${UNITS}/amethystora-mandb-update.service" ]] || fail "missing amethystora-mandb-update.service"
 [[ -f "${USER_UNITS}/amethystora-security-alert.timer" ]] || fail "missing user amethystora-security-alert.timer"
 grep -q '^OnActiveSec=' "${USER_UNITS}/amethystora-security-alert.timer" ||
     fail "amethystora-security-alert.timer missing OnActiveSec="
+for line in 'After=graphical.target' 'Nice=19' 'IOSchedulingClass=idle' 'CPUWeight=20'; do
+    grep -qxF "${line}" "${UNITS}/amethystora-driver-check.service" ||
+        fail "amethystora-driver-check.service missing ${line}"
+done
+for unit in amethystora-ips amethystora-behaviour amethystora-dns-names amethystora-clamav-onaccess amethystora-security-realtime; do
+    grep -qxF 'ConditionFileNotEmpty=/etc/amethystora/security.conf' "${UNITS}/${unit}.service" ||
+        fail "${unit}.service missing ConditionFileNotEmpty=/etc/amethystora/security.conf"
+done
+grep -q '/run/amethystora-ips\.active' "${UNITS}/amethystora-ips.service" ||
+    fail "amethystora-ips.service missing /run/amethystora-ips.active guard on ExecStopPost"
 
 # --- 4. ClamAV timer drop-in and clamd resource limits ---
 grep -q '^ExecCondition=/usr/libexec/amethystora-security-config --is ' \
@@ -88,16 +101,32 @@ grep -q 'timers.target' "${UNITS}/amethystora-clamd-idle.timer" && fail "amethys
 LEAN="${ROOT}/usr/lib/dracut/dracut.conf.d/55-amethystora-lean.conf"
 [[ -f "${LEAN}" ]] || fail "missing ${LEAN}"
 grep -q '/usr/lib/passwd /usr/lib/group' "${LEAN}" || fail "${LEAN} missing passwd/group install_items"
+grep -q '/etc/nsswitch.conf' "${LEAN}" || fail "${LEAN} missing /etc/nsswitch.conf"
+grep -q 'libnss_altfiles.so.2' "${LEAN}" || fail "${LEAN} missing libnss_altfiles.so.2"
 grep -q 'omit_dracutmodules+=' "${LEAN}" || fail "${LEAN} missing omit_dracutmodules"
 grep -qx 'compress_level_zstd=19' "${LEAN}" || fail "${LEAN} missing compress_level_zstd=19"
 grep -q 'GROUP="plugdev"' "${ROOT}/usr/lib/udev/rules.d/50-zsa.rules" &&
     fail "50-zsa.rules still references non-existent plugdev group"
 
-# --- 6. Zram cap & network/writeback sysctls ---
+# --- 6. Zram cap, journal size cap, TuneD desktop performance profile, Tracker exclusions & network/writeback sysctls ---
 grep -qx 'compression-algorithm = lzo-rle zstd' "${ROOT}/usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf" ||
     fail "zram compression-algorithm changed unexpectedly"
 grep -qx 'zram-size = min(ram, 16384)' "${ROOT}/usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf" ||
     fail "zram-size cap missing in 10-amethystora.conf"
+JOURNAL_CONF="${ROOT}/usr/lib/systemd/journald.conf.d/50-amethystora-size.conf"
+[[ -f "${JOURNAL_CONF}" ]] || fail "missing ${JOURNAL_CONF}"
+for line in 'SystemMaxUse=256M' 'MaxRetentionSec=1month'; do
+    grep -qxF "${line}" "${JOURNAL_CONF}" || fail "${JOURNAL_CONF} missing ${line}"
+done
+TUNED_PERF="${ROOT}/usr/lib/tuned/profiles/amethystora-performance/tuned.conf"
+[[ -f "${TUNED_PERF}" ]] || fail "missing ${TUNED_PERF}"
+for line in 'dirty_bytes=268435456' 'dirty_background_bytes=67108864' 'vm.swappiness=60'; do
+    grep -qxF "${line}" "${TUNED_PERF}" || fail "${TUNED_PERF} missing ${line}"
+done
+GSCHEMA="${ROOT}/usr/share/glib-2.0/schemas/zz1-amethystora-modifications.gschema.override"
+grep -q "'node_modules'" "${GSCHEMA}" || fail "localsearch schema missing node_modules exclusion"
+grep -q "'target'" "${GSCHEMA}" || fail "localsearch schema missing target exclusion"
+grep -qxF 'index-on-battery=false' "${GSCHEMA}" || fail "localsearch schema missing index-on-battery=false"
 NET_SYSCTL="${ROOT}/usr/lib/sysctl.d/60-amethystora-network.conf"
 [[ -f "${NET_SYSCTL}" ]] || fail "missing ${NET_SYSCTL}"
 for line in \
@@ -108,7 +137,7 @@ for line in \
     grep -qxF "${line}" "${NET_SYSCTL}" || fail "${NET_SYSCTL} missing ${line}"
 done
 
-# --- 7. amethystora-signed-updates exits immediately without calling nm-online when already signed ---
+# --- 7. amethystora-signed-updates exits immediately without calling rpm-ostree or nm-online when already signed ---
 T="$(mktemp -d)"
 trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/bin"
@@ -116,8 +145,9 @@ cat >"${T}/bin/bootc" <<'EOF'
 #!/usr/bin/bash
 echo '{"status":{"booted":{"incompatible":false,"image":{"image":{"image":"ghcr.io/arsslensoft/amethystora:stable","signature":"containerPolicy"}}},"staged":null}}'
 EOF
-cat >"${T}/bin/rpm-ostree" <<'EOF'
+cat >"${T}/bin/rpm-ostree" <<EOF
 #!/usr/bin/bash
+touch "${T}/called-rpm-ostree"
 echo '{"deployments":[{"booted":true,"packages":[]}]}'
 EOF
 cat >"${T}/bin/nm-online" <<EOF
@@ -127,5 +157,6 @@ EOF
 chmod +x "${T}/bin/"*
 PATH="${T}/bin:${PATH}" "${ROOT}/usr/libexec/amethystora-signed-updates" >/dev/null || fail "signed-updates failed on signed image"
 [[ ! -e "${T}/waited" ]] || fail "signed-updates called nm-online on an already-signed image"
+[[ ! -e "${T}/called-rpm-ostree" ]] || fail "signed-updates called rpm-ostree on an already-signed image"
 
 echo "test-boot-perf: ok"
