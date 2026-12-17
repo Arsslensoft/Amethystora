@@ -79,6 +79,9 @@ for folder in .local .local/share .local/share/flatpak; do
     [[ "$(stat -c %u "${A}/${folder}")" == 4202 ]] || { echo "not given back: ${folder}"; false; }
 done
 grep -qxF -- "-w ${A}/.local/share/flatpak/overrides/ -p wa -k persistence" "${RULES}"
+# ...given back before a folder missing in them is made as her: ~/.local/share/systemd/user, in the .local/share root
+# held, is made and watched at the same boot
+grep -qxF -- "-w ${A}/.local/share/systemd/user/ -p wa -k persistence" "${RULES}" || { echo "not made in a folder root held"; false; }
 # Widgets are plugins, run by the host from the root's store: nothing in the home runs by itself any more
 grep -qF -- ".config/amethystora/widgets" "${RULES}" && { echo "the old widgets folder is still watched"; false; }
 grep -qxF -- "-w ${A}/dotfiles/autostart/ -p wa -k persistence" "${RULES}"

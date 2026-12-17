@@ -454,7 +454,10 @@ download_dir() {
             if [[ ! -d "${home}/${dir}" ]]; then
                 # As the user, not as root with install -o: that gave only the last directory to the
                 # user and left the ones made on the way, ~/.local/share/flatpak among them, to root,
-                # and it followed any link the user had put in the way wherever it led
+                # and it followed any link the user had put in the way wherever it led. The folders on the way that
+                # an older version left to root are given back first, or the user could not make it in them
+                collect_give_back "${home}" "$(dirname -- "${dir}")"
+                flush_give_back "${uid}" "${home_gid}"
                 setpriv --reuid="${uid}" --regid="${home_gid}" --clear-groups \
                     mkdir -p -m 0700 "${home}/${dir}" || continue
             fi

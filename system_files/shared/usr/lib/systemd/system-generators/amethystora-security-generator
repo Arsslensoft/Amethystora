@@ -27,7 +27,8 @@ CONFIG=/usr/libexec/amethystora-security-config
 # Read both keys once if either is mentioned in the config file.
 WATCH_EVERY=""
 VIRUS_SCAN_SPEED=""
-while IFS='=' read -r k v; do
+# A last line with no newline counts too, as it does for amethystora-security-config
+while IFS='=' read -r k v || [[ -n "${k}" ]]; do
     k="${k//[[:space:]]/}"
     case "${k}" in
         WATCH_EVERY) WATCH_EVERY="${v}" ;;
