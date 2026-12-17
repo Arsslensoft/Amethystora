@@ -1,0 +1,20 @@
+[Unit]
+Description=Mount the folder the home folders' snapshots are kept in where they are read
+Documentation=file:///usr/share/amethystora/manual/viruses.md
+# Only where `ame security ransomware location` named a folder: /var/home/.snapshots is then that folder, mounted
+# on it, so that everything reading the snapshots finds them there. The drive it is on is mounted by /etc/fstab or
+# a mount unit (amethystora-snapshot-settings refuses one that is not), which local-fs.target waits for
+ConditionPathExists=/etc/amethystora/snapshot-location
+RequiresMountsFor=/var/home
+After=local-fs.target
+
+[Service]
+Type=oneshot
+# Mounts, and moves only what costs nothing: no snapshot is taken or sent here, so a start never waits on a drive.
+# A drive that is not there leaves the home folders' disk's own snapshots in view, as the setting says
+ExecStart=/usr/libexec/amethystora-home-snapshot --place
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

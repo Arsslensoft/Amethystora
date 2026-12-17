@@ -69,7 +69,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Tried twice: a download from github.com that fails once (an HTTP error) failed whole runs
       - name: Install Cosign
+        id: cosign1
+        continue-on-error: true
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - name: Install Cosign, again
+        if: steps.cosign1.outcome == 'failure'
         uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
 
       # Everything on both ISOs is the published image, so it is checked first against the key every
@@ -283,7 +289,13 @@ jobs:
           test -f "${ISO}"
           sha256sum "${ISO}" | tee "${ISO}.sha256"
 
+      # Tried twice: a download from github.com that fails once (an HTTP error) failed whole runs
       - name: Install Cosign
+        id: cosign2
+        continue-on-error: true
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - name: Install Cosign, again
+        if: steps.cosign2.outcome == 'failure'
         uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
 
       - name: Sign checksum
