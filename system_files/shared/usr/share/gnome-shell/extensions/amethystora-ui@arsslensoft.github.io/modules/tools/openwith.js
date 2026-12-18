@@ -174,8 +174,10 @@ export class OpenWith {
         notification.addAction(_('Yes'), () => {
             answered = true;
             this._counts.forget(kind);
-            run(['gio', 'mime', mime, info.get_id()]).catch(e =>
-                console.warn(`Amethystora UI: the default app was not set: ${e.message}`));
+            run(['/usr/bin/gio', 'mime', mime, info.get_id()]).then(({ok}) => {
+                if (!ok)
+                    console.warn(`Amethystora UI: the default app for ${mime} was not set: gio mime failed`);
+            }).catch(e => console.warn(`Amethystora UI: the default app was not set: ${e.message}`));
         });
         notification.addAction(_('No'), () => {
             answered = true;
