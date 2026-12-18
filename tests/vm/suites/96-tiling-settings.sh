@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # The tiling's settings (modules/tiling/config.js, the extension's prefs.js), as a person's session has them. The lab
 # sees no window's place on Wayland, so it asks what the session can say for sure:
-#   - every setting has the image's value, and the shortcuts are the 101 of the schema, 55 of them bound;
+#   - every setting has the image's value, and the shortcuts are the 102 of the schema, 56 of them bound;
 #   - every setting changed while the tiling runs, and put back, leaves nothing thrown in the shell's log;
 #   - ame desktop tiling-settings opens the settings window, with its five pages, and its switch turns the tiling off
 #     and on again, as ame desktop layout does;
@@ -44,9 +44,9 @@ for entry in window-gap=8 horizontal-margin=8 vertical-margin=8 vertical-margin-
     [[ "${got}" == "${want}" ]] || { defaults_ok=false; not_ok "${key} is ${got}, not the image's ${want}"; }
 done
 ${defaults_ok} && ok "the tiling's settings have the image's values"
-check "the schema has the 101 shortcuts" test "$(user_bus gsettings list-keys "${TILING}.keybindings" | wc -l)" == 101
-check "55 of them are bound" \
-    test "$(user_bus gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 55
+check "the schema has the 102 shortcuts" test "$(user_bus gsettings list-keys "${TILING}.keybindings" | wc -l)" == 102
+check "56 of them are bound" \
+    test "$(user_bus gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 56
 
 # --- Every setting changed while the tiling runs ------------------------------------------------------------------------
 # A value other than the image's for each, within its range, as KEY VALUE pairs; the shell has to take each at once

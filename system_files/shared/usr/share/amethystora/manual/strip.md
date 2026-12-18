@@ -88,3 +88,22 @@ taking one of them to another workspace or screen. A pair lasts until you log ou
 ```bash
 ame desktop strip pairs on        # offered, off as shipped
 ```
+
+## The whole strip at once
+
+With eight windows on the strip you see two at a time and keep the rest in your head. Press **Super+Alt+W**, or pinch
+four fingers together on the touchpad, and the strip zooms out until all of it fits on the screen, in its order, over
+your wallpaper. The windows near the one you were in are live; those further along show how they looked when you opened
+the view, and come alive when you point at them.
+
+- **Click** a window to go to it at full size.
+- **Type** to find one by its app or its title: the others fade, and **Enter** goes to the first found.
+- The **arrow keys** move the choice; **Escape**, **Super+Alt+W** again, a click beside the windows, or four fingers
+  spread apart go back to where you were.
+
+Nothing of it runs while it is closed. While it is open, the live windows' apps keep drawing, as they do in the overview.
+What you type into the find box is forgotten when the view closes.
+
+```bash
+ame desktop strip whole off       # on as shipped
+```

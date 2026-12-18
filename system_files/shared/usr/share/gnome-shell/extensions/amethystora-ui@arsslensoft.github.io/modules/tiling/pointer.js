@@ -42,6 +42,10 @@ const MONITOR_POLL = 100;
 // Where the pointer is put, off the edge, once staying there went to the window beyond it
 const NUDGE = 3;
 
+// A pinch is a pinch once the fingers have gone this far together or apart (as the windows module's)
+const PINCH_IN = 0.92;
+const SPREAD_OUT = 1.08;
+
 export class Pointer {
     constructor(tiling) {
         this._tiling = tiling;
@@ -657,7 +661,35 @@ export class Pointer {
             overview.enabled = wanted;
     }
 
+    // Four fingers pinched together show the whole strip, spread they go back (R9-15). Three are the windows module's
+    // (the app grid and the desktop); a pinch is taken only once it is recognised.
+    _pinch(event) {
+        if (!config.gestures || !config.wholeStrip || event.get_touchpad_gesture_finger_count() !== 4)
+            return Clutter.EVENT_PROPAGATE;
+        const phase = event.get_gesture_phase();
+        if (phase === Clutter.TouchpadGesturePhase.BEGIN) {
+            this._pinching = {done: false};
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const pinching = this._pinching;
+        if (phase !== Clutter.TouchpadGesturePhase.UPDATE)
+            this._pinching = null;
+        if (!pinching)
+            return Clutter.EVENT_PROPAGATE;
+        if (pinching.done)
+            return Clutter.EVENT_STOP;
+        const whole = this._engine.whole;
+        const scale = event.get_gesture_pinch_scale();
+        if (scale <= PINCH_IN && !whole?.open && !Main.overview.visible)
+            pinching.done = whole?.show() ?? false;
+        else if (scale >= SPREAD_OUT && whole?.open)
+            pinching.done = (whole.close(), true);
+        return pinching.done ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+    }
+
     _touchpad(event) {
+        if (event.type() === Clutter.EventType.TOUCHPAD_PINCH)
+            return this._pinch(event);
         if (event.type() !== Clutter.EventType.TOUCHPAD_SWIPE || !config.gestures)
             return Clutter.EVENT_PROPAGATE;
         // The fingers the settings give the strip's swipe and the workspaces'; another count is GNOME's

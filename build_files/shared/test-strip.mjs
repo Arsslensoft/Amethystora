@@ -14,11 +14,15 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
-    check(!/add_filter|XInput|libinput|\/dev\/input|get_key_symbol|get_key_unicode|key-press-event/.test(code), `${name} reads keys`);
+    // The whole strip's find box reads the keys typed into it, inside its own grab, while it is open; no other reads any
+    if (name !== 'whole.js')
+        check(!/add_filter|XInput|libinput|\/dev\/input|get_key_symbol|get_key_unicode|key-press-event/.test(code), `${name} reads keys`);
+    else
+        check(!/add_filter|XInput|libinput|\/dev\/input|get_key_unicode/.test(code) && /Main\.pushModal\(actor, /.test(code), 'whole.js reads keys only in its grab');
 }
 
 // A file of modules/tiling/ with each import replaced by globalThis.stand_ins[the import's path]
@@ -149,6 +153,26 @@ const config = {config: {keepTyping: true}};
     pairs.partner = w => partners[w] ?? null;
     check(pairs.once(['b', 'c', 'a', 'd']).join('') === 'bcd', 'a pair once');
     check(pairs.once(['c', 'a']).join('') === 'ca', 'a pair whose other half is not listed');
+}
+
+// ---- R9-15 The whole strip at once (whole.js) ----
+{
+    const W = await load('whole.js', {
+        'gi://Clutter': {}, 'gi://Mtk': {}, 'gi://Shell': {}, 'gi://St': {},
+        'resource:///org/gnome/shell/extensions/extension.js': gettext,
+        'resource:///org/gnome/shell/ui/background.js': {}, 'resource:///org/gnome/shell/ui/main.js': {},
+        './config.js': {config: {wholeStrip: true}}, './backgrounds.js': {backgroundActor: () => null},
+    });
+    const f = W.fit(9000, 1000, {width: 1920, height: 1080});
+    check(Math.abs(f.scale - 1920 * 0.92 / 9000) < 1e-9, 'a long strip fits the screen\'s width');
+    check(f.x === Math.round((1920 - 9000 * f.scale) / 2), 'in the middle');
+    check(W.fit(800, 1000, {width: 1920, height: 1080}).scale < 1, 'the height counts too');
+    check(W.fit(100, 100, {width: 1920, height: 1080}).scale === 1, 'never larger than it is');
+    check([...W.liveOnes(20, 10)].sort((a, b) => a - b).join() === '4,5,6,7,8,9,10,11,12,13,14,15', 'the twelve nearest live');
+    check([...W.liveOnes(20, 0)].sort((a, b) => a - b).join() === '0,1,2,3,4,5,6,7,8,9,10,11', 'from the start');
+    check(W.liveOnes(5, 2).size === 5, 'fewer windows: all live');
+    check(W.matches('', 'Files') && W.matches('fil', 'Files') && W.matches('REPORT', 'x', 'Q4 report.odt') &&
+        !W.matches('mail', 'Files', 'Home'), 'find by app or title');
 }
 
 console.log('test-strip: ok');

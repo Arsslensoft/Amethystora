@@ -22,6 +22,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling fold-idle true'   # R8-25
     'org.gnome.shell.extensions.amethystora-ui.tiling back-after-jump true'   # R8-09
     'org.gnome.shell.extensions.amethystora-ui.tiling pairs true'   # R8-06
+    'org.gnome.shell.extensions.amethystora-ui.tiling whole-strip true'   # R9-15
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

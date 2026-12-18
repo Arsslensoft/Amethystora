@@ -33,6 +33,7 @@ layout's; the classic layout (`ame desktop layout classic`) has GNOME's own.
 | `Super+N` | A new window of the app you are in |
 | `Super+Ctrl+B` | Hide or show the top bar on this workspace |
 | `Super+Backspace` | Resize the window with the arrow keys |
+| `Super+Alt+W` | The whole strip at once, to pick a window or type to find one |
 | `Super+Alt+Backspace` | Back to the window and place you were at before another app made the strip jump |
 | `Super+W` | Close the window |
 | `Shift+F11` | Full screen, keeping the title bar |

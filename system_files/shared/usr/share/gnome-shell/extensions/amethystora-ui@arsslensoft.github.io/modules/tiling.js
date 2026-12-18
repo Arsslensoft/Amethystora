@@ -95,6 +95,8 @@ export class Tiling {
         } else if (key === 'fold-idle' && !config.foldIdle) {
             // Off, what is folded opens out (R8-25)
             this.engine.folds?.unfoldAll();
+        } else if (key === 'whole-strip' && !config.wholeStrip) {
+            this.engine.whole?.close();
         }
     }
 

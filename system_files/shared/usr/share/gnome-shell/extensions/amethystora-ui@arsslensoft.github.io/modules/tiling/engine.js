@@ -21,6 +21,7 @@ import {Arrivals} from './arrivals.js';
 import {Back} from './back.js';
 import {Folds} from './folds.js';
 import {Pairs} from './pairs.js';
+import {Whole} from './whole.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {Widths} from './widths.js';
@@ -118,6 +119,8 @@ export class Engine {
         this.back = new Back(this);
         // Two neighbours shown together (pairs.js, R8-06)
         this.pairs = new Pairs(this);
+        // The whole strip at once (whole.js, R9-15)
+        this.whole = new Whole(this);
         this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
@@ -173,6 +176,8 @@ export class Engine {
         this.backgrounds = null;
         this.widths?.disable();
         this.widths = null;
+        this.whole?.destroy();
+        this.whole = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;

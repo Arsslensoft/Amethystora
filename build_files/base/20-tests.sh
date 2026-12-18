@@ -712,7 +712,7 @@ done
     "['<Control><Alt><Super>Left']" ]]
 # The tiling: a switch (the classic layout is it off) and the settings its preferences window changes, under the
 # names scrollable tiling always had them, with the image's values; and its keys, which are the ones ame setup and
-# the manual's keybindings page name, 55 bound and the rest left for whoever wants them. The switch is on as the
+# the manual's keybindings page name, 56 bound and the rest left for whoever wants them. The switch is on as the
 # image ships.
 TILING=org.gnome.shell.extensions.amethystora-ui.tiling
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" enabled)" == true ]]
@@ -721,8 +721,8 @@ for key in window-gap horizontal-margin vertical-margin vertical-margin-bottom; 
 done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" cycle-width-steps)" == "[0.38195"*", 0.5, 0.61804"*"]" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" winprops)" == "@as []" ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${TILING}.keybindings" | wc -l)" == 101 ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 55 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${TILING}.keybindings" | wc -l)" == 102 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 56 ]]
 test -s "${UI_EXTENSION}/prefs.js"
 # The colours that follow the theme render whole for every shipped theme, through the theme switcher's own
 # render_templates: a colour a palette lacks would leave a {{ key }} in the shell's stylesheet. The dock, the glass
@@ -875,7 +875,7 @@ test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
 test -x /usr/libexec/amethystora-keybindings
 KEYBINDINGS_JSON="$(GSETTINGS_BACKEND=memory /usr/libexec/amethystora-keybindings list --json)"
-jq -e '[.bindings[] | select(.owner == "tiling")] | length == 101' <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
@@ -1887,11 +1887,15 @@ env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/
 for file in arrivals.js widths.js folds.js back.js pairs.js; do
     [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/${file}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input|get_key_symbol')" ]]
 done
+# The whole strip (R9-15) reads the keys of its own find box, inside its grab, and nothing else
+[[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/whole.js" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input')" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" keep-typing-focus)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" learn-widths)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" fold-idle)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" back-after-jump)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" pairs)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" whole-strip)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" whole-strip)" == "['<Super><Alt>w']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" jump-back)" == "['<Super><Alt>BackSpace']" ]]
 grep -q '^strip WHAT="" STATE="":' /usr/share/amethystora/just/desktop.just
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
