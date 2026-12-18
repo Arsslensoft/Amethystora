@@ -2,7 +2,8 @@
 // not draw itself, and whose drawing is a full square, a wide or tall logo, a small drawing or a disc that fills its
 // square (shape.js), sits on a soft plate in the accent's tint, its drawing a little smaller inside, at the size it had.
 // That holds wherever the shell asks an app for its icon: the dock, the app grid, search, and the windows' icons of the
-// overview and the strip. An icon the person chose (looks.js) is left as it is.
+// overview and the strip. An icon the person chose (looks.js) is left as it is, and so is an icon that is its maker's
+// mark (logos.js, the list the icon packs keep away from): a plate behind a logo is a frame round it.
 //
 // Decided once for each icon of each theme: the icon is looked up in the theme, loaded at a small size by the theme's
 // own loader in a worker thread, and its pixels looked at once. The answers are kept until the theme changes. An icon
@@ -16,6 +17,7 @@ import St from 'gi://St';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {drawnByTheme, oddShape} from './shape.js';
+import {isLogo} from './logos.js';
 
 const KEY = 'plates';
 const PLATE_CLASS = 'amethystora-icon-plate';
@@ -122,9 +124,11 @@ export class Plates {
     _iconOf(app) {
         const gicon = app.get_icon?.();
         if (gicon instanceof Gio.ThemedIcon)
-            return {gicon, key: `n:${gicon.get_names().join(',')}`};
-        if (gicon instanceof Gio.FileIcon)
-            return {gicon, key: `f:${gicon.get_file().get_uri()}`};
+            return {gicon, key: `n:${gicon.get_names().join(',')}`, names: gicon.get_names()};
+        if (gicon instanceof Gio.FileIcon) {
+            const name = gicon.get_file().get_basename()?.replace(/\.(png|svg|xpm)$/i, '') ?? '';
+            return {gicon, key: `f:${gicon.get_file().get_uri()}`, names: [name]};
+        }
         return null;
     }
 
@@ -137,6 +141,9 @@ export class Plates {
             return;
         const icon = this._iconOf(app);
         if (!icon)
+            return;
+        // A maker's mark keeps its own shape, with nothing behind it
+        if (isLogo(id, icon.names))
             return;
         const answer = this._answers.get(icon.key);
         if (answer === true) {

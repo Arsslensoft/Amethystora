@@ -100,6 +100,23 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
         'the plates do not come off before the looks, whose wrap they go over');
 }
 
+// ---- R8-20: never behind a maker's mark, and every icon waiting for its answer is plated when it comes -------------
+{
+    const {LOGOS, isLogo} = await load('modules/appgrid/logos.js');
+    // The packs and the plates read one list
+    check(/from '\.\.\/system_files\/[^']*\/modules\/appgrid\/logos\.js'/.test(fs.readFileSync(new URL('../../branding/icons.mjs', import.meta.url), 'utf8')) &&
+        !/const LOGOS =/.test(fs.readFileSync(new URL('../../branding/icons.mjs', import.meta.url), 'utf8')), 'branding/icons.mjs keeps a list of its own');
+    check(LOGOS instanceof RegExp, 'no LOGOS');
+    for (const [id, names] of [['firefox.desktop', ['firefox']], ['org.mozilla.firefox.desktop', ['org.mozilla.firefox']],
+        ['steam.desktop', ['steam']], ['com.valvesoftware.Steam.desktop', ['com.valvesoftware.Steam']],
+        ['codium.desktop', ['vscodium']], ['com.vscodium.codium.desktop', ['com.vscodium.codium']],
+        [null, ['vscodium']], ['my-steam-wrapper.desktop', ['steam']]])
+        check(isLogo(id, names), `${id} ${names}: a maker's mark is not known`);
+    for (const [id, names] of [['org.gnome.Nautilus.desktop', ['org.gnome.Nautilus']], ['some-old-tool.desktop', ['some-old-tool']],
+        ['firefoxish.desktop', ['firefoxish']]])
+        check(!isLogo(id, names), `${id}: taken for a maker's mark`);
+}
+
 // ---- R8-22: the pointer steps aside --------------------------------------------------------------------------------
 {
     const typing = code('modules/pointer/typing.js');

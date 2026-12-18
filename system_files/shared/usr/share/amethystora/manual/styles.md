@@ -153,10 +153,12 @@ decide. That is why the dock can mix the two.
 
 ### Every icon the same shape
 
-One square picture, a wide logo or a tiny drawing can spoil a row of icons. Turn this on and every icon the pack does
-not draw itself, and whose drawing breaks the row, sits on a soft plate in the accent's colour, a little smaller, in
-the dock, the app grid, search and the windows' icons. The drawing itself is left exactly as its maker made it, and an
-icon you chose yourself (right-click › Change icon) is never given a plate. Off until you turn it on.
+One square picture or a tiny drawing can spoil a row of icons. Turn this on and every icon the pack does not draw
+itself, and whose drawing breaks the row, sits on a soft plate in the accent's colour, a little smaller, in the dock,
+the app grid, search, the switcher and the windows' icons. Makers' logos are left out, as above: Firefox, Steam,
+VSCodium and the rest get no plate. The drawing itself is left exactly as its maker made it, and an icon you chose
+yourself (right-click › Change icon) is never given a plate either. What is left is mostly older apps and small
+makers' apps whose icon is a plain square or a small picture. Off until you turn it on.
 
 ```bash
 ame desktop icon-plates on     # off shows every icon as its app draws it
