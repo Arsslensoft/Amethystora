@@ -275,7 +275,7 @@
 }
 
 /* Each app its own speaker: the outputs in place of the row's slider, smaller than the header's */
-.amethystora-quick-app-outputs { padding: 2px; spacing: 2px; }
+.amethystora-quick-app-outputs { padding: 2px; spacing: 2px; margin-top: 6px; }
 .amethystora-quick-app-outputs .amethystora-quick-output {
   height: 28px;
   max-width: 96px;

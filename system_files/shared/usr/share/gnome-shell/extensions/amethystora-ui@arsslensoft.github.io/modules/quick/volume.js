@@ -321,9 +321,9 @@ export class VolumeBlock {
             else
                 this._rows.set(app.key, this._row(app));
             this._setPaused(this._rows.get(app.key), app.paused);
-            const box = this._rows.get(app.key).box;
-            if (this._rowBox.get_child_at_index(i) !== box)
-                this._rowBox.set_child_at_index(box, i);
+            const outer = this._rows.get(app.key).outer;
+            if (this._rowBox.get_child_at_index(i) !== outer)
+                this._rowBox.set_child_at_index(outer, i);
         });
         this._more.visible = apps.length > MOST_ROWS;
         if (this._more.visible)
@@ -392,7 +392,10 @@ export class VolumeBlock {
             y_align: Clutter.ActorAlign.CENTER});
         box.add_child(mute);
 
-        const row = {key: app.key, name: app.name, streams: [], box, slider, mute, muteIcon, setting: false, said};
+        // The row's line, and under it, while its output button is pressed, the outputs
+        const outer = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true});
+        outer.add_child(box);
+        const row = {key: app.key, name: app.name, streams: [], outer, box, slider, mute, muteIcon, setting: false, said};
         if (this._appOutputs())
             this._addRowOutput(row);
         const max = () => this._mixer?.get_vol_max_norm() ?? 65536;
@@ -428,7 +431,7 @@ export class VolumeBlock {
         };
         mute.connect('clicked', () => row.toggleMute());
         this._setStreams(row, app.streams);
-        this._rowBox.add_child(box);
+        this._rowBox.add_child(outer);
         return row;
     }
 
@@ -458,24 +461,23 @@ export class VolumeBlock {
             return;
         for (const stream of row.streams)
             stream.disconnectObject(row);
-        row.box.destroy();
+        row.outer.destroy();
         this._rows.delete(key);
     }
 
     // --- Each app its own speaker ----------------------------------------------------------------------------------
 
-    // The output button after the mute button, and the outputs shown in place of the slider while it is checked
+    // The output button after the mute button, and the outputs on a line of their own under the row while it is checked
     _addRowOutput(row) {
         const icon = new St.Icon({icon_name: 'audio-speakers-symbolic', icon_size: 16});
         const button = new St.Button({style_class: 'amethystora-quick-mute amethystora-quick-app-output', child: icon,
             can_focus: true, toggle_mode: true, y_align: Clutter.ActorAlign.CENTER, visible: false});
         const choices = new St.BoxLayout({style_class: 'amethystora-quick-outputs amethystora-quick-app-outputs',
-            y_align: Clutter.ActorAlign.CENTER, x_expand: true, visible: false});
-        row.box.insert_child_above(choices, row.slider);
+            x_expand: true, visible: false});
+        row.outer.add_child(choices);
         row.box.add_child(button);
         button.connect('notify::checked', () => {
             choices.visible = button.checked;
-            row.slider.visible = !button.checked;
         });
         row.output = {button, icon, choices, key: null};
     }
@@ -503,11 +505,10 @@ export class VolumeBlock {
         if (key === row.output.key)
             return;
         row.output.key = key;
-        const gicon = device?.get_gicon?.() ?? null;
-        if (gicon)
-            icon.gicon = gicon;
-        else
-            icon.icon_name = 'audio-speakers-symbolic';
+        // The device's icon in its symbolic form, as the rest of quick settings draws them; a speaker when it has none
+        const names = device?.get_gicon?.()?.get_names?.() ?? [];
+        icon.gicon = new Gio.ThemedIcon({names: [...names.map(name => name.endsWith('-symbolic') ? name : `${name}-symbolic`),
+            'audio-speakers-symbolic']});
         button.accessible_name = device
             ? _('Output of %s: %s').format(row.name, outputName(device))
             : _('Output of %s').format(row.name);
@@ -653,7 +654,7 @@ export class VolumeBlock {
     // The rows as they are shown, in order: {name, paused}
     shownRows() {
         return [...this._rows.values()]
-            .sort((a, b) => this._rowBox.get_children().indexOf(a.box) - this._rowBox.get_children().indexOf(b.box))
+            .sort((a, b) => this._rowBox.get_children().indexOf(a.outer) - this._rowBox.get_children().indexOf(b.outer))
             .map(row => ({name: row.name, paused: !!row.said?.visible}));
     }
 
