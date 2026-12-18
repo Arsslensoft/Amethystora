@@ -47,10 +47,15 @@ export function sorted(apps, sounding) {
     return [...apps].sort(sounding ? (a, b) => Number(!!a.paused) - Number(!!b.paused) || byName(a, b) : byName);
 }
 
-// The outputs a call goes to, from `pactl -f json list sinks`: [{index, name, headset}] in pactl's order. A headset is
-// what GNOME's own slider calls one (ui/status/volume.js): a form factor of headset, headphone or hands-free, or a
-// Bluetooth output. Nothing else of a sink is kept.
 const SINK_NAME = /^[A-Za-z0-9_.:@-]{1,200}$/;
+
+// The forms of a headset, as GNOME's own slider names them (ui/status/volume.js)
+const HEADSET_FORMS = ['headset', 'headphone', 'hands-free'];
+
+// The outputs a call can go to, from `pactl -f json list sinks`: [{index, name, headset}] in pactl's order, headset being
+// 2 for a device that says it is a headset (headphone, hands-free), 1 for another Bluetooth output, 0 for anything else.
+// Only a real device counts (ALSA's or Bluetooth's, with a device of its own, not a virtual node): an app can make an
+// output that says it is a headset, and it would then hear every call. Nothing else of a sink is kept.
 export function parseSinks(text) {
     let list;
     try {
@@ -62,24 +67,28 @@ export function parseSinks(text) {
         return [];
     return list.filter(sink => Number.isInteger(sink?.index) && SINK_NAME.test(sink?.name ?? '')).map(sink => {
         const properties = sink.properties ?? {};
-        const form = properties['device.form_factor'] ?? '';
-        return {
-            index: sink.index, name: sink.name,
-            headset: ['headset', 'headphone', 'hands-free'].includes(form) || properties['device.bus'] === 'bluetooth',
-        };
+        const real = ['alsa', 'bluez5'].includes(properties['device.api']) && /^[0-9]+$/.test(properties['device.id'] ?? '') &&
+            String(properties['node.virtual'] ?? 'false') !== 'true';
+        const form = HEADSET_FORMS.includes(properties['device.form_factor'] ?? '');
+        const bluetooth = properties['device.api'] === 'bluez5' || properties['device.bus'] === 'bluetooth';
+        return {index: sink.index, name: sink.name, headset: !real ? 0 : form ? 2 : bluetooth ? 1 : 0};
     });
 }
 
-// The calls to move to the headset: [{stream, sink}] for each call's stream that plays through another output, with
-// the headset the first one pactl lists; none without a headset
-export function callsToMove(streams, sinks) {
-    const headset = sinks.find(sink => sink.headset);
-    if (!headset)
+// The calls to move to the headset: [{stream, sink}] for each call's stream that plays through no headset. The headset is
+// the system's output when that is one, else the first of the best kind pactl lists; none without a headset. A call
+// already on any headset is left where it is.
+export function callsToMove(streams, sinks, defaultName = null) {
+    const headsets = sinks.filter(sink => sink.headset > 0);
+    if (headsets.length === 0)
         return [];
+    const best = Math.max(...headsets.map(sink => sink.headset));
+    const target = headsets.find(sink => sink.name === defaultName) ?? headsets.find(sink => sink.headset === best);
+    const on = new Set(headsets.map(sink => sink.index));
     const moves = [];
     for (const [index, said] of streams) {
-        if (said.call && said.sink !== null && said.sink !== headset.index)
-            moves.push({stream: index, sink: headset.name});
+        if (said.call && said.sink !== null && !on.has(said.sink))
+            moves.push({stream: index, sink: target.name});
     }
     return moves;
 }

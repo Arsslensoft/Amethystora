@@ -152,20 +152,31 @@ same('not a list', parseSinkInputs('{}').size, 0);
 
 // Each app its own speaker (R8-10): which outputs are headsets, and which calls move to one (and nothing else does)
 const sinks = parseSinks(JSON.stringify([
-    {index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', properties: {'device.bus': 'pci', 'device.description': CANARY}},
-    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', properties: {'device.bus': 'bluetooth'}},
-    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', properties: {'device.form_factor': 'headset'}},
+    {index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo',
+        properties: {'device.api': 'alsa', 'device.id': '50', 'device.bus': 'pci', 'device.description': CANARY}},
+    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', properties: {'device.api': 'bluez5', 'device.id': '60', 'device.bus': 'bluetooth'}},
+    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo',
+        properties: {'device.api': 'alsa', 'device.id': '61', 'device.form_factor': 'headset'}},
+    // An app's own output that says it is a headset is not one
+    {index: 93, name: 'grab-calls', properties: {'device.form_factor': 'headset', 'factory.name': 'support.null-audio-sink'}},
+    {index: 94, name: 'virtual-headset', properties: {'device.api': 'alsa', 'device.id': '62', 'node.virtual': 'true', 'device.form_factor': 'headset'}},
     {index: 92, name: 'a name; rm -rf ~', properties: {}},
     {name: 'no-index'},
 ]));
-same('sinks', sinks, [{index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', headset: false},
-    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', headset: true},
-    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', headset: true}]);
+same('sinks', sinks, [{index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', headset: 0},
+    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', headset: 1},
+    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', headset: 2},
+    {index: 93, name: 'grab-calls', headset: 0},
+    {index: 94, name: 'virtual-headset', headset: 0}]);
 same('not pactl\'s sinks', parseSinks('Connection failure'), []);
-same('the call moves to the first headset, the music stays', callsToMove(said, sinks),
+same('the call moves to a headset that says so before another Bluetooth output, the music stays', callsToMove(said, sinks),
+    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo'}]);
+same('the system\'s output first when it is a headset', callsToMove(said, sinks, 'bluez_output.00_11_22_33_44_55.1'),
     [{stream: 58, sink: 'bluez_output.00_11_22_33_44_55.1'}]);
+same('the system\'s output when it is no headset', callsToMove(said, sinks, 'alsa_output.pci-0000_06_00.6.analog-stereo'),
+    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo'}]);
 same('no headset: nothing moves', callsToMove(said, sinks.filter(sink => !sink.headset)), []);
-same('a call already on the headset stays', callsToMove(new Map([[5, {call: true, sink: 90}]]), sinks), []);
+same('a call already on a headset stays, the other one too', callsToMove(new Map([[5, {call: true, sink: 90}]]), sinks), []);
 
 const apps = [{name: 'Zed', key: 'z', paused: false}, {name: 'Alpha', key: 'a', paused: true}, {name: 'Mid', key: 'm', paused: false}];
 same('sounding first', sorted(apps, true).map(app => app.name), ['Mid', 'Zed', 'Alpha']);

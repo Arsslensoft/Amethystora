@@ -1,7 +1,8 @@
 // Calls to the headset (R8-10, the key calls-to-headset, offered and off): whenever a headset is connected, a call's sound
 // goes to it, while music stays where it is. A call is a stream whose role says communication, as the sound server
-// files it; a headset is an output GNOME's slider would call one (a form factor of headset, headphone or hands-free, or
-// Bluetooth). WirePlumber's own stream restore then keeps that choice for calls, as it keeps any output picked for an app.
+// files it; a headset is a real device that GNOME's slider would call one (a form factor of headset, headphone or
+// hands-free, before any other Bluetooth output), the system's output first when it is one; a call already on a headset
+// stays there. WirePlumber's own stream restore then keeps that choice for calls, as it keeps any output picked for an app.
 //
 // The shell's mixer says when an app's stream or an output comes; only then is pactl asked, once, what the streams and
 // the outputs are, and a call not on the headset is moved there with `pactl move-sink-input`. A stream moved once is
@@ -95,7 +96,8 @@ export class CallsToHeadset {
             if (!said.has(index))
                 this._moved.delete(index);
         }
-        const moves = callsToMove(said, parseSinks(sinks)).filter(move => !this._moved.has(move.stream));
+        const moves = callsToMove(said, parseSinks(sinks), this._mixer?.get_default_sink()?.get_name() ?? null)
+            .filter(move => !this._moved.has(move.stream));
         for (const move of moves) {
             this._moved.add(move.stream);
             await pactl(['move-sink-input', String(move.stream), move.sink], cancellable);
