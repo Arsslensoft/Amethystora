@@ -80,6 +80,9 @@ export class OpenWith {
         if (this._settleId)
             GLib.source_remove(this._settleId);
         this._settleId = 0;
+        // Turned off: what is opened meanwhile is not counted when it is turned on again (a lock keeps the place)
+        if (!Main.sessionMode.isLocked)
+            seen = null;
     }
 
     _soon(delay = SETTLE_MS) {
