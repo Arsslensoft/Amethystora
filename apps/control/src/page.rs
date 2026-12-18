@@ -738,6 +738,20 @@ impl Control {
         }
         if let (false, Some(reason)) = (item.available, &item.reason) {
             words.append(&ui::label(reason, &["setting-detail", "check"]));
+            // Why it is off, and the one step that turns it on again (R8-16): the entry it waits for, or Security's page
+            match &item.fix {
+                Some(amethystora_control_core::Fix::Entry(id)) => {
+                    if let Some(title) = self.title_of(id) {
+                        let id = id.clone();
+                        words.append(&self.link_button(&t!("Go to {title}", title = &title), "chevron", move |this| this.go_to(&id)));
+                    }
+                }
+                Some(amethystora_control_core::Fix::Security(page)) => {
+                    let page = page.clone();
+                    words.append(&self.link_button(&t!("Open Security"), "shield", move |this| this.open_security(&page)));
+                }
+                None => {}
+            }
         }
         if let Some(detail) = &item.detail {
             words.append(&ui::label(detail, &["setting-detail"]));

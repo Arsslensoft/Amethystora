@@ -24,6 +24,13 @@ command you could type yourself, shown under the card, so nothing in Control is 
 A change that asks something, explains a risk first or needs your password opens in a terminal, marked **Terminal** on
 its card; Control reads everything again when you come back to it.
 
+## Why is this off?
+
+A setting that cannot be changed here is greyed, and says why on a line under it: this machine has no such device, the
+image does not have it, or it waits for another setting. Where one step turns it on, that step is beside the reason:
+**Go to** another setting (Control shows its page and the card), or **Open Security** for a switch that only Security
+changes. Control never changes a security setting itself. `ame control` prints the same reasons in a terminal.
+
 ## What is where
 
 | Page | Settings |
