@@ -38,9 +38,12 @@ export class ComeBack {
     }
 
     enable() {
-        // Back from the lock: what came due meanwhile comes now
-        for (const item of waiting)
+        // Back from the lock: a window closed meanwhile is its app; what came due meanwhile comes now
+        for (const item of waiting) {
+            if (!item.window?.get_compositor_private())
+                item.window = null;
             this._follow(item);
+        }
         this._tick();
     }
 
@@ -133,10 +136,15 @@ export class ComeBack {
     _tick() {
         this._disarm();
         const now = Date.now();
-        for (const item of waiting.filter(each => each.at <= now)) {
-            waiting = waiting.filter(each => each !== item);
+        const due = waiting.filter(each => each.at <= now);
+        waiting = waiting.filter(each => each.at > now);
+        for (const item of due) {
             item.window?.disconnectObject(this);
-            this._comeBack(item);
+            try {
+                this._comeBack(item);
+            } catch (e) {
+                console.error(`Amethystora UI: a reminder could not come back: ${e.message}\n${e.stack}`);
+            }
         }
         if (waiting.length === 0)
             return;
@@ -175,7 +183,8 @@ export class ComeBack {
     }
 
     _comeBack(item) {
-        const window = item.window;
+        // A window gone without a word (closed under the lock) is its app
+        const window = item.window?.get_compositor_private() && item.window.get_workspace() ? item.window : null;
         const brought = !!window && !this._busy();
         if (brought)
             Main.activateWindow(window);
@@ -209,7 +218,7 @@ export class ComeBack {
 
     // To the window, while it is still there
     _go(window) {
-        if (window.get_compositor_private())
+        if (window.get_compositor_private() && window.get_workspace())
             Main.activateWindow(window);
     }
 
