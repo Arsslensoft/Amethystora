@@ -76,8 +76,13 @@ const stand_ins = {
         Subprocess: {
             new(argv, flags) {
                 calls.push(['run', argv.join(' '), flags]);
-                const process = {argv, ok: true, stdout: '', stderr: '', done: null};
-                process.communicate_utf8_async = (input, cancellable, callback) => { process.done = () => callback(process, null); process.cancellable = cancellable; };
+                const process = {argv, ok: true, stdout: '', stderr: '', read: null, exited: null, alive: true};
+                // The answer is read, and the process ends: done() does both, in that order; exit() and answered() one each
+                process.communicate_utf8_async = (input, cancellable, callback) => { process.read = () => callback(process, null); process.cancellable = cancellable; };
+                process.wait_async = (cancellable, callback) => { check(cancellable === null, 'the wait for the end can be cancelled'); process.exited = callback; };
+                process.exit = () => { process.alive = false; process.exited(process, null); };
+                process.answered = () => process.read();
+                process.done = () => { process.answered(); process.exit(); };
                 process.communicate_utf8_finish = () => [true, process.stdout, process.stderr];
                 process.get_successful = () => process.ok;
                 processes.push(process);
@@ -204,10 +209,49 @@ const running = processes.at(-1);
 settings.set(false);
 check(monitor.cancelled && timers.size === 0, 'off left the monitor or the wait');
 check(running.cancellable.is_cancelled(), 'off left the run being read');
+// On again before that run has ended: a save waits for it, never two at once, and runs once it has
+settings.set(true);
+const monitor2 = stand_ins.monitors.at(-1);
+check(monitor2 !== monitor, 'on again did not watch again');
+monitor2.emit('changed', null, null, Event.CHANGED);
+fire();
+const before = runs().length;
+check(processes.at(-1) === running, 'ran again while the run turned off still runs');
 running.ok = false;
 running.stderr = 'late';
-running.done();
+running.answered();
 check(notifications.length === 2, 'said a run after it was turned off');
+check(runs().length === before, 'ran again before the earlier run ended');
+running.exit();
+check(runs().length === before + 1, 'the save made while the earlier run ended was not applied');
+processes.at(-1).done();
+
+// A run whose process ends before its answer is read: free only once both are done
+monitor2.emit('changed', null, null, Event.CHANGED);
+fire();
+const early = processes.at(-1);
+early.exit();
+monitor2.emit('changed', null, null, Event.CHANGED);
+fire();
+check(processes.at(-1) === early, 'ran again before the answer was read');
+early.stdout = '{"set":1,"waiting":0,"failed":[]}';
+early.answered();
+check(processes.at(-1) !== early, 'the save made meanwhile was not applied');
+processes.at(-1).done();
+
+// disable while a run runs, enable again (a lock and an unlock): the new one waits for the old run too
+monitor2.emit('changed', null, null, Event.CHANGED);
+fire();
+const old = processes.at(-1);
+module.disable();
+module.enable();
+settings.set(true);
+stand_ins.monitors.at(-1).emit('changed', null, null, Event.CHANGED);
+fire();
+check(processes.at(-1) === old, 'a new enable ran beside the old run');
+old.done();
+check(processes.at(-1) !== old, 'the new enable\'s save was not applied after the old run');
+processes.at(-1).done();
 
 // disable: settings disposed, twice is harmless
 module.disable();

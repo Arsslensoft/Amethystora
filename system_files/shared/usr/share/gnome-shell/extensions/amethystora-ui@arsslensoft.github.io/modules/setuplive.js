@@ -29,12 +29,15 @@ const SAVED = [
     Gio.FileMonitorEvent.RENAMED,
 ];
 
+// One `ame setup apply --live` at a time, whichever enable of the module started it (it outlives a turn off and on, and a lock and
+// an unlock): busy until its process has ended, and the instance that asked meanwhile, run once after it
+let busy = false;
+let next = null;
+
 export class SetupLive {
     constructor(ext) {
         this._ext = ext;
         this._timer = 0;
-        this._running = false;
-        this._again = false;
     }
 
     enable() {
@@ -78,10 +81,11 @@ export class SetupLive {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        // What the run says is no longer read; the run itself ends on its own, and the next waits for it
         this._cancellable?.cancel();
         this._cancellable = null;
-        this._running = false;
-        this._again = false;
+        if (next === this)
+            next = null;
     }
 
     // Each step of a save waits again: one run, half a second after the last of them
@@ -96,8 +100,8 @@ export class SetupLive {
     }
 
     _apply() {
-        if (this._running) {
-            this._again = true;
+        if (busy) {
+            next = this;
             return;
         }
         let process;
@@ -106,26 +110,34 @@ export class SetupLive {
         } catch {
             return;
         }
-        this._running = true;
+        busy = true;
         const cancellable = new Gio.Cancellable();
         this._cancellable = cancellable;
+        // Free again once both the answer is read (or no longer wanted) and the process has ended, in either order
+        let left = 2;
+        const ended = () => {
+            if (--left > 0)
+                return;
+            busy = false;
+            const then = next;
+            next = null;
+            if (then?._monitor)
+                then._apply();
+        };
         process.communicate_utf8_async(null, cancellable, (p, result) => {
             // Turned off or stopped meanwhile: nothing more is said
-            if (cancellable.is_cancelled() || this._cancellable !== cancellable)
-                return;
-            this._cancellable = null;
-            this._running = false;
-            let said = null;
-            try {
-                const [, stdout, stderr] = p.communicate_utf8_finish(result);
-                said = outcome({ok: p.get_successful(), stdout, stderr}, _, ngettext);
-            } catch {}
-            this._show(said);
-            if (this._again) {
-                this._again = false;
-                this._apply();
+            if (!cancellable.is_cancelled() && this._cancellable === cancellable) {
+                this._cancellable = null;
+                let said = null;
+                try {
+                    const [, stdout, stderr] = p.communicate_utf8_finish(result);
+                    said = outcome({ok: p.get_successful(), stdout, stderr}, _, ngettext);
+                } catch {}
+                this._show(said);
             }
+            ended();
         });
+        process.wait_async(null, () => ended());
     }
 
     // One notification at a time: the last save's
