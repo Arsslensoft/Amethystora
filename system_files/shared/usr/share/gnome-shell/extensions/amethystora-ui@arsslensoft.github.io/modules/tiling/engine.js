@@ -17,6 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {adjustAnimationTime} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import * as Layout from './layout.js';
+import {Arrivals} from './arrivals.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {WorkspaceBackgrounds} from './backgrounds.js';
@@ -101,6 +102,8 @@ export class Engine {
         this._glides = new Map();
         this.session = null;
         this.dragging = null;
+        // Whether a new window was asked for, or waits while the person types (arrivals.js, R8-01)
+        this.arrivals = new Arrivals(this);
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
         this.boxHidden = 0;
@@ -289,12 +292,14 @@ export class Engine {
         if (!this.tileable(window))
             return;
         info.fresh = true;
+        this.arrivals.noted(window, info);
         // Every new tiled window gets the keyboard once it is drawn, whatever GNOME thought of its asking, unless
-        // a rule opened it on another workspace without going there
+        // a rule opened it on another workspace without going there, or it opened unasked while the person typed
         let drawn = false;
         window.get_compositor_private()?.connectObject('first-frame', () => {
             drawn = true;
-            if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)))
+            if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)) &&
+                !this.arrivals.held(window, info))
                 activate(window);
             if (info.refullscreen)
                 this._refullscreen(window, info);
@@ -340,11 +345,13 @@ export class Engine {
             const position = this.tiling.openPosition;
             const near = strip.selected;
             const stacked = near && (position === Open.DOWN || position === Open.UP);
-            this.insert(window, strip, stacked ? {appear: true, position: Open.RIGHT} : {appear: true});
+            // Unasked while the person types: in its place, with the strip and the keyboard left where they are
+            const held = this.arrivals.held(window, info);
+            this.insert(window, strip, stacked ? {appear: true, position: Open.RIGHT, keep: held} : {appear: true, keep: held});
             if (stacked) {
                 this._after(window, info, PULL_IN, () => {
                     if (this.stripOf(window) === strip && this.stripOf(near) === strip && !window.is_fullscreen())
-                        this.insert(window, strip, {position, near});
+                        this.insert(window, strip, {position, near, keep: this.arrivals.held(window, info)});
                 });
             }
             // A window that opens fullscreen (a game) has been put in the strip as a normal window: it leaves
@@ -357,7 +364,7 @@ export class Engine {
             }
             if (target !== active && rule.focus)
                 target.activate_with_focus(window, global.get_current_time());
-            else if (drawn && !info.elsewhere)
+            else if (drawn && !info.elsewhere && !held)
                 activate(window);
         };
         if (window.get_frame_rect().width > 0)
@@ -591,9 +598,10 @@ export class Engine {
     // `place` puts it at a given column, or into it at a given row, rather than beside a window. Stacked under or over
     // the selected window, as the open position may say, go only a new window and one put down after carrying it
     // (`position` given); any other (from another workspace or screen, back from floating or minimized, dropped
-    // outside a zone) goes beside it.
+    // outside a zone) goes beside it. `keep` leaves the strip showing the window it showed, and still (R8-01).
     insert(window, strip, options = {}) {
         const {appear = false, place = null} = options;
+        const kept = options.keep && strip.selected !== window ? strip.selected : null;
         let position = options.position ?? this.tiling.openPosition;
         if (options.position === undefined && !appear && (position === Open.DOWN || position === Open.UP))
             position = Open.RIGHT;
@@ -635,13 +643,13 @@ export class Engine {
         } else {
             strip.columns.splice(at[0] + (position === Open.LEFT ? 0 : 1), 0, [window]);
         }
-        strip.selected = window;
+        strip.selected = kept ?? window;
         // A brand-new window appears in its place; one coming from elsewhere glides from where it was
         if (appear)
             info.vis = null;
         else if (!info.vis)
             info.vis = this.visual(window);
-        this.ensureVisible(strip, window, {appear: appear ? window : null});
+        this.ensureVisible(strip, kept ?? window, {appear: appear ? window : null});
         // The strip it came from closes up
         if (old && old !== strip)
             this.closeUp(old);
@@ -1174,6 +1182,16 @@ export class Engine {
 
     _focusChanged() {
         const window = global.display.focus_window;
+        // A window that waits (R8-01) was given the keyboard by Mutter as it mapped: it goes back, and the strip stays.
+        // Given it again after that, it is the person's doing: an ordinary window from then on
+        const arriving = window ? this._info.get(window) : null;
+        if (arriving?.arrival?.held || (arriving?.fresh && arriving.arrival && !arriving.arrival.decided)) {
+            if (this.arrivals.refocus(window, arriving)) {
+                this._syncBoxes();
+                return;
+            }
+            this.arrivals.release(window, arriving, {focus: false});
+        }
         if (this.session || !window) {
             this._syncBoxes();
             return;

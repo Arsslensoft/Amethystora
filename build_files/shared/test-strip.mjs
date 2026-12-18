@@ -1,0 +1,75 @@
+// The strip's ways of rounds 8 and 9 (modules/tiling/, the manual's page "strip"): the logic of each that needs no screen,
+// loaded with stand-ins for GNOME Shell's modules (every import of a file is replaced by a stand-in it is given).
+//   node build_files/shared/test-strip.mjs
+// A failure throws, which makes node exit with an error.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const fail = what => { throw new Error(`test-strip: ${what}`); };
+const check = (ok, what) => { if (!ok) fail(what); };
+const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/', import.meta.url);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
+
+// Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
+const NEW_FILES = ['arrivals.js'];
+for (const name of NEW_FILES) {
+    const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
+    check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
+    check(!/add_filter|XInput|libinput|\/dev\/input|get_key_symbol|get_key_unicode|key-press-event/.test(code), `${name} reads keys`);
+}
+
+// A file of modules/tiling/ with each import replaced by globalThis.stand_ins[the import's path]
+let loads = 0;
+async function load(name, stands) {
+    globalThis.stand_ins = stands;
+    const source = fs.readFileSync(new URL(name, TILING), 'utf8').replace(/^import (.+) from '([^']+)';$/gm, (line, what, from) => {
+        const get = `globalThis.stand_ins[${JSON.stringify(from)}]`;
+        if (!(from in stands))
+            fail(`${name} imports ${from}, which the test has no stand-in for`);
+        if (what.startsWith('* as '))
+            return `const ${what.slice(5)} = ${get};`;
+        if (what.startsWith('{'))
+            return `const ${what.replace(/ as /g, ': ')} = ${get};`;
+        return `const ${what} = ${get};`;
+    });
+    const file = path.join(dir, `${loads++}-${name}`);
+    fs.writeFileSync(file, source);
+    return import(pathToFileURL(file).href);
+}
+
+const gettext = {gettext: text => text};
+const config = {config: {keepTyping: true}};
+
+// ---- R8-01 No window steals your typing (arrivals.js) ----
+{
+    const A = await load('arrivals.js', {
+        'gi://Gio': {}, 'gi://GLib': {get_monotonic_time: () => 0}, 'gi://Shell': {},
+        'resource:///org/gnome/shell/extensions/extension.js': gettext,
+        'resource:///org/gnome/shell/ui/main.js': {},
+        './config.js': config,
+    });
+    // Mutter's times are 32-bit milliseconds, and wrap
+    check(A.since(1000, 400) === 600, 'since: a plain difference');
+    check(A.since(5, 0xfffffff0) === 21, 'since: across the wrap');
+    check(A.HOLD_MS === 1500 && A.LAUNCH_MS === 15000, 'the board\'s 1.5 s and Mutter\'s 15 s');
+    // A launch names a window by its startup id, or by its app's desktop file, within 15 s
+    const seqs = [
+        {id: 'gnome-shell/Files/123-0-host_TIME9000', app: '/usr/share/applications/org.gnome.Nautilus.desktop', timestamp: 9000},
+        {id: 'old', app: '/usr/share/applications/org.gnome.TextEditor.desktop', timestamp: 100},
+    ];
+    check(A.launched(seqs, 'gnome-shell/Files/123-0-host_TIME9000', null, 10000), 'a launch by its startup id');
+    check(A.launched(seqs, null, 'org.gnome.Nautilus.desktop', 10000), 'a launch by its app');
+    check(!A.launched(seqs, null, 'org.gnome.TextEditor.desktop', 20000), 'a launch older than 15 s');
+    check(!A.launched(seqs, null, 'org.gnome.Software.desktop', 10000), 'another app\'s launch');
+    check(!A.launched([], 'x', 'y', 10), 'no launch at all');
+    check(!A.launched([{id: 'x', app: null, timestamp: 0}], null, null, 10), 'nothing to match');
+    // The parent in /proc/PID/stat, whatever the program's name holds
+    check(A.parentOf('4242 (bash) S 4100 4242 4242 0 -1') === 4100, 'stat: plain');
+    check(A.parentOf('77 (my prog) (x) R 12 77 77') === 12, 'stat: a name with spaces and brackets');
+    check(A.parentOf('garbage') === 0 && A.parentOf('1 (init) S 0 1 1') === 0, 'stat: none');
+}
+
+console.log('test-strip: ok');

@@ -264,6 +264,13 @@
       <description>Off, it shows its colour alone.</description>
     </key>
 
+    <!-- Rounds 8 and 9, the strip (ame desktop strip WHAT on|off; the manual's page "strip") -->
+    <key name="keep-typing-focus" type="b">
+      <default>true</default>
+      <summary>A window nobody asked for that opens while you type waits on the strip, and the keyboard stays with you</summary>
+      <description>It takes its place on the strip, the strip does not glide to it, and the pill says it is waiting, with Show. Windows opened from the dock, search, a launch or the window you are in come forward as before.</description>
+    </key>
+
     <key name="winprops" type="as">
       <default>[]</default>
       <summary>Window rules</summary>

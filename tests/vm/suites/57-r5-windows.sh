@@ -22,7 +22,7 @@
 #   57.12 the lights over kitty's own window buttons: three, in GNOME's order, kitty's buttons clipped off its title bar,
 #         grey in the background, a real click on each, none on the drop-down terminal;
 #   and nothing of Amethystora UI throws meanwhile.
-# vmlab-paths: @ui/extension.js @ui/modules/windows.js @ui/modules/windows/* @ui/modules/privacy/guard.js @ui/schemas/*windows* @ui/stylesheets/windows.css @sf/*themed/shell-windows* @sf/etc/xdg/kitty/* @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup*
+# vmlab-paths: @ui/extension.js @ui/modules/windows.js @ui/modules/windows/* @ui/modules/privacy/guard.js @ui/schemas/*windows* @ui/stylesheets/windows.css @sf/*themed/shell-windows* @sf/etc/xdg/kitty/* @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @ui/modules/tiling/arrivals.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io

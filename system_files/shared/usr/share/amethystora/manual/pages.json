@@ -9,7 +9,7 @@
   },
   {
     "section": "Windows",
-    "pages": ["tiling.md", "windows.md", "classic-layout.md", "dock.md", "workspaces.md", "desks.md", "focus.md"]
+    "pages": ["tiling.md", "strip.md", "windows.md", "classic-layout.md", "dock.md", "workspaces.md", "desks.md", "focus.md"]
   },
   {
     "section": "Keys and touch",

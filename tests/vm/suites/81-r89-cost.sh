@@ -17,6 +17,7 @@ source "$(dirname "$0")/lib.sh"
 # needed unless VALUE-ON is `true` (then off is `false`). A value with spaces cannot be written here: give the idea a boolean.
 R89_KEYS=(
     # 'org.gnome.shell.extensions.amethystora-ui.tiling example-key true'   # R8-NN (an example: delete nothing above, add below)
+    'org.gnome.shell.extensions.amethystora-ui.tiling keep-typing-focus true'   # R8-01
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

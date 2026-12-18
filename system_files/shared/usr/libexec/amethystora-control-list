@@ -414,6 +414,8 @@ gsettings_read animations org.gnome.desktop.interface enable-animations
 # The layout switch, which was read here one process late in the list and took the list over a second with many apps
 gsettings_read tiling org.gnome.shell.extensions.amethystora-ui.tiling enabled
 gsettings_read windows org.gnome.shell.extensions.amethystora-ui.windows
+# The strip's ways of rounds 8 and 9 (ame desktop strip), all keys of the tiling's schema
+gsettings_read strip org.gnome.shell.extensions.amethystora-ui.tiling
 # GNOME's own window settings (ame desktop window-settings)
 gsettings_read wm-prefs org.gnome.desktop.wm.preferences
 read_in_background mutter "${NO_BUS[@]}" gsettings list-recursively org.gnome.mutter
@@ -1260,6 +1262,24 @@ USAGE="ame desktop tiling-settings"
 item desktop tiling-settings action "${ gettext "Tiling settings"; }" \
     "${ gettext "The gaps, the sizes windows step through, how the strip moves, every shortcut and the window rules."; }" "" \
     tiling#tiling-settings
+
+# The strip's ways of rounds 8 and 9 (ame desktop strip WHAT on|off), each a switch of the tiling's, under a heading of
+# their own; they apply once the layout is tiling again
+STRIP="${ said strip; }"
+strip_item() {
+    local what="$1" key="$2" title="$3" text="$4" anchor="$5"
+    [[ "${ ended strip; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+    [[ "${LAYOUT}" == tiling ]] || DETAIL="${ gettext "They apply once the layout is tiling again."; }"
+    switch_choices false ame desktop strip "${what}"
+    USAGE="ame desktop strip ${what} on|off"
+    item desktop "strip-${what}" switch "${title}" "${text}" \
+        "${ [[ "${ value_of "${STRIP}" "${key}" '(true|false)$'; }" == true ]] && echo on || echo off; }" "strip#${anchor}"
+}
+GROUP="${ gettext "The strip"; }"
+strip_item typing keep-typing-focus "${ gettext "No window steals your typing"; }" \
+    "${ gettext "A window you did not ask for that opens while you type waits on the strip; the pill says so, with Show."; }" \
+    no-window-steals-your-typing
+GROUP=""
 
 GROUP="${ gettext "Windows"; }"
 EXTRA='{"open": "manual"}'

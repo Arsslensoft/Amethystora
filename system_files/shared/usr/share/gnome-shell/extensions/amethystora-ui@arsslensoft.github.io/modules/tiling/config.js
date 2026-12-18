@@ -20,6 +20,7 @@ export const config = {
     workspaceColors: [], workspaceBackgrounds: [], defaultBackground: '', gnomeBackground: true,
     workspaceNames: [], workspaceFolders: [],
     rules: [],
+    keepTyping: true,
 };
 
 // The open positions in the order the key goes through them, by the key that offers each
@@ -106,6 +107,8 @@ export class Config {
             workspaceNames: s.get_strv('workspace-names'),
             workspaceFolders: s.get_strv('workspace-directories'),
             rules: rules(s.get_strv('winprops')),
+            // Rounds 8 and 9, the strip
+            keepTyping: bool('keep-typing-focus'),
         });
     }
 
