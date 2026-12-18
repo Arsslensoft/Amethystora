@@ -557,7 +557,8 @@ export class VolumeBlock {
             return false;
         const done = await Promise.all(row.streams.map(stream =>
             this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), sink])));
-        if (row.output)
+        // The row may have gone meanwhile (the app stopped, the menu closed)
+        if (row.output && [...(this._rows?.values() ?? [])].includes(row))
             row.output.button.checked = false;
         this._askSoon(0);
         return done.every(Boolean);
@@ -568,7 +569,7 @@ export class VolumeBlock {
         const nodes = row.streams.map(stream => this._said.get(stream.index)?.node).filter(node => node !== null && node !== undefined);
         const done = await Promise.all(nodes.flatMap(node => ['target.object', 'target.node'].map(key =>
             this._run([PW_METADATA, '-d', String(node), key]))));
-        if (row.output)
+        if (row.output && [...(this._rows?.values() ?? [])].includes(row))
             row.output.button.checked = false;
         this._askSoon(0);
         return nodes.length > 0 && done.some(Boolean);
