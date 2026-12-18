@@ -6,7 +6,7 @@
 
 import {MAX_JOBS, OVER, admit, askArgv, byPrinter, parseState, parseStates, retryCommand, trouble, validJob} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printwords.js';
-import {callsToMove, parseSinkInputs, parseSinks, sorted} from
+import {SINK_NAME, callsToMove, parseSinkInputs, parseSinks, sorted} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/sounding.js';
 
 const failures = [];
@@ -161,6 +161,7 @@ const sinks = parseSinks(JSON.stringify([
     {index: 93, name: 'grab-calls', properties: {'device.form_factor': 'headset', 'factory.name': 'support.null-audio-sink'}},
     {index: 94, name: 'virtual-headset', properties: {'device.api': 'alsa', 'device.id': '62', 'node.virtual': 'true', 'device.form_factor': 'headset'}},
     {index: 92, name: 'a name; rm -rf ~', properties: {}},
+    {index: 95, name: '--help', properties: {'device.api': 'alsa', 'device.id': '63', 'device.form_factor': 'headset'}},
     {name: 'no-index'},
 ]));
 same('sinks', sinks, [{index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', headset: 0},
@@ -177,6 +178,7 @@ same('the system\'s output when it is no headset', callsToMove(said, sinks, 'als
     [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo'}]);
 same('no headset: nothing moves', callsToMove(said, sinks.filter(sink => !sink.headset)), []);
 same('a call already on a headset stays, the other one too', callsToMove(new Map([[5, {call: true, sink: 90}]]), sinks), []);
+same('no name pactl takes for an option', SINK_NAME.test('-x') || SINK_NAME.test('--help'), false);
 
 const apps = [{name: 'Zed', key: 'z', paused: false}, {name: 'Alpha', key: 'a', paused: true}, {name: 'Mid', key: 'm', paused: false}];
 same('sounding first', sorted(apps, true).map(app => app.name), ['Mid', 'Zed', 'Alpha']);

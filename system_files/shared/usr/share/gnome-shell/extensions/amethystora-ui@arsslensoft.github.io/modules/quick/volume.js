@@ -29,7 +29,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
-import {parseSinkInputs, sorted} from './sounding.js';
+import {SINK_NAME, parseSinkInputs, sorted} from './sounding.js';
 
 // The most rows; with more apps a line says how many more there are and opens Sound Settings
 const MOST_ROWS = 6;
@@ -552,7 +552,8 @@ export class VolumeBlock {
     async _sendApp(row, id) {
         const device = this._mixer?.lookup_output_id(id);
         const sink = device ? this._mixer.get_stream_from_device(device)?.get_name() : null;
-        if (!sink)
+        // A name pactl could take for an option is no output's (pactl takes no "--")
+        if (!sink || !SINK_NAME.test(sink))
             return false;
         const done = await Promise.all(row.streams.map(stream =>
             this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), sink])));

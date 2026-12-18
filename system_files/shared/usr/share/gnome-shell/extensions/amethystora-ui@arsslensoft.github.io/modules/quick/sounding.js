@@ -47,7 +47,8 @@ export function sorted(apps, sounding) {
     return [...apps].sort(sounding ? (a, b) => Number(!!a.paused) - Number(!!b.paused) || byName(a, b) : byName);
 }
 
-const SINK_NAME = /^[A-Za-z0-9_.:@-]{1,200}$/;
+// A sink's name as pactl takes it: never one that starts with "-", which pactl would read as an option (it takes no "--")
+export const SINK_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:@-]{0,199}$/;
 
 // The forms of a headset, as GNOME's own slider names them (ui/status/volume.js)
 const HEADSET_FORMS = ['headset', 'headphone', 'hands-free'];
