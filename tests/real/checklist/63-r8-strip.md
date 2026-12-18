@@ -37,3 +37,12 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-21 Not a jump. How: Super+→ along the strip, click a window partly on the screen, pick a window in the overview. Expect: no **Back to** line.
 - [x] R8-STRIP-22 Off. How: `ame desktop strip back off`, repeat R8-STRIP-19. Expect: the jump as before, no line; Super+Alt+Backspace does nothing. → PASS (headless, 2026-12-18): back-after-jump false: the jump, no line
 - [ ] R8-STRIP-23 Other layouts. How: on an French and a German layout press Super+Alt+Backspace after a jump. Expect: back as on US. [needs: keyboard layouts] → NOT DONE: Lab keys.py
+
+## R8-06 Pairs stay together
+
+- [x] R8-STRIP-24 Paired from the window menu. How: `ame desktop strip pairs on`; Alt+Space on the left one of two neighbours. Expect: **Pair with the window on the right**; on a paired one, **Unpair**, aligned with the other entries. → PASS (headless, 2026-12-18): Alt+Space on kitty showed "Unpair" under "Float above the strip" (alignment fixed after the shot: ornament NONE)
+- [x] R8-STRIP-25 Both in view. How: pair Files and a terminal, go to the far end, then focus the terminal (a click on its edge, or a notification). Expect: the strip glides until Files and the terminal are both on the screen. → PASS (headless, 2026-12-18): Files at x 50 and kitty at 948, both shown
+- [x] R8-STRIP-26 Super+R together. How: Super+R on the terminal of the pair. Expect: it steps (38, 50, 62%), Files takes the rest, both stay in view. → PASS (headless, 2026-12-18): kitty 1171 (62%), Files 725, both shown
+- [ ] R8-STRIP-27 The live switcher lists a pair once. How: give live-alt-tab a key in Tiling settings, press it. Expect: one entry for the pair. → NOT DONE: Lab / real machine
+- [x] R8-STRIP-28 Off. How: `ame desktop strip pairs off`, repeat R8-STRIP-25. Expect: as before: only the terminal comes into view; the menu offers no pairing. → PASS (headless, 2026-12-18)
+- [ ] R8-STRIP-29 A pair that is too wide. How: pair two windows at 62% each, focus one. Expect: only that one is brought into view, as before. → NOT DONE

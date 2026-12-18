@@ -45,6 +45,14 @@ export class ShellPatches {
             item.setOrnament(e.floating.has(window) ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
             item.connect('activate', () => tiling.actions?.toggleFloating(window));
             menu.addMenuItem(item, 0);
+            // Pair it with its neighbour, or unpair it (R8-06, offered)
+            const pairing = e.pairs?.menuEntry(window, _);
+            if (pairing) {
+                const pairItem = new PopupMenu.PopupMenuItem(pairing[0]);
+                pairItem.setOrnament(PopupMenu.Ornament.NONE);
+                pairItem.connect('activate', pairing[1]);
+                menu.addMenuItem(pairItem, 1);
+            }
         });
 
         // The overview shows only the floating windows, or leaves them out, when the settings say so

@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -132,6 +132,23 @@ const config = {config: {keepTyping: true}};
     check(!B.isJump({...jump, overview: true}), 'a choice in the overview is no jump');
     check(!B.isJump({...jump, from: null}) && !B.isJump({...jump, to: 'editor'}), 'nothing to go back to');
     check(B.KEEP_S === 60, 'a minute');
+}
+
+// ---- R8-06 Pairs stay together (pairs.js) ----
+{
+    const P = await load('pairs.js', {'./layout.js': {MIN_HEIGHT: 50}, './config.js': {config: {pairs: true}}});
+    const s = P.span({x: 100, width: 600}, {x: 708, width: 500}, 1904);
+    check(s && s.x === 100 && s.width === 1108, 'the span of two neighbours');
+    check(P.span({x: 708, width: 500}, {x: 100, width: 600}, 1904).x === 100, 'either order');
+    check(P.span({x: 0, width: 1200}, {x: 1208, width: 1200}, 1904) === null, 'too wide for the screen: no span');
+    check(P.span(null, {x: 0, width: 1}, 100) === null, 'no column');
+    check(P.complement(721, 1888) === 1167 && P.complement(1880, 1888) === 0, 'the other takes the rest');
+    // The live switcher lists a pair once, by the one used last
+    const pairs = new P.Pairs({});
+    const partners = {a: 'b', b: 'a'};
+    pairs.partner = w => partners[w] ?? null;
+    check(pairs.once(['b', 'c', 'a', 'd']).join('') === 'bcd', 'a pair once');
+    check(pairs.once(['c', 'a']).join('') === 'ca', 'a pair whose other half is not listed');
 }
 
 console.log('test-strip: ok');

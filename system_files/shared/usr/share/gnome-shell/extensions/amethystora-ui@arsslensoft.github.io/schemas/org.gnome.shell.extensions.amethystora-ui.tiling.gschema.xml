@@ -289,6 +289,10 @@
       <default>true</default>
       <summary>After another app makes the strip jump, the pill offers the way back for a minute, and so does jump-back</summary>
     </key>
+    <key name="pairs" type="b">
+      <default>false</default>
+      <summary>Two neighbours can be paired from the window menu: focusing either shows both, and Super+R sizes them together</summary>
+    </key>
 
     <key name="winprops" type="as">
       <default>[]</default>

@@ -828,7 +828,9 @@ class LiveSwitcher extends AltTab.WindowSwitcherPopup {
         const above = windows.filter(window => floating.has(window));
         if (this._floatingOnly)
             return above;
-        const tiled = windows.filter(window => !floating.has(window));
+        // A pair is listed once (R8-06)
+        const tiled = this._tiling.engine?.pairs?.once(windows.filter(window => !floating.has(window))) ??
+            windows.filter(window => !floating.has(window));
         return floating.has(global.display.focus_window) ? [...above, ...tiled] : [...tiled, ...above];
     }
 

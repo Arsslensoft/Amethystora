@@ -344,6 +344,8 @@ export class Actions {
         this._unmaximized(window);
         const now = this._width(window);
         this._setWidth(window, Layout.nextStep(now, Layout.available(this._area(window)), forward));
+        // One of a pair: the other takes the rest of the two's share (R8-06)
+        this.engine.pairs?.resized(window);
     }
 
     stepWidth(window, grow) {

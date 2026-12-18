@@ -20,6 +20,7 @@ import * as Layout from './layout.js';
 import {Arrivals} from './arrivals.js';
 import {Back} from './back.js';
 import {Folds} from './folds.js';
+import {Pairs} from './pairs.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {Widths} from './widths.js';
@@ -115,6 +116,8 @@ export class Engine {
         this.folds = new Folds(this);
         // The way back after another app made the strip jump (back.js, R8-09)
         this.back = new Back(this);
+        // Two neighbours shown together (pairs.js, R8-06)
+        this.pairs = new Pairs(this);
         this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
@@ -689,6 +692,8 @@ export class Engine {
         }
         if (strip.selected === window)
             strip.selected = strip.windows[0] ?? null;
+        // Out of its strip, a window is no one's pair (R8-06)
+        this.pairs?.unpair(window);
         info.strip = null;
         info.target = null;
         const actor = window.get_compositor_private();
@@ -889,7 +894,9 @@ export class Engine {
             return;
         }
         const geo = this.geometry(strip);
-        const column = geo.columns[at[0]];
+        // One of a pair brings the other into view with it, when both fit (R8-06)
+        const pair = this.pairs.column(strip, window, geo, at);
+        const column = pair ?? geo.columns[at[0]];
         const info = this._info.get(window);
         if (window.is_fullscreen()) {
             const monitor = Main.layoutManager.monitors[strip.monitor];
@@ -897,12 +904,15 @@ export class Engine {
         } else if (!config.maximizeFills && maximized(window)) {
             strip.scroll = -column.x;
         } else if (!geo.centred) {
+            const index = pair ? Math.min(at[0], strip.find(this.pairs.partner(window))[0]) : at[0];
             const now = geo.scroll + column.x;
             const shown = now < geo.area.width && now + column.width > 0;
             const previous = from ?? -1;
             const neighbour = previous >= 0 && Math.abs(previous - at[0]) === 1;
-            const start = neighbour || shown || !info.everFocused || info.lastX === null ? now : info.lastX;
-            const x = Layout.placeFocused(geo.area, column, start, strip.mode, at[0], geo.columns.length);
+            // Where the window was last seen, or for a pair where the pair then began
+            const start = neighbour || shown || !info.everFocused || info.lastX === null ? now
+                : info.lastX - (pair ? geo.columns[at[0]].x - column.x : 0);
+            const x = Layout.placeFocused(geo.area, column, start, strip.mode, index, geo.columns.length - (pair ? 1 : 0));
             strip.scroll = Math.round(x - column.x);
         }
         this.layout(strip, {animate, appear});
@@ -1665,10 +1675,10 @@ export class Engine {
         }));
         remembered.windows = new WeakMap();
         for (const [window, info] of this._info) {
-            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck, usedAt, foldWidth} = info;
+            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck, usedAt, foldWidth, pair} = info;
             remembered.windows.set(window, {
                 width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky,
-                fromStrip, stuck, usedAt, foldWidth,
+                fromStrip, stuck, usedAt, foldWidth, pair,
             });
         }
         remembered.floating = new Set(this.floating);

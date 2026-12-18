@@ -72,3 +72,19 @@ The window you came from is remembered in memory only, for that minute.
 ```bash
 ame desktop strip back off        # on as shipped
 ```
+
+## Pairs stay together
+
+A document and its notes sit side by side, but coming back to the notes from far along the strip scrolls just far
+enough to show them, and the document goes off the screen. With this on, open the window menu (**Alt+Space**, or a
+right click on a title bar) on the left one of two neighbours and choose **Pair with the window on the right**. From
+then on, focusing either glides the strip until both are in view, **Super+R** steps the one you are in through its
+widths and gives the other the rest, and the tiling's live switcher (once you give it a key in Tiling settings)
+lists the two once.
+
+They stay two windows side by side, not tabs. **Unpair** in the same menu makes them ordinary again, and so does
+taking one of them to another workspace or screen. A pair lasts until you log out.
+
+```bash
+ame desktop strip pairs on        # offered, off as shipped
+```

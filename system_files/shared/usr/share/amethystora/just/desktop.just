@@ -1339,7 +1339,8 @@ tiling-settings:
 # The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"): typing (no window takes
 # the keyboard while you type), widths (each app asked once to open at the width you give it twice),
 # fold (the windows unused for hours fold at the far end; offered, off), back (the way back after another app made the
-# strip jump, in the pill and on Super+Alt+Backspace) (WHAT: typing, widths, fold or back; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# strip jump, in the pill and on Super+Alt+Backspace), pairs (two neighbours paired from the window menu stay in view
+# together; offered, off) (WHAT: typing, widths, fold, back or pairs; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 strip WHAT="" STATE="":
     #!/usr/bin/bash
@@ -1347,9 +1348,9 @@ strip WHAT="" STATE="":
     # shellcheck source=/dev/null
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.tiling
-    parts=(typing widths fold back)
+    parts=(typing widths fold back pairs)
     usage() {
-        echo "usage: ame desktop strip [typing|widths|fold|back] [on|off]"
+        echo "usage: ame desktop strip [typing|widths|fold|back|pairs] [on|off]"
         exit 64
     }
     # Each part's key, and its name as Control gives it
@@ -1359,6 +1360,7 @@ strip WHAT="" STATE="":
             widths) echo learn-widths ;;
             fold) echo fold-idle ;;
             back) echo back-after-jump ;;
+            pairs) echo pairs ;;
             *) return 1 ;;
         esac
     }
@@ -1368,6 +1370,7 @@ strip WHAT="" STATE="":
             widths) gettext "Each app opens at its own width" ;;
             fold) gettext "The far end folds away" ;;
             back) gettext "Back to where you were" ;;
+            pairs) gettext "Pairs stay together" ;;
         esac
     }
     state_of() {

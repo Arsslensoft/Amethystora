@@ -1288,6 +1288,9 @@ strip_item fold fold-idle "${ gettext "The far end folds away"; }" \
 strip_item back back-after-jump "${ gettext "Back to where you were"; }" \
     "${ gettext "When another app makes the strip jump, the pill offers the way back for a minute, and so does Super+Alt+Backspace."; }" \
     back-to-where-you-were
+strip_item pairs pairs "${ gettext "Pairs stay together"; }" \
+    "${ gettext "Pair two neighbours from the window menu: focusing either shows both, and Super+R sizes them together."; }" \
+    pairs-stay-together
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"
