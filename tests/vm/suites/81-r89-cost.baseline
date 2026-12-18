@@ -1,0 +1,9 @@
+# 81-r89-cost.sh's baseline: a copy of 71-r7-cost.baseline (commit 930f9ea4, the maintainer's lab, median of three runs), as the plan
+# asks (71's last green medians): no later medians of 71 are recorded in the repository or the plans. Replace these with 71's
+# medians from a quiet lab once one is run (plan, W0). Only the maintainer changes these numbers.
+shell_start_ms 1978
+shell_rss_mb 428
+shell_wakeups_per_min 189
+shell_ticks_per_min 143
+shell_frames_per_min 8
+shell_rss_after_idle_mb 431
