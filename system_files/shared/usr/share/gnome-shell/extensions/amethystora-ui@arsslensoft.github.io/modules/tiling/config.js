@@ -20,7 +20,7 @@ export const config = {
     workspaceColors: [], workspaceBackgrounds: [], defaultBackground: '', gnomeBackground: true,
     workspaceNames: [], workspaceFolders: [],
     rules: [],
-    keepTyping: true, learnWidths: true, foldIdle: false, foldAfter: 240,
+    keepTyping: true, learnWidths: true, foldIdle: false, foldAfter: 240, jumpBack: true,
 };
 
 // The open positions in the order the key goes through them, by the key that offers each
@@ -112,6 +112,7 @@ export class Config {
             learnWidths: bool('learn-widths'),
             foldIdle: bool('fold-idle'),
             foldAfter: int('fold-after-minutes'),
+            jumpBack: bool('back-after-jump'),
         });
     }
 

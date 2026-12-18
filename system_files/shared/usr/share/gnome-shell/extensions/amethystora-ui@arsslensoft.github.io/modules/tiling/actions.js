@@ -98,6 +98,7 @@ export class Actions {
         add('toggle-top-bar', () => this.tiling.topBar?.toggle('top'), once);
         add('toggle-position-bar', () => this.tiling.topBar?.toggle('position'), once);
         add('activate-window-under-cursor', () => this.activateUnderPointer(), once);
+        add('jump-back', () => this.engine.back?.back(), once);
         for (const [side, direction] of Object.entries(DIRECTIONS)) {
             // Going to a screen, or taking a window there, goes on while held; swapping or moving a workspace acts
             // once, or a held key would flip it back and forth

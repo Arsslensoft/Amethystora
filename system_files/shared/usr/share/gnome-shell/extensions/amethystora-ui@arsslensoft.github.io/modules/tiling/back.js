@@ -1,0 +1,89 @@
+// Back to where you were (R8-09, back-after-jump, on as shipped). When the keyboard goes to a window that was wholly off the
+// screen and the strip jumps to it (a link raised the browser, a notification its app, a file opened from a chat), the pill
+// offers "Back to Text Editor" for a minute, and Super+Alt+Backspace (jump-back) does the same: the strip goes back to the
+// window and the place it was in. Going back is a jump too, so the key a second time returns.
+//
+// Not a jump: moving along the strip with its keys (a navigation ends with the window already in view), a window the
+// person could see, and a change made in the overview. One window and one strip place are kept, in memory, for
+// KEEP_S; nothing runs meanwhile but the pill's own minute.
+
+import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
+
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {config} from './config.js';
+
+// How long the way back is offered, in seconds
+export const KEEP_S = 60;
+
+// Whether a change of the keyboard's window is a jump the strip made for another app: from a window the strip showed to one
+// it did not show at all, outside a navigation and the overview
+export function isJump({from, to, hidden, navigating, overview}) {
+    return !!from && !!to && from !== to && hidden && !navigating && !overview;
+}
+
+export class Back {
+    constructor(engine) {
+        this._engine = engine;
+        this._last = null;
+    }
+
+    // The keyboard is going to `window`, on `strip`, from `from`, the window the strip showed; `hidden`: it was off the screen
+    focusing(window, strip, from, hidden) {
+        if (!config.jumpBack || this._returning === window) {
+            this._returning = null;
+            return;
+        }
+        this._returning = null;
+        if (!isJump({from, to: window, hidden, navigating: !!this._engine.session, overview: Main.overview.visible}))
+            return;
+        const fromInfo = this._engine.info(from);
+        if (!fromInfo?.strip)
+            return;
+        this._last = {window: from, strip: fromInfo.strip, scroll: fromInfo.strip.scroll, until: GLib.get_monotonic_time() + KEEP_S * 1e6};
+        const pill = this._engine.tiling._ext.modules?.get('pill');
+        const name = Shell.WindowTracker.get_default().get_window_app(from)?.get_name() || _('the window you were in');
+        this._notice = pill?.notice?.(_('Back to %s').format(name), 'go-previous-symbolic', KEEP_S, '', () => this.back()) ?? null;
+    }
+
+    _endNotice() {
+        this._engine.tiling._ext.modules?.get('pill')?.endNotice?.(this._notice);
+        this._notice = null;
+    }
+
+    // Super+Alt+Backspace, or the pill: to the window and the strip's place before the jump
+    back() {
+        const last = this._last;
+        this._last = null;
+        this._endNotice();
+        if (!last || GLib.get_monotonic_time() > last.until)
+            return false;
+        const window = last.window;
+        const info = this._engine.info(window);
+        if (!info?.strip || window.minimized)
+            return false;
+        // Where the strip stood, so that the window comes back at the place it had
+        if (info.strip === last.strip) {
+            last.strip.scroll = last.scroll;
+            info.lastX = null;
+        }
+        // The way back is itself a jump, offered by the key only: no second line in the pill
+        this._returning = window;
+        const before = global.display.focus_window;
+        Main.activateWindow(window);
+        if (before && before !== window && this._engine.info(before)?.strip) {
+            const strip = this._engine.info(before).strip;
+            this._last = {window: before, strip, scroll: strip.scroll, until: GLib.get_monotonic_time() + KEEP_S * 1e6};
+        }
+        return true;
+    }
+
+    forget(window) {
+        if (this._last?.window === window) {
+            this._last = null;
+            this._endNotice();
+        }
+    }
+}

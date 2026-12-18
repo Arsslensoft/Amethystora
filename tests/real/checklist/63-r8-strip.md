@@ -29,3 +29,11 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-16 Not on a short strip. How: three windows narrower than the screen, wait past the time. Expect: nothing folds.
 - [x] R8-STRIP-17 Off opens out. How: while folded, `ame desktop strip fold off`. Expect: the stack opens out at once; with it off, nothing ever folds (as before). → PASS (headless, 2026-12-18): fold-idle false opened the stack out at once
 - [ ] R8-STRIP-18 A lock keeps it. How: while folded, lock and unlock. Expect: still folded, and a click still opens it out in order. → NOT DONE: needs a real lock and unlock
+
+## R8-09 Back to where you were
+
+- [x] R8-STRIP-19 The way back. How: Text Editor focused, the browser four windows along and off the screen; click a link in a chat app or a notification from the browser's app. Expect: the strip jumps to the browser; the pill says **Back to Text Editor** for a minute; pressing it takes the strip back to Text Editor at the place it was. → PASS in part (headless, 2026-12-18): an activation from outside the strip (Main.activateWindow, as a notification does) of a window off the screen: pill "‹ Back to Terminal"; a real link from a chat app NOT DONE
+- [x] R8-STRIP-20 The key, both ways. How: after a jump, Super+Alt+Backspace, then again. Expect: back to Text Editor, then to the browser again. → PASS (headless, 2026-12-18): key back to kitty3 at scroll -1776 as left, the line went; again: to kitty0
+- [ ] R8-STRIP-21 Not a jump. How: Super+→ along the strip, click a window partly on the screen, pick a window in the overview. Expect: no **Back to** line.
+- [x] R8-STRIP-22 Off. How: `ame desktop strip back off`, repeat R8-STRIP-19. Expect: the jump as before, no line; Super+Alt+Backspace does nothing. → PASS (headless, 2026-12-18): back-after-jump false: the jump, no line
+- [ ] R8-STRIP-23 Other layouts. How: on an French and a German layout press Super+Alt+Backspace after a jump. Expect: back as on US. [needs: keyboard layouts] → NOT DONE: Lab keys.py

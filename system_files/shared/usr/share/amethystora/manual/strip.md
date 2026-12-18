@@ -58,3 +58,17 @@ each window was last used is kept in memory only.
 ame desktop strip fold on         # offered, off as shipped
 gsettings set org.gnome.shell.extensions.amethystora-ui.tiling fold-after-minutes 120   # after 2 hours instead
 ```
+
+## Back to where you were
+
+A link in your report raises the browser five windows along, and the strip glides all the way there. When another app
+makes the strip jump like that (a link, a notification, a file opened from a chat) to a window that was off the screen,
+the pill offers **Back to Text Editor** for a minute, and **Super+Alt+Backspace** does the same: the strip goes back to
+the window and the place you left. Press the key again to return.
+
+Moving along the strip with its keys, clicking a window you can see, and choosing one in the overview are not jumps.
+The window you came from is remembered in memory only, for that minute.
+
+```bash
+ame desktop strip back off        # on as shipped
+```

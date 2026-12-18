@@ -489,6 +489,7 @@ function shortcutGroups() {
             ['drift-left', _('Slide the strip to the left while the key is held')],
             ['drift-right', _('Slide the strip to the right while the key is held')],
             ['activate-window-under-cursor', _('Go to the window under the pointer')],
+            ['jump-back', _('Back to the window you were in before another app made the strip jump')],
             ['live-alt-tab', _('Go through the windows used last, the strip showing each in its place')],
             ['live-alt-tab-backward', _('Go through the windows used last, the other way')],
             ['live-alt-tab-scratch', _('Go through the floating windows used last')],

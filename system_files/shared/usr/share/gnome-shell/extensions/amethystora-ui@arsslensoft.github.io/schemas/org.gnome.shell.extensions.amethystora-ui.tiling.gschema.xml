@@ -285,6 +285,10 @@
       <default>240</default>
       <summary>How long a window goes unused before it folds, in minutes</summary>
     </key>
+    <key name="back-after-jump" type="b">
+      <default>true</default>
+      <summary>After another app makes the strip jump, the pill offers the way back for a minute, and so does jump-back</summary>
+    </key>
 
     <key name="winprops" type="as">
       <default>[]</default>
@@ -692,6 +696,10 @@
     <key name="live-alt-tab-scratch" type="as">
       <default>[]</default>
       <summary>Go through the floating windows, used last first</summary>
+    </key>
+    <key name="jump-back" type="as">
+      <default><![CDATA[['<Super><Alt>BackSpace']]]></default>
+      <summary>Back to the window and place the strip had before another app made it jump (back-after-jump)</summary>
     </key>
     <key name="live-alt-tab-scratch-backward" type="as">
       <default>[]</default>

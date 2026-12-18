@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -116,6 +116,22 @@ const config = {config: {keepTyping: true}};
     const gone = F.unfoldColumns([['d'], plan.folded], plan.runs, w => w !== 'a');
     check(names(gone) === 'b c d ef g', `left neighbour gone: ${names(gone)}`);
     check(F.LEAST === 2, 'two columns at least');
+}
+
+// ---- R8-09 Back to where you were (back.js) ----
+{
+    const B = await load('back.js', {
+        'gi://GLib': {}, 'gi://Shell': {},
+        'resource:///org/gnome/shell/extensions/extension.js': gettext,
+        'resource:///org/gnome/shell/ui/main.js': {}, './config.js': {config: {jumpBack: true}},
+    });
+    const jump = {from: 'editor', to: 'browser', hidden: true, navigating: false, overview: false};
+    check(B.isJump(jump), 'a jump to a window off the screen');
+    check(!B.isJump({...jump, hidden: false}), 'a window that could be seen is no jump');
+    check(!B.isJump({...jump, navigating: true}), 'moving along the strip with its keys is no jump');
+    check(!B.isJump({...jump, overview: true}), 'a choice in the overview is no jump');
+    check(!B.isJump({...jump, from: null}) && !B.isJump({...jump, to: 'editor'}), 'nothing to go back to');
+    check(B.KEEP_S === 60, 'a minute');
 }
 
 console.log('test-strip: ok');

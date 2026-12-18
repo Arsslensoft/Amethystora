@@ -20,6 +20,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling keep-typing-focus true'   # R8-01
     'org.gnome.shell.extensions.amethystora-ui.tiling learn-widths true'   # R8-02
     'org.gnome.shell.extensions.amethystora-ui.tiling fold-idle true'   # R8-25
+    'org.gnome.shell.extensions.amethystora-ui.tiling back-after-jump true'   # R8-09
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

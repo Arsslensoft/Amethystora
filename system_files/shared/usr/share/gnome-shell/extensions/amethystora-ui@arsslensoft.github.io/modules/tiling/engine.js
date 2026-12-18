@@ -18,6 +18,7 @@ import {adjustAnimationTime} from 'resource:///org/gnome/shell/misc/animationUti
 
 import * as Layout from './layout.js';
 import {Arrivals} from './arrivals.js';
+import {Back} from './back.js';
 import {Folds} from './folds.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
@@ -112,6 +113,9 @@ export class Engine {
         this.widths = new Widths(this);
         // The columns unused for hours, folded into one at the far end (folds.js, R8-25)
         this.folds = new Folds(this);
+        // The way back after another app made the strip jump (back.js, R8-09)
+        this.back = new Back(this);
+        this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
         this.boxHidden = 0;
@@ -578,6 +582,9 @@ export class Engine {
 
     _unmanaging(window) {
         this.widths?.forget(window);
+        this.back?.forget(window);
+        if (this._focused === window)
+            this._focused = null;
         const strip = this.stripOf(window);
         this.floating.delete(window);
         if (strip) {
@@ -1211,6 +1218,9 @@ export class Engine {
         if (info?.strip) {
             const strip = info.strip;
             const previous = strip.selected ? strip.find(strip.selected)?.[0] ?? -1 : -1;
+            // Wholly off the screen, it makes the strip jump: the way back is offered
+            this.back.focusing(window, strip, this._focused, info.hidden);
+            this._focused = window;
             strip.selected = window;
             this.folds.used(window, info);
             this._fullscreenAbove(strip, window);
