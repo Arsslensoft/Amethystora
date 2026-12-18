@@ -1,13 +1,20 @@
 // Calls to the headset (R8-10, the key calls-to-headset, offered and off): whenever a headset is connected, a call's sound
 // goes to it, while music stays where it is. A call is a stream whose role says communication, as the sound server
 // files it; a headset is a real device that GNOME's slider would call one (a form factor of headset, headphone or
-// hands-free, before any other Bluetooth output), the system's output first when it is one; a call already on a headset
-// stays there. WirePlumber's own stream restore then keeps that choice for calls, as it keeps any output picked for an app.
+// hands-free, before any other Bluetooth output), the system's output first when it is one. A call already on a headset
+// stays there.
 //
-// The shell's mixer says when an app's stream or an output comes; only then is pactl asked, once, what the streams and
-// the outputs are, and a call not on the headset is moved there with `pactl move-sink-input`. A stream moved once is
-// never moved again: a person who sends it back to the speakers keeps it there. Nothing is kept but those streams'
-// numbers, in memory, while the key is on.
+// The shell's mixer says when an app's stream or an output comes; only then is pactl asked, once,
+// what the streams and the outputs are, and a call not on a headset is moved there with `pactl move-sink-input`. A stream
+// moved once is never moved again, through a lock too: a person who sends it back to the speakers keeps it there.
+// Nothing is kept but those streams' numbers, in memory, until the key is turned off.
+//
+// WirePlumber remembers an output a stream was moved to, for its app (by its application.name: tried on a sound server
+// of its own with WirePlumber 0.5's defaults; a stream with no such name goes by its role). So a call moved here keeps
+// going to the headset, with the rest of that app's sound, while the headset is there. Turned off, this lets go of the
+// calls it moved that are still on the headset it chose (pw-metadata -d, as quick settings' Default does), which also
+// takes away what WirePlumber kept for their apps. What it kept for an app whose call ended before that stays until that
+// app's Default is pressed in quick settings: WirePlumber offers no way to let go of a stream that is not there.
 //
 // Cost: two handlers on the mixer's signals while on; a pactl run when a stream or an output comes.
 
@@ -15,11 +22,13 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gvc from 'gi://Gvc';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 import {callsToMove, parseSinkInputs, parseSinks} from '../quick/sounding.js';
 
 const PACTL = '/usr/bin/pactl';
+const PW_METADATA = '/usr/bin/pw-metadata';
 // A new stream says its role a moment after it is made: the streams are read this long after the last change (ms)
 const SETTLE_MS = 500;
 
@@ -43,11 +52,31 @@ function pactl(argv, cancellable) {
     });
 }
 
+// The streams moved, by number: {node, sink} (the node's number and the sink's). At module scope: a lock stops the part
+// and must not move again a call the person sent back
+let moved = new Map();
+
+// Lets go of the calls moved that are still where they were sent: they follow the system's output again
+async function letGo(streams) {
+    const said = parseSinkInputs(await pactl(['-f', 'json', 'list', 'sink-inputs'], null));
+    for (const [index, {node, sink}] of streams) {
+        const now = said.get(index);
+        if (node === null || now?.node !== node || now.sink !== sink)
+            continue;
+        for (const key of ['target.object', 'target.node']) {
+            try {
+                Gio.Subprocess.new([PW_METADATA, '-d', String(node), key], Gio.SubprocessFlags.STDOUT_SILENCE |
+                    Gio.SubprocessFlags.STDERR_SILENCE).wait_async(null, null);
+            } catch {}
+        }
+    }
+}
+
 export class CallsToHeadset {
     enable() {
         this._mixer = Volume.getMixerControl();
         this._cancellable = new Gio.Cancellable();
-        this._moved = new Set();
+        this._on = true;
         this._mixer.connectObject(
             'stream-added', (mixer, id) => {
                 if (mixer.lookup_stream_id(id) instanceof Gvc.MixerSinkInput)
@@ -66,7 +95,13 @@ export class CallsToHeadset {
         if (this._settleId)
             GLib.source_remove(this._settleId);
         this._settleId = 0;
-        this._moved = null;
+        this._on = false;
+        // Turned off (not a lock): what it moved lets go
+        if (!Main.sessionMode.isLocked && moved.size > 0) {
+            const streams = moved;
+            moved = new Map();
+            letGo(streams).catch(e => console.warn(`Amethystora UI: calls to the headset: ${e.message}`));
+        }
     }
 
     _soon() {
@@ -88,24 +123,25 @@ export class CallsToHeadset {
             pactl(['-f', 'json', 'list', 'sink-inputs'], cancellable),
             pactl(['-f', 'json', 'list', 'sinks'], cancellable),
         ]);
-        if (cancellable.is_cancelled() || !this._moved)
+        if (cancellable.is_cancelled() || !this._on)
             return [];
         const said = parseSinkInputs(streams);
         // Streams that ended are forgotten, so the set stays as small as the calls going on
-        for (const index of [...this._moved]) {
+        for (const index of [...moved.keys()]) {
             if (!said.has(index))
-                this._moved.delete(index);
+                moved.delete(index);
         }
-        const moves = callsToMove(said, parseSinks(sinks), this._mixer?.get_default_sink()?.get_name() ?? null)
-            .filter(move => !this._moved.has(move.stream));
+        const list = parseSinks(sinks);
+        const moves = callsToMove(said, list, this._mixer?.get_default_sink()?.get_name() ?? null)
+            .filter(move => !moved.has(move.stream));
         for (const move of moves) {
-            this._moved.add(move.stream);
+            moved.set(move.stream, {node: said.get(move.stream).node, sink: list.find(sink => sink.name === move.sink).index});
             await pactl(['move-sink-input', String(move.stream), move.sink], cancellable);
         }
         return moves;
     }
 
     state() {
-        return {moved: [...(this._moved ?? [])]};
+        return {moved: [...moved.keys()]};
     }
 }

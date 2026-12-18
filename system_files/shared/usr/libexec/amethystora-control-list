@@ -1206,7 +1206,7 @@ audio_reason
 switch_choices false ame desktop calls-to-headset
 USAGE="ame desktop calls-to-headset on|off"
 item appearance calls-to-headset switch "${ gettext "Calls to the headset"; }" \
-    "${ gettext "Whenever a headset is connected, a call's sound goes to it while music stays where it is."; }" \
+    "${ gettext "Whenever a headset is connected, a call's sound goes to it while music stays where it is. The sound server then sends that app's other sounds there too."; }" \
     "${ audio_onoff calls-to-headset; }" sound#calls-to-the-headset
 audio_reason
 switch_choices false ame desktop clear-voice
