@@ -1,6 +1,6 @@
 // Each app opens at its own width (R8-02, learn-widths, on as shipped). When a person gives an app's window the same width
-// twice (Super+R, the width keys, or dragging its edge), on any day, the pill asks once: "Open Terminal at this width from now
-// on?" with Remember. Remembered, it is a window rule like any other in the tiling's own winprops key
+// twice (Super+R, the width keys, or dragging its edge), on any day, the pill asks once: "Open Terminal this
+// wide?" with Remember. Remembered, it is a window rule like any other in the tiling's own winprops key
 // ({"wm_class": ..., "preferredWidth": "38%"}), which Tiling settings shows and edits; nothing new runs when a window opens.
 //
 // A width counts once it has stood for SETTLE_S (stepping through 38, 50 and 62% counts only where it stopped), as a share of
@@ -104,7 +104,7 @@ export class Widths {
         if (!pill?.notice)
             return;
         const name = Shell.WindowTracker.get_default().get_window_app(window)?.get_name() || wmClass;
-        pill.notice(_('Open %s at this width from now on?').format(name), 'view-dual-symbolic', ASK_S, '', null,
+        pill.notice(_('Open %s this wide?').format(name), 'view-dual-symbolic', ASK_S, '', null,
             {label: _('Remember'), run: () => this.remember(wmClass, percent)});
     }
 
