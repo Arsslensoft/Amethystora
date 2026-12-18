@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js', 'depth.js', 'carry.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js', 'depth.js', 'carry.js', 'naps.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -204,6 +204,30 @@ const config = {config: {keepTyping: true}};
     const code = fs.readFileSync(new URL('carry.js', TILING), 'utf8');
     check(/'drag-begin'/.test(code) && /addDragMonitor/.test(code) && /removeDragMonitor/.test(code) &&
         !/captured-event|motion-event|get_pointer/.test(code), 'no pointer listening outside a drag');
+}
+
+// ---- R8-19 Rest what you're not looking at (naps.js) ----
+{
+    const N = await load('naps.js', {
+        'gi://Gio': {}, 'gi://GLib': {}, 'gi://Gvc': {}, 'gi://Shell': {},
+        'resource:///org/gnome/shell/ui/main.js': {}, 'resource:///org/gnome/shell/ui/status/volume.js': {},
+        './config.js': {config: {restHidden: false, restApps: []}},
+    });
+    const app = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-im.riot.Riot-4242.scope\n';
+    check(N.scopeOf(app) === '/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-im.riot.Riot-4242.scope', 'an app\'s scope');
+    check(N.scopeOf('0::/user.slice/user-1000.slice/user@1000.service/session.slice/org.gnome.Shell@wayland.service') === null, 'never the shell\'s');
+    check(N.scopeOf('0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-kitty-99.scope/sub') === null, 'not inside a scope');
+    check(N.scopeOf('0::/user.slice/user-1000.slice/session-2.scope') === null && N.scopeOf(null) === null, 'not a session');
+    const element = {id: 'im.riot.Riot.desktop', name: 'Element'}, music = {id: 'org.gnome.Music.desktop', name: 'Music'};
+    check(N.soundOf({id: 'im.riot.Riot', name: null}, element) && N.soundOf({id: null, name: 'element'}, element) &&
+        N.soundOf({id: 'riot'}, element) && !N.soundOf({id: 'firefox', name: 'Firefox'}, element), 'whose sound');
+    check(N.awake([], [element, music]).all === false, 'quiet: every app may rest');
+    check(N.awake([{id: 'org.gnome.Music'}], [element, music]).apps.has('org.gnome.Music.desktop') &&
+        !N.awake([{id: 'org.gnome.Music'}], [element, music]).all, 'the one playing stays awake');
+    check(N.awake([{id: 'firefox', name: 'Firefox'}], [element]).all, 'a sound nobody chosen owns: nothing rests');
+    check(N.awake([], [element], {camera: true}).all && N.awake([], [element], {recording: true}).all &&
+        N.awake([], [element], {screen: true}).all, 'microphone, camera, screen: nothing rests');
+    check(N.AFTER_S === 300, 'five minutes');
 }
 
 console.log('test-strip: ok');

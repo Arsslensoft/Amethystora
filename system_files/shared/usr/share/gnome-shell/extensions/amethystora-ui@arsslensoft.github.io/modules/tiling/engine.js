@@ -23,6 +23,7 @@ import {Folds} from './folds.js';
 import {Pairs} from './pairs.js';
 import {Whole} from './whole.js';
 import {Depth} from './depth.js';
+import {Naps} from './naps.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {Widths} from './widths.js';
@@ -124,6 +125,8 @@ export class Engine {
         this.whole = new Whole(this);
         // The wallpaper follows the strip (depth.js, R9-16)
         this.depth = new Depth(this);
+        // Rest what you're not looking at (naps.js, R8-19)
+        this.naps = new Naps(this);
         this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
@@ -183,6 +186,8 @@ export class Engine {
         this.whole = null;
         this.depth?.disable();
         this.depth = null;
+        this.naps?.disable();
+        this.naps = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;
@@ -945,6 +950,9 @@ export class Engine {
             return;
         const geo = this.geometry(strip);
         const showing = strip.workspace === global.workspace_manager.get_active_workspace();
+        // An app resting with a window coming into view wakes as the glide begins (R8-19)
+        if (showing)
+            this.naps?.glide(strip, geo);
         const duration = animate && showing ? adjustAnimationTime(time) : 0;
         const moving = [];
         for (const [window, rect] of geo.rects) {
@@ -1042,6 +1050,7 @@ export class Engine {
         }
         this.updateBox(strip);
         this.depth?.follow(strip, geo.width);
+        this.naps?.check();
         // A fullscreen window scrolled away, or back: the top bar follows (topbar.js)
         if (strip.windows.some(w => w.is_fullscreen()))
             Main.layoutManager._updateVisibility();

@@ -1300,6 +1300,9 @@ strip_item drift wallpaper-drift "${ gettext "The wallpaper follows the strip"; 
 strip_item carry carry-drift "${ gettext "Carry it along the strip"; }" \
     "${ gettext "Hold a file you drag out of an app at a side of the screen and the strip drifts that way, to drop it in a window further along."; }" \
     carry-it-along-the-strip
+strip_item rest rest-hidden "${ gettext "Rest what you're not looking at"; }" \
+    "${ gettext "On battery, apps you choose in the window menu pause after five minutes off the screen. A paused app shows no new messages or notifications until you go back to it."; }" \
+    rest-what-youre-not-looking-at
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"

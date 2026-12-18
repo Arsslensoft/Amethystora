@@ -97,6 +97,9 @@ export class Tiling {
             this.engine.folds?.unfoldAll();
         } else if (key === 'whole-strip' && !config.wholeStrip) {
             this.engine.whole?.close();
+        } else if (key === 'rest-hidden' || key === 'rest-apps') {
+            // Off, or an app taken off the list, wakes (R8-19)
+            this.engine.naps?.check();
         } else if (key === 'wallpaper-drift') {
             // Off, the wallpaper goes back to its place; on, it takes the place of the strip as it is (R9-16)
             this.engine.depth?.reset();

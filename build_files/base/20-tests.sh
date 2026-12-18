@@ -1884,7 +1884,7 @@ test -s "${TALLY}"
 # waits for the disk or a process or knows which key was pressed (R8-01 knows only the time of the last input), and each
 # has its switch in the tiling's schema, as shipped
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-strip.mjs
-for file in arrivals.js widths.js folds.js back.js pairs.js depth.js carry.js; do
+for file in arrivals.js widths.js folds.js back.js pairs.js depth.js carry.js naps.js; do
     [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/${file}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input|get_key_symbol')" ]]
 done
 # The whole strip (R9-15) reads the keys of its own find box, inside its grab, and nothing else
@@ -1897,6 +1897,8 @@ done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" whole-strip)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" wallpaper-drift)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" carry-drift)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" rest-hidden)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" rest-apps)" == "@as []" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" whole-strip)" == "['<Super><Alt>w']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" jump-back)" == "['<Super><Alt>BackSpace']" ]]
 grep -q '^strip WHAT="" STATE="":' /usr/share/amethystora/just/desktop.just

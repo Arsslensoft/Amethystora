@@ -1343,7 +1343,8 @@ tiling-settings:
 # together; offered, off), whole (the whole strip at once on Super+Alt+W and a four-finger pinch) (WHAT: typing, widths,
 # fold, back, pairs or whole), drift (the wallpaper moves a little with the strip; offered, off) (WHAT: typing, widths,
 # fold, back, pairs, whole or drift), carry (a file dragged to a side of the screen makes the strip drift) (WHAT: typing,
-# widths, fold, back, pairs, whole, drift or carry; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# widths, fold, back, pairs, whole, drift or carry), rest (on battery, the apps chosen in the window menu pause while off
+# the screen; offered, off) (WHAT: typing, widths, fold, back, pairs, whole, drift, carry or rest; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 strip WHAT="" STATE="":
     #!/usr/bin/bash
@@ -1351,9 +1352,9 @@ strip WHAT="" STATE="":
     # shellcheck source=/dev/null
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.tiling
-    parts=(typing widths fold back pairs whole drift carry)
+    parts=(typing widths fold back pairs whole drift carry rest)
     usage() {
-        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole|drift|carry] [on|off]"
+        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole|drift|carry|rest] [on|off]"
         exit 64
     }
     # Each part's key, and its name as Control gives it
@@ -1367,6 +1368,7 @@ strip WHAT="" STATE="":
             whole) echo whole-strip ;;
             drift) echo wallpaper-drift ;;
             carry) echo carry-drift ;;
+            rest) echo rest-hidden ;;
             *) return 1 ;;
         esac
     }
@@ -1380,6 +1382,7 @@ strip WHAT="" STATE="":
             whole) gettext "The whole strip at once" ;;
             drift) gettext "The wallpaper follows the strip" ;;
             carry) gettext "Carry it along the strip" ;;
+            rest) gettext "Rest what you're not looking at" ;;
         esac
     }
     state_of() {

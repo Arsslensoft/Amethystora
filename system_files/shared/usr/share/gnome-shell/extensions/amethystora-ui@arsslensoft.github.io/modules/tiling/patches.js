@@ -5,6 +5,7 @@
 // larger. Each is a wrapper around GNOME's own method, taken away when the tiling stops.
 
 import Clutter from 'gi://Clutter';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -52,6 +53,15 @@ export class ShellPatches {
                 pairItem.setOrnament(PopupMenu.Ornament.NONE);
                 pairItem.connect('activate', pairing[1]);
                 menu.addMenuItem(pairItem, 1);
+            }
+            // Choose the app to rest while it is off the screen, on battery (R8-19, offered)
+            const app = config.restHidden ? Shell.WindowTracker.get_default().get_window_app(window) : null;
+            if (app && e.naps && !window.is_skip_taskbar()) {
+                const chosen = e.naps.isChosen(app);
+                const restItem = new PopupMenu.PopupMenuItem(_('Rest this app while off the screen'));
+                restItem.setOrnament(chosen ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+                restItem.connect('activate', () => e.naps?.choose(app, !chosen));
+                menu.addMenuItem(restItem, pairing ? 2 : 1);
             }
         });
 

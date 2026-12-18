@@ -25,6 +25,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling whole-strip true'   # R9-15
     'org.gnome.shell.extensions.amethystora-ui.tiling wallpaper-drift true'   # R9-16
     'org.gnome.shell.extensions.amethystora-ui.tiling carry-drift true'   # R8-05
+    'org.gnome.shell.extensions.amethystora-ui.tiling rest-hidden true'   # R8-19
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

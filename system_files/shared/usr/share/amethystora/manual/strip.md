@@ -133,3 +133,20 @@ another screen beyond it, which the pointer only passes through.
 ```bash
 ame desktop strip carry off       # on as shipped
 ```
+
+## Rest what you're not looking at
+
+A chat app far along the strip keeps working all afternoon, and on battery that costs you. With this on, choose the apps
+that may rest: open the window menu (**Alt+Space**) on one of their windows and tick **Rest this app while off the
+screen**. On battery, once every window of a chosen app has been off the screen for five minutes (scrolled away,
+minimized, or on another workspace), the app is paused: it uses no processor at all. It carries on the moment you come
+back to it: the strip gliding towards one of its windows, a click in the dock, Alt+Tab, the overview, or opening the
+notifications. On mains, nothing rests.
+
+**A paused app shows no new messages or notifications until you go back to it**: choose only apps you can miss for a
+while. An app never rests while it plays sound, nor while the microphone or the camera is in use or the screen is shared
+or recorded.
+
+```bash
+ame desktop strip rest on         # offered, off as shipped
+```

@@ -55,3 +55,13 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-33 An XWayland app's drag. How: drag from an X11 app (an AppImage or Steam) to a side. Expect: the same drift.
 - [ ] R8-STRIP-34 Two screens. How: drag a file towards the side another screen is on. Expect: no drift there; the pointer goes on to the other screen.
 - [x] R8-STRIP-35 Off. How: `ame desktop strip carry off`, repeat R8-STRIP-30. Expect: no drift. → PASS (headless, 2026-12-18): no drag monitor added at drag-begin
+
+## R8-19 Rest what you're not looking at
+
+- [ ] R8-STRIP-36 Rest and wake. (headless, 2026-12-18, without freezing: Files scrolled off → waiting; back in view → the wait cancelled; mains → nothing waits; the headless apps share the session terminal's `kitty-….scope`, which `scopeOf` refuses, so nothing was frozen — PASS for the guard; the freeze itself NOT DONE) How: on battery, `ame desktop strip rest on`, Alt+Space on Element → Rest this app while off the screen; scroll it off the screen, wait five minutes; `cat /sys/fs/cgroup/$(sed -n 's/^0:://p' /proc/$(pgrep -n element)/cgroup)/cgroup.freeze`. Expect: 1; Super+Home back to it: 0 before the glide ends, no "not responding" dialog.
+- [ ] R8-STRIP-37 A Flatpak with several scopes. How: Element (three scopes). Expect: the window's scope rests; note whether the helper scopes need it too.
+- [ ] R8-STRIP-38 Never while sound plays or in a call. How: a call in a chosen app, music in another chosen one, then scroll away. Expect: neither rests; `pw-top` shows no xruns.
+- [ ] R8-STRIP-39 Mains. How: plug in with an app resting. Expect: it wakes at once; nothing rests on mains.
+- [ ] R8-STRIP-40 The ways back. How: with an app resting, click it in the dock; Alt+Tab to it; the overview; open the notifications. Expect: it wakes each time, before Mutter's ping.
+- [ ] R8-STRIP-41 Battery life. How: an afternoon on battery with a chat app chosen, against one without. Expect: longer, `powertop` shows it at zero. [needs: laptop on battery] → NOT DONE: Lab / real machine
+- [x] R8-STRIP-42 The window menu. How: rest on, Alt+Space. Expect: **Rest this app while off the screen**, ticked for a chosen app; off, not there. → PASS (headless, 2026-12-18)

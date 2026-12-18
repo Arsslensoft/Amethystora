@@ -301,6 +301,14 @@
       <default>true</default>
       <summary>A file or text dragged out of an app and held at a side of the screen makes the strip drift that way</summary>
     </key>
+    <key name="rest-hidden" type="b">
+      <default>false</default>
+      <summary>On battery, the apps in rest-apps are paused after five minutes with every window off the screen, and resumed when one comes back</summary>
+    </key>
+    <key name="rest-apps" type="as">
+      <default>[]</default>
+      <summary>The apps (desktop ids) that rest-hidden pauses while off the screen; chosen in the window menu</summary>
+    </key>
     <key name="pairs" type="b">
       <default>false</default>
       <summary>Two neighbours can be paired from the window menu: focusing either shows both, and Super+R sizes them together</summary>
