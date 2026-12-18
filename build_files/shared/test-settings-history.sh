@@ -49,9 +49,9 @@ exit "\${JUST_CODE:-0}"
 EOF
 # ame as it is, with the helper under test where it runs the installed one
 printf '#!/usr/bin/bash\nexec python3 -I %q "$@"\n' "${HELPER}" >"${T}/bin/history"
-# (and without its check for root, which the image's build runs this as)
-grep -qF '|| "${EUID}" -eq 0 ||' "${AME}" || fail "ame no longer leaves root out"
-sed -e "s|^HISTORY=.*|HISTORY=${T}/bin/history|" -e 's/|| "${EUID}" -eq 0 ||/||/' "${AME}" >"${T}/ame"
+# (and without its check for root, which the image's build runs this as; itself where it looks for an outer ame)
+grep -qF 'if [[ "${EUID}" -eq 0 ||' "${AME}" || fail "ame no longer leaves root out"
+sed -e "s|^HISTORY=.*|HISTORY=${T}/bin/history|" -e "s|^SELF=.*|SELF=${T}/ame|" -e 's/if \[\[ "${EUID}" -eq 0 ||/if [[/' "${AME}" >"${T}/ame"
 # The keys are asked of their compiled schemas: the image's, and Amethystora UI's next to the helper under test
 SCHEMAS="$(dirname "${HELPER}")/../share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas"
 if compgen -G "${SCHEMAS}/*.gschema.xml" >/dev/null; then
@@ -208,6 +208,14 @@ bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
 [[ "$(cat "${FILE}")" == "${rows_now}" ]] || fail "kept a change while the history is off"
 cp "${T}/after.kept" "${T}/after"
 
+# --- Nested only inside a running ame: a stale or another program's AMETHYSTORA_HISTORY_RUN is no outer ame ------------
+for stale in "$$" 999999999 x; do
+    cp "${T}/before" "${T}/now"
+    n="$(jq length "${FILE}")"
+    AMETHYSTORA_HISTORY_RUN="${stale}" bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+    [[ "$(jq length "${FILE}")" -gt "${n}" ]] || fail "AMETHYSTORA_HISTORY_RUN=${stale} kept ame from recording"
+done
+
 # --- A long command's rows are during it, not by it; records at once all land, apart; a spoilt row stops nothing -----------
 cp "${T}/after.kept" "${T}/now"
 python3 -I "${HELPER}" record --by control --how desktop accent --took 30 <"${T}/before" || fail "record failed"
@@ -219,6 +227,41 @@ for _ in 1 2 3 4; do python3 -I "${HELPER}" record --by ame <"${T}/before" & don
 wait
 [[ "$(python3 -I "${HELPER}" list --json | jq '.rows | length')" == $((n + 12)) ]] || fail "records at once were lost"
 [[ "$(jq -r 'map(.id) | (length == (unique | length))' "${FILE}")" == true ]] || fail "two rows share an id"
+
+# --- Signals: TERM and HUP sent to ame reach the command, which is kept; Ctrl+C ends ame by SIGINT ---------------------------
+for signal in TERM HUP; do
+    cp "${T}/before" "${T}/now"
+    rm -f "${T}/ready" "${T}/signal"
+    n="$(jq length "${FILE}")"
+    JUST_WAIT="${T}/int" bash "${T}/ame" desktop accent teal >/dev/null 2>&1 &
+    pid=$!
+    for _ in $(seq 50); do [[ -e "${T}/ready" ]] && break; sleep 0.1; done
+    kill -s "${signal}" "${pid}"
+    { wait "${pid}" || true; } 2>/dev/null
+    [[ "$(cat "${T}/signal" 2>/dev/null)" == "${signal}" ]] || fail "${signal} to ame did not reach the command"
+    [[ "$(jq length "${FILE}")" -gt "${n}" ]] || fail "a command ended by ${signal} was not kept"
+done
+cp "${T}/before" "${T}/now"
+rm -f "${T}/ready" "${T}/int"
+died="$(JUST_WAIT="${T}/int" python3 -I - "${T}/ame" "${T}/ready" <<'PY'
+import os, signal, subprocess, sys, time
+child = subprocess.Popen(["bash", sys.argv[1], "desktop", "accent", "teal"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for _ in range(50):
+    if os.path.exists(sys.argv[2]):
+        break
+    time.sleep(0.1)
+os.killpg(child.pid, signal.SIGINT)
+print(child.wait(timeout=20))
+PY
+)"
+[[ -e "${T}/int" ]] || fail "Ctrl+C did not reach the command"
+[[ "${died}" == -2 ]] || fail "after Ctrl+C ame ended with ${died}, not by SIGINT"
+# The command keeps the terminal: its stdin is the terminal, and it reads it
+if command -v script >/dev/null; then
+    said="$(printf 'bob\n' | JUST_ASK=1 script -qec "bash ${T}/ame ask" /dev/null | tr -d '\r')"
+    { grep -q "a terminal" <<<"${said}" && grep -q "got bob" <<<"${said}"; } || fail "the command lost the terminal: ${said}"
+fi
 
 # --- What it may keep: no security setting, nothing that holds a command ------------------------------------------------
 allow="$(python3 -I - "${HELPER}" <<'EOF'

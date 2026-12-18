@@ -11,27 +11,63 @@ JUSTFILE=/usr/share/amethystora/just/00-entry.just
 
 # Settings with a past (R8-17): the account's settings as dconf has them before the command, and, where they changed, what
 # changed kept by amethystora-settings-history (its allow-list only, Plain). Once a command: the `ame` a recipe runs is part of
-# it. Not for root, and not where there is no dconf. With the history off (`ame setup history off`) the one dump only reads
+# it while this one runs (AMETHYSTORA_HISTORY_RUN is this one's process; an app a recipe started, used later, is not inside
+# it). Not for root, and not where there is no dconf. With the history off (`ame setup history off`) the one dump only reads
 # that key; the command then runs as it always did. Who asked is said by Control, the agent and the setup file in
 # AMETHYSTORA_BY.
 HISTORY=/usr/libexec/amethystora-settings-history
-if [[ -n "${AMETHYSTORA_HISTORY_RUN:-}" || "${EUID}" -eq 0 || ! -x "${HISTORY}" ]] || ! command -v dconf >/dev/null; then
+SELF=/usr/bin/ame
+nested() {
+    local pid="${AMETHYSTORA_HISTORY_RUN:-}" args
+    [[ "${pid}" =~ ^[0-9]{1,9}$ && -r "/proc/${pid}/cmdline" ]] || return 1
+    mapfile -d '' -t args <"/proc/${pid}/cmdline" 2>/dev/null || return 1
+    [[ "${args[1]:-}" == "${SELF}" ]]
+}
+if [[ "${EUID}" -eq 0 || ! -x "${HISTORY}" ]] || nested || ! command -v dconf >/dev/null; then
     exec just --justfile "${JUSTFILE}" "$@"
 fi
 BEFORE="$(dconf dump / 2>/dev/null)"
 if [[ "${BEFORE}" =~ (^|$'\n')\[org/gnome/shell/extensions/amethystora-ui/setup\]$'\n'([^[]*$'\n')?history=false($'\n'|$) ]]; then
     exec just --justfile "${JUSTFILE}" "$@"
 fi
-export AMETHYSTORA_HISTORY_RUN=1
-# The command keeps the terminal's Ctrl+C; this shell waits for it to end either way
-trap : INT
-just --justfile "${JUSTFILE}" "$@"
-code=$?
-trap - INT
+export AMETHYSTORA_HISTORY_RUN=$$
+STARTED=${SECONDS}
+# The command runs as a child that keeps the terminal (the same process group, still in the foreground, its stdin the
+# terminal's: menus and questions work) and Ctrl+C (which an asynchronous child would otherwise ignore). This shell waits for
+# it, hands TERM and HUP sent to it on to the command, and, once the change is kept, ends as the command did: by the same
+# signal where a signal ended it.
+(
+    trap - INT QUIT
+    exec just --justfile "${JUSTFILE}" "$@"
+) <&0 &
+CHILD=$!
+trap 'kill -TERM "${CHILD}" 2>/dev/null' TERM
+trap 'kill -HUP "${CHILD}" 2>/dev/null' HUP
+trap : INT QUIT
+while :; do
+    wait "${CHILD}"
+    code=$?
+    # A trap ends the wait early; a command that has ended, even a moment ago, is waited for once more for its code
+    kill -0 "${CHILD}" 2>/dev/null || break
+done
 if [[ "$(dconf dump / 2>/dev/null)" != "${BEFORE}" ]]; then
     how=()
     [[ "${1:-}" =~ ^[a-z][a-z0-9-]*$ && "${2:-}" =~ ^[a-z][a-z0-9-]*$ ]] && how=(--how "$1" "$2")
-    # Through a pipe, never a file: a here-string this long would be written to one
-    "${HISTORY}" record --by "${AMETHYSTORA_BY:-ame}" "${how[@]}" < <(printf "%s\n" "${BEFORE}") 2>/dev/null
+    # Through a pipe, never a file: a here-string this long would be written to one. What it says is not shown (a value can
+    # be in a message); that it failed goes to the journal, without values
+    "${HISTORY}" record --by "${AMETHYSTORA_BY:-ame}" --took "$((SECONDS - STARTED))" "${how[@]}" \
+        < <(printf "%s\n" "${BEFORE}") 2>/dev/null ||
+        logger -t amethystora-settings-history -p user.warning "the settings' history could not be kept (it ended with $?)" 2>/dev/null
+fi
+trap - TERM HUP INT QUIT
+if ((code > 128)); then
+    case $((code - 128)) in
+        1) signal=HUP ;;
+        2) signal=INT ;;
+        3) signal=QUIT ;;
+        15) signal=TERM ;;
+        *) signal="" ;;
+    esac
+    [[ -n "${signal}" ]] && kill -s "${signal}" "$$"
 fi
 exit "${code}"
