@@ -432,6 +432,7 @@ gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid pla
 gsettings_read hide-typing org.gnome.shell.extensions.amethystora-ui.pointer hide-typing
 gsettings_read search-actions org.gnome.shell.extensions.amethystora-ui.search actions
 gsettings_read short-way org.gnome.shell.extensions.amethystora-ui.hints short-way
+gsettings_read measure org.gnome.shell.extensions.amethystora-ui.screenshot measure
 gsettings_read sound org.gnome.desktop.sound
 gsettings_read audio org.gnome.shell.extensions.amethystora-ui.audio
 read_in_background sink pactl get-default-sink
@@ -1640,6 +1641,14 @@ USAGE="ame desktop hints-short-way on|off"
 item desktop hints-short-way switch "${ gettext "The short way, shown once"; }" \
     "${ gettext "The third time in a day you resize a window by its edge or find one through the overview, a tip shows the key."; }" \
     "${SHORT_WAY}" desktop#the-short-way
+# ...measure anything on the screen (R9-13): no key of its own
+if [[ "${ said measure; }" == false ]]; then MEASURE=off; else MEASURE=on; fi
+[[ "${ ended measure; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop measure
+USAGE="ame desktop measure on|off"
+item desktop measure switch "${ gettext "Measure anything on the screen"; }" \
+    "${ gettext "Measure, in the screenshot tool and in search, turns the pointer into a ruler in screen pixels."; }" \
+    "${MEASURE}" screenshots#measure-anything-on-the-screen
 
 # Motion (org.gnome.shell.extensions.amethystora-ui.motion): how a window goes into the dock and comes back, and how
 # workspaces change. Reduce motion is Comfort's, on the Appearance page.

@@ -39,6 +39,7 @@ import {WordsProvider} from './wordsProvider.js';
 import {RememberedProvider} from './rememberProvider.js';
 import {PluginsProvider} from './plugins.js';
 import {PutAwayProvider} from './putawayProvider.js';
+import {MeasureProvider} from './measure.js';
 
 // The key that turns each on, its place, and how many rows it shows at most; GNOME's own come between 4 and 6
 const PROVIDERS = [
@@ -49,6 +50,8 @@ const PROVIDERS = [
     {key: 'old-words', rank: 1, max: 3},
     {key: 'timers', rank: 1, max: 1},
     {key: 'put-away', rank: 1, max: 2},
+    // Measure the screen (R9-13): the screenshot module's key, not the search's
+    {key: 'measure', rank: 1, max: 1, schema: 'org.gnome.shell.extensions.amethystora-ui.screenshot'},
     {key: 'settings', rank: 2, max: 5},
     {key: 'windows', rank: 3, max: 5},
     // Before GNOME's own, whose forgiving app search finds something in almost any few words and would take Enter. It
@@ -96,8 +99,19 @@ export class Providers {
         } else {
             view._content.connectObject('child-added', () => this._queueOrder(), this);
         }
-        for (const {key} of PROVIDERS)
-            settings.connectObject(`changed::${key}`, () => this._sync(key), this);
+        // The providers whose key is another module's
+        this._others = new Map();
+        for (const {key, schema} of PROVIDERS) {
+            if (!schema)
+                continue;
+            const other = this._ext.getSettings(schema);
+            this._others.set(key, other);
+            other.connectObject(`changed::${key}`, () => this._sync(key), this);
+        }
+        for (const {key, schema} of PROVIDERS) {
+            if (!schema)
+                settings.connectObject(`changed::${key}`, () => this._sync(key), this);
+        }
         for (const {key} of PROVIDERS)
             this._sync(key);
     }
@@ -105,6 +119,12 @@ export class Providers {
     disable() {
         this._settings?.disconnectObject(this);
         this._settings = null;
+        for (const other of this._others?.values() ?? []) {
+            other.disconnectObject(this);
+            // Disposed now rather than by the collector (dock.js says why)
+            other.run_dispose();
+        }
+        this._others = null;
         this._view?._content?.disconnectObject?.(this);
         if (this._orderLater)
             global.compositor.get_laters().remove(this._orderLater);
@@ -143,6 +163,7 @@ export class Providers {
         case 'old-words': return new WordsProvider();
         case 'remembered': return new RememberedProvider();
         case 'plugins': return new PluginsProvider(this._ext);
+        case 'measure': return new MeasureProvider(this._ext);
         }
         return null;
     }
@@ -158,6 +179,7 @@ export class Providers {
             reminders: {title: _('Remind me')},
             timers: {},
             'put-away': {title: _('Put away')},
+            measure: {},
             settings: {title: _('Do it')},
             'old-words': {title: _('Here it is')},
             remembered: {title: _('By what you remember'), note: _('Also understood: kinds of file, dates and sizes.')},
@@ -174,7 +196,7 @@ export class Providers {
     }
 
     _sync(key) {
-        const on = this._settings.get_boolean(key);
+        const on = (this._others?.get(key) ?? this._settings).get_boolean(key);
         if (on && !this._live.has(key))
             this._add(key);
         else if (!on && this._live.has(key))

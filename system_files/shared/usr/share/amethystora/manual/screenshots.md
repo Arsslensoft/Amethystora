@@ -132,3 +132,18 @@ Good to know:
   another language.
 - Gradia is one of the apps every machine comes with; if you removed it, install it again from Bazaar and the button
   comes back.
+
+## Measure anything on the screen
+
+Do two things line up? How wide is that gap? Press `Print` and click **Measure** in the screenshot bar (the ruler), or
+type `measure` in the search and press `Enter`. The pointer becomes a ruler:
+
+- lines run from it to the nearest edges around it, left and right, up and down, and a label gives the space between
+  them in screen pixels;
+- drag to measure a box instead;
+- click to copy what the label says (`120 × 48 px`), and paste it anywhere;
+- `Esc` or a right click puts the ruler away.
+
+The edges are found in a still of the screen taken when the ruler opens. It is kept in memory only while the ruler is
+open, and never written anywhere. Measure has no key of its own; `ame desktop measure off` takes it out of the bar and
+the search.

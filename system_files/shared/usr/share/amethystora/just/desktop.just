@@ -1042,6 +1042,34 @@ hints-short-way STATE="":
             ;;
     esac
 
+# Measure anything on the screen (R9-13): Measure in the screenshot tool and in search turns the pointer into a ruler;
+# no key of its own (STATE: on or off; without it, it flips)
+[positional-arguments]
+measure STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.screenshot
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" measure)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" measure true
+            echo "$(gettext "Measure: in the screenshot tool (Print) and in search.")"
+            ;;
+        off)
+            gsettings set "${schema}" measure false
+            echo "$(gettext "Measure: off.")"
+            ;;
+        *)
+            echo "usage: ame desktop measure on|off"
+            exit 64
+            ;;
+    esac
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":

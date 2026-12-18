@@ -32,5 +32,10 @@
       <summary>Trim a recording</summary>
       <description>A screen recording's notice offers Trim, which opens the recording in amethystora-trim to keep a part of it as WebM or a GIF. The recording itself is never changed.</description>
     </key>
+    <key name="measure" type="b">
+      <default>true</default>
+      <summary>Measure anything on the screen</summary>
+      <description>Measure, in the screenshot tool and in search, turns the pointer into a ruler: lines to the nearest edges around it and the space between them in screen pixels; drag for a box, click to copy. The edges are found in a still of the screen kept in memory only while the ruler is open. No key of its own.</description>
+    </key>
   </schema>
 </schemalist>

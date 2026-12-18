@@ -1899,6 +1899,12 @@ test -s "${UI_EXTENSION}/modules/search/actions.js"
 # The short way, shown once (R8-12), on: counts through tally.js alone (the grep above), no key reader (the loop above)
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.hints short-way)" == true ]]
 grep -q '^hints-short-way STATE="":' /usr/share/amethystora/just/desktop.just
+# Measure anything on the screen (R9-13), on, no keybinding: its still is never written (no file call in its files)
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot measure)" == true ]]
+grep -q '^measure STATE="":' /usr/share/amethystora/just/desktop.just
+for file in "${UI_EXTENSION}/modules/screenshot/measure.js" "${UI_EXTENSION}/modules/screenshot/edges.js"; do
+    [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'replace_contents|file_set_contents|create\(|writeToPNG|save_to|build_filename')" ]]
+done
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \

@@ -313,7 +313,7 @@ PRESENT=org.gnome.shell.extensions.amethystora-ui.present
 PRESENT_KEYS='{"enabled": ["b"], "pointer-mark": ["s", ["halo", "torch", "none"]], "ask-on-screen": ["b"]}'
 # The thumbnail after a screenshot and pinning pictures on top. Never tool-settings, the drawing tools' last colours
 SCREENSHOT=org.gnome.shell.extensions.amethystora-ui.screenshot
-SCREENSHOT_KEYS='{"capture-thumbnail": ["b"], "capture-pin": ["b"], "recording-trim": ["b"], "hide-private": ["b"]}'
+SCREENSHOT_KEYS='{"capture-thumbnail": ["b"], "capture-pin": ["b"], "recording-trim": ["b"], "hide-private": ["b"], "measure": ["b"]}'
 # Widgets on the desktop: the switch only; the widgets themselves are commands, which a setup file never carries
 DESKWIDGETS=org.gnome.shell.extensions.amethystora-ui.deskwidgets
 DESKWIDGETS_KEYS='{"enabled": ["b"]}'

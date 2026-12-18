@@ -509,6 +509,7 @@ org.gnome.shell.extensions.amethystora-ui.theme workspace-accents ['theme', 'sky
 org.gnome.shell.extensions.amethystora-transitions reveal true
 org.gnome.shell.extensions.amethystora-ui.hints enabled true
 org.gnome.shell.extensions.amethystora-ui.hints short-way true
+org.gnome.shell.extensions.amethystora-ui.screenshot measure true
 org.gnome.shell.extensions.amethystora-ui.appgrid recent true
 org.gnome.shell.extensions.amethystora-ui.appgrid order 'custom'
 org.gnome.shell.extensions.amethystora-ui.appgrid hidden @as []
@@ -665,7 +666,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.focus = {"games-power": "as-set", "trigger-sleep": true, "work-apps": ["org.gnome.Nautilus.desktop"]}
     | .settings.access = {"filter": "deutan", "filter-strength": 75}
     | .settings.touch = {"touch-mode": "follow", "pen-ring-tools": ["area", "back"]}
-    | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false}
+    | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false, "measure": false}
     | .settings.deskwidgets = {"enabled": true}
     | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true}
     | .settings.quit = {"frozen-dialog": false}
@@ -711,6 +712,7 @@ grep -qxF '  ~ touch and pen'"'"'s touch-mode: "follow", in place of "off"' <<<"
 grep -qxF "  ~ Present mode's enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ Present mode'"'"'s pointer-mark: "torch", in place of "halo"' <<<"${out}"
 grep -qxF "  ~ the screenshot's capture-pin: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the screenshot's measure: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the desktop widgets' enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ the shelf'"'"'s shelf: "edge", in place of "off"' <<<"${out}"
 grep -qxF "  ~ the desks' desks: true, in place of false" <<<"${out}"
@@ -753,6 +755,7 @@ grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.touch pen-rin
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.present enabled true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.present pointer-mark "torch"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot capture-pin false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot measure false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.privacy shield "attention"' "${LOG}"

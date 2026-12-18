@@ -142,6 +142,7 @@ export class Session {
         this.syncPin(false);
         this.syncCover(false);
         this.syncTranslate(false);
+        this.syncMeasure(false);
 
         for (const button of [ui._selectionButton, ui._screenButton, ui._windowButton, ui._castButton])
             button.connectObject('notify::checked', () => this._sync(), this);
@@ -179,6 +180,9 @@ export class Session {
         this._translateTip?.destroy();
         this._translate?.destroy();
         this._translateTip = this._translate = null;
+        this._measureTip?.destroy();
+        this._measure?.destroy();
+        this._measureTip = this._measure = null;
         this._ui._panel.set_style(null);
         this._toolbarBin.destroy();
         this._overlay.destroy();
@@ -311,6 +315,42 @@ export class Session {
             this._sync();
     }
 
+    // Measure anything on the screen (R9-13): a ruler over the screen the tool froze; never for an app that asked for a
+    // screenshot, nor while recording
+    get measureLive() {
+        return Boolean(this._measure) && !this._portal && this._ui._shotButton.checked;
+    }
+
+    // Measure, beside the other compact buttons, while the key `measure` is on
+    syncMeasure(resync = true) {
+        const ui = this._ui;
+        const wanted = this._module.measureOn;
+        if (wanted && !this._measure) {
+            this._measure = new St.Button({
+                style_class: 'screenshot-ui-show-pointer-button amethystora-screenshot-compact',
+                child: new St.Icon({gicon: this._module.icon('measure'), icon_size: 16}),
+                accessible_name: _('Measure'),
+            });
+            this._measure.connect('clicked', () => {
+                this._closeEntry(true);
+                this._module.measure(true);
+            });
+            ui._showPointerButtonContainer.insert_child_below(this._measure, this._compact);
+            this._measureTip = new ScreenshotUI.Tooltip(this._measure, {
+                text: _('Measure'),
+                style_class: 'screenshot-ui-tooltip',
+                visible: false,
+            });
+            ui.add_child(this._measureTip);
+        } else if (!wanted && this._measure) {
+            this._measureTip?.destroy();
+            this._measure.destroy();
+            this._measureTip = this._measure = null;
+        }
+        if (resync)
+            this._sync();
+    }
+
     // For Hide what's private, which covers with marks like any other: drawn, picked up and burnt in the same way
     addMarks(marks) {
         this._marks.push(...marks);
@@ -390,6 +430,11 @@ export class Session {
                 this._coverer?.uncover();
             this._cover.reactive = live;
             this._cover.ease({opacity: live ? 255 : 80, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        }
+        if (this._measure) {
+            const live = this.measureLive;
+            this._measure.reactive = live;
+            this._measure.ease({opacity: live ? 255 : 80, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         }
         if (this._translate) {
             // An area or the screen, as Hide what's private

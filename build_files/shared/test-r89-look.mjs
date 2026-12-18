@@ -2,6 +2,7 @@
 //   R8-20 which icons get a plate (modules/appgrid/shape.js)
 //   R8-22 no key reader (modules/pointer/typing.js)
 //   R8-12 the day's counts and which grabs are the long way (modules/hints/longway.js), no key reader, tally.js only
+//   R9-13 the ruler's edges and box (modules/screenshot/edges.js), the words that ask for it in search, nothing written
 // Each part loads the module's plain file as it is in the image; a file that imports GNOME's libraries gets stand-ins.
 //   node build_files/shared/test-r89-look.mjs
 // A failure throws, which makes node exit with an error.
@@ -139,6 +140,52 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
     check(Object.values(TIPS).every(id => /^[a-z][a-z-]+$/.test(id)), 'the tips\' ids');
     const hints = code('modules/hints.js');
     check(/\.\.\.Object\.values\(SHORT_WAY_TIPS\)/.test(hints), 'hints.js does not know the short way\'s tips');
+}
+
+// ---- R9-13: measure ------------------------------------------------------------------------------------------------
+{
+    const {edgesAt, boxSize, TOLERANCE} = await load('modules/screenshot/edges.js');
+    for (const file of ['modules/screenshot/edges.js', 'modules/screenshot/measure.js', 'modules/search/measure.js']) {
+        const text = code(file);
+        check(!BLOCKING.test(text), `${file} waits for the disk or a process`);
+        // The still lives only while the ruler is open: nothing of it is ever written
+        check(!/replace_contents|writeToPNG|save_to|build_filename|create\(/.test(text), `${file} writes something`);
+    }
+    // A still of 40x30: a white ground, a grey box from (10, 5) to (29, 19), and a 1-pixel dark line at x = 35
+    const W = 40, H = 30, C = 4;
+    const data = new Uint8Array(W * H * C).fill(255);
+    const paint = (x0, y0, x1, y1, v) => {
+        for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++)
+                data.set([v, v, v, 255], (y * W + x) * C);
+        }
+    };
+    paint(10, 5, 29, 19, 128);
+    paint(35, 0, 35, H - 1, 20);
+    const still = {width: W, height: H, rowstride: W * C, channels: C, data};
+    const inBox = edgesAt(still, 15, 10);
+    check(inBox.left === 10 && inBox.right === 29 && inBox.top === 5 && inBox.bottom === 19, `the box measured ${JSON.stringify(inBox)}`);
+    const beside = edgesAt(still, 32, 10);
+    check(beside.left === 30 && beside.right === 34 && beside.top === 0 && beside.bottom === H - 1,
+        `the gap measured ${JSON.stringify(beside)}`);
+    // Within the tolerance a colour is the same (anti-aliasing, a gradient's step)
+    paint(12, 12, 12, 12, 128 + Math.floor(TOLERANCE / 3) - 1);
+    check(edgesAt(still, 15, 12).left === 10, 'a nearly equal colour stopped the line');
+    check(edgesAt(still, -1, 3) === null && edgesAt(still, W, 3) === null && edgesAt(null, 1, 1) === null, 'a point outside');
+    const box = boxSize(10, 5, 29.4, 19.6);
+    check(box.width === 20 && box.height === 16, `a box of ${JSON.stringify(box)}`);
+    check(boxSize(29, 19, 10, 5).width === 20, 'a box dragged backwards');
+
+    const {asksToMeasure} = await loadWith('modules/search/measure.js', {
+        'gi://GLib': {}, 'gi://St': {}, 'resource:///org/gnome/shell/ui/main.js': {},
+        'resource:///org/gnome/shell/extensions/extension.js': {gettext: t => t},
+    });
+    check(asksToMeasure(['mea']) && asksToMeasure(['Measure']) && asksToMeasure(['ruler']) && asksToMeasure(['measure', 'it']),
+        'measure is not asked for');
+    check(!asksToMeasure(['me']) && !asksToMeasure(['measurement']) && !asksToMeasure(['files']), 'measure asked for by other words');
+    // No key of its own: the schema has no keybinding for it
+    const schema = fs.readFileSync(new URL('schemas/org.gnome.shell.extensions.amethystora-ui.screenshot.gschema.xml', UI), 'utf8');
+    check(/<key name="measure" type="b">\s*<default>true<\/default>/.test(schema), 'measure is not a switch, on');
 }
 
 fs.rmSync(temp, {recursive: true, force: true});

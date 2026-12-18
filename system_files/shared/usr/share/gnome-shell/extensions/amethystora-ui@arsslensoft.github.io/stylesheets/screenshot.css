@@ -265,3 +265,21 @@
   font-size: 12px;
   color: rgba(255, 255, 255, 0.72);
 }
+
+/* Measure anything on the screen (R9-13, screenshot/measure.js): the ruler's lines to the nearest edges, the box a
+   drag draws and the label beside the pointer, over the screen as it is */
+.amethystora-measure { background-color: transparent; }
+.amethystora-measure-line { background-color: #ff3b8d; }
+.amethystora-measure-box {
+  border: 1px solid #ff3b8d;
+  background-color: rgba(255, 59, 141, 0.12);
+}
+.amethystora-measure-label {
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: bold;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  background-color: rgba(0, 0, 0, 0.8);
+}
