@@ -141,7 +141,7 @@ THEME_UI_KEYS=(accent-per-workspace workspace-accents day-night day-night-times 
 TRANSITIONS=org.gnome.shell.extensions.amethystora-transitions
 TRANSITIONS_KEYS=(reveal)
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
-HINTS_KEYS=(enabled)
+HINTS_KEYS=(enabled short-way)
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 APPGRID_KEYS=(recent order hidden plates)
 # The backup disk recognized when it is plugged in, which amethystora-setup's BACKUPDISK_KEYS takes

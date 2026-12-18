@@ -34,6 +34,18 @@ ame desktop hints off      # no tips; on brings them back
 ame desktop hints reset    # the tips you have seen can come again
 ```
 
+### The short way
+
+Do the same thing the long way three times in a day and a tip shows the key that does it, once ever for that thing:
+
+- resizing a window by dragging its edge: `Super+R` gives it the next width;
+- finding a window by opening the overview and clicking it: `Alt+Tab` goes straight to one, and `Super+Space` finds
+  one by its name.
+
+The keys shown are the ones set now, if you changed them. Only what the desktop itself did is counted, never a key you
+type. The day's counts are kept in memory and start again each day; what is written down is how many days each long
+way reached three, and nothing else. The tips' rules above hold. `ame desktop hints-short-way off` stops the counting.
+
 ## Extensions
 
 These GNOME Shell extensions come with the image:

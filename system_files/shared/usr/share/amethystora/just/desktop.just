@@ -1014,6 +1014,34 @@ search-actions STATE="":
             ;;
     esac
 
+# The short way, shown once (R8-12): the third time in a day something is done the long way (a window resized by its
+# edge, one found through the overview), a tip shows its key, once ever (STATE: on or off; without it, it flips)
+[positional-arguments]
+hints-short-way STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.hints
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" short-way)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" short-way true
+            echo "$(gettext "The short way: a tip shows a key the third time in a day you do its work the long way.")"
+            ;;
+        off)
+            gsettings set "${schema}" short-way false
+            echo "$(gettext "The short way: off. Nothing is counted.")"
+            ;;
+        *)
+            echo "usage: ame desktop hints-short-way on|off"
+            exit 64
+            ;;
+    esac
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":

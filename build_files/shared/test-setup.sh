@@ -508,6 +508,7 @@ org.gnome.shell.extensions.amethystora-ui.theme accent-per-workspace false
 org.gnome.shell.extensions.amethystora-ui.theme workspace-accents ['theme', 'sky', 'coral', 'jade', 'amber', 'orchid']
 org.gnome.shell.extensions.amethystora-transitions reveal true
 org.gnome.shell.extensions.amethystora-ui.hints enabled true
+org.gnome.shell.extensions.amethystora-ui.hints short-way true
 org.gnome.shell.extensions.amethystora-ui.appgrid recent true
 org.gnome.shell.extensions.amethystora-ui.appgrid order 'custom'
 org.gnome.shell.extensions.amethystora-ui.appgrid hidden @as []
@@ -657,7 +658,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.dock += {"magnify": "off", "folders": {"Writing": ["org.gnome.Nautilus.desktop", "firefox.desktop"]}}
     | .settings.bezel = {"round-corners": true} | .settings.sound = {"event-sounds": false}
     | .settings.audio = {"pause-on-unplug": false}
-    | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false}
+    | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false, "short-way": false}
     | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"], "plates": true}
     | .settings.backupdisk = {"ask": false}
     | .settings.power = {"busy-app": false}
@@ -694,6 +695,7 @@ grep -qxF "  ~ the audio module's pause-on-unplug: false, in place of true" <<<"
 grep -qxF "  ~ the desktop's event-sounds: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the transitions' reveal: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the tips' enabled: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the tips' short-way: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the app grid's recent: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s order: "kind", in place of "custom"' <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s hidden: ["org.gnome.Calculator.desktop"], in place of []' <<<"${out}"
@@ -738,6 +740,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks tr
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-transitions reveal false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints enabled false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints short-way false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid recent false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid order "kind"' "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid hidden ["org.gnome.Calculator.desktop"]' "${LOG}"

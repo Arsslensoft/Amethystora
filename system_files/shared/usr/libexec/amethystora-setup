@@ -260,7 +260,7 @@ LOOK_KEYS='{
 TRANSITIONS=org.gnome.shell.extensions.amethystora-transitions
 TRANSITIONS_KEYS='{"reveal": ["b"]}'
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
-HINTS_KEYS='{"enabled": ["b"]}'
+HINTS_KEYS='{"enabled": ["b"], "short-way": ["b"]}'
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 # ...its order and the apps hidden from it and the search, by their launchers' IDs. Never names or icons of the
 # account's own: a name is the person's own text, and a picture is a file of this machine.

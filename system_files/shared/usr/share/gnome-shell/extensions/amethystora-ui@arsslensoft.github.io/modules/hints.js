@@ -19,9 +19,11 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {FILE, HintState} from './hints/state.js';
+import {LongWay, TIPS as SHORT_WAY_TIPS} from './hints/longway.js';
 
 // The tips there are, each owned by the feature it is about (pointer, windows, connect, or this module)
-export const KNOWN = ['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch'];
+export const KNOWN = ['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch',
+    ...Object.values(SHORT_WAY_TIPS)];
 
 const FIRST_HOUR = 3600;
 const BETWEEN = 1800;
@@ -53,7 +55,8 @@ export class Hints {
 
     enable() {
         this._settings = this._ext.getSettings('org.gnome.shell.extensions.amethystora-ui.hints');
-        this._settings.connectObject('changed::enabled', () => this._sync(), this);
+        this._settings.connectObject('changed::enabled', () => this._sync(),
+            'changed::short-way', () => this._syncShortWay(), this);
         this._sync();
     }
 
@@ -89,9 +92,24 @@ export class Hints {
         this._watchOwn();
         // The owners that arm a watch of their own only while tips are on
         this._ext.modules?.get('pointer')?.armTip?.();
+        this._syncShortWay();
+    }
+
+    // The short way, shown once (R8-12, hints/longway.js): while tips and short-way are both on
+    _syncShortWay() {
+        const on = !!this._state && this._settings.get_boolean('short-way');
+        if (on && !this.shortWay) {
+            this.shortWay = new LongWay(this, this._ext);
+            this.shortWay.start();
+        } else if (!on && this.shortWay) {
+            this.shortWay.stop();
+            this.shortWay = null;
+        }
     }
 
     _stop() {
+        this.shortWay?.stop();
+        this.shortWay = null;
         this._ext.modules?.get('pointer')?.disarmTip?.();
         this._close(true);
         this._unwatchOwn();

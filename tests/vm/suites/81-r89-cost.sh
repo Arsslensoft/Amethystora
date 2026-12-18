@@ -20,6 +20,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.appgrid plates true'   # R8-20
     'org.gnome.shell.extensions.amethystora-ui.pointer hide-typing true'   # R8-22
     'org.gnome.shell.extensions.amethystora-ui.search actions true'   # R8-24
+    'org.gnome.shell.extensions.amethystora-ui.hints short-way true'   # R8-12
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

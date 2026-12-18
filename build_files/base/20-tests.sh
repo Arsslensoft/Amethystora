@@ -1884,10 +1884,11 @@ test -s "${TALLY}"
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r89-look.mjs
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.appgrid plates)" == false ]]
 grep -q '^icon-plates STATE="":' /usr/share/amethystora/just/desktop.just
-# The pointer steps aside (R8-22), on: no key reader (the plan's test): it may know that a key went down, never which
+# The pointer steps aside (R8-22), on; no key reader (the plan's test) in its file and R8-12's: they may know that a key went
+# down, never which
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer hide-typing)" == true ]]
 grep -q '^pointer-hide-typing STATE="":' /usr/share/amethystora/just/desktop.just
-for file in "${UI_EXTENSION}/modules/pointer/typing.js"; do
+for file in "${UI_EXTENSION}/modules/pointer/typing.js" "${UI_EXTENSION}/modules/hints/longway.js"; do
     test -s "${file}"
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController')" ]]
 done
@@ -1895,6 +1896,9 @@ done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search actions)" == true ]]
 grep -q '^search-actions STATE="":' /usr/share/amethystora/just/desktop.just
 test -s "${UI_EXTENSION}/modules/search/actions.js"
+# The short way, shown once (R8-12), on: counts through tally.js alone (the grep above), no key reader (the loop above)
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.hints short-way)" == true ]]
+grep -q '^hints-short-way STATE="":' /usr/share/amethystora/just/desktop.just
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \

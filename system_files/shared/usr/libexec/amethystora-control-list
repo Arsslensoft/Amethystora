@@ -431,6 +431,7 @@ gsettings_read app-grid org.gnome.shell.extensions.amethystora-ui.appgrid recent
 gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid plates
 gsettings_read hide-typing org.gnome.shell.extensions.amethystora-ui.pointer hide-typing
 gsettings_read search-actions org.gnome.shell.extensions.amethystora-ui.search actions
+gsettings_read short-way org.gnome.shell.extensions.amethystora-ui.hints short-way
 gsettings_read sound org.gnome.desktop.sound
 gsettings_read audio org.gnome.shell.extensions.amethystora-ui.audio
 read_in_background sink pactl get-default-sink
@@ -1631,6 +1632,14 @@ USAGE="ame desktop search-actions on|off"
 item desktop search-actions switch "${ gettext "Search results you can act on"; }" \
     "${ gettext "In the search box, Tab on a result shows what it can do: open with, show in folder, bring a window here."; }" \
     "${SEARCH_ACTIONS}" search#results-you-can-act-on
+# ...the short way, shown once (R8-12), a part of the tips
+if [[ "${ said short-way; }" == false ]]; then SHORT_WAY=off; else SHORT_WAY=on; fi
+[[ "${ ended short-way; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop hints-short-way
+USAGE="ame desktop hints-short-way on|off"
+item desktop hints-short-way switch "${ gettext "The short way, shown once"; }" \
+    "${ gettext "The third time in a day you resize a window by its edge or find one through the overview, a tip shows the key."; }" \
+    "${SHORT_WAY}" desktop#the-short-way
 
 # Motion (org.gnome.shell.extensions.amethystora-ui.motion): how a window goes into the dock and comes back, and how
 # workspaces change. Reduce motion is Comfort's, on the Appearance page.
