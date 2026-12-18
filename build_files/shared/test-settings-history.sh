@@ -105,7 +105,7 @@ listed="$(python3 -I "${HELPER}" list --json)"
 [[ "$(jq -r '.rows | length' <<<"${listed}")" == 2 ]] || fail "list: ${listed}"
 jq -e '.rows[] | select(.title == "Dark style") | .from == "default" and .to == "prefer-dark" and .by == "by Control"' \
     <<<"${listed}" >/dev/null || fail "list words: ${listed}"
-python3 -I "${HELPER}" list | grep -q "Dock size: 36 → 48" || fail "the terminal's list"
+grep -q "Dock size: 36 → 48" < <(python3 -I "${HELPER}" list) || fail "the terminal's list"
 
 # --- Put back writes the value before, of a change it listed, and nothing else ------------------------------------------
 id="$(jq -r '.[] | select(.path | endswith("color-scheme")) | .id' <<<"${rows}")"
@@ -118,7 +118,7 @@ done
 jq -c '. + [{"id": "1-9", "time": now | floor, "by": "ame", "path": "/org/gnome/desktop/privacy/remember-recent-files", "old": "true", "new": "false"}]' \
     "${FILE}" >"${T}/planted" && cp "${T}/planted" "${FILE}"
 python3 -I "${HELPER}" put-back 1-9 >/dev/null 2>&1 && fail "put back a setting outside the allow-list"
-python3 -I "${HELPER}" list --json | grep -q privacy && fail "listed a setting outside the allow-list"
+grep -q privacy < <(python3 -I "${HELPER}" list --json) && fail "listed a setting outside the allow-list"
 [[ "$(wc -l <"${T}/written")" == 1 ]] || fail "wrote more than the one put back"
 
 # --- An unchanged command keeps nothing; the history off keeps nothing ---------------------------------------------------
