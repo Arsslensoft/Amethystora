@@ -190,6 +190,93 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
         /uninhibit_cursor_visibility/.test(typing), 'pointer/typing.js does not hide by the kind of device');
     // Each hide has its show, and stopping shows it
     check(/stop\(\) \{[^}]*this\._show\(\)/s.test(typing), 'stopping does not give the pointer back');
+
+    for (const file of ['modules/pointer/keyboards.js']) {
+        check(!KEY_READER.test(code(file)), `${file} reads keys`);
+        check(!/^import /m.test(code(file)), `${file} imports GNOME`);
+    }
+
+    // The classifier: only keyboards for typing
+    const {typingKeyboard} = await load('modules/pointer/keyboards.js');
+    const kb = (name, more = {}) => typingKeyboard({keyboard: true, name, ...more});
+    for (const name of ['AT Translated Set 2 keyboard', 'Logitech USB Receiver Keyboard', 'USB Keypad', 'Keychron K2',
+        'ZSA Moonlander Mark I', 'Apple Inc. Magic Keyboard'])
+        check(kb(name), `${name}: not for typing`);
+    for (const name of ['Logitech USB Receiver Consumer Control', 'Logitech USB Receiver System Control', 'Video Bus',
+        'Power Button', 'Sleep Button', 'Lid Switch', 'Intel HID events', 'ThinkPad Extra Buttons', 'Dell WMI hotkeys',
+        'Yubico YubiKey OTP+FIDO+CCID', 'Nitrokey 3', 'Wacom Intuos Pro M Pad pad', 'Logitech G502 HERO Gaming Mouse Keyboard',
+        'Sony WH-1000XM4 (AVRCP)', 'HD Webcam: HD Webcam'])
+        check(!kb(name), `${name}: taken for typing`);
+    check(!kb('Some Keyboard', {pointer: true}) && !kb('Some Keyboard', {pad: true}) && !kb('Some Keyboard', {tablet: true}),
+        'a keyboard that is also a pointer or a pad');
+    check(!typingKeyboard({keyboard: false, name: 'Keyboard'}) && !typingKeyboard(null), 'a device that is not a keyboard');
+    check(kb('Power Button', {virtual: true}), 'software typing is not typing');
+
+    // typing.js with stand-ins: the hide waits, a pointer meanwhile cancels it, a held modifier or Locate Pointer holds
+    // it back, a keyboard not for typing changes nothing
+    const timers = new Map();
+    let nextTimer = 1, mods = 0;
+    const M = {BUTTON1_MASK: 1 << 8, BUTTON2_MASK: 1 << 9, BUTTON3_MASK: 1 << 10, SHIFT_MASK: 1, LOCK_MASK: 2,
+        CONTROL_MASK: 4, MOD1_MASK: 8, MOD2_MASK: 16, MOD4_MASK: 64, SUPER_MASK: 1 << 26, HYPER_MASK: 1 << 27, META_MASK: 1 << 28};
+    const handlers = {};
+    globalThis.global = {
+        backend: {connectObject: (sig, fn) => { handlers[sig] = fn; }, disconnectObject() { delete handlers['last-device-changed']; }},
+        connectObject: (sig, fn) => { handlers[sig] = fn; }, disconnectObject() { delete handlers['locate-pointer']; },
+        get_pointer: () => [0, 0, mods],
+    };
+    const {TypingHide, DELAY} = await loadWith('modules/pointer/typing.js', {
+        'gi://Clutter': {ModifierType: M, InputDeviceType: {KEYBOARD_DEVICE: 1, POINTER_DEVICE: 0}, InputCapabilities: {POINTER: 1, TOUCHPAD: 2, TOUCH: 4, TABLET_TOOL: 8, TABLET_PAD: 16, KEYBOARD: 32}},
+        'gi://GLib': {timeout_add: (p, ms, fn) => { timers.set(nextTimer, fn); return nextTimer++; }, source_remove: id => timers.delete(id), PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false},
+        'resource:///org/gnome/shell/ui/main.js': {sessionMode: {isLocked: false}},
+        './keyboards.js': {typingKeyboard},
+    });
+    check(DELAY >= 200 && DELAY <= 500, 'the hide does not wait a moment');
+    const tracker = {n: 0, inhibit_cursor_visibility() { this.n++; }, uninhibit_cursor_visibility() { this.n--; }};
+    const device = (type, name, caps = 32) => ({get_device_type: () => type, get_capabilities: () => caps,
+        get_device_node: () => 'node', get_device_name: () => name});
+    const keyboard = device(1, 'AT Translated Set 2 keyboard'), mouse = device(0, 'Mouse', 1);
+    const run = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
+    const hide = new TypingHide(tracker);
+    hide.start();
+    handlers['last-device-changed'](null, keyboard);
+    check(!hide.hidden && timers.size === 1, 'hidden at once');
+    run();
+    check(hide.hidden && tracker.n === 1, 'not hidden after the moment');
+    handlers['last-device-changed'](null, mouse);
+    check(!hide.hidden && tracker.n === 0, 'the mouse did not bring it back');
+    // The mouse back before the moment is over: no hide
+    handlers['last-device-changed'](null, keyboard);
+    handlers['last-device-changed'](null, mouse);
+    check(timers.size === 0, 'the mouse coming back did not cancel the hide');
+    // A modifier held (a shortcut, Ctrl): no hide; Caps Lock and Num Lock do not count
+    for (const held of [M.CONTROL_MASK, M.SHIFT_MASK, M.MOD1_MASK, M.SUPER_MASK | M.MOD4_MASK, M.BUTTON1_MASK]) {
+        mods = held;
+        handlers['last-device-changed'](null, keyboard);
+        run();
+        check(!hide.hidden, `hidden with ${held} held`);
+        handlers['last-device-changed'](null, mouse);
+    }
+    mods = M.LOCK_MASK | M.MOD2_MASK;
+    handlers['last-device-changed'](null, keyboard);
+    run();
+    check(hide.hidden, 'Caps Lock or Num Lock kept it from hiding');
+    handlers['last-device-changed'](null, mouse);
+    mods = 0;
+    // Locate Pointer (a tap of Ctrl): its rings round a pointer that stays
+    handlers['last-device-changed'](null, keyboard);
+    handlers['locate-pointer']();
+    run();
+    check(!hide.hidden && timers.size === 0, 'hidden under Locate Pointer\'s rings');
+    handlers['last-device-changed'](null, mouse);
+    // A keyboard not for typing: as if nothing happened
+    handlers['last-device-changed'](null, device(1, 'Logitech USB Receiver Consumer Control'));
+    check(timers.size === 0 && !hide.hidden, 'the media keys hide the pointer');
+    // Stopping while hidden shows it
+    handlers['last-device-changed'](null, keyboard);
+    run();
+    hide.stop();
+    check(!hide.hidden && tracker.n === 0 && timers.size === 0, 'stopping does not give the pointer back');
+    delete globalThis.global;
 }
 
 // ---- R8-12: the short way -------------------------------------------------------------------------------------------

@@ -1888,7 +1888,7 @@ grep -q '^icon-plates STATE="":' /usr/share/amethystora/just/desktop.just
 # down, never which
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer hide-typing)" == true ]]
 grep -q '^pointer-hide-typing STATE="":' /usr/share/amethystora/just/desktop.just
-for file in "${UI_EXTENSION}/modules/pointer/typing.js" "${UI_EXTENSION}/modules/hints/longway.js"; do
+for file in "${UI_EXTENSION}/modules/pointer/typing.js" "${UI_EXTENSION}/modules/pointer/keyboards.js" "${UI_EXTENSION}/modules/hints/longway.js"; do
     test -s "${file}"
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController')" ]]
 done
