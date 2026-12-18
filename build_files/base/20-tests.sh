@@ -1871,6 +1871,15 @@ grep -qE '^CONFIG_NTFS3_FS=[ym]$' /usr/lib/modules/*/config
 test -x /usr/libexec/amethystora-send-anyone
 grep -q '^send-anyone ACTION="":' /usr/share/amethystora/just/desktop.just
 bash /ctx/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-anyone
+# Rounds 8 and 9 (plans/PLAN-ui-ideas-r8-r9-build.md). The shared counter, modules/lib/tally.js: one writer and one file
+# (tally.json, 0600, version 1) for every module's counts, written at most once an hour and at a stop, never synchronously,
+# nothing done before a first count, and only a type, an app id and a count kept (test-tally.mjs, with stand-ins for Gio)
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tally.mjs
+TALLY="${UI_EXTENSION}/modules/lib/tally.js"
+test -s "${TALLY}"
+[[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]
+# ...and no other file of the shell names the file: a module counts through tally() alone
+[[ -z "$(grep -rlF 'tally.json' "${UI_EXTENSION}" | grep -vxF "${TALLY}")" ]]
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \
