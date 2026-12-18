@@ -38,9 +38,10 @@ ame desktop hints reset    # the tips you have seen can come again
 
 Do the same thing the long way three times in a day and a tip shows the key that does it, once ever for that thing:
 
-- resizing a window by dragging its edge: `Super+R` gives it the next width;
-- finding a window by opening the overview and clicking it: `Alt+Tab` goes straight to one, and `Super+Space` finds
-  one by its name.
+- resizing a window on the strip by dragging its edge: `Super+R` gives it the next width (a floating window or a
+  dialog does not count);
+- finding a window by opening the overview and clicking it among the windows there: `Alt+Tab` goes straight to one,
+  and `Super+Space` finds one by its name (the dock, the app grid or a search in the overview do not count).
 
 The keys shown are the ones set now, if you changed them. Only what the desktop itself did is counted, never a key you
 type. The day's counts are kept in memory and start again each day; what is written down is how many days each long

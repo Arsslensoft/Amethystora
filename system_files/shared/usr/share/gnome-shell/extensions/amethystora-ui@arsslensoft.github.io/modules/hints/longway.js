@@ -1,8 +1,12 @@
 // The short way, shown once (R8-12, the hints key `short-way`, on while tips are on). Do the same thing the long way
 // three times in a day and a tip shows the key that does it, once ever for that action:
 //
-//   resize      a window resized by dragging its edge with the pointer, while the strip runs  → its width key (Super+R)
-//   overview    a window found by opening the overview and clicking it                         → Alt+Tab and Super+Space
+//   resize      a window on the strip resized by dragging its edge with the pointer             → its width key (Super+R)
+//   overview    a window found by opening the overview and picking it among the windows there   → Alt+Tab and Super+Space
+//
+// A floating window or a dialog resized by its edge is not counted (the strip's width key would not apply to it), nor
+// is a window raised from the overview by the dock, the app grid or a workspace's thumbnail: only a pick among the
+// overview's windows themselves (GNOME's window previews), with no search typed.
 //
 // What is counted is what the shell itself did (a pointer grab of a window's edge that ended, the overview closing on
 // another window), never a key: this file sees no key and no key event. The day's counts are held in memory, at module
@@ -17,7 +21,8 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as WindowPreview from 'resource:///org/gnome/shell/ui/windowPreview.js';
+import {gettext as _, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {tally} from '../lib/tally.js';
 import {label} from '../tiling/keys.js';
@@ -62,25 +67,36 @@ export class LongWay {
         this._tilingKeys = this._ext.getSettings('org.gnome.shell.extensions.amethystora-ui.tiling.keybindings');
         if (!this._hints.wasShown(TIPS.resize)) {
             global.display.connectObject('grab-op-end', (display, window, op) => {
-                if (edgeResize(op) && this._ext.modules?.get('tiling')?.running)
+                const tiling = this._ext.modules?.get('tiling');
+                if (edgeResize(op) && tiling?.running && tiling.engine?.isTiled?.(window))
                     this._took('resize');
             }, this);
         }
         if (!this._hints.wasShown(TIPS.overview)) {
+            // Which window was picked among the overview's own windows, if one was: told by GNOME's window preview
+            const longWay = this;
+            this._injections = new InjectionManager();
+            this._injections.overrideMethod(WindowPreview.WindowPreview.prototype, '_activate', original => function (...args) {
+                if (Main.overview.visible)
+                    longWay._picked = this.metaWindow ?? null;
+                return original.apply(this, args);
+            });
             Main.overview.connectObject(
                 'showing', () => {
                     this._before = global.display.focus_window;
                     this._known = new WeakSet(global.display.list_all_windows());
                     this._searched = false;
+                    this._picked = null;
                 },
                 'hiding', () => {
                     this._searched = !!Main.overview.searchController?.searchActive;
                 },
                 'hidden', () => {
                     const after = global.display.focus_window;
-                    if (after && after !== this._before && this._known?.has(after) && !this._searched)
+                    if (after && after === this._picked && after !== this._before && this._known?.has(after) &&
+                        !this._searched)
                         this._took('overview');
-                    this._before = this._known = null;
+                    this._before = this._known = this._picked = null;
                 }, this);
         }
     }
@@ -88,7 +104,9 @@ export class LongWay {
     stop() {
         global.display.disconnectObject(this);
         Main.overview.disconnectObject(this);
-        this._before = this._known = null;
+        this._injections?.clear();
+        this._injections = null;
+        this._before = this._known = this._picked = null;
         this._counts?.stop();
         this._counts = null;
         this._wm?.run_dispose();

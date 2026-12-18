@@ -291,7 +291,8 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
         'gi://Gio': {}, 'gi://GLib': {},
         'gi://Meta': {GrabOp: {WINDOW_FLAG_KEYBOARD: 0x100}},
         'resource:///org/gnome/shell/ui/main.js': {},
-        'resource:///org/gnome/shell/extensions/extension.js': {gettext: t => t},
+        'resource:///org/gnome/shell/ui/windowPreview.js': {},
+        'resource:///org/gnome/shell/extensions/extension.js': {gettext: t => t, InjectionManager: class {}},
         '../lib/tally.js': {tally: () => ({add: (...a) => added.push(a), stop() {}})},
         '../tiling/keys.js': {label: a => a},
     });
@@ -306,6 +307,10 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
     check(!edgeResize(0x1000 | 0x100 | 1), 'a keyboard resize is counted');
     check(!edgeResize(1) && !edgeResize(0x100 | 1), 'a move is counted');
     check(Object.values(TIPS).every(id => /^[a-z][a-z-]+$/.test(id)), 'the tips\' ids');
+    // Only a tiled window's edge, and only a pick among the overview's windows
+    check(/isTiled\?\.\(window\)/.test(text), 'a floating window\'s resize is counted');
+    check(/WindowPreview\.prototype, '_activate'/.test(text) && /after === this\._picked/.test(text),
+        'a window raised by the dock or the app grid is counted');
     const hints = code('modules/hints.js');
     check(/\.\.\.Object\.values\(SHORT_WAY_TIPS\)/.test(hints), 'hints.js does not know the short way\'s tips');
 }
