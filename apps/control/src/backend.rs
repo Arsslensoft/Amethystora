@@ -44,8 +44,18 @@ fn ansi() -> &'static Regex {
     CELL.get_or_init(|| Regex::new(ANSI).expect("a valid expression"))
 }
 
-/// Who asked, for the history of the settings `ame` keeps (R8-17), on what Control runs here and in a terminal
+/// Who asked, for the history of the settings `ame` keeps (R8-17), on what Control runs here and in a terminal (where it goes
+/// as `env`'s argument: a terminal that is already open starts its commands with its own environment, not the launcher's)
 pub const BY: (&str, &str) = ("AMETHYSTORA_BY", "control");
+
+/// A command for a terminal, saying who asked where it is `ame`'s
+pub fn in_terminal_argv(argv: &[String]) -> Vec<String> {
+    if argv.first().map(String::as_str) == Some("ame") {
+        ["env".to_string(), format!("{}={}", BY.0, BY.1)].into_iter().chain(argv.iter().cloned()).collect()
+    } else {
+        argv.to_vec()
+    }
+}
 
 /// The page to open: `amethystora-control system` opens on the system's settings
 pub fn page_argument(args: &[String]) -> Option<&'static str> {
@@ -129,7 +139,7 @@ pub async fn perform(plan: Result<Run, String>) -> Outcome {
         Err(error) => return Outcome::Error(error),
     };
     if run.terminal {
-        process::launch_owned(process::IN_TERMINAL, &run.argv);
+        process::launch_owned(process::IN_TERMINAL, &in_terminal_argv(&run.argv));
         return Outcome::Terminal;
     }
     let args: Vec<&str> = run.argv[1..].iter().map(String::as_str).collect();
@@ -326,6 +336,14 @@ pub fn link_program(link: &str, list: Option<&List>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ame_command_in_a_terminal_says_control_asked() {
+        let argv: Vec<String> = ["ame", "desktop", "font"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(in_terminal_argv(&argv), ["env", "AMETHYSTORA_BY=control", "ame", "desktop", "font"]);
+        let other: Vec<String> = ["flatpak", "update"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(in_terminal_argv(&other), other);
+    }
 
     const LIST_JSON: &str = r#"{"version": 1, "sealed": false, "elsewhere": {"automatic_updates": "on", "backups": true}, "items": [
         {"page": "appearance", "id": "transition-length", "kind": "range", "group": null, "title": "Transition length", "text": "How long",
