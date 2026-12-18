@@ -59,6 +59,7 @@ integration	bash $CTX/build_files/shared/test-clamav-scan.sh
 integration	bash $CTX/build_files/shared/test-clipboard.sh
 integration	bash $CTX/build_files/shared/test-control-list-separators.sh
 integration	bash $CTX/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
+integration	bash $CTX/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh

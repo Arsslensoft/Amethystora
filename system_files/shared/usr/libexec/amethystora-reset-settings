@@ -31,8 +31,8 @@ SAVES="${ROOT}/var/lib/amethystora/reset-settings"
 # The account's own, which root, running the machine's half from a service, may have no home for
 ACCOUNT_SAVES="${XDG_STATE_HOME:-${HOME:-}/.local/state}/amethystora/reset-settings"
 CONFIG="${XDG_CONFIG_HOME:-${HOME:-}/.config}/amethystora"
-# The account's own choices over its theme's, each a file in CONFIG (ame desktop icons, style, font, mono-font)
-CHOICES=(icons style font mono-font)
+# The account's own choices over its theme's, each a file in CONFIG (ame desktop icons, style, font, mono-font, letters)
+CHOICES=(icons style font mono-font letters)
 HOOKS=/usr/share/amethystora/user-setup.hooks.d
 SETUP_CHECKER_FILE="${HOME:-}/.local/share/amethystora/setup_versioning.json"
 
@@ -280,6 +280,8 @@ account() {
     for choice in "${CHOICES[@]}"; do
         rm -f "${CONFIG:?}/${choice}"
     done
+    # How letters are drawn has a variable of the session's besides (R9-03), which follows the choice
+    bash -c 'source /usr/lib/amethystora/theme/lib.sh && letters_environment' 2>/dev/null
     # What the first login set, again: the theme, and a Framework laptop's scrolling and text size
     if [[ -f "${SETUP_CHECKER_FILE}" ]]; then
         jq 'del(.version.user.theming, .version.user.theme)' "${SETUP_CHECKER_FILE}" >"${SETUP_CHECKER_FILE}.new" &&
@@ -306,6 +308,7 @@ undo_account() {
             rm -f "${CONFIG:?}/${choice}"
         fi
     done
+    bash -c 'source /usr/lib/amethystora/theme/lib.sh && letters_environment' 2>/dev/null
     # The theme's files outside dconf, the terminal's and the apps', for the theme it had
     [[ -d "${CONFIG}/current" ]] && AMETHYSTORA_THEME_QUIET=1 amethystora-theme reload >/dev/null 2>&1
     mv "${save}" "${save}.undone"

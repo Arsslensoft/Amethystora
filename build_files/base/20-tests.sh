@@ -1891,6 +1891,11 @@ bash /ctx/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-s
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.setup live)" == false ]]
 grep -q '^live ACTION="":' /usr/share/amethystora/just/setup.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-setuplive.mjs
+# Type that looks right (R9-03): Balanced (the image's) until chosen; one choice for every screen through GNOME's own keys, and
+# Like print's stem darkening as the session's variable in environment.d, which every other choice takes away
+grep -q '^letters WAY="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface font-rendering)" == "'automatic'" ]]
+bash /ctx/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \

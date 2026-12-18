@@ -541,6 +541,31 @@ colours_way() {
     return 0
 }
 
+# How letters are drawn (R9-03), one choice for every screen: sharp (snapped to the pixels), balanced (the image's, as GNOME
+# draws them) or print (fuller strokes: FreeType's stem darkening through light hinting). The account's choice is
+# CONFIG_DIR/letters; GNOME's keys follow it, and print's darkening is a variable of the whole session, in environment.d,
+# which systemd's user manager reads as it starts: at the next login
+LETTERS_ENVIRONMENT="${XDG_CONFIG_HOME:-${HOME}/.config}/environment.d/60-amethystora-letters.conf"
+LETTERS_DARKENING="autofitter:no-stem-darkening=0 cff:no-stem-darkening=0 type1:no-stem-darkening=0 t1cid:no-stem-darkening=0"
+letters_way() {
+    local way
+    way="$(head -n1 "${CONFIG_DIR}/letters" 2>/dev/null || true)"
+    case "${way}" in
+        sharp | print) echo "${way}" ;;
+        *) echo balanced ;;
+    esac
+}
+# The session's variable as the choice has it: written for print, gone otherwise
+letters_environment() {
+    if [[ "$(letters_way)" == print ]]; then
+        mkdir -p "$(dirname "${LETTERS_ENVIRONMENT}")"
+        printf '# How letters are drawn: Like print (ame desktop letters)\nFREETYPE_PROPERTIES="%s"\n' "${LETTERS_DARKENING}" \
+            >"${LETTERS_ENVIRONMENT}"
+    else
+        rm -f "${LETTERS_ENVIRONMENT}"
+    fi
+}
+
 # The folder a theme's own colors.toml is read from: the account's copy of the theme when it has one, else the image's
 theme_source_dir() {
     if [[ -f "${USER_THEMES_DIR}/$1/colors.toml" ]]; then

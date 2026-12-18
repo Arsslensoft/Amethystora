@@ -11,3 +11,11 @@ Walk on a real machine running the image with round 9, as a person would. The sp
 - [ ] R9-SETTINGS-04 Apps wait. How: add `{"app": "org.gnome.Maps", "origin": "flathub"}` to `flatpaks.system` and change one setting, save. Expect: the setting changes; a notification says one app waits, **Apply in a terminal** opens `ame setup apply`, which lists Maps and asks first. Nothing was installed before that.
 - [ ] R9-SETTINGS-05 Canary. How: with it on, put `"CANARY-R9-11"` as a dock magnify value, save, read the notification, dismiss it. Expect: `grep -r CANARY-R9-11 ~/.local/state ~/.cache /tmp /var/tmp 2>/dev/null; journalctl --user -b | grep CANARY-R9-11` find nothing (the file itself aside).
 - [ ] R9-SETTINGS-06 Off is off. How: turn it off; save a change. Expect: nothing applied; `ls -l /proc/$(pgrep -x gnome-shell)/fd | grep -c inotify` is as before it was on.
+
+## R9-03 Type that looks right
+
+- [ ] R9-SETTINGS-10 Balanced is as before. How: on a new account, Control › Appearance › How letters are drawn. Expect: Balanced chosen; `gsettings get org.gnome.desktop.interface font-rendering` is `'automatic'`, `font-antialiasing` `'rgba'`; no `~/.config/environment.d/60-amethystora-letters.conf`.
+- [ ] R9-SETTINGS-11 Sharp at once. How: pick Sharp. Expect: Control's own text and an open Text Editor redraw thinner and snapped at once; `font-rendering` `'manual'`, `font-hinting` `'full'`; no environment.d file.
+- [ ] R9-SETTINGS-12 Like print. How: pick Like print, open a new Text Editor and Firefox; log out and in. Expect: the new windows are drawn fuller at once (compare a screenshot of the same paragraph with Balanced at 1× and at 2×); after logging in again the top bar and every app too; the environment.d file holds the one FREETYPE_PROPERTIES line; a Flatpak GTK 4 app and a Chromium-based app take it too (say which did not).
+- [ ] R9-SETTINGS-13 One choice for every screen. How: with a second screen of another density, pick each in turn. Expect: both screens change together; nothing restarts.
+- [ ] R9-SETTINGS-14 Back. How: pick Balanced; then pick Like print and run Reset settings (Control › System). Expect: the keys reset, the environment.d file gone in both cases, and after the next login the strokes as before; Reset's undo brings Like print back with its file.

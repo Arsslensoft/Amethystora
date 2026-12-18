@@ -254,7 +254,7 @@ LOOK_KEYS='{
     "accent-per-workspace": ["b"], "workspace-accents": ["as", "accents"],
     "pattern": ["s", ["off", "facets", "waves", "contour", "mesh", "grain", "dots", "bands"]],
     "day-night": ["b"], "day-night-times": ["s", ["night-light", "hours"]], "day-starts": ["d", 0, 23.99],
-    "night-starts": ["d", 0, 23.99]
+    "night-starts": ["d", 0, 23.99], "letters": ["s", ["sharp", "balanced", "print"]]
 }'
 # The first start's three switches: the reveal at login, the tips, and the app grid's row of the apps used most. Never
 # the tips' state file or the app grid's folders, which are GNOME's and may name another machine's apps.
@@ -956,6 +956,10 @@ look_value() {
             value="$(source /usr/lib/amethystora/theme/lib.sh && colours_way)"
             jq -nc --arg v "${value}" 'if $v | IN("vivid", "soft", "mono") then $v else "off" end'
             ;;
+        letters)
+            value="$(source /usr/lib/amethystora/theme/lib.sh && letters_way)"
+            jq -nc --arg v "${value}" '$v'
+            ;;
         pattern)
             # The drawn wallpaper's pattern, never its seed, which Shuffle draws afresh
             value="$(source /usr/lib/amethystora/theme/lib.sh && account_pattern)"
@@ -1505,7 +1509,7 @@ add_all() {
     for change in "${changes[@]}"; do
         name="$(jq -r .key <<<"${change}")"
         case "${name}" in
-            accent | daylight | colours | pattern) ame desktop "${name}" "$(jq -r .to <<<"${change}")" >/dev/null ;;
+            accent | daylight | colours | pattern | letters) ame desktop "${name}" "$(jq -r .to <<<"${change}")" >/dev/null ;;
             day-night | day-night-times | day-starts | night-starts)
                 gsettings set "${THEME_UI}" "${name}" "$(jq -c .to <<<"${change}")" ;;
             accent-per-workspace) ame desktop accent-per-workspace "$(jq -r 'if .to then "on" else "off" end' <<<"${change}")" >/dev/null ;;

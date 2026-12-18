@@ -881,6 +881,18 @@ USAGE="ame desktop mono-font FAMILY"
 item appearance mono-font choice "${ gettext "Monospace font"; }" \
     "${ gettext "The font of the terminal, of code and of Text Editor."; }" "${MONO_SET}" styles#fonts
 
+# Type that looks right (R9-03): how letters are drawn, one choice for every screen (the account's file, as the theme library reads it)
+LETTERS=balanced
+[[ "$(head -n1 "${CONFIG_DIR}/letters" 2>/dev/null)" == @(sharp|print) ]] && LETTERS="$(head -n1 "${CONFIG_DIR}/letters")"
+choice sharp "${ gettext "Sharp"; }" "${ gettext "Thin strokes snapped to the pixels: crisp on a dense screen, light on a plain one."; }" false \
+    ame desktop letters sharp
+choice balanced "${ gettext "Balanced"; }" "${ gettext "As the image draws them."; }" false ame desktop letters balanced
+choice print "${ gettext "Like print"; }" "${ gettext "Fuller strokes, as some other systems draw them: easier for long reading. Complete after you log in again."; }" false \
+    ame desktop letters print
+USAGE="ame desktop letters sharp|balanced|print"
+item appearance letters choice "${ gettext "How letters are drawn"; }" \
+    "${ gettext "On every screen. This window shows the change as you pick."; }" "${LETTERS}" styles#how-letters-are-drawn
+
 if [[ -z "${THEME}" ]]; then
     REASON="${ gettext "Pick a theme first: each theme has wallpapers of its own."; }"
     FIX=entry:theme

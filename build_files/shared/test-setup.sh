@@ -342,7 +342,7 @@ done
 # twelve of the theme library's ACCENTS and theme, and the manifest saves the module's same keys
 LOOK_TABLE="$(bash -c "$(sed -n '/^LOOK_ACCENTS=/p; /^LOOK_KEYS=/,/^}'"'"'$/p' "${SETUP}")"'; printf "%s" "${LOOK_KEYS}"')"
 jq -e '.accent and .daylight and .colours' <<<"${LOOK_TABLE}" >/dev/null || { echo "LOOK_KEYS cannot be read"; false; }
-listed="$(jq -r 'keys[] | select(. != "accent" and . != "daylight" and . != "colours" and . != "pattern")' <<<"${LOOK_TABLE}" | sort)"
+listed="$(jq -r 'keys[] | select(. != "accent" and . != "daylight" and . != "colours" and . != "pattern" and . != "letters")' <<<"${LOOK_TABLE}" | sort)"
 schema="$(GSETTINGS_BACKEND=memory /usr/bin/gsettings list-keys org.gnome.shell.extensions.amethystora-ui.theme | sort)"
 [[ "${listed}" == "${schema}" ]] ||
     { echo "LOOK_KEYS and the theme module's schema differ:"; diff <(echo "${listed}") <(echo "${schema}"); false; }
@@ -930,6 +930,7 @@ for bad in '{"version": 1, "token": "x"}' '{"version": 2}' \
     '{"version": 1, "settings": {"look": {"accent": "teal"}}}' \
     '{"version": 1, "settings": {"look": {"accent": "\"; rm -rf ~"}}}' \
     '{"version": 1, "settings": {"look": {"colours": "loud"}}}' \
+    '{"version": 1, "settings": {"look": {"letters": "bold"}}}' \
     '{"version": 1, "settings": {"look": {"daylight": true}}}' \
     '{"version": 1, "settings": {"look": {"accent-per-workspace": "on"}}}' \
     '{"version": 1, "settings": {"look": {"workspace-accents": []}}}' \
@@ -1015,6 +1016,15 @@ printf 'dots\n42\n' >"${LOOK_DIR}/pattern"
 rm -f "${LOOK_DIR}/pattern"
 "${SETUP}" apply --yes "${T}/pattern.json" >/dev/null
 grep -qx "ame desktop pattern dots" "${LOG}"
+: >"${LOG}"
+# How letters are drawn (R9-03): saved where it is not the image's, applied through its own command
+echo print >"${LOOK_DIR}/letters"
+[[ "$("${SETUP}" save - | jq -c .settings.look)" == '{"letters":"print"}' ]]
+"${SETUP}" save - >"${T}/letters.json"
+rm -f "${LOOK_DIR}/letters"
+[[ "$("${SETUP}" save - | jq -c '.settings.look // {}')" == '{}' ]]
+"${SETUP}" apply --yes "${T}/letters.json" >/dev/null
+grep -qx "ame desktop letters print" "${LOG}"
 : >"${LOG}"
 
 # bake: the same file as an image's defaults, into a stand-in for the image made of its own schemas, extensions'

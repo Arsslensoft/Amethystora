@@ -120,6 +120,22 @@ ame desktop font "Atkinson Hyperlegible Next"
 ame desktop mono-font "Atkinson Hyperlegible Mono"
 ```
 
+### How letters are drawn
+
+The same font can be drawn three ways, on every screen at once (Control › Appearance › How letters are drawn):
+
+- **Sharp**: thin strokes snapped to the pixels. Crisp on a dense screen, light on a plain one.
+- **Balanced**: as the image draws them, which is the default.
+- **Like print**: fuller strokes, with no sideways snapping, the way some other systems draw them. Easier for long
+  reading. Apps you open after choosing it draw it at once; the desktop and the apps already open after you log in again.
+
+```bash
+ame desktop letters print      # sharp, balanced or print
+```
+
+The choice is GNOME's own font settings and, for Like print, one line in `~/.config/environment.d` that the session reads
+as it starts. Resetting your settings puts Balanced back.
+
 ## Icons
 
 Eight icon packs are drawn for Amethystora, each icon in colours of its own, so every theme has one that reads on its

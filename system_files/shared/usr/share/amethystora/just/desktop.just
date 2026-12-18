@@ -810,6 +810,62 @@ font FAMILY="":
     family="$(ui_font)"
     echo "$(eval_gettext "Font: \${family}.")"
 
+# How letters are drawn on every screen (R9-03): sharp (snapped to the pixels), balanced (the image's) or print (fuller
+# strokes, as some other systems draw them: complete after the next login)
+[positional-arguments]
+letters WAY="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    # shellcheck source=/dev/null
+    source /usr/lib/amethystora/theme/lib.sh
+    way="${1:-}"
+    if [[ -z "${way}" ]]; then
+        current="$(letters_way)"
+        echo "sharp     $(gettext "Thin strokes snapped to the pixels: crisp on a dense screen")"
+        echo "balanced  $(gettext "As the image draws them")"
+        echo "print     $(gettext "Fuller strokes, no sideways snapping: easier for long reading")"
+        way="$(gum choose --header "$(gettext "How letters are drawn")" --selected "${current}" sharp balanced print)" || exit 0
+    fi
+    schema=org.gnome.desktop.interface
+    case "${way}" in
+        sharp)
+            gsettings set "${schema}" font-rendering manual
+            gsettings set "${schema}" font-hinting full
+            gsettings reset "${schema}" font-antialiasing
+            ;;
+        balanced)
+            gsettings reset "${schema}" font-rendering
+            gsettings reset "${schema}" font-hinting
+            gsettings reset "${schema}" font-antialiasing
+            ;;
+        print)
+            gsettings set "${schema}" font-rendering manual
+            gsettings set "${schema}" font-hinting slight
+            gsettings set "${schema}" font-antialiasing grayscale
+            ;;
+        *)
+            echo "usage: ame desktop letters sharp|balanced|print"
+            exit 64
+            ;;
+    esac
+    if [[ "${way}" == balanced ]]; then
+        rm -f "${CONFIG_DIR}/letters"
+    else
+        mkdir -p "${CONFIG_DIR}"
+        echo "${way}" >"${CONFIG_DIR}/letters"
+    fi
+    letters_environment
+    # Apps started from now on take the session's variable at once; those open, and the desktop, at the next login
+    if [[ "${way}" == print ]]; then
+        systemctl --user set-environment "FREETYPE_PROPERTIES=${LETTERS_DARKENING}" 2>/dev/null || true
+        echo "$(gettext "Letters: like print. Apps you open now draw them fuller; everything does after you log in again.")"
+    else
+        systemctl --user unset-environment FREETYPE_PROPERTIES 2>/dev/null || true
+        echo "$(eval_gettext "Letters: \${way}.")"
+    fi
+
 # Pick the monospace font of the terminal, code and Text Editor, or go back to the theme's
 [positional-arguments]
 mono-font FAMILY="":

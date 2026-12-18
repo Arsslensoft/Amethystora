@@ -444,7 +444,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
 # The look, where the account changed it from the image's: its accent, Daylight turned off and colours from the wallpaper
 # (the account's files, each only as one of its values), and an accent per workspace (the theme module's keys)
 look() {
-    local config="${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora" accent colours image_accent image_colours schema key value pattern
+    local config="${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora" accent colours image_accent image_colours schema key value pattern letters
     # What is in force (the account's choice, else its image's), saved where it is not the image's own
     accent="$(source /usr/lib/amethystora/theme/lib.sh && account_accent)"
     colours="$(source /usr/lib/amethystora/theme/lib.sh && colours_way)"
@@ -457,6 +457,9 @@ look() {
         # The drawn wallpaper's pattern, while one is chosen
         pattern="$(source /usr/lib/amethystora/theme/lib.sh && account_pattern)"
         [[ -n "${pattern}" ]] && jq -nc --arg v "${pattern%% *}" '{pattern: $v}'
+        # How letters are drawn (R9-03), where it is not the image's
+        letters="$(source /usr/lib/amethystora/theme/lib.sh && letters_way)"
+        [[ "${letters}" == balanced ]] || jq -nc --arg v "${letters}" '{letters: $v}'
         changed "${THEME_UI}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${THEME_UI_KEYS[@]}") - |
             while read -r schema key value; do
                 value="$(as_json <<<"${value}")" && [[ -n "${value}" ]] || continue
