@@ -116,7 +116,7 @@ EMOJI_KEYS=(skin-tone)
 # with the other keybindings, and so are the agent's selection key (ask-selection) and its question in the pill (ask-here). Never the agent's pill, the person's view
 # of what the agent changes
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS=(frozen-dialog)
+QUIT_KEYS=(frozen-dialog frozen-gentle)
 # Rounded screen corners, and whether the desktop makes its own sounds (never the sound theme's name, which Settings
 # points at a folder of the account's), which amethystora-setup's BEZEL_KEYS and SOUND_KEYS take
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel

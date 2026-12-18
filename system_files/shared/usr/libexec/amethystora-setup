@@ -218,9 +218,10 @@ SEARCH_KEYS='{
 # The emoji picker's skin tone. Never emoji-picker, its key, which the keybindings part keeps.
 EMOJI=org.gnome.shell.extensions.amethystora-ui.emoji
 EMOJI_KEYS='{"skin-tone": ["s", ["none", "light", "medium-light", "medium", "medium-dark", "dark"]]}'
-# The not-responding question in the image's look. Never force-quit, its key, which the keybindings part keeps.
+# The not-responding question in the image's look, and its half minute only greyed first. Never force-quit, its key,
+# which the keybindings part keeps.
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS='{"frozen-dialog": ["b"]}'
+QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"]}'
 # Rounded corners on a laptop's own screen
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS='{"round-corners": ["b"]}'

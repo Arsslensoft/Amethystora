@@ -124,6 +124,11 @@ The desktop asks over its window whether to **Wait** or **Force quit**. Waiting 
 is waiting for without ending it (see [the AI agent](ai-agent.md)). `ame desktop frozen-dialog off` brings back
 GNOME's own question.
 
+The question waits half a minute first, since most apps come back by themselves: the window only greys a little, and a
+chip over its top counts, **Waiting for Image Editor · 6 s**, with **Quit** beside it. Nothing takes the keyboard, so
+the other windows on the strip work as usual. After 30 seconds the question shows. `ame desktop frozen-gentle off`
+asks at once.
+
 ## Motion
 
 Minimise a window and it gathers into a drop of glass that arcs down into its icon in the dock, where a ring ripples

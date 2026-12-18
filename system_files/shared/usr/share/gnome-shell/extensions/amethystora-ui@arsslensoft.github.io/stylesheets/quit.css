@@ -114,3 +114,29 @@
   padding: 2px 6px;
   border-radius: 6px;
 }
+
+/* Not responding, gently (quit/gentle.js): the chip over a window's top for its first half minute, dark under white
+   words as the hand-over chip (windows.css), so that it reads over any window and any theme */
+.amethystora-quit-gentle {
+  margin-top: 18px;
+  padding: 4px 4px 4px 14px;
+  spacing: 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  background-color: rgba(20, 14, 32, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.amethystora-quit-gentle-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.amethystora-quit-gentle-quit {
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.amethystora-quit-gentle-quit:hover { background-color: rgba(255, 255, 255, 0.24); }

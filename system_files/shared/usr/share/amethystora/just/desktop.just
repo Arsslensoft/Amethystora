@@ -4271,6 +4271,34 @@ frozen-dialog STATE="":
             ;;
     esac
 
+# When an app stops responding, its first half minute: the window only greys a little under a chip that counts and
+# offers Quit, and takes no focus; then the question. Off, the question at once (STATE: on or off; without it, it flips)
+[positional-arguments]
+frozen-gentle STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" frozen-gentle)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" frozen-gentle true
+            echo "$(gettext "An app that stops responding: greyed for half a minute, then the question.")"
+            ;;
+        off)
+            gsettings set "${schema}" frozen-gentle false
+            echo "$(gettext "An app that stops responding: the question at once.")"
+            ;;
+        *)
+            echo "usage: ame desktop frozen-gentle on|off"
+            exit 64
+            ;;
+    esac
+
 # Text shortcuts: a shortcut you type, then a space, becomes its text in apps that use GNOME's input method (STATE: on or
 # off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]

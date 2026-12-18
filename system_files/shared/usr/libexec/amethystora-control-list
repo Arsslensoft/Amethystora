@@ -1414,6 +1414,13 @@ if [[ "${ value_of "${QUIT}" frozen-dialog "(.*)\$"; }" == false ]]; then FROZEN
 item desktop frozen-dialog switch "${ gettext "When an app stops responding"; }" \
     "${ gettext "The question over the app offers Wait first, and Ask the agent why while the agentic features are on. Off, GNOME's own."; }" \
     "${FROZEN}" windows#force-quit
+[[ "${ ended quit; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop frozen-gentle
+USAGE="ame desktop frozen-gentle on|off"
+if [[ "${ value_of "${QUIT}" frozen-gentle "(.*)\$"; }" == false ]]; then GENTLE=off; else GENTLE=on; fi
+item desktop frozen-gentle switch "${ gettext "Wait before asking"; }" \
+    "${ gettext "For half a minute an app that stops responding only greys a little, with a chip to quit it; then the question."; }" \
+    "${GENTLE}" windows#when-an-app-stops-responding
 
 # The quick note is offered once the Notes command takes it
 NOTE_CAPTURE=false
