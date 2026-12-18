@@ -10,6 +10,7 @@
 // into its find box is in memory only, for as long as it is open.
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -308,8 +309,11 @@ export class Whole {
             console.warn(`Amethystora UI: the whole strip's grab was not released: ${e.message}`);
         }
         this._engine.boxHidden--;
-        if (window && this._engine.info(window)?.strip && !window.minimized)
+        if (window && this._engine.info(window)?.strip && !window.minimized) {
+            // Picked here: no other app's jump (back.js)
+            this._engine.steeredAt = GLib.get_monotonic_time() / 1000;
             Main.activateWindow(window);
+        }
         else if (view.strip.selected)
             this._engine.updateBox(view.strip);
         view.actor.reactive = false;

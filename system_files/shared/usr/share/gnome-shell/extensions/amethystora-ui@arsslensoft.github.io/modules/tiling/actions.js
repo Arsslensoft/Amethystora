@@ -2,6 +2,7 @@
 // and acts inside it; a key for the window itself acts on the window the session is on, or on the focused one, and
 // starts nothing. The screen keys end a session first.
 
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
@@ -54,7 +55,14 @@ export class Actions {
     table() {
         const once = Meta.KeyBindingFlags.IGNORE_AUTOREPEAT;
         const table = new Map();
-        const add = (name, run, flags = Meta.KeyBindingFlags.NONE) => table.set(name, {run, flags});
+        // Each key notes when it acted: what it focuses is no other app's jump (back.js)
+        const add = (name, run, flags = Meta.KeyBindingFlags.NONE) => table.set(name, {
+            run: context => {
+                this.engine.steeredAt = GLib.get_monotonic_time() / 1000;
+                return run(context);
+            },
+            flags,
+        });
         for (const name of Object.keys(SESSION))
             add(name, context => this.tiling.sessions.begin(name, context));
         const perWindow = {

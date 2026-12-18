@@ -158,7 +158,7 @@ const config = {config: {keepTyping: true}};
 // ---- R9-15 The whole strip at once (whole.js) ----
 {
     const W = await load('whole.js', {
-        'gi://Clutter': {}, 'gi://Mtk': {}, 'gi://Shell': {}, 'gi://St': {},
+        'gi://Clutter': {}, 'gi://GLib': {}, 'gi://Mtk': {}, 'gi://Shell': {}, 'gi://St': {},
         'resource:///org/gnome/shell/extensions/extension.js': gettext,
         'resource:///org/gnome/shell/ui/background.js': {}, 'resource:///org/gnome/shell/ui/main.js': {},
         './config.js': {config: {wholeStrip: true}}, './backgrounds.js': {backgroundActor: () => null},

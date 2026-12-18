@@ -3,8 +3,9 @@
 // offers "Back to Text Editor" for a minute, and Super+Alt+Backspace (jump-back) does the same: the strip goes back to the
 // window and the place it was in. Going back is a jump too, so the key a second time returns.
 //
-// Not a jump: moving along the strip with its keys (a navigation ends with the window already in view), a window the
-// person could see, and a change made in the overview. One window and one strip place are kept, in memory, for
+// Not a jump: moving along the strip with its keys (a navigation, or any of the tiling's own keys: Super+End to a window
+// far along), a window picked in the whole strip, a window the person could see, a change made in the overview, and one
+// chosen in a switcher or menu that holds the keyboard (Alt+Tab). One window and one strip place are kept, in memory, for
 // KEEP_S; nothing runs meanwhile but the pill's own minute.
 
 import GLib from 'gi://GLib';
@@ -17,6 +18,8 @@ import {config} from './config.js';
 
 // How long the way back is offered, in seconds
 export const KEEP_S = 60;
+// A focus this soon after one of the tiling's own keys (or a pick in the whole strip) is that key's doing
+export const STEERED_MS = 1000;
 
 // Whether a change of the keyboard's window is a jump the strip made for another app: from a window the strip showed to one
 // it did not show at all, outside a navigation and the overview
@@ -37,7 +40,9 @@ export class Back {
             return;
         }
         this._returning = null;
-        if (!isJump({from, to: window, hidden, navigating: !!this._engine.session, overview: Main.overview.visible}))
+        const steered = GLib.get_monotonic_time() / 1000 - (this._engine.steeredAt ?? -Infinity) < STEERED_MS;
+        const navigating = !!this._engine.session || steered || Main.modalCount > 0;
+        if (!isJump({from, to: window, hidden, navigating, overview: Main.overview.visible}))
             return;
         const fromInfo = this._engine.info(from);
         if (!fromInfo?.strip)
