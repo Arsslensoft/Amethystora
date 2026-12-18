@@ -199,6 +199,29 @@ export class SettingsProvider {
         return ids.slice(0, max);
     }
 
+    // What Tab shows for a setting (search/actions.js, R8-24): its other values, set right there, and Open in Control
+    actionsFor(id) {
+        const itemId = /^(?:set|act|open):([^:]+)/.exec(id)?.[1];
+        const item = (this._items ?? []).find(other => other?.id === itemId);
+        if (!item)
+            return [];
+        const actions = [];
+        if (item.available !== false) {
+            for (const choice of Array.isArray(item.choices) ? item.choices : []) {
+                if (!choice || choice.value === item.state || typeof choice.title !== 'string' || !runnable(choice.command))
+                    continue;
+                const terminal = choice.terminal === true;
+                actions.push({label: choice.title, run: () => {
+                    finished(terminal ? [IN_TERMINAL, '--', ...choice.command] : choice.command)
+                        .then(() => this._items && this._read());
+                }});
+            }
+        }
+        if (PAGES.includes(item.page))
+            actions.push({label: _('Open in Control'), run: () => finished(['amethystora-control', item.page])});
+        return actions;
+    }
+
     activateResult(id) {
         const result = this._found.get(id) ?? this._previous.get(id);
         if (!result)

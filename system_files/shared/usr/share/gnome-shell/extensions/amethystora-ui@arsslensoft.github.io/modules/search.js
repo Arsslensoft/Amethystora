@@ -29,6 +29,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import {Providers, resultsOf} from './search/providers.js';
 import {Section} from './search/section.js';
 import {Glance, fileOf} from './search/glance.js';
+import {ResultActions} from './search/actions.js';
 import {cancelPastes, giveBackTextInput} from './emoji/paste.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.search';
@@ -129,6 +130,8 @@ export class Search {
         this._box.add_action_full('amethystora-search-keys', Clutter.EventPhase.CAPTURE, this._keys);
         // Over the windows, under their menus, the on-screen keyboard and the screenshot tool
         Main.layoutManager.addChrome(this._box);
+        // Tab on a result shows what it can do (R8-24, search/actions.js), while the key `actions` is on
+        this._actions = new ResultActions(this._box, this._ext);
 
         // The overview gets its search back before it lays it out
         Main.overview.connectObject('showing', () => this._giveBack(), this);
@@ -214,6 +217,8 @@ export class Search {
         this._keys = null;
         this._spaceHint?.destroy();
         this._spaceHint = null;
+        this._actions?.destroy();
+        this._actions = null;
         this._box?.destroy();
         this._box = null;
     }
@@ -341,6 +346,7 @@ export class Search {
     // frame, once the result that was opened (or its menu) has finished: hiding the box would empty the results
     // under it, since GNOME empties its search when it stops being shown; 'now' gives it back at once
     _close(how) {
+        this._actions?.close();
         this._stop();
         if (!this._lent)
             return;
@@ -506,6 +512,13 @@ export class Search {
         if (!this._open || this._glancing)
             return Clutter.EVENT_PROPAGATE;
         const modifiers = state & MODIFIERS;
+        // Tab: what the result in focus, or the one Enter would open, can do (off: Tab moves between the results)
+        if (keyval === Clutter.KEY_Tab && modifiers === 0 && !(state & Clutter.ModifierType.SHIFT_MASK) &&
+            this._settings.get_boolean('actions')) {
+            const result = this._actionTarget();
+            if (result && this._actions?.open(result))
+                return Clutter.EVENT_STOP;
+        }
         if (modifiers === Clutter.ModifierType.CONTROL_MASK) {
             let digit = keyval >= Clutter.KEY_1 && keyval <= Clutter.KEY_9 ? keyval - Clutter.KEY_1 + 1 : 0;
             if (!digit && keyval >= Clutter.KEY_KP_1 && keyval <= Clutter.KEY_KP_9)
@@ -553,6 +566,18 @@ export class Search {
     _resultOf(actor) {
         for (let at = actor; at && at !== this._box; at = at.get_parent()) {
             if (at instanceof GnomeSearch.SearchResult)
+                return at;
+        }
+        return null;
+    }
+
+    // The result Tab acts on: the one with the keyboard (an app's tile too), else, from the field, the one Enter opens
+    _actionTarget() {
+        const focus = global.stage.get_key_focus();
+        if (focus === this._lent?.entry.clutter_text)
+            return this._view?._defaultResult ?? this.results()[0] ?? null;
+        for (let at = focus; at && at !== this._box; at = at.get_parent()) {
+            if (at instanceof GnomeSearch.SearchResult || (at instanceof AppDisplay.AppIcon && at.app))
                 return at;
         }
         return null;
@@ -753,7 +778,7 @@ export class Search {
                 this._spaceHint = null;
             });
         }
-        this._spaceHint.text = _('Space previews');
+        this._spaceHint.text = this._settings.get_boolean('actions') ? _('Space previews · Tab for more') : _('Space previews');
         const content = wanted.get_child();
         if (this._spaceHint.get_parent() !== content) {
             this._spaceHint.get_parent()?.remove_child(this._spaceHint);

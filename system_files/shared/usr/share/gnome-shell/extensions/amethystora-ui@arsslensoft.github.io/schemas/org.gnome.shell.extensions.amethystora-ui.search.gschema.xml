@@ -104,5 +104,10 @@
       <summary>Will a game run?</summary>
       <description>After "game:" and a game's name, what a community list of games and their anti-cheat says of it on Linux, from a copy in the image: nothing is looked up on the network. It says what the list says, with the day its entry changed, and never that a game will run. `ame desktop search game` turns it off.</description>
     </key>
+    <key name="actions" type="b">
+      <default>true</default>
+      <summary>Search results you can act on</summary>
+      <description>In the search box, Tab on a result shows what it can do: an app's own actions, Open with, Show in folder, Copy path and Send to phone for a file, Bring here and Close for a window, a setting's other values. Off, Tab moves between the results.</description>
+    </key>
   </schema>
 </schemalist>

@@ -1891,6 +1891,10 @@ for file in "${UI_EXTENSION}/modules/pointer/typing.js"; do
     test -s "${file}"
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController')" ]]
 done
+# Search results you can act on (R8-24), on: Tab in the search box
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search actions)" == true ]]
+grep -q '^search-actions STATE="":' /usr/share/amethystora/just/desktop.just
+test -s "${UI_EXTENSION}/modules/search/actions.js"
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \

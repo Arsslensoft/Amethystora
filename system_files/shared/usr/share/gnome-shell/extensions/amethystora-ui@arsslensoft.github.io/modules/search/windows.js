@@ -89,6 +89,26 @@ export class WindowsProvider {
         return ids.slice(0, max);
     }
 
+    // What Tab shows for a window (search/actions.js, R8-24): Bring here, when it is on another workspace, and Close.
+    // Taking it to a place on the strip is the tiling's to do, and is not offered here.
+    actionsFor(id) {
+        const window = this._window(id);
+        if (!window)
+            return [];
+        const actions = [];
+        const here = global.workspace_manager.get_active_workspace();
+        const workspace = window.get_workspace();
+        if (workspace && workspace !== here && !window.is_on_all_workspaces()) {
+            actions.push({label: _('Bring here'), run: () => {
+                window.change_workspace(here);
+                window.activate(global.get_current_time());
+            }});
+        }
+        if (window.can_close())
+            actions.push({label: _('Close'), run: () => window.delete(global.get_current_time())});
+        return actions;
+    }
+
     // As GNOME's activateWindow does, without asking the overview to go: GNOME's result does that itself, which the
     // search box answers by closing
     activateResult(id) {

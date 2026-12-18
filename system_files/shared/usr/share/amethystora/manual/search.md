@@ -74,6 +74,20 @@ it keeps nothing; words it cannot read just search as usual. `ame desktop search
 - **Glance**: with the keyboard on a file Files found (`↓` to it), `Space` shows it without opening it. `↑` and `↓` go
   to the other files found; `Space` again closes it, and the search is still there.
 
+### Results you can act on
+
+In the search box, `Tab` on a result (or `Tab` right after typing, for the result `Enter` would open) shows what it can
+do, so there is no second trip:
+
+- an **app**: its own actions, such as *New Window* or *New Private Window*, and *Quit*;
+- a **file**: *Open with* each app its type is given to, *Show in folder*, *Copy path*, and *Send to phone* while a
+  paired phone is near;
+- an **open window**: *Bring here* when it is on another workspace, and *Close*;
+- a **setting**: its other values, changed right there, and *Open in Control*.
+
+`↑` and `↓` choose, `Enter` does it, and `Esc`, `←` or `Tab` again go back to the result. `ame desktop search-actions
+off` gives `Tab` back its old use, moving between the results.
+
 ## Offered, and off
 
 Three more answers are off until you turn them on:

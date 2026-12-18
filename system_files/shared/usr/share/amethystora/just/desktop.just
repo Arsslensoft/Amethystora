@@ -986,6 +986,34 @@ pointer-hide-typing STATE="":
             ;;
     esac
 
+# Search results you can act on (R8-24): Tab on a result in the search box shows what it can do (STATE: on or off;
+# without it, it flips). Off, Tab moves between the results.
+[positional-arguments]
+search-actions STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.search
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" actions)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" actions true
+            echo "$(gettext "In the search box, Tab on a result shows what it can do.")"
+            ;;
+        off)
+            gsettings set "${schema}" actions false
+            echo "$(gettext "In the search box, Tab moves between the results.")"
+            ;;
+        *)
+            echo "usage: ame desktop search-actions on|off"
+            exit 64
+            ;;
+    esac
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":
