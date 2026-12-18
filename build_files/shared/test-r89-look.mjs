@@ -115,6 +115,70 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
     for (const [id, names] of [['org.gnome.Nautilus.desktop', ['org.gnome.Nautilus']], ['some-old-tool.desktop', ['some-old-tool']],
         ['firefoxish.desktop', ['firefoxish']]])
         check(!isLogo(id, names), `${id}: taken for a maker's mark`);
+
+    // plates.js with stand-ins: an icon, a texture, an app
+    class ThemedIcon { constructor(names) { this._names = names; } get_names() { return this._names; } }
+    class FileIcon {}
+    class Icon {
+        constructor() { this.classes = new Set(); this.style = null; this.icon_size = 0; this.handlers = []; }
+        add_style_class_name(c) { this.classes.add(c); }
+        remove_style_class_name(c) { this.classes.delete(c); }
+        set_style(st) { this.style = st; }
+        connectObject(sig, fn) { this.handlers.push(fn); }
+        disconnectObject() { this.handlers = []; }
+    }
+    const idles = [];
+    const {Plates} = await loadWith('modules/appgrid/plates.js', {
+        'gi://Gio': {ThemedIcon, FileIcon, Cancellable: class { cancel() {} is_cancelled() { return false; } }},
+        'gi://GLib': {idle_add: (p, fn) => { idles.push(fn); return idles.length; }, source_remove() {}, PRIORITY_LOW: 300,
+            SOURCE_CONTINUE: true, SOURCE_REMOVE: false},
+        'gi://Shell': {App: {prototype: {}}},
+        'gi://St': {Icon, IconTheme: class {}, IconLookupFlags: {}, Settings: {get: () => ({})}, TextureCache: {get_default: () => ({connectObject() {}, disconnectObject() {}})}},
+        'resource:///org/gnome/shell/extensions/extension.js': {InjectionManager: class { overrideMethod() {} clear() {} }},
+        './shape.js': {drawnByTheme: () => false, oddShape: () => 'disc'},
+        './logos.js': {isLogo},
+    });
+    const plates = new Plates({connectObject() {}, disconnectObject() {}, get_boolean: () => true}, null);
+    plates.enable();
+    const asked = [];
+    plates._ask = icon => asked.push(icon.key);
+    const app = (id, name) => ({get_id: () => id, get_icon: () => new ThemedIcon([name])});
+    const dress = (a, size = 64) => {
+        const t = new Icon();
+        plates._dress(a, t, size);
+        return t;
+    };
+    // Every odd icon gets an answer of true here; a logo is never even looked at
+    for (const [id, name] of [['firefox.desktop', 'firefox'], ['steam.desktop', 'steam'], ['com.vscodium.codium.desktop', 'com.vscodium.codium']]) {
+        plates._answers.set(`n:${name}`, true);
+        const t = dress(app(id, name));
+        check(!t.classes.has('amethystora-icon-plate') && t.style === null, `${id} got a plate`);
+    }
+    // Two textures of one icon asked for before its answer: both wait, one look-up, both plated by the answer
+    const other = app('some-old-tool.desktop', 'some-old-tool');
+    const first = dress(other), second = dress(other, 32);
+    check(plates._waiting.get('n:some-old-tool')?.size === 2, 'a texture asked for while its answer is pending does not wait');
+    while (idles.length && idles[0]() !== false)
+        ;
+    idles.shift();
+    check(asked.length === 1, `asked ${asked.length} times`);
+    plates._answer('n:some-old-tool', true);
+    check(first.classes.has('amethystora-icon-plate') && second.classes.has('amethystora-icon-plate') && second.icon_size < 32,
+        'waiting textures not plated');
+    check(plates._waiting.size === 0 && plates.stats.dressed === 2, 'the plated are not remembered');
+    // An answer that came at once (no theme file): the texture is not left waiting with a handler on it
+    plates._ask = icon => plates._answer(icon.key, false);
+    const at_once = dress(app('x.desktop', 'x'));
+    while (idles.length) {
+        if (idles[0]() === false)
+            idles.shift();
+    }
+    check(plates._waiting.size === 0 && at_once.handlers.length === 0, 'a texture left waiting after its answer');
+    // Off: every plate taken off where it is, at its size
+    plates._settings.get_boolean = () => false;
+    plates._sync();
+    check(!first.classes.has('amethystora-icon-plate') && first.style === null && first.icon_size === 64 && second.icon_size === 32,
+        'turning plates off leaves plates');
 }
 
 // ---- R8-22: the pointer steps aside --------------------------------------------------------------------------------
