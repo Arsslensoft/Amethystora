@@ -167,7 +167,7 @@
     <key name="come-back" type="b">
       <default>true</default>
       <summary>Remind me in the window menu</summary>
-      <description>The window menu's Remind me brings the window back in an hour, tonight or tomorrow morning (Later's times), with a notification that says why; a closed one is offered as its app. Kept in memory only: the app's id and the time, never a title. `ame desktop come-back on|off` and Control write it.</description>
+      <description>The window menu's Remind me brings the window back in an hour, tonight or tomorrow morning (Later's times), with a notification that says why; a closed one is offered as its app. Kept across a restart as the app and the time, never a title (~/.local/state/amethystora/comeback.json, 0600; taken away when this is turned off). `ame desktop windows come-back on|off` and Control write it.</description>
     </key>
     <key name="reopen" type="b">
       <default>true</default>

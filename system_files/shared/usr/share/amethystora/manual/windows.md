@@ -102,9 +102,10 @@ notification's **Later**). At that time the window comes back, the strip gliding
 with **Later** (an hour more) and **Done**. While you are typing in another window it does not take the keyboard: the
 notification offers **Go there** instead. If the window was closed meanwhile, it offers to open the app again.
 
-Its menu then shows **Reminder at 15:32 · Cancel**. What waits is kept in memory only, the app and the time, never a
-title; it lasts through a locked screen and is forgotten when you log out. `ame desktop windows come-back off` takes
-**Remind me** away and forgets.
+Its menu then shows **Reminder at 15:32 · Cancel**. A reminder is kept across a restart as the app and the time, never
+a title, in `~/.local/state/amethystora/comeback.json` (yours alone to read). After a restart it offers to open the app,
+since the window is gone; one that came due while the computer was off comes when you log in, unless it is more than a
+day and a half old. `ame desktop windows come-back off` takes **Remind me** away and forgets, the file too.
 
 ## Window settings
 

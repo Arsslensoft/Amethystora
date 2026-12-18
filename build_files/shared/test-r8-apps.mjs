@@ -6,7 +6,7 @@
 
 import {ASK_AFTER, NEVER, appKey, appOfCommand, kindKey, readOpens} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwithrules.js';
-import {LATEST_S, choices, dueAt} from
+import {LATEST_S, SAVED_MAX, choices, dueAt, readSaved, savedText} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comebackrules.js';
 
 const failures = [];
@@ -96,6 +96,22 @@ same('not a choice', dueAt('never', now, times), null);
 same('never further than the latest', dueAt('morning', at(2026, 12, 18, 9, 1), times) - at(2026, 12, 18, 9, 1) <= LATEST_S * 1000, true);
 same('the menu\'s choices in the afternoon', choices(now, times), ['hour', 'evening', 'morning']);
 same('the menu\'s choices at night', choices(at(2026, 12, 18, 22, 0), times), ['hour', 'morning']);
+
+// What is kept across a restart: an app's id and a time, nothing else, no older or further than a day and a half
+const kept = savedText([{app: 'org.gnome.TextEditor.desktop', at: now + 1000, window: {}, name: 'Text Editor', title: 'x'},
+    {app: 'window:12', at: now}]);
+same('the file holds the app and the time only', kept,
+    JSON.stringify({version: 1, items: [{app: 'org.gnome.TextEditor.desktop', at: now + 1000}]}));
+same('read back', readSaved(kept, now), [{app: 'org.gnome.TextEditor.desktop', at: now + 1000}]);
+same('a day old comes', readSaved(JSON.stringify({version: 1, items: [{app: 'a.desktop', at: now - 24 * 3600 * 1000}]}), now).length, 1);
+same('older than the latest is dropped',
+    readSaved(JSON.stringify({version: 1, items: [{app: 'a.desktop', at: now - LATEST_S * 1000 - 1}]}), now), []);
+same('further than the latest is dropped',
+    readSaved(JSON.stringify({version: 1, items: [{app: 'a.desktop', at: now + LATEST_S * 1000 + 1}]}), now), []);
+same('not a desktop id', readSaved(JSON.stringify({version: 1, items: [{app: '../x', at: now}, {app: 'a.desktop', at: 'x'}]}), now), []);
+same('another version', readSaved(JSON.stringify({version: 2, items: [{app: 'a.desktop', at: now}]}), now), []);
+same('not JSON', readSaved('{', now), []);
+same('at most SAVED_MAX', readSaved(savedText(Array.from({length: 30}, (_, i) => ({app: 'a.desktop', at: now + i}))), now).length, SAVED_MAX);
 
 if (failures.length > 0) {
     console.log(failures.join('\n'));

@@ -49,3 +49,36 @@ export function dueAt(kind, now, times) {
 export function choices(now, times) {
     return ['hour', 'evening', 'morning'].filter(kind => dueAt(kind, now, times) !== null);
 }
+
+// What is kept across a restart (~/.local/state/amethystora/comeback.json): at most this many, each an app's id and a time
+export const SAVED_MAX = 20;
+const APP_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}\.desktop$/;
+
+// The file's reminders, as [{app, at}]: those of a desktop id and a time no further back than LATEST_S (an older one is
+// dropped, not shown) nor further on than it, the soonest first, at most SAVED_MAX. Anything else in it is left out.
+export function readSaved(text, now) {
+    let data = null;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        return [];
+    }
+    if (data?.version !== 1 || !Array.isArray(data.items))
+        return [];
+    const span = LATEST_S * 1000;
+    return data.items
+        .filter(item => typeof item?.app === 'string' && APP_ID.test(item.app) && Number.isFinite(item.at) &&
+            item.at >= now - span && item.at <= now + span)
+        .map(item => ({app: item.app, at: item.at}))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, SAVED_MAX);
+}
+
+// The file's text for what waits: an app's id and a time each, nothing else
+export function savedText(items) {
+    const kept = items.filter(item => typeof item.app === 'string' && APP_ID.test(item.app))
+        .map(item => ({app: item.app, at: item.at}))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, SAVED_MAX);
+    return JSON.stringify({version: 1, items: kept});
+}

@@ -1881,6 +1881,18 @@ env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/
 # Round 8's apps group (spec-apps.md): R8-13 reads only what Files opened from the recent files, and keeps a kind and an
 # app, never a file; R8-03's times
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r8-apps.mjs
+# R8-03 keeps its reminders across a restart as the app and the time only (test-r8-apps.mjs reads savedText), in a
+# file of its own, 0600, written and read without blocking the shell
+COMEBACK=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+grep -q "'comeback.json'" "${COMEBACK}"
+grep -q 'Gio.FileCreateFlags.PRIVATE' "${COMEBACK}"
+grep -q 'replace_contents_bytes_async' "${COMEBACK}"
+grep -q 'load_contents_async' "${COMEBACK}"
+if grep -nE '_sync\(|file_get_contents|replace_contents\(' "${COMEBACK}"; then
+    echo "R8-03 blocks the shell to keep its reminders" >&2
+    exit 1
+fi
+grep -q "map(item => ({app: item.app, at: item.at}))" "${COMEBACK%/*}/comebackrules.js"
 TALLY="${UI_EXTENSION}/modules/lib/tally.js"
 test -s "${TALLY}"
 [[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]
