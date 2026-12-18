@@ -84,12 +84,23 @@ export class ResultActions {
         menu.connect('open-state-changed', (m, open) => {
             if (open)
                 return;
-            // After the menu's own closing is done: back to the result, which is still in the box
+            // After the menu's own closing is done: back to the result, if it is still in the box (a new search may
+            // have destroyed it meanwhile)
+            let gone = false;
+            const destroyId = result.connect('destroy', () => {
+                gone = true;
+            });
             GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                if (!gone)
+                    result.disconnect(destroyId);
                 if (this._menu === menu)
                     this._destroyMenu();
-                if (result.get_stage?.() && this._box?.contains(result))
-                    result.grab_key_focus();
+                try {
+                    if (!gone && result.get_stage?.() && this._box?.contains(result))
+                        result.grab_key_focus();
+                } catch (e) {
+                    // The result was let go meanwhile: nothing to go back to
+                }
                 return GLib.SOURCE_REMOVE;
             });
         });
