@@ -187,8 +187,8 @@ export class OpenWith {
             this._counts.add(NEVER, kind);
         });
         notification.connect('destroy', () => {
-            // Asked once: dismissed unanswered is a No
-            if (!answered)
+            // Asked once: dismissed unanswered is a No; taken away by the lock it is no answer, and asks again
+            if (!answered && !Main.sessionMode.isLocked)
                 this._counts.forget(kind, key);
             if (this._notice === notification)
                 this._notice = null;
