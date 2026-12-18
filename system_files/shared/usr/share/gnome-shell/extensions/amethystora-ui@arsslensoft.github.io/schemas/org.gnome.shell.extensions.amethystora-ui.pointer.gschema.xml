@@ -19,5 +19,10 @@
       <summary>A larger pointer on dense screens</summary>
       <description>On a screen with small pixels shown at 100%, the pointer is drawn one size larger (32 in place of 24). A size chosen in Settings is kept.</description>
     </key>
+    <key name="hide-typing" type="b">
+      <default>true</default>
+      <summary>The pointer steps aside while you type</summary>
+      <description>When you start typing, the pointer hides; it is back as soon as the mouse, the touchpad, a pen or a finger is used. Only the kind of device used last is known, never a key. Hiding is not a move, so nothing that follows the pointer reacts.</description>
+    </key>
   </schema>
 </schemalist>

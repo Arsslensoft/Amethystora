@@ -18,6 +18,7 @@ source "$(dirname "$0")/lib.sh"
 R89_KEYS=(
     # 'org.gnome.shell.extensions.amethystora-ui.tiling example-key true'   # R8-NN (an example: delete nothing above, add below)
     'org.gnome.shell.extensions.amethystora-ui.appgrid plates true'   # R8-20
+    'org.gnome.shell.extensions.amethystora-ui.pointer hide-typing true'   # R8-22
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

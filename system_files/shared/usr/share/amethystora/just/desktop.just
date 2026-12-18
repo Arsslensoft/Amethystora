@@ -958,6 +958,34 @@ icon-plates STATE="":
             ;;
     esac
 
+# The pointer steps aside (R8-22): it hides when you start typing and is back when the mouse or touchpad is used; only
+# the kind of device used last is known, never a key (STATE: on or off; without it, it flips)
+[positional-arguments]
+pointer-hide-typing STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" hide-typing)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" hide-typing true
+            echo "$(gettext "The pointer steps aside while you type, and is back when you move the mouse.")"
+            ;;
+        off)
+            gsettings set "${schema}" hide-typing false
+            echo "$(gettext "The pointer stays where it is while you type.")"
+            ;;
+        *)
+            echo "usage: ame desktop pointer-hide-typing on|off"
+            exit 64
+            ;;
+    esac
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":

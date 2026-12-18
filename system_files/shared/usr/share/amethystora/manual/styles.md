@@ -200,6 +200,16 @@ On a screen with small pixels shown at 100% (a 14-inch 2560×1600 laptop, a 27-i
 one size larger, 32 in place of 24. A screen scaled to 200% already doubles it, and a size you chose in Settings is
 always kept. `ame desktop pointer-dense off` turns it off.
 
+### The pointer steps aside
+
+When you start typing, the pointer hides, so the arrow never sits on the word you are writing. It is back as soon as
+you move the mouse, touch the touchpad, or use a pen or a finger, right where it was. Hiding it is not a move, so it
+never switches the strip or the screen that follows the pointer. On by default; `ame desktop pointer-hide-typing off`
+keeps it on the screen.
+
+Only the kind of device you used last is known, a keyboard or something else, and only when that changes: never
+which key, and nothing at all while you go on typing.
+
 ## Rounded screen corners
 
 A small black curve in each corner of the laptop's own screen, over everything, so the screen reads as one rounded

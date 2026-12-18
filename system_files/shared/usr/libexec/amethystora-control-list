@@ -429,6 +429,7 @@ gsettings_read hints org.gnome.shell.extensions.amethystora-ui.hints enabled
 gsettings_read app-grid org.gnome.shell.extensions.amethystora-ui.appgrid recent
 # Rounds 8 and 9, the look group: icon plates (R8-20)
 gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid plates
+gsettings_read hide-typing org.gnome.shell.extensions.amethystora-ui.pointer hide-typing
 gsettings_read sound org.gnome.desktop.sound
 gsettings_read audio org.gnome.shell.extensions.amethystora-ui.audio
 read_in_background sink pactl get-default-sink
@@ -1613,6 +1614,14 @@ USAGE="ame desktop icon-plates on|off"
 item desktop icon-plates switch "${ gettext "Every icon the same shape"; }" \
     "${ gettext "An icon that breaks the row sits on a soft plate in the accent's colour. Icons you chose are left as they are."; }" \
     "${PLATES}" styles#every-icon-the-same-shape
+# ...the pointer steps aside while you type (R8-22)
+if [[ "${ said hide-typing; }" == false ]]; then HIDE_TYPING=off; else HIDE_TYPING=on; fi
+[[ "${ ended hide-typing; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop pointer-hide-typing
+USAGE="ame desktop pointer-hide-typing on|off"
+item appearance pointer-hide-typing switch "${ gettext "The pointer steps aside"; }" \
+    "${ gettext "It hides when you start typing and is back as soon as you move the mouse."; }" \
+    "${HIDE_TYPING}" styles#the-pointer-steps-aside
 
 # Motion (org.gnome.shell.extensions.amethystora-ui.motion): how a window goes into the dock and comes back, and how
 # workspaces change. Reduce motion is Comfort's, on the Appearance page.

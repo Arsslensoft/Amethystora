@@ -485,6 +485,7 @@ org.gnome.shell.extensions.amethystora-ui.tiling cycle-width-steps [0.3819500000
 org.gnome.shell.extensions.amethystora-ui.tiling winprops @as []
 org.gnome.shell.extensions.amethystora-ui.pointer shake 'off'
 org.gnome.shell.extensions.amethystora-ui.pointer dense true
+org.gnome.shell.extensions.amethystora-ui.pointer hide-typing true
 org.gnome.shell.extensions.amethystora-ui.glass material 'prism'
 org.gnome.shell.extensions.amethystora-ui.glass solid false
 org.gnome.shell.extensions.amethystora-ui.windows snap-chooser ['<Super>z']
@@ -648,7 +649,7 @@ echo '{"version": 1}' >"${T}/empty.json"
 jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew.formulae = ["fd", "someone/tools/lint"]
     | .settings.keybindings["org.gnome.desktop.wm.keybindings"].close = ["<Super>c"]
     | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"]}
-    | .settings.pointer = {"shake": "off", "dense": false}
+    | .settings.pointer = {"shake": "off", "dense": false, "hide-typing": false}
     | .settings.glass = {"material": "frost", "solid": true}
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
     | .settings.dock += {"magnify": "off", "folders": {"Writing": ["org.gnome.Nautilus.desktop", "firefox.desktop"]}}
@@ -679,6 +680,7 @@ grep -qxF '  ~ the dock'"'"'s magnify: "off", in place of "lift"' <<<"${out}"
 grep -qxF '  ~ the dock'"'"'s folders: {"Writing":["org.gnome.Nautilus.desktop","firefox.desktop"]}, in place of {"Jeux d'"'"'enfants":["org.gnome.Nautilus.desktop","firefox.desktop"]}' <<<"${out}"
 grep -qxF '  ~ the pointer'"'"'s shake: "off", in place of "beacon"' <<<"${out}"
 grep -qxF "  ~ the pointer's dense: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the pointer's hide-typing: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the glass'"'"'s material: "frost", in place of "clear"' <<<"${out}"
 grep -qxF "  ~ the glass's solid: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the tiling's window-gap: 20, in place of 12" <<<"${out}"
@@ -756,6 +758,7 @@ grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
 grep -qx "gsettings set ${TILING} animation-time 0.5" "${LOG}"
 grep -qxF "gsettings set ${POINTER} shake \"off\"" "${LOG}"
 grep -qx "gsettings set ${POINTER} dense false" "${LOG}"
+grep -qx "gsettings set ${POINTER} hide-typing false" "${LOG}"
 grep -qxF "gsettings set ${GLASS} material \"frost\"" "${LOG}"
 grep -qx "gsettings set ${GLASS} solid true" "${LOG}"
 grep -qx "gsettings set ${WINDOWS} dim false" "${LOG}"

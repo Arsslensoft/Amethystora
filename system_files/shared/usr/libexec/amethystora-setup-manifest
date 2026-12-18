@@ -68,7 +68,7 @@ TILING_KEYS=(window-gap horizontal-margin vertical-margin vertical-margin-bottom
     workspace-colors)
 # The pointer module's keys amethystora-setup's POINTER_KEYS takes (test-setup.sh holds the two to the schema)
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
-POINTER_KEYS=(shake dense)
+POINTER_KEYS=(shake dense hide-typing)
 # The glass's keys amethystora-setup's GLASS_KEYS takes: which glass, and Reduce transparency
 GLASS=org.gnome.shell.extensions.amethystora-ui.glass
 GLASS_KEYS=(material solid blur-frost blur-prism blur-clear tint-frost tint-prism tint-clear)
