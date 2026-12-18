@@ -103,9 +103,13 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
 // ---- R8-20: never behind a maker's mark, and every icon waiting for its answer is plated when it comes -------------
 {
     const {LOGOS, isLogo} = await load('modules/appgrid/logos.js');
-    // The packs and the plates read one list
-    check(/from '\.\.\/system_files\/[^']*\/modules\/appgrid\/logos\.js'/.test(fs.readFileSync(new URL('../../branding/icons.mjs', import.meta.url), 'utf8')) &&
-        !/const LOGOS =/.test(fs.readFileSync(new URL('../../branding/icons.mjs', import.meta.url), 'utf8')), 'branding/icons.mjs keeps a list of its own');
+    // The packs and the plates read one list (in the checkout: the image's build context has no branding/icons.mjs)
+    const packs = new URL('../../branding/icons.mjs', import.meta.url);
+    if (fs.existsSync(packs)) {
+        const text = fs.readFileSync(packs, 'utf8');
+        check(/from '\.\.\/system_files\/[^']*\/modules\/appgrid\/logos\.js'/.test(text) && !/const LOGOS =/.test(text),
+            'branding/icons.mjs keeps a list of its own');
+    }
     check(LOGOS instanceof RegExp, 'no LOGOS');
     for (const [id, names] of [['firefox.desktop', ['firefox']], ['org.mozilla.firefox.desktop', ['org.mozilla.firefox']],
         ['steam.desktop', ['steam']], ['com.valvesoftware.Steam.desktop', ['com.valvesoftware.Steam']],
