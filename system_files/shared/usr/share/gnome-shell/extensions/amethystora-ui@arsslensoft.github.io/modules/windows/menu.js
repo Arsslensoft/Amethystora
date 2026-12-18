@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {WindowMenu} from 'resource:///org/gnome/shell/ui/windowMenu.js';
-import {PopupSeparatorMenuItem} from 'resource:///org/gnome/shell/ui/popupMenu.js';
+import {PopupSeparatorMenuItem, PopupSubMenuMenuItem} from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 export class MenuHook {
     // lines(menu, window) adds the parts' lines to a menu GNOME has just built, and returns them in order
@@ -68,6 +68,9 @@ export class MenuHook {
         // Each goes just before the last separator, in the order given
         for (const item of items) {
             menu.moveMenuItem(item, separator);
+            // GNOME moves a submenu's line but not its list, which stays where it was added, after Close
+            if (item instanceof PopupSubMenuMenuItem && item.menu?.actor?.get_parent() === menu.box)
+                menu.box.set_child_above_sibling(item.menu.actor, item.actor);
             separator++;
         }
     }
