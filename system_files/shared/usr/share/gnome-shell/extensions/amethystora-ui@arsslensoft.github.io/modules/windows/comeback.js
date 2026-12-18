@@ -31,6 +31,14 @@ const BUSY_MS = 2000;
 // What waits: {window (null once it closed), app (its id), name (the app's name), at (ms since the epoch)}
 let waiting = [];
 let notices = new Set();
+// The running part, for the notifications' buttons, which outlive a lock: null while it is stopped
+let current = null;
+
+// To the window, while it is still there
+function go(window) {
+    if (window.get_compositor_private() && window.get_workspace())
+        Main.activateWindow(window);
+}
 
 export class ComeBack {
     constructor(module) {
@@ -38,6 +46,7 @@ export class ComeBack {
     }
 
     enable() {
+        current = this;
         // Back from the lock: a window closed meanwhile is its app; what came due meanwhile comes now
         for (const item of waiting) {
             if (!item.window?.get_compositor_private())
@@ -51,6 +60,7 @@ export class ComeBack {
         this._disarm();
         for (const item of waiting)
             item.window?.disconnectObject(this);
+        current = null;
         // Kept across the lock only; turned off, or the session ending, forgets it
         if (!Main.sessionMode.isLocked) {
             waiting = [];
@@ -102,7 +112,7 @@ export class ComeBack {
     remind(window, kind, times = this._times()) {
         const at = dueAt(kind, Date.now(), times);
         const app = this._app(window);
-        if (at === null || !app)
+        if (at === null || !app || !window.get_compositor_private())
             return false;
         this.cancel(window);
         const item = {window, app: app.get_id(), name: app.get_name(), at};
@@ -198,14 +208,12 @@ export class ComeBack {
         });
         if (window) {
             if (!brought)
-                notification.addAction(_('Go there'), () => this._go(window));
-            notification.addAction(_('Later'), () => {
-                if (window.get_compositor_private())
-                    this.remind(window, 'hour');
-            });
+                notification.addAction(_('Go there'), () => go(window));
+            // The part that runs when it is pressed, not this one: a lock between stops this one
+            notification.addAction(_('Later'), () => current?.remind(window, 'hour'));
             notification.addAction(_('Done'), () => {});
             // A click on it goes to the window too
-            notification.connect('activated', () => this._go(window));
+            notification.connect('activated', () => go(window));
         } else {
             const app = Shell.AppSystem.get_default().lookup_app(item.app);
             if (app)
@@ -214,12 +222,6 @@ export class ComeBack {
         notification.connect('destroy', () => notices.delete(notification));
         notices.add(notification);
         source.addNotification(notification);
-    }
-
-    // To the window, while it is still there
-    _go(window) {
-        if (window.get_compositor_private() && window.get_workspace())
-            Main.activateWindow(window);
     }
 
     // For the suites: what waits, by app, and when (ms from now)
