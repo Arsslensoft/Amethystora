@@ -99,8 +99,9 @@ export class OpenWith {
                 try {
                     const [, bytes] = file.load_contents_finish(result);
                     resolve(new TextDecoder().decode(bytes));
-                } catch {
-                    resolve(null);
+                } catch (e) {
+                    // No list yet: everything in the one to come is new
+                    resolve(e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null);
                 }
             });
         });
@@ -152,7 +153,10 @@ export class OpenWith {
     }
 
     _ask(mime, kind, key, info) {
-        const what = Gio.content_type_get_description(mime) || mime;
+        // "Plain text document" in the middle of a sentence is "plain text document"; "PDF document" stays as it is
+        let what = Gio.content_type_get_description(mime) || mime;
+        if (/^\p{Lu}\p{Ll}/u.test(what))
+            what = what[0].toLocaleLowerCase() + what.slice(1);
         const name = info.get_name();
         const source = new MessageTray.Source({title: _('Files'), iconName: 'system-file-manager-symbolic'});
         Main.messageTray.add(source);
