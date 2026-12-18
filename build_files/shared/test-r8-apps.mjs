@@ -1,11 +1,13 @@
 // Round 8's apps group, what needs no screen (amethystora-plans/ui-ideas/r8-r9/spec-apps.md): R8-13's reading of GTK's
 // list of recent files (only what Files opened, and of it a kind, a command line and a time, never a file's name), the
-// keys its counts go under and which app a command line is. Run under node, as test-devices.mjs is:
+// keys its counts go under and which app a command line is; R8-03's times. Run under node, as test-devices.mjs is:
 //   node build_files/shared/test-r8-apps.mjs
 // A failure throws, which makes node exit with an error.
 
 import {ASK_AFTER, NEVER, appKey, appOfCommand, kindKey, readOpens} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwithrules.js';
+import {LATEST_S, choices, dueAt} from
+    '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comebackrules.js';
 
 const failures = [];
 let count = 0;
@@ -78,6 +80,22 @@ same('a Flatpak of the same program is not another', appOfCommand('/usr/bin/flat
 same('a program by its name', appOfCommand('vim %f', candidates)?.id, 'vim.desktop');
 same('nothing known', appOfCommand('emacs %f', candidates), null);
 same('asked after twice', ASK_AFTER, 2);
+
+// --- R8-03 Come back to this ----------------------------------------------------------------------------------------
+
+const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi, 0, 0).getTime();
+const now = at(2026, 12, 18, 14, 32);
+const times = {evening: '18:00', morning: '09:00'};
+same('in an hour', dueAt('hour', now, times), at(2026, 12, 18, 15, 32));
+same('tonight', dueAt('evening', now, times), at(2026, 12, 18, 18, 0));
+same('tomorrow morning', dueAt('morning', now, times), at(2026, 12, 19, 9, 0));
+same('tonight is gone after the evening\'s time', dueAt('evening', at(2026, 12, 18, 19, 0), times), null);
+same('the morning, before its time, is that morning', dueAt('morning', at(2026, 12, 18, 1, 0), times), at(2026, 12, 18, 9, 0));
+same('times that are not times', dueAt('evening', now, {evening: '25:99', morning: 'x'}), at(2026, 12, 18, 18, 0));
+same('not a choice', dueAt('never', now, times), null);
+same('never further than the latest', dueAt('morning', at(2026, 12, 18, 9, 1), times) - at(2026, 12, 18, 9, 1) <= LATEST_S * 1000, true);
+same('the menu\'s choices in the afternoon', choices(now, times), ['hour', 'evening', 'morning']);
+same('the menu\'s choices at night', choices(at(2026, 12, 18, 22, 0), times), ['hour', 'morning']);
 
 if (failures.length > 0) {
     console.log(failures.join('\n'));

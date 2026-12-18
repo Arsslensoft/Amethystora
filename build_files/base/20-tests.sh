@@ -1879,7 +1879,7 @@ bash /ctx/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-a
 # nothing done before a first count, and only a type, an app id and a count kept (test-tally.mjs, with stand-ins for Gio)
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tally.mjs
 # Round 8's apps group (spec-apps.md): R8-13 reads only what Files opened from the recent files, and keeps a kind and an
-# app, never a file
+# app, never a file; R8-03's times
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r8-apps.mjs
 TALLY="${UI_EXTENSION}/modules/lib/tally.js"
 test -s "${TALLY}"
@@ -1936,12 +1936,13 @@ done
 test ! -e /etc/dconf/db/distro.d/05-blur-my-shell-extension
 # The windows module (snap layouts, the switcher, the Super card, hot corners, show desktop, gestures, places, a copy
 # kept in view, dimming, and rounds 5 and 6's drop-down terminal and scratchpad, keep on top, see-through windows, the
-# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md): its twenty-seven keys and their defaults,
+# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md; round 8's Remind me, spec-apps.md): its
+# twenty-eight keys and their defaults,
 # after the tiling, whose layout it reads, and ame desktop windows, which refuses what it does not know. Super+Z,
 # Super+Alt+Return, Super+Alt+P and Super+Alt+T are in KEPT_COMBOS above.
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${WINDOWS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
+    "come-back true;corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
     { echo "the windows module's keys or defaults are not the spec's"; exit 1; }
 [[ " ${MODULE_ORDER} " == *" tiling windows "* ]] || { echo "the windows module does not start right after the tiling"; exit 1; }
 # A simple desktop (R7-65): every key it sets exists, and takes what it is set to; Super+Alt+Home is free. Hand it over

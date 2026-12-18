@@ -94,6 +94,18 @@ and size its window had. Press it again for the one before, up to five back.
 Only the app is started: what it had open is the app's own to bring back. What closed is kept in memory only and
 forgotten when you log out. `ame desktop windows reopen off` turns it off and forgets.
 
+## Come back to this
+
+A half-finished email five windows back is easy to forget. Open its window menu (right-click the title bar, or
+`Alt+Space`), **Remind me**, and pick **In an hour**, **Tonight** or **Tomorrow morning** (the same times as a
+notification's **Later**). At that time the window comes back, the strip gliding to it, and a notification says why,
+with **Later** (an hour more) and **Done**. While you are typing in another window it does not take the keyboard: the
+notification offers **Go there** instead. If the window was closed meanwhile, it offers to open the app again.
+
+Its menu then shows **Reminder at 15:32 · Cancel**. What waits is kept in memory only, the app and the time, never a
+title; it lasts through a locked screen and is forgotten when you log out. `ame desktop windows come-back off` takes
+**Remind me** away and forgets.
+
 ## Window settings
 
 The window settings GNOME keeps out of sight, in [Control](control.md)'s **Window settings** and with

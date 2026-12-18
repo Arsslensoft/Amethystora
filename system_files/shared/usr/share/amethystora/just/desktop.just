@@ -1341,7 +1341,7 @@ tiling-settings:
 # windows, the frame, sizes for recording and reopening the app just closed:
 # ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS]
 # [corner top-left|top-right|bottom-left|bottom-right ACTION] [gesture pinch|spread|down|today on|off] [places forget]
-# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
+# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
 [positional-arguments]
 windows *ARGS:
     #!/usr/bin/bash
@@ -1350,7 +1350,7 @@ windows *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.windows
     usage() {
-        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
+        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
         exit 64
     }
     # The words a person types back, so left as they are
@@ -1369,14 +1369,14 @@ windows *ARGS:
         for name in pinch spread down today; do
             echo "gesture ${name} $(word "gesture-${name}")"
         done
-        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen hand-over simple-desktop; do
+        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen come-back hand-over simple-desktop; do
             echo "${key} $(word "${key}")"
         done
         echo "see-through-apps $(gsettings get "${schema}" see-through-apps)"
         exit 0
     fi
     case "$1" in
-        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | hand-over | simple-desktop)
+        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | come-back | hand-over | simple-desktop)
             [[ $# -eq 2 ]] || usage
             onoff "$2"
             gsettings set "${schema}" "$1" "$(bool "$2")"
@@ -1395,6 +1395,8 @@ windows *ARGS:
                 recording-sizes:off) echo "$(gettext "A window's menu offers no sizes for recording.")" ;;
                 reopen:on) echo "$(gettext "Super+Alt+T opens again the app you just closed, at its place; five back. Nothing is written down.")" ;;
                 reopen:off) echo "$(gettext "Super+Alt+T does nothing, and what had closed is forgotten.")" ;;
+                come-back:on) echo "$(gettext "A window's menu offers Remind me: the window comes back in an hour, tonight or tomorrow morning.")" ;;
+                come-back:off) echo "$(gettext "A window's menu does not offer Remind me, and what was waiting is forgotten.")" ;;
                 hand-over:on) echo "$(gettext "A window's menu offers Hand this over: that window alone until the screen is locked. A courtesy, not a security boundary.")" ;;
                 hand-over:off) echo "$(gettext "A window's menu does not offer Hand this over.")" ;;
                 simple-desktop:on) echo "$(gettext "A simple desktop: big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back.")" ;;

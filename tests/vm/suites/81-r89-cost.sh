@@ -21,6 +21,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.quick app-outputs true'   # R8-10
     'org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true'   # R8-10 (offered)
     'org.gnome.shell.extensions.amethystora-ui.tools open-with-ask true'   # R8-13
+    'org.gnome.shell.extensions.amethystora-ui.windows come-back true'   # R8-03
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

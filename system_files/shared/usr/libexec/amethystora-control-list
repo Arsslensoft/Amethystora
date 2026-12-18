@@ -1343,6 +1343,9 @@ win_item windows-recording-sizes recording-sizes "${ gettext "Sizes for recordin
     windows#sizes-for-recording false
 win_item windows-reopen reopen "${ gettext "Reopen the app you just closed"; }" \
     "${ gettext "Super+Alt+T opens it again, at its place; five back. Kept in memory only."; }" windows#reopen false
+win_item windows-come-back come-back "${ gettext "Come back to this"; }" \
+    "${ gettext "A window's menu offers Remind me: in an hour, tonight or tomorrow morning the window comes back, with a note that says why."; }" \
+    windows#come-back-to-this false
 win_item windows-hand-over hand-over "${ gettext "Hand a window over"; }"     "${ gettext "A window's menu pins that window alone until the screen is locked. A courtesy, not a security boundary."; }" people#hand-it-over false
 win_item windows-simple-desktop simple-desktop "${ gettext "A simple desktop"; }" \
     "${ gettext "Big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back."; }" people#a-simple-desktop false

@@ -161,7 +161,7 @@ WINDOWS_KEYS='{
     "show-desktop": ["b"], "gesture-pinch": ["b"], "gesture-spread": ["b"], "gesture-down": ["b"],
     "gesture-today": ["b"], "places": ["b"], "dim": ["b"],
     "drop-down": ["b"], "scratchpad": ["b"], "keep-on-top": ["b"], "see-through": ["b"], "see-through-apps": ["opacity"],
-    "frame": ["b"], "recording-sizes": ["b"], "reopen": ["b"], "hand-over": ["b"],
+    "frame": ["b"], "recording-sizes": ["b"], "reopen": ["b"], "come-back": ["b"], "hand-over": ["b"],
     "simple-desktop": ["b"], "simple-tiles": ["as", "launchers"]
 }'
 # The dock's keys: how it moves, what it holds and where it lives. Its folders by name, each two launcher IDs or more,
