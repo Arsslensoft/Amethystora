@@ -344,6 +344,42 @@ const BLOCKING = /[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with
     check(box.width === 20 && box.height === 16, `a box of ${JSON.stringify(box)}`);
     check(boxSize(29, 19, 10, 5).width === 20, 'a box dragged backwards');
 
+    // Writes nothing: the still is taken with stand-ins that have no file, no save and no log; the encoded copy is
+    // taken back from its stream at once, and the collector asked to run
+    const calls = [];
+    const pixels = new Uint8Array(4 * 2 * 2).fill(7);
+    class Screenshot {
+        async screenshot_stage_to_content() { calls.push('stage'); return [{get_texture: () => 'texture'}, 2]; }
+        static async composite_to_stream(texture, x, y, w, h, scale, cursor, cx, cy, cs, stream) {
+            calls.push(`composite ${texture} ${scale}`);
+            stream.written = true;
+            return {get_width: () => 2, get_height: () => 2, get_rowstride: () => 8, get_n_channels: () => 4,
+                read_pixel_bytes: () => ({toArray: () => pixels})};
+        }
+    }
+    const stream = {closed: false, stolen: false, close() { this.closed = true; }, steal_as_bytes() { this.stolen = true; }};
+    const logged = [];
+    const consoleLog = console.log;
+    console.log = (...a) => logged.push(a);
+    const {takeStill} = await loadWith('modules/screenshot/measure.js', {
+        'gi://Clutter': {}, 'gi://St': {}, 'system': {gc: () => calls.push('gc')},
+        'gi://Gio': {_promisify() {}, MemoryOutputStream: {new_resizable: () => stream}},
+        'gi://Shell': {Screenshot},
+        'resource:///org/gnome/shell/ui/main.js': {},
+        'resource:///org/gnome/shell/extensions/extension.js': {gettext: t => t},
+        './edges.js': {boxSize() {}, edgesAt() {}},
+    });
+    const taken = await takeStill();
+    console.log = consoleLog;
+    check(taken.width === 2 && taken.scale === 2 && taken.data === pixels, 'the still');
+    check(stream.closed && stream.stolen && calls.includes('gc'), 'the encoded copy is kept');
+    check(logged.length === 0, 'the still is logged');
+    const fromTool = await takeStill('frozen', 1.5);
+    check(fromTool.scale === 1.5 && calls.filter(c => c === 'stage').length === 1, 'the tool\'s still is taken again');
+    const ruler = code('modules/screenshot/measure.js');
+    check(/'monitors-changed', \(\) => this\.close\(\)/.test(ruler), 'the ruler outlives the screens it measured');
+    check(/this\._still = null;\s*System\.gc\(\);/.test(ruler), 'the still is kept after the ruler closes');
+
     const {asksToMeasure} = await loadWith('modules/search/measure.js', {
         'gi://GLib': {}, 'gi://St': {}, 'resource:///org/gnome/shell/ui/main.js': {},
         'resource:///org/gnome/shell/extensions/extension.js': {gettext: t => t},

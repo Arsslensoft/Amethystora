@@ -4,12 +4,15 @@
 // label says; Escape or a right click puts the ruler away.
 //
 // The edges are found in a still of the screen taken when the ruler opens (edges.js), held in memory only while it is
-// open and dropped when it closes: never written, never logged. Nothing runs while the ruler is closed.
+// open and dropped when it closes: never written, never logged. The copies made on the way (the encoded picture, the
+// pixbuf) are let go at once, and the collector is asked to run when the ruler closes. Nothing runs while the ruler is
+// closed. Screens coming or going put the ruler away: its still is of the screens as they were.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import System from 'system';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -32,13 +35,19 @@ export async function takeStill(texture = null, scale = 0) {
         texture = content.get_texture();
         scale = stageScale;
     }
+    // GNOME gives a still's pixels only through its composite, which also encodes it into the stream: that copy is
+    // taken back from the stream and let go at once, and so is the pixbuf once its pixels are read
     const stream = Gio.MemoryOutputStream.new_resizable();
-    const pixbuf = await Shell.Screenshot.composite_to_stream(texture, 0, 0, -1, -1, scale, null, 0, 0, 1, stream);
+    let pixbuf = await Shell.Screenshot.composite_to_stream(texture, 0, 0, -1, -1, scale, null, 0, 0, 1, stream);
     stream.close(null);
-    return {
+    stream.steal_as_bytes();
+    const still = {
         width: pixbuf.get_width(), height: pixbuf.get_height(), rowstride: pixbuf.get_rowstride(),
         channels: pixbuf.get_n_channels(), data: pixbuf.read_pixel_bytes().toArray(), scale: scale || 1,
     };
+    pixbuf = null;
+    System.gc();
+    return still;
 }
 
 export class Ruler {
@@ -61,7 +70,18 @@ export class Ruler {
         for (const child of [this._frame, this._across, this._down, this._label])
             this.actor.add_child(child);
         Main.uiGroup.add_child(this.actor);
-        this._grab = Main.pushModal(this.actor, {actionMode: Shell.ActionMode.POPUP});
+        try {
+            this._grab = Main.pushModal(this.actor, {actionMode: Shell.ActionMode.POPUP});
+        } catch (e) {
+            this._grab = null;
+        }
+        if (!this._grab) {
+            // Without the keyboard and the pointer the ruler could not be put away: it does not open
+            console.error('Amethystora UI: Measure: the screen could not be held');
+            this.close();
+            return;
+        }
+        Main.layoutManager.connectObject('monitors-changed', () => this.close(), this);
         // The pointer is the ruler's cross while it is over it (the actor's own pointer, as GNOME 50 and 51 have it)
         this.actor.cursor_type = Clutter.CursorType.CROSSHAIR;
         this.actor.grab_key_focus();
@@ -89,13 +109,15 @@ export class Ruler {
     close() {
         if (!this.actor)
             return;
+        Main.layoutManager.disconnectObject(this);
         if (this._grab)
             Main.popModal(this._grab);
         this._grab = null;
         this.actor.destroy();
         this.actor = null;
-        // The still goes with the ruler
+        // The still goes with the ruler, and the collector is asked to let its memory go now
         this._still = null;
+        System.gc();
         const onClosed = this._onClosed;
         this._onClosed = null;
         onClosed?.();
