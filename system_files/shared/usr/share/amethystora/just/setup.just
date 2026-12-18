@@ -49,3 +49,31 @@ history ACTION="list" ID="":
             exit 64
             ;;
     esac
+
+# Saving the setup file applies it at once (R9-11; off until turned on): its settings only, and a mistake said in a
+# notification with nothing changed; apps it adds wait for `ame setup apply`
+[positional-arguments]
+live ACTION="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.setup
+    action="${1:-}"
+    if [[ -z "${action}" ]]; then
+        if [[ "$(gsettings get "${schema}" live)" == true ]]; then action=off; else action=on; fi
+    fi
+    case "${action}" in
+        on)
+            gsettings set "${schema}" live true
+            echo "$(gettext "The setup file is applied as you save it.")"
+            ;;
+        off)
+            gsettings set "${schema}" live false
+            echo "$(gettext "The setup file is applied only by ame setup apply.")"
+            ;;
+        *)
+            echo "usage: ame setup live [on|off]"
+            exit 64
+            ;;
+    esac

@@ -5,6 +5,7 @@
 #   amethystora-setup save [FILE]                      write this machine's setup to FILE ("-" prints it)
 #   amethystora-setup diff [--json] [FILE]             what the machine and the file disagree on
 #   amethystora-setup apply [--remove] [--yes] [FILE]  bring the machine in line with the file
+#   amethystora-setup apply --live [FILE]              its settings only, asking nothing: the file was just saved (R9-11)
 #
 # FILE is ~/.config/amethystora/setup.json unless one is named. It is what amethystora-setup-manifest
 # writes, less what describes the machine rather than the setup (its name, the account, the time), and
@@ -734,7 +735,7 @@ check() {
         --argjson backupdisk "${BACKUPDISK_KEYS}" \
         --argjson interface "${INTERFACE_KEYS}" --argjson calendar "${CALENDAR_KEYS}" \
         "${TILING_JQ} ${CHECK}" 2>&1)" ||
-        die "$1 is not JSON."
+        die "$1 is not JSON: ${problems##*$'\n'}"
     [[ -z "${problems}" ]] ||
         die "$1 is not a setup file this version of Amethystora reads:"$'\n'"$(sed 's/^/  /' <<<"${problems}")"
 }
@@ -1251,8 +1252,33 @@ diff_setup() {
     fi
 }
 
+# The changes that add software, which only `ame setup apply` makes, after asking
+APPS='["image", "flatpak", "tap", "formula", "cask", "container", "packages", "aur"]'
+
+# A setup file saved in an editor, applied as it is saved (R9-11; Amethystora UI's setuplive module runs it): the whole file is
+# checked first and nothing changes unless all of it is right (load dies, saying why, on stderr); then its settings are set,
+# and nothing is added, installed or taken away. One line of JSON says what came of it: {set, waiting, failed}, waiting being
+# what adds software and waits for `ame setup apply`.
+live() {
+    local file="${1:-${DEFAULT_FILE}}" changes todo waiting
+    load "${file}"
+    changes="$(changes "${file}")" || exit 1
+    todo="$(jq -c --argjson apps "${APPS}" '[.[] | select(.ok and .action != "remove" and (.area | IN($apps[]) | not))]' <<<"${changes}")"
+    waiting="$(jq -c --argjson apps "${APPS}" '[.[] | select(.ok and .action == "add" and (.area | IN($apps[])))] | length' <<<"${changes}")"
+    [[ "${todo}" == "[]" ]] || add_all "${todo}" >&2 </dev/null
+    jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "${waiting}" '{$set, $waiting, failed: $ARGS.positional}' \
+        --args "${FAILED[@]}"
+    [[ ${#FAILED[@]} -eq 0 ]]
+}
+
 apply() {
     local remove=false yes=false did=false file="" changes todo gone
+    if [[ "${1:-}" == --live ]]; then
+        shift
+        [[ $# -le 1 && "${1:-}" != -* ]] || die "usage: ame setup apply --live [FILE]"
+        live "$@"
+        return
+    fi
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --remove) remove=true ;;

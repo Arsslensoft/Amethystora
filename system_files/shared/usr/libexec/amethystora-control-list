@@ -4022,6 +4022,9 @@ GROUP=""
 
 # --- Your setup ------------------------------------------------------------------------------------
 
+# The setup schema's keys: the settings' history (R8-17) and the file applied when saved (R9-11)
+setup_key() { value_of "${ said setup-keys; }" "$1" "(.*)\$"; }
+
 SETUP="${CONFIG_DIR}/setup.json"
 SAVED=""
 [[ -f "${SETUP}" ]] && SAVED="$(stat -c %Y "${SETUP}" 2>/dev/null)"
@@ -4033,6 +4036,14 @@ USAGE="ame setup save|diff|apply"
 item setup setup-file setup "${ gettext "Your setup file"; }" \
     "${ gettext "Your image, apps, containers, extensions, theme and the settings you changed, in one file to keep, compare and apply here or on another machine."; }" \
     "${ [[ -n "${SAVED}" ]] && echo saved; }" setup
+# Edit it as text, see it at once (R9-11; offered, off): Amethystora UI's setuplive module watches the one file while this is on
+if [[ "${ setup_key live; }" == true ]]; then SETUP_LIVE=on; else SETUP_LIVE=off; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame setup live
+USAGE="ame setup live on|off"
+item setup setup-live switch "${ gettext "Apply the file as you save it"; }" \
+    "${ gettext "Save setup.json in any editor and the desktop changes at once. A mistake shows in a notification, with nothing changed; apps the file adds still wait for Apply, which asks first."; }" \
+    "${SETUP_LIVE}" setup#edit-it-as-text
 
 if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
     COMMAND=(ame restore-setup)
@@ -4048,7 +4059,6 @@ fi
 # Settings with a past (R8-17): what Control, ame, the AI agent and the setup file changed, newest first, each with the value
 # before and Put back, which runs the same `ame` command a terminal would. The helper keeps only its allow-list
 # (amethystora-settings-history); the newest fifty are shown here, `ame setup history` lists them all.
-setup_key() { value_of "${ said setup-keys; }" "$1" "(.*)\$"; }
 if [[ "${ setup_key history; }" == false ]]; then HISTORY=off; else HISTORY=on; fi
 [[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
 GROUP=""

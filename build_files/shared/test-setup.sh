@@ -791,6 +791,23 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 : >"${LOG}"
 "${SETUP}" apply --yes --remove "${T}/more.json" </dev/null >/dev/null 2>&1 && false
 grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+# --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
+# line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)"
+jq -e '.set > 0 and .waiting == 2 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
+grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
+grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
+: >"${LOG}"
+jq '.settings.tiling["window-gap"] = 21 | .settings.dock.magnify = "huge"' "${T}/more.json" >"${T}/live-bad.json"
+"${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && { echo "apply --live took a wrong file"; false; }
+grep -q "magnify" "${T}/live.err"
+[[ ! -s "${LOG}" ]] || { echo "apply --live half-applied a wrong file"; cat "${LOG}"; false; }
+printf '{"version": 1, "settings": {"tiling": {"window-gap": 21,}}}\n' >"${T}/live-bad.json"
+"${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && false
+grep -q "is not JSON: .*line 1" "${T}/live.err" || { echo "apply --live did not say where: $(cat "${T}/live.err")"; false; }
+"${SETUP}" apply --live --remove "${T}/more.json" >/dev/null 2>&1 && false
+[[ ! -s "${LOG}" ]]
 
 # A file somebody shared must not run anything: a key the format does not know, a custom keybinding's
 # command or the list of them, an app id that would be read as an option, an address for a tap, a formula

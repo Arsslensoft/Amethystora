@@ -66,6 +66,7 @@ import {Living} from './modules/living.js';
 import {Plugins} from './modules/plugins.js';
 import {Found} from './modules/found.js';
 import {Focus} from './modules/focus.js';
+import {SetupLive} from './modules/setuplive.js';
 
 // In the order they start, by the name of their stylesheet; they stop in the opposite order. The desktop style comes
 // first after the theme, since the glass asks it; the glass comes after the dock and the panel's modules, whose actors
@@ -127,6 +128,7 @@ const MODULES = [
     ['living', Living],
     ['found', Found],
     ['focus', Focus],
+    ['setuplive', SetupLive],
 ];
 
 // The image's other extensions whose stylesheets are loaded with the modules' (modules/theme/stylesheets.js), each

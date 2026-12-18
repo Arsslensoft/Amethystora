@@ -18,6 +18,7 @@ source "$(dirname "$0")/lib.sh"
 R89_KEYS=(
     # 'org.gnome.shell.extensions.amethystora-ui.tiling example-key true'   # R8-NN (an example: delete nothing above, add below)
     'org.gnome.shell.extensions.amethystora-ui.setup history true'   # R8-17 (read by ame, not the shell: on costs the shell nothing)
+    'org.gnome.shell.extensions.amethystora-ui.setup live true'      # R9-11 (one file monitor while on)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 
