@@ -1,0 +1,199 @@
+// Open with what you chose (R8-13, the key open-with-ask, on): after you open the same kind of file with the same other
+// app twice from Files, Files' choice is offered once, in a notification: "Always open Markdown documents with Text
+// Editor?" Yes makes it the default (`gio mime`, as Files' own Properties does), No (or the notification dismissed)
+// forgets the count, Don't ask never asks about that kind again.
+//
+// What Files opened is read from GTK's list of recent files, which Files writes for each file it opens with the app it
+// used (tools/openwithrules.js says what is taken from it: a kind, a command line and a time, never a file's name). A
+// file monitor says when the list changes, only while the key is on; it is read then, after a pause, in the
+// background. The counts are one per kind of file and app, in the shared tally (modules/lib/tally.js, Plain); nothing
+// else is kept, and the newest time seen only in memory.
+//
+// Cost: off, nothing. On and idle: one file monitor. In use: a read of the list (some 100 KB) when it changes.
+
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
+
+import {tally} from '../lib/tally.js';
+import {ASK_AFTER, NEVER, appKey, appOfCommand, kindKey, readOpens} from './openwithrules.js';
+import {run} from './run.js';
+
+const KEY = 'open-with-ask';
+// The list changes in bursts (an app writes it two or three times for one file): read this long after the last (ms)
+const SETTLE_MS = 1500;
+
+// The newest time read, kept across the lock (which stops the module): what came before it was counted, or was before
+let seen = null;
+
+export class OpenWith {
+    constructor(settings) {
+        this._settings = settings;
+        this._counts = tally('tools');
+    }
+
+    enable() {
+        this._settings.connectObject(`changed::${KEY}`, () => this._sync(), this);
+        this._sync();
+    }
+
+    disable() {
+        this._settings.disconnectObject(this);
+        this._stop();
+        this._notice?.destroy();
+        this._notice = null;
+        this._counts.stop();
+    }
+
+    _sync() {
+        if (this._settings.get_boolean(KEY))
+            this._start();
+        else
+            this._stop();
+    }
+
+    _start() {
+        if (this._monitor)
+            return;
+        this._file = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
+        this._cancellable = new Gio.Cancellable();
+        try {
+            this._monitor = this._file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, this._cancellable);
+        } catch (e) {
+            console.warn(`Amethystora UI: the list of recent files cannot be followed: ${e.message}`);
+            return;
+        }
+        this._monitor.connect('changed', () => this._soon());
+        // The first read only learns the newest time, so that nothing opened before counts
+        if (seen === null)
+            this._soon(0);
+    }
+
+    _stop() {
+        this._cancellable?.cancel();
+        this._cancellable = null;
+        this._monitor?.cancel();
+        this._monitor = null;
+        if (this._settleId)
+            GLib.source_remove(this._settleId);
+        this._settleId = 0;
+    }
+
+    _soon(delay = SETTLE_MS) {
+        if (this._settleId)
+            GLib.source_remove(this._settleId);
+        this._settleId = GLib.timeout_add(GLib.PRIORITY_LOW, delay, () => {
+            this._settleId = 0;
+            this.read().catch(e => console.warn(`Amethystora UI: open with what you chose: ${e.message}`));
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _load() {
+        const cancellable = this._cancellable;
+        return new Promise(resolve => {
+            this._file.load_contents_async(cancellable, (file, result) => {
+                try {
+                    const [, bytes] = file.load_contents_finish(result);
+                    resolve(new TextDecoder().decode(bytes));
+                } catch {
+                    resolve(null);
+                }
+            });
+        });
+    }
+
+    // Reads the list and counts what Files opened since the last read; returns those opens
+    async read() {
+        const cancellable = this._cancellable;
+        if (!cancellable)
+            return [];
+        const text = await this._load();
+        if (text === null || cancellable.is_cancelled())
+            return [];
+        const first = seen === null;
+        const {latest, opens} = readOpens(text, seen ?? '');
+        seen = latest;
+        if (first)
+            return [];
+        await this._counts.ready();
+        if (cancellable.is_cancelled())
+            return [];
+        const counted = [];
+        for (const open of opens) {
+            const result = this._count(open);
+            if (result)
+                counted.push(result);
+        }
+        return counted;
+    }
+
+    // One open: counted when it was with an app other than the kind's default
+    _count({mime, command}) {
+        const kind = kindKey(mime);
+        if (!kind || this._counts.get(NEVER, kind) > 0)
+            return null;
+        const candidates = Gio.AppInfo.get_all_for_type(mime).map(info => ({
+            id: info.get_id(), commandline: info.get_commandline(), executable: info.get_executable(), info,
+        }));
+        const app = appOfCommand(command, candidates);
+        const key = appKey(app?.id);
+        if (!app || !key)
+            return null;
+        if (Gio.AppInfo.get_default_for_type(mime, false)?.get_id() === app.id)
+            return null;
+        const count = this._counts.add(kind, key);
+        if (count !== null && count >= ASK_AFTER && !this._notice)
+            this._ask(mime, kind, key, app.info);
+        return {kind, app: key, count};
+    }
+
+    _ask(mime, kind, key, info) {
+        const what = Gio.content_type_get_description(mime) || mime;
+        const name = info.get_name();
+        const source = new MessageTray.Source({title: _('Files'), iconName: 'system-file-manager-symbolic'});
+        Main.messageTray.add(source);
+        const notification = new MessageTray.Notification({
+            source,
+            // Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+            title: _('Always open %s with %s?').format(what, name),
+            body: _('You opened them with %s twice from Files.').format(name),
+            isTransient: false,
+        });
+        let answered = false;
+        notification.addAction(_('Yes'), () => {
+            answered = true;
+            this._counts.forget(kind);
+            run(['gio', 'mime', mime, info.get_id()]).catch(e =>
+                console.warn(`Amethystora UI: the default app was not set: ${e.message}`));
+        });
+        notification.addAction(_('No'), () => {
+            answered = true;
+            this._counts.forget(kind, key);
+        });
+        notification.addAction(_('Don\'t ask'), () => {
+            answered = true;
+            this._counts.forget(kind);
+            this._counts.add(NEVER, kind);
+        });
+        notification.connect('destroy', () => {
+            // Asked once: dismissed unanswered is a No
+            if (!answered)
+                this._counts.forget(kind, key);
+            if (this._notice === notification)
+                this._notice = null;
+        });
+        this._notice = notification;
+        source.addNotification(notification);
+    }
+
+    state() {
+        return {
+            on: !!this._monitor, seen,
+            notice: this._notice ? {title: this._notice.title, actions: (this._notice.actions ?? []).map(a => a.label)} : null,
+        };
+    }
+}

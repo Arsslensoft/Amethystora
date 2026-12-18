@@ -2766,6 +2766,9 @@ tools_switch earlier-versions desktop earlier-versions "${ gettext "Earlier vers
 tools_switch open-anything desktop open-anything "${ gettext "A file nothing opens says what it is"; }" \
     "${ gettext "Opening a kind of file nothing here opens says what it is and offers the app on Flathub that does, from the list already on this computer. Off, GNOME says there is no app."; }" \
     files#a-file-nothing-opens ame desktop open-anything
+tools_switch open-with-ask desktop open-with-ask "${ gettext "Offer the app you keep choosing"; }" \
+    "${ gettext "Open the same kind of file with the same other app twice from Files, and it asks once whether to always use that app. It counts kinds of file, never files."; }" \
+    files#open-with-what-you-chose ame desktop open-with-ask
 GROUP=""
 
 # Where a connection breaks (the tools module)

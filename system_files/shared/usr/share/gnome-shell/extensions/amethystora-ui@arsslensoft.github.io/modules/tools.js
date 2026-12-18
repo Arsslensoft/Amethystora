@@ -12,9 +12,10 @@
 //     launcher that asks for it, for this account
 //   - Never out of room, in place of GNOME's low-space notice (tools/room.js): the key offer-room
 //   - Is it me or the internet? in the network menus: where the connection breaks (tools/reach.js)
+//   - Open with what you chose: the same other app picked twice in Files offers to make it the default (tools/openwith.js)
 //
 // Keys of org.gnome.shell.extensions.amethystora-ui.tools, read live: colour-picker and mute-microphone (keybindings; an
-// empty list leaves one unbound), convert-in-files, earlier-versions, network-reach, open-anything, offer-room, and uninstall-takes-data,
+// empty list leaves one unbound), convert-in-files, earlier-versions, network-reach, open-anything, open-with-ask, offer-room, and uninstall-takes-data,
 // which modules/bazaar.js reads.
 
 import GLib from 'gi://GLib';
@@ -31,6 +32,7 @@ import {QrDialog, QR_LONGEST} from './tools/qr.js';
 import {Reach} from './tools/reach.js';
 import {WifiShare} from './tools/wifi.js';
 import {Opener} from './tools/opener.js';
+import {OpenWith} from './tools/openwith.js';
 import {Room} from './tools/room.js';
 import {keyLabel} from './quit/list.js';
 import {run} from './tools/run.js';
@@ -80,6 +82,8 @@ export class Tools {
         this._opener.enable();
         this._room = new Room(this._settings);
         this._room.enable();
+        this._openWith = new OpenWith(this._settings);
+        this._openWith.enable();
         this._syncReach();
 
         // The menu as the key says, if it is not already
@@ -102,6 +106,8 @@ export class Tools {
         this._picker = null;
         this._qr?.close();
         this._qr = null;
+        this._openWith?.disable();
+        this._openWith = null;
         this._room?.disable();
         this._room = null;
         this._opener?.disable();
@@ -251,7 +257,13 @@ export class Tools {
             qr: this._qr ? {shown: this._qr.card.shown, covered: this._qr.card.covered} : null,
             wifi: this._wifi?.state ?? null,
             reach: this._reach?.state ?? null,
+            openWith: this._openWith?.state() ?? null,
         };
+    }
+
+    // Open with what you chose, for the suites
+    get openWith() {
+        return this._openWith;
     }
 
     get picker() {

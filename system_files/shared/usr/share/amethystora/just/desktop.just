@@ -5875,6 +5875,37 @@ uninstall-data STATE="":
             ;;
     esac
 
+# Open with what you chose (R8-13): after the same kind of file is opened with the same other app twice from Files, a
+# notification asks once whether to always open that kind with it (STATE: on or off; without it, it says which)
+[positional-arguments]
+open-with-ask STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" open-with-ask)" == true ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        on | off)
+            gsettings set "${schema}" open-with-ask "$([[ "$1" == on ]] && echo true || echo false)"
+            if [[ "$1" == on ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        *)
+            echo "usage: ame desktop open-with-ask [on|off]"
+            exit 64
+            ;;
+    esac
+
 # When GNOME's low-space notice fires, say how much can be cleared and that none of it is the person's work (R7-58). Off, GNOME's
 # notice shows as before (STATE: on or off; without it, it says which)
 [positional-arguments]

@@ -1737,7 +1737,7 @@ done
 # the module or the clipboard's text actions; Convert offered and off; What is using this? in Files' Scripts menu
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;uninstall-takes-data true" ]] ||
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;uninstall-takes-data true" ]] ||
     { echo "the tools module's keys or defaults are not the spec's"; exit 1; }
 TOOLS_ORDER="$(grep -oE "^    \['[a-z]+'," "${UI_EXTENSION}/extension.js" | tr -d " [',")"
 tools_at() { grep -nx "$1" <<<"${TOOLS_ORDER}" | cut -d: -f1; }
@@ -1774,7 +1774,7 @@ grep -q 'ame desktop files-convert' /usr/libexec/amethystora-control-list
 grep -q '"What is using this?")" /usr/libexec/amethystora-what-uses show$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 
 # Round 7, the files group (plans/ui-ideas/r7/spec-files.md). Every switch has its command and its Control entry
-for recipe in earlier-versions open-anything uninstall-data low-space; do
+for recipe in earlier-versions open-anything uninstall-data low-space open-with-ask; do
     grep -q "^${recipe} STATE=\"\":" /usr/share/amethystora/just/desktop.just
     grep -q "ame desktop ${recipe}" /usr/libexec/amethystora-control-list
 done
@@ -1878,6 +1878,9 @@ bash /ctx/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-a
 # (tally.json, 0600, version 1) for every module's counts, written at most once an hour and at a stop, never synchronously,
 # nothing done before a first count, and only a type, an app id and a count kept (test-tally.mjs, with stand-ins for Gio)
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tally.mjs
+# Round 8's apps group (spec-apps.md): R8-13 reads only what Files opened from the recent files, and keeps a kind and an
+# app, never a file
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r8-apps.mjs
 TALLY="${UI_EXTENSION}/modules/lib/tally.js"
 test -s "${TALLY}"
 [[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]

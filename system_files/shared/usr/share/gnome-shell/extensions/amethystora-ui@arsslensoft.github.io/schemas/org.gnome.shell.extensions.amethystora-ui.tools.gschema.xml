@@ -30,6 +30,11 @@
       <summary>A file nothing opens says what it is</summary>
       <description>Opening a kind of file nothing here opens says what it is and offers the app on Flathub that does. Off, GNOME says there is no app for it, as before.</description>
     </key>
+    <key name="open-with-ask" type="b">
+      <default>true</default>
+      <summary>Offer the app you keep choosing</summary>
+      <description>After you open the same kind of file with the same other app twice from Files, a notification asks once whether to always open that kind with it. It counts the kind of file and the app only, never a file. `ame desktop open-with-ask on|off` and Control write it.</description>
+    </key>
     <key name="uninstall-takes-data" type="b">
       <default>true</default>
       <summary>Uninstall takes the app's data to the trash</summary>
