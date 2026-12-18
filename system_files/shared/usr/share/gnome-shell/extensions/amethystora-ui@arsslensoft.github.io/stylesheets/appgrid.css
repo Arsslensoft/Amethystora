@@ -91,3 +91,9 @@
 .amethystora-appgrid-icon-title {
   font-size: 0.88em;
 }
+
+/* Every icon the same shape (R8-20, appgrid/plates.js): the soft plate under an icon that breaks the row, in the
+   accent's tint; its padding and corners are set on the icon, from its size */
+.amethystora-icon-plate {
+  background-color: st-transparentize(-st-accent-color, 0.74);
+}

@@ -930,6 +930,34 @@ pointer-dense STATE="":
             ;;
     esac
 
+# Every icon the same shape (R8-20, offered): an icon that breaks the row (a square picture, a wide logo, a small drawing)
+# sits on a soft plate in the accent's colour; icons you chose are left as they are (STATE: on or off; without it, it flips)
+[positional-arguments]
+icon-plates STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.appgrid
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" plates)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" plates true
+            echo "$(gettext "Every icon the same shape: on. Icons that break the row sit on a plate in the accent's colour.")"
+            ;;
+        off)
+            gsettings set "${schema}" plates false
+            echo "$(gettext "Every icon the same shape: off. Each icon is shown as its app draws it.")"
+            ;;
+        *)
+            echo "usage: ame desktop icon-plates on|off"
+            exit 64
+            ;;
+    esac
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":

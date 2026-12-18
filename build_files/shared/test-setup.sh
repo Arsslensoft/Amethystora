@@ -509,6 +509,7 @@ org.gnome.shell.extensions.amethystora-ui.hints enabled true
 org.gnome.shell.extensions.amethystora-ui.appgrid recent true
 org.gnome.shell.extensions.amethystora-ui.appgrid order 'custom'
 org.gnome.shell.extensions.amethystora-ui.appgrid hidden @as []
+org.gnome.shell.extensions.amethystora-ui.appgrid plates false
 org.gnome.shell.extensions.amethystora-ui.appgrid names {'org.gnome.Calculator.desktop': 'Sums'}
 org.gnome.shell.extensions.amethystora-ui.backupdisk ask true
 org.gnome.shell.extensions.amethystora-ui.power busy-app true
@@ -654,7 +655,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.bezel = {"round-corners": true} | .settings.sound = {"event-sounds": false}
     | .settings.audio = {"pause-on-unplug": false}
     | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false}
-    | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"]}
+    | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"], "plates": true}
     | .settings.backupdisk = {"ask": false}
     | .settings.power = {"busy-app": false}
     | .settings.focus = {"games-power": "as-set", "trigger-sleep": true, "work-apps": ["org.gnome.Nautilus.desktop"]}
@@ -691,6 +692,7 @@ grep -qxF "  ~ the tips' enabled: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the app grid's recent: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s order: "kind", in place of "custom"' <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s hidden: ["org.gnome.Calculator.desktop"], in place of []' <<<"${out}"
+grep -qxF "  ~ the app grid's plates: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the backup disk's ask: false, in place of true" <<<"${out}"
 grep -qF "app grid's names" <<<"${out}" && { echo "the app grid's names of the account's own reached a setup file's diff"; false; }
 grep -qxF "  ~ the power module's busy-app: false, in place of true" <<<"${out}"
@@ -734,6 +736,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints enabled 
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid recent false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid order "kind"' "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid hidden ["org.gnome.Calculator.desktop"]' "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid plates true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.backupdisk ask false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.power busy-app false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.access filter "deutan"' "${LOG}"

@@ -427,6 +427,8 @@ gsettings_read access org.gnome.shell.extensions.amethystora-ui.access
 gsettings_read touch org.gnome.shell.extensions.amethystora-ui.touch
 gsettings_read hints org.gnome.shell.extensions.amethystora-ui.hints enabled
 gsettings_read app-grid org.gnome.shell.extensions.amethystora-ui.appgrid recent
+# Rounds 8 and 9, the look group: icon plates (R8-20)
+gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid plates
 gsettings_read sound org.gnome.desktop.sound
 gsettings_read audio org.gnome.shell.extensions.amethystora-ui.audio
 read_in_background sink pactl get-default-sink
@@ -1603,6 +1605,14 @@ switch_choices false ame desktop hints
 USAGE="ame desktop hints on|off"
 item desktop hints switch "${ gettext "Tips"; }" \
     "${ gettext "A tip the first time a feature can help, once each."; }" "${HINTS}" desktop#tips
+# Rounds 8 and 9, the look group: every icon the same shape (R8-20, offered)
+if [[ "${ said icon-plates; }" == true ]]; then PLATES=on; else PLATES=off; fi
+[[ "${ ended icon-plates; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop icon-plates
+USAGE="ame desktop icon-plates on|off"
+item desktop icon-plates switch "${ gettext "Every icon the same shape"; }" \
+    "${ gettext "An icon that breaks the row sits on a soft plate in the accent's colour. Icons you chose are left as they are."; }" \
+    "${PLATES}" styles#every-icon-the-same-shape
 
 # Motion (org.gnome.shell.extensions.amethystora-ui.motion): how a window goes into the dock and comes back, and how
 # workspaces change. Reduce motion is Comfort's, on the Appearance page.

@@ -20,6 +20,7 @@ import * as ParentalControlsManager from 'resource:///org/gnome/shell/misc/paren
 import {InjectionManager, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Looks} from './appgrid/looks.js';
+import {Plates} from './appgrid/plates.js';
 
 const MOST = 8;
 // GNOME's grid fits three rows to a page of any wide shape, so a short screen's icons shrink to make room for the row:
@@ -67,6 +68,9 @@ export class AppGrid {
         try {
             this._looks = new Looks(this._settings, this._appDisplay);
             this._looks.enable();
+            // Every icon the same shape (R8-20): its wrap goes over the looks' one, and comes off first
+            this.plates = new Plates(this._settings, this._looks);
+            this.plates.enable();
         } catch (e) {
             console.error(`Amethystora UI: appgrid: the apps' looks: ${e.message}`);
             this._stopLooks();
@@ -74,6 +78,12 @@ export class AppGrid {
     }
 
     _stopLooks() {
+        try {
+            this.plates?.disable();
+        } catch (e) {
+            console.error(`Amethystora UI: appgrid: the icons' plates: ${e.message}`);
+        }
+        this.plates = null;
         try {
             this._looks?.disable();
         } catch (e) {

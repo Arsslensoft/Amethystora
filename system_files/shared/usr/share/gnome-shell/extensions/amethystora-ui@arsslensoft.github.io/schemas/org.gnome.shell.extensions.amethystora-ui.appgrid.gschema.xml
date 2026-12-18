@@ -33,5 +33,10 @@
       <summary>Apps' icons of your own</summary>
       <description>A launcher ID and the icon shown for it: the name of an installed Amethystora icon pack (amethystora-neon...), whose drawing of the app is used, or picture:N, a picture of your own that amethystora-app-look wrote into ~/.local/share/amethystora/app-icons.</description>
     </key>
+    <key name="plates" type="b">
+      <default>false</default>
+      <summary>Every icon the same shape</summary>
+      <description>An app's icon that the icon theme does not draw itself and that is a square picture, a wide logo, a small drawing or a full disc sits on a soft plate in the accent's colour, in the dock, the app grid, search and the windows' icons. Icons you chose yourself are left as they are. Each icon is looked at once and the answer kept until the icon theme changes.</description>
+    </key>
   </schema>
 </schemalist>

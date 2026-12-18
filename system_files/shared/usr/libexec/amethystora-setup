@@ -264,7 +264,7 @@ HINTS_KEYS='{"enabled": ["b"]}'
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 # ...its order and the apps hidden from it and the search, by their launchers' IDs. Never names or icons of the
 # account's own: a name is the person's own text, and a picture is a file of this machine.
-APPGRID_KEYS='{"recent": ["b"], "order": ["s", ["custom", "name", "use", "kind"]], "hidden": ["as", "launchers"]}'
+APPGRID_KEYS='{"recent": ["b"], "order": ["s", ["custom", "name", "use", "kind"]], "hidden": ["as", "launchers"], "plates": ["b"]}'
 # Your backup disk recognized when it is plugged in: the switch only, never where the backup goes
 BACKUPDISK=org.gnome.shell.extensions.amethystora-ui.backupdisk
 BACKUPDISK_KEYS='{"ask": ["b"]}'

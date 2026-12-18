@@ -151,6 +151,20 @@ An app whose icon is its maker's logo keeps it. Firefox, Thunderbird, Steam, a J
 their maker drew, exactly as it ships, with no tile or frame: a logo is a trademark, and how it looks is its owner's to
 decide. That is why the dock can mix the two.
 
+### Every icon the same shape
+
+One square picture, a wide logo or a tiny drawing can spoil a row of icons. Turn this on and every icon the pack does
+not draw itself, and whose drawing breaks the row, sits on a soft plate in the accent's colour, a little smaller, in
+the dock, the app grid, search and the windows' icons. The drawing itself is left exactly as its maker made it, and an
+icon you chose yourself (right-click › Change icon) is never given a plate. Off until you turn it on.
+
+```bash
+ame desktop icon-plates on     # off shows every icon as its app draws it
+```
+
+Each icon is looked at once, when it is first shown, and the answer is kept until you change the icon pack. Control
+has the same switch on its Desktop page.
+
 ## Pointers
 
 Amethystora draws its own pointers, in three sets:

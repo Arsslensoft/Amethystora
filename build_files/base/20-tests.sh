@@ -1880,6 +1880,10 @@ test -s "${TALLY}"
 [[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]
 # ...and no other file of the shell names the file: a module counts through tally() alone
 [[ -z "$(grep -rlF 'tally.json' "${UI_EXTENSION}" | grep -vxF "${TALLY}")" ]]
+# Rounds 8 and 9, the look group (test-r89-look.mjs, without a screen): which icons get a plate (R8-20); its key offered and off
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r89-look.mjs
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.appgrid plates)" == false ]]
+grep -q '^icon-plates STATE="":' /usr/share/amethystora/just/desktop.just
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \

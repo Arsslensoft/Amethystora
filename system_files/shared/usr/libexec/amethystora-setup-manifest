@@ -143,7 +143,7 @@ TRANSITIONS_KEYS=(reveal)
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
 HINTS_KEYS=(enabled)
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
-APPGRID_KEYS=(recent order hidden)
+APPGRID_KEYS=(recent order hidden plates)
 # The backup disk recognized when it is plugged in, which amethystora-setup's BACKUPDISK_KEYS takes
 BACKUPDISK=org.gnome.shell.extensions.amethystora-ui.backupdisk
 BACKUPDISK_KEYS=(ask)
