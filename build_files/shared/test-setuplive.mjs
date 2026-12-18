@@ -265,6 +265,9 @@ check(said.body.split('\n').length <= 9 && said.body.length < 700, 'a long reaso
 check(outcome({ok: false, stdout: '{"set":1,"waiting":0,"failed":["the theme"]}', stderr: ''}, _, ngettext).title === 'setup.json applied, except a part', 'a failed part');
 check(outcome({ok: true, stdout: 'garbage', stderr: ''}, _, ngettext) === null, 'garbage said something');
 check(outcome({ok: false, stdout: '', stderr: ''}, _, ngettext).body.startsWith('It could not be read.'), 'an empty reason');
+const justSaid = outcome({ok: false, stdout: '', stderr: 'setup.json is not JSON: line 3\nerror: Recipe `apply` failed on line 24 with exit code 1\n'}, _, ngettext);
+check(justSaid.body.startsWith('setup.json is not JSON: line 3\nNothing was changed'), `just's own line was said: ${justSaid.body}`);
+check(outcome({ok: false, stdout: '', stderr: 'error: Recipe `apply` failed on line 24 with exit code 1'}, _, ngettext).body.startsWith('It could not be read.'), 'only just\'s line');
 
 fs.rmSync(dir, {recursive: true, force: true});
 console.log('setuplive: ok');

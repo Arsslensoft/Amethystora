@@ -18,8 +18,12 @@ function said(stdout) {
     }
 }
 
+// just's own line after a recipe that failed ("error: Recipe `apply` failed on line 24 with exit code 1"), which says nothing
+// the person can act on
+const JUST_FAILED = /^error: Recipe `[^`]*` failed/;
+
 function shortened(text) {
-    const lines = String(text ?? '').trim().split('\n').slice(0, MOST_LINES).join('\n');
+    const lines = String(text ?? '').trim().split('\n').filter(line => !JUST_FAILED.test(line)).slice(0, MOST_LINES).join('\n').trim();
     return lines.length > MOST_CHARS ? `${lines.slice(0, MOST_CHARS - 1)}…` : lines;
 }
 
