@@ -28,11 +28,23 @@ case "\$1" in
     *) exit 1 ;;
 esac
 EOF
-# just: the recipe "changes" the settings to ${T}/after, as a command run through ame would
+# just: the recipe "changes" the settings to ${T}/after, as a command run through ame would; JUST_WAIT makes it a long one
+# that says which signal it got, JUST_ASK one that asks on its stdin
 cat >"${T}/bin/just" <<EOF
 #!/usr/bin/bash
 [[ -e "${T}/after" ]] && cp "${T}/after" "${T}/now"
 echo "just \$*" >>"${T}/ran"
+if [[ -n "\${JUST_WAIT:-}" ]]; then
+    trap 'echo TERM >"${T}/signal"; exit 143' TERM
+    trap 'echo HUP >"${T}/signal"; exit 129' HUP
+    trap 'echo INT >"\${JUST_WAIT}"; exit 130' INT
+    echo ready >"${T}/ready"
+    sleep 20 & wait
+fi
+if [[ -n "\${JUST_ASK:-}" ]]; then
+    [[ -t 0 ]] && echo "a terminal" || echo "no terminal"
+    read -r answer && echo "got \${answer}"
+fi
 exit "\${JUST_CODE:-0}"
 EOF
 # ame as it is, with the helper under test where it runs the installed one
@@ -40,6 +52,14 @@ printf '#!/usr/bin/bash\nexec python3 -I %q "$@"\n' "${HELPER}" >"${T}/bin/histo
 # (and without its check for root, which the image's build runs this as)
 grep -qF '|| "${EUID}" -eq 0 ||' "${AME}" || fail "ame no longer leaves root out"
 sed -e "s|^HISTORY=.*|HISTORY=${T}/bin/history|" -e 's/|| "${EUID}" -eq 0 ||/||/' "${AME}" >"${T}/ame"
+# The keys are asked of their compiled schemas: the image's, and Amethystora UI's next to the helper under test
+SCHEMAS="$(dirname "${HELPER}")/../share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas"
+if compgen -G "${SCHEMAS}/*.gschema.xml" >/dev/null; then
+    mkdir -p "${T}/schemas"
+    cp "${SCHEMAS}"/*.gschema.xml "${T}/schemas/"
+    glib-compile-schemas "${T}/schemas"
+    export GSETTINGS_SCHEMA_DIR="${T}/schemas"
+fi
 chmod +x "${T}/bin/dconf" "${T}/bin/just" "${T}/bin/history"
 export PATH="${T}/bin:${PATH}"
 
@@ -50,6 +70,9 @@ font-name='Inter 11'
 
 [org/gnome/desktop/privacy]
 remember-recent-files=true
+
+[org/gnome/desktop/wm/keybindings]
+close=['<Alt>F4']
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0]
 command='true'
@@ -66,6 +89,12 @@ cat >"${T}/after" <<EOF
 color-scheme='prefer-dark'
 font-name='Inter 11'
 gtk-theme='${CANARY}/../x'
+cursor-theme='ghp_${CANARY//-/}0123456789abcdef'
+icon-theme='${CANARY} for Alice'
+font-hinting='slight'
+
+[org/gnome/desktop/wm/keybindings]
+close=['<Super>q']
 
 [org/gnome/desktop/privacy]
 remember-recent-files=false
@@ -83,6 +112,28 @@ workspace-names=['${CANARY}']
 
 [org/gnome/shell/extensions/amethystora-ui/windows]
 see-through-apps=['$(printf 'a%.0s' {1..400})']
+
+[org/gnome/shell/extensions/amethystora-ui/dock]
+folders={'Taxes ${CANARY}': ['a.desktop', 'b.desktop']}
+
+[org/gnome/shell/extensions/amethystora-ui/focus]
+work-set='Project ${CANARY}'
+games-set='${CANARY}'
+
+[org/gnome/shell/extensions/amethystora-ui/pill]
+muted-alerts=['{"appName":"Signal","title":"Message from ${CANARY}"}']
+
+[org/gnome/shell/extensions/amethystora-ui/audio]
+presets={'alsa_output.${CANARY}': 'loud'}
+
+[org/gnome/shell/extensions/amethystora-ui/setup]
+live=true
+
+[org/gnome/shell]
+favorite-apps=['ghp_${CANARY//-/}0123456789abcdef.desktop']
+
+[org/gnome/desktop/sound]
+theme-name='<Super>${CANARY//-/}'
 EOF
 
 # --- ame records once, as who asked, with the group and recipe only --------------------------------------------------
@@ -93,8 +144,9 @@ AMETHYSTORA_BY=control bash "${T}/ame" desktop accent "${CANARY}" >/dev/null 2>&
 rows="$(cat "${FILE}")"
 grep -q "${CANARY}" <<<"${rows}" && fail "a name, a path, a command or a typed text was kept: ${rows}"
 grep -q "/home" <<<"${rows}" && fail "a home path was kept"
+grep -qi "canary" <<<"${rows}" && fail "a folder's, a set's or a device's name, a notification or a token was kept: ${rows}"
 [[ "$(jq -r 'map(.path) | sort | join(" ")' <<<"${rows}")" == \
-    "/org/gnome/desktop/interface/color-scheme /org/gnome/shell/extensions/amethystora-ui/dock/icon-size" ]] ||
+    "/org/gnome/desktop/interface/color-scheme /org/gnome/desktop/wm/keybindings/close /org/gnome/shell/extensions/amethystora-ui/dock/icon-size" ]] ||
     fail "kept the wrong settings: $(jq -c 'map(.path)' <<<"${rows}")"
 [[ "$(jq -r '.[0] | [.by, .how, .old, .new] | join("|")' <<<"${rows}")" == "control|ame desktop accent|'default'|'prefer-dark'" ]] ||
     fail "the change is not as it happened: $(jq -c '.[0]' <<<"${rows}")"
@@ -102,7 +154,7 @@ grep -q "privacy" <<<"${rows}" && fail "a security setting was kept"
 
 # --- listed for Control, newest first, in words -----------------------------------------------------------------------
 listed="$(python3 -I "${HELPER}" list --json)"
-[[ "$(jq -r '.rows | length' <<<"${listed}")" == 2 ]] || fail "list: ${listed}"
+[[ "$(jq -r '.rows | length' <<<"${listed}")" == 3 ]] || fail "list: ${listed}"
 jq -e '.rows[] | select(.title == "Dark style") | .from == "default" and .to == "prefer-dark" and .by == "by Control"' \
     <<<"${listed}" >/dev/null || fail "list words: ${listed}"
 grep -q "Dock size: 36 → 48" < <(python3 -I "${HELPER}" list) || fail "the terminal's list"
@@ -118,6 +170,12 @@ done
 jq -c '. + [{"id": "1-9", "time": now | floor, "by": "ame", "path": "/org/gnome/desktop/privacy/remember-recent-files", "old": "true", "new": "false"}]' \
     "${FILE}" >"${T}/planted" && cp "${T}/planted" "${FILE}"
 python3 -I "${HELPER}" put-back 1-9 >/dev/null 2>&1 && fail "put back a setting outside the allow-list"
+# ...nor one key of how letters are drawn, which only ame desktop letters puts back, nor a free-text key planted with a name
+jq -c '. + [{"id": "1-10", "time": now | floor, "by": "ame", "path": "/org/gnome/desktop/interface/font-hinting", "old": "'"'full'"'", "new": "'"'slight'"'"},
+            {"id": "1-11", "time": now | floor, "by": "ame", "path": "/org/gnome/shell/extensions/amethystora-ui/focus/work-set", "old": "'"'Mine'"'", "new": null}]' \
+    "${FILE}" >"${T}/planted" && cp "${T}/planted" "${FILE}"
+python3 -I "${HELPER}" put-back 1-10 >/dev/null 2>&1 && fail "put back one key of how letters are drawn"
+python3 -I "${HELPER}" put-back 1-11 >/dev/null 2>&1 && fail "put back a free-text key"
 grep -q privacy < <(python3 -I "${HELPER}" list --json) && fail "listed a setting outside the allow-list"
 [[ "$(wc -l <"${T}/written")" == 1 ]] || fail "wrote more than the one put back"
 
@@ -136,6 +194,31 @@ code=0
 JUST_CODE=5 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || code=$?
 [[ "${code}" == 5 ]] || fail "ame lost the command's exit code"
 [[ "$(jq length "${FILE}")" -gt "$(jq length <<<"${before_rows}")" ]] || fail "a failing command's change was not kept"
+
+# --- Turning the history off is no row; a run whose regex look misses the key still keeps nothing -----------------------
+rows_now="$(cat "${FILE}")"
+cp "${T}/before" "${T}/now"
+cp "${T}/after" "${T}/after.kept"
+{ cat "${T}/before"; printf '\n[org/gnome/shell/extensions/amethystora-ui/setup]\nhistory=false\n'; } >"${T}/after"
+bash "${T}/ame" setup history >/dev/null 2>&1 || fail "ame failed"
+[[ "$(cat "${FILE}")" == "${rows_now}" ]] || fail "turning the history off was kept"
+{ printf '[org/gnome/shell/extensions/amethystora-ui/setup]\naaa-list=[1]\nhistory=false\n\n'; cat "${T}/before"; } >"${T}/now"
+{ printf '[org/gnome/shell/extensions/amethystora-ui/setup]\naaa-list=[1]\nhistory=false\n\n'; cat "${T}/after.kept"; } >"${T}/after"
+bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+[[ "$(cat "${FILE}")" == "${rows_now}" ]] || fail "kept a change while the history is off"
+cp "${T}/after.kept" "${T}/after"
+
+# --- A long command's rows are during it, not by it; records at once all land, apart; a spoilt row stops nothing -----------
+cp "${T}/after.kept" "${T}/now"
+python3 -I "${HELPER}" record --by control --how desktop accent --took 30 <"${T}/before" || fail "record failed"
+jq -e 'map(select(.during == true)) | length > 0' "${FILE}" >/dev/null || fail "a long command's change was not marked during it"
+grep -q "while ame desktop accent ran" < <(python3 -I "${HELPER}" list) || fail "during is not said"
+jq -c '. + [{"id": "2-1", "time": "spoilt", "path": 3}, 7]' "${FILE}" >"${T}/spoilt" && cp "${T}/spoilt" "${FILE}"
+n="$(python3 -I "${HELPER}" list --json | jq '.rows | length')"
+for _ in 1 2 3 4; do python3 -I "${HELPER}" record --by ame <"${T}/before" & done
+wait
+[[ "$(python3 -I "${HELPER}" list --json | jq '.rows | length')" == $((n + 12)) ]] || fail "records at once were lost"
+[[ "$(jq -r 'map(.id) | (length == (unique | length))' "${FILE}")" == true ]] || fail "two rows share an id"
 
 # --- What it may keep: no security setting, nothing that holds a command ------------------------------------------------
 allow="$(python3 -I - "${HELPER}" <<'EOF'

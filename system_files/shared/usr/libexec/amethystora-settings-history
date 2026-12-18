@@ -2,7 +2,7 @@
 """amethystora-settings-history: Settings with a past (R8-17). What Control, `ame`, the AI agent and the setup file changed
 in the desktop's settings, each with its time and the value before, and Put back on each. Control's History page shows it.
 
-    amethystora-settings-history record --by WHO [--how GROUP RECIPE]   (stdin: `dconf dump /` from before the command)
+    amethystora-settings-history record --by WHO [--how GROUP RECIPE] [--took SECONDS]   (stdin: `dconf dump /` from before)
     amethystora-settings-history list [--json]
     amethystora-settings-history put-back ID
     amethystora-settings-history forget
@@ -13,11 +13,19 @@ changed elsewhere (GNOME's Settings, an app) is not in it, since it is the histo
 
 What it keeps is Plain (~/.local/state/amethystora/settings-history.json, 0600): a setting's dconf path, its value before
 and after, the time, who (control, agent, setup-file or ame) and the `ame` group and recipe that ran, never their arguments.
-Only the schemas Control and `ame` write are kept (ALLOW), less the keys that hold names, places, commands or what a
-person typed (NEVER), and never a value with a path, an address or more than MOST_VALUE characters in it: a secret or a
-home path is never written here. Nothing in ALLOW is a security setting; Security's are its own, with their own history.
-The newest MOST_ROWS changes of the last DAYS days are kept. `ame setup history off` stops it, and forget deletes it."""
+A key is kept only when its folder is one Control and `ame` write (ALLOW, less NEVER) and the key itself, as its compiled
+schema says (`gsettings range`), holds a switch, a number, one of the schema's own choices, or keyboard shortcuts; or it is
+the dock's apps (NAMES), as desktop files' names only. A key that holds
+text a person types, a name, a place, a command or a list of things seen is never kept, whatever its value; nor a value
+with a path, an address, a secret's shape or more than MOST_VALUE characters in it. Nothing in ALLOW is a security
+setting; Security's are its own, with their own history.
 
+The two dumps span the whole command: a change another program made meanwhile looks like the command's. A command that
+took more than LONG seconds (a menu a person answered, a download) has its rows marked "during" it rather than by it.
+The newest MOST_ROWS changes of the last DAYS days are kept, under a lock, so two commands ending at once both land.
+`ame setup history off` stops it (this checks the key too), and forget deletes it."""
+
+import fcntl
 import gettext
 import json
 import os
@@ -34,6 +42,7 @@ FILE = os.path.join(STATE, "amethystora", "settings-history.json")
 MOST_ROWS = 300
 DAYS = 90
 MOST_VALUE = 300
+LONG = 5
 
 # The dconf folders whose keys Control and `ame` write: a folder ending in "/" with all below it, or one key's path. One list,
 # which build_files/shared/test-settings-history.sh holds to: no security setting, nothing that can hold a command.
@@ -78,30 +87,113 @@ NEVER = (
     "/org/gnome/shell/extensions/amethystora-ui/your-year-seen",
     "/org/gnome/shell/extensions/amethystora-ui/getting-set",
     "/org/gnome/shell/extensions/amethystora-clipboard/history",
+    "/org/gnome/shell/extensions/amethystora-ui/setup/",
+    "/org/gnome/shell/extensions/amethystora-ui/dock/folders",
+    "/org/gnome/shell/extensions/amethystora-ui/focus/",
+    "/org/gnome/shell/extensions/amethystora-ui/pill/muted-alerts",
+    "/org/gnome/shell/extensions/amethystora-ui/audio/presets",
+    # How letters are drawn is one choice (ame desktop letters) with a file and a session variable beside these keys: put
+    # back one by one they would disagree with it
+    "/org/gnome/desktop/interface/font-hinting",
+    "/org/gnome/desktop/interface/font-antialiasing",
+    "/org/gnome/desktop/interface/font-rendering",
     "/org/gnome/desktop/input-sources/mru-sources",
     "/org/gnome/desktop/input-sources/current",
 )
 # A value with any of these in it is never kept: a path, an address, an escape
 NOT_IN_VALUE = ("/", "~", "\\", "file:", "http", "@")
+# What reads as a literal secret (agent-tools' routines.rs looks_secret, the same expression): a key block, a name that says
+# what it holds followed by its value, the commonest tokens' shapes, and any long run of token characters
+SECRET = re.compile(r"(?i)(-----BEGIN|(password|passwd|secret|token|api[-_ ]?key|bearer|authorization)\s*[=:]|\bgh[pousr]_[A-Za-z0-9]{20,}"
+                    r"|github_pat_|\bsk-[A-Za-z0-9_-]{16,}|\bxox[abprs]-|\bAKIA[0-9A-Z]{16}|[A-Za-z0-9+/_-]{33,})")
+# The one key of text kept anyway, only in its own shape: the dock's apps, by their desktop files' names (a font's, a theme's
+# or anything else a person can type is not kept, whatever it holds)
+NAMES = {
+    "/org/gnome/shell/favorite-apps": re.compile(r"^(@as \[\]|\[('[A-Za-z0-9._-]{1,120}\.desktop'(, )?)*\])$"),
+}
+# A switch, a number (with dconf's type word for one that is not a 32-bit integer or a double)
+BOOLEAN = re.compile(r"^(true|false)$")
+NUMBER = re.compile(r"^((byte|int16|uint16|int32|uint32|int64|uint64|double) )?-?[0-9]+(\.[0-9]+)?(e-?[0-9]+)?$")
+NUMBER_TYPES = ("y", "n", "q", "i", "u", "x", "t", "d")
+# Keyboard shortcuts: each with a modifier, or a key that is one on its own; the empty list
+KEY = r"(<(Super|Shift|Control|Ctrl|Primary|Alt|Meta|Hyper|Mod[1-5])>)+[A-Za-z0-9_]{1,32}|F[0-9]{1,2}|XF86[A-Za-z0-9]{1,32}|Print|Pause|Scroll_Lock|Menu|Escape|disabled|"
+ACCELERATORS = re.compile(rf"^(@as \[\]|\[('({KEY})'(, )?)*\]|'({KEY})')$")
 BY = ("control", "agent", "setup-file", "ame")
 WORD = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 ID = re.compile(r"^[0-9]{1,12}-[0-9]{1,4}$")
 
 
 def kept(path):
-    """Whether a setting's dconf path is one this keeps"""
+    """Whether a setting's dconf path is in a folder this keeps (the key itself is asked of its schema: allowed)"""
     under = lambda rules: any(path == rule or (rule.endswith("/") and path.startswith(rule)) for rule in rules)
-    return under(ALLOW) and not under(NEVER)
+    return isinstance(path, str) and under(ALLOW) and not under(NEVER)
 
 
 def plain(value):
     """Whether a value (GVariant text, or None for the default) may be written down"""
     if value is None:
         return True
+    if not isinstance(value, str) or SECRET.search(value):
+        return False
     if len(value) > MOST_VALUE or any(part in value for part in NOT_IN_VALUE):
         # @as [], the one GVariant type annotation dconf writes, is the empty list
         return value == "@as []"
     return all(ch.isprintable() for ch in value)
+
+
+def schema_range(path):
+    """What a key's compiled schema says it holds (`gsettings range`: "type b", "enum" and its choices, "range i 0 10"), as
+    a list of lines; None for a key no schema at that path has. The schema's id is the folder's, as GNOME's and the image's
+    schemas name them; a relocatable one (a custom shortcut's) has another and is not found."""
+    folder, key = path.strip("/").rsplit("/", 1)
+    schema = folder.replace("/", ".")
+    try:
+        result = subprocess.run(["gsettings", "range", schema, key], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.splitlines() if result.returncode == 0 and result.stdout else None
+
+
+def shape(value, said, accelerators):
+    """Whether one value (not None) has the shape its key's schema allows: a switch, a number, one of its choices (each
+    of them, for a list), or shortcuts in a keybindings schema"""
+    head = said[0].split()
+    if head[0] == "enum":
+        choices = set(said[1:])
+        if value in choices:
+            return True
+        items = value[1:-1].split(", ") if value.startswith("[") and value.endswith("]") else None
+        return value == "@as []" or (items is not None and all(item in choices for item in items if item))
+    if head[0] == "flags":
+        items = value[1:-1].split(", ") if value.startswith("[") and value.endswith("]") else None
+        return value == "@as []" or (items is not None and all(item in set(said[1:]) for item in items if item))
+    kind = head[1] if len(head) > 1 else ""
+    if kind == "b":
+        return bool(BOOLEAN.match(value))
+    if kind in NUMBER_TYPES:
+        return bool(NUMBER.match(value))
+    if kind in ("as", "s") and accelerators:
+        return bool(ACCELERATORS.match(value))
+    return False
+
+
+def allowed(path, old, new, ranges=None):
+    """Whether a change may be written down, or put back: its folder, its key's kind, and both values' shapes"""
+    if not kept(path) or not plain(old) or not plain(new):
+        return False
+    if path in NAMES:
+        return all(value is None or NAMES[path].match(value) for value in (old, new))
+    if ranges is not None and path in ranges:
+        said = ranges[path]
+    else:
+        said = schema_range(path)
+        if ranges is not None:
+            ranges[path] = said
+    if not said:
+        return False
+    folder = path.strip("/").rsplit("/", 1)[0]
+    accelerators = folder.endswith("keybindings") or folder.startswith("org/gnome/shell/extensions/amethystora-ui/")
+    return all(value is None or shape(value, said, accelerators) for value in (old, new))
 
 
 def parse_dump(text):
@@ -124,13 +216,36 @@ def dump():
         return None
 
 
+def good(row):
+    """A row as record writes them, each field of its type: one spoilt by hand is left out, and never stops the rest"""
+    text_or_none = lambda value: value is None or isinstance(value, str)
+    return (isinstance(row, dict) and isinstance(row.get("id"), str) and bool(ID.match(row["id"]))
+            and isinstance(row.get("time"), int) and not isinstance(row.get("time"), bool) and row.get("by") in BY
+            and isinstance(row.get("path"), str) and text_or_none(row.get("old")) and text_or_none(row.get("new"))
+            and text_or_none(row.get("how")) and isinstance(row.get("during", False), bool))
+
+
 def load():
     try:
         with open(FILE, encoding="utf-8") as f:
             rows = json.load(f)
-        return [row for row in rows if isinstance(row, dict) and ID.match(str(row.get("id", "")))] if isinstance(rows, list) else []
+        return [row for row in rows if good(row)] if isinstance(rows, list) else []
     except (OSError, ValueError):
         return []
+
+
+class Locked:
+    """The history's lock, beside it, around a read and the write after it: two commands that end at once both land"""
+
+    def __enter__(self):
+        folder = os.path.dirname(FILE)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        self.fd = os.open(FILE + ".lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *_):
+        os.close(self.fd)
 
 
 def save(rows):
@@ -154,29 +269,41 @@ def save(rows):
 
 def changes(before, after):
     """The kept settings whose values differ, as (path, old, new), old or new None where the default applies"""
-    out = []
+    out, ranges = [], {}
     for path in sorted(set(before) | set(after)):
         old, new = before.get(path), after.get(path)
-        if old != new and kept(path) and plain(old) and plain(new):
+        if old != new and allowed(path, old, new, ranges):
             out.append((path, old, new))
     return out
 
 
-def record(by, how):
+HISTORY_KEY = "/org/gnome/shell/extensions/amethystora-ui/setup/history"
+
+
+def record(by, how, took):
     before = parse_dump(sys.stdin.read())
     text = dump()
     if text is None:
+        return 1
+    after = parse_dump(text)
+    # Off, before or after the command (ame's own look at the key is a quick one, and turning it off is no row either)
+    if before.get(HISTORY_KEY) == "false" or after.get(HISTORY_KEY) == "false":
         return 0
-    found = changes(before, parse_dump(text))
+    found = changes(before, after)
     if not found:
         return 0
     now = int(time.time())
-    rows = load()
-    # Ids stay apart from those of a command that ended in the same second
-    start = sum(1 for row in rows if row.get("time") == now)
-    rows += [{"id": f"{now}-{start + n}", "time": now, "by": by, "how": how, "path": path, "old": old, "new": new}
-             for n, (path, old, new) in enumerate(found)]
-    save(rows)
+    during = took > LONG
+    with Locked():
+        rows = load()
+        # Ids stay apart from those of a command that ended in the same second, kept or since pruned
+        start = 1 + max((int(row["id"].split("-")[1]) for row in rows if row["id"].startswith(f"{now}-")), default=-1)
+        if start + len(found) > 9999:
+            return 1
+        rows += [{"id": f"{now}-{start + n}", "time": now, "by": by, "how": how, "path": path, "old": old, "new": new,
+                  **({"during": True} if during else {})}
+                 for n, (path, old, new) in enumerate(found)]
+        save(rows)
     return 0
 
 
@@ -189,9 +316,6 @@ TITLES = {
     "/org/gnome/desktop/interface/font-name": "Font",
     "/org/gnome/desktop/interface/monospace-font-name": "Monospace font",
     "/org/gnome/desktop/interface/text-scaling-factor": "Text size",
-    "/org/gnome/desktop/interface/font-hinting": "How letters are drawn",
-    "/org/gnome/desktop/interface/font-antialiasing": "How letters are drawn",
-    "/org/gnome/desktop/interface/font-rendering": "How letters are drawn",
     "/org/gnome/desktop/interface/icon-theme": "Icons",
     "/org/gnome/desktop/interface/cursor-theme": "Pointer",
     "/org/gnome/desktop/interface/clock-format": "Clock",
@@ -217,6 +341,13 @@ FOLDERS = {
     "org/gnome/shell/extensions/amethystora-clipboard": "Clipboard",
 }
 WHO = {"control": "by Control", "agent": "by the AI agent", "setup-file": "from your setup file", "ame": "by a command"}
+
+
+def who(row):
+    """Who changed it, in words; a change seen across a long command is said to be during it, not by it"""
+    if row.get("during"):
+        return _("while {command} ran").format(command=row.get("how") or _("a command"))
+    return _(WHO.get(row.get("by"), WHO["ame"]))
 
 
 def title(path):
@@ -251,7 +382,7 @@ def listing(as_json):
     rows = list(reversed(load()))
     if as_json:
         out = [{"id": row["id"], "time": row.get("time", 0), "title": title(row.get("path", "/x/x")),
-                "from": shown(row.get("old")), "to": shown(row.get("new")), "by": _(WHO.get(row.get("by"), WHO["ame"])),
+                "from": shown(row.get("old")), "to": shown(row.get("new")), "by": who(row),
                 "how": row.get("how") or None}
                for row in rows if kept(row.get("path", ""))]
         print(json.dumps({"rows": out}, ensure_ascii=False))
@@ -261,13 +392,13 @@ def listing(as_json):
     for row in rows:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(row.get("time", 0)))
         print(f"{row['id']}  {when}  {title(row.get('path', '/x/x'))}: {shown(row.get('old'))} → {shown(row.get('new'))}  "
-              f"({_(WHO.get(row.get('by'), WHO['ame']))})")
+              f"({who(row)})")
     return 0
 
 
 def put_back(row_id):
     row = next((row for row in load() if row["id"] == row_id), None)
-    if row is None or not kept(row.get("path", "")) or not plain(row.get("old")) or not plain(row.get("new")):
+    if row is None or not allowed(row["path"], row.get("old"), row.get("new")):
         print(_("That change is not in the history: ame setup history lists them."), file=sys.stderr)
         return 1
     path, old = row["path"], row.get("old")
@@ -281,9 +412,13 @@ def put_back(row_id):
 
 def main(args):
     if args[:1] == ["record"]:
-        by, how = "ame", None
+        by, how, took = "ame", None, 0
         rest = args[1:]
         while rest:
+            if rest[0] == "--took" and len(rest) > 1:
+                took = int(rest[1]) if rest[1].isdigit() and len(rest[1]) < 9 else 0
+                rest = rest[2:]
+                continue
             if rest[0] == "--by" and len(rest) > 1:
                 by = rest[1] if rest[1] in BY else "ame"
                 rest = rest[2:]
@@ -294,10 +429,10 @@ def main(args):
             else:
                 rest = rest[1:]
         try:
-            return record(by, how)
-        except OSError:
-            # A history that cannot be written never fails the command it follows
-            return 0
+            return record(by, how, took)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            # ame keeps the command's own exit code whatever this returns, and says one line to the journal
+            return 1
     if args[:1] == ["list"]:
         return listing("--json" in args[1:])
     if args[:1] == ["put-back"] and len(args) == 2 and ID.match(args[1]):
