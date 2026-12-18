@@ -28,3 +28,18 @@ of your last key or click.
 ```bash
 ame desktop strip typing on       # on as shipped; off, every new window takes the keyboard
 ```
+
+## Each app opens at its own width
+
+A terminal may want a third of the screen and a browser two thirds. When you give an app's window the same width twice,
+with **Super+R**, the width keys or by dragging its edge, on the same day or another, the pill asks once: **Open Terminal
+at this width from now on?** with **Remember**. Remembered, the app's new windows open at that width, as a share of the
+screen.
+
+What you remember is a window rule like the ones you can write yourself: **Tiling settings › Window rules** shows it,
+and changes or deletes it. Each app is asked only once. What is counted is the app and the width, never what is in
+the window.
+
+```bash
+ame desktop strip widths off      # on as shipped; off, nothing is counted and nothing asked
+```

@@ -336,6 +336,7 @@ export class Actions {
         info.width = Math.min(width, this._area(window).width);
         this.engine.endAtEdge(strip);
         this.engine.ensureVisible(strip, window);
+        this.engine.widths?.given(window);
     }
 
     cycleWidth(window, forward) {

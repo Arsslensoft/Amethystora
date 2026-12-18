@@ -1337,7 +1337,7 @@ tiling-settings:
     gnome-extensions prefs amethystora-ui@arsslensoft.github.io
 
 # The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"): typing (no window takes
-# the keyboard while you type) (WHAT: typing; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# the keyboard while you type), widths (each app asked once to open at the width you give it twice) (WHAT: typing or widths; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 strip WHAT="" STATE="":
     #!/usr/bin/bash
@@ -1345,21 +1345,23 @@ strip WHAT="" STATE="":
     # shellcheck source=/dev/null
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.tiling
-    parts=(typing)
+    parts=(typing widths)
     usage() {
-        echo "usage: ame desktop strip [typing] [on|off]"
+        echo "usage: ame desktop strip [typing|widths] [on|off]"
         exit 64
     }
     # Each part's key, and its name as Control gives it
     key_of() {
         case "$1" in
             typing) echo keep-typing-focus ;;
+            widths) echo learn-widths ;;
             *) return 1 ;;
         esac
     }
     title_of() {
         case "$1" in
             typing) gettext "No window steals your typing" ;;
+            widths) gettext "Each app opens at its own width" ;;
         esac
     }
     state_of() {

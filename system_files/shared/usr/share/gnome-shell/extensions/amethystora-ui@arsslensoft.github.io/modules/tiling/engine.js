@@ -20,6 +20,7 @@ import * as Layout from './layout.js';
 import {Arrivals} from './arrivals.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
+import {Widths} from './widths.js';
 import {WorkspaceBackgrounds} from './backgrounds.js';
 
 // How long an app has to answer a new size: a size it reports later than that is its own choice, which the strip
@@ -104,6 +105,8 @@ export class Engine {
         this.dragging = null;
         // Whether a new window was asked for, or waits while the person types (arrivals.js, R8-01)
         this.arrivals = new Arrivals(this);
+        // The width a person gives an app twice, offered as its own (widths.js, R8-02)
+        this.widths = new Widths(this);
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
         this.boxHidden = 0;
@@ -156,6 +159,8 @@ export class Engine {
         this.screens = null;
         this.backgrounds?.disable();
         this.backgrounds = null;
+        this.widths?.disable();
+        this.widths = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;
@@ -567,6 +572,7 @@ export class Engine {
     }
 
     _unmanaging(window) {
+        this.widths?.forget(window);
         const strip = this.stripOf(window);
         this.floating.delete(window);
         if (strip) {
@@ -1244,6 +1250,7 @@ export class Engine {
             info.width = frame.width;
             info.height = frame.height;
             this.ensureVisible(info.strip, window);
+            this.widths?.given(window, {dragged: true});
         }
     }
 

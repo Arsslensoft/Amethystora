@@ -18,6 +18,7 @@ source "$(dirname "$0")/lib.sh"
 R89_KEYS=(
     # 'org.gnome.shell.extensions.amethystora-ui.tiling example-key true'   # R8-NN (an example: delete nothing above, add below)
     'org.gnome.shell.extensions.amethystora-ui.tiling keep-typing-focus true'   # R8-01
+    'org.gnome.shell.extensions.amethystora-ui.tiling learn-widths true'   # R8-02
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

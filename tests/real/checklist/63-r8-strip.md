@@ -13,3 +13,11 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-06 An autostarted app and an Xwayland app. How: log in and start typing at once while an autostarted app (Element) opens; run an X11 app that opens a window by itself. Expect: they wait, with the pill's line. [needs: real login, Xwayland app] → NOT DONE: needs a real login
 - [x] R8-STRIP-07 Off is as before. How: `ame desktop strip typing off`, repeat R8-STRIP-01. Expect: Files takes the keyboard and the strip glides to it, as before. → PASS (headless, 2026-12-18)
 - [ ] R8-STRIP-08 Nothing kept. How: after R8-STRIP-01, `grep -r "is waiting" ~/.local ~/.config /tmp 2>/dev/null; journalctl --user -b | grep -i waiting`. Expect: nothing. → NOT DONE: real machine
+
+## R8-02 Each app opens at its own width
+
+- [ ] R8-STRIP-09 Asked once. How: open a terminal, press Super+R until it is at 38%, wait 3 s; later (or another day) give it 38% again. Expect: the pill asks **Open Terminal at this width from now on?** with **Remember**. Stepping through 38, 50, 62% quickly counts only where it stopped.
+- [ ] R8-STRIP-10 Remembered. How: press **Remember**, open a new terminal window. Expect: it opens at 38%; Tiling settings › Window rules lists `{"wm_class":"kitty","preferredWidth":"38%"}` and deleting it there brings back the old width.
+- [ ] R8-STRIP-11 A drag counts. How: drag a Files window's edge to about a third, twice. Expect: the question, at the nearest 5%.
+- [ ] R8-STRIP-12 Never asked again, and nothing private. How: after the question (remembered or not), give the same app the same width twice more; then `cat ~/.local/state/amethystora/tally.json`. Expect: no question; the file (0600) holds only `tiling` › `width-NN` and `width-asked` by window class and counts, never a title.
+- [ ] R8-STRIP-13 Off. How: `ame desktop strip widths off`, repeat R8-STRIP-09 with another app. Expect: no question, and no new count in tally.json.

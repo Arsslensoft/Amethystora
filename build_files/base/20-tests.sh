@@ -1884,10 +1884,11 @@ test -s "${TALLY}"
 # waits for the disk or a process or knows which key was pressed (R8-01 knows only the time of the last input), and each
 # has its switch in the tiling's schema, as shipped
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-strip.mjs
-for file in arrivals.js; do
+for file in arrivals.js widths.js; do
     [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/${file}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input|get_key_symbol')" ]]
 done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" keep-typing-focus)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" learn-widths)" == true ]]
 grep -q '^strip WHAT="" STATE="":' /usr/share/amethystora/just/desktop.just
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell

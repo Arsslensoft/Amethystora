@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -70,6 +70,26 @@ const config = {config: {keepTyping: true}};
     check(A.parentOf('4242 (bash) S 4100 4242 4242 0 -1') === 4100, 'stat: plain');
     check(A.parentOf('77 (my prog) (x) R 12 77 77') === 12, 'stat: a name with spaces and brackets');
     check(A.parentOf('garbage') === 0 && A.parentOf('1 (init) S 0 1 1') === 0, 'stat: none');
+}
+
+// ---- R8-02 Each app opens at its own width (widths.js) ----
+{
+    const W = await load('widths.js', {
+        'gi://GLib': {}, 'gi://Shell': {},
+        'resource:///org/gnome/shell/extensions/extension.js': gettext,
+        './layout.js': {}, './config.js': {config: {learnWidths: true}, ruleFor: () => null},
+        '../lib/tally.js': {tally: () => fail('tally() before a width was given')},
+    });
+    // The tiling's three steps of what two windows share come back as their whole percent
+    const available = 1888;
+    check([0.38195, 0.5, 0.61804].map(f => W.share(Math.floor(available * f), available)).join() === '38,50,62', 'the steps');
+    check(W.share(700, 1888, true) === 35 && W.share(731, 1888, true) === 40, 'a dragged width to the nearest 5');
+    check(W.share(0, 1888) === 0 && W.share(100, 0) === 0 && W.share(50, 1888) === 0 && W.share(4000, 1888) === 0, 'no share');
+    check(W.TIMES === 2, 'twice');
+    // The rule is what the window rules read, and preferredWidth gives the width back (config.js)
+    const rule = JSON.parse(W.ruleText('kitty', 38));
+    check(rule.wm_class === 'kitty' && rule.preferredWidth === '38%' && Object.keys(rule).length === 2, 'the rule');
+    check(W.ruleText('a"b', 50) === '{"wm_class":"a\\"b","preferredWidth":"50%"}', 'a class is quoted');
 }
 
 console.log('test-strip: ok');

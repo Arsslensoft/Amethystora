@@ -1279,6 +1279,9 @@ GROUP="${ gettext "The strip"; }"
 strip_item typing keep-typing-focus "${ gettext "No window steals your typing"; }" \
     "${ gettext "A window you did not ask for that opens while you type waits on the strip; the pill says so, with Show."; }" \
     no-window-steals-your-typing
+strip_item widths learn-widths "${ gettext "Each app opens at its own width"; }" \
+    "${ gettext "Give an app the same width twice and it is asked, once, whether to open at it from now on."; }" \
+    each-app-opens-at-its-own-width
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"
