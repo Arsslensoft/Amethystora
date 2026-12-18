@@ -4,7 +4,7 @@
 // hands-free, before any other Bluetooth output), the system's output first when it is one. A call already on a headset
 // stays there.
 //
-// The shell's mixer says when an app's stream or an output comes; only then is pactl asked, once,
+// The shell's mixer says when an app's stream (not an event sound) or an output comes; only then is pactl asked, once,
 // what the streams and the outputs are, and a call not on a headset is moved there with `pactl move-sink-input`. A stream
 // moved once is never moved again, through a lock too: a person who sends it back to the speakers keeps it there.
 // Nothing is kept but those streams' numbers, in memory, until the key is turned off.
@@ -79,7 +79,9 @@ export class CallsToHeadset {
         this._on = true;
         this._mixer.connectObject(
             'stream-added', (mixer, id) => {
-                if (mixer.lookup_stream_id(id) instanceof Gvc.MixerSinkInput)
+                const stream = mixer.lookup_stream_id(id);
+                // GJS gives the property is-event-stream, not the method of the same name
+                if (stream instanceof Gvc.MixerSinkInput && stream.is_event_stream !== true)
                     this._soon();
             },
             'output-added', () => this._soon(),
