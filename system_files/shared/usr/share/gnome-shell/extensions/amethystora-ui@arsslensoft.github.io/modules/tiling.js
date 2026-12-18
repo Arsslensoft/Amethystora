@@ -97,6 +97,11 @@ export class Tiling {
             this.engine.folds?.unfoldAll();
         } else if (key === 'whole-strip' && !config.wholeStrip) {
             this.engine.whole?.close();
+        } else if (key === 'wallpaper-drift') {
+            // Off, the wallpaper goes back to its place; on, it takes the place of the strip as it is (R9-16)
+            this.engine.depth?.reset();
+            for (const strip of this.engine.strips?.() ?? [])
+                this.engine.depth?.follow(strip, this.engine.geometry(strip).width);
         }
     }
 

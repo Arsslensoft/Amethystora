@@ -293,6 +293,10 @@
       <default>true</default>
       <summary>Super+Alt+W or four fingers pinched together show the whole strip at once, to pick a window or find one</summary>
     </key>
+    <key name="wallpaper-drift" type="b">
+      <default>false</default>
+      <summary>The wallpaper moves a little with the strip as it glides (not with reduce motion or in the power saver)</summary>
+    </key>
     <key name="pairs" type="b">
       <default>false</default>
       <summary>Two neighbours can be paired from the window menu: focusing either shows both, and Super+R sizes them together</summary>

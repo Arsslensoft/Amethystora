@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js', 'depth.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -173,6 +173,19 @@ const config = {config: {keepTyping: true}};
     check(W.liveOnes(5, 2).size === 5, 'fewer windows: all live');
     check(W.matches('', 'Files') && W.matches('fil', 'Files') && W.matches('REPORT', 'x', 'Q4 report.odt') &&
         !W.matches('mail', 'Files', 'Home'), 'find by app or title');
+}
+
+// ---- R9-16 The wallpaper follows the strip (depth.js) ----
+{
+    const D = await load('depth.js', {
+        'gi://St': {}, 'resource:///org/gnome/shell/ui/main.js': {}, './config.js': {config: {wallpaperDrift: false}},
+    });
+    check(D.offsetOf(0, 5000, 1920, 1920) === Math.round(1920 * D.DEPTH), 'at the start: the most one way');
+    check(D.offsetOf(-3080, 5000, 1920, 1920) === -Math.round(1920 * D.DEPTH), 'at the end: the most the other');
+    check(D.offsetOf(-1540, 5000, 1920, 1920) === 0, 'in the middle: in its place');
+    check(D.offsetOf(400, 5000, 1920, 1920) === D.offsetOf(0, 5000, 1920, 1920), 'past the start: no further');
+    check(D.offsetOf(0, 1500, 1920, 1920) === 0, 'a strip narrower than the screen: still');
+    check(Math.abs(D.scaleOf() - 1.06) < 1e-9 && (D.scaleOf() - 1) / 2 >= D.DEPTH, 'enlarged enough that no edge shows');
 }
 
 console.log('test-strip: ok');

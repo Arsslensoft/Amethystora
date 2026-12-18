@@ -13,3 +13,12 @@ Each check names the idea, how to do it, and what to expect. Mark PASS, FAIL (wi
 - [ ] R9-STRIP-07 The open's time. How: open with 8, 20 and 30 windows, on the iGPU laptop and the NVIDIA desktop at 4K. Expect: within one frame of the overview's opening; no dropped frames in `ame bench` (or the frame clock). [needs: real GPU] → NOT DONE: Lab / real machine
 - [x] R9-STRIP-08 Off. How: `ame desktop strip whole off`, Super+Alt+W and the pinch. Expect: nothing happens. → PASS (headless, 2026-12-18): whole-strip false: the key does nothing
 - [ ] R9-STRIP-09 Other layouts. How: on French, German and Dvorak layouts press Super+Alt+W. Expect: the view opens as on US. [needs: keyboard layouts] → NOT DONE: Lab keys.py
+
+## R9-16 The wallpaper follows the strip
+
+- [x] R9-STRIP-10 It drifts. How: `ame desktop strip drift on`, five windows, Super+Home and Super+End. Expect: the wallpaper moves a little the same way as the strip, smoothly, no edge shows. → PASS (headless, 2026-12-18): +58 px at the start, −57 at the end of a 1920 screen, scaled 1.06, followed frame by frame (−57 … 22, 47, 58) through the glide
+- [x] R9-STRIP-11 Reduce motion. How: Reduce motion on in Control, then glide. Expect: the wallpaper back in its place and still. → PASS (headless, 2026-12-18): back to 0 and scale 1 at once; still through a glide; moves again once reduce motion is off
+- [ ] R9-STRIP-12 The power saver. How: choose Power Saver in quick settings, glide. Expect: still; back to Balanced, it moves again. [needs: real power profiles] → NOT DONE: headless shares the real system bus
+- [x] R9-STRIP-13 Off. How: `ame desktop strip drift off`. Expect: the wallpaper back in its place at once. → PASS (headless, 2026-12-18)
+- [ ] R9-STRIP-14 A workspace picture and two screens. How: a workspace with its own picture, a second screen; glide on each. Expect: each screen's wallpaper follows its own strip; on another workspace, the right picture follows. → NOT DONE: Lab / real machine
+- [ ] R9-STRIP-15 Frame time. How: glide back and forth on the iGPU laptop at 4K with drift on and off. Expect: no dropped frames more with it on. [needs: real GPU] → NOT DONE

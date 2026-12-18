@@ -1294,6 +1294,9 @@ strip_item pairs pairs "${ gettext "Pairs stay together"; }" \
 strip_item whole whole-strip "${ gettext "The whole strip at once"; }" \
     "${ gettext "Super+Alt+W, or four fingers pinched together, zoom the strip out until all of it fits: click a window or type to find one."; }" \
     the-whole-strip-at-once
+strip_item drift wallpaper-drift "${ gettext "The wallpaper follows the strip"; }" \
+    "${ gettext "As the strip glides, the wallpaper moves a little the same way. Not with reduce motion or in the power saver."; }" \
+    the-wallpaper-follows-the-strip
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"

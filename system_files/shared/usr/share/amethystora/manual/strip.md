@@ -107,3 +107,16 @@ What you type into the find box is forgotten when the view closes.
 ```bash
 ame desktop strip whole off       # on as shipped
 ```
+
+## The wallpaper follows the strip
+
+When the strip glides, the wallpaper stands still, and a long strip can feel like a conveyor belt. With this on, the
+wallpaper moves a little the same way as the strip, at most three hundredths of the screen each way between the
+strip's two ends, so the windows seem to pass over a place. The wallpaper is drawn a little larger meanwhile, so that its
+edges never show. A strip that fits on the screen leaves it where it is.
+
+It stays still with **Reduce motion** on (or GNOME's animations off) and while the power saver is on.
+
+```bash
+ame desktop strip drift on        # offered, off as shipped
+```

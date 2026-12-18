@@ -1341,7 +1341,8 @@ tiling-settings:
 # fold (the windows unused for hours fold at the far end; offered, off), back (the way back after another app made the
 # strip jump, in the pill and on Super+Alt+Backspace), pairs (two neighbours paired from the window menu stay in view
 # together; offered, off), whole (the whole strip at once on Super+Alt+W and a four-finger pinch) (WHAT: typing, widths,
-# fold, back, pairs or whole; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# fold, back, pairs or whole), drift (the wallpaper moves a little with the strip; offered, off) (WHAT: typing, widths,
+# fold, back, pairs, whole or drift; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 strip WHAT="" STATE="":
     #!/usr/bin/bash
@@ -1349,9 +1350,9 @@ strip WHAT="" STATE="":
     # shellcheck source=/dev/null
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.tiling
-    parts=(typing widths fold back pairs whole)
+    parts=(typing widths fold back pairs whole drift)
     usage() {
-        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole] [on|off]"
+        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole|drift] [on|off]"
         exit 64
     }
     # Each part's key, and its name as Control gives it
@@ -1363,6 +1364,7 @@ strip WHAT="" STATE="":
             back) echo back-after-jump ;;
             pairs) echo pairs ;;
             whole) echo whole-strip ;;
+            drift) echo wallpaper-drift ;;
             *) return 1 ;;
         esac
     }
@@ -1374,6 +1376,7 @@ strip WHAT="" STATE="":
             back) gettext "Back to where you were" ;;
             pairs) gettext "Pairs stay together" ;;
             whole) gettext "The whole strip at once" ;;
+            drift) gettext "The wallpaper follows the strip" ;;
         esac
     }
     state_of() {

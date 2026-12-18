@@ -22,6 +22,7 @@ import {Back} from './back.js';
 import {Folds} from './folds.js';
 import {Pairs} from './pairs.js';
 import {Whole} from './whole.js';
+import {Depth} from './depth.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {Widths} from './widths.js';
@@ -121,6 +122,8 @@ export class Engine {
         this.pairs = new Pairs(this);
         // The whole strip at once (whole.js, R9-15)
         this.whole = new Whole(this);
+        // The wallpaper follows the strip (depth.js, R9-16)
+        this.depth = new Depth(this);
         this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
@@ -178,6 +181,8 @@ export class Engine {
         this.widths = null;
         this.whole?.destroy();
         this.whole = null;
+        this.depth?.disable();
+        this.depth = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;
@@ -992,6 +997,7 @@ export class Engine {
                     strip);
             }
             this.updateBox(strip);
+            this.depth?.follow(strip, geo.width);
         };
         timeline.connect('new-frame', () => step(progress()));
         timeline.connect('stopped', (t, finished) => {
@@ -1022,6 +1028,7 @@ export class Engine {
             this._show(window, rect, strip);
         }
         this.updateBox(strip);
+        this.depth?.follow(strip, geo.width);
         return geo;
     }
 
@@ -1034,6 +1041,7 @@ export class Engine {
                 this._info.get(window).lastX = rect.x - geo.area.x;
         }
         this.updateBox(strip);
+        this.depth?.follow(strip, geo.width);
         // A fullscreen window scrolled away, or back: the top bar follows (topbar.js)
         if (strip.windows.some(w => w.is_fullscreen()))
             Main.layoutManager._updateVisibility();
