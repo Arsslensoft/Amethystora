@@ -131,7 +131,8 @@ TILING_KEYS='{
     "show-workspace-indicator": ["b"], "show-window-position-bar": ["b"], "only-scratch-in-overview": ["b"],
     "disable-scratch-in-overview": ["b"], "overview-ensure-viewport-animation": ["i", 0, 2],
     "use-default-background": ["b"], "workspace-colors": ["as", "colours"],
-    "keep-typing-focus": ["b"], "learn-widths": ["b"]
+    "keep-typing-focus": ["b"], "learn-widths": ["b"],
+    "fold-idle": ["b"], "fold-after-minutes": ["i", 15, 1440]
 }'
 # The pointer module's keys, checked the same way (a string key with the choices its schema gives it)
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer

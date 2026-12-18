@@ -33,7 +33,7 @@ ame desktop strip typing on       # on as shipped; off, every new window takes t
 
 A terminal may want a third of the screen and a browser two thirds. When you give an app's window the same width twice,
 with **Super+R**, the width keys or by dragging its edge, on the same day or another, the pill asks once: **Open Terminal
-at this width from now on?** with **Remember**. Remembered, the app's new windows open at that width, as a share of the
+this wide?** with **Remember**. Remembered, the app's new windows open at that width, as a share of the
 screen.
 
 What you remember is a window rule like the ones you can write yourself: **Tiling settings › Window rules** shows it,
@@ -42,4 +42,19 @@ the window.
 
 ```bash
 ame desktop strip widths off      # on as shipped; off, nothing is counted and nothing asked
+```
+
+## The far end folds away
+
+By afternoon a strip can hold ten windows, and the ones from this morning sit between you and everything else. With
+this on, the windows you have not used for 4 hours fold into one stack at the far end of the strip, as **Super+I**
+stacks windows. Nothing closes. Click any of them, or move onto one with the keys, and they all open out again in the
+order they had, each at its width.
+
+It folds only a strip wider than the screen, and only two columns or more; the window you are in never folds. When
+each window was last used is kept in memory only.
+
+```bash
+ame desktop strip fold on         # offered, off as shipped
+gsettings set org.gnome.shell.extensions.amethystora-ui.tiling fold-after-minutes 120   # after 2 hours instead
 ```

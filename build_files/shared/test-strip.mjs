@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -90,6 +90,32 @@ const config = {config: {keepTyping: true}};
     const rule = JSON.parse(W.ruleText('kitty', 38));
     check(rule.wm_class === 'kitty' && rule.preferredWidth === '38%' && Object.keys(rule).length === 2, 'the rule');
     check(W.ruleText('a"b', 50) === '{"wm_class":"a\\"b","preferredWidth":"50%"}', 'a class is quoted');
+}
+
+// ---- R8-25 The far end folds away (folds.js) ----
+{
+    const F = await load('folds.js', {
+        'gi://GLib': {}, './layout.js': {}, './config.js': {config: {foldIdle: true}},
+    });
+    const names = columns => columns.map(c => c.join('')).join(' ');
+    const old = new Set(['b', 'c', 'e', 'f', 'g']);
+    const stale = w => old.has(w);
+    // a [b] [c] d [e f] [g] -> a d and the stack of b c e f g at the end; the shown one never folds
+    const cols = [['a'], ['b'], ['c'], ['d'], ['e', 'f'], ['g']];
+    const plan = F.foldPlan(cols, stale, 'a');
+    check(names(plan.columns) === 'a d bcefg', `the plan: ${names(plan.columns)}`);
+    check(plan.runs.length === 2 && plan.runs[0].after === 'a' && plan.runs[1].after === 'd', 'the runs and where they stood');
+    check(F.foldPlan(cols, stale, 'g').folded.join('') === 'bcef', 'the shown window stays out');
+    check(F.foldPlan([['a'], ['b'], ['c']], w => w === 'b', 'a') === null, 'one column alone does not fold');
+    check(F.foldPlan([['b', 'x'], ['c'], ['e']], stale, 'z').folded.join('') === 'ce', 'a column with a used window stays');
+    // Opened out: in the order they had, a new window opened since kept where it is
+    const present = w => w !== 'e';
+    const back = F.unfoldColumns([['a'], ['n'], ['d'], ['b', 'c', 'e', 'f', 'g']], plan.runs, present);
+    check(names(back) === 'a b c n d f g', `opened out: ${names(back)}`);
+    // The window left of a run closed: the run goes after the one before it, or first
+    const gone = F.unfoldColumns([['d'], plan.folded], plan.runs, w => w !== 'a');
+    check(names(gone) === 'b c d ef g', `left neighbour gone: ${names(gone)}`);
+    check(F.LEAST === 2, 'two columns at least');
 }
 
 console.log('test-strip: ok');

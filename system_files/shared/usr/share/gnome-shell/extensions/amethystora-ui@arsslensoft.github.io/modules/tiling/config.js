@@ -20,7 +20,7 @@ export const config = {
     workspaceColors: [], workspaceBackgrounds: [], defaultBackground: '', gnomeBackground: true,
     workspaceNames: [], workspaceFolders: [],
     rules: [],
-    keepTyping: true, learnWidths: true,
+    keepTyping: true, learnWidths: true, foldIdle: false, foldAfter: 240,
 };
 
 // The open positions in the order the key goes through them, by the key that offers each
@@ -110,6 +110,8 @@ export class Config {
             // Rounds 8 and 9, the strip
             keepTyping: bool('keep-typing-focus'),
             learnWidths: bool('learn-widths'),
+            foldIdle: bool('fold-idle'),
+            foldAfter: int('fold-after-minutes'),
         });
     }
 

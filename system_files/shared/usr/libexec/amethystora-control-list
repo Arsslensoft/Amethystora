@@ -1282,6 +1282,9 @@ strip_item typing keep-typing-focus "${ gettext "No window steals your typing"; 
 strip_item widths learn-widths "${ gettext "Each app opens at its own width"; }" \
     "${ gettext "Give an app the same width twice and it is asked, once, whether to open at it from now on."; }" \
     each-app-opens-at-its-own-width
+strip_item fold fold-idle "${ gettext "The far end folds away"; }" \
+    "${ gettext "Windows you have not used for 4 hours fold into one stack at the end of a long strip; using one opens them out."; }" \
+    the-far-end-folds-away
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"

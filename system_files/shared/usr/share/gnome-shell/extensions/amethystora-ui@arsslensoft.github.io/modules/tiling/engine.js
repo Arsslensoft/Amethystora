@@ -18,6 +18,7 @@ import {adjustAnimationTime} from 'resource:///org/gnome/shell/misc/animationUti
 
 import * as Layout from './layout.js';
 import {Arrivals} from './arrivals.js';
+import {Folds} from './folds.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
 import {Widths} from './widths.js';
@@ -74,6 +75,8 @@ export class Strip {
         this.selected = null;
         // While centring: which half the window was in before, to put it back there
         this.side = 0;
+        // The columns folded at its far end, and where they stood (folds.js, R8-25)
+        this.fold = null;
     }
 
     get windows() {
@@ -107,6 +110,8 @@ export class Engine {
         this.arrivals = new Arrivals(this);
         // The width a person gives an app twice, offered as its own (widths.js, R8-02)
         this.widths = new Widths(this);
+        // The columns unused for hours, folded into one at the far end (folds.js, R8-25)
+        this.folds = new Folds(this);
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
         this.boxHidden = 0;
@@ -1207,6 +1212,7 @@ export class Engine {
             const strip = info.strip;
             const previous = strip.selected ? strip.find(strip.selected)?.[0] ?? -1 : -1;
             strip.selected = window;
+            this.folds.used(window, info);
             this._fullscreenAbove(strip, window);
             this.ensureVisible(strip, window, {from: previous});
             info.everFocused = true;
@@ -1564,6 +1570,8 @@ export class Engine {
     }
 
     _monitorsChanged() {
+        // Strips are merged or renumbered: what is folded opens out first
+        this.folds?.unfoldAll();
         // What the strips still hold of the screens as they were (desks/layouts.js)
         this.tiling._ext.modules?.get('desks')?.layouts?.leaving();
         // A navigation is on a strip that is about to be merged or renumbered: it ends first, and quietly
@@ -1643,14 +1651,14 @@ export class Engine {
         remembered.strips = this.strips().map(strip => ({
             workspace: strip.workspace, monitor: strip.monitor, connector: this._connectors?.[strip.monitor],
             columns: strip.columns.map(c => [...c]),
-            scroll: strip.scroll, loose: strip.loose, mode: strip.mode, selected: strip.selected,
+            scroll: strip.scroll, loose: strip.loose, mode: strip.mode, selected: strip.selected, fold: strip.fold ?? null,
         }));
         remembered.windows = new WeakMap();
         for (const [window, info] of this._info) {
-            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck} = info;
+            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck, usedAt, foldWidth} = info;
             remembered.windows.set(window, {
                 width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky,
-                fromStrip, stuck,
+                fromStrip, stuck, usedAt, foldWidth,
             });
         }
         remembered.floating = new Set(this.floating);
@@ -1672,7 +1680,7 @@ export class Engine {
             if (!workspaces.has(saved.workspace) || monitor < 0 || monitor >= Main.layoutManager.monitors.length)
                 continue;
             const strip = this.strip(saved.workspace, monitor);
-            Object.assign(strip, {scroll: saved.scroll, loose: saved.loose, mode: saved.mode});
+            Object.assign(strip, {scroll: saved.scroll, loose: saved.loose, mode: saved.mode, fold: saved.fold});
             for (const column of saved.columns) {
                 const kept = column.filter(w => alive.has(w) && this.tileable(w) && !w.minimized &&
                     w.located_on_workspace(saved.workspace));

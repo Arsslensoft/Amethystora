@@ -92,6 +92,9 @@ export class Tiling {
             this.engine.screens?.queueMirrors();
         } else if (/^(workspace-|default-background)/.test(key)) {
             this.engine.backgrounds?.sync();
+        } else if (key === 'fold-idle' && !config.foldIdle) {
+            // Off, what is folded opens out (R8-25)
+            this.engine.folds?.unfoldAll();
         }
     }
 
