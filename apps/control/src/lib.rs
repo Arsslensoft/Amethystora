@@ -331,6 +331,7 @@ impl Control {
             ("agent", "sparkle", t!("AI agent")),
             ("system", "chip", t!("System")),
             ("setup", "file", t!("Your setup")),
+            ("history", "refresh", t!("History")),
         ] {
             let button = NavButton::new(icon(name, 20), &title, 12);
             let me = me.clone();

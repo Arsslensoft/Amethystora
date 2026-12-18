@@ -386,6 +386,7 @@ for table in 'ACCESS:org.gnome.shell.extensions.amethystora-ui.access:filter-on|
     DESKWIDGETS:org.gnome.shell.extensions.amethystora-ui.deskwidgets:- \
     REST:org.gnome.shell.extensions.amethystora-ui.rest:- \
     HELLO:org.gnome.shell.extensions.amethystora-ui.hello:- \
+    SETUP:org.gnome.shell.extensions.amethystora-ui.setup:- \
     GUIDE:org.gnome.shell.extensions.amethystora-ui.guide:- \
     LIVING:org.gnome.shell.extensions.amethystora-ui.living:-; do
     IFS=: read -r name id left_out <<<"${table}"
@@ -511,6 +512,8 @@ org.gnome.shell.extensions.amethystora-ui.appgrid order 'custom'
 org.gnome.shell.extensions.amethystora-ui.appgrid hidden @as []
 org.gnome.shell.extensions.amethystora-ui.appgrid names {'org.gnome.Calculator.desktop': 'Sums'}
 org.gnome.shell.extensions.amethystora-ui.backupdisk ask true
+org.gnome.shell.extensions.amethystora-ui.setup history true
+org.gnome.shell.extensions.amethystora-ui.setup live false
 org.gnome.shell.extensions.amethystora-ui.power busy-app true
 org.gnome.shell.extensions.amethystora-ui.present enabled false
 org.gnome.shell.extensions.amethystora-ui.present pointer-mark 'halo'
@@ -656,6 +659,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false}
     | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"]}
     | .settings.backupdisk = {"ask": false}
+    | .settings.setup = {"history": false, "live": true}
     | .settings.power = {"busy-app": false}
     | .settings.focus = {"games-power": "as-set", "trigger-sleep": true, "work-apps": ["org.gnome.Nautilus.desktop"]}
     | .settings.access = {"filter": "deutan", "filter-strength": 75}
@@ -735,6 +739,11 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid recent
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid order "kind"' "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid hidden ["org.gnome.Calculator.desktop"]' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.backupdisk ask false" "${LOG}"
+# Settings with a past and the setup file applied when saved (R8-17, R9-11)
+grep -qxF "  ~ the history's and the setup file's history: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the history's and the setup file's live: true, in place of false" <<<"${out}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.setup history false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.setup live true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.power busy-app false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.access filter "deutan"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.access filter-strength 75" "${LOG}"

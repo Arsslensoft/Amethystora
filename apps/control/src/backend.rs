@@ -31,7 +31,7 @@ use amethystora_control_core as core;
 pub const SETUP: &str = "/usr/libexec/amethystora-setup";
 pub const IMAGE_INFO: &str = "/usr/share/amethystora/image-info.json";
 /// The pages of the sidebar, in its order
-pub const PAGES: [&str; 7] = ["appearance", "desktop", "keyboard", "apps", "agent", "system", "setup"];
+pub const PAGES: [&str; 8] = ["appearance", "desktop", "keyboard", "apps", "agent", "system", "setup", "history"];
 /// Pick a look, the page a new account sees once (`amethystora-control welcome`), which is not in the sidebar
 pub const WELCOME: &str = "welcome";
 /// The pictures a wallpaper can be, by their extension
@@ -43,6 +43,9 @@ fn ansi() -> &'static Regex {
     static CELL: OnceLock<Regex> = OnceLock::new();
     CELL.get_or_init(|| Regex::new(ANSI).expect("a valid expression"))
 }
+
+/// Who asked, for the history of the settings `ame` keeps (R8-17), on what Control runs here and in a terminal
+pub const BY: (&str, &str) = ("AMETHYSTORA_BY", "control");
 
 /// The page to open: `amethystora-control system` opens on the system's settings
 pub fn page_argument(args: &[String]) -> Option<&'static str> {
@@ -130,8 +133,9 @@ pub async fn perform(plan: Result<Run, String>) -> Outcome {
         return Outcome::Terminal;
     }
     let args: Vec<&str> = run.argv[1..].iter().map(String::as_str).collect();
-    // What it reads on stdin (a text shortcut's text) is written there, never put among its arguments
-    let options = Options { timeout: Duration::from_secs(300), stdin: run.stdin.clone(), ..Default::default() };
+    // What it reads on stdin (a text shortcut's text) is written there, never put among its arguments. `ame` keeps what it
+    // changed in the settings' history as Control's (R8-17)
+    let options = Options { timeout: Duration::from_secs(300), stdin: run.stdin.clone(), env: vec![(BY.0.into(), BY.1.into())] };
     let result = process::run_with(&run.argv[0], &args, options).await;
     Outcome::Ran { ok: result.code == 0, output: said(&result) }
 }

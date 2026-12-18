@@ -96,6 +96,7 @@ fn page_words(page: &str) -> (String, String) {
         "agent" => (t!("The AI agent"), t!("An AI agent that knows this system, and which one opens.")),
         "system" => (t!("System"), t!("The image this machine runs and the stream it follows, the CPU scheduler, and the firmware.")),
         "setup" => (t!("Your setup"), t!("Your setup as a file, to keep, to compare, and to apply here or on another machine.")),
+        "history" => (t!("History"), t!("What changed in your settings, when, by what, and what it was before.")),
         _ => (String::new(), String::new()),
     }
 }

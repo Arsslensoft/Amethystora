@@ -8,7 +8,7 @@ you never use. **Control** puts those settings in one window.
 `Super+Ctrl+Shift+C`, **Control** in the app grid, or **Control** in the Amethystora menu. From a terminal:
 
 ```bash
-amethystora-control desktop          # a page: appearance, desktop, keyboard, apps, agent, system or setup
+amethystora-control desktop          # a page: appearance, desktop, keyboard, apps, agent, system, setup or history
 amethystora-control desktop focus    # one setting's card on a page
 amethystora-control welcome          # Pick a look
 ```
@@ -42,8 +42,27 @@ changes. Control never changes a security setting itself. `ame control` prints t
 | **AI agent** | Whether the [AI agent](ai-agent.md) is on (it is off until you turn it on), which one, and installing it; whether it may [make changes](ai-agent.md#what-it-can-do), and [what it changed](agent-control.md#history-and-undo); and, for every account and with an administrator's password, how it runs [root commands](agent-control.md#root-commands) and [the lock](agent-control.md#the-lock) on how far anyone may turn it on |
 | **System** | The [image and the stream](streams.md#switching-streams-and-images) this machine follows, [developer mode](developer.md#turning-it-on) and, while it is on, its [groups](developer.md#groups), [an image of your own](own-image.md), the [CPU scheduler](games.md#a-faster-cpu-scheduler-for-games), how [swapped-out memory](hardware.md#memory) is compressed, restarting into [the firmware's settings](hardware.md#secure-boot), [freeing disk space](common-problems.md#the-disk-is-filling-up), the [pools of disks](disks.md#pools-of-disks-raid) and [the system's own disks](disks.md#the-systems-own-disks) in a **Disks** group, where each says how it is doing and offers what it needs, [resetting settings](starting-over.md#resetting-settings) and [starting over](starting-over.md#starting-over) |
 | **Your setup** | Your [setup file](setup.md): saving it, what this machine and the file disagree on, and applying it; and, once a [backup](backups.md) is set up, making the setup again from one |
+| **History** | [What changed in your settings](#settings-with-a-past), when, by what, and what it was before, with **Put back** on each |
 
 The search box finds a setting on any page by what it is called or what it does.
+
+## Settings with a past
+
+Something changed last week, and you do not know which setting did it: **History** lists every change Control, an `ame`
+command, the AI agent or your [setup file](setup.md) made to the desktop's settings, newest first, with its time, what it
+was before and what changed it. **Put back** sets the value it had before, and that is kept in the list too.
+
+It keeps Amethystora's own settings and the GNOME ones Control changes, and nothing else: never a name, a folder, a
+picture's place, a command or anything you typed, and no security setting (Security keeps its own). A change made in
+GNOME's Settings or by an app is not in it. It stays on this computer for 90 days, at most 300 changes, in
+`~/.local/state/amethystora/settings-history.json`, which only you can read.
+
+```bash
+ame setup history                 # the list, in a terminal
+ame setup history put-back ID     # one change back
+ame setup history forget          # delete what was kept
+ame setup history off             # keep nothing more (on to start again)
+```
 
 ## What is not here
 

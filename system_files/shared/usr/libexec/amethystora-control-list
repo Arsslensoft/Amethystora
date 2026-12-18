@@ -525,6 +525,9 @@ read_in_background app-looks /usr/libexec/amethystora-app-look list --json
 read_in_background startup /usr/libexec/amethystora-startup list --json
 read_in_background tidy-downloads systemctl --user is-enabled amethystora-tidy-downloads.timer
 gsettings_read backup-disk org.gnome.shell.extensions.amethystora-ui.backupdisk ask
+# Your settings' history and the setup file applied when saved (R8-17, R9-11)
+gsettings_read setup-keys org.gnome.shell.extensions.amethystora-ui.setup
+read_in_background settings-history /usr/libexec/amethystora-settings-history list --json
 gsettings_in_background
 # Each is waited for where it is first read (need)
 
@@ -4040,6 +4043,51 @@ if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
         "" backups
 fi
 
+# --- History ---------------------------------------------------------------------------------------
+
+# Settings with a past (R8-17): what Control, ame, the AI agent and the setup file changed, newest first, each with the value
+# before and Put back, which runs the same `ame` command a terminal would. The helper keeps only its allow-list
+# (amethystora-settings-history); the newest fifty are shown here, `ame setup history` lists them all.
+setup_key() { value_of "${ said setup-keys; }" "$1" "(.*)\$"; }
+if [[ "${ setup_key history; }" == false ]]; then HISTORY=off; else HISTORY=on; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+GROUP=""
+switch_choices false ame setup history
+USAGE="ame setup history on|off"
+item history history switch "${ gettext "Keep a history of your settings"; }" \
+    "${ gettext "What Control, ame, the AI agent and your setup file change in the desktop's settings, with what each was before. Only Amethystora's own settings and the GNOME ones Control changes, never a name, a place or a secret, kept on this computer for 90 days."; }" \
+    "${HISTORY}" control#settings-with-a-past
+HISTORY_ROWS=""
+if [[ "${ ended settings-history; }" == 0 ]]; then
+    HISTORY_ROWS="${ jq -c --arg back "${ gettext "Put back"; }" '
+        {rows: [.rows[:50][] | {id: .id, title: .title,
+            text: ([(.from + " → " + .to), .by, (.time | strflocaltime("%Y-%m-%d %H:%M"))] | join(" · ")),
+            state: "plain",
+            actions: [{id: "put-back", title: $back, terminal: false, command: ["ame", "setup", "history", "put-back", .id]}]}]}
+        | . + {count: (.rows | length)}' <<<"${ said settings-history; }" 2>/dev/null; }"
+else
+    REASON="${ gettext "The history could not be read."; }"
+fi
+if [[ -n "${HISTORY_ROWS}" ]]; then
+    count="${HISTORY_ROWS##*\"count\":}"
+    count="${count%\}}"
+    [[ "${count}" != 0 ]] || DETAIL="${ gettext "Nothing has changed yet."; }"
+    EXTRA="${HISTORY_ROWS}"
+else
+    EXTRA='{"rows": []}'
+fi
+USAGE="ame setup history"
+item history settings-history rows "${ gettext "What changed"; }" \
+    "${ gettext "Newest first. Put back sets the value it had before, and is kept here too."; }" \
+    "" control#settings-with-a-past
+COMMAND=(ame setup history forget)
+TERMINAL=false
+BUTTON="${ gettext "Forget…"; }"
+EXTRA='{"danger": true}'
+USAGE="ame setup history forget"
+item history history-forget action "${ gettext "Forget the history"; }" \
+    "${ gettext "Deletes what was kept. Your settings stay as they are."; }" "" control#settings-with-a-past
+
 # --- Elsewhere -------------------------------------------------------------------------------------
 
 # Automatic updates are the Updates window's to switch, and backups the Backups window's, where it is
@@ -4091,8 +4139,9 @@ declare -A HEADINGS=(
     [system]="${ gettext "System"; }"
     [keyboard]="${ gettext "Keyboard"; }"
     [setup]="${ gettext "Your setup"; }"
+    [history]="${ gettext "History"; }"
 )
-for page in appearance desktop keyboard apps agent system setup; do
+for page in appearance desktop keyboard apps agent system setup history; do
     printf '\n  %s\n' "${HEADINGS[${page}]}"
     jq -r --arg page "${page}" \
         'select(.page == $page and .kind != "link")

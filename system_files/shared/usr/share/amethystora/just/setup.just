@@ -22,3 +22,30 @@ diff *ARGS:
 [positional-arguments]
 apply *ARGS:
     @/usr/libexec/amethystora-setup apply "$@"
+
+# What Control, ame, the AI agent and the setup file changed in your settings, each with its value before (R8-17):
+# list, put-back ID, forget, or on and off (on: kept from the next change; off: nothing more is kept)
+[positional-arguments]
+history ACTION="list" ID="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.setup
+    case "${1:-list}" in
+        list) exec /usr/libexec/amethystora-settings-history list ;;
+        put-back) exec /usr/libexec/amethystora-settings-history put-back "${2:-}" ;;
+        forget) exec /usr/libexec/amethystora-settings-history forget ;;
+        on)
+            gsettings set "${schema}" history true
+            echo "$(gettext "The history of your settings: on.")"
+            ;;
+        off)
+            gsettings set "${schema}" history false
+            echo "$(gettext "The history of your settings: off. What it kept stays until you forget it (ame setup history forget).")"
+            ;;
+        *)
+            echo "usage: ame setup history [list|put-back ID|forget|on|off]"
+            exit 64
+            ;;
+    esac

@@ -185,6 +185,9 @@ REST_KEYS=(enabled after)
 # The greeting at a new account's first login, amethystora-setup's HELLO_KEYS
 HELLO=org.gnome.shell.extensions.amethystora-ui.hello
 HELLO_KEYS=(greet)
+# Settings with a past and the setup file applied when saved (R8-17, R9-11), amethystora-setup's SETUP_KEYS
+SETUP_SCHEMA=org.gnome.shell.extensions.amethystora-ui.setup
+SETUP_KEYS=(history live)
 GUIDE=org.gnome.shell.extensions.amethystora-ui.guide
 GUIDE_KEYS=(show-me)
 LIVING=org.gnome.shell.extensions.amethystora-ui.living
@@ -332,6 +335,7 @@ settings() {
         changed "${KEYS}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${KEYS_KEYS[@]}") -
         changed "${REST}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${REST_KEYS[@]}") -
         changed "${HELLO}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${HELLO_KEYS[@]}") -
+        changed "${SETUP_SCHEMA}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${SETUP_KEYS[@]}") -
         changed "${GUIDE}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${GUIDE_KEYS[@]}") -
         changed "${LIVING}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${LIVING_KEYS[@]}") -
         changed "${BACKUPDISK}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${BACKUPDISK_KEYS[@]}") -
@@ -362,7 +366,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     --arg present "${PRESENT}" --arg screenshot "${SCREENSHOT}" --arg deskwidgets "${DESKWIDGETS}" \
     --arg shelf "${SHELF}" --arg desks "${DESKS}" --arg quit "${QUIT}" --arg privacy "${PRIVACY}" --arg tools "${TOOLS}" \
     --arg input "${INPUT}" --arg keyboard "${KEYBOARD}" --arg paste "${PASTE}" --arg keys "${KEYS}" \
-    --arg rest "${REST}" --arg hello "${HELLO}" --arg guide "${GUIDE}" --arg living "${LIVING}" \
+    --arg rest "${REST}" --arg hello "${HELLO}" --arg setup "${SETUP_SCHEMA}" --arg guide "${GUIDE}" --arg living "${LIVING}" \
     --arg backupdisk "${BACKUPDISK}" \
     --arg interface "${INTERFACE}" --arg calendar "${CALENDAR}" \
     --arg pastekeys "${PASTE_KEYS[*]}" --arg interfacekeys "${INTERFACE_KEYS[*]}" '
@@ -378,7 +382,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
             else .schema | IN("org.gnome.shell", $tiling, $pointer, $glass, $motion, $workspaces, $dock, $pill, $quick, $bars,
                 $today, $breaks, $bezel, $audio, $sound, $wm, $mutter, $transitions, $hints, $appgrid, $focus, $power,
                 $access, $touch, $present, $screenshot,
-                $deskwidgets, $shelf, $desks, $privacy, $input, $keyboard, $paste, $rest, $hello, $guide, $living, $backupdisk, $interface, $calendar) | not end))
+                $deskwidgets, $shelf, $desks, $privacy, $input, $keyboard, $paste, $rest, $hello, $setup, $guide, $living, $backupdisk, $interface, $calendar) | not end))
         as $e ({}; .[$e.schema][$e.key] = $e.value))}
     + ([$all[] | select(.schema == $windows
             and (.key | IN("snap-chooser", "drop-down-key", "keep-on-top-key", "reopen-key") | not))]
@@ -432,6 +436,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
         | if length > 0 then {keys: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $rest)] | if length > 0 then {rest: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $hello)] | if length > 0 then {hello: (map({(.key): .value}) | add)} else {} end)
+    + ([$all[] | select(.schema == $setup)] | if length > 0 then {setup: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $guide)] | if length > 0 then {guide: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $living)] | if length > 0 then {living: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $backupdisk)] | if length > 0 then {backupdisk: (map({(.key): .value}) | add)} else {} end)')"

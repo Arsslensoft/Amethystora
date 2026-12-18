@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Your settings and your setup file (R8-17, R9-11). `history` is read by `ame` itself (/usr/bin/ame, from the dconf dump it
+     takes anyway), `live` by Amethystora UI's setuplive module. `ame setup history on|off` and `ame setup live on|off`
+     write them. -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.amethystora-ui.setup" path="/org/gnome/shell/extensions/amethystora-ui/setup/">
+    <key name="history" type="b">
+      <default>true</default>
+      <summary>Settings with a past</summary>
+      <description>Keep what Control, ame, the AI agent and the setup file changed in the desktop's settings, with the value before, so that each can be put back (Control › History). Only the settings Amethystora writes, never a name, a place or a secret.</description>
+    </key>
+    <key name="live" type="b">
+      <default>false</default>
+      <summary>Apply the setup file when it is saved</summary>
+      <description>Saving ~/.config/amethystora/setup.json in any editor changes the desktop at once. A mistake is said in a notification and nothing is half-applied; what adds or removes apps still waits for ame setup apply.</description>
+    </key>
+  </schema>
+</schemalist>
