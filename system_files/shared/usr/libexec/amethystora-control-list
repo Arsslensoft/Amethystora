@@ -1203,6 +1203,12 @@ item appearance pause-on-unplug switch "${ gettext "Pause when the headphones co
     "${ gettext "Every player pauses when the headphones or a headset in use go away, so nothing plays out loud."; }" \
     "${ audio_onoff pause-on-unplug; }" sound#pause-when-the-headphones-come-off
 audio_reason
+switch_choices false ame desktop calls-to-headset
+USAGE="ame desktop calls-to-headset on|off"
+item appearance calls-to-headset switch "${ gettext "Calls to the headset"; }" \
+    "${ gettext "Whenever a headset is connected, a call's sound goes to it while music stays where it is."; }" \
+    "${ audio_onoff calls-to-headset; }" sound#calls-to-the-headset
+audio_reason
 switch_choices false ame desktop clear-voice
 USAGE="ame desktop clear-voice on|off"
 item appearance clear-voice switch "${ gettext "Clear voice"; }" \
@@ -1990,6 +1996,12 @@ USAGE="ame desktop quick-settings sounding on|off"
 item desktop sounding-apps switch "${ gettext "Which app is making sound"; }" \
     "${ gettext "Playing now in quick settings lists first the apps sending sound, and says Paused of the rest. It never listens to them."; }" \
     "${ quick_onoff sounding-apps; }" quick-settings
+[[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop quick-settings outputs
+USAGE="ame desktop quick-settings outputs on|off"
+item desktop app-outputs switch "${ gettext "An output for each app"; }" \
+    "${ gettext "With more than one output, each app under Playing now has its own output button, remembered for the app."; }" \
+    "${ quick_onoff app-outputs; }" quick-settings#each-apps-volume
 [[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
 switch_choices false ame desktop send-to-tv
 USAGE="ame desktop send-to-tv on|off"

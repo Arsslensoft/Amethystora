@@ -29,6 +29,15 @@ shows, it offers **Play**. Picking the speakers yourself while the headphones st
 are paused through their own media controls, the same ones the top bar's media card uses. It is on;
 `ame desktop pause-on-unplug on|off`, also in Control.
 
+### Calls to the headset
+
+Music on the speakers, the call in the headset: with this on, a call's sound goes to the headset whenever one is
+connected (a Bluetooth or USB headset, or headphones that are an output of their own), while music stays where it
+is. A call is what the app tells the sound server is a call; a browser tab's call may not say so. Send a call back to
+the speakers yourself, from its row in quick settings, and it stays there. Headphones in the laptop's own jack share
+one output with its speakers, so they cannot be split this way. It is off; `ame desktop calls-to-headset on|off`, also
+in Control.
+
 ### Clear voice
 
 **Clear voice** takes background noise and echo out of your microphone: the fan, the keyboard, the street and the

@@ -496,6 +496,7 @@ org.gnome.shell.extensions.amethystora-ui.dock folders @a{sas} {}
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD']
 org.gnome.shell.extensions.amethystora-ui.bezel round-corners false
 org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug true
+org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset false
 org.gnome.shell.extensions.amethystora-ui.access filter 'none'
 org.gnome.shell.extensions.amethystora-ui.access filter-strength 100
 org.gnome.shell.extensions.amethystora-ui.access read-aloud false
@@ -653,7 +654,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
     | .settings.dock += {"magnify": "off", "folders": {"Writing": ["org.gnome.Nautilus.desktop", "firefox.desktop"]}}
     | .settings.bezel = {"round-corners": true} | .settings.sound = {"event-sounds": false}
-    | .settings.audio = {"pause-on-unplug": false}
+    | .settings.audio = {"pause-on-unplug": false, "calls-to-headset": true}
     | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false}
     | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"]}
     | .settings.backupdisk = {"ask": false}
@@ -686,6 +687,7 @@ grep -qxF "  ~ the tiling's animation-time: 0.5, in place of 0.25" <<<"${out}"
 grep -qxF "  ! the tiling's workspace-colors: [\"\",\"#314e6c\"]: this machine's tiling has no such setting" <<<"${out}"
 grep -qxF "  ~ the screen's round-corners: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the audio module's pause-on-unplug: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the audio module's calls-to-headset: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the desktop's event-sounds: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the transitions' reveal: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the tips' enabled: false, in place of true" <<<"${out}"
@@ -728,6 +730,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.focus trigger-
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.focus work-apps ["org.gnome.Nautilus.desktop"]' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.bezel round-corners true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.shelf shelf "edge"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks true" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"

@@ -189,7 +189,7 @@ PILL_KEYS='{
 }'
 # Quick settings' tiles: the order they come first in and the ones put away, each a tile's short name
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-QUICK_KEYS='{"tile-order": ["as", "ids"], "tile-hidden": ["as", "ids"], "sounding-apps": ["b"], "send-to-tv": ["b"]}'
+QUICK_KEYS='{"tile-order": ["as", "ids"], "tile-hidden": ["as", "ids"], "sounding-apps": ["b"], "send-to-tv": ["b"], "app-outputs": ["b"]}'
 # A top bar on every screen, and over a fullscreen window; what the main bar holds where (its items by id, never a
 # command), its size, its edge and hiding until touched
 BARS=org.gnome.shell.extensions.amethystora-ui.bars
@@ -228,7 +228,7 @@ BEZEL_KEYS='{"round-corners": ["b"]}'
 # The players paused when the headphones come off, Clear voice and the sound presets' switch (ame desktop
 # pause-on-unplug, clear-voice, sound-presets). Never presets, whose keys are this machine's outputs' names.
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
-AUDIO_KEYS='{"pause-on-unplug": ["b"], "clear-voice": ["b"], "sound-presets": ["b"]}'
+AUDIO_KEYS='{"pause-on-unplug": ["b"], "clear-voice": ["b"], "sound-presets": ["b"], "calls-to-headset": ["b"]}'
 # Whether the desktop makes its own sounds (ame desktop sounds soft|off). Never theme-name: Settings points it at a
 # theme it writes into the account's own folder for the alert sound, which another machine does not have.
 SOUND=org.gnome.desktop.sound

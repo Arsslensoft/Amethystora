@@ -92,7 +92,7 @@ PILL=org.gnome.shell.extensions.amethystora-ui.pill
 PILL_KEYS=(live privacy-dots glow quiet quiet-night digest digest-times later later-times muted-alerts whats-new meetings meeting-mirror digest-through digest-wait saving-data two-at-once weight timer-feel moving stay-awake hello drop-targets music-see music-bars removable-writes printing get-through second-zone)
 # Quick settings' keys amethystora-setup's QUICK_KEYS takes: the tiles' order and the ones put away
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-QUICK_KEYS=(tile-order tile-hidden sounding-apps send-to-tv)
+QUICK_KEYS=(tile-order tile-hidden sounding-apps send-to-tv app-outputs)
 # A top bar on every screen and over fullscreen, today's tasks in the calendar (never the weather, which sends the place
 # chosen in Weather) and GNOME's rest reminders: amethystora-setup's BARS_KEYS, TODAY_KEYS and BREAKS_KEYS
 BARS=org.gnome.shell.extensions.amethystora-ui.bars
@@ -123,7 +123,7 @@ BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS=(round-corners)
 # The audio module's switches, which amethystora-setup's AUDIO_KEYS takes (never presets, by this machine's outputs)
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
-AUDIO_KEYS=(pause-on-unplug clear-voice sound-presets)
+AUDIO_KEYS=(pause-on-unplug clear-voice sound-presets calls-to-headset)
 SOUND=org.gnome.desktop.sound
 SOUND_KEYS=(event-sounds)
 # GNOME's window settings, which amethystora-setup's WM_KEYS and MUTTER_KEYS take; never attach-modal-dialogs, which

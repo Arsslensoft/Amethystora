@@ -2529,7 +2529,8 @@ pill *ARGS:
     if [[ "${state}" == on ]]; then gsettings set "${schema}" "${what}" true; else gsettings set "${schema}" "${what}" false; fi
 
 # Quick settings: put every tile back where it was and show them all (reset), show or hide the theme block (theme on|off),
-# or say which app really makes sound under Playing now (sounding on|off)
+# say which app really makes sound under Playing now (sounding on|off), or give each app there an output of its own
+# (outputs on|off)
 [positional-arguments]
 quick-settings ACTION="" VALUE="":
     #!/usr/bin/bash
@@ -2538,7 +2539,7 @@ quick-settings ACTION="" VALUE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.quick
     usage() {
-        echo "usage: ame desktop quick-settings reset|theme|sounding [on|off]"
+        echo "usage: ame desktop quick-settings reset|theme|sounding|outputs [on|off]"
         exit 64
     }
     # The tiles put away, one id a line (an id is lower-case letters, digits and hyphens)
@@ -2561,6 +2562,19 @@ quick-settings ACTION="" VALUE="":
             gsettings reset "${schema}" tile-order
             gsettings reset "${schema}" tile-hidden
             echo "$(gettext "Quick settings have every tile again, in their first order.")"
+            ;;
+        outputs)
+            case "${2:-}" in
+                on)
+                    gsettings set "${schema}" app-outputs true
+                    echo "$(gettext "Each app under Playing now has an output button, with more than one output.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" app-outputs false
+                    echo "$(gettext "Every app plays through the output in use.")"
+                    ;;
+                *) usage ;;
+            esac
             ;;
         sounding)
             case "${2:-}" in
@@ -4631,6 +4645,34 @@ pause-on-unplug STATE="":
             ;;
         *)
             echo "usage: ame desktop pause-on-unplug on|off"
+            exit 64
+            ;;
+    esac
+
+# Calls to the headset (the audio module): whenever a headset is connected, a call's sound goes to it while music stays
+# where it is; offered, off (STATE: on or off; without it, it flips)
+[positional-arguments]
+calls-to-headset STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.audio
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" calls-to-headset)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" calls-to-headset true
+            echo "$(gettext "Calls to the headset: on. A call goes to the headset whenever one is connected; music stays where it is.")"
+            ;;
+        off)
+            gsettings set "${schema}" calls-to-headset false
+            echo "$(gettext "Calls to the headset: off.")"
+            ;;
+        *)
+            echo "usage: ame desktop calls-to-headset on|off"
             exit 64
             ;;
     esac

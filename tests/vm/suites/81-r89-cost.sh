@@ -18,6 +18,8 @@ source "$(dirname "$0")/lib.sh"
 R89_KEYS=(
     # 'org.gnome.shell.extensions.amethystora-ui.tiling example-key true'   # R8-NN (an example: delete nothing above, add below)
     'org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle true'   # R8-04
+    'org.gnome.shell.extensions.amethystora-ui.quick app-outputs true'   # R8-10
+    'org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true'   # R8-10 (offered)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

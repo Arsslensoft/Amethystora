@@ -6,7 +6,7 @@
 
 import {MAX_JOBS, OVER, admit, askArgv, byPrinter, parseState, parseStates, retryCommand, trouble, validJob} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printwords.js';
-import {parseSinkInputs, sorted} from
+import {callsToMove, parseSinkInputs, parseSinks, sorted} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/sounding.js';
 
 const failures = [];
@@ -134,20 +134,38 @@ same('the address and the question', argv.slice(-2), ['ipp://localhost/printers/
 // The sound server: three facts of a stream, and what is playing is dropped
 const CANARY = 'Secret film title';
 const said = parseSinkInputs(JSON.stringify([
-    {index: 58, corked: false, properties: {'media.name': CANARY, 'application.name': 'WEBRTC VoiceEngine',
-        'pipewire.access.portal.app_id': 'com.example.Chat', 'application.process.binary': 'chat'}},
-    {index: 69, corked: true, properties: {'media.name': CANARY, 'application.process.binary': 'firefox'}},
+    {index: 58, corked: false, sink: 57, properties: {'media.name': CANARY, 'application.name': 'WEBRTC VoiceEngine',
+        'pipewire.access.portal.app_id': 'com.example.Chat', 'application.process.binary': 'chat', 'media.role': 'Communication', 'object.id': '81'}},
+    {index: 69, corked: true, sink: 57, properties: {'media.name': CANARY, 'application.process.binary': 'firefox',
+        'object.id': '1 OR 1'}},
     {index: 70, corked: true, properties: {'pipewire.access.portal.app_id': '$(rm -rf)', 'application.process.binary': 'a b/c'}},
     {index: 'x', corked: true},
     null,
 ]));
 same('streams', [...said.keys()], [58, 69, 70]);
-same('a sandboxed app', said.get(58), {corked: false, app: 'com.example.Chat', binary: 'chat'});
-same('a paused program', said.get(69), {corked: true, app: null, binary: 'firefox'});
-same('names that are not names', said.get(70), {corked: true, app: null, binary: null});
+same('a sandboxed app', said.get(58), {corked: false, app: 'com.example.Chat', binary: 'chat', sink: 57, call: true, node: 81});
+same('a paused program', said.get(69), {corked: true, app: null, binary: 'firefox', sink: 57, call: false, node: null});
+same('names that are not names', said.get(70), {corked: true, app: null, binary: null, sink: null, call: false, node: null});
 same('nothing of what plays is kept', JSON.stringify([...said.values()]).includes(CANARY), false);
 same('not pactl\'s list', parseSinkInputs('Connection failure').size, 0);
 same('not a list', parseSinkInputs('{}').size, 0);
+
+// Each app its own speaker (R8-10): which outputs are headsets, and which calls move to one (and nothing else does)
+const sinks = parseSinks(JSON.stringify([
+    {index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', properties: {'device.bus': 'pci', 'device.description': CANARY}},
+    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', properties: {'device.bus': 'bluetooth'}},
+    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', properties: {'device.form_factor': 'headset'}},
+    {index: 92, name: 'a name; rm -rf ~', properties: {}},
+    {name: 'no-index'},
+]));
+same('sinks', sinks, [{index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', headset: false},
+    {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', headset: true},
+    {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', headset: true}]);
+same('not pactl\'s sinks', parseSinks('Connection failure'), []);
+same('the call moves to the first headset, the music stays', callsToMove(said, sinks),
+    [{stream: 58, sink: 'bluez_output.00_11_22_33_44_55.1'}]);
+same('no headset: nothing moves', callsToMove(said, sinks.filter(sink => !sink.headset)), []);
+same('a call already on the headset stays', callsToMove(new Map([[5, {call: true, sink: 90}]]), sinks), []);
 
 const apps = [{name: 'Zed', key: 'z', paused: false}, {name: 'Alpha', key: 'a', paused: true}, {name: 'Mid', key: 'm', paused: false}];
 same('sounding first', sorted(apps, true).map(app => app.name), ['Mid', 'Zed', 'Alpha']);

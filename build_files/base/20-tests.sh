@@ -1084,7 +1084,8 @@ grep -q "request_quit()" "${UI_EXTENSION}/modules/power/busy.js"
 # recipe and Control's two entries. Nothing in it reads text as markup, the theme block runs `ame desktop theme` and
 # nothing else, and the battery's limit is UPower's own method, never a file of the kernel's.
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "app-outputs send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" app-outputs)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" sounding-apps)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" send-to-tv)" == false ]]
 for key in tile-order tile-hidden; do
@@ -3379,7 +3380,8 @@ grep -q 'theme="amethystora-${choice}"' /usr/share/amethystora/just/desktop.just
 # module's one key off (R6-05). Both after quick settings, whose menus and grid they add to.
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${AUDIO}" | sort | paste -sd ' ')" == \
-    "clear-voice pause-on-unplug presets sound-presets" ]]
+    "calls-to-headset clear-voice pause-on-unplug presets sound-presets" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" calls-to-headset)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" pause-on-unplug)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" clear-voice)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" sound-presets)" == false ]]
@@ -3433,7 +3435,7 @@ SOUND_HOME="$(mktemp -d)"
     grep -q 'label = bq_lowshelf' <<<"${conf}"
 )
 rm -rf "${SOUND_HOME}"
-for recipe in pause-on-unplug clear-voice sound-presets sound-preset screen-brightness; do
+for recipe in pause-on-unplug calls-to-headset clear-voice sound-presets sound-preset screen-brightness; do
     grep -q "^${recipe} [A-Z]*=\"\":" /usr/share/amethystora/just/desktop.just
     grep -qx "desktop::${recipe}" <<<"$(ame --summary | tr ' ' '\n')"
 done

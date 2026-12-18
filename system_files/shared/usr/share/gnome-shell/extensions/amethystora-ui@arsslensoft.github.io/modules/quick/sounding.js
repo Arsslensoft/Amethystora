@@ -3,11 +3,16 @@
 // things per stream and drops the rest, what is playing above all: whether it is paused, the sandboxed app it belongs to
 // (the id the portal writes for a sandboxed client; a program outside a sandbox can set any property of its own, so it
 // goes by its own say-so, as it did by the id it sets) and the program's name. Never a level: nothing here listens.
+// For each app's own output (R8-10) also the output it plays through now (the sink's number), whether it is a call (its
+// role says communication) and its node's number, by which its own output is let go of again.
 
 const APP_ID = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+$/;
 const BINARY = /^[A-Za-z0-9._+-]{1,64}$/;
 
-// A Map from the stream's number to {corked, app, binary}; empty for anything that is not pactl's list
+// The roles a call's stream says it has
+const CALL_ROLES = ['Communication', 'phone'];
+
+// A Map from the stream's number to {corked, app, binary, sink, call, node}; empty for anything that is not pactl's list
 export function parseSinkInputs(text) {
     const said = new Map();
     let list;
@@ -28,6 +33,9 @@ export function parseSinkInputs(text) {
             corked: stream.corked === true,
             app: APP_ID.test(app ?? '') ? app : null,
             binary: BINARY.test(binary ?? '') ? binary : null,
+            sink: Number.isInteger(stream.sink) && stream.sink >= 0 ? stream.sink : null,
+            call: CALL_ROLES.includes(properties['media.role']),
+            node: /^[0-9]{1,9}$/.test(properties['object.id'] ?? '') ? Number(properties['object.id']) : null,
         });
     }
     return said;
@@ -37,4 +45,41 @@ export function parseSinkInputs(text) {
 export function sorted(apps, sounding) {
     const byName = (a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
     return [...apps].sort(sounding ? (a, b) => Number(!!a.paused) - Number(!!b.paused) || byName(a, b) : byName);
+}
+
+// The outputs a call goes to, from `pactl -f json list sinks`: [{index, name, headset}] in pactl's order. A headset is
+// what GNOME's own slider calls one (ui/status/volume.js): a form factor of headset, headphone or hands-free, or a
+// Bluetooth output. Nothing else of a sink is kept.
+const SINK_NAME = /^[A-Za-z0-9_.:@-]{1,200}$/;
+export function parseSinks(text) {
+    let list;
+    try {
+        list = JSON.parse(text);
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(list))
+        return [];
+    return list.filter(sink => Number.isInteger(sink?.index) && SINK_NAME.test(sink?.name ?? '')).map(sink => {
+        const properties = sink.properties ?? {};
+        const form = properties['device.form_factor'] ?? '';
+        return {
+            index: sink.index, name: sink.name,
+            headset: ['headset', 'headphone', 'hands-free'].includes(form) || properties['device.bus'] === 'bluetooth',
+        };
+    });
+}
+
+// The calls to move to the headset: [{stream, sink}] for each call's stream that plays through another output, with
+// the headset the first one pactl lists; none without a headset
+export function callsToMove(streams, sinks) {
+    const headset = sinks.find(sink => sink.headset);
+    if (!headset)
+        return [];
+    const moves = [];
+    for (const [index, said] of streams) {
+        if (said.call && said.sink !== null && said.sink !== headset.index)
+            moves.push({stream: index, sink: headset.name});
+    }
+    return moves;
 }
