@@ -1297,6 +1297,9 @@ strip_item whole whole-strip "${ gettext "The whole strip at once"; }" \
 strip_item drift wallpaper-drift "${ gettext "The wallpaper follows the strip"; }" \
     "${ gettext "As the strip glides, the wallpaper moves a little the same way. Not with reduce motion or in the power saver."; }" \
     the-wallpaper-follows-the-strip
+strip_item carry carry-drift "${ gettext "Carry it along the strip"; }" \
+    "${ gettext "Hold a file you drag out of an app at a side of the screen and the strip drifts that way, to drop it in a window further along."; }" \
+    carry-it-along-the-strip
 GROUP=""
 
 GROUP="${ gettext "Windows"; }"

@@ -120,3 +120,16 @@ It stays still with **Reduce motion** on (or GNOME's animations off) and while t
 ```bash
 ame desktop strip drift on        # offered, off as shipped
 ```
+
+## Carry it along the strip
+
+You want to drop a file from Files into a chat window three windows along. Drag the file, hold it still at the left
+or right side of the screen for a moment, and the strip drifts that way, as it does when you drag a window. Move away
+from the side when the chat window is in view and drop the file in it.
+
+The top corners are left out, so that dragging to the top left corner still opens the overview, and so is a side with
+another screen beyond it, which the pointer only passes through.
+
+```bash
+ame desktop strip carry off       # on as shipped
+```

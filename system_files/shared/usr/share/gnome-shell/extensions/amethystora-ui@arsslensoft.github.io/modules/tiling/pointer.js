@@ -16,6 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Layout from './layout.js';
 import {config} from './config.js';
 import {WorkspacePreview, activateQuietly} from './previews.js';
+import {Carry} from './carry.js';
 
 // The preview's size, the speed of a drag's drift and the gestures' fingers, speed and friction are the settings'
 // (config.js)
@@ -55,6 +56,9 @@ export class Pointer {
     enable() {
         this._edges = [];
         this._buildEdges();
+        // A file dragged out of an app drifts the strip too (carry.js, R8-05)
+        this._carry = new Carry(this._engine);
+        this._carry.enable();
         Main.layoutManager.connectObject('monitors-changed', () => {
             this._buildEdges();
             this._syncMonitorPoll();
@@ -82,6 +86,8 @@ export class Pointer {
     }
 
     disable() {
+        this._carry?.disable();
+        this._carry = null;
         this._endDrag(true);
         this._moving = null;
         this._hidePreview();

@@ -297,6 +297,10 @@
       <default>false</default>
       <summary>The wallpaper moves a little with the strip as it glides (not with reduce motion or in the power saver)</summary>
     </key>
+    <key name="carry-drift" type="b">
+      <default>true</default>
+      <summary>A file or text dragged out of an app and held at a side of the screen makes the strip drift that way</summary>
+    </key>
     <key name="pairs" type="b">
       <default>false</default>
       <summary>Two neighbours can be paired from the window menu: focusing either shows both, and Super+R sizes them together</summary>

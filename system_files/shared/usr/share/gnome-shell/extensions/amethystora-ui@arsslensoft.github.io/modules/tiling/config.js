@@ -20,7 +20,7 @@ export const config = {
     workspaceColors: [], workspaceBackgrounds: [], defaultBackground: '', gnomeBackground: true,
     workspaceNames: [], workspaceFolders: [],
     rules: [],
-    keepTyping: true, learnWidths: true, foldIdle: false, foldAfter: 240, jumpBack: true, pairs: false, wholeStrip: true, wallpaperDrift: false,
+    keepTyping: true, learnWidths: true, foldIdle: false, foldAfter: 240, jumpBack: true, pairs: false, wholeStrip: true, wallpaperDrift: false, carryDrift: true,
 };
 
 // The open positions in the order the key goes through them, by the key that offers each
@@ -116,6 +116,7 @@ export class Config {
             pairs: bool('pairs'),
             wholeStrip: bool('whole-strip'),
             wallpaperDrift: bool('wallpaper-drift'),
+            carryDrift: bool('carry-drift'),
         });
     }
 

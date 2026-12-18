@@ -46,3 +46,12 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-27 The live switcher lists a pair once. How: give live-alt-tab a key in Tiling settings, press it. Expect: one entry for the pair. → NOT DONE: Lab / real machine
 - [x] R8-STRIP-28 Off. How: `ame desktop strip pairs off`, repeat R8-STRIP-25. Expect: as before: only the terminal comes into view; the menu offers no pairing. → PASS (headless, 2026-12-18)
 - [ ] R8-STRIP-29 A pair that is too wide. How: pair two windows at 62% each, focus one. Expect: only that one is brought into view, as before. → NOT DONE
+
+## R8-05 Carry it along the strip
+
+- [ ] R8-STRIP-30 A file from Files. How: Files and a chat app three windows apart; drag a file from Files and hold it at the side of the screen towards the chat app. Expect: after about half a second the strip drifts; away from the side it stops; the drop lands in the chat window. → NOT DONE: headless cannot start an app's drag; the logic PASS (headless, 2026-12-18) with GNOME's drag-begin and the drag monitor called by hand: rest 0.6 s, drift to the strip's end and no further, stop in the middle, none in the top corner, the monitor gone at drag-end
+- [ ] R8-STRIP-31 The hot corner. How: drag a file to the top left corner. Expect: the overview opens (GNOME's own), the strip does not drift.
+- [ ] R8-STRIP-32 A browser tab. How: drag a tab out of Firefox and out of a Chromium browser, move it quickly across a side. Expect: no drift unless held at the side for 0.6 s. → To check: the drag's kind is not known to the shell, so a tab held at the side drifts too
+- [ ] R8-STRIP-33 An XWayland app's drag. How: drag from an X11 app (an AppImage or Steam) to a side. Expect: the same drift.
+- [ ] R8-STRIP-34 Two screens. How: drag a file towards the side another screen is on. Expect: no drift there; the pointer goes on to the other screen.
+- [x] R8-STRIP-35 Off. How: `ame desktop strip carry off`, repeat R8-STRIP-30. Expect: no drift. → PASS (headless, 2026-12-18): no drag monitor added at drag-begin

@@ -14,7 +14,7 @@ const TILING = new URL('../../system_files/shared/usr/share/gnome-shell/extensio
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'strip-'));
 
 // Nothing a module of the strip's ways does may wait for the disk or a process, or know which key was pressed
-const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js', 'depth.js'];
+const NEW_FILES = ['arrivals.js', 'widths.js', 'folds.js', 'back.js', 'pairs.js', 'whole.js', 'depth.js', 'carry.js'];
 for (const name of NEW_FILES) {
     const code = fs.readFileSync(new URL(name, TILING), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     check(!/[a-z0-9]_sync\(|file_get_contents|file_set_contents|\.communicate|wait_check|spawn_sync/.test(code), `${name} blocks`);
@@ -186,6 +186,24 @@ const config = {config: {keepTyping: true}};
     check(D.offsetOf(400, 5000, 1920, 1920) === D.offsetOf(0, 5000, 1920, 1920), 'past the start: no further');
     check(D.offsetOf(0, 1500, 1920, 1920) === 0, 'a strip narrower than the screen: still');
     check(Math.abs(D.scaleOf() - 1.06) < 1e-9 && (D.scaleOf() - 1) / 2 >= D.DEPTH, 'enlarged enough that no edge shows');
+}
+
+// ---- R8-05 Carry it along the strip (carry.js) ----
+{
+    const C = await load('carry.js', {
+        'gi://Clutter': {}, 'gi://GLib': {}, 'gi://Meta': {}, 'gi://Mtk': {},
+        'resource:///org/gnome/shell/ui/dnd.js': {}, 'resource:///org/gnome/shell/ui/main.js': {},
+        './config.js': {config: {carryDrift: true}},
+    });
+    const screen = {x: 1920, y: 0, width: 2560, height: 1440};
+    check(C.sideOf(1925, 700, screen, 32) === 1 && C.sideOf(1920 + 2555, 700, screen, 32) === -1, 'the two sides');
+    check(C.sideOf(2500, 700, screen, 32) === 0, 'not in the middle');
+    check(C.sideOf(1921, 10, screen, 32) === 0 && C.sideOf(4479, 10, screen, 32) === 0, 'not in a top corner (the hot corner)');
+    check(C.REST_MS === 600, 'a rest of 0.6 s');
+    // The pointer is heard only between a drag's begin and end
+    const code = fs.readFileSync(new URL('carry.js', TILING), 'utf8');
+    check(/'drag-begin'/.test(code) && /addDragMonitor/.test(code) && /removeDragMonitor/.test(code) &&
+        !/captured-event|motion-event|get_pointer/.test(code), 'no pointer listening outside a drag');
 }
 
 console.log('test-strip: ok');

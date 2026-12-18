@@ -67,7 +67,7 @@ TILING_KEYS=(window-gap horizontal-margin vertical-margin vertical-margin-bottom
     only-scratch-in-overview disable-scratch-in-overview overview-ensure-viewport-animation use-default-background
     workspace-colors keep-typing-focus learn-widths
     fold-idle fold-after-minutes back-after-jump pairs whole-strip
-    wallpaper-drift)
+    wallpaper-drift carry-drift)
 # The pointer module's keys amethystora-setup's POINTER_KEYS takes (test-setup.sh holds the two to the schema)
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
 POINTER_KEYS=(shake dense)
