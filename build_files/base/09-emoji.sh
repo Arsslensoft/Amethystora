@@ -49,7 +49,7 @@ FILES=(
 WORK="$(mktemp -d)"
 for entry in "${FILES[@]}"; do
     read -r file url sum <<<"${entry}"
-    curl --fail --silent --show-error --location --retry 3 -o "${WORK}/${file}" "${url}"
+    curl --fail --silent --show-error --location --retry 3 --retry-all-errors -o "${WORK}/${file}" "${url}"
     echo "${sum}  ${WORK}/${file}" | sha256sum -c -
 done
 
