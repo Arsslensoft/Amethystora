@@ -61,7 +61,7 @@ declare -A MODEL=(
 )
 mkdir -p /out/model
 for file in "${!MODEL[@]}"; do
-    curl -fsSL --retry 3 -o "/out/model/${file}" "https://huggingface.co/minishlab/potion-base-8M/resolve/${MODEL_REVISION}/${file}"
+    curl -fsSL --retry 3 --retry-all-errors -o "/out/model/${file}" "https://huggingface.co/minishlab/potion-base-8M/resolve/${MODEL_REVISION}/${file}"
     echo "${MODEL[${file}]}  /out/model/${file}" | sha256sum -c -
 done
 # The few files of system_files the tests compare the apps with (the layer's COPY lines). The golden questions skip

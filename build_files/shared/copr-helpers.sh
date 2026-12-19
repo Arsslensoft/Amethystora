@@ -113,7 +113,7 @@ pin_repo_key() {
         return 1
     fi
     key="/etc/pki/rpm-gpg/$(basename "${repo_file}" .repo).gpg"
-    curl --fail --retry 3 -sSL -o "${key}" "${url}"
+    curl --fail --retry 3 --retry-all-errors -sSL -o "${key}" "${url}"
     if [[ "$(key_fingerprints "${key}")" != "${fingerprint}" ]]; then
         echo "ERROR: the key ${url} serves is not the one pinned for ${repo_file} (${fingerprint})"
         return 1

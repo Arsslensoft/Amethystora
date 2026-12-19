@@ -38,7 +38,7 @@ SWEET_SHA256="8925007c837bc8b77a034b4bb90d0b8bd812b01b8fee625b939ba7326189b7d3"
 THEME_DIR="${ASSETS}/usr/share/themes/Amethystora"
 WORK=/tmp/sweet
 
-ghcurl "${SWEET_REPO}/archive/${SWEET_COMMIT}.tar.gz" --fail --retry 3 -o /tmp/sweet.tar.gz
+ghcurl "${SWEET_REPO}/archive/${SWEET_COMMIT}.tar.gz" --fail --retry 3 --retry-all-errors -o /tmp/sweet.tar.gz
 echo "${SWEET_SHA256}  /tmp/sweet.tar.gz" | sha256sum -c -
 mkdir -p "${WORK}"
 tar -xzf /tmp/sweet.tar.gz -C "${WORK}" --strip-components=1
