@@ -53,9 +53,13 @@ export const SINK_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:@-]{0,199}$/;
 // The forms of a headset, as GNOME's own slider names them (ui/status/volume.js)
 const HEADSET_FORMS = ['headset', 'headphone', 'hands-free'];
 
+// pulse's "no module" (PA_INVALID_INDEX): what `owner_module` says of an output that no client made with a module
+const NO_MODULE = 4294967295;
+// The factories of the sound server's own device nodes (ALSA's and Bluetooth's)
+const DEVICE_FACTORY = /^api\.(alsa|bluez5)\./;
+
 // The sound devices that exist, from `pactl -f json list cards`: a Map from a card's object id to its API ("alsa" or
-// "bluez5"); empty for anything that is not pactl's list. The cards are made by the sound server's own device monitors; an
-// app can make an output node and give it any properties, but not a card.
+// "bluez5"); empty for anything that is not pactl's list.
 export function parseCards(text) {
     const cards = new Map();
     let list;
@@ -77,9 +81,13 @@ export function parseCards(text) {
 
 // The outputs a call can go to, from `pactl -f json list sinks`: [{index, name, headset}] in pactl's order, headset being
 // 2 for a device that says it is a headset (headphone, hands-free), 1 for another Bluetooth output, 0 for anything else.
-// Only a real device counts: its node's device id must be that of a card (parseCards) of the same API, and the node not a
-// virtual one. An app can make an output that says it is a headset, with any properties of its own, and it would then hear
-// every call: it has no card. With no cards given nothing counts. Nothing else of a sink is kept.
+// Only an output that looks like a device the sound server's own monitors made counts, and the signals are the ones a
+// client cannot set through the sound server's pulse protocol, which is how a sandboxed app reaches it (tried on a sound
+// server of its own): no module made it (`owner_module`; a module-made output has the module's number), its factory is
+// ALSA's or Bluetooth's (the server sets `factory.name` itself for what a module makes, to the null sink's), its device
+// id is that of a card of the same API (parseCards), and it is not a virtual node. With no cards given nothing counts.
+// What remains: a program that talks the sound server's native protocol (a loopback, a client's own node) sets every
+// property of its node, those too, and passes: it could as well link to any stream itself, so it gains nothing here.
 export function parseSinks(text, cards = new Map()) {
     let list;
     try {
@@ -91,10 +99,12 @@ export function parseSinks(text, cards = new Map()) {
         return [];
     return list.filter(sink => Number.isInteger(sink?.index) && SINK_NAME.test(sink?.name ?? '')).map(sink => {
         const properties = sink.properties ?? {};
-        const real = typeof properties['device.api'] === 'string' && cards.get(properties['device.id']) === properties['device.api'] &&
+        const api = properties['device.api'];
+        const real = typeof api === 'string' && cards.get(properties['device.id']) === api &&
+            sink.owner_module === NO_MODULE && DEVICE_FACTORY.test(properties['factory.name'] ?? '') &&
             String(properties['node.virtual'] ?? 'false') !== 'true';
         const form = HEADSET_FORMS.includes(properties['device.form_factor'] ?? '');
-        const bluetooth = properties['device.api'] === 'bluez5' || properties['device.bus'] === 'bluetooth';
+        const bluetooth = api === 'bluez5' || properties['device.bus'] === 'bluetooth';
         return {index: sink.index, name: sink.name, headset: !real ? 0 : form ? 2 : bluetooth ? 1 : 0};
     });
 }
