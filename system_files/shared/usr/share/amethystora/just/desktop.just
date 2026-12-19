@@ -1336,15 +1336,13 @@ tiling-settings:
     set -euo pipefail
     gnome-extensions prefs amethystora-ui@arsslensoft.github.io
 
-# The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"): typing (no window takes
-# the keyboard while you type), widths (each app asked once to open at the width you give it twice),
-# fold (the windows unused for hours fold at the far end; offered, off), back (the way back after another app made the
-# strip jump, in the pill and on Super+Alt+Backspace), pairs (two neighbours paired from the window menu stay in view
-# together; offered, off), whole (the whole strip at once on Super+Alt+W and a four-finger pinch) (WHAT: typing, widths,
-# fold, back, pairs or whole), drift (the wallpaper moves a little with the strip; offered, off) (WHAT: typing, widths,
-# fold, back, pairs, whole or drift), carry (a file dragged to a side of the screen makes the strip drift) (WHAT: typing,
-# widths, fold, back, pairs, whole, drift or carry), rest (on battery, the apps chosen in the window menu pause while off
-# the screen; offered, off) (WHAT: typing, widths, fold, back, pairs, whole, drift, carry or rest; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"). WHAT: typing (no window takes
+# the keyboard while you type), widths (each app asked once to open at the width you give it twice), fold (the windows
+# unused for hours fold at the far end; offered, off), back (the way back after another app made the strip jump), pairs
+# (two neighbours paired from the window menu stay in view together; offered, off), whole (the whole strip at once on
+# Super+Alt+W and a four-finger pinch), drift (the wallpaper moves a little with the strip; offered, off), carry (a file
+# dragged to a side of the screen makes the strip drift) or rest (on battery, the apps chosen in the window menu pause
+# while off the screen; offered, off). STATE: on or off. Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 strip WHAT="" STATE="":
     #!/usr/bin/bash

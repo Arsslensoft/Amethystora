@@ -1283,7 +1283,7 @@ strip_item widths learn-widths "${ gettext "Each app opens at its own width"; }"
     "${ gettext "Give an app the same width twice and it is asked, once, whether to open at it from now on."; }" \
     each-app-opens-at-its-own-width
 strip_item fold fold-idle "${ gettext "The far end folds away"; }" \
-    "${ gettext "Windows you have not used for 4 hours fold into one stack at the end of a long strip; using one opens them out."; }" \
+    "${ gettext "Windows you have not used for hours fold into one stack at the end of a long strip; using one opens them out."; }" \
     the-far-end-folds-away
 strip_item back back-after-jump "${ gettext "Back to where you were"; }" \
     "${ gettext "When another app makes the strip jump, the pill offers the way back for a minute, and so does Super+Alt+Backspace."; }" \

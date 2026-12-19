@@ -5,11 +5,12 @@
 //
 // It draws the strip's own windows again, smaller: a clone of each window's actor for the windows nearest the chosen one
 // (LIVE of them, drawn as they change), and a still of the rest (one picture each, as the screen shows it small, taken
-// one window at a time once the view has opened, nearest the chosen one first, so no frame carries them all; a still turns
-// live under the pointer). A clone adds no texture, but while one is shown its app keeps drawing, so a far window has
+// one window at a time once the view has opened, nearest the chosen one first, so no frame carries them all; a still is
+// live under the pointer, and a still again when the pointer leaves it, so no more than one is live beyond the LIVE). A clone adds no texture, but while one is shown its app keeps drawing, so a far window has
 // one for a single frame, just long enough to be seen and photographed (a window the strip has scrolled off is not
 // drawn by itself, so a picture of the window's own actor would be empty). Nothing of it exists while it is closed: every clone and still goes with the view, and the keyboard goes back to the
-// window with its input method. What is typed into its find box is in memory only, for as long as it is open. Four
+// window with its input method. A window that closes while it is open loses its card; a change of screens or of
+// workspace closes it. What is typed into its find box is in memory only, for as long as it is open. Four
 // fingers spread close it: the pinch is read on the view, which holds the grab the stage's handler would never hear.
 
 import Clutter from 'gi://Clutter';
@@ -31,6 +32,13 @@ export const LIVE = 12;
 // How far four fingers pinch together to open the view, and spread apart to close it (a share of where they began)
 export const PINCH_IN = 0.92;
 export const SPREAD_OUT = 1.08;
+// The frame of the chosen window, and its corners, in screen pixels (the board is scaled, so the card is told more)
+const FRAME = 6;
+const CORNER = 12;
+// The most a picture's longer side is, in pixels, whatever the monitor's scale: its memory stays small
+const STILL_MAX = 1200;
+// How many steps a clone waits to be laid out before its window is left live
+const ALLOCATION_TRIES = 8;
 // Between one still and the next, in milliseconds: about a frame
 const STILL_MS = 20;
 // The open and the close take the overview's own time
@@ -140,6 +148,8 @@ export class Whole {
             const card = new St.Button({
                 style_class: 'amethystora-tiling-whole-card', reactive: true, can_focus: false,
                 x: rect.x - left, y: rect.y - monitor.y, width: rect.width, height: rect.height,
+                // The frame is the same size on the screen however far the strip is zoomed out
+                style: `border-width: ${Math.ceil(FRAME / place.scale)}px; border-radius: ${Math.ceil(CORNER / place.scale)}px;`,
             });
             const inner = new St.Widget({clip_to_allocation: true, width: rect.width, height: rect.height});
             card.set_child(inner);
@@ -150,6 +160,7 @@ export class Whole {
             const entry = {
                 window, card, inner, drawing: null, live: live.has(i), source, offset: [buffer.x - frame.x, buffer.y - frame.y],
                 app: tracker.get_window_app(window)?.get_name() ?? '', title: window.get_title() ?? '', distance: Math.abs(i - chosen),
+                far: !live.has(i), done: false, gone: false,
             };
             if (entry.live) {
                 entry.drawing = this._clone(source);
@@ -157,10 +168,14 @@ export class Whole {
                 inner.add_child(entry.drawing);
             }
             card.connect('clicked', () => this.close(window));
-            // A still turns live under the pointer
+            // A still turns live under the pointer, and is a still again when it leaves
             card.connect('notify::hover', () => {
-                if (card.hover && !entry.live)
+                if (!entry.far)
+                    return;
+                if (card.hover)
                     this._liven(entry);
+                else if (entry.live)
+                    this._rest(entry);
             });
             board.add_child(card);
             return entry;
@@ -180,8 +195,11 @@ export class Whole {
         const grab = Main.pushModal(actor, {actionMode: Shell.ActionMode.POPUP});
         engine.boxHidden++;
         engine.updateBox(strip);
-        const view = {strip, actor, board, background, cards, find, grab, chosen: cards.findIndex(c => c.window === strip.selected)};
+        const view = {strip, actor, board, background, cards, find, grab, chosen: cards.findIndex(c => c.window === strip.selected), scale: place.scale};
         this._view = view;
+        // A window that closes loses its card
+        for (const entry of cards)
+            entry.window.connectObject('unmanaging', () => this._gone(entry), view);
 
         find.clutter_text.connect('text-changed', () => this._filter());
         // The view's keys before the find box has them: the rest is typed into it
@@ -198,6 +216,9 @@ export class Whole {
         });
         global.stage.set_key_focus(find.clutter_text);
         Main.overview.connectObject('showing', () => this.close(), this);
+        // Another screen, or another workspace, is not what this view shows
+        Main.layoutManager.connectObject('monitors-changed', () => this.close(), this);
+        global.workspace_manager.connectObject('active-workspace-changed', () => this.close(), this);
         this._mark();
 
         // From the strip as it is to the whole of it: the wallpaper comes in as the windows get smaller
@@ -217,26 +238,37 @@ export class Whole {
         if (this._view !== view)
             return;
         const waiting = view.cards.filter(entry => !entry.live).sort((a, b) => a.distance - b.distance);
-        let next = 0, current = null;
+        let next = 0, current = null, tries = 0;
         const step = () => {
             if (this._view !== view) {
                 view.stills = 0;
                 return GLib.SOURCE_REMOVE;
             }
-            if (current && !current.live)
-                this._photograph(current);
-            current = null;
-            while (next < waiting.length && waiting[next].live)
-                next++;
-            if (next >= waiting.length) {
+            try {
+                if (current && !current.gone && !current.live) {
+                    // A clone is photographed once it has been laid out: before that it paints nothing
+                    if (!(current.drawing.has_allocation() && current.inner.has_allocation()) && ++tries < ALLOCATION_TRIES)
+                        return GLib.SOURCE_CONTINUE;
+                    this._photograph(current);
+                }
+                current = null;
+                tries = 0;
+                while (next < waiting.length && (waiting[next].live || waiting[next].done || waiting[next].gone))
+                    next++;
+                if (next >= waiting.length) {
+                    view.stills = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
+                current = waiting[next++];
+                current.drawing = this._clone(current.source);
+                current.drawing.set_position(...current.offset);
+                current.inner.add_child(current.drawing);
+                return GLib.SOURCE_CONTINUE;
+            } catch (e) {
+                console.warn(`Amethystora UI: the whole strip's pictures stopped: ${e.message}`);
                 view.stills = 0;
                 return GLib.SOURCE_REMOVE;
             }
-            current = waiting[next++];
-            current.drawing = this._clone(current.source);
-            current.drawing.set_position(...current.offset);
-            current.inner.add_child(current.drawing);
-            return GLib.SOURCE_CONTINUE;
         };
         if (waiting.length)
             view.stills = GLib.timeout_add(GLib.PRIORITY_LOW, STILL_MS, step);
@@ -257,6 +289,34 @@ export class Whole {
         entry.inner.add_child(content);
         clone.destroy();
         entry.drawing = content;
+        entry.live = false;
+        entry.done = true;
+    }
+
+    // A far card the pointer has left: its clone is photographed again, and goes
+    _rest(entry) {
+        if (!this._view || entry.gone || !entry.drawing?.has_allocation())
+            return;
+        this._photograph(entry);
+    }
+
+    // The window of a card is closing: the card goes, and the choice with it
+    _gone(entry) {
+        const view = this._view;
+        if (!view || entry.gone)
+            return;
+        entry.gone = true;
+        entry.window.disconnectObject(view);
+        const at = view.cards.indexOf(entry);
+        view.cards.splice(at, 1);
+        entry.card.destroy();
+        if (!view.cards.length) {
+            this.close();
+            return;
+        }
+        if (at < view.chosen || view.chosen >= view.cards.length)
+            view.chosen = Math.max(0, Math.min(view.chosen - 1, view.cards.length - 1));
+        this._filter();
     }
 
     _clone(source) {
@@ -271,8 +331,11 @@ export class Whole {
             const [width, height] = inner.get_transformed_size();
             if (width < 1 || height < 1)
                 return null;
+            // At the monitor's scale, as the live ones beside it are drawn, and never a large picture
+            const monitor = Main.layoutManager.monitors[this._view.strip.monitor];
+            const scale = Math.min(monitor?.geometry_scale ?? 1, STILL_MAX / Math.max(width, height));
             const rect = new Mtk.Rectangle({x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height)});
-            const content = global.stage.paint_to_content(rect, 1, global.stage.get_color_state?.() ?? null,
+            const content = global.stage.paint_to_content(rect, scale, global.stage.get_color_state?.() ?? null,
                 Clutter.PaintFlag.NO_CURSORS);
             return content ? new Clutter.Actor({content, width: inner.width, height: inner.height}) : null;
         } catch (e) {
@@ -282,7 +345,7 @@ export class Whole {
     }
 
     _liven(entry) {
-        if (!this._view || entry.live)
+        if (!this._view || entry.live || entry.gone)
             return;
         const drawing = this._clone(entry.source);
         drawing.set_position(...entry.offset);
@@ -374,6 +437,10 @@ export class Whole {
             GLib.source_remove(view.stills);
         view.stills = 0;
         Main.overview.disconnectObject(this);
+        Main.layoutManager.disconnectObject(this);
+        global.workspace_manager.disconnectObject(this);
+        for (const entry of view.cards)
+            entry.window.disconnectObject(view);
         try {
             Main.popModal(view.grab);
         } catch (e) {
@@ -388,7 +455,7 @@ export class Whole {
             this._engine.steeredAt = GLib.get_monotonic_time() / 1000;
             Main.activateWindow(window);
         }
-        else if (view.strip.selected)
+        else if (view.strip.selected && [...this._engine.strips?.() ?? []].includes(view.strip))
             this._engine.updateBox(view.strip);
         view.actor.reactive = false;
         view.actor.ease({

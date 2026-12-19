@@ -672,7 +672,7 @@ export class Pointer {
             return Clutter.EVENT_PROPAGATE;
         const phase = event.get_gesture_phase();
         if (phase === Clutter.TouchpadGesturePhase.BEGIN) {
-            this._pinching = {done: false};
+            this._pinching = {tried: false};
             return Clutter.EVENT_PROPAGATE;
         }
         const pinching = this._pinching;
@@ -680,10 +680,12 @@ export class Pointer {
             this._pinching = null;
         if (!pinching)
             return Clutter.EVENT_PROPAGATE;
-        if (pinching.done)
-            return Clutter.EVENT_STOP;
+        // Once the fingers are together far enough the view is tried once for this gesture, not at every update
+        if (pinching.tried || event.get_gesture_pinch_scale() > PINCH_IN)
+            return Clutter.EVENT_PROPAGATE;
+        pinching.tried = true;
         const whole = this._engine.whole;
-        if (event.get_gesture_pinch_scale() <= PINCH_IN && !whole?.open && !Main.overview.visible && whole?.show()) {
+        if (!whole?.open && !Main.overview.visible && whole?.show()) {
             // The view has the grab: the rest of this gesture, and its end, are its
             this._pinching = null;
             return Clutter.EVENT_STOP;

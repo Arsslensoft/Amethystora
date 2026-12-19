@@ -107,7 +107,7 @@ export class Tiling {
             // Off, the wallpaper goes back to its place; on, it takes the place of the strip as it is (R9-16)
             this.engine.depth?.reset();
             for (const strip of this.engine.strips?.() ?? [])
-                this.engine.depth?.follow(strip, this.engine.geometry(strip).width);
+                this.engine.depth?.follow(strip, this.engine.geometry(strip));
         }
     }
 

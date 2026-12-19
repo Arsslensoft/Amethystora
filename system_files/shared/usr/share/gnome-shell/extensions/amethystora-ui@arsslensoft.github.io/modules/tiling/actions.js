@@ -337,7 +337,8 @@ export class Actions {
     }
 
     // `temporary`: a width the person has not chosen to keep (filling the screen, and back): never counted as an app's own
-    _setWidth(window, width, temporary = false) {
+    // `paired`: its partner's width is set next, and the strip laid out once then (pairs.js)
+    _setWidth(window, width, temporary = false, paired = false) {
         const info = this.engine.info(window);
         const strip = info?.strip;
         if (!strip) {
@@ -345,8 +346,10 @@ export class Actions {
             return;
         }
         info.width = Math.min(width, this._area(window).width);
-        this.engine.endAtEdge(strip);
-        this.engine.ensureVisible(strip, window);
+        if (!paired) {
+            this.engine.endAtEdge(strip);
+            this.engine.ensureVisible(strip, window);
+        }
         if (temporary)
             this.engine.widths?.forget(window);
         else
@@ -356,7 +359,8 @@ export class Actions {
     cycleWidth(window, forward) {
         this._unmaximized(window);
         const now = this._width(window);
-        this._setWidth(window, Layout.nextStep(now, Layout.available(this._area(window)), forward));
+        this._setWidth(window, Layout.nextStep(now, Layout.available(this._area(window)), forward), false,
+            !!this.engine.pairs?.partner(window));
         // One of a pair: the other takes the rest of the two's share (R8-06)
         this.engine.pairs?.resized(window);
     }

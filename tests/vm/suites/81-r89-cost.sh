@@ -21,11 +21,11 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling learn-widths true'   # R8-02
     'org.gnome.shell.extensions.amethystora-ui.tiling fold-idle true'   # R8-25
     'org.gnome.shell.extensions.amethystora-ui.tiling back-after-jump true'   # R8-09
-    'org.gnome.shell.extensions.amethystora-ui.tiling pairs true'   # R8-06
+    'org.gnome.shell.extensions.amethystora-ui.tiling pairs true'   # R8-06 (nothing is paired in the lab: the key's idle cost only)
     'org.gnome.shell.extensions.amethystora-ui.tiling whole-strip true'   # R9-15
     'org.gnome.shell.extensions.amethystora-ui.tiling wallpaper-drift true'   # R9-16
     'org.gnome.shell.extensions.amethystora-ui.tiling carry-drift true'   # R8-05
-    'org.gnome.shell.extensions.amethystora-ui.tiling rest-hidden true'   # R8-19
+    'org.gnome.shell.extensions.amethystora-ui.tiling rest-hidden true'   # R8-19 (rest-apps is empty and the VM is on mains: the switch's idle cost only; the rest itself is measured on a real machine)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

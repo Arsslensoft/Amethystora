@@ -3,7 +3,7 @@
 // the other the wallpaper moves DEPTH of the screen's width each way from the middle, enlarged by as much so that its
 // edges never show. A strip no wider than the screen leaves it still.
 //
-// One translation of the background actor a frame of a glide, nothing between glides. Off with GNOME's reduce motion
+// One translation of the background actor a frame of a glide (and its clip to its own screen), nothing between glides. Off with GNOME's reduce motion
 // (or its animations off) and in the power saver, where the wallpaper goes back to its place and stays. Nothing stored.
 
 import St from 'gi://St';
@@ -48,8 +48,8 @@ export class Depth {
             !this._comfort?.reduceMotion && !this._comfort?.powerSaver;
     }
 
-    // A frame of a glide, a swipe, or the strip come to rest; `width` the strip's whole width as laid out
-    follow(strip, width) {
+    // A frame of a glide, a swipe, or the strip come to rest; `geo` the strip's geometry as laid out
+    follow(strip, geo) {
         if (!config.wallpaperDrift) {
             if (this._moved.size)
                 this.reset();
@@ -68,25 +68,30 @@ export class Depth {
         const vis = first ? engine.info(first)?.vis : null;
         if (!monitor || !vis)
             return;
-        const area = engine.area(strip.monitor);
-        const offset = offsetOf(vis.x - area.x, width, area.width, monitor.width);
-        for (const actor of this._actors(strip.monitor)) {
-            if (!this._moved.has(actor)) {
-                actor.set_pivot_point(0.5, 0.5);
-                actor.scale_x = actor.scale_y = scaleOf();
-                this._moved.add(actor);
-                actor.connectObject('destroy', () => this._moved.delete(actor), this);
-            }
-            if (actor.translation_x !== offset)
-                actor.translation_x = offset;
-        }
+        const offset = offsetOf(vis.x - geo.area.x, geo.width, geo.area.width, monitor.width);
+        // GNOME's wallpaper of the screen, and the workspace's own picture over it
+        this._move(Main.layoutManager._bgManagers?.[strip.monitor]?.backgroundActor, offset);
+        this._move(engine.backgrounds?._shown?.get(strip.monitor)?.actor, offset);
     }
 
-    // GNOME's wallpaper of a screen, and the workspace's own picture over it
-    _actors(monitor) {
-        const actors = [Main.layoutManager._bgManagers?.[monitor]?.backgroundActor];
-        actors.push(this._engine.backgrounds?._shown?.get(monitor)?.actor);
-        return actors.filter(Boolean);
+    // One picture, drawn larger and shifted, and clipped to its own screen: what the enlargement and the shift put past
+    // the screen's edge would show on the next screen
+    _move(actor, offset) {
+        if (!actor)
+            return;
+        const scale = scaleOf();
+        if (!this._moved.has(actor)) {
+            actor.set_pivot_point(0.5, 0.5);
+            actor.scale_x = actor.scale_y = scale;
+            this._moved.add(actor);
+            actor.connectObject('destroy', () => this._moved.delete(actor), this);
+        } else if (actor.translation_x === offset) {
+            return;
+        }
+        actor.translation_x = offset;
+        // The screen's rectangle in the actor's own space, scaled about its middle and shifted
+        const {width, height} = actor;
+        actor.set_clip(width * (scale - 1) / (2 * scale) - offset / scale, height * (scale - 1) / (2 * scale), width / scale, height / scale);
     }
 
     // Every wallpaper back in its place
@@ -95,6 +100,8 @@ export class Depth {
             actor.disconnectObject(this);
             actor.translation_x = 0;
             actor.scale_x = actor.scale_y = 1;
+            actor.set_pivot_point(0, 0);
+            actor.remove_clip();
         }
         this._moved.clear();
     }

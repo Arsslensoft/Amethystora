@@ -21,11 +21,14 @@ export function span(a, b, room) {
     return width <= room ? {x, width} : null;
 }
 
+// The least width the other window of a pair is left with, in pixels
+export const LEAST_WIDTH = 200;
+
 // What the other window of a pair is given when one takes `width` of the `available` share two windows have; 0 for
 // nothing to give (too little left)
 export function complement(width, available) {
     const rest = Math.round(available - width);
-    return rest >= Layout.MIN_HEIGHT ? rest : 0;
+    return rest >= LEAST_WIDTH ? rest : 0;
 }
 
 export class Pairs {
@@ -106,6 +109,8 @@ export class Pairs {
         const rest = complement(info.width, Layout.available(engine.area(info.strip.monitor)));
         if (rest)
             engine.info(other).width = rest;
+        // The one layout for both widths: the window's own width was set without one (actions.js cycleWidth)
+        engine.endAtEdge(info.strip);
         engine.ensureVisible(info.strip, window);
     }
 

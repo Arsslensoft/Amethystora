@@ -96,9 +96,6 @@ export class Folds {
         if (strip.fold || strip.columns.length < LEAST + 1)
             return;
         const engine = this._engine;
-        const geo = engine.geometry(strip);
-        if (geo.narrow)
-            return;
         const t = now();
         const limit = config.foldAfter * 60000;
         const stale = window => {
@@ -109,6 +106,14 @@ export class Folds {
             info.usedAt ??= t;
             return t - info.usedAt >= limit;
         };
+        // Nothing to fold, the usual case: no geometry is worked out
+        let columns = 0;
+        for (const column of strip.columns) {
+            if (!column.includes(strip.selected) && column.every(stale))
+                columns++;
+        }
+        if (columns < LEAST || engine.geometry(strip).narrow)
+            return;
         const plan = foldPlan(strip.columns, stale, strip.selected);
         if (!plan)
             return;

@@ -182,6 +182,8 @@ export class Engine {
         this.backgrounds = null;
         this.arrivals?.disable();
         this.arrivals = null;
+        this.back?.disable();
+        this.back = null;
         this.widths?.disable();
         this.widths = null;
         this.whole?.destroy();
@@ -1014,7 +1016,7 @@ export class Engine {
                     strip);
             }
             this.updateBox(strip);
-            this.depth?.follow(strip, geo.width);
+            this.depth?.follow(strip, geo);
         };
         timeline.connect('new-frame', () => step(progress()));
         timeline.connect('stopped', (t, finished) => {
@@ -1045,7 +1047,7 @@ export class Engine {
             this._show(window, rect, strip);
         }
         this.updateBox(strip);
-        this.depth?.follow(strip, geo.width);
+        this.depth?.follow(strip, geo);
         return geo;
     }
 
@@ -1058,7 +1060,7 @@ export class Engine {
                 this._info.get(window).lastX = rect.x - geo.area.x;
         }
         this.updateBox(strip);
-        this.depth?.follow(strip, geo.width);
+        this.depth?.follow(strip, geo);
         this.naps?.check();
         // A fullscreen window scrolled away, or back: the top bar follows (topbar.js)
         if (strip.windows.some(w => w.is_fullscreen()))
@@ -1264,7 +1266,7 @@ export class Engine {
             const strip = info.strip;
             const previous = strip.selected ? strip.find(strip.selected)?.[0] ?? -1 : -1;
             // Wholly off the screen, it makes the strip jump: the way back is offered
-            this.back.focusing(window, strip, from, info.hidden);
+            this.back?.focusing(window, strip, from, info.hidden);
             strip.selected = window;
             this.folds.used(window, info);
             this._fullscreenAbove(strip, window);

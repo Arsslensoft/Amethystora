@@ -78,12 +78,22 @@ export class Back {
         // The way back is itself a jump, offered by the key only: no second line in the pill
         this._returning = window;
         const before = global.display.focus_window;
+        // Already the window with the keyboard: no change of focus follows, and nothing is waiting for one
+        if (before === window)
+            this._returning = null;
         Main.activateWindow(window);
         if (before && before !== window && this._engine.info(before)?.strip) {
             const strip = this._engine.info(before).strip;
             this._last = {window: before, strip, scroll: strip.scroll, until: GLib.get_monotonic_time() + KEEP_S * 1e6};
         }
         return true;
+    }
+
+    // The tiling stops: the line in the pill goes, and the way back with it
+    disable() {
+        this._last = null;
+        this._returning = null;
+        this._endNotice();
     }
 
     forget(window) {
