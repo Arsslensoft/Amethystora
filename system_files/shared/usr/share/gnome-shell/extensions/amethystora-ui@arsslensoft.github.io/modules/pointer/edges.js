@@ -7,7 +7,7 @@
 // simply stuck. Two ways out, both from the shell:
 //
 //   nearest     (the default) A barrier lies on each such dead stretch only. A deliberate push into it (push(): a hundred
-//               pixels of pressure over at least 150 ms, never one flick of the hand) puts the pointer along the edge, on
+//               pixels of pressure held for 400 ms, never one flick of the hand) puts the pointer along the edge, on
 //               the same screen, at the nearest point that has a screen beside it; the next push crosses as it always did.
 //               Where two screens line up, or where the edge leads nowhere at all, there is no barrier and nothing runs.
 //   proportion  Where an edge has exactly one screen beside it and the two edges differ, a barrier lies along the whole
@@ -21,8 +21,10 @@
 // Milliseconds the monitor layout must stay as it is before barriers are made again
 export const SETTLE = 400;
 // A deliberate push: this much pressure (each event counts at most `cap` pixels, so one flick of the hand never does),
-// kept up for at least `hold` ms, with no pause between two events longer than `gap` ms
-export const PUSH = {amount: 100, cap: 10, hold: 150, gap: 300};
+// kept up for at least `hold` ms, with no pause between two events longer than `gap` ms. `hold` is long on purpose: people
+// throw the pointer at an edge and lean on it to aim at what is there (a scrollbar, the strip's edge column), and that must
+// not move it. crossing.js also starts a push over when the pointer leaves the barrier.
+export const PUSH = {amount: 100, cap: 10, hold: 400, gap: 300};
 // A dead stretch shorter than this is not worth a barrier
 const MIN_STRETCH = 24;
 // Pixels in from the edge that a crossing lands, so that the pointer is off the 1 px column the strip's edges use
@@ -32,28 +34,34 @@ const INSET = 8;
 
 const SIDES = {
     left: {
-        vertical: true, pass: 'POSITIVE_X',
+        vertical: true, pass: 'POSITIVE_X', sign: -1,
+        // Where a pointer clamped onto the line is put to be across it (the line is the screen's own first pixel column)
+        across: line => line - 1,
         line: m => m.x,
         touches: (m, n) => n.x + n.width === m.x,
         edge: m => m.x,
         into: (n, by) => n.x + n.width - 1 - by,
     },
     right: {
-        vertical: true, pass: 'NEGATIVE_X',
+        vertical: true, pass: 'NEGATIVE_X', sign: 1,
+        // Mutter clamps a motion to the line itself, which is the neighbour's first column: already across
+        across: null,
         line: m => m.x + m.width,
         touches: (m, n) => n.x === m.x + m.width,
         edge: m => m.x + m.width - 1,
         into: (n, by) => n.x + by,
     },
     top: {
-        vertical: false, pass: 'POSITIVE_Y',
+        vertical: false, pass: 'POSITIVE_Y', sign: -1,
+        across: line => line - 1,
         line: m => m.y,
         touches: (m, n) => n.y + n.height === m.y,
         edge: m => m.y,
         into: (n, by) => n.y + n.height - 1 - by,
     },
     bottom: {
-        vertical: false, pass: 'NEGATIVE_Y',
+        vertical: false, pass: 'NEGATIVE_Y', sign: 1,
+        across: null,
         line: m => m.y + m.height,
         touches: (m, n) => n.y === m.y + m.height,
         edge: m => m.y + m.height - 1,
@@ -120,7 +128,7 @@ function dead(a1, a2, intervals) {
 function barrier(index, m, side, from, to) {
     const s = SIDES[side];
     const line = s.line(m);
-    const base = {monitor: index, side, vertical: s.vertical, pass: s.pass};
+    const base = {monitor: index, side, vertical: s.vertical, pass: s.pass, sign: s.sign, across: s.across ? s.across(line) : null};
     return s.vertical
         ? {...base, x1: line, x2: line, y1: from, y2: to - 1}
         : {...base, y1: line, y2: line, x1: from, x2: to - 1};
@@ -129,7 +137,8 @@ function barrier(index, m, side, from, to) {
 // The barriers a layout needs, for a mode ('nearest' or 'proportion') and a guard in pixels. Each is
 //   {monitor, side, vertical, pass, x1, y1, x2, y2, kind: 'slide', cross, live: [from, to, ...]}   or
 //   {monitor, side, vertical, pass, x1, y1, x2, y2, kind: 'cross', to, a1, a2, b1, b2, into}
-// where `pass` is the direction the pointer is let through in (back into its own screen), `cross` is the pixel line of the
+// where `sign` is +1 where a push is towards positive x or y (right, bottom) and -1 otherwise, `across` the pixel line a pointer
+// clamped onto a slide barrier is put on to be across it (null where it already is), `pass` is the direction the pointer is let through in (back into its own screen), `cross` is the pixel line of the
 // pointer's own screen it stays on, and `into` the pixel line of the other screen it lands on.
 export function plan(monitors, mode, guard) {
     const out = [];
@@ -175,6 +184,16 @@ export function plan(monitors, mode, guard) {
 // What a layout is, as one string: the same string for the same layout, so that an event that changed nothing is seen
 export function signature(monitors, mode, guard) {
     return `${mode}|${guard}|${monitors.map(m => `${m.x},${m.y},${m.width},${m.height}`).join(';')}`;
+}
+
+// Whether `pos` along the edge is in a live stretch (flat [from, to, ...]): a motion that ends there was headed for the screen
+// beside it, which Mutter lets through where no barrier is
+export function isLive(live, pos) {
+    for (let i = 0; i < live.length; i += 2) {
+        if (pos >= live[i] && pos < live[i + 1])
+            return true;
+    }
+    return false;
 }
 
 // The nearest point of a live stretch to `pos`, as a pixel along the edge: INSET pixels in from the stretch's ends where

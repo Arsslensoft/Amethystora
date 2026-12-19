@@ -9,7 +9,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const dir = process.argv[2] ?? '/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io';
-const {plan, signature, target, inside, push, slideAlong, crossAlong, PUSH, SETTLE, LAND} =
+const {plan, signature, target, inside, push, slideAlong, crossAlong, isLive, PUSH, SETTLE, LAND} =
     await import(pathToFileURL(path.join(dir, 'modules/pointer/edges.js')).href);
 const m = (x, y, width, height) => ({x, y, width, height});
 const GUARD = 64;
@@ -189,18 +189,18 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
     let r = rec();
     for (let i = 0; i < 6; i++)
         assert.equal(push(r, 1000 + i * 8, 40), false);
-    // Leaning on it slowly: 2 px an event, every 8 ms, becomes a push at event 50 (400 ms)
+    // Leaning on it slowly: 2 px an event, every 8 ms, becomes a push at event 50 (400 ms, the hold)
     r = rec();
     let fired = -1;
     for (let i = 0; i < 80 && fired < 0; i++) {
         if (push(r, 5000 + i * 8, 2))
             fired = i;
     }
-    assert.equal(fired, 49);
-    // Hard against it, a thousand events a second: the amount is there in 10 ms, the hold makes it wait for 150 ms
+    assert.equal(fired, 50);
+    // Hard against it, a thousand events a second: the amount is there in 10 ms, the hold makes it wait for 400 ms
     r = rec();
     fired = -1;
-    for (let i = 0; i < 400 && fired < 0; i++) {
+    for (let i = 0; i < 600 && fired < 0; i++) {
         if (push(r, 9000 + i, 10))
             fired = i;
     }
@@ -224,7 +224,7 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         if (push(r, (t0 + i * 8) % 4294967296, 2))
             fired = i;
     }
-    assert.equal(fired, 49);
+    assert.equal(fired, 50);
 }
 
 // ---- Random layouts: whatever the arrangement, a barrier is on a screen's own edge and lets the pointer back in, and
@@ -310,6 +310,292 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
     }
     assert.ok(barriers > 1000 && landings > 20000, `the random layouts made ${barriers} barriers and ${landings} landings`);
     assert.equal(layouts, 3000);
+}
+
+// ---- A motion that ends level with a screen beside the edge, and where a pointer clamped on a near-side barrier is put
+{
+    assert.equal(isLive([360, 1440], 359.9), false);
+    assert.equal(isLive([360, 1440], 360), true);
+    assert.equal(isLive([360, 1440], 1440), false);
+    assert.equal(isLive([0, 500, 540, 1080], 520), false);
+    const left = plan([m(-1920, 360, 1920, 1080), m(0, 0, 2560, 1440)], 'nearest', GUARD)[0];
+    assert.equal(left.across, -1);
+    assert.equal(left.sign, -1);
+    const right = plan([m(0, 0, 2560, 1440), m(2560, 360, 1920, 1080)], 'nearest', GUARD)[0];
+    assert.equal(right.across, null);
+    assert.equal(right.sign, 1);
+    const above = plan([m(0, 0, 1920, 1080), m(-320, 1080, 2560, 1440)], 'nearest', GUARD)[0];
+    assert.equal(above.across, 1079);
+    assert.equal(above.sign, -1);
+    assert.equal(PUSH.hold, 400);
+}
+
+// ---- crossing.js, with stand-ins for what the shell gives it (GLib, Meta, the layout manager, the seat)
+{
+    const {register} = await import('node:module');
+    const names = ['gi://Clutter', 'gi://GLib', 'gi://Meta', 'resource:///org/gnome/shell/ui/main.js'];
+    const hooks = `
+        const names = ${JSON.stringify(names)};
+        const exportsOf = {
+            'gi://Clutter': 'export default s;',
+            'gi://GLib': 'export default s;',
+            'gi://Meta': 'export default s;',
+            'resource:///org/gnome/shell/ui/main.js': 'export const layoutManager = s.layoutManager; export const panel = s.panel; export const modalCount = 0;',
+        };
+        export function resolve(specifier, context, next) {
+            if (names.includes(specifier))
+                return {url: 'stub:' + specifier, shortCircuit: true};
+            return next(specifier, context);
+        }
+        export function load(url, context, next) {
+            if (url.startsWith('stub:'))
+                return {format: 'module', shortCircuit: true, source: 'const s = globalThis.__stubs[' + JSON.stringify(url.slice(5)) + ']; ' + exportsOf[url.slice(5)]};
+            return next(url, context);
+        }`;
+    const module = await import('node:module');
+    // Node 22.15 and later hand the hooks to registerHooks (in this thread); before that they are registered by text
+    if (module.registerHooks) {
+        const code = new Function(`${hooks.replaceAll('export function ', 'function ')}; return {resolve, load};`)();
+        module.registerHooks(code);
+    } else {
+        register('data:text/javascript,' + encodeURIComponent(hooks));
+    }
+
+    // The shell's world, as little of it as crossing.js asks
+    const world = {now: 1000000, timers: new Map(), nextTimer: 1, barriers: [], warps: [], signals: new Map(), pointer: {x: 0, y: 0}, mods: 0};
+    class Signals {
+        connectObject(...args) {
+            const owner = args.pop();
+            this.owned = this.owned ?? [];
+            for (let i = 0; i < args.length; i += 2)
+                this.owned.push({name: args[i], fn: args[i + 1], owner});
+        }
+        disconnectObject(owner) {
+            this.owned = (this.owned ?? []).filter(h => h.owner !== owner);
+        }
+        emit(name, ...args) {
+            for (const h of [...(this.owned ?? [])].filter(h => h.name === name))
+                h.fn(this, ...args);
+        }
+    }
+    class Barrier extends Signals {
+        constructor(props) {
+            super();
+            Object.assign(this, props);
+            this.destroyed = false;
+            this.released = [];
+            world.barriers.push(this);
+        }
+        destroy() {
+            this.destroyed = true;
+        }
+        release(event) {
+            this.released.push(event);
+        }
+    }
+    const layoutManager = Object.assign(new Signals(), {monitors: []});
+    const panel = Object.assign(new Signals(), {height: 32});
+    globalThis.__stubs = {
+        'gi://Clutter': {ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024, BUTTON4_MASK: 2048, BUTTON5_MASK: 4096}},
+        'gi://GLib': {
+            PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false,
+            get_monotonic_time: () => world.now,
+            timeout_add: (_priority, ms, fn) => {
+                const id = world.nextTimer++;
+                world.timers.set(id, {ms, fn});
+                return id;
+            },
+            source_remove: id => world.timers.delete(id),
+        },
+        'gi://Meta': {Barrier, BarrierDirection: {POSITIVE_X: 1, POSITIVE_Y: 2, NEGATIVE_X: 4, NEGATIVE_Y: 8}},
+        'resource:///org/gnome/shell/ui/main.js': {layoutManager, panel},
+    };
+    globalThis.global = {
+        backend: {},
+        display: {is_grabbed: () => false},
+        stage: {context: {get_backend: () => ({get_default_seat: () => ({warp_pointer: (x, y) => world.warps.push([x, y])})})}},
+    };
+    const tracker = {get_pointer_visible: () => true, get_pointer: () => [{...world.pointer}, world.mods]};
+    const {EdgeCrossing} = await import(pathToFileURL(path.join(dir, 'modules/pointer/crossing.js')).href);
+    const fire = () => {
+        for (const [id, t] of [...world.timers]) {
+            world.timers.delete(id);
+            t.fn();
+        }
+    };
+    const live = () => world.barriers.filter(b => !b.destroyed);
+    const ev = (x, y, dx, dy, time) => ({x, y, dx, dy, time});
+    const hit = (barrier, event) => barrier.emit('hit', event);
+    const setLayout = monitors => {
+        layoutManager.monitors = monitors.map(mon => ({...mon, inFullscreen: false}));
+    };
+    const fresh = mode => {
+        for (const b of world.barriers)
+            b.destroyed = true;
+        world.barriers = [];
+        world.warps = [];
+        world.timers.clear();
+        layoutManager.owned = [];
+        panel.owned = [];
+        const crossing = new EdgeCrossing({modules: new Map()}, tracker);
+        crossing.start(mode);
+        return crossing;
+    };
+    const big = [m(0, 0, 2560, 1440), m(2560, 360, 1920, 1080)];
+
+    // M1: from the first event of a burst there is no barrier; one comes back, once, after the burst
+    {
+        setLayout(big);
+        const c = fresh('nearest');
+        assert.equal(live().length, 1);
+        assert.equal(c.stats.builds, 1);
+        layoutManager.emit('monitors-changed');
+        assert.equal(live().length, 0, 'taken away at the first event');
+        layoutManager.emit('monitors-changed');
+        layoutManager.emit('monitors-changed');
+        assert.equal(world.timers.size, 1, 'one settle timer for the burst');
+        assert.equal(live().length, 0, 'none while the burst goes on');
+        setLayout([m(0, 0, 2560, 1440), m(2560, 0, 1920, 1080)]);
+        fire();
+        assert.equal(live().length, 1);
+        assert.equal(live()[0].y1, 1080, 'made for the layout that is there after the burst');
+        assert.equal(c.stats.builds, 2);
+        // The same layout again: still taken away at the first event and made again after, once
+        layoutManager.emit('monitors-changed');
+        assert.equal(live().length, 0);
+        fire();
+        assert.equal(live().length, 1);
+        // The top bar's height changing is such an event too
+        panel.emit('notify::height');
+        assert.equal(live().length, 0);
+        fire();
+        assert.equal(live().length, 1);
+        c.stop();
+        assert.equal(live().length, 0, 'stop destroys every barrier');
+        assert.equal((layoutManager.owned ?? []).length + (panel.owned ?? []).length, 0, 'and disconnects every signal');
+        assert.equal(world.timers.size, 0);
+    }
+
+    // S5: a push is 100 px held 400 ms; leaning, flicking, pushing back and letting go do not make one
+    {
+        setLayout(big);
+        const c = fresh('nearest');
+        const b = live()[0];
+        world.pointer = {x: 2559, y: 200};
+        let t = 5000;
+        for (let i = 0; i < 50; i++, t += 8)
+            hit(b, ev(2560, 200, 2, 0, t));
+        assert.equal(world.warps.length, 0, 'not before 400 ms');
+        hit(b, ev(2560, 200, 2, 0, t));
+        assert.deepEqual(world.warps, [[2559, 368]]);
+        // Pushing back (negative dx) adds nothing; a flick adds a little and stops
+        world.warps = [];
+        for (let i = 0; i < 200; i++, t += 8)
+            hit(b, ev(2560, 200, -5, 0, t));
+        for (let i = 0; i < 6; i++, t += 8)
+            hit(b, ev(2560, 200, 40, 0, t));
+        assert.equal(world.warps.length, 0);
+        // Leaning, letting go, leaning again: the push starts over each time
+        for (let round = 0; round < 3; round++) {
+            for (let i = 0; i < 30; i++, t += 8)
+                hit(b, ev(2560, 200, 3, 0, t));
+            b.emit('left', ev(2560, 200, 0, 0, t));
+            t += 100;
+        }
+        assert.equal(world.warps.length, 0);
+        // A warp's own hit (time 0) is nobody's push
+        for (let i = 0; i < 100; i++)
+            hit(b, ev(2560, 200, 10, 0, 0));
+        assert.equal(world.warps.length, 0);
+        c.stop();
+    }
+
+    // S3 and the other times to leave it alone: a hit that is not where the pointer is, a button, a fullscreen screen
+    {
+        setLayout(big);
+        const c = fresh('nearest');
+        const b = live()[0];
+        const press = (n, at) => {
+            for (let i = 0; i < n; i++)
+                hit(b, ev(2560, 200, 10, 0, at + i * 8));
+        };
+        world.pointer = {x: 1200, y: 900};
+        press(60, 10000);
+        assert.equal(world.warps.length, 0, 'the core pointer is elsewhere: a tablet, a lock');
+        world.pointer = {x: 2559, y: 200};
+        world.mods = 256;
+        press(60, 20000);
+        assert.equal(world.warps.length, 0, 'a button is held');
+        world.mods = 0;
+        layoutManager.monitors[0].inFullscreen = true;
+        press(60, 30000);
+        assert.equal(world.warps.length, 0, 'a fullscreen screen');
+        layoutManager.monitors[0].inFullscreen = false;
+        press(60, 40000);
+        assert.equal(world.warps.length, 1, 'and then it does');
+        // The dock's edge is not special any more: a dock on the module list changes nothing
+        const dock = new EdgeCrossing({modules: new Map([['dock', {docks: [{monitorIndex: 0, edgeName: 'right'}]}]])}, tracker);
+        assert.ok(dock);
+        c.stop();
+    }
+
+    // S2: a motion that ends level with the screen beside a near-side barrier is put across; on a far side Mutter already did
+    {
+        setLayout([m(-1920, 360, 1920, 1080), m(0, 0, 2560, 1440)]);
+        const c = fresh('nearest');
+        const b = live()[0];
+        assert.equal(b.x1, 0);
+        hit(b, ev(0, 380, -30, 0, 7000));
+        assert.deepEqual(world.warps, [[-1, 380]]);
+        world.warps = [];
+        hit(b, ev(0, 200, -30, 0, 7010));
+        assert.equal(world.warps.length, 0, 'a motion to the dead stretch is a push, not a crossing');
+        c.stop();
+        setLayout(big);
+        const d = fresh('nearest');
+        hit(live()[0], ev(2560, 380, 30, 0, 7000));
+        assert.equal(world.warps.length, 0, 'the far side is already across');
+        d.stop();
+    }
+
+    // S1: a crossing releases, warps, and repeats the same warp when the barrier clamps it back, never more than twice
+    {
+        setLayout(big);
+        const c = fresh('proportion');
+        const b = live().find(x => x.x1 === 2560 && x.y1 === 64);
+        world.pointer = {x: 2560, y: 720};
+        hit(b, ev(2560, 720, 30, 0, 9000));
+        assert.deepEqual(world.warps, [[2562, 900]]);
+        assert.equal(b.released.length, 1);
+        // The warp's own hits (time 0) release with their own, newer event, and repeat it
+        hit(b, ev(2560, 720, 30, 0, 0));
+        hit(b, ev(2560, 720, 30, 0, 0));
+        assert.deepEqual(world.warps, [[2562, 900], [2562, 900], [2562, 900]]);
+        // Then no more: they release only, however many come
+        for (let i = 0; i < 50; i++)
+            hit(b, ev(2560, 720, 30, 0, 0));
+        assert.equal(world.warps.length, 3);
+        assert.equal(b.released.length, 53, 'every hit released');
+        // After the window, a warp's late hit does not start anything; a real motion does
+        world.now += 100000;
+        hit(b, ev(2560, 720, 30, 0, 0));
+        assert.equal(world.warps.length, 3);
+        hit(b, ev(2560, 722, 30, 0, 12000));
+        assert.equal(world.warps.length, 4);
+        // A crossing the pointer is not at, or that is not allowed, only releases
+        world.now += 100000;
+        world.pointer = {x: 10, y: 10};
+        hit(b, ev(2560, 720, 30, 0, 13000));
+        assert.equal(world.warps.length, 4);
+        assert.equal(b.released.length, 56);
+        // A warp that would land off every screen is not made, and the barrier is released
+        setLayout([m(0, 0, 100, 100)]);
+        world.pointer = {x: 2560, y: 720};
+        hit(b, ev(2560, 720, 30, 0, 14000));
+        assert.equal(world.warps.length, 4);
+        assert.ok(c.stats.refused >= 1);
+        c.stop();
+    }
 }
 
 console.log('edges ok');

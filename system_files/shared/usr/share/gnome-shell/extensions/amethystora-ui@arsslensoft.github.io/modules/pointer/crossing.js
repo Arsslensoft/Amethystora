@@ -1,29 +1,39 @@
 // Edges that line up (R8-08, the pointer key `edges`, on): the pointer barriers of edges.js, made and kept while two
 // screens or more are on, and the one warp a deliberate push ends in. Read edges.js first for what is decided and why.
 //
-// Cost. With one screen, or two that line up, there is no barrier, and nothing runs but the signal below. A barrier costs
+// Cost. With one screen, or two that line up, there is no barrier, and nothing runs but the signals below. A barrier costs
 // nothing while the pointer is elsewhere: Mutter looks at each motion against the barriers it has (meta-barrier-native.c,
-// meta_barrier_manager_native_process_in_impl) and tells us only when the pointer is against one. A hit that is no more
-// than a push beginning does the arithmetic of edges.js' push() on three numbers of the barrier's own record, and makes
+// meta_barrier_manager_native_process_in_impl) and tells us only when the pointer is against one. While it is against one,
+// each motion, along the barrier too, is a `hit` (Mutter makes an event and an idle source for it, GJS wraps it, one call
+// of _hit runs): that call does the arithmetic of edges.js' push() on three numbers of the barrier's own record and makes
 // nothing. The barriers are made and destroyed only when the layout is really another one: the shell's `monitors-changed`
-// comes in bursts on a dock (several, spurious, a second apart), so it waits SETTLE ms for the last of a burst and compares
-// the layout to the one the barriers were made for.
+// comes in bursts on a dock (several, spurious, a second apart), so the barriers are taken away at the first of a burst, and
+// made again once SETTLE ms passed without another, if the layout is not the one they were made for.
 //
 // Never a trap. Mode `nearest`: a barrier lies only where no screen is beside the edge, where Mutter stops the pointer at the
-// screen's edge anyway (meta-seat-impl.c:769, constrain_all_screen_monitors), so it holds back nothing that was free. Mode
-// `proportion`: a barrier holds back a pointer that could cross, so every hit it does not act on lets the pointer through
-// first (`release`, meta-barrier-native.c), the same moment. A warp passes through barriers as a motion does
-// (meta-seat-impl.c:3436, warp_pointer_in_impl, goes to the same constrain code), so the barrier a crossing goes through is
-// released before the warp. Every barrier is destroyed, and every signal disconnected, in stop(), which the pointer module
-// runs at disable (a lock turns the extension off), and the barriers are made again only from a layout seen after a settle.
+// screen's edge anyway (meta-seat-impl.c:769, constrain_all_screen_monitors), so it holds back nothing that was free (but a
+// motion that ends on the screen beside it, which Mutter lets through: _across puts such a pointer across). Mode `proportion`:
+// a barrier holds back a pointer that could cross, so every hit it does not act on lets the pointer through first (`release`,
+// meta-barrier-native.c:628), the same moment. A warp passes through barriers as a motion does (meta-seat-impl.c:3436,
+// warp_pointer_in_impl, goes to the same constrain code), so the barrier a crossing goes through is released before the warp.
 //
-// What is left alone, whatever the layout: a button held (a drag, a window being moved, a selection), a pointer that is
-// hidden (a game that locks it, typing), a window or the strip being dragged, a modal (a menu, the overview), a fullscreen
-// screen on either side, and the dock's own edge, where pushing reveals the dock. A pointer lock or a confinement a client
-// holds is applied by Mutter after the barriers, to a motion that does not move the pointer (meta-seat-impl.c:1488), and
-// the tablet and touch devices are not constrained by barriers at all. The tiling's own edges (modules/tiling/pointer.js:
-// a 1 px column, previews, the drift of a dragged window) are never touched: a barrier lies on the line outside the screen's
-// last pixel, a crossing lands LAND px in, and a drag is left alone.
+// Why a warp cannot loop. `release` acts only on the barrier's latest hit (its serial, meta-barrier-native.c:628-640), and a
+// pointer that keeps pushing makes newer hits before ours is answered. Then the warp is clamped back onto the barrier, and that
+// clamp is itself a hit, with time 0 (the warp's motion has no time of its own). So the decision is kept on the barrier's
+// record, and the hits that follow it, the warp's own (time 0) or any within RETRY µs, release with their newer event and
+// repeat the same warp, at most RETRIES times; after that they only release. A time 0 hit never starts a decision, only a hit
+// of a real motion does, and a real motion is a person's. So one push makes at most 1 + RETRIES warps, the warp's own hits
+// cannot feed themselves, and a failed release cannot hold the pointer.
+//
+// Every barrier is destroyed, and every signal disconnected, in stop(), which the pointer module runs at disable (a lock turns
+// the extension off).
+//
+// What is left alone, whatever the layout: a button held (a drag, a window being moved, a selection), a hidden pointer
+// (typing, a game's), a window or the strip being dragged, a modal (a menu, the overview), a fullscreen screen on either
+// side. A hit is also left alone when the core pointer is not where the hit was (see _allowed): a tablet in relative mode and a
+// client's pointer lock are constrained by barriers like a mouse (meta-seat-impl.c:836-848, 1488-1510), but move something
+// else than the pointer. The tiling's own edges (modules/tiling/pointer.js: a 1 px column, previews, the drift of a dragged
+// window) are never touched: a barrier lies on the line outside the screen's last pixel and a crossing lands LAND px in.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -31,20 +41,21 @@ import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {SETTLE, inside, plan, push, signature, target} from './edges.js';
+import {SETTLE, inside, isLive, plan, push, signature, target} from './edges.js';
 
 const BUTTONS = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK | Clutter.ModifierType.BUTTON3_MASK |
     Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
 // A corner of a screen is GNOME's (the top bar's ends, the hot corner) and the windows module's corners': at least this
 // much of each end of an edge is left alone, and twice the top bar's height if that is more
 const GUARD = 64;
-// After the pointer is put somewhere, hits of the barriers are let through for this long (µs). A warp goes through the
-// same constrain code as a motion (see above): were a barrier to clamp it, the clamp would be a hit, which would warp
-// again, and so on without end. Here, at most one warp in this time, whatever the barriers do.
-const QUIET = 250000;
+// How long after a crossing was decided its warp is repeated if the barrier clamped it back (µs), and how many times
+const RETRY = 60000;
+const RETRIES = 2;
+// How far the core pointer may be from where a barrier was hit (px) for the hit to be the pointer's
+const NEAR = 4;
 
 export class EdgeCrossing {
-    // ext: the extension (its modules, for the dock and the tiling); tracker: Mutter's cursor tracker
+    // ext: the extension (its modules, for the tiling); tracker: Mutter's cursor tracker
     constructor(ext, tracker) {
         this._ext = ext;
         this._tracker = tracker;
@@ -56,19 +67,21 @@ export class EdgeCrossing {
         this._seat = null;
         // One point, written into for each warp, so that a push makes no object
         this._point = {x: 0, y: 0};
-        this._quiet = 0;
-        this.stats = {barriers: 0, builds: 0, settled: 0, hits: 0, moved: 0, held: 0, refused: 0};
+        this.stats = {barriers: 0, builds: 0, settled: 0, hits: 0, moved: 0, held: 0, refused: 0, retried: 0};
     }
 
     start(mode) {
         this._mode = mode;
         this._seat = global.stage.context.get_backend().get_default_seat();
         Main.layoutManager.connectObject('monitors-changed', () => this._changed(), this);
+        // GNOME's corner barriers are as long as the top bar is high, and the guard follows
+        Main.panel?.connectObject('notify::height', () => this._changed(), this);
         this._build();
     }
 
     stop() {
         Main.layoutManager.disconnectObject(this);
+        Main.panel?.disconnectObject(this);
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
@@ -87,10 +100,15 @@ export class EdgeCrossing {
         this._build();
     }
 
-    // A burst of changes is one: the barriers are made once its last has been quiet for SETTLE ms, and only if the layout
-    // is not the one they were made for. Until then they are inert (_hit lets everything through).
+    // The screens changed, or may have: from the first event of a burst there is no barrier, since Mutter goes on holding the
+    // pointer at the old ones, wherever the screens now are. They are made once the burst has been quiet for SETTLE ms.
+    // The signature is forgotten, so that they are made again even for the layout they were made for.
     _changed() {
-        this._settling = true;
+        if (!this._settling) {
+            this._settling = true;
+            this._clear();
+            this._signature = '';
+        }
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE, () => {
@@ -127,8 +145,12 @@ export class EdgeCrossing {
             console.error(`Amethystora UI: a pointer barrier was not made: ${e.message}`);
             return;
         }
-        const record = {desc, barrier, sum: 0, start: 0, last: 0};
-        barrier.connectObject('hit', (_barrier, event) => this._hit(record, event), this);
+        // sum, start, last: a push in the making; px, py, until, tries: a crossing decided, to be repeated if it is clamped back
+        const record = {desc, barrier, sum: 0, start: 0, last: 0, px: 0, py: 0, until: 0, tries: 0};
+        // The pointer leaving the barrier ends a push: leaning into an edge, letting go and leaning again is not one push
+        barrier.connectObject('hit', (_barrier, event) => this._hit(record, event), 'left', () => {
+            record.sum = 0;
+        }, this);
         this._records.push(record);
         this.stats.barriers = this._records.length;
     }
@@ -147,36 +169,62 @@ export class EdgeCrossing {
     _hit(record, event) {
         this.stats.hits++;
         const desc = record.desc;
-        if (desc.kind === 'slide') {
-            if (this._settling || !push(record, event.time, Math.abs(desc.vertical ? event.dx : event.dy)))
-                return;
-            this._move(record, event, false);
-        } else {
-            this._move(record, event, true);
+        if (desc.kind === 'cross') {
+            this._cross(record, event);
+            return;
+        }
+        // A warp's own motion (time 0: ours, the strip's, a screen cast's) is nobody's push
+        if (event.time === 0)
+            return;
+        // A motion that ends level with a screen beside the edge was headed there, and Mutter would have let it through
+        if (isLive(desc.live, desc.vertical ? event.y : event.x)) {
+            this._across(desc, event);
+            return;
+        }
+        // Only what pushes into the barrier counts, not what moves along it or back
+        const into = desc.sign * (desc.vertical ? event.dx : event.dy);
+        if (!push(record, event.time, into > 0 ? into : 0))
+            return;
+        try {
+            if (this._allowed(desc, event)) {
+                target(desc, desc.vertical ? event.y : event.x, this._point);
+                this._warp();
+            } else {
+                this.stats.held++;
+            }
+        } catch (e) {
+            console.error(`Amethystora UI: the pointer's edges: ${e.message}`);
         }
     }
 
-    // Puts the pointer where the barrier says, if nothing forbids it; a crossing releases the barrier first either way
-    _move(record, event, release) {
+    // A crossing: decided on the first hit of a real motion, repeated on the hits that follow it if the barrier clamped the warp
+    _cross(record, event) {
         const desc = record.desc;
         try {
             const now = GLib.get_monotonic_time();
-            const allowed = !this._settling && now >= this._quiet && this._allowed(desc);
-            if (release)
-                record.barrier.release(event);
-            if (!allowed) {
+            const mine = event.time === 0 || now < record.until;
+            // Always let the held pointer go first, with this event, whose serial is the barrier's latest
+            record.barrier.release(event);
+            if (mine) {
+                if (record.tries > 0 && now < record.until) {
+                    record.tries--;
+                    this.stats.retried++;
+                    this._point.x = record.px;
+                    this._point.y = record.py;
+                    this._warp();
+                }
+                return;
+            }
+            if (this._settling || !this._allowed(desc, event)) {
                 this.stats.held++;
                 return;
             }
             target(desc, desc.vertical ? event.y : event.x, this._point);
-            // Never anywhere that is not a screen: the layout may have changed since the barrier was made
-            if (!inside(Main.layoutManager.monitors, this._point.x, this._point.y)) {
-                this.stats.refused++;
-                return;
-            }
-            this._quiet = now + QUIET;
-            this._seat.warp_pointer(this._point.x, this._point.y);
-            this.stats.moved++;
+            record.px = this._point.x;
+            record.py = this._point.y;
+            record.until = now + RETRY;
+            record.tries = RETRIES;
+            this._warp();
         } catch (e) {
             // Whatever failed, the pointer is not held
             try {
@@ -186,8 +234,31 @@ export class EdgeCrossing {
         }
     }
 
+    // A pointer clamped onto a barrier on the near side of its screen, at a point with a screen across the line: put across
+    _across(desc, event) {
+        if (desc.across === null)
+            return;
+        try {
+            this._point.x = desc.vertical ? desc.across : Math.floor(event.x);
+            this._point.y = desc.vertical ? Math.floor(event.y) : desc.across;
+            this._warp();
+        } catch (e) {
+            console.error(`Amethystora UI: the pointer's edges: ${e.message}`);
+        }
+    }
+
+    // The pointer is put at this._point, if that is on a screen: never anywhere else, whatever the layout has become
+    _warp() {
+        if (!inside(Main.layoutManager.monitors, this._point.x, this._point.y)) {
+            this.stats.refused++;
+            return;
+        }
+        this._seat.warp_pointer(this._point.x, this._point.y);
+        this.stats.moved++;
+    }
+
     // Asked only when a push has been deliberate or a crossing is at hand, never per motion
-    _allowed(desc) {
+    _allowed(desc, event) {
         if (Main.modalCount > 0 || global.display.is_grabbed() || !this._tracker.get_pointer_visible())
             return false;
         const monitors = Main.layoutManager.monitors;
@@ -197,10 +268,11 @@ export class EdgeCrossing {
         const engine = this._ext.modules?.get('tiling')?.engine;
         if (engine && (engine.session || engine.dragging))
             return false;
-        // Pushing against the dock's edge reveals it
-        if (this._ext.modules?.get('dock')?.docks?.some(site => site.monitorIndex === desc.monitor && site.edgeName === desc.side))
+        const [at, mods] = this._tracker.get_pointer();
+        if ((mods & BUTTONS) !== 0)
             return false;
-        const [, mods] = this._tracker.get_pointer();
-        return (mods & BUTTONS) === 0;
+        // A hit that is not where the pointer is belongs to a device that moves something else (a tablet in relative mode,
+        // a client holding the pointer locked): the pointer must not be moved for it
+        return Math.abs(at.x - event.x) <= NEAR && Math.abs(at.y - event.y) <= NEAR;
     }
 }
