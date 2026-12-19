@@ -159,6 +159,13 @@ if "slept" not in said:
     fail(f"a computer that slept did not end the wait: {said!r}")
 asleep.kill()
 asleep.wait()
+# A big write, the line near its start, does not hide it from the buffer's cut
+big = subprocess.Popen(["bash", "-c", "printf '%s\\n' 'x: org.freedesktop.login1.Manager.PrepareForSleep (true,)'; head -c 9000 /dev/zero | tr '\\0' 'a'; echo; sleep 30"], stdout=subprocess.PIPE)
+said = share.wait_for_end(a, b, wake_read, 1, [], None, big, None)
+if "slept" not in said:
+    fail(f"a sleep line in a big chunk was missed: {said!r}")
+big.kill()
+big.wait()
 # The watch for sleep ending is not silence: the share closes
 gone_watch = subprocess.Popen(["true"], stdout=subprocess.PIPE)
 gone_watch.wait()

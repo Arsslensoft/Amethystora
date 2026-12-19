@@ -105,6 +105,8 @@ trait Nm {
     fn add_and_activate(&mut self, settings: glib::Variant, device: &str) -> Option<(String, String)>;
     /// The state a connection came to within `seconds` (ACTIVATED or DEACTIVATED), or None if it did neither
     fn wait(&mut self, active: &str, seconds: u32) -> Option<u32>;
+    /// The state a connection is in now
+    fn state(&mut self, active: &str) -> Option<u32>;
     /// Replaces the settings of a profile that this program added, and no other
     fn update_ours(&mut self, profile: &str, settings: glib::Variant);
     /// Deletes a profile that this program added, and no other
@@ -122,16 +124,28 @@ const NEW_PATIENCE: u32 = 40;
 /// 3. Joined: only then does the added profile connect by itself. Not joined: it is deleted. No other profile is ever written or deleted.
 fn join_with(nm: &mut impl Nm, code: &WifiCode) -> Result<(), JoinError> {
     let device = nm.first_wifi().ok_or(JoinError::NoWifi)?;
+    let mut known_active = None;
     if let Some(known) = nm.known_profile(&code.ssid) {
         if let Some(active) = nm.activate(&known, &device) {
             if nm.wait(&active, KNOWN_PATIENCE) == Some(ACTIVATED) {
                 return Ok(());
             }
+            // Slow, not refused: it may have connected just now, and then it is the one that is used
+            if nm.state(&active) == Some(ACTIVATED) {
+                return Ok(());
+            }
+            known_active = Some(active);
         }
     }
     let id = uuid();
     let (profile, active) = nm.add_and_activate(settings(code, &code.ssid, &id, false), &device).ok_or(JoinError::Refused)?;
-    if nm.wait(&active, NEW_PATIENCE) == Some(ACTIVATED) {
+    let joined = nm.wait(&active, NEW_PATIENCE) == Some(ACTIVATED);
+    // The person's own profile came up after all (it was only slow): two profiles for the one network are not left, ours goes, theirs is not touched
+    if known_active.is_some_and(|known| nm.state(&known) == Some(ACTIVATED)) {
+        nm.delete_ours(&profile);
+        return Ok(());
+    }
+    if joined {
         // Joined: from now on it connects by itself, as a network that was joined does
         nm.update_ours(&profile, settings(code, &code.ssid, &id, true));
         return Ok(());
@@ -223,6 +237,10 @@ impl Nm for System {
         self.quit.run();
         timeout.destroy();
         self.outcome.get()
+    }
+
+    fn state(&mut self, active: &str) -> Option<u32> {
+        property(&self.bus, active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>())
     }
 
     fn update_ours(&mut self, profile: &str, settings: glib::Variant) {
@@ -342,6 +360,8 @@ mod tests {
         known: Option<String>,
         /// How each connection ends: the known profile's, then ours
         ends: Vec<Option<u32>>,
+        /// What a later look at the known profile's connection finds, in order
+        states: Vec<Option<u32>>,
         calls: Vec<String>,
     }
 
@@ -365,6 +385,10 @@ mod tests {
         fn wait(&mut self, active: &str, _seconds: u32) -> Option<u32> {
             self.calls.push(format!("wait {active}"));
             self.ends.remove(0)
+        }
+        fn state(&mut self, active: &str) -> Option<u32> {
+            self.calls.push(format!("state {active}"));
+            if self.states.is_empty() { None } else { self.states.remove(0) }
         }
         fn update_ours(&mut self, profile: &str, _settings: glib::Variant) {
             self.calls.push(format!("update {profile}"));
@@ -395,12 +419,25 @@ mod tests {
         let mut nm = Fake { known: Some("/known".into()), ends: vec![Some(DEACTIVATED), Some(ACTIVATED)], ..Default::default() };
         assert_eq!(join_with(&mut nm, &code()), Ok(()));
         assert!(!touches_theirs(&nm.calls), "{:?}", nm.calls);
-        assert_eq!(&nm.calls[4..], ["add_and_activate", "wait /active/ours", "update /ours"]);
+        assert_eq!(&nm.calls[4..], ["state /active/known", "add_and_activate", "wait /active/ours", "state /active/known", "update /ours"]);
         // And when ours does not connect either, ours is deleted and theirs still untouched
         let mut nm = Fake { known: Some("/known".into()), ends: vec![None, Some(DEACTIVATED)], ..Default::default() };
         assert_eq!(join_with(&mut nm, &code()), Err(JoinError::Failed));
         assert!(!touches_theirs(&nm.calls), "{:?}", nm.calls);
         assert_eq!(nm.calls.last().unwrap(), "delete /ours");
+    }
+
+    #[test]
+    fn a_known_profile_that_was_only_slow_leaves_no_second_profile() {
+        // It connects just after its wait: nothing is added
+        let mut nm = Fake { known: Some("/known".into()), ends: vec![None], states: vec![Some(ACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Ok(()));
+        assert!(!nm.calls.iter().any(|c| c.starts_with("add") || c.starts_with("update") || c.starts_with("delete")), "{:?}", nm.calls);
+        // It connects while ours is being tried: ours is deleted, theirs is not touched
+        let mut nm = Fake { known: Some("/known".into()), ends: vec![None, Some(DEACTIVATED)], states: vec![None, Some(ACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Ok(()));
+        assert_eq!(nm.calls.last().unwrap(), "delete /ours");
+        assert!(!touches_theirs(&nm.calls), "{:?}", nm.calls);
     }
 
     #[test]

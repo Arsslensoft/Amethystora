@@ -855,9 +855,11 @@ def wait_for_end(smbd, holder, wake, hours, caught, netlink=None, sleeping=None,
                     if not chunk:
                         # Nothing now says when the computer sleeps: the share closes rather than go on without that
                         return _("The watch for sleep ended, so the share was closed.")
-                    seen_lines = (seen_lines + chunk)[-4096:]
+                    # Looked for in the new bytes joined to the tail of the last, before the buffer is cut: a big chunk must not hide the line
+                    seen_lines += chunk
                     if b"PrepareForSleep" in seen_lines:
                         return _("This computer slept, so the share was closed.")
+                    seen_lines = seen_lines[-4096:]
         return ""
     finally:
         selector.close()

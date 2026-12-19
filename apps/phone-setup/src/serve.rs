@@ -26,7 +26,7 @@ const MAX_BODY: usize = 1024;
 const MOST_BAD: u32 = 20;
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 /// A connection that has sent nothing in this long is let go: browsers open sockets they do not use
-const FIRST_BYTE: Duration = Duration::from_millis(500);
+const FIRST_BYTE: Duration = Duration::from_millis(1500);
 /// Connections read at once: an idle one costs a quarter of the page's time, not all of it
 const WORKERS: usize = 4;
 
@@ -581,11 +581,11 @@ mod tests {
         let at = listener.local_addr().unwrap();
         let token = token().unwrap();
         let _server = serve(listener, State::new(token.clone(), lists()), |_| {}, || {}).unwrap();
-        // Ten sockets a browser opened and did not use, then the phone
-        let idle: Vec<TcpStream> = (0..10).map(|_| TcpStream::connect(at).unwrap()).collect();
+        // Eight sockets a browser opened and did not use (two turns of the four workers at 1.5 s), then the phone
+        let idle: Vec<TcpStream> = (0..8).map(|_| TcpStream::connect(at).unwrap()).collect();
         let began = Instant::now();
         assert!(ask(at, &format!("GET /{token}/ HTTP/1.1\r\n\r\n")).starts_with("HTTP/1.1 200"));
-        assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+        assert!(began.elapsed() < Duration::from_millis(4500), "{:?}", began.elapsed());
         drop(idle);
     }
 
