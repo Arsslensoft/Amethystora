@@ -109,6 +109,12 @@ numbers are the maintainer's machine's, so with `VMLAB_RECORD_ONLY` (set by `lab
 (rounds 8 and 9) measures every key of its `r89-keys` block off and then on, on the same machine, and holds on to off by 71's limits
 everywhere; to its baseline (`81-r89-cost.baseline`, a copy of 71's) only without `VMLAB_RECORD_ONLY`. A key the image does not have is
 skipped, so it is green before the ideas land.
+The constraints of those rounds are held by four more: 82 (a string given to each idea that keeps nothing, searched for in the home, `/var`, `/tmp`,
+`/run/user`, the journal and a snapshot, with R9-13's steps and R8-17's history), 83 (each key of the same block off, then on, then off again, with
+no process, unit, bus name, match rule or inotify watch left over), 79-move-in-share (Move in's share closed by Enter, a kill -9 and the session's end,
+with the real smbd and firewall of the VM: smbd gone, port 44599 closed, the configuration deleted, the firewall's rules taken away) and the end of 44
+(the dictionary, the share sheet, a recording and Set up with your phone used, and no host contacted that `amethystora-sends` does not list). Each is
+skipped, with a line, for an idea whose key, schema or program the image does not have yet.
 
 **Lab (ISOs)** (`lab-iso.yml`) tries installing for every pull request: the image built here, its installer ISO made by
 `iso/build-installer-iso.sh` and its live ISO as `build-iso.yml` makes it, each installed by `iso.sh` (below) on a
