@@ -70,7 +70,7 @@ jobs:
           : > UPDATES
           page=1
           while :; do
-            curl --fail --retry 3 -sS -G https://bodhi.fedoraproject.org/updates/ \
+            curl --fail --retry 3 --retry-all-errors -sS -G https://bodhi.fedoraproject.org/updates/ \
               --data-urlencode "releases=F${fedora}" --data-urlencode type=security --data-urlencode status=stable \
               --data-urlencode "pushed_since=${published/ /T}" --data-urlencode rows_per_page=100 \
               --data-urlencode "page=${page}" > page.json
