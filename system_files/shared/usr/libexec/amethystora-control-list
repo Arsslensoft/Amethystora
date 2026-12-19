@@ -2937,6 +2937,12 @@ tools_switch open-with-ask desktop open-with-ask "${ gettext "Offer the app you 
     files#open-with-what-you-chose ame desktop open-with-ask
 GROUP=""
 
+# Share, one sheet (R9-05, the tools module)
+tools_switch share-sheet desktop share "${ gettext "One share sheet"; }" \
+    "${ gettext "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, a link for anyone, a QR code, a copy and a folder. It sends nothing by itself."; }" \
+    share-and-record#share-one-sheet ame desktop share
+GROUP=""
+
 # Where a connection breaks (the tools module)
 GROUP="${ gettext "Network"; }"
 [[ "${ ended ui-reach; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"

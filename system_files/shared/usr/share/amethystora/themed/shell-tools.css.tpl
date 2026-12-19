@@ -41,6 +41,21 @@
   color: rgba({{ foreground_rgb }}, 0.8);
 }
 
+#uiGroup .amethystora-tools-share-way {
+  background-color: rgba({{ foreground_rgb }}, 0.08);
+  color: {{ foreground }};
+}
+
+#uiGroup .amethystora-tools-share-way:hover,
+#uiGroup .amethystora-tools-share-way:focus {
+  background-color: rgba({{ foreground_rgb }}, 0.18);
+}
+
+#uiGroup .amethystora-tools-share-detail,
+#uiGroup .amethystora-tools-share-note {
+  color: rgba({{ foreground_rgb }}, 0.8);
+}
+
 #uiGroup .amethystora-tools-reach-wait,
 #uiGroup .amethystora-tools-reach-off {
   background-color: rgba({{ foreground_rgb }}, 0.2);

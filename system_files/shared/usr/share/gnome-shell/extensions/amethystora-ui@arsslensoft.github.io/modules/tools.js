@@ -13,10 +13,12 @@
 //   - Never out of room, in place of GNOME's low-space notice (tools/room.js): the key offer-room
 //   - Is it me or the internet? in the network menus: where the connection breaks (tools/reach.js)
 //   - Open with what you chose: the same other app picked twice in Files offers to make it the default (tools/openwith.js)
+//   - Share, one sheet (R9-05, tools/share.js): the same sheet of ways to send from Files, a screenshot, a recording and the
+//     clipboard's menu, on the shell's D-Bus method org.amethystora.UI.Share; the key share-sheet
 //
 // Keys of org.gnome.shell.extensions.amethystora-ui.tools, read live: colour-picker and mute-microphone (keybindings; an
-// empty list leaves one unbound), convert-in-files, earlier-versions, network-reach, open-anything, open-with-ask, offer-room, and uninstall-takes-data,
-// which modules/bazaar.js reads.
+// empty list leaves one unbound), convert-in-files, earlier-versions, network-reach, open-anything, open-with-ask, offer-room, share-sheet, and
+// uninstall-takes-data, which modules/bazaar.js reads.
 
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -34,6 +36,7 @@ import {WifiShare} from './tools/wifi.js';
 import {Opener} from './tools/opener.js';
 import {OpenWith} from './tools/openwith.js';
 import {Room} from './tools/room.js';
+import {Share} from './tools/share.js';
 import {keyLabel} from './quit/list.js';
 import {run} from './tools/run.js';
 
@@ -68,6 +71,7 @@ export class Tools {
             'changed::earlier-versions', () => this._helperSwitch(BACK_IN_TIME, 'menu', 'earlier-versions'),
             'changed::open-anything', () => this._helperSwitch(OPEN_ANYTHING, 'switch', 'open-anything'),
             'changed::network-reach', () => this._syncReach(),
+            'changed::share-sheet', () => this._syncShare(),
             this);
         this._bind('colour-picker', () => this.pickColour());
         this._bind('mute-microphone', () => this.toggleMicrophone());
@@ -85,6 +89,7 @@ export class Tools {
         this._openWith = new OpenWith(this._settings);
         this._openWith.enable();
         this._syncReach();
+        this._syncShare();
 
         // The menu as the key says, if it is not already
         const shown = GLib.file_test(CONVERT_STATE, GLib.FileTest.EXISTS);
@@ -106,6 +111,8 @@ export class Tools {
         this._picker = null;
         this._qr?.close();
         this._qr = null;
+        this._share?.disable();
+        this._share = null;
         this._openWith?.disable();
         this._openWith = null;
         this._room?.disable();
@@ -150,6 +157,18 @@ export class Tools {
         } else if (!wanted && this._reach) {
             this._reach.disable();
             this._reach = null;
+        }
+    }
+
+    // The share sheet's method on the bus, while its key is on; off, nothing is exported
+    _syncShare() {
+        const wanted = this._settings.get_boolean('share-sheet');
+        if (wanted && !this._share) {
+            this._share = new Share(this._ext);
+            this._share.enable();
+        } else if (!wanted && this._share) {
+            this._share.disable();
+            this._share = null;
         }
     }
 
@@ -257,6 +276,7 @@ export class Tools {
             qr: this._qr ? {shown: this._qr.card.shown, covered: this._qr.card.covered} : null,
             wifi: this._wifi?.state ?? null,
             reach: this._reach?.state ?? null,
+            share: this._share ? {open: this._share.open} : null,
             openWith: this._openWith?.state() ?? null,
         };
     }
@@ -280,5 +300,10 @@ export class Tools {
 
     get reach() {
         return this._reach ?? null;
+    }
+
+    // The share sheet, while its key is on: the screenshot's card, a recording's notice and the clipboard's menu open it
+    get share() {
+        return this._share ?? null;
     }
 }

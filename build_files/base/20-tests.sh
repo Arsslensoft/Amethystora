@@ -528,7 +528,7 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 6 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
@@ -1857,13 +1857,14 @@ done
 # the module or the clipboard's text actions; Convert offered and off; What is using this? in Files' Scripts menu
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;uninstall-takes-data true" ]] ||
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;share-sheet true;uninstall-takes-data true" ]] ||
     { echo "the tools module's keys or defaults are not the spec's"; exit 1; }
 TOOLS_ORDER="$(grep -oE "^    \['[a-z]+'," "${UI_EXTENSION}/extension.js" | tr -d " [',")"
 tools_at() { grep -nx "$1" <<<"${TOOLS_ORDER}" | cut -d: -f1; }
 (($(tools_at privacy) < $(tools_at tools) && $(tools_at tools) < $(tools_at focus)))
 for file in modules/tools.js modules/tools/microphone.js modules/tools/picker.js modules/tools/qr.js modules/tools/run.js \
-    modules/tools/users.js modules/tools/wifi.js stylesheets/tools.css; do
+    modules/tools/share.js modules/tools/sharesheet.js modules/tools/shareways.js modules/tools/users.js modules/tools/wifi.js \
+    stylesheets/tools.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-tools.css.tpl
@@ -1882,6 +1883,26 @@ grep -qF "run([QRENCODE, '-t', 'ASCII', '-m', '0', '-l', 'M', '-8']," "${UI_EXTE
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(|spawn_command_line|GLib\.spawn_async|Util\.spawn' \
     "${UI_EXTENSION}/modules/tools.js" "${UI_EXTENSION}/modules/tools" \
     /usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js)" ]]
+# Share, one sheet (R9-05): its sums (what is handed over, the ways in order, the argument vectors) run under Node; its three files
+# block nothing and take no markup; the entry is a program that takes argv only and calls the shell's method; the desktop file
+# is a way in for an app that has no other; Files' menu has Share; and the key is on, with its recipe
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-share.mjs
+for file in share sharesheet shareways; do
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true' \
+        "${UI_EXTENSION}/modules/tools/${file}.js"; then
+        echo "modules/tools/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+test -x /usr/bin/amethystora-share
+bash -n /usr/bin/amethystora-share
+[[ "$(/usr/bin/amethystora-share >/dev/null 2>&1; echo $?)" == 64 ]]
+grep -qF 'org.amethystora.UI.Share' /usr/bin/amethystora-share
+grep -q '^Exec=amethystora-share %U$' /usr/share/applications/amethystora-share.desktop
+grep -q '^NoDisplay=true$' /usr/share/applications/amethystora-share.desktop
+grep -q '"Share")" amethystora-share$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TOOLS}" share-sheet)" == true ]]
 for helper in amethystora-what-uses amethystora-convert; do
     test -x "/usr/libexec/${helper}"
     python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "/usr/libexec/${helper}"

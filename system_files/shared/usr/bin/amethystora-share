@@ -1,0 +1,65 @@
+#!/usr/bin/bash
+#
+# Share, one sheet (R9-05): opens the desktop's share sheet on what it is given, the same sheet Files' Scripts menu, the
+# screenshot's card and the clipboard's menu open. There is no share portal for an app to call, so this is the way in for a
+# program of your own, and "Open with Share" is the way in for an app that has no other.
+#
+#   amethystora-share [--] FILE_OR_ADDRESS...   share files (paths or file: addresses) or one web address
+#   amethystora-share --text TEXT               share a short note ("--text -" reads it from the standard input)
+#
+# It sends nothing itself: the sheet lists the ways, and each one is a click. The answer is the shell's, so this needs a
+# desktop session with Amethystora UI running and `ame desktop share` on.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+SHELL_NAME=org.gnome.Shell
+SHELL_PATH=/org/amethystora/UI/Share
+SHELL_INTERFACE=org.amethystora.UI.Share
+
+# One string as GVariant text: single quotes, with the backslash, the quote and the line break escaped
+quoted() { # TEXT
+    local text="$1"
+    text="${text//\\/\\\\}"
+    text="${text//\'/\\\'}"
+    text="${text//$'\n'/\\n}"
+    printf "'%s'" "${text}"
+}
+
+call() { # METHOD ARGUMENT
+    gdbus call --session --dest "${SHELL_NAME}" --object-path "${SHELL_PATH}" --method "${SHELL_INTERFACE}.$1" "$2" >/dev/null 2>&1 || {
+        echo "$(gettext "The share sheet cannot be opened: it is off (ame desktop share on), or Amethystora UI is not running.")" >&2
+        exit 1
+    }
+}
+
+case "${1:-}" in
+    -h | --help | help)
+        sed -n '3,12p' "$0" | sed 's/^# \?//'
+        ;;
+    --text)
+        [[ $# -eq 2 ]] || { echo "usage: amethystora-share --text TEXT" >&2; exit 64; }
+        text="$2"
+        # At most 64 KiB, as the sheet takes: from the input, the first 64 KiB, so that a pipe that goes on cannot fill memory
+        [[ "${text}" == - ]] && text="$(head -c 65536)"
+        [[ -n "${text}" ]] || { echo "$(gettext "There is nothing to share.")" >&2; exit 64; }
+        call ShowText "$(quoted "${text}")"
+        ;;
+    *)
+        [[ "${1:-}" == -- ]] && shift
+        [[ $# -gt 0 ]] || { echo "usage: amethystora-share [--] FILE_OR_ADDRESS... | --text TEXT" >&2; exit 64; }
+        list=
+        for item in "$@"; do
+            # A name that is not an address or an absolute path is a file of the folder this was run in
+            case "${item}" in
+                /* | file:* | http:* | https:*) ;;
+                *) item="${PWD}/${item}" ;;
+            esac
+            list+="${list:+, }$(quoted "${item}")"
+        done
+        call Show "[${list}]"
+        ;;
+esac

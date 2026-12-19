@@ -50,5 +50,10 @@
       <summary>Where a connection breaks</summary>
       <description>The Wi-Fi and wired menus draw you, the router and the internet, with the line that broke. Each time the menu opens, one ping goes to the router and one name lookup to your name server. `ame desktop network-check on|off` and Control write it.</description>
     </key>
+    <key name="share-sheet" type="b">
+      <default>true</default>
+      <summary>One share sheet</summary>
+      <description>Share, in Files' Scripts menu, in a screenshot's thumbnail, on a recording's notice, in the clipboard's menu and as `amethystora-share`, opens one sheet of the ways to send: Phone, Nearby computer, TV, Mail, A link for anyone, QR code, Copy and Save to, those that work now first. It sends nothing by itself: each way is a click. `ame desktop share on|off` and Control write it.</description>
+    </key>
   </schema>
 </schemalist>

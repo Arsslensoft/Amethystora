@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Share
+Comment=Send these files with one of the ways this computer has
+Exec=amethystora-share %U
+Icon=send-to-symbolic
+Terminal=false
+NoDisplay=true
+Categories=Network;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/heif;image/heic;image/avif;image/bmp;video/mp4;video/quicktime;video/webm;video/x-matroska;audio/mpeg;audio/flac;audio/x-wav;audio/mp4;application/pdf;application/zip;text/plain;
+StartupNotify=false

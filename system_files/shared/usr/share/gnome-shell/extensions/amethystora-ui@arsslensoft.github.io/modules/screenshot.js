@@ -111,6 +111,17 @@ export class Screenshot {
         this.trim.enable();
     }
 
+    // The share sheet's way in (R9-05) for the card and a recording's notice: a function that opens the sheet on a saved file, or null
+    // while the tools module's share-sheet key is off
+    _shareSheet() {
+        const share = this._ext.modules?.get('tools')?.share;
+        return share ? file => {
+            const path = file.get_path();
+            if (path)
+                share.show([path]).catch(e => console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`));
+        } : null;
+    }
+
     // GNOME's screenshot UI on a selection, whose capture copies the text in it (through Gradia), for the pen's Text
     // tool. False when Gradia is not there to read the text.
     openForText() {
@@ -499,6 +510,7 @@ export class Screenshot {
             shared,
             pin: this.pinOn ? (p, place) => this._pins?.pin(p, place) : null,
             pinIcon: this.icon('pin'),
+            share: this._shareSheet(),
         });
         this._card = card;
         card.actor.connect('destroy', () => {

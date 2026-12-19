@@ -155,8 +155,8 @@ const DATA = {
     'amethystora-control': () => [...launcher('amethystora-control'), ...launcher('zz-amethystora-open-anything')],
     'amethystora-backups': () => launcher('amethystora-backups'),
     'amethystora-vault': () => launcher('amethystora-vault'),
-    // ...and the launcher of sending files to it from Files, which has no app of its own
-    'amethystora-phone': () => [...launcher('amethystora-phone'), ...launcher('amethystora-phone-send')],
+    // ...and the launchers of sending files to it from Files and of the share sheet, which have no app of their own
+    'amethystora-phone': () => [...launcher('amethystora-phone'), ...launcher('amethystora-phone-send'), ...launcher('amethystora-share')],
     'amethystora-shelf': () => launcher('amethystora-shelf'),
     'amethystora-trim': () => launcher('amethystora-trim'),
     'amethystora-help': () => launcher('amethystora-help'),

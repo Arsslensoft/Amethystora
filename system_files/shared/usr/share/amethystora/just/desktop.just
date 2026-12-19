@@ -3353,6 +3353,37 @@ network-check STATE="":
             ;;
     esac
 
+# Share, one sheet (R9-05): Files' Share, a screenshot's, a recording's and the clipboard's open one sheet of the ways to send
+# (STATE: on or off; without it, it says which). The sheet sends nothing by itself
+[positional-arguments]
+share STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" share-sheet)" == true ]]; then
+                echo "$(gettext "The share sheet: on.")"
+            else
+                echo "$(gettext "The share sheet: off.")"
+            fi
+            ;;
+        on)
+            gsettings set "${schema}" share-sheet true
+            echo "$(gettext "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, a link for anyone, a QR code, a copy and a folder. Nothing is sent until you pick one.")"
+            ;;
+        off)
+            gsettings set "${schema}" share-sheet false
+            echo "$(gettext "There is no share sheet: Share in Files, in a screenshot's card and in the clipboard's menu does nothing, and amethystora-share says so.")"
+            ;;
+        *)
+            echo "usage: ame desktop share on|off"
+            exit 64
+            ;;
+    esac
+
 # A USB stick that tells the truth: the pill says when a removable disk is still being written to, and when everything is
 # on it (STATE: on or off; without it, it says which)
 [positional-arguments]

@@ -334,7 +334,7 @@ PRIVACY_KEYS='{
 # The tools module: Convert and Earlier versions in Files' Scripts menu, the card for a file nothing opens, Uninstall taking an
 # app's data to the trash, and the offer to clear space
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
-TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "open-with-ask": ["b"], "uninstall-takes-data": ["b"]}'
+TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "open-with-ask": ["b"], "share-sheet": ["b"], "uninstall-takes-data": ["b"]}'
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): each window's own layout and the xkb options
 # (Caps Lock, Compose, and whatever else the account chose there, each group:option), Num Lock at start and the repeat
 # delay, middle-click paste, and what Super alone opens. One schema each; never the input sources themselves, which

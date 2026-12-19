@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 #
 # Files' scripts menu: Folder colour (the six colours and No colour), Back in time, Earlier versions, Copy without hidden
-# data, Sign a PDF, What is using this? and Send to nearby, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
+# data, Sign a PDF, What is using this?, Send to nearby and Share, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
 # /usr/libexec/amethystora-folder-colour, /usr/libexec/amethystora-back-in-time, /usr/libexec/amethystora-clean-copy and
 # /usr/libexec/amethystora-what-uses show. Files shows them under Scripts in the menu of a selection. Convert, which is
 # offered and off, is written by /usr/libexec/amethystora-convert menu instead (ame desktop files-convert).
@@ -15,7 +15,7 @@ source /usr/lib/amethystora/setup-services/libsetup.sh
 
 command -v jq >/dev/null || exit 0
 
-version-script files-menu user 6 || exit 0
+version-script files-menu user 7 || exit 0
 
 set -uo pipefail
 
@@ -138,6 +138,9 @@ entry "${SCRIPTS}/$(entry_name "$(gettext "What is using this?")" "What is using
 # Translators: an entry of Files' Scripts menu, which opens the phone link's send window on the files picked, with the paired phones
 # and computers that can take them shown as round avatars
 entry "${SCRIPTS}/$(entry_name "$(gettext "Send to nearby")" "Send to nearby")" amethystora-phone send
+# Translators: an entry of Files' Scripts menu, which opens the share sheet on the files picked: the phone, a nearby computer,
+# the TV, mail, a link for anyone, a QR code, a copy and a folder, those that work now first (R9-05)
+entry "${SCRIPTS}/$(entry_name "$(gettext "Share")" "Share")" amethystora-share
 
 # The list, written whole beside a copy, so that a file cut short never loses it
 mkdir -p -- "${STATE%/*}"
