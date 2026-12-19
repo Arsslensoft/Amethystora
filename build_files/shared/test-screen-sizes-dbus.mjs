@@ -158,7 +158,7 @@ async function run() {
     same('held: a press of Smaller is not sent either', [(await changeScales(want(1.25), {...rules, gate})).why, sent()], ['held', 1]);
     clock += 25;
     same('after the countdown it is sent again', [(await changeScales(want(1.25), {...rules, gate})).ok, sent()], [true, 2]);
-    same('a change in the minutes after the question is a person\'s', [gate.personal(clock), gate.personal(clock + 200)], [true, false]);
+    same('a change in the minutes after the question is a person\'s', [gate.personal(clock), gate.personal(clock + 10)], [true, false]);
 
     // The question is asked while the state is being read: nothing is sent
     gate = new Gate();

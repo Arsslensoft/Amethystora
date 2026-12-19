@@ -65,6 +65,19 @@ export function keyScreens(parts, hash) {
     return keys.map((key, i) => (count.get(key) > 1 ? screenKey(parts[i], hash, true) : key));
 }
 
+// A screen whose key gained its connector because a twin came (key !== base, base being the key it had alone) keeps what was kept
+// under the old key, so that it is not asked about again for being there already. screens: [{key, base}]; true when the file
+// would change
+export function carryKeys(screens, known, day) {
+    let changed = false;
+    for (const screen of screens) {
+        const had = screen.base !== screen.key ? known.screens[screen.base] : null;
+        if (had && !known.screens[screen.key])
+            changed = remember(known, screen.key, had.scale, day) || changed;
+    }
+    return changed;
+}
+
 // The layout as it is, in one string, of the screens that count (real and on) by their key and scale: a burst of changes that
 // leaves it as it was is no change (where a screen is in the shell's list of monitors is part of it: a card goes to its index).
 // entries: [{key, scale, index}]
@@ -362,10 +375,13 @@ export function supports(state, connector, scale) {
     return !!mode && mode.supported.some(s => same(s, scale));
 }
 
-// Whether a connector is still the monitor it was: the maker, model and serial number as the screens were read
+// Whether a connector is still the monitor it was: the maker, model and serial number as the screens were read. A monitor with no EDID
+// has none of the three: the shell's monitor says nothing and GetCurrentState says "unknown", so both sides are read that way.
+const said = value => text(value) || 'unknown';
 export function sameMonitor(state, connector, {vendor, product, serial}) {
     const monitor = state?.monitors.get(connector);
-    return !!monitor && monitor.vendor === text(vendor) && monitor.product === text(product) && monitor.serial === text(serial);
+    return !!monitor && said(monitor.vendor) === said(vendor) && said(monitor.product) === said(product) &&
+        said(monitor.serial) === said(serial);
 }
 
 // Whether another apply is allowed now: fewer than APPLY_MOST in the last APPLY_WINDOW_S seconds (times: the seconds of each,
@@ -433,12 +449,15 @@ export function remember(known, key, scale, day) {
 
 // Screens: [{key, scale}] of the real, active screens now. previous: the set of keys of the layout before this one, or null
 // when there was none (the shell has just started). known: parseKnown's. expected: key -> scale of what this module just
-// applied (taken out of it as it is met). personal: whether a person has just changed the display configuration (Settings and
-// every other tool that sets one for good make the shell ask "keep these settings?"; Mutter putting a stored layout back after
-// a lid or a dock does not). The answer says, of each screen:
+// applied (taken out of it as it is met). personal: whether a person has just changed the display configuration for good (Settings
+// and every tool that sets one with the persistent method make the shell ask "keep these display settings?"; Mutter putting a
+// stored layout back after a lid or a dock does not, and neither does a temporary one, as gdctl makes without -P). The answer says,
+// of each screen:
 //   learn  [[key, scale]]  its scale as it is is what it keeps (a screen already there at the start, or one the person
-//                          has set since)
-//   apply  [[key, scale]]  a screen come back, or put back by Mutter, whose remembered scale is not the one it has
+//                          has set for good since)
+//   apply  [[key, scale]]  a screen that has appeared (it was not in the last layout) whose kept scale is not the one it has
+// A screen that stayed with another scale that nobody set for good is left alone: not learned (a transient is never the kept scale)
+// and not put back (a person's own temporary change is theirs until the screen goes).
 //   ask    [{key, scale}]  a screen never seen before, now connected
 export function decide({screens, previous, known, expected, personal = false}) {
     const learn = [];
@@ -465,10 +484,8 @@ export function decide({screens, previous, known, expected, personal = false}) {
         } else if (personal) {
             // The person set it (Settings, a command) while the screen was there: theirs is the scale to keep
             learn.push([screen.key, screen.scale]);
-        } else {
-            // Nobody asked for it: Mutter put a stored layout back (a lid, a dock) and the kept scale is not to be given up for it
-            apply.push([screen.key, had.scale]);
         }
+        // else: a screen that stayed, changed by something that is not a person's change for good: left as it is, the kept scale untouched
     }
     return {learn, apply, ask};
 }

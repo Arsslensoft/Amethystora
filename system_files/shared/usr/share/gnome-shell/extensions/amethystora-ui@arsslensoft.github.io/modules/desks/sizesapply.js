@@ -10,10 +10,15 @@
 import {apply, currentState, isStale} from './sizesdbus.js';
 import {mayApply, planScales, readState, sameMonitor} from './sizeslogic.js';
 
-// GNOME's countdown is 20 s (Mutter's DEFAULT_DISPLAY_CONFIGURATION_TIMEOUT): nothing is applied for this long after it was asked,
-// and a change of the configuration in that time and for PERSONAL_S after it is a person's
-export const CONFIRM_S = 21;
-export const PERSONAL_S = 90;
+// GNOME's countdown is 20 s (Mutter's DEFAULT_DISPLAY_CONFIGURATION_TIMEOUT, a timer in whole seconds that can fire a second late):
+// nothing is applied for 25 s after it was asked, and a change of the configuration in that time and for PERSONAL_S more (the look
+// that comes when the wait is over) is a person's: both of Settings' reverts happen within the countdown
+//
+// One window remains that nothing outside Mutter can close: a Settings apply that Mutter dispatches between the gate's last look
+// (just before apply()) and the dispatch of ours is accepted against the same serial (a D-Bus apply does not bump it). It needs
+// both within a bus round trip; ours would then cancel that confirmation. It is accepted.
+export const CONFIRM_S = 25;
+export const PERSONAL_S = 5;
 
 // What is known across calls: when a confirmation may be waiting, when a change is a person's, and when scales were last sent
 export class Gate {

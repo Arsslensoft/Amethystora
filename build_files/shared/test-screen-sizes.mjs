@@ -8,7 +8,7 @@
 import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 
-import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, hasSerial, keyScreens, mayApply, nearest,
+import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, carryKeys, hasSerial, keyScreens, mayApply, nearest,
     parseKnown, planScales, readOutputs, readState, remember, same, sameMonitor, screenKey, serializeKnown, signature, step, suggest, supports} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizeslogic.js';
 
@@ -322,6 +322,33 @@ assert.equal(plan({'DP-3': 1.75}), null, '1920 over 1.75 is not whole, so Mutter
     assert.equal(sameMonitor(st, 'HDMI-1', {vendor: 'SAM', product: 'Odyssey G5', serial: 'HNAYC00148'}), false, 'another monitor is on that connector now');
     assert.equal(sameMonitor(st, 'DP-9', {vendor: 'GSM', product: 'LG FHD', serial: '0x01010101'}), false);
 }
+// A monitor with no EDID has no maker, model or serial: the shell says nothing, GetCurrentState says "unknown", and it is the same monitor
+{
+    const noEdid = machine();
+    noEdid[1][1][0] = ['HDMI-1', 'unknown', 'unknown', 'unknown'];
+    const st = readState(noEdid);
+    for (const ident of [{vendor: null, product: null, serial: null}, {vendor: '', product: '', serial: ''},
+        {vendor: undefined, product: 'unknown', serial: 'unknown'}, {vendor: 'unknown', product: 'unknown', serial: 'unknown'}])
+        assert.equal(sameMonitor(st, 'HDMI-1', ident), true, `no EDID: ${JSON.stringify(ident)}`);
+    assert.equal(sameMonitor(st, 'HDMI-1', {vendor: 'GSM', product: null, serial: null}), false);
+}
+// A twin that comes changes the first monitor's key: what was kept under its old key goes with it, and nothing else is touched
+{
+    const known = parseKnown('');
+    const lg = {vendor: 'GSM', product: 'LG FHD', serial: 'ABCD1234'};
+    const alone = keyScreens([{connector: 'DP-1', ...lg}], hash)[0];
+    remember(known, alone, 1.5, 20000);
+    const both = keyScreens([{connector: 'DP-1', ...lg}, {connector: 'DP-2', ...lg}], hash);
+    assert.notEqual(both[0], alone);
+    const screens = both.map((key, i) => ({key, base: alone}));
+    assert.equal(carryKeys(screens, known, 20001), true);
+    assert.equal(known.screens[both[0]].scale, 1.5);
+    assert.equal(known.screens[both[1]].scale, 1.5);
+    assert.equal(carryKeys(screens, known, 20001), false, 'once');
+    assert.equal(carryKeys([{key: alone, base: alone}], known, 20001), false, 'a screen whose key did not change carries nothing');
+    const none = parseKnown('');
+    assert.equal(carryKeys(screens, none, 20001), false, 'nothing kept, nothing carried');
+}
 // A mirrored pair takes the scale together
 {
     const mirrored = [1, [
@@ -391,9 +418,13 @@ assert.equal(parseKnown('{"version":2,"screens":{}}').readOnly, true, 'a newer f
     assert.deepEqual(d.learn.map(([key, scale]) => `${key}:${scale}`), ['aaaaaaaaaaaa:1', 'bbbbbbbbbbbb:2']);
     assert.deepEqual(d.ask.map(s => s.key), ['cccccccccccc'], 'a screen the last layout had but nobody wrote down is asked about once');
     // A change that nobody asked for (Mutter put a stored layout back after a lid or a dock) is not learned: the kept scale is put back
+    // (and a person's own temporary change, gdctl without -P, is theirs: also neither learned nor put back while the screen stays)
     d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']), known, expected: new Map(), personal: false});
-    assert.deepEqual(d.apply, [['aaaaaaaaaaaa', 1.75]], 'a transient is put back, not learned');
-    assert.ok(!d.learn.some(([key]) => key === 'aaaaaaaaaaaa'));
+    assert.deepEqual(d.apply, [], 'a screen that stayed is not put back over a temporary change');
+    assert.ok(!d.learn.some(([key]) => key === 'aaaaaaaaaaaa'), 'and a transient is never learned');
+    // The same screen when it appears again is put back
+    d = decide({screens, previous: new Set(['bbbbbbbbbbbb']), known, expected: new Map(), personal: false});
+    assert.deepEqual(d.apply, [['aaaaaaaaaaaa', 1.75]]);
     // A person's change (a confirmation was asked) is learned and nothing is applied over it
     d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']), known, expected: new Map(), personal: true});
     assert.deepEqual(d.apply, []);

@@ -31,8 +31,8 @@ import {RecentList} from '../lib/recentlist.js';
 import {makeCard} from './card.js';
 import {outputs, currentState} from './sizesdbus.js';
 import {CONFIRM_S, Gate, changeScales} from './sizesapply.js';
-import {SETTLE_MS, classify, decide, hasSize, keyScreens, parseKnown, readOutputs, readState, remember, same, serializeKnown,
-    signature, step, suggest, supports} from './sizeslogic.js';
+import {SETTLE_MS, carryKeys, classify, decide, hasSize, keyScreens, parseKnown, readOutputs, readState, remember, same, screenKey,
+    serializeKnown, signature, step, suggest, supports} from './sizeslogic.js';
 
 const FOLDER = GLib.build_filenamev([GLib.get_user_state_dir(), 'amethystora']);
 const FILE = GLib.build_filenamev([FOLDER, 'screens.json']);
@@ -242,6 +242,8 @@ export class ScreenSizes {
         const keys = keyScreens(parts, hash);
         screens.forEach((screen, i) => {
             screen.key = keys[i];
+            // The key it has alone: a twin that comes changes the key, not the screen
+            screen.base = screenKey(parts[i], hash);
         });
         return screens;
     }
@@ -281,7 +283,8 @@ export class ScreenSizes {
         lastSignature = sig;
         this._screens = screens;
         const personal = gate.personal(seconds());
-        let changed = false;
+        // A twin that came changed this screen's key: what was kept under the old one goes with it
+        let changed = carryKeys(screens, known, today());
         // The card's screen: gone, the card goes with it (it is still not asked about again in this run); its size changed under
         // the card, the card goes (a person's choice is kept, anything else is not learned); else the card is put where it is
         const shown = this._shown;
