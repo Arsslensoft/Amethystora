@@ -40,6 +40,15 @@ const THEME = GLib.build_filenamev([GLib.get_user_config_dir(), 'amethystora', '
 // Lift's peak, which its icons are made at
 const LIFT_PEAK = 1.22;
 const NUMBERED = 9;
+// How long the screens have to stay as they are before the docks are made again, in milliseconds: Mutter sends
+// monitors-changed several times for one change, often with the screens unchanged (glass/frost.js has the same wait)
+const SCREENS_SETTLE = 400;
+
+// The screens as the docks are made for them: where each is, its size and scale, and which one is the main screen
+function screensKey() {
+    const layout = Main.layoutManager;
+    return `${layout.primaryIndex} ${layout.monitors.map(m => `${m.x},${m.y},${m.width}x${m.height}@${m.geometry_scale}`).join(' ')}`;
+}
 
 export class Dock {
     constructor(ext) {
@@ -122,7 +131,7 @@ export class Dock {
             'changed::updating', () => this._syncUpdates(),
             'changed::icon-size', () => this._syncIconSize(),
             this);
-        Main.layoutManager.connectObject('monitors-changed', () => this._rebuild(), this);
+        Main.layoutManager.connectObject('monitors-changed', () => this._screensChanged(), this);
         global.display.connectObject('workareas-changed', () => this._sites.forEach(site => site.place()), this);
         // The theme's stylesheets loaded again: a theme switch
         St.ThemeContext.get_for_stage(global.stage).connectObject('changed', () => this._syncScheme(), this);
@@ -131,6 +140,9 @@ export class Dock {
 
     disable() {
         this.stopped = true;
+        if (this._screensId)
+            GLib.source_remove(this._screensId);
+        this._screensId = 0;
         if (this._unclipId)
             GLib.source_remove(this._unclipId);
         this._unclipId = 0;
@@ -219,6 +231,8 @@ export class Dock {
     }
 
     _build() {
+        // Also with no screen to build on, so that a screen coming back as it was is still a change
+        this._screens = screensKey();
         const monitors = Main.layoutManager.monitors;
         if (!Main.layoutManager.primaryMonitor)
             return;
@@ -282,8 +296,25 @@ export class Dock {
         }
     }
 
+    // The screens changed, or seem to: once they have settled, the docks are made again if the screens are really
+    // other than the ones they were made for. Until then the docks stay where they are, so that the windows keep
+    // their room rather than growing into the dock's strip and back.
+    _screensChanged() {
+        if (this._screensId)
+            GLib.source_remove(this._screensId);
+        this._screensId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SCREENS_SETTLE, () => {
+            this._screensId = 0;
+            if (screensKey() !== this._screens)
+                this._rebuild();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     // A screen added, taken away or rearranged, or another edge: the docks are made again
     _rebuild() {
+        if (this._screensId)
+            GLib.source_remove(this._screensId);
+        this._screensId = 0;
         this.fan?.close(true);
         this._card?.close(true);
         this._card = null;
