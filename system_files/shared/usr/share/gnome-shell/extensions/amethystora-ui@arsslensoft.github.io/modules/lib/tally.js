@@ -3,7 +3,7 @@
 // twice (R8-13), or a notification dismissed unopened twenty times (R8-14). One writer and one file for all of them:
 // ~/.local/state/amethystora/tally.json (Plain, 0600). No module keeps a counter file of its own.
 //
-//   import {tally} from './lib/tally.js';            // from modules/X.js; '../lib/tally.js' from modules/X/Y.js
+//   a module imports tally from ./lib/tally.js (modules/X.js) or ../lib/tally.js (modules/X/Y.js)
 //   const counts = tally('strip');                     // one object a module (its name), kept for the module's life
 //   const n = counts.add('widths-given', app.get_id()); // the count after this one, or null when refused
 //   counts.get('widths-given', id);                    // what is known now (0 before the file has been read)

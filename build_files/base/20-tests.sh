@@ -890,7 +890,7 @@ jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBIND
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
-jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader") or .key == "look-up"))] | length == 5' \
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and ((.key | startswith("notification-mode") or startswith("leader")) or .key == "look-up"))] | length == 5' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "recording-zoom")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
@@ -1197,7 +1197,11 @@ grep -q '^quick-settings ACTION="" VALUE="":$' /usr/share/amethystora/just/deskt
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/quick.js" \
     "${UI_EXTENSION}/modules/quick")" ]]
 [[ "$(grep -rnE "Subprocess\.new|Util\.spawn|spawn_command_line|GLib\.spawn" "${UI_EXTENSION}/modules/quick.js" \
-    "${UI_EXTENSION}/modules/quick" | grep -c .)" == 5 ]]
+    "${UI_EXTENSION}/modules/quick" | grep -c .)" == 6 ]]
+# ...the sixth, R8's per-app output: pactl and pw-metadata only, an argv each, never a shell
+[[ "$(grep -c "this._run(\[" "${UI_EXTENSION}/modules/quick/volume.js")" == 2 ]]
+grep -qF "this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), String(sink)])" "${UI_EXTENSION}/modules/quick/volume.js"
+grep -qF "this._run([PW_METADATA, '-d', String(node), key])" "${UI_EXTENSION}/modules/quick/volume.js"
 grep -q "Util.spawn(\[PHONE_APP\])" "${UI_EXTENSION}/modules/quick/tiles.js"
 grep -q "Gio.Subprocess.new(\[AME, 'desktop', 'theme', slug\]," "${UI_EXTENSION}/modules/quick/theme.js"
 [[ -z "$(grep -rn "charge_control\|/sys/" "${UI_EXTENSION}/modules/quick.js" "${UI_EXTENSION}/modules/quick")" ]]
@@ -1904,7 +1908,7 @@ for file in share sharesheet shareways; do
 done
 # What the share sheet does for whoever calls is refused to a sandboxed caller, a sheet already open and a call that came a moment
 # after another; a file is looked at without following a link; the check of who calls is the dock's, now in lib/
-grep -qF "callerOf(invocation.get_sender()" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "import {Callers} from '../lib/caller.js';" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
@@ -4107,8 +4111,9 @@ APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order plates recent" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" recent)" == true ]]
 [[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
-grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch'\];" \
+grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch',$" \
     "${UI_EXTENSION}/modules/hints.js"
+grep -q "^    \.\.\.Object\.values(SHORT_WAY_TIPS)\];$" "${UI_EXTENSION}/modules/hints.js"
 for owner in pointer.js:shake windows/hold.js:hold-super hints.js:search windows/snap.js:snap hints.js:folder-colour \
     connect.js:phone-drop windows/gestures.js:pinch; do
     grep -qE "offer(WhenClosed)?\('${owner#*:}'" "${UI_EXTENSION}/modules/${owner%%:*}"
