@@ -2942,7 +2942,8 @@ digest *ARGS:
 # tomorrow morning's times (ame desktop notifications later-times EVENING MORNING). Just dismissed keeps the last five
 # notifications you closed for ten minutes, in memory (ame desktop notifications just-dismissed [on|off]); Quiet what you
 # always ignore asks once about an app whose banners you close unopened twenty times in a week (ame desktop notifications
-# quiet-ignored [on|off]). Without on or off, it asks
+# quiet-ignored [on|off]); Saved, and where names a file you just saved, with Show (ame desktop notifications saved-where
+# [on|off]). Without on or off, it asks
 [positional-arguments]
 notifications *ARGS:
     #!/usr/bin/bash
@@ -2951,7 +2952,7 @@ notifications *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM | just-dismissed [on|off] | quiet-ignored [on|off]"
+        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM | just-dismissed [on|off] | quiet-ignored [on|off] | saved-where [on|off]"
         exit 64
     }
     case "${1:-}" in
@@ -2970,6 +2971,25 @@ notifications *ARGS:
                 off)
                     gsettings set "${schema}" just-dismissed false
                     echo "$(gettext "Just dismissed is off: a notification you close is gone, and what was kept is forgotten.")"
+                    ;;
+                *) usage ;;
+            esac
+            ;;
+        saved-where)
+            [[ $# -le 2 ]] || usage
+            state="${2:-}"
+            if [[ -z "${state}" ]]; then
+                if [[ "$(gsettings get "${schema}" saved-where)" == true ]]; then current=on; else current=off; fi
+                state="$(gum choose --header "$(eval_gettext "Saved, and where (current: \${current})")" --selected "${current}" on off)" || exit 0
+            fi
+            case "${state}" in
+                on)
+                    gsettings set "${schema}" saved-where true
+                    echo "$(gettext "Saved, and where is on: when you save a file in your home folder, the pill says where, with Show. No name is kept.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" saved-where false
+                    echo "$(gettext "Saved, and where is off: the pill says nothing of a save, and nothing is watched.")"
                     ;;
                 *) usage ;;
             esac

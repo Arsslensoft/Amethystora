@@ -159,5 +159,10 @@
       <summary>Quiet what you always ignore</summary>
       <description>An app whose notifications you close without opening, twenty times in one week, is asked about once: show its notifications in the list only? Only an app id and a count are kept, in the shared counter file; the answer sets GNOME's own banner and sound switches for that app, which Settings can change back. `ame desktop notifications quiet-ignored on|off` and Control write it.</description>
     </key>
+    <key name="saved-where" type="b">
+      <default>true</default>
+      <summary>Saved, and where</summary>
+      <description>When a file is saved in your home folder, the pill says where for a few seconds, with Show, which opens Files with the file picked out. It learns of a save from the recent-files lists the apps write, watched without polling; no name is kept or logged. `ame desktop notifications saved-where on|off` and Control write it.</description>
+    </key>
   </schema>
 </schemalist>

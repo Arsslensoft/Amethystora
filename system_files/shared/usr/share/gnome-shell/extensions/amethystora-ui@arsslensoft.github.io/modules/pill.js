@@ -42,6 +42,7 @@ import {QuietIgnored} from './pill/quietignored.js';
 import {ResumeCard} from './pill/resume.js';
 import {PutAwayCards} from './pill/putaway.js';
 import {ChargeCards} from './pill/chargeby.js';
+import {Saved} from './pill/saved.js';
 import {Saving} from './pill/saving.js';
 import {Stacks} from './pill/stacks.js';
 import {Stick} from './pill/stick.js';
@@ -137,6 +138,7 @@ export class Pill {
             'changed::get-through', () => this._sync(),
             'changed::just-dismissed', () => this._sync(),
             'changed::quiet-ignored', () => this._sync(),
+            'changed::saved-where', () => this._sync(),
             this);
         this._sync();
     }
@@ -148,6 +150,7 @@ export class Pill {
         this._notificationMode = null;
         this._stopPart('_dismissed');
         this._stopPart('_ignored');
+        this._stopPart('_saved');
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
@@ -259,6 +262,8 @@ export class Pill {
         // The second timer's place, while timer-feel is on or one still runs in it
         this._toggle('_timer2', !!this._clock && (on('timer-feel') || secondRuns()), () => this._newTimer(1));
         // A removable disk still being written to: a part of the live pill, as its own key says
+        // A file just saved is named in the pill, with Show (R8-15): a part of the live pill, as its own key says
+        this._toggle('_saved', !!this._clock && on('saved-where'), () => new Saved((...a) => this.notice(...a), () => this._glanceQuiet()));
         this._toggle('_stick', !!this._clock && on('removable-writes'), () => new Stick(this._activities, (...a) => this.notice(...a)));
         // Print jobs in the pill, and the battery's offer to get through: parts of the live pill, each by its own key
         this._toggle('_printing', !!this._clock && on('printing'), () => new Printing(this._activities, (...a) => this.notice(...a)));
@@ -560,6 +565,7 @@ export class Pill {
         this._stopPart('_drop');
         this._stopPart('_code');
         this._stopPart('_timer2');
+        this._stopPart('_saved');
         Main.panel.statusArea.dateMenu?.disconnectObject(this);
         // The clock lets the activities' contents go first, so that each part takes its own away
         if (this._clock) {
@@ -767,6 +773,7 @@ export class Pill {
             later: this._hold?.later?.state() ?? null,
             dismissed: this._dismissed?.state() ?? null,
             keyboard: this._notificationMode?.state() ?? null,
+            saved: this._saved?.state() ?? null,
             news: this._news?.shown ? this._news.news : null,
             resume: this._resume?.shown ?? false,
             saving: this._saving?.shown ?? false,

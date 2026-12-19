@@ -46,3 +46,15 @@ keys go to the card, not to the window, until you leave.
 GNOME has no reply box in its notifications, so the words you type are always the app's own, never the desktop's. Change
 or turn off the key on Control's Keyboard page (`ame desktop shortcut`); on French, Belgian and Arabic layouts, where
 `'` is another key, the key preset gives `Super+K`.
+
+## Saved, and where
+
+When you save a file in your home folder (not in a hidden folder), the pill says where for a few seconds: **Saved to
+Documents › Notes.odt**, with **Show**, which opens Files with the file picked out, from where you can drag it into any
+window. It learns of a save from the recent-files lists apps already write, so nothing is polled, and an old file you
+only open does not count. The name lives in the pill while it shows and is never kept or logged. It stays quiet during a
+call, a recording and Focus.
+
+```bash
+ame desktop notifications saved-where on|off
+```

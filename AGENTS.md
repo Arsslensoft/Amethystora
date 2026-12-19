@@ -1982,6 +1982,8 @@ The modules, and what each replaced:
   press (nothing exists while it is closed, no timer) on GNOME's newest notification; Enter activates, R presses the notification's own Reply button else activates it (GNOME 51
   has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. R9-01's preset gives Super+K
   on fr, be and ara.
+  **Saved, and where** (`pill/saved.js`, `saved-where`, on, a part of the live pill): `Gio.FileMonitor`s on `recently-used.xbel` and each Flatpak app's own, read async 600 ms after the last event; a bookmark added since the last read, of a
+  file in the home outside hidden folders, born (else modified) within two minutes, is named in the pill with Show (`FileManager1.ShowItems`); only the newest `added` time is kept, never a name. No drag: the shell cannot source one.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
   `gst-vosk`; nothing in its pipeline writes or sends the sound, which `20-tests.sh` greps for). `ame desktop captions on`
   asks, then downloads Vosk's small English model once, pinned by SHA-256, into `~/.local/share/amethystora/captions`
