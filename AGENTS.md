@@ -2108,8 +2108,8 @@ image: the translator is compiled on the person's machine when they ask (see the
   screen's key and scale) is skipped, Mutter is asked only when a screen needs a card or its kept scale, and the one actor is the card. The only write to Mutter is
   `ApplyMonitorsConfig` as the *temporary* method (no GNOME countdown, nothing in monitors.xml), built from the state as it is with the other logical monitors moved by the
   change of this one's size and the whole checked as Mutter checks it (`planScales`; if it cannot be made valid nothing is sent), at most three unasked in a minute;
-  `20-tests.sh` greps that no other DisplayConfig method is called. A screen is its connector, maker, model and serial together (two LG monitors here share a serial), kept
-  as a 12-hex hash with its scale and the day, in `~/.local/state/amethystora/screens.json` (Plain, 0600, 64 screens, read through `lib/recentlist.js` with a 64 KiB
+  `20-tests.sh` greps that no other DisplayConfig method is called. A screen is its maker, model and serial, and its connector too where the serial says nothing (two LG monitors here
+  share one, the laptop panel has none), kept as a 12-hex hash with its scale and the day, in `~/.local/state/amethystora/screens.json` (Plain, 0600, 64 screens, read through `lib/recentlist.js` with a 64 KiB
   limit); screens there at the start are learned as they are, never asked about, and a scale the person sets in Settings is the one kept. Off forgets the file.
   *Nothing unsaved at shutdown* (R8-21, `quit unsaved-shutdown`, on) extends GNOME's end-session dialog (`Main.endSessionDialog`, `opened`): below its list, each app that holds a
   logout inhibitor gets its reason in its own words, its windows as `Clutter.Clone`s and **Show**, which only ever **cancels** the dialog and activates the app's most recently

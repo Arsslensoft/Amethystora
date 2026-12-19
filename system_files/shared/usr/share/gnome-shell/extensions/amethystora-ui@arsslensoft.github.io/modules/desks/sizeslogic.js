@@ -36,11 +36,22 @@ const KEY = /^[0-9a-f]{12}$/;
 const HAS_CONTROL = /[\p{Cc}\p{Cf}]/gu;
 const text = value => String(value ?? '').replace(HAS_CONTROL, '').slice(0, 64);
 
-// What a screen is known by: its connector, maker, model and serial number together (the serial alone is no key: two
-// identical monitors can share one and a laptop's panel has none), as a short hash that the file holds in place of the
-// words. hash(text) answers a hex string; the module gives it GLib's SHA-256.
+// A serial number that says nothing: none, Mutter's "unknown", or one digit over and over ("0x00000000" is a laptop panel's,
+// "0x01010101" is what two identical LG monitors here both give)
+const NO_SERIAL = /^(?:0x)?(?:(.)\1*|(?:01)+)$/i;
+export function hasSerial(serial) {
+    const text_ = text(serial).trim();
+    return text_ !== '' && text_.toLowerCase() !== 'unknown' && !NO_SERIAL.test(text_);
+}
+
+// What a screen is known by, as a short hash that the file holds in place of the words: its maker, model and serial number, and
+// its connector too when the serial says nothing (two identical monitors can share one and a laptop's panel has none: the
+// serial alone is no key, as work/spikes.md found). With a serial of its own the connector is left out, so that a screen that
+// a dock names differently at each plug is still the same screen. hash(text) answers a hex string; the module gives it GLib's
+// SHA-256.
 export function screenKey({connector, vendor, product, serial}, hash) {
-    return hash(`amethystora-screen\n${text(connector)}|${text(vendor)}|${text(product)}|${text(serial)}`).slice(0, 12);
+    const where = hasSerial(serial) ? '' : text(connector);
+    return hash(`amethystora-screen\n${where}|${text(vendor)}|${text(product)}|${text(serial)}`).slice(0, 12);
 }
 
 // The layout as it is, in one string, of the screens that count (real and on) by their key and scale: a burst of changes that

@@ -8,7 +8,7 @@
 import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 
-import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, mayApply, nearest,
+import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, hasSerial, mayApply, nearest,
     parseKnown, planScales, readOutputs, readState, remember, same, screenKey, serializeKnown, signature, step, suggest} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizeslogic.js';
 
@@ -172,8 +172,22 @@ const lg2 = screenKey({connector: 'DP-3', vendor: 'GSM', product: 'LG FHD', seri
 assert.notEqual(lg1, lg2, 'two monitors that share a serial are two screens');
 assert.match(lg1, /^[0-9a-f]{12}$/);
 assert.equal(lg1, screenKey({connector: 'HDMI-1', vendor: 'GSM', product: 'LG FHD', serial: '0x01010101'}, hash));
+// The laptop's panel has no serial: the connector tells it apart, and nothing else of it changes the key
 assert.notEqual(screenKey({connector: 'eDP-1', vendor: 'BOE', product: '0x0998', serial: '0x00000000'}, hash),
-    screenKey({connector: 'eDP-1', vendor: 'BOE', product: '0x0998', serial: '0x00000001'}, hash));
+    screenKey({connector: 'eDP-2', vendor: 'BOE', product: '0x0998', serial: '0x00000000'}, hash));
+// A serial of its own is the screen, on whatever connector a dock gives it today
+const odyssey = connector => screenKey({connector, vendor: 'SAM', product: 'Odyssey G5', serial: 'HNAYC00148'}, hash);
+assert.equal(odyssey('DP-4'), odyssey('DP-9'), 'the same monitor on another connector is the same screen');
+assert.notEqual(odyssey('DP-4'), screenKey({connector: 'DP-4', vendor: 'SAM', product: 'Odyssey G5', serial: 'HNAY301400'}, hash),
+    'two of one model with their own serials are two screens');
+for (const none of ['', 'unknown', '0x00', '0x00000000', '00000000', '0x01010101', '0101', 'FFFFFFFF', null, undefined])
+    assert.equal(hasSerial(none), false, `no serial: ${none}`);
+for (const some of ['HNAYC00148', '0x0A1B2C3D', 'ABC123', '0x00000001', '1234'])
+    assert.equal(hasSerial(some), true, `a serial: ${some}`);
+assert.notEqual(screenKey({connector: 'HDMI-1', vendor: 'GSM', product: 'LG FHD', serial: ''}, hash),
+    screenKey({connector: 'HDMI-2', vendor: 'GSM', product: 'LG FHD', serial: ''}, hash));
+assert.notEqual(screenKey({connector: 'eDP-1', vendor: 'BOE', product: '0x0998', serial: '0x00000000'}, hash),
+    screenKey({connector: 'eDP-1', vendor: 'BOE', product: '0x0999', serial: '0x00000000'}, hash));
 assert.ok(!lg1.includes('0101'), 'the file holds a hash, not the serial');
 assert.equal(signature([{key: 'b', scale: 1}, {key: 'a', scale: 2}]), signature([{key: 'a', scale: 2}, {key: 'b', scale: 1}]),
     'the order of the screens is no change');
