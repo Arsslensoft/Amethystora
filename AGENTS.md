@@ -1981,8 +1981,8 @@ The modules, and what each replaced:
   per-app `show-banners` and `enable-sound-alerts` false and nothing else.
   **Notifications from the keyboard** (`pill/keyboard.js`, the keys schema's `notification-mode`, `Super+'`, bound by `keys.js` only while it names a key): a modal card made by the
   press (nothing exists while it is closed, no timer) on GNOME's newest notification; Enter activates, R presses the notification's own Reply button else activates it (GNOME 51
-  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. R9-01's preset gives Super+K
-  on fr, be and ara.
+  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. On a layout where
+  Super+' lands on another shortcut (fr, be, ara and ~50 more: `lib/keylayout.js`) `notification-mode-alt`, Super+K, is bound in its place (R9-01).
   **Saved, and where** (`pill/saved.js`, `saved-where`, on, a part of the live pill): `Gio.FileMonitor`s on `recently-used.xbel` and each Flatpak app's own, read async 600 ms after the last event; a bookmark added since the last read, of a
   file in the home outside hidden folders, born (else modified) within two minutes, is named in the pill with Show (`FileManager1.ShowItems`); only the newest `added` time is kept, never a name. No drag: the shell cannot source one.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
@@ -2193,6 +2193,16 @@ Every rule above holds for each, and each part is off unless its spec says other
   `ame desktop windows` and `window-settings`.
 - **Keys** (58): `/usr/libexec/amethystora-keybindings` (`ame desktop keybindings`, Control's shortcuts page), accents by
   holding a key (`typing`), plain paste (`Super+Alt+V`, `keys`) and shortcuts kept from an app per window.
+  **Keys from where you came from** (R9-01, `ame desktop keyboard preset alt|super|off|sync`, Control's Keyboard page and the first look's **Keys** row): one xkb option
+  (`ctrl:swap_lalt_lctl_lwin`, or `ctrl:swap_lwin_lctl` for a keyboard whose key beside the space bar is Super or ⌘) in `org.gnome.desktop.input-sources xkb-options`, nothing that reads keys:
+  every binding is a keysym that Mutter resolves through the keymap, so the tiling's, GNOME's and the shell's keys follow with no code; kitty gets `copy_or_interrupt` and
+  `paste_from_clipboard` on Ctrl+C and Ctrl+V in `~/.config/amethystora/kitty.conf` (written beside `command-done`'s line, taken out with the preset; `preset sync` after
+  a setup file applied the option; Ptyxis has no such action, so it copies only on Ctrl+Shift+C). **Second keys** (`lib/keylayout.js`, bound by `lib/layoutkeys.js`): a key that
+  Mutter resolves onto another shortcut on some layouts (Super+; is Super+. on French, Super+' is Super+4 there and Super+M on Arabic) has a key of its own in the keys
+  schema (`NAME-alt`: `notification-mode-alt` Super+K, `leader-alt` Super+J) that is bound in its place while such a layout is in use and only while the first key is still the
+  image's; one signal of the input sources' manager, one string comparison per layout change. `build_files/shared/key-collisions.py` resolves every shortcut on every layout and
+  variant of xkeyboard-config with libxkbcommon as Mutter does, and `test-key-collisions.mjs` fails when a key of the round (its `MINE` list: add a key there when a round adds
+  one) collides on a layout its second key does not list.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

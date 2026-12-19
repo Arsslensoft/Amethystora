@@ -546,6 +546,7 @@ org.gnome.desktop.peripherals.keyboard delay uint32 500
 org.gnome.desktop.interface gtk-enable-primary-paste true
 org.gnome.shell.extensions.amethystora-ui.keys plain-paste ['<Super><Alt>v']
 org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe']
+org.gnome.shell.extensions.amethystora-ui.keys notification-mode-alt ['<Super>k']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']
@@ -754,6 +755,8 @@ grep -qxF '  ~ the Super key'"'"'s super-alone: "search", in place of "overview"
 "${SETUP}" apply --yes "${T}/more.json" >/dev/null
 grep -qx "gsettings set org.gnome.desktop.input-sources per-window true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.desktop.input-sources xkb-options ["grp:alt_shift_toggle","caps:escape"]' "${LOG}"
+# ...and the terminal's two lines that go with a keys preset follow the options (R9-01), once
+[[ "$(grep -cx 'ame desktop keyboard preset sync' "${LOG}")" == 1 ]]
 grep -qx "gsettings set org.gnome.desktop.peripherals.keyboard delay 300" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.interface gtk-enable-primary-paste false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.keys super-alone "search"' "${LOG}"
@@ -814,7 +817,7 @@ grep -qxF "gsettings set ${DOCK} magnify \"off\"" "${LOG}"
 grep -qxF "gsettings set ${DOCK} folders {\"Writing\":[\"org.gnome.Nautilus.desktop\",\"firefox.desktop\"]}" "${LOG}"
 grep -q "${DOCK} stacks" "${LOG}" && false
 grep -qE "workspace-colors|cycle-width-steps" "${LOG}" && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
 # A file adds no Homebrew tap, and installs only plain names from Homebrew's own taps: not one from a tap, not a
 # path, not a formula file, with --yes as without
 : >"${LOG}"
@@ -833,7 +836,7 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 # --remove asks first, which takes a terminal: without one, nothing is taken away
 : >"${LOG}"
 "${SETUP}" apply --yes --remove "${T}/more.json" </dev/null >/dev/null 2>&1 && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
 # --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
 # line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
 LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
@@ -845,7 +848,7 @@ out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
 # With no base (after an upgrade): every key the file names is read and set, and nothing is said to wait
 jq -e '.set > 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
 grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
-grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
+grep -qE "flatpak install|brew install|uninstall|untap|\breset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
 [[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the last file applied is not 0600"; false; }
 # The machine's software is never read (rpm-ostree, Flatpak, Homebrew, containers): a save is cheap
 grep -qE "^(flatpak|brew|amethystora-pkg|amethystora-deployments)" "${LOG}" && { echo "apply --live read the machine's software: $(grep -E '^(flatpak|brew|amethystora-pkg)' "${LOG}")"; false; }

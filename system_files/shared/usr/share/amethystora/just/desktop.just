@@ -4857,8 +4857,11 @@ shortcut *ARGS:
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): what Caps Lock does (caps normal, escape, ctrl,
 # backspace or none), the Compose key (compose off, ralt, rctrl, menu, rwin or caps), what Super on its own opens (super
 # overview, search or nothing), middle-click paste (middle-paste on|off), Num Lock on at start (numlock on|off), how long a
-# key is held before it repeats (repeat-delay 150 to 1000 ms) and whether each window keeps its keyboard layout
-# (per-window on|off). Without WHAT, how each is set now
+# key is held before it repeats (repeat-delay 150 to 1000 ms), whether each window keeps its keyboard layout
+# (per-window on|off) and the keys of where you came from (preset alt, super or off: the key beside the space bar copies,
+# pastes, undoes and saves in every app, as Ctrl does, and the corner key opens the windows' shortcuts, as Super does; alt for
+# a keyboard whose key beside the space bar says Alt, super for one whose says Super or ⌘; sync writes the terminal's two
+# lines again after the options changed some other way). Without WHAT, how each is set now
 [positional-arguments]
 keyboard WHAT="" VALUE="":
     #!/usr/bin/bash
@@ -4873,6 +4876,7 @@ keyboard WHAT="" VALUE="":
     usage() {
         echo "usage: ame desktop keyboard caps normal|escape|ctrl|backspace|none | compose off|ralt|rctrl|menu|rwin|caps"
         echo "       | super overview|search|nothing | middle-paste on|off | numlock on|off | repeat-delay MS | per-window on|off"
+        echo "       | preset alt|super|off|sync"
         exit 64
     }
     # xkb-options, one option a line: names such as caps:escape, which hold no quote or comma
@@ -4901,8 +4905,44 @@ keyboard WHAT="" VALUE="":
     onoff() {
         [[ "${value}" == on || "${value}" == off ]] || usage
     }
+    # The preset the options hold now: alt, super or off
+    preset_now() {
+        local option
+        while IFS= read -r option; do
+            case "${option}" in
+                ctrl:swap_lalt_lctl_lwin) echo alt; return ;;
+                ctrl:swap_lwin_lctl) echo super; return ;;
+            esac
+        done < <(options)
+        echo off
+    }
+    # The terminal copies and pastes on the key beside the space bar too while a preset is on: kitty's copy_or_interrupt copies
+    # a selection and otherwise is Ctrl+C as before, in ~/.config/amethystora/kitty.conf (which the image's kitty.conf reads last,
+    # and `ame desktop command-done` writes beside). Its other lines stay; the file goes when nothing else is in it
+    kitty_preset() {
+        local file="${XDG_CONFIG_HOME:-$HOME/.config}/amethystora/kitty.conf" kept="" text
+        local mark='# Keys from where you came from (ame desktop keyboard preset)'
+        [[ -f "${file}" ]] && kept="$(grep -vxF -e "${mark}" -e 'map ctrl+c copy_or_interrupt' -e 'map ctrl+v paste_from_clipboard' "${file}" || true)"
+        text="${kept}"
+        if [[ "$1" == on ]]; then
+            [[ -n "${text}" ]] && text+=$'\n'
+            text+="${mark}"$'\n'"map ctrl+c copy_or_interrupt"$'\n'"map ctrl+v paste_from_clipboard"
+        elif [[ -z "${text//[[:space:]]/}" || "${text}" == '# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.' ]]; then
+            text=""
+        fi
+        if [[ -n "${text}" ]]; then
+            mkdir -p "$(dirname "${file}")"
+            printf '%s\n' "${text}" >"${file}.new"
+            mv "${file}.new" "${file}"
+        else
+            rm -f "${file}"
+        fi
+        # The account's open kitty windows read their settings again, as a theme switch has them do
+        pkill -USR1 -U "$(id -u)" -x kitty 2>/dev/null || true
+    }
     case "${what}" in
         "")
+            echo "preset: $(preset_now)"
             echo "xkb-options: $(options | paste -sd ' ')"
             echo "super: $(gsettings get "${keys}" super-alone 2>/dev/null | tr -d "'")"
             echo "middle-paste: $(gsettings get org.gnome.desktop.interface gtk-enable-primary-paste)"
@@ -4959,6 +4999,31 @@ keyboard WHAT="" VALUE="":
             gsettings set "${keyboard}" delay "$((10#${value}))"
             ms="$((10#${value}))"
             echo "$(eval_gettext "A held key repeats after \${ms} ms.")"
+            ;;
+        preset)
+            case "${value}" in
+                alt) option=ctrl:swap_lalt_lctl_lwin ;;
+                super) option=ctrl:swap_lwin_lctl ;;
+                off) option="" ;;
+                sync) option="" ;;
+                *) usage ;;
+            esac
+            if [[ "${value}" == sync ]]; then
+                if [[ "$(preset_now)" == off ]]; then kitty_preset off; else kitty_preset on; fi
+                exit 0
+            fi
+            replace '^ctrl:swap_(lalt_lctl_lwin|lwin_lctl)$' "${option}"
+            if [[ "${value}" == off ]]; then
+                kitty_preset off
+                echo "$(gettext "The keys are as Amethystora has them: Ctrl in the corner, Super and Alt beside the space bar.")"
+            else
+                kitty_preset on
+                if [[ "${value}" == alt ]]; then
+                    echo "$(gettext "The Alt key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                else
+                    echo "$(gettext "The key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                fi
+            fi
             ;;
         per-window)
             onoff

@@ -9,7 +9,9 @@
 //
 // Notifications from the keyboard (notification-mode, Super+' as the image ships it; an empty list turns it off): the key
 // opens a card on the newest notification, with Enter, R, Delete and the arrows (modules/pill/keyboard.js, made by the press
-// and gone when it closes). The key is bound only while it names one.
+// and gone when it closes). The key is bound only while it names one, and on a layout where Super+' lands on another
+// shortcut (French: Super+4; Arabic: Super+M) its second key, notification-mode-alt (Super+K), is bound in its place
+// (lib/layoutkeys.js, lib/keylayout.js).
 //
 // What Super alone opens (super-alone): GNOME's overview, the search box, or nothing. GNOME opens the overview when
 // Super is let go with no other key (its overlay-key handler calls Main.overview.toggle()); with search or nothing, the
@@ -29,6 +31,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {cancelPastes, paste} from './emoji/paste.js';
+import {LayoutKeys} from './lib/layoutkeys.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.keys';
 const KEY = 'plain-paste';
@@ -54,10 +57,12 @@ export class Keys {
         this.pastes = {asked: 0, typed: 0, empty: 0, secret: 0, moved: 0};
         this.superAlone = {search: 0, nothing: 0};
         this._settings = this._ext.getSettings(SCHEMA);
-        this._settings.connectObject(`changed::${KEY}`, () => this._bind(), `changed::${MODE_KEY}`, () => this._bindMode(),
-            'changed::super-alone', () => this._syncSuper(), this);
+        this._settings.connectObject(`changed::${KEY}`, () => this._bind(), 'changed::super-alone', () => this._syncSuper(), this);
         this._bind();
-        this._bindMode();
+        this._layoutKeys = new LayoutKeys(this._settings, [{
+            name: MODE_KEY, action: () => this._ext.modules?.get('pill')?.openNotificationMode?.(),
+            warning: 'Amethystora UI: the key for notifications from the keyboard could not be set',
+        }]);
         this._syncSuper();
     }
 
@@ -66,9 +71,8 @@ export class Keys {
         if (this._bound)
             Main.wm.removeKeybinding(KEY);
         this._bound = false;
-        if (this._modeBound)
-            Main.wm.removeKeybinding(MODE_KEY);
-        this._modeBound = false;
+        this._layoutKeys?.destroy();
+        this._layoutKeys = null;
         this._stopWaiting();
         cancelPastes();
         this._unwrapToggle();
@@ -94,23 +98,6 @@ export class Keys {
         if (action === Meta.KeyBindingAction.NONE)
             console.warn('Amethystora UI: the key to paste as plain text could not be set');
         this._bound = true;
-    }
-
-    // The notification mode's key, while it names one: nothing is bound with an empty list
-    _bindMode() {
-        const wanted = this._settings.get_strv(MODE_KEY).some(accelerator => accelerator !== '');
-        if (wanted === !!this._modeBound)
-            return;
-        if (!wanted) {
-            Main.wm.removeKeybinding(MODE_KEY);
-            this._modeBound = false;
-            return;
-        }
-        const action = Main.wm.addKeybinding(MODE_KEY, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL, () => this._ext.modules?.get('pill')?.openNotificationMode?.());
-        if (action === Meta.KeyBindingAction.NONE)
-            console.warn('Amethystora UI: the key for notifications from the keyboard could not be set');
-        this._modeBound = true;
     }
 
     pastePlain() {
@@ -242,7 +229,7 @@ export class Keys {
     // For the tests: counts and state only
     snapshot() {
         return JSON.stringify({
-            bound: !!this._bound, modeBound: !!this._modeBound, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
+            bound: !!this._bound, modeBound: !!this._layoutKeys?.bound(MODE_KEY), modeKey: this._layoutKeys?.bound(MODE_KEY) ?? null, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
             toggleIsOurs: !!this._toggle && Main.overview.toggle === this._toggle,
             pastes: this.pastes, superAlone: this.superAlone, waiting: !!this._wait,
         });

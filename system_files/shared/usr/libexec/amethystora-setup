@@ -530,7 +530,8 @@ if type != "object" then "it is not a JSON object" else
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.quit" or .key == "force-quit")
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.tools"
                                 or .key == "colour-picker" or .key == "mute-microphone")
-                            and ($s != "org.gnome.shell.extensions.amethystora-ui.keys" or .key == "plain-paste" or .key == "notification-mode") then empty
+                            and ($s != "org.gnome.shell.extensions.amethystora-ui.keys" or .key == "plain-paste" or .key == "notification-mode"
+                                or .key == "notification-mode-alt") then empty
                         else "settings.keybindings.\($s).\(.key) is not a keybinding set to a list of keys" end
                     end else empty end)),
             at("tiling"; only($tiling | keys; "settings.tiling."),
@@ -1611,6 +1612,11 @@ add_all() {
             gsettings set "${schema}" "${name}" "$(jq -c .to <<<"${change}")" || FAILED+=("${label} ${name}")
         done
     done
+    # Keys from where you came from (R9-01) are options of the input sources; the terminal's two lines that go with them are not in
+    # the file, so they are written from the options as they are now
+    if [[ -n "$(of "${todo}" input | jq -r 'select(.key == "xkb-options") | .key')" ]]; then
+        ame desktop keyboard preset sync >/dev/null || FAILED+=("the terminal's keys")
+    fi
     # The look through its own commands, which apply the theme again; the workspaces' accents last, rendered once
     mapfile -t changes < <(of "${todo}" look)
     for change in "${changes[@]}"; do

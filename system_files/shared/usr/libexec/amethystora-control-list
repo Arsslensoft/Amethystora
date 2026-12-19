@@ -4150,6 +4150,19 @@ kb_key() {
     value="${value%$'\n'}"
     printf '%s' "${value#uint32 }"
 }
+# Keys from where you came from (R9-01): the key beside the space bar copies, pastes and saves, the corner key takes the windows
+PRESET=off
+case "${XKB}" in
+    *"'ctrl:swap_lalt_lctl_lwin'"*) PRESET=alt ;;
+    *"'ctrl:swap_lwin_lctl'"*) PRESET=super ;;
+esac
+choice off "${ gettext "As they are"; }" "" false ame desktop keyboard preset off
+choice alt "${ gettext "Alt beside the space bar"; }" "" false ame desktop keyboard preset alt
+choice super "${ gettext "⌘ or Super beside the space bar"; }" "" false ame desktop keyboard preset super
+USAGE="ame desktop keyboard preset alt|super|off"
+item keyboard keyboard-preset choice "${ gettext "Keys from where you came from"; }" \
+    "${ gettext "The key beside the space bar copies, pastes, undoes and saves in every app, and the corner key takes over the windows' shortcuts: the keys of the system you came from. The terminal copies on it too, and Ctrl+C still stops a program. Not in virtual machines or remote desktops, which pass on the physical keys."; }" \
+    "${PRESET}" keyboard#keys-from-where-you-came-from
 CAPS=normal
 case "${XKB}" in
     *"'caps:escape'"*) CAPS=escape ;;

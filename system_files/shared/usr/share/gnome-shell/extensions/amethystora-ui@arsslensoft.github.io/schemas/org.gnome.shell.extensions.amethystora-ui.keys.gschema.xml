@@ -15,6 +15,11 @@
       <summary>Notifications from the keyboard</summary>
       <description>Opens a card on the newest notification: Enter opens it, R replies (the app's own Reply button, else it opens the notification), Delete dismisses it, Shift+Delete dismisses them all, Up and Down move between them, Escape leaves. An empty list turns it off.</description>
     </key>
+    <key name="notification-mode-alt" type="as">
+      <default><![CDATA[['<Super>k']]]></default>
+      <summary>Notifications from the keyboard, second key</summary>
+      <description>Used in place of the key above on a keyboard layout where that one lands on another shortcut (Super+' is workspace 4 on French and Belgian layouts and the message tray on Arabic), and only while the key above is the one Amethystora ships. An empty list leaves those layouts without the key.</description>
+    </key>
     <key name="super-alone" type="s">
       <choices>
         <choice value="overview"/>

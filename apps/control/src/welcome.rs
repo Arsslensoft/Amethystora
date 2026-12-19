@@ -1,5 +1,6 @@
 //! Pick a look: the page a new account sees once (`amethystora-control welcome`, opened by the user-setup hook
-//! 25-first-look.sh), with the theme, the style, how the dock grows, the pointer and the window layout on one page and a
+//! 25-first-look.sh), with the theme, the style, how the dock grows, the pointer, the window layout and the keys (R9-01: the
+//! key beside the space bar copies, as where you came from) on one page and a
 //! preview of the desktop that changes as each is picked.
 //!
 //! Every row is the list's own entry of that id, and a pick runs that entry's command through backend.rs as the
@@ -49,7 +50,7 @@ const SHARE_ENTRY: &str = "move-in-share";
 const PHONE_ENTRY: &str = "phone-setup";
 
 /// The entries the page shows, by id, in its order
-const ROWS: [&str; 5] = ["theme", "style", "dock-magnify", "pointer", "layout"];
+const ROWS: [&str; 6] = ["theme", "style", "dock-magnify", "pointer", "layout", "keyboard-preset"];
 
 fn row_title(id: &str) -> String {
     match id {
@@ -57,6 +58,7 @@ fn row_title(id: &str) -> String {
         "style" => t!("Style"),
         "dock-magnify" => t!("Dock"),
         "pointer" => t!("Pointer"),
+        "keyboard-preset" => t!("Keys"),
         _ => t!("Windows"),
     }
 }
