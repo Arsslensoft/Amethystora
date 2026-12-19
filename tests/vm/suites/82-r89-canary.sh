@@ -141,7 +141,9 @@ cleanup() {
     restore_keys
     user_systemctl stop vmlab-82-kitty.service >/dev/null 2>&1
     wants r8-17 && as_tester dconf reset -f /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vmlab-82/ >/dev/null 2>&1
-    if [[ -e "${WORK}/setup.json.orig" ]]; then cp -a "${WORK}/setup.json.orig" "${SETUP_FILE}"; else rm -f "${SETUP_FILE}"; fi
+    if wants r9-11; then
+        if [[ -e "${WORK}/setup.json.orig" ]]; then cp -a "${WORK}/setup.json.orig" "${SETUP_FILE}"; else rm -f "${SETUP_FILE}"; fi
+    fi
     if [[ -e "${WORK}/xbel.orig" ]]; then cp -a "${WORK}/xbel.orig" "${XBEL}"; elif [[ -e "${WORK}/xbel.none" ]]; then rm -f "${XBEL}"; fi
     rm -f "${DOCS}/$(canary r8-15).odt"
     rm -rf "${WORK}"
