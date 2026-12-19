@@ -2484,6 +2484,9 @@ NODE=(env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stag
 "${NODE[@]}" /ctx/build_files/shared/check-manual.js /ctx/system_files/shared/usr/share/amethystora/manual
 # The top bar's peek leaves the way up to a screen above open
 "${NODE[@]}" /ctx/build_files/shared/test-bars-edge.mjs
+# The dock and the glass are made again once the screens have settled, and only if they really changed: a burst of
+# monitors-changed with the screens as they were ran the GPU out of memory on 2026-12-19
+"${NODE[@]}" /ctx/build_files/shared/test-screens-settle.mjs
 test ! -e /usr/share/applications/documentation.desktop
 grep -q "^command='amethystora-manual'$" /etc/dconf/db/distro.d/06-amethystora-keybindings
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.settings-daemon.plugins.media-keys help)" == "@as []" ]]

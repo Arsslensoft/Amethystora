@@ -28,6 +28,7 @@ import {Launch, ringOpacity} from './dock/launch.js';
 import {FlatpakUpdates} from './dock/flatpak.js';
 import {LauncherEntries} from './dock/launcher.js';
 import {reportMoving} from './pill/movinglist.js';
+import {ScreensSettle, screensKey} from './settle.js';
 import {AppMenus} from './dock/menus.js';
 import {Places} from './dock/places.js';
 import {Recent} from './dock/recent.js';
@@ -40,6 +41,15 @@ const THEME = GLib.build_filenamev([GLib.get_user_config_dir(), 'amethystora', '
 // Lift's peak, which its icons are made at
 const LIFT_PEAK = 1.22;
 const NUMBERED = 9;
+
+// GLib's timeouts, as settle.js takes them
+const TIMERS = {
+    add: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        fn();
+        return GLib.SOURCE_REMOVE;
+    }),
+    remove: id => GLib.source_remove(id),
+};
 
 export class Dock {
     constructor(ext) {
@@ -122,7 +132,13 @@ export class Dock {
             'changed::updating', () => this._syncUpdates(),
             'changed::icon-size', () => this._syncIconSize(),
             this);
-        Main.layoutManager.connectObject('monitors-changed', () => this._rebuild(), this);
+        // The docks are made again once the screens have settled, and only if they really changed (settle.js)
+        this._settle = new ScreensSettle({
+            timers: TIMERS,
+            key: () => screensKey(Main.layoutManager.monitors, Main.layoutManager.primaryIndex),
+            rebuild: () => this._rebuild(),
+        });
+        Main.layoutManager.connectObject('monitors-changed', () => this._screensChanged(), this);
         global.display.connectObject('workareas-changed', () => this._sites.forEach(site => site.place()), this);
         // The theme's stylesheets loaded again: a theme switch
         St.ThemeContext.get_for_stage(global.stage).connectObject('changed', () => this._syncScheme(), this);
@@ -131,6 +147,8 @@ export class Dock {
 
     disable() {
         this.stopped = true;
+        this._settle?.cancel();
+        this._settle = null;
         if (this._unclipId)
             GLib.source_remove(this._unclipId);
         this._unclipId = 0;
@@ -219,6 +237,8 @@ export class Dock {
     }
 
     _build() {
+        // Also with no screen to build on, so that a screen coming back as it was is still a change
+        this._settle?.built();
         const monitors = Main.layoutManager.monitors;
         if (!Main.layoutManager.primaryMonitor)
             return;
@@ -282,8 +302,23 @@ export class Dock {
         }
     }
 
+    // The screens changed, or seem to: once they have settled, the docks are made again if the screens are really
+    // other than the ones they were made for. Until then the docks stay where they are, so that the windows keep
+    // their room rather than growing into the dock's strip and back. If the screens differ already, hiding when
+    // touched stops at once: its barrier and the hint it places belong to a screen that may be gone or now have a
+    // neighbour, and the docks stay shown until they are made again.
+    _screensChanged() {
+        if (!this._settle.changed())
+            return;
+        for (const site of this._sites) {
+            site.autohide?.stop();
+            site.autohide = null;
+        }
+    }
+
     // A screen added, taken away or rearranged, or another edge: the docks are made again
     _rebuild() {
+        this._settle?.cancel();
         this.fan?.close(true);
         this._card?.close(true);
         this._card = null;
