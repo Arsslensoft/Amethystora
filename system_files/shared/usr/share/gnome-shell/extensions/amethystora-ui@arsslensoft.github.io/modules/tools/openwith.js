@@ -86,6 +86,8 @@ export class OpenWith {
         if (this._settleId)
             GLib.source_remove(this._settleId);
         this._settleId = 0;
+        // A read that never ends (it waits on a blocked open) is let go of: the next start reads afresh
+        this._reading = null;
         // Turned off: what is opened meanwhile is not counted when it is turned on again (a lock keeps the place)
         if (!Main.sessionMode.isLocked)
             seen = null;
@@ -122,14 +124,7 @@ export class OpenWith {
                 this._tell('is not a plain file, or is over');
                 return null;
             }
-            stream = await new Promise((resolve, reject) => this._file.read_async(GLib.PRIORITY_LOW, cancellable,
-                (file, result) => {
-                    try {
-                        resolve(file.read_finish(result));
-                    } catch (e) {
-                        reject(e);
-                    }
-                }));
+            stream = await this._open(cancellable);
             const bytes = await readLimited(() => new Promise((resolve, reject) => stream.read_bytes_async(CHUNK, GLib.PRIORITY_LOW,
                 cancellable, (source, result) => {
                     try {
@@ -154,6 +149,35 @@ export class OpenWith {
                 } catch {}
             });
         }
+    }
+
+    // The file's stream. An open that blocks (a pipe put in the file's place after it was looked at) does not answer a
+    // cancel: the promise ends with it all the same, so that no read waits behind it, and a stream that comes later is closed
+    _open(cancellable) {
+        return new Promise((resolve, reject) => {
+            let over = false;
+            const id = cancellable.connect(() => {
+                over = true;
+                reject(new Error('cancelled'));
+            });
+            this._file.read_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
+                if (!over)
+                    cancellable.disconnect(id);
+                try {
+                    const stream = file.read_finish(result);
+                    if (over)
+                        stream.close_async(GLib.PRIORITY_LOW, null, null);
+                    else
+                        resolve(stream);
+                } catch (e) {
+                    if (!over)
+                        reject(e);
+                }
+            });
+            // Cancelled already: the handler has run
+            if (cancellable.is_cancelled() && !over)
+                reject(new Error('cancelled'));
+        });
     }
 
     // Said once a session: the list was not read (no path, no content)

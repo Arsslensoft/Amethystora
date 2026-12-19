@@ -32,6 +32,8 @@ const PACTL = '/usr/bin/pactl';
 const PW_METADATA = '/usr/bin/pw-metadata';
 // A new stream says its role a moment after it is made: the streams are read this long after the last change (ms)
 const SETTLE_MS = 500;
+// A pactl that has not answered by then is ended (ms; the time tools/run.js allows)
+const TIMEOUT_MS = 10000;
 
 // pactl's answer: {ok, out}, ok being whether it ran and succeeded; out is '' when it did not answer
 function pactl(argv, cancellable) {
@@ -46,7 +48,16 @@ function pactl(argv, cancellable) {
         // Cancelled, the pactl that is running goes with it: it would otherwise still move a call. The handler is taken off
         // when it ends, so that none piles up on the cancellable
         const id = cancellable?.connect(() => process.force_exit()) ?? 0;
+        // And a pactl that does not answer is ended after the time run.js gives the programs it runs, so that the checks, which
+        // go one after the other, do not wait on it for good
+        let timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TIMEOUT_MS, () => {
+            timer = 0;
+            process.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
         process.communicate_utf8_async(null, cancellable, (p, result) => {
+            if (timer)
+                GLib.source_remove(timer);
             if (id)
                 cancellable.disconnect(id);
             try {
@@ -164,9 +175,11 @@ export class CallsToHeadset {
             const result = await pactl(['move-sink-input', String(move.stream), String(move.index)], cancellable);
             // A move that did not happen (pactl failed, or was ended by the lock or the key going off) is not remembered
             // as made: the call is tried again at the next check
+            // Turned off meanwhile, `into` is the map handed to letGo: the entry stays, as the move may have landed before the
+            // pactl was ended (letGo looks where the call is). A lock keeps this very map, and the entry goes.
             if (result.ok)
                 done.push(move);
-            else
+            else if (!cancellable.is_cancelled() || into === moved)
                 into.delete(move.stream);
         }
         return done;
