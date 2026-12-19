@@ -28,6 +28,9 @@ unit	$NODE $CTX/build_files/shared/test-sets.mjs
 unit	$NODE $CTX/build_files/shared/test-tally.mjs
 unit	$NODE $CTX/build_files/shared/test-r89-look.mjs
 unit	$NODE $CTX/build_files/shared/test-r8-apps.mjs
+unit	$NODE $CTX/build_files/shared/test-notify-logic.mjs
+unit	$NODE $CTX/build_files/shared/test-recentlist.mjs
+unit	timeout 60 gjs -m $CTX/build_files/shared/test-recentlist-gio.mjs
 unit	$NODE $CTX/build_files/shared/test-settings-disposed.mjs /usr/share/gnome-shell/extensions/amethystora-*@arsslensoft.github.io
 unit	$NODE $CTX/build_files/shared/test-text-shortcuts.mjs /usr/libexec/amethystora-text-shortcuts
 unit	$NODE $CTX/build_files/shared/test-tiling-state.mjs
