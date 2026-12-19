@@ -70,16 +70,23 @@ const config = {config: {keepTyping: true}};
     check(!A.launched(seqs, null, 'org.gnome.Software.desktop', 10000), 'another app\'s launch');
     check(!A.launched([], 'x', 'y', 10), 'no launch at all');
     check(!A.launched([{id: 'x', app: '/a/b.desktop', timestamp: 0}], null, null, 10, 5), 'nothing to match');
-    // A token's launch often names no app: it asks for what opens before the person's next input, as Mutter has it
-    check(A.launched([{id: 'x', app: null, timestamp: 9600}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a launch that names no app, newer than the input');
-    check(!A.launched([{id: 'x', app: null, timestamp: 9000}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a nameless launch the person typed past');
-    check(!A.launched([{id: 'x', app: null, timestamp: 100}], null, 'org.mozilla.firefox.desktop', 20000, 50), 'a nameless launch older than 15 s');
-    // Mutter's own rule: a launch that began at or after the last input, whatever its app
-    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9000}], null, 'c.desktop', 10000, 9000), 'a launch at the last input');
-    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9100}], null, 'c.desktop', 10000, 9000), 'a launch after the last input');
-    check(!A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 8000}], null, 'c.desktop', 10000, 9000), 'another app\'s launch before the last input');
-    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 3}], null, 'c.desktop', 10, 0xfffffff0), 'a launch after the last input, across the wrap');
-    check(A.SHORTCUT_MS === 10000, 'a shortcut of the person\'s asks for ten seconds');
+    // Mutter's rule, for the shell's own launches: began at or after the last input, whatever the app
+    const shell = (id, timestamp, app = '/a/b.desktop') => ({id: `gnome-shell/${id}/1-0-host_TIME${timestamp}`, app, timestamp});
+    check(A.launched([shell('B', 9000)], null, 'c.desktop', 10000, 9000), 'a launch of the shell at the last input');
+    check(A.launched([shell('B', 9100)], null, 'c.desktop', 10000, 9000), 'a launch of the shell after the last input');
+    check(!A.launched([shell('B', 8000)], null, 'c.desktop', 10000, 9000), 'another app\'s launch before the last input');
+    check(A.launched([shell('B', 3)], null, 'c.desktop', 10, 0xfffffff0), 'a launch after the last input, across the wrap');
+    // An activation token of Wayland (every gtk_window_present makes one) says nothing: never judged by its time, nameless or not
+    const token = (timestamp, app = null) => ({id: `0f3c8a52-1d6e-4b0a-9a53-6f0d2b1c7e11_TIME${timestamp}`, app, timestamp});
+    check(!A.launched([token(9600)], null, 'org.gnome.Fractal.desktop', 10000, 9500), 'a window\'s own token is no asking, newer than the input');
+    check(!A.launched([token(0)], null, 'org.gnome.Fractal.desktop', 10000, 9500), 'a token with no time either');
+    check(A.launched([token(9600, '/a/org.mozilla.firefox.desktop')], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a token that names the window\'s app is that app\'s');
+    check(A.launched([token(9600)], token(9600).id, null, 10000, 9500), 'a token that is the window\'s startup id');
+    // Prompts come forward whoever asked
+    check(A.isPrompt('Gcr-prompter', null) && A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome') && A.isPrompt('Xdg-desktop-portal-gtk', null) &&
+        A.isPrompt('pinentry-gnome3', null) && A.isPrompt('ssh-askpass', null) && A.isPrompt('x11-ssh-askpass', null), 'keyring, portal, pinentry and askpass prompts');
+    check(!A.isPrompt('firefox', 'org.mozilla.firefox') && !A.isPrompt('kitty', null) && !A.isPrompt(null, null), 'an ordinary window is no prompt');
+    check(A.SHORTCUT_MS === 5000, 'a shortcut of the person\'s asks for five seconds, of one window');
     // The parent in /proc/PID/stat, whatever the program's name holds
     check(A.parentOf('4242 (bash) S 4100 4242 4242 0 -1') === 4100, 'stat: plain');
     check(A.parentOf('77 (my prog) (x) R 12 77 77') === 12, 'stat: a name with spaces and brackets');

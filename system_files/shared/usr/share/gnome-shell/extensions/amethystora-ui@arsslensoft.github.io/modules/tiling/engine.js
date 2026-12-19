@@ -322,16 +322,21 @@ export class Engine {
     // ---- Windows coming and going ----
 
     _created(window) {
-        if (window.get_window_type() !== Meta.WindowType.NORMAL)
+        // A dialog (an X11 window of that type; on Wayland a dialog is a window with a parent) is judged for the keyboard
+        // and nothing more
+        const type = window.get_window_type();
+        const dialog = type === Meta.WindowType.DIALOG || type === Meta.WindowType.MODAL_DIALOG;
+        if (type !== Meta.WindowType.NORMAL && !dialog)
+            return;
+        if (dialog && window.is_override_redirect())
             return;
         const info = this._track(window);
         if (!this.tileable(window)) {
-            // A sticky window takes the keyboard as GNOME has it, unless it opened unasked while the person typed. One with
-            // a parent, and a previewer, are left to Mutter
-            if (!window.get_transient_for() && !isPreviewer(window)) {
-                this.arrivals?.noted(window, info);
-                this.arrivals?.held(window, info);
-            }
+            // A window the strip does not tile (sticky, with a parent, a dialog) takes the keyboard as Mutter gives it,
+            // unless it opened unasked while the person typed: judged when Mutter gives it the keyboard. A previewer is
+            // the person's own doing
+            if (!isPreviewer(window))
+                this.arrivals?.noted(window, info, {lazy: true});
             return;
         }
         info.fresh = true;

@@ -3,16 +3,21 @@
 // the keyboard stays where it is; the pill says "Software update is waiting" with Show, which takes the person there.
 //
 // Asked for, and come forward as before: a window whose launch the shell saw in the last 15 seconds (a startup sequence
-// with its startup id, or for its app: the dock, search, a launch, a link opened with an activation token, which Mutter
-// turns into a sequence too; one that began at or after the last input whatever its app, as Mutter's own rule has it:
-// a token's launch often names no app), a window that opens soon after a shortcut of the person's
-// (gsd-media-keys starts what a custom shortcut runs as a child of its own service, with no startup sequence at all:
-// the display's accelerator-activated says the person pressed it), a window of the focused window's app or one
-// transient for it (Ctrl+N, a dialog), a window started from the focused window (a command typed in a terminal): its
-// process descends from the focused one's, and a window a rule of the person's gives the keyboard.
-// Not covered, on purpose: a window with a parent, which Mutter places by its own rules, and a prompt (a keyring or a
-// password asked for) which a person waits for.
-// The window's own user time is not used: on Wayland Mutter fills it with the time the window was made
+// with its startup id, or for its app: the dock, search, a launch of the shell's; one of the shell's own that began at
+// or after the last input, whatever its app), a window that opens right after a shortcut of the person's that starts
+// things (gsd-media-keys starts what a custom shortcut runs as a child of its own service, with no startup sequence at
+// all: the display's accelerator-activated says the person pressed one; the first window to open in five seconds takes
+// it), a window of the focused window's app or one transient for it (Ctrl+N, a dialog), a
+// window started from the focused window (a command typed in a terminal): its process descends from the focused
+// one's, a window a rule of the person's gives the keyboard, and a prompt (a keyring, a password, a portal's dialog:
+// isPrompt) which a person waits for. A window with a parent from another app, and a dialog, are held like any other.
+//
+// An activation token of Wayland (id <uuid>_TIME<n>) says nothing: every gtk_window_present() makes one, and Mutter
+// itself honours only the ones backed by the keyboard focus. So a window with one is held like the rest. If Mutter
+// activates the held window through a valid token (its user time changes: notify::user-time) it is let be, and the
+// keyboard is given back with the time of the last input, so that Mutter's later activations by token still pass.
+// This stops careless apps, not hostile ones: a client can name any app in a token it makes.
+// The window's own user time is not used to judge it: on Wayland Mutter fills it with the time the window was made
 // (work/spikes.md, R8-01).
 //
 // "Typing" is the last input Mutter saw (Meta.Display.get_last_user_time: a key or a button, a time only, never which key)
@@ -36,8 +41,9 @@ export const HOLD_MS = 1500;
 export const LAUNCH_MS = 15000;
 // How long the pill keeps the window's line, in seconds
 const WAITING_S = 60;
-// How long a shortcut of the person's counts as asking for the window it starts (a cold browser takes seconds)
-export const SHORTCUT_MS = 10000;
+// How long a shortcut of the person's counts as asking for the window it starts (a cold browser takes seconds); the first
+// window to open takes it
+export const SHORTCUT_MS = 5000;
 // How many launches are remembered (each is a few words, and none for longer than LAUNCH_MS)
 const REMEMBERED = 8;
 // How far up the process tree the ancestry looks
@@ -52,9 +58,9 @@ export function since(now, then) {
 const notBefore = (a, b) => since(a, b) < 0x80000000;
 
 // Whether a launch the shell saw asks for this window, within LAUNCH_MS: it names it (by its startup id, or by its app,
-// the launch's desktop file, whose basename is the app's id), or it began at or after the last input, whatever its app
-// (Mutter's own rule for a token: a link opened from a chat app has a launch with no app, and is newer than the click;
-// one the person typed past is not asked for, as Mutter itself does not give it the keyboard either)
+// the launch's desktop file, whose basename is the app's id), or it is one of the shell's own (id gnome-shell/...) that
+// began at or after the last input, whatever its app. Never an activation token of Wayland (<uuid>_TIME<n>) by its time:
+// any app makes them for itself
 export function launched(sequences, startupId, appId, now, lastInput = null) {
     for (const seq of sequences) {
         if (since(now, seq.timestamp) > LAUNCH_MS)
@@ -63,10 +69,17 @@ export function launched(sequences, startupId, appId, now, lastInput = null) {
             return true;
         if (appId && seq.app && seq.app.split('/').pop() === appId)
             return true;
-        if (lastInput !== null && notBefore(seq.timestamp, lastInput))
+        if (lastInput !== null && seq.id.startsWith('gnome-shell/') && notBefore(seq.timestamp, lastInput))
             return true;
     }
     return false;
+}
+
+// Whether a window is a prompt a person waits for (a keyring or a password asked for, a portal's dialog, an askpass),
+// by its class and its sandboxed app id: it comes forward whoever asked
+const PROMPTS = /^(?:gcr-prompter|gcr-viewer|org\.gnome\.keyring\.[a-z.]*|gnome-keyring[a-z-]*|xdg-desktop-portal[a-z-]*|org\.freedesktop\.impl\.portal\.[A-Za-z.]*|org\.freedesktop\.portal\.[A-Za-z.]*|pinentry[a-z0-9-]*|[a-z0-9-]*ssh-askpass[a-z0-9-]*|polkit[a-z0-9-]*|org\.freedesktop\.policykit1[a-z.0-9-]*|org\.kde\.polkit[a-z.0-9-]*|org\.gnome\.seahorse[a-z.]*)$/i;
+export function isPrompt(wmClass, appId) {
+    return [wmClass, appId].some(name => !!name && PROMPTS.test(name.replace(/\.desktop$/, '')));
 }
 
 // The parent's pid in a /proc/PID/stat line ("pid (name) state ppid ..."), or 0; the name may hold spaces and brackets
@@ -99,6 +112,9 @@ export class Arrivals {
             return;
         this._listening = on;
         if (on) {
+            // Any grabbed accelerator: the shell does not say which key it is (its table holds the grabbing service, not the
+            // key), and which key was pressed is not read. A volume key too gives the allowance; it is five seconds and
+            // the first window to open takes it
             global.display.connectObject('accelerator-activated', () => {
                 this._shortcutAt = now();
             }, this);
@@ -116,6 +132,10 @@ export class Arrivals {
         Shell.WindowTracker.get_default().disconnectObject(this);
         this._launches = [];
         this._shortcutAt = null;
+        for (const [window, info] of this._engine._info ?? []) {
+            if (info.arrival?.held)
+                window.disconnectObject(info.arrival);
+        }
     }
 
     // A launch began or finished: it is kept for LAUNCH_MS, after the shell has forgotten it (Mutter drops a sequence the
@@ -130,11 +150,18 @@ export class Arrivals {
 
     // A window was made: what is known now about whether it was asked for (the focused window, and whether
     // the person was typing), and, if they were, the ancestry read started
-    noted(window, info) {
+    // `lazy`: it is judged when Mutter gives it the keyboard, for it is not placed on the strip to be judged there
+    noted(window, info, {lazy = false} = {}) {
         if (!config.keepTyping)
             return;
         const focus = global.display.focus_window;
-        info.arrival = {from: focus && focus !== window ? focus : null, held: false, decided: false, family: null};
+        info.arrival = {from: focus && focus !== window ? focus : null, held: false, decided: false, family: null, at: now(), lazy,
+            shortcut: false};
+        // A shortcut of the person's asks for one window: the first to open
+        if (this._shortcutAt !== null) {
+            info.arrival.shortcut = since(info.arrival.at, this._shortcutAt) <= SHORTCUT_MS;
+            this._shortcutAt = null;
+        }
         if (!info.arrival.from || !this._typing())
             return;
         const pids = new Set([info.arrival.from.get_pid(), ...appOf(info.arrival.from)?.get_pids() ?? []].filter(p => p > 0));
@@ -166,7 +193,8 @@ export class Arrivals {
     // is new and nothing has judged it yet
     waiting(info) {
         const arrival = info?.arrival;
-        return !!arrival && (arrival.held || (info.fresh && !arrival.decided));
+        return !!arrival && (arrival.held || (!arrival.decided &&
+            (info.fresh || (arrival.lazy && since(now(), arrival.at) < HOLD_MS))));
     }
 
     // Whether this window waits: decided once, the first time anything asks (its place on the strip, Mutter's focus on
@@ -179,8 +207,15 @@ export class Arrivals {
             return arrival.held;
         arrival.decided = true;
         arrival.held = !!arrival.from && this._typing() && !this._asked(window, arrival);
-        if (arrival.held && arrival.family !== 'reading')
-            this._tell(window, info);
+        if (arrival.held) {
+            // Mutter activating it through a valid token moves its user time: then the person asked after all
+            window.connectObject('notify::user-time', () => {
+                arrival.activated = true;
+                this.release(window, info, {focus: false});
+            }, arrival);
+            if (arrival.family !== 'reading')
+                this._tell(window, info);
+        }
         return arrival.held;
     }
 
@@ -195,9 +230,12 @@ export class Arrivals {
         if (!from || !this._engine._info?.has(from) || from.minimized)
             return false;
         // Before the next event is handled: a key already on its way lands in the window it was meant for
+        // With the time of the last input, not now: Mutter takes a later activation by a valid token for older than a
+        // newer user time, and would only ask for attention
         GLib.idle_add(GLib.PRIORITY_HIGH, () => {
-            if (global.display.focus_window === window && this._engine._info?.get(window) === info && arrival.held)
-                from.activate(now());
+            if (global.display.focus_window === window && this._engine._info?.get(window) === info && arrival.held &&
+                !arrival.activated)
+                from.activate(global.display.get_last_user_time());
             return GLib.SOURCE_REMOVE;
         });
         return true;
@@ -209,6 +247,7 @@ export class Arrivals {
         if (!arrival?.held)
             return;
         arrival.held = false;
+        window.disconnectObject(arrival);
         if (focus && this._engine._info?.get(window) === info)
             Main.activateWindow(window);
     }
@@ -227,8 +266,11 @@ export class Arrivals {
         if (app && app === appOf(from))
             return true;
         const stamp = now();
-        // A shortcut of the person's, in the last moments
-        if (this._shortcutAt !== null && since(stamp, this._shortcutAt) <= SHORTCUT_MS)
+        // The first window after a shortcut of the person's
+        if (arrival.shortcut)
+            return true;
+        // A prompt
+        if (isPrompt(window.get_wm_class(), window.get_sandboxed_app_id()))
             return true;
         // A rule of the person's that says the window takes the keyboard
         if (ruleFor(window)?.rule?.focus)
