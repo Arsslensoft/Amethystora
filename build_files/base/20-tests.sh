@@ -1434,12 +1434,14 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle unsaved-shutdown" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-dialog)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-gentle)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" unsaved-shutdown)" == true ]]
 for file in modules/agent.js modules/agent/status.js modules/agent/selection.js modules/agent/changes.js stylesheets/agent.css \
-    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js stylesheets/quit.css; do
+    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js modules/quit/unsaved.js modules/quit/unsavedlogic.js \
+    modules/quit/unsaveddbus.js stylesheets/quit.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-agent.css.tpl
@@ -1464,6 +1466,20 @@ grep -q '^stop:' /usr/share/amethystora/just/agent.just
 grep -q '^force-quit STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-dialog STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-gentle STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^unsaved-shutdown STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop unsaved-shutdown maybe >/dev/null 2>&1 && false
+# Nothing unsaved at shutdown (R8-21; manual: windows.md#nothing-unsaved-at-shutdown): on, and a part of GNOME's own end-session dialog, not a
+# second one. What decides has no GNOME in it (node: test-unsaved.mjs, which also reads the three files for a write, a blocking call, a
+# title or an answer given for the person), and the read of the session's inhibitors runs under gjs against a stand-in
+# (test-unsaved-dbus.mjs): four read-only questions, each with a time limit, and nothing that can shut anything down. Show only cancels
+# the dialog (`cancel()`), as its own Cancel does; nothing here confirms it
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/quit/unsavedlogic.js" && false
+grep -qF "Main.endSessionDialog" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qF "dialog.cancel()" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qE "_confirm|ConfirmedShutdown|ConfirmedReboot|ConfirmedLogout|emit_signal" "${UI_EXTENSION}/modules/quit/unsaved.js" && false
+grep -qF "this._unsaved?.disable();" "${UI_EXTENSION}/modules/quit.js"
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-unsaved.mjs
+timeout 90 gjs -m /ctx/build_files/shared/test-unsaved-dbus.mjs
 # The quoted ask: the selected text after --, each line behind a bar, at most 4000 characters, never a question of its own
 grep -q 'ask_quoted "${question}" "$2"' /usr/bin/amethystora-agent
 grep -q 'sed '"'"'s/^/│ /'"'"'' /usr/bin/amethystora-agent
@@ -3818,12 +3834,13 @@ GSETTINGS_BACKEND=memory ame desktop shelf edge >/dev/null
 # Desks (R4-09; manual: desks.md): off for a new account and learning once on; the module, its files and recipe;
 # it starts nothing, shows nothing as markup, and keeps its desks in the account's own folder
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn screen-sizes" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks-learn)" == true ]]
 grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
-    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js stylesheets/desks.css; do
+    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
+    modules/desks/sizeslogic.js modules/desks/sizesdbus.js modules/desks/sizesapply.js stylesheets/desks.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 # Screens come back as you left them (R7-46; manual: desks.md#screens-come-back-as-you-left-them): on; what it keeps has
@@ -3839,6 +3856,29 @@ grep -qF "layouts?.leaving();" "${UI_EXTENSION}/modules/windows/places.js"
 # wrote it meanwhile
 grep -qF 'forgetLayouts();' "${UI_EXTENSION}/modules/desks.js"
 grep -qF 'WRONG_ETAG' "${UI_EXTENSION}/modules/desks/layouts.js"
+# The right size on every screen (R8-07; manual: displays.md#the-right-size-on-every-screen): on. What decides has no GNOME in it, so node
+# checks it (test-screen-sizes.mjs) and gjs the talk with Mutter against a stand-in (test-screen-sizes-dbus.mjs); nothing in
+# the three files blocks the shell or starts a process, Mutter is asked only for its state and its outputs and told only
+# a configuration that is temporary (no countdown, nothing in monitors.xml), and what is remembered goes when it is turned off
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" screen-sizes)" == true ]]
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizeslogic.js" && false
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizesapply.js" && false
+[[ -z "$(grep -nE '_sync\(|file_get_contents|load_contents\(|file_test|query_exists|\.spawn_sync|wait_check\(|communicate_utf8\(|Subprocess|spawn|get_title|use_markup = true' \
+    "${UI_EXTENSION}/modules/desks/sizes.js" "${UI_EXTENSION}/modules/desks/sizesdbus.js" "${UI_EXTENSION}/modules/desks/sizeslogic.js" \
+    "${UI_EXTENSION}/modules/desks/sizesapply.js")" ]]
+# Nothing is sent to Mutter while GNOME's "keep these display settings?" waits (any apply would cancel its countdown): the one place
+# that sends, sizesapply.js, asks the gate first, and sizes.js listens for the shell's confirm-display-change
+grep -qF "changeScales" "${UI_EXTENSION}/modules/desks/sizes.js"
+grep -qF "confirm-display-change" "${UI_EXTENSION}/modules/desks/sizes.js"
+[[ "$(grep -c "await apply(" "${UI_EXTENSION}/modules/desks/sizesapply.js")" == 1 ]]
+[[ -z "$(grep -n "apply(" "${UI_EXTENSION}/modules/desks/sizes.js" | grep -v "changeScales\|_apply\|apply: back\|apply(wanted\|// ")" ]]
+grep -qF 'const TEMPORARY = 1;' "${UI_EXTENSION}/modules/desks/sizesdbus.js"
+[[ "$(grep -ohE "call\('[A-Za-z]+'" "${UI_EXTENSION}/modules/desks/sizesdbus.js" | sort -u | paste -sd ' ')" == \
+    "call('ApplyMonitorsConfig' call('GetCurrentState' call('GetResources'" ]]
+grep -qF 'forgetSizes();' "${UI_EXTENSION}/modules/desks.js"
+grep -q '^screen-sizes STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop screen-sizes maybe >/dev/null 2>&1 && false
+GSETTINGS_BACKEND=memory ame desktop screen-sizes off >/dev/null
 # The flat battery's Not yet has a key of its own, bound only while its card shows; the card is after a call and a
 # recording in the pill, whose controls are only there
 grep -qF "Main.wm.addKeybinding(HOLD_KEY" "${UI_EXTENSION}/modules/power/flat.js"
@@ -4042,6 +4082,8 @@ grep -qF "get('workspaces')?.arriving?.(window)" "${UI_EXTENSION}/modules/motion
 "${NODE[@]}" /ctx/build_files/shared/test-sets.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-flat-battery.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-desk-layouts.mjs
+"${NODE[@]}" /ctx/build_files/shared/test-screen-sizes.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-screen-sizes-dbus.mjs
 # The Super card's section of the app in front (windows/appkeys.js): every file of shortcuts the image ships is one the card
 # takes, and kitty's keys are those the image's kitty.conf sets (appkeysdata.js, which has no GNOME in it, under node);
 # the files are read asynchronously, never in the shell's main loop

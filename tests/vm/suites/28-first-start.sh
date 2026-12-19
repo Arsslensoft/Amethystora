@@ -9,7 +9,7 @@
 #   - the app grid's six folders and the row of the apps used most.
 # The lab renders in software, where GNOME turns animations off: the new account's shell is started with
 # --force-animations (a drop-in of its own user unit), and the lab's Eval extension is its, as in the other suites.
-# vmlab-paths: @ui/*hints* @ui/*hello* @ui/*firstlook* @ui/*appgrid* @sf/usr/share/amethystora/user-setup.hooks.d/* @sf/usr/libexec/amethystora-layout-offer @sf/*just/desktop.just @sf/usr/share/gnome-shell/extensions/amethystora-transitions* @sf/usr/libexec/amethystora-if-found @ui/modules/found.js apps/control/src/welcome.rs apps/phone-setup/* apps/qr/* @sf/usr/bin/amethystora-phone-setup
+# vmlab-paths: @ui/*hints* @ui/*hello* @ui/*firstlook* @ui/*appgrid* @sf/usr/share/amethystora/user-setup.hooks.d/* @sf/usr/libexec/amethystora-layout-offer @sf/*just/desktop.just @sf/usr/share/gnome-shell/extensions/amethystora-transitions* @sf/usr/libexec/amethystora-if-found @ui/modules/found.js apps/control/src/welcome.rs apps/phone-setup/* apps/qr/* @sf/usr/bin/amethystora-phone-setup @ui/*desks*
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io

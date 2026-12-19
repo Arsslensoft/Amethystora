@@ -2101,6 +2101,21 @@ image: the translator is compiled on the person's machine when they ask (see the
   *Screens come back as you left them* (R7-46, `desk-windows`) keeps in `desks.json` `layouts` app IDs and numbers only, never a title (`20-tests.sh`
   greps `get_title`); `seen` is a counter of visits, not a time, so no habit is on disk; writes go through one queue guarded by the file's etag, and
   the key off by any route deletes the layouts. The update that does not start is R7-52, under The Updates app.
+- **Screens** (`desks/sizes.js` with `desks/sizeslogic.js` and `desks/sizesdbus.js`; `quit/unsaved.js` with its logic and dbus files; round 8). *The right size on every
+  screen* (R8-07, `desks screen-sizes`, on, a part of Desks like R7-46) offers a scale to a screen connected for the first time, on one card on that screen (Smaller, Keep,
+  Larger), from its real size (`GetResources`, never `GetCurrentState`, which has none on GNOME 51: `width-mm`, `height-mm`, `connector-type`, the EDID's CEA block) and kind,
+  and brings a kept scale back with the screen. **A dock sends bursts of `monitors-changed`**: the signal only restarts a 400 ms timer, an identical layout (each real
+  screen's key and scale) is skipped, Mutter is asked only when a screen needs a card or its kept scale, and the one actor is the card. The only write to Mutter is
+  `ApplyMonitorsConfig` as the *temporary* method (no GNOME countdown, nothing in monitors.xml), built from the state as it is with the other logical monitors moved by the
+  change of this one's size and the whole checked as Mutter checks it (`planScales`; if it cannot be made valid nothing is sent), at most three in a minute counting the card's previews, and **none while GNOME's "keep these display settings?" is waiting** (any apply cancels its countdown and Revert with it: `sizesapply.js`'s gate, the shell's `confirm-display-change`; a change of a screen that stayed is learned only after a confirmation was asked, i.e. made for good; one without it, Mutter putting a layout back or a person's temporary `gdctl` change, is neither learned nor put back, and a kept scale comes back only when the screen appears), none that would end a monitor's lease;
+  `20-tests.sh` greps that no other DisplayConfig method is called. A screen is its maker, model and serial, and its connector too where the serial says nothing (two LG monitors here
+  share one, the laptop panel has none), kept as a 12-hex hash with its scale and the day, in `~/.local/state/amethystora/screens.json` (Plain, 0600, 64 screens, read through `lib/recentlist.js` with a 64 KiB
+  limit); screens there at the start are learned as they are, never asked about, and a scale the person sets in Settings is the one kept. Off forgets the file.
+  *Nothing unsaved at shutdown* (R8-21, `quit unsaved-shutdown`, on) extends GNOME's end-session dialog (`Main.endSessionDialog`, `opened`): below its list, each app that holds a
+  logout inhibitor gets its reason in its own words, its windows as `Clutter.Clone`s and **Show**, which only ever **cancels** the dialog and activates the app's most recently
+  used window (the next at each press, in memory); `GetToplevelXid` is gone in GNOME 51, so it is by app, never "this window". The inhibitors are read with four async
+  read-only calls, each ended within 1.5 s and when the dialog closes; nothing is written or read from a file, nothing is held, and the dialog's own countdown and buttons are
+  not touched, so a logout is never later because of it. It never answers the dialog (`20-tests.sh` greps `_confirm`, `emit_signal`).
 - **Truth** (`tools/reach.js`, `pill/stick.js`, `power/slept.js`, `/usr/libexec/amethystora-sleep-report`): **say less where the machine cannot know**.
   *Is it me or the internet?* (R7-37, `network-reach`) runs only while a Wi-Fi or Wired menu is open: one ping to the router, and the name lookup is
   NetworkManager's own connectivity-check address, read from it and only while that check is on (`20-tests.sh` fails on a host written into

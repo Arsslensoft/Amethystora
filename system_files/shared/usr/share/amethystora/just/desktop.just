@@ -4644,6 +4644,63 @@ frozen-gentle STATE="":
             ;;
     esac
 
+# The right size on every screen: the first time a screen is connected, the size of the text is picked from its real size and
+# kind and shown on one card on that screen (Smaller, Keep, Larger); what you keep comes back with it. Off forgets them (STATE:
+# on or off; without it, it flips)
+[positional-arguments]
+screen-sizes STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.desks
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" screen-sizes)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" screen-sizes true
+            echo "$(gettext "The right size on every screen: on. A screen connected for the first time asks whether its text is the right size.")"
+            ;;
+        off)
+            gsettings set "${schema}" screen-sizes false
+            echo "$(gettext "The right size on every screen: off. Screens keep the size they have, and what was remembered is forgotten.")"
+            ;;
+        *)
+            echo "usage: ame desktop screen-sizes on|off"
+            exit 64
+            ;;
+    esac
+
+# Nothing unsaved at shutdown: Power off, Restart and Log out show the windows of the apps that hold the session, as pictures
+# you can press Show on (STATE: on or off; without it, it flips)
+[positional-arguments]
+unsaved-shutdown STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" unsaved-shutdown)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" unsaved-shutdown true
+            echo "$(gettext "Nothing unsaved at shutdown: on. Power off, Restart and Log out show the windows of the apps that are holding things up.")"
+            ;;
+        off)
+            gsettings set "${schema}" unsaved-shutdown false
+            echo "$(gettext "Nothing unsaved at shutdown: off. GNOME's own list of app names, as it was.")"
+            ;;
+        *)
+            echo "usage: ame desktop unsaved-shutdown on|off"
+            exit 64
+            ;;
+    esac
+
 # Text shortcuts: a shortcut you type, then a space, becomes its text in apps that use GNOME's input method (STATE: on or
 # off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]

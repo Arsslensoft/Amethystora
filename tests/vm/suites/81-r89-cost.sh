@@ -42,6 +42,8 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling wallpaper-drift true'   # R9-16
     'org.gnome.shell.extensions.amethystora-ui.tiling carry-drift true'   # R8-05
     'org.gnome.shell.extensions.amethystora-ui.tiling rest-hidden true'   # R8-19 (rest-apps is empty and the VM is on mains: the switch's idle cost only; the rest itself is measured on a real machine)
+    'org.gnome.shell.extensions.amethystora-ui.desks screen-sizes true'   # R8-07 (the lab has one virtual screen: the key's idle cost only; a connected screen's card is the real machine's)
+    'org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown true'   # R8-21 (nothing exists while the dialog is closed: one signal)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

@@ -534,6 +534,7 @@ org.gnome.shell.extensions.amethystora-ui.screenshot capture-pin true
 org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled false
 org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog true
 org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle true
+org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown true
 org.gnome.shell.extensions.amethystora-ui.privacy shield 'tile'
 org.gnome.shell.extensions.amethystora-ui.privacy network-apps false
 org.gnome.desktop.input-sources per-window false
@@ -560,6 +561,7 @@ org.gnome.shell.extensions.amethystora-ui.focus trigger-sleep false
 org.gnome.shell.extensions.amethystora-ui.focus work-apps ['org.gnome.Calendar.desktop']
 org.gnome.shell.extensions.amethystora-ui.shelf shelf 'off'
 org.gnome.shell.extensions.amethystora-ui.desks desks false
+org.gnome.shell.extensions.amethystora-ui.desks screen-sizes true
 org.gnome.shell.extensions.amethystora-ui.dock magnify 'lift'
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD', '~/Projects', '/srv/share']
 org.gnome.shell.extensions.amethystora-ui.dock folders {\"Jeux d'enfants\": ['org.gnome.Nautilus.desktop', 'firefox.desktop']}"
@@ -680,8 +682,8 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.touch = {"touch-mode": "follow", "pen-ring-tools": ["area", "back"]}
     | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false, "measure": false}
     | .settings.deskwidgets = {"enabled": true}
-    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true}
-    | .settings.quit = {"frozen-dialog": false, "frozen-gentle": false}
+    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true, "screen-sizes": false}
+    | .settings.quit = {"frozen-dialog": false, "frozen-gentle": false, "unsaved-shutdown": false}
     | .settings.privacy = {"shield": "attention", "network-apps": true}
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
     | .settings.keyboard = {"delay": 300} | .settings.paste = {"gtk-enable-primary-paste": false}
@@ -732,8 +734,10 @@ grep -qxF "  ~ the screenshot's measure: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the desktop widgets' enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ the shelf'"'"'s shelf: "edge", in place of "off"' <<<"${out}"
 grep -qxF "  ~ the desks' desks: true, in place of false" <<<"${out}"
+grep -qxF "  ~ the desks' screen-sizes: false, in place of true" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-dialog: false, in place of true" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-gentle: false, in place of true" <<<"${out}"
+grep -qxF "  ~ force quit's unsaved-shutdown: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the privacy settings'"'"' shield: "attention", in place of "tile"' <<<"${out}"
 grep -qxF "  ~ the privacy settings' network-apps: true, in place of false" <<<"${out}"
 # The keyboard GNOME keeps out of sight (spec-keys): each window's layout, the xkb options, the repeat delay (a uint32,
@@ -757,6 +761,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio pause-on
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.shelf shelf "edge"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks true" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks screen-sizes false" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-transitions reveal false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints enabled false" "${LOG}"
@@ -782,6 +787,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot mea
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.privacy shield "attention"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.privacy network-apps true" "${LOG}"
 grep -qx "flatpak install --system --noninteractive flathub org.gnome.Maps" "${LOG}"

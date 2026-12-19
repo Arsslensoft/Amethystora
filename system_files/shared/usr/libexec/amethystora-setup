@@ -227,7 +227,7 @@ EMOJI_KEYS='{"skin-tone": ["s", ["none", "light", "medium-light", "medium", "med
 # The not-responding question in the image's look, and its half minute only greyed first. Never force-quit, its key,
 # which the keybindings part keeps.
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"]}'
+QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"], "unsaved-shutdown": ["b"]}'
 # Rounded corners on a laptop's own screen
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS='{"round-corners": ["b"]}'
@@ -283,7 +283,7 @@ SHELF=org.gnome.shell.extensions.amethystora-ui.shelf
 SHELF_KEYS='{"shelf": ["s", ["off", "edge", "shake"]]}'
 # Desks, on or off and whether they learn; never the desks themselves, which name this machine's screens by serial number
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-DESKS_KEYS='{"desks": ["b"], "desks-learn": ["b"], "desk-windows": ["b"]}'
+DESKS_KEYS='{"desks": ["b"], "desks-learn": ["b"], "desk-windows": ["b"], "screen-sizes": ["b"]}'
 # Focus profiles: the two triggers and what each of Work, Games and Sleep does. Never profile, ends and off-at (what is on
 # now) or a profile's set (a saved set is this machine's state). The apps let through are launchers by their ID.
 FOCUS=org.gnome.shell.extensions.amethystora-ui.focus

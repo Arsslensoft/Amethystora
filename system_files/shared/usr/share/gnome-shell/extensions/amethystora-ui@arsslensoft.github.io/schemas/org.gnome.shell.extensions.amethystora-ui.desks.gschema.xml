@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The keys of the desks module (modules/desks.js, plans/beyond/spec-r4-shelf.md): whether a set of screens brings back
      the sound output, the dock's place, a Focus profile and the power mode. The desks themselves are in
-     ~/.config/amethystora/desks.json. Written by ame desktop desks, Control and the setup file. -->
+     ~/.config/amethystora/desks.json. Written by ame desktop desks, Control and the setup file. The size of the text on each
+     screen (R8-07, modules/desks/sizes.js) is kept in ~/.local/state/amethystora/screens.json and written by
+     ame desktop screen-sizes, Control and the setup file as well. -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.amethystora-ui.desks" path="/org/gnome/shell/extensions/amethystora-ui/desks/">
     <key name="desks" type="b">
@@ -18,6 +20,11 @@
       <default>true</default>
       <summary>Screens come back as you left them</summary>
       <description>When a set of screens comes back, every window goes back to its screen, place and size, in the tiling and the classic layout alike. Which app, its place and a hash of the screen are kept in the account's desks.json, never a title. It needs no desk set up.</description>
+    </key>
+    <key name="screen-sizes" type="b">
+      <default>true</default>
+      <summary>The right size on every screen</summary>
+      <description>The first time a screen is connected, the size of the text is picked from its real size and kind (laptop screen, desk monitor, TV) and shown on one card on that screen: Text this size? Smaller, Keep, Larger. What you keep comes back with that screen. Only a hash of the screen and its size are kept, in the account's state folder. Turning it off forgets them.</description>
     </key>
   </schema>
 </schemalist>
