@@ -1252,6 +1252,23 @@ PRESENT_SCHEMA=org.gnome.shell.extensions.amethystora-ui.present
     "${UI_EXTENSION}/modules/present.js" "${UI_EXTENSION}/modules/present" "${UI_EXTENSION}/modules/deskwidgets.js" \
     "${UI_EXTENSION}/modules/screenshot" "${UI_EXTENSION}/schemas/${PRESENT_SCHEMA}.gschema.xml" \
     /usr/share/amethystora/themed/shell-present.css.tpl)" ]] || { echo "present names another maker's feature"; exit 1; }
+# Clean room, rounds 8 and 9: the tiling's modules (the ones these rounds added are arrivals, back, carry, depth, folds, naps, pairs, whole and
+# widths; the grep is on the whole tiling, which was clean before them and stays so), its sheet, template and schema name no other tiler's or
+# desktop's product, in what a person sees or in what a thing is called. A format is named by what it is, never by the product that writes it.
+# Two lists: names that no ordinary word contains (anywhere, either case), and names that are ordinary words or short (as whole words, a name
+# of its own only: `slow sway` is the wallpaper's, `Sway` is the compositor's; a lowercase name is found inside camelCase too, `niriStyle`).
+# Run over the whole extension, which names none of them.
+OTHER_MAKERS='paperwm|swayfx|swaywm|hyprland|hyprscroller|i3wm|bspwm|awesomewm|xmonad|pop[ _-]?shell|pop!_os|krohnkite|karousel|bismuth|polonium|wayfire|material[ _-]shell|tiling[ _-]assistant|glazewm|fancyzones|powertoys|yabai|komorebi|aerospace|macos|mac os|tahoe|genie|mission control|stage manager|exposé'
+OTHER_MAKERS_WORDS='(?<![a-z])(?i:niri|kwin|qtile|dwm|gtile)(?![a-z])|(?<![A-Za-z0-9])i3(?![A-Za-z0-9])|(?<![A-Za-z])(Sway|SWAY|River|COSMIC|Cosmic|Forge|Spotlight|Quick Look)(?![a-z])'
+# Lines of the files and folders named (or of the text on standard input) that name one
+makers_in() { grep -rniE -- "${OTHER_MAKERS}" "$@"; grep -rnP -- "${OTHER_MAKERS_WORDS}" "$@"; }
+makers_in_text() { local text; text="$(cat)"; grep -iE -- "${OTHER_MAKERS}" <<<"${text}"; grep -P -- "${OTHER_MAKERS_WORDS}" <<<"${text}"; }
+for module in arrivals back carry depth folds naps pairs whole widths; do
+    test -s "${UI_EXTENSION}/modules/tiling/${module}.js"
+done
+[[ -z "$(makers_in "${UI_EXTENSION}/modules/tiling.js" "${UI_EXTENSION}/modules/tiling" "${UI_EXTENSION}/stylesheets/tiling.css" \
+    "${UI_EXTENSION}/schemas/org.gnome.shell.extensions.amethystora-ui.tiling.gschema.xml" /usr/share/amethystora/themed/shell-tiling.css.tpl)" ]] ||
+    { echo "the tiling names another maker's product"; exit 1; }
 for file in modules/present.js modules/present/mark.js modules/present/scribble.js modules/deskwidgets.js \
     modules/screenshot/pins.js modules/screenshot/picture.js stylesheets/present.css stylesheets/deskwidgets.css; do
     test -s "${UI_EXTENSION}/${file}"
@@ -1934,6 +1951,13 @@ grep -nE '_sync|file_get_contents' /usr/libexec/amethystora-move-in-share && fal
 test -x /usr/libexec/amethystora-dotfiles
 grep -q '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just
 bash /ctx/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
+# ...and no product in what a person sees of it. The two parsers read formats (a line of `bindsym`, a section in braces), which they must name to
+# read them and never by the product that writes them: the helper's own words (the strings it passes to _(), say(), print(), die(), Problem() and
+# help=, in either kind of quote), the manual's page and the comment above the recipe in the list, against the names above
+[[ -z "$({ grep -ohE '(_|say|print|die|Problem|error|warn)\(f?("([^"\\]|\\.)*"|'"'"'([^'"'"'\\]|\\.)*'"'"')|help=f?("([^"\\]|\\.)*"|'"'"'([^'"'"'\\]|\\.)*'"'"')' /usr/libexec/amethystora-dotfiles
+    cat /usr/share/amethystora/manual/dotfiles.md
+    awk '/^#/ { block = block $0 "\n"; next } /^\[/ { next } /^dotfiles \*ARGS:/ { printf "%s", block } { block = "" }' /usr/share/amethystora/just/setup.just; } | makers_in_text)" ]] ||
+    { echo "Bring your dotfiles names another maker's product to the person"; exit 1; }
 # Set up with your phone (R9-14): a window of the apps' one program (a hard link), the camera's reading shared with the Vault, the page's one listener
 # told to the watcher, the firewall helper that opens its port for a session, and an entry in Control that is offered only with a camera and Wi-Fi
 test -x /usr/bin/amethystora-phone-setup
@@ -1997,6 +2021,23 @@ for file in "${UI_EXTENSION}/modules/pointer/edges.js" "${UI_EXTENSION}/modules/
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'timeout_add_seconds|setInterval|[a-z]_sync\(|file_get_contents|add_filter|XInput|libinput|/dev/input|key-press|key-release|St\.|Clutter\.Actor|captured-event|motion-event|position-invalidated')" ]]
 done
 [[ "$(grep -c 'GLib.timeout_add' "${UI_EXTENSION}/modules/pointer/crossing.js")" == 1 ]]
+# No key reader (the plan's test, one grep): the files of R8-01, R8-12 and R8-22 may know that a key went down, never which, and take no stage-wide
+# hook on the keyboard: no Clutter.Event.add_filter, XInput, libinput or /dev/input, no `captured-event` or key signal, no key's symbol, code or
+# character, no KeyController. R9-15's whole.js is not on this list: it reads the keys of its own find box inside its own grab (checked below, with
+# the hooks that are never allowed). THE FILES OF R9-01 AND R9-07 (the keys branch: lib/keylayout.js, lib/layoutkeys.js, keys/letters.js and
+# keys/letterlogic.js there) ARE ADDED TO NO_KEY_READER AT THE MERGE, where their own greps now stand.
+KEY_READER='Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|captured-event|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController'
+NO_KEY_READER=(
+    tiling/arrivals.js                                        # R8-01
+    hints.js hints/longway.js hints/state.js                  # R8-12 (the module that reads its key, the tips and the state)
+    pointer.js pointer/typing.js pointer/keyboards.js         # R8-22
+    pointer/edges.js pointer/crossing.js                      # R8-08
+    # R9-01, R9-07: add here at the merge
+)
+for file in "${NO_KEY_READER[@]}"; do
+    test -s "${UI_EXTENSION}/modules/${file}"
+    [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}" | grep -nE "${KEY_READER}")" ]] || { echo "${file} reads keys"; exit 1; }
+done
 # Search results you can act on (R8-24), on: Tab in the search box
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search actions)" == true ]]
 grep -q '^search-actions STATE="":' /usr/share/amethystora/just/desktop.just

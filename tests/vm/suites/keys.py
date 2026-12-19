@@ -33,6 +33,9 @@ KEYS = {
     "volumeup": 115, "volumedown": 114,
     "semicolon": 39, "period": 52, "comma": 51, "pagedown": 109, "pageup": 104, "insert": 110, "menu": 127,
 }
+# More keys (one line each, apart from the table above so that another suite's addition above merges cleanly)
+KEYS["apostrophe"] = 40
+KEYS["delete"] = 111
 for i, c in enumerate("1234567890"):
     KEYS[c] = 2 + i
 for row, start in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
