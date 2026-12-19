@@ -88,6 +88,30 @@
     background-color: rgba(0, 0, 0, 0.6);
 }
 
+/* The whole strip at once (R9-15): the shade over the wallpaper, each window, the chosen one, and the find box */
+.amethystora-tiling-whole-shade {
+    background-color: rgba(0, 0, 0, 0.35);
+}
+
+.amethystora-tiling-whole-card {
+    border-radius: 12px;
+    border: 6px solid transparent;
+}
+
+.amethystora-tiling-whole-card:hover {
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.amethystora-tiling-whole-card:checked {
+    border-color: -st-accent-color;
+}
+
+.amethystora-tiling-whole-find {
+    font-size: 14pt;
+    padding: 8px 14px;
+    border-radius: 999px;
+}
+
 .amethystora-tiling-card {
     border-width: 8px;
     border-style: solid;

@@ -17,8 +17,16 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {adjustAnimationTime} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import * as Layout from './layout.js';
+import {Arrivals} from './arrivals.js';
+import {Back} from './back.js';
+import {Folds} from './folds.js';
+import {Pairs} from './pairs.js';
+import {Whole} from './whole.js';
+import {Depth} from './depth.js';
+import {Naps} from './naps.js';
 import {config, forget, preferredWidth, ruleFor} from './config.js';
 import {Screens} from './screens.js';
+import {Widths} from './widths.js';
 import {WorkspaceBackgrounds} from './backgrounds.js';
 
 // How long an app has to answer a new size: a size it reports later than that is its own choice, which the strip
@@ -72,6 +80,8 @@ export class Strip {
         this.selected = null;
         // While centring: which half the window was in before, to put it back there
         this.side = 0;
+        // The columns folded at its far end, and where they stood (folds.js, R8-25)
+        this.fold = null;
     }
 
     get windows() {
@@ -101,6 +111,23 @@ export class Engine {
         this._glides = new Map();
         this.session = null;
         this.dragging = null;
+        // Whether a new window was asked for, or waits while the person types (arrivals.js, R8-01)
+        this.arrivals = new Arrivals(this);
+        // The width a person gives an app twice, offered as its own (widths.js, R8-02)
+        this.widths = new Widths(this);
+        // The columns unused for hours, folded into one at the far end (folds.js, R8-25)
+        this.folds = new Folds(this);
+        // The way back after another app made the strip jump (back.js, R8-09)
+        this.back = new Back(this);
+        // Two neighbours shown together (pairs.js, R8-06)
+        this.pairs = new Pairs(this);
+        // The whole strip at once (whole.js, R9-15)
+        this.whole = new Whole(this);
+        // The wallpaper follows the strip (depth.js, R9-16)
+        this.depth = new Depth(this);
+        // Rest what you're not looking at (naps.js, R8-19)
+        this.naps = new Naps(this);
+        this._focused = null;
         this._connectors = connectors();
         // Something drawn over the strips that the focus box gives way to
         this.boxHidden = 0;
@@ -144,6 +171,13 @@ export class Engine {
 
     // suspend: the screen is locking. What the strips are is kept for unlock, and everything drawn is put back.
     disable(suspend = false) {
+        // First, and whatever comes next: an app that rests must be woken even if something below throws
+        try {
+            this.naps?.disable();
+        } catch (e) {
+            console.error(`Amethystora UI: resting apps were not woken cleanly: ${e.message}`);
+        }
+        this.naps = null;
         global.display.disconnectObject(this);
         global.window_manager.disconnectObject(this);
         global.workspace_manager.disconnectObject(this);
@@ -153,6 +187,16 @@ export class Engine {
         this.screens = null;
         this.backgrounds?.disable();
         this.backgrounds = null;
+        this.arrivals?.disable();
+        this.arrivals = null;
+        this.back?.disable();
+        this.back = null;
+        this.widths?.disable();
+        this.widths = null;
+        this.whole?.destroy();
+        this.whole = null;
+        this.depth?.disable();
+        this.depth = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;
@@ -283,18 +327,32 @@ export class Engine {
     // ---- Windows coming and going ----
 
     _created(window) {
-        if (window.get_window_type() !== Meta.WindowType.NORMAL)
+        // A dialog (an X11 window of that type; on Wayland a dialog is a window with a parent) is judged for the keyboard
+        // and nothing more
+        const type = window.get_window_type();
+        const dialog = type === Meta.WindowType.DIALOG || type === Meta.WindowType.MODAL_DIALOG;
+        if (type !== Meta.WindowType.NORMAL && !dialog)
+            return;
+        if (dialog && window.is_override_redirect())
             return;
         const info = this._track(window);
-        if (!this.tileable(window))
+        if (!this.tileable(window)) {
+            // A window the strip does not tile (sticky, with a parent, a dialog) takes the keyboard as Mutter gives it,
+            // unless it opened unasked while the person typed: judged when Mutter gives it the keyboard. A previewer is
+            // the person's own doing
+            if (!isPreviewer(window))
+                this.arrivals?.noted(window, info, {lazy: true});
             return;
+        }
         info.fresh = true;
+        this.arrivals?.noted(window, info);
         // Every new tiled window gets the keyboard once it is drawn, whatever GNOME thought of its asking, unless
-        // a rule opened it on another workspace without going there
+        // a rule opened it on another workspace without going there, or it opened unasked while the person typed
         let drawn = false;
         window.get_compositor_private()?.connectObject('first-frame', () => {
             drawn = true;
-            if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)))
+            if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)) &&
+                !this.arrivals?.held(window, info))
                 activate(window);
             if (info.refullscreen)
                 this._refullscreen(window, info);
@@ -304,9 +362,12 @@ export class Engine {
             if (!info.fresh || !this._info?.has(window))
                 return;
             info.fresh = false;
-            // A dialog says whose it is after it is made: it floats, as GNOME has it
-            if (!this.tileable(window))
+            // A dialog says whose it is after it is made: it floats, as GNOME has it, and is judged for the keyboard when
+            // Mutter gives it
+            if (!this.tileable(window)) {
+                this.arrivals?.lazily(info);
                 return;
+            }
             // A window a saved set is opening goes to the set's workspace and its place there (workspaces/sets.js)
             const claim = this.tiling._ext.modules?.get('workspaces')?.claim?.(window);
             if (claim && this.placeClaimed(window, claim, {drawn})) {
@@ -319,7 +380,7 @@ export class Engine {
             if (rule.scratch_layer) {
                 this.float(window, {glide: false});
                 this._centreFloated(window, info, drawn);
-                if (drawn)
+                if (drawn && !this.arrivals?.held(window, info))
                     activate(window);
                 return;
             }
@@ -340,11 +401,13 @@ export class Engine {
             const position = this.tiling.openPosition;
             const near = strip.selected;
             const stacked = near && (position === Open.DOWN || position === Open.UP);
-            this.insert(window, strip, stacked ? {appear: true, position: Open.RIGHT} : {appear: true});
+            // Unasked while the person types: in its place, with the strip and the keyboard left where they are
+            const held = this.arrivals?.held(window, info);
+            this.insert(window, strip, stacked ? {appear: true, position: Open.RIGHT, keep: held} : {appear: true, keep: held});
             if (stacked) {
                 this._after(window, info, PULL_IN, () => {
                     if (this.stripOf(window) === strip && this.stripOf(near) === strip && !window.is_fullscreen())
-                        this.insert(window, strip, {position, near});
+                        this.insert(window, strip, {position, near, keep: this.arrivals?.held(window, info)});
                 });
             }
             // A window that opens fullscreen (a game) has been put in the strip as a normal window: it leaves
@@ -357,7 +420,7 @@ export class Engine {
             }
             if (target !== active && rule.focus)
                 target.activate_with_focus(window, global.get_current_time());
-            else if (drawn && !info.elsewhere)
+            else if (drawn && !info.elsewhere && !held)
                 activate(window);
         };
         if (window.get_frame_rect().width > 0)
@@ -560,6 +623,10 @@ export class Engine {
     }
 
     _unmanaging(window) {
+        this.widths?.forget(window);
+        this.back?.forget(window);
+        if (this._focused === window)
+            this._focused = null;
         const strip = this.stripOf(window);
         this.floating.delete(window);
         if (strip) {
@@ -591,9 +658,10 @@ export class Engine {
     // `place` puts it at a given column, or into it at a given row, rather than beside a window. Stacked under or over
     // the selected window, as the open position may say, go only a new window and one put down after carrying it
     // (`position` given); any other (from another workspace or screen, back from floating or minimized, dropped
-    // outside a zone) goes beside it.
+    // outside a zone) goes beside it. `keep` leaves the strip showing the window it showed, and still (R8-01).
     insert(window, strip, options = {}) {
         const {appear = false, place = null} = options;
+        const kept = options.keep && strip.selected !== window ? strip.selected : null;
         let position = options.position ?? this.tiling.openPosition;
         if (options.position === undefined && !appear && (position === Open.DOWN || position === Open.UP))
             position = Open.RIGHT;
@@ -635,13 +703,13 @@ export class Engine {
         } else {
             strip.columns.splice(at[0] + (position === Open.LEFT ? 0 : 1), 0, [window]);
         }
-        strip.selected = window;
+        strip.selected = kept ?? window;
         // A brand-new window appears in its place; one coming from elsewhere glides from where it was
         if (appear)
             info.vis = null;
         else if (!info.vis)
             info.vis = this.visual(window);
-        this.ensureVisible(strip, window, {appear: appear ? window : null});
+        this.ensureVisible(strip, kept ?? window, {appear: appear ? window : null});
         // The strip it came from closes up
         if (old && old !== strip)
             this.closeUp(old);
@@ -663,6 +731,8 @@ export class Engine {
         }
         if (strip.selected === window)
             strip.selected = strip.windows[0] ?? null;
+        // Out of its strip, a window is no one's pair (R8-06)
+        this.pairs?.unpair(window);
         info.strip = null;
         info.target = null;
         const actor = window.get_compositor_private();
@@ -863,7 +933,9 @@ export class Engine {
             return;
         }
         const geo = this.geometry(strip);
-        const column = geo.columns[at[0]];
+        // One of a pair brings the other into view with it, when both fit (R8-06)
+        const pair = this.pairs.column(strip, window, geo, at);
+        const column = pair ?? geo.columns[at[0]];
         const info = this._info.get(window);
         if (window.is_fullscreen()) {
             const monitor = Main.layoutManager.monitors[strip.monitor];
@@ -871,12 +943,15 @@ export class Engine {
         } else if (!config.maximizeFills && maximized(window)) {
             strip.scroll = -column.x;
         } else if (!geo.centred) {
+            const index = pair ? Math.min(at[0], strip.find(this.pairs.partner(window))[0]) : at[0];
             const now = geo.scroll + column.x;
             const shown = now < geo.area.width && now + column.width > 0;
             const previous = from ?? -1;
             const neighbour = previous >= 0 && Math.abs(previous - at[0]) === 1;
-            const start = neighbour || shown || !info.everFocused || info.lastX === null ? now : info.lastX;
-            const x = Layout.placeFocused(geo.area, column, start, strip.mode, at[0], geo.columns.length);
+            // Where the window was last seen, or for a pair where the pair then began
+            const start = neighbour || shown || !info.everFocused || info.lastX === null ? now
+                : info.lastX - (pair ? geo.columns[at[0]].x - column.x : 0);
+            const x = Layout.placeFocused(geo.area, column, start, strip.mode, index, geo.columns.length - (pair ? 1 : 0));
             strip.scroll = Math.round(x - column.x);
         }
         this.layout(strip, {animate, appear});
@@ -899,6 +974,9 @@ export class Engine {
             return;
         const geo = this.geometry(strip);
         const showing = strip.workspace === global.workspace_manager.get_active_workspace();
+        // An app resting with a window coming into view wakes as the glide begins (R8-19)
+        if (showing)
+            this.naps?.glide(strip, geo);
         const duration = animate && showing ? adjustAnimationTime(time) : 0;
         const moving = [];
         for (const [window, rect] of geo.rects) {
@@ -951,6 +1029,7 @@ export class Engine {
                     strip);
             }
             this.updateBox(strip);
+            this.depth?.follow(strip, geo);
         };
         timeline.connect('new-frame', () => step(progress()));
         timeline.connect('stopped', (t, finished) => {
@@ -981,6 +1060,7 @@ export class Engine {
             this._show(window, rect, strip);
         }
         this.updateBox(strip);
+        this.depth?.follow(strip, geo);
         return geo;
     }
 
@@ -993,6 +1073,8 @@ export class Engine {
                 this._info.get(window).lastX = rect.x - geo.area.x;
         }
         this.updateBox(strip);
+        this.depth?.follow(strip, geo);
+        this.naps?.check();
         // A fullscreen window scrolled away, or back: the top bar follows (topbar.js)
         if (strip.windows.some(w => w.is_fullscreen()))
             Main.layoutManager._updateVisibility();
@@ -1174,6 +1256,20 @@ export class Engine {
 
     _focusChanged() {
         const window = global.display.focus_window;
+        // A window that waits (R8-01) was given the keyboard by Mutter as it mapped: it goes back, and the strip stays.
+        // Given it again after that, it is the person's doing: an ordinary window from then on
+        const arriving = window ? this._info.get(window) : null;
+        if (this.arrivals?.waiting(arriving)) {
+            if (this.arrivals?.refocus(window, arriving)) {
+                this._syncBoxes();
+                return;
+            }
+            this.arrivals?.release(window, arriving, {focus: false});
+        }
+        // The window the keyboard was in, whatever it was (a floating one is no window the strip showed)
+        const from = this._focused;
+        if (window)
+            this._focused = window;
         if (this.session || !window) {
             this._syncBoxes();
             return;
@@ -1182,7 +1278,10 @@ export class Engine {
         if (info?.strip) {
             const strip = info.strip;
             const previous = strip.selected ? strip.find(strip.selected)?.[0] ?? -1 : -1;
+            // Wholly off the screen, it makes the strip jump: the way back is offered
+            this.back?.focusing(window, strip, from, info.hidden);
             strip.selected = window;
+            this.folds.used(window, info);
             this._fullscreenAbove(strip, window);
             this.ensureVisible(strip, window, {from: previous});
             info.everFocused = true;
@@ -1226,6 +1325,7 @@ export class Engine {
             info.width = frame.width;
             info.height = frame.height;
             this.ensureVisible(info.strip, window);
+            this.widths?.given(window, {dragged: true});
         }
     }
 
@@ -1539,6 +1639,8 @@ export class Engine {
     }
 
     _monitorsChanged() {
+        // Strips are merged or renumbered: what is folded opens out first
+        this.folds?.unfoldAll();
         // What the strips still hold of the screens as they were (desks/layouts.js)
         this.tiling._ext.modules?.get('desks')?.layouts?.leaving();
         // A navigation is on a strip that is about to be merged or renumbered: it ends first, and quietly
@@ -1618,14 +1720,14 @@ export class Engine {
         remembered.strips = this.strips().map(strip => ({
             workspace: strip.workspace, monitor: strip.monitor, connector: this._connectors?.[strip.monitor],
             columns: strip.columns.map(c => [...c]),
-            scroll: strip.scroll, loose: strip.loose, mode: strip.mode, selected: strip.selected,
+            scroll: strip.scroll, loose: strip.loose, mode: strip.mode, selected: strip.selected, fold: strip.fold ?? null,
         }));
         remembered.windows = new WeakMap();
         for (const [window, info] of this._info) {
-            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck} = info;
+            const {width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky, fromStrip, stuck, usedAt, foldWidth, pair} = info;
             remembered.windows.set(window, {
                 width, height, lastX, everFocused, floatFrame, madeAbove, madeSticky,
-                fromStrip, stuck,
+                fromStrip, stuck, usedAt, foldWidth, pair,
             });
         }
         remembered.floating = new Set(this.floating);
@@ -1647,7 +1749,7 @@ export class Engine {
             if (!workspaces.has(saved.workspace) || monitor < 0 || monitor >= Main.layoutManager.monitors.length)
                 continue;
             const strip = this.strip(saved.workspace, monitor);
-            Object.assign(strip, {scroll: saved.scroll, loose: saved.loose, mode: saved.mode});
+            Object.assign(strip, {scroll: saved.scroll, loose: saved.loose, mode: saved.mode, fold: saved.fold});
             for (const column of saved.columns) {
                 const kept = column.filter(w => alive.has(w) && this.tileable(w) && !w.minimized &&
                     w.located_on_workspace(saved.workspace));

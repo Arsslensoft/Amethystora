@@ -622,6 +622,13 @@ export class Pill {
             this._endNotice();
             return GLib.SOURCE_REMOVE;
         });
+        return notice;
+    }
+
+    // A notice whose moment has passed before its time (the strip's way back, taken by its key): gone, if it is still shown
+    endNotice(notice) {
+        if (notice && this._notice === notice)
+            this._endNotice();
     }
 
     _endNotice() {

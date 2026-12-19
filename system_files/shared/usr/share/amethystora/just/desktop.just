@@ -1532,6 +1532,78 @@ tiling-settings:
     set -euo pipefail
     gnome-extensions prefs amethystora-ui@arsslensoft.github.io
 
+# The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"). WHAT: typing (no window takes
+# the keyboard while you type), widths (each app asked once to open at the width you give it twice), fold (the windows
+# unused for hours fold at the far end; offered, off), back (the way back after another app made the strip jump), pairs
+# (two neighbours paired from the window menu stay in view together; offered, off), whole (the whole strip at once on
+# Super+Alt+W and a four-finger pinch), drift (the wallpaper moves a little with the strip; offered, off), carry (a file
+# dragged to a side of the screen makes the strip drift) or rest (on battery, the apps chosen in the window menu pause
+# while off the screen; offered, off). STATE: on or off. Without STATE it says what WHAT is; without WHAT, all of them
+[positional-arguments]
+strip WHAT="" STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tiling
+    parts=(typing widths fold back pairs whole drift carry rest)
+    usage() {
+        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole|drift|carry|rest] [on|off]"
+        exit 64
+    }
+    # Each part's key, and its name as Control gives it
+    key_of() {
+        case "$1" in
+            typing) echo keep-typing-focus ;;
+            widths) echo learn-widths ;;
+            fold) echo fold-idle ;;
+            back) echo back-after-jump ;;
+            pairs) echo pairs ;;
+            whole) echo whole-strip ;;
+            drift) echo wallpaper-drift ;;
+            carry) echo carry-drift ;;
+            rest) echo rest-hidden ;;
+            *) return 1 ;;
+        esac
+    }
+    title_of() {
+        case "$1" in
+            typing) gettext "No window steals your typing" ;;
+            widths) gettext "Each app opens at its own width" ;;
+            fold) gettext "The far end folds away" ;;
+            back) gettext "Back to where you were" ;;
+            pairs) gettext "Pairs stay together" ;;
+            whole) gettext "The whole strip at once" ;;
+            drift) gettext "The wallpaper follows the strip" ;;
+            carry) gettext "Carry it along the strip" ;;
+            rest) gettext "Rest what you're not looking at" ;;
+        esac
+    }
+    state_of() {
+        if [[ "$(gsettings get "${schema}" "$(key_of "$1")")" == true ]]; then echo on; else echo off; fi
+    }
+    what="${1:-}"
+    state="${2:-}"
+    if [[ -z "${what}" ]]; then
+        for part in "${parts[@]}"; do
+            printf '%-8s %s\n' "${part}" "$(state_of "${part}")"
+        done
+        exit 0
+    fi
+    key="$(key_of "${what}")" || usage
+    case "${state}" in
+        "") state_of "${what}" ;;
+        on)
+            gsettings set "${schema}" "${key}" true
+            echo "$(title_of "${what}"): $(gettext "On")"
+            ;;
+        off)
+            gsettings set "${schema}" "${key}" false
+            echo "$(title_of "${what}"): $(gettext "Off")"
+            ;;
+        *) usage ;;
+    esac
+
 # Windows in the classic layout: snap layouts, the switcher, the Super card, hot corners, show desktop, gestures,
 # places and dimming, and for every layout the drop-down terminal and the scratchpad, keep on top, see-through
 # windows, the frame, sizes for recording and reopening the app just closed:

@@ -264,6 +264,56 @@
       <description>Off, it shows its colour alone.</description>
     </key>
 
+    <!-- Rounds 8 and 9, the strip (ame desktop strip WHAT on|off; the manual's page "strip") -->
+    <key name="keep-typing-focus" type="b">
+      <default>true</default>
+      <summary>A window nobody asked for that opens while you type waits on the strip, and the keyboard stays with you</summary>
+      <description>It takes its place on the strip, the strip does not glide to it, and the pill says it is waiting, with Show. Windows opened from the dock, search, a launch or the window you are in come forward as before.</description>
+    </key>
+    <key name="learn-widths" type="b">
+      <default>true</default>
+      <summary>Given the same width twice, an app is asked once whether to open at it from now on</summary>
+      <description>Remembered, it is a window rule (winprops) with its preferredWidth, which Tiling settings shows and edits.</description>
+    </key>
+    <key name="fold-idle" type="b">
+      <default>false</default>
+      <summary>Windows not used for a while fold into one stack at the far end of the strip</summary>
+      <description>Only on a strip wider than the screen, and only two columns or more. Using any of them opens them out again in the order they had.</description>
+    </key>
+    <key name="fold-after-minutes" type="i">
+      <range min="15" max="1440"/>
+      <default>240</default>
+      <summary>How long a window goes unused before it folds, in minutes</summary>
+    </key>
+    <key name="back-after-jump" type="b">
+      <default>true</default>
+      <summary>After another app makes the strip jump, the pill offers the way back for a minute, and so does jump-back</summary>
+    </key>
+    <key name="whole-strip" type="b">
+      <default>true</default>
+      <summary>Super+Alt+W or four fingers pinched together show the whole strip at once, to pick a window or find one</summary>
+    </key>
+    <key name="wallpaper-drift" type="b">
+      <default>false</default>
+      <summary>The wallpaper moves a little with the strip as it glides (not with reduce motion or in the power saver)</summary>
+    </key>
+    <key name="carry-drift" type="b">
+      <default>true</default>
+      <summary>A file or text dragged out of an app and held at a side of the screen makes the strip drift that way</summary>
+    </key>
+    <key name="rest-hidden" type="b">
+      <default>false</default>
+      <summary>On battery, the apps in rest-apps are paused after five minutes with every window off the screen, and resumed when one comes back</summary>
+    </key>
+    <key name="rest-apps" type="as">
+      <default>[]</default>
+      <summary>The apps (desktop ids) that rest-hidden pauses while off the screen; chosen in the window menu</summary>
+    </key>
+    <key name="pairs" type="b">
+      <default>false</default>
+      <summary>Two neighbours can be paired from the window menu: focusing either shows both, and Super+R sizes them together</summary>
+    </key>
+
     <key name="winprops" type="as">
       <default>[]</default>
       <summary>Window rules</summary>
@@ -670,6 +720,14 @@
     <key name="live-alt-tab-scratch" type="as">
       <default>[]</default>
       <summary>Go through the floating windows, used last first</summary>
+    </key>
+    <key name="whole-strip" type="as">
+      <default><![CDATA[['<Super><Alt>w']]]></default>
+      <summary>Show the whole strip at once, small enough to fit, to pick a window or type to find one (whole-strip)</summary>
+    </key>
+    <key name="jump-back" type="as">
+      <default><![CDATA[['<Super><Alt>BackSpace']]]></default>
+      <summary>Back to the window and place the strip had before another app made it jump (back-after-jump)</summary>
     </key>
     <key name="live-alt-tab-scratch-backward" type="as">
       <default>[]</default>

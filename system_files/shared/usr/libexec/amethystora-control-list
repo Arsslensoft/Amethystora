@@ -418,6 +418,8 @@ gsettings_read animations org.gnome.desktop.interface enable-animations
 # The layout switch, which was read here one process late in the list and took the list over a second with many apps
 gsettings_read tiling org.gnome.shell.extensions.amethystora-ui.tiling enabled
 gsettings_read windows org.gnome.shell.extensions.amethystora-ui.windows
+# The strip's ways of rounds 8 and 9 (ame desktop strip), all keys of the tiling's schema
+gsettings_read strip org.gnome.shell.extensions.amethystora-ui.tiling
 # GNOME's own window settings (ame desktop window-settings)
 gsettings_read wm-prefs org.gnome.desktop.wm.preferences
 read_in_background mutter "${NO_BUS[@]}" gsettings list-recursively org.gnome.mutter
@@ -1292,6 +1294,48 @@ USAGE="ame desktop tiling-settings"
 item desktop tiling-settings action "${ gettext "Tiling settings"; }" \
     "${ gettext "The gaps, the sizes windows step through, how the strip moves, every shortcut and the window rules."; }" "" \
     tiling#tiling-settings
+
+# The strip's ways of rounds 8 and 9 (ame desktop strip WHAT on|off), each a switch of the tiling's, under a heading of
+# their own; they apply once the layout is tiling again
+STRIP="${ said strip; }"
+strip_item() {
+    local what="$1" key="$2" title="$3" text="$4" anchor="$5"
+    [[ "${ ended strip; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+    [[ "${LAYOUT}" == tiling ]] || DETAIL="${ gettext "They apply once the layout is tiling again."; }"
+    switch_choices false ame desktop strip "${what}"
+    USAGE="ame desktop strip ${what} on|off"
+    item desktop "strip-${what}" switch "${title}" "${text}" \
+        "${ [[ "${ value_of "${STRIP}" "${key}" '(true|false)$'; }" == true ]] && echo on || echo off; }" "strip#${anchor}"
+}
+GROUP="${ gettext "The strip"; }"
+strip_item typing keep-typing-focus "${ gettext "No window steals your typing"; }" \
+    "${ gettext "A window you did not ask for that opens while you type waits on the strip; the pill says so, with Show."; }" \
+    no-window-steals-your-typing
+strip_item widths learn-widths "${ gettext "Each app opens at its own width"; }" \
+    "${ gettext "Give an app the same width twice and it is asked, once, whether to open at it from now on."; }" \
+    each-app-opens-at-its-own-width
+strip_item fold fold-idle "${ gettext "The far end folds away"; }" \
+    "${ gettext "Windows you have not used for hours fold into one stack at the end of a long strip; using one opens them out."; }" \
+    the-far-end-folds-away
+strip_item back back-after-jump "${ gettext "Back to where you were"; }" \
+    "${ gettext "When another app makes the strip jump, the pill offers the way back for a minute, and so does Super+Alt+Backspace."; }" \
+    back-to-where-you-were
+strip_item pairs pairs "${ gettext "Pairs stay together"; }" \
+    "${ gettext "Pair two neighbours from the window menu: focusing either shows both, and Super+R sizes them together."; }" \
+    pairs-stay-together
+strip_item whole whole-strip "${ gettext "The whole strip at once"; }" \
+    "${ gettext "Super+Alt+W, or four fingers pinched together, zoom the strip out until all of it fits: click a window or type to find one."; }" \
+    the-whole-strip-at-once
+strip_item drift wallpaper-drift "${ gettext "The wallpaper follows the strip"; }" \
+    "${ gettext "As the strip glides, the wallpaper moves a little the same way. Not with reduce motion or in the power saver."; }" \
+    the-wallpaper-follows-the-strip
+strip_item carry carry-drift "${ gettext "Carry it along the strip"; }" \
+    "${ gettext "Hold a file you drag out of an app at a side of the screen and the strip drifts that way, to drop it in a window further along."; }" \
+    carry-it-along-the-strip
+strip_item rest rest-hidden "${ gettext "Rest what you're not looking at"; }" \
+    "${ gettext "On battery, apps you choose in the window menu pause after five minutes off the screen. A paused app shows no new messages or notifications until you go back to it."; }" \
+    rest-what-youre-not-looking-at
+GROUP=""
 
 GROUP="${ gettext "Windows"; }"
 EXTRA='{"open": "manual"}'

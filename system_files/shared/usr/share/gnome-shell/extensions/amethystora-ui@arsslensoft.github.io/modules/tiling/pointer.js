@@ -16,6 +16,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Layout from './layout.js';
 import {config} from './config.js';
 import {WorkspacePreview, activateQuietly} from './previews.js';
+import {Carry} from './carry.js';
+import {PINCH_IN} from './whole.js';
 
 // The preview's size, the speed of a drag's drift and the gestures' fingers, speed and friction are the settings'
 // (config.js)
@@ -51,6 +53,9 @@ export class Pointer {
     enable() {
         this._edges = [];
         this._buildEdges();
+        // A file dragged out of an app drifts the strip too (carry.js, R8-05)
+        this._carry = new Carry(this._engine);
+        this._carry.enable();
         Main.layoutManager.connectObject('monitors-changed', () => {
             this._buildEdges();
             this._syncMonitorPoll();
@@ -78,6 +83,8 @@ export class Pointer {
     }
 
     disable() {
+        this._carry?.disable();
+        this._carry = null;
         this._endDrag(true);
         this._moving = null;
         this._hidePreview();
@@ -657,7 +664,38 @@ export class Pointer {
             overview.enabled = wanted;
     }
 
+    // Four fingers pinched together show the whole strip (R9-15); spread apart they close it, which the view itself reads
+    // (whole.js: while it is open it holds the grab, and the stage hears none of the gesture). Three are the windows
+    // module's (the app grid and the desktop); a pinch is taken only once it is recognised.
+    _pinch(event) {
+        if (!config.gestures || !config.wholeStrip || event.get_touchpad_gesture_finger_count() !== 4)
+            return Clutter.EVENT_PROPAGATE;
+        const phase = event.get_gesture_phase();
+        if (phase === Clutter.TouchpadGesturePhase.BEGIN) {
+            this._pinching = {tried: false};
+            return Clutter.EVENT_PROPAGATE;
+        }
+        const pinching = this._pinching;
+        if (phase !== Clutter.TouchpadGesturePhase.UPDATE)
+            this._pinching = null;
+        if (!pinching)
+            return Clutter.EVENT_PROPAGATE;
+        // Once the fingers are together far enough the view is tried once for this gesture, not at every update
+        if (pinching.tried || event.get_gesture_pinch_scale() > PINCH_IN)
+            return Clutter.EVENT_PROPAGATE;
+        pinching.tried = true;
+        const whole = this._engine.whole;
+        if (!whole?.open && !Main.overview.visible && whole?.show()) {
+            // The view has the grab: the rest of this gesture, and its end, are its
+            this._pinching = null;
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
     _touchpad(event) {
+        if (event.type() === Clutter.EventType.TOUCHPAD_PINCH)
+            return this._pinch(event);
         if (event.type() !== Clutter.EventType.TOUCHPAD_SWIPE || !config.gestures)
             return Clutter.EVENT_PROPAGATE;
         // The fingers the settings give the strip's swipe and the workspaces'; another count is GNOME's

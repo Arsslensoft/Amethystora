@@ -112,10 +112,10 @@ same "1 accents off wraps nothing" "$(typing_st '.accents | [.on, .wrapped] | jo
 
 # --- 2, 3, 4: every shortcut in one list ------------------------------------------------------------------------------
 LIST="$(list_json)"
-[[ "$(jq '[.bindings[] | select(.owner == "tiling")] | length' <<<"${LIST}")" == 100 &&
+[[ "$(jq '[.bindings[] | select(.owner == "tiling")] | length' <<<"${LIST}")" == 102 &&
     "$(jq '[.bindings[] | select(.owner == "gnome")] | length' <<<"${LIST}")" -gt 100 &&
     "$(jq '[.bindings[] | select(.owner == "desktop")] | length' <<<"${LIST}")" -gt 20 ]] &&
-    ok "2 the list holds GNOME's, the desktop's, the tiling's 100 and the custom shortcuts" ||
+    ok "2 the list holds GNOME's, the desktop's, the tiling's 102 and the custom shortcuts" ||
     not_ok "2 the list is short" "$(jq -c '[.bindings[] | .owner] | group_by(.) | map({(.[0]): length}) | add' <<<"${LIST}")"
 same "2 Super+Alt+V is bound once" "$(jq '[.bindings[] | .value[] | ascii_downcase
     | select(. == "<super><alt>v" or . == "<alt><super>v")] | length' <<<"${LIST}")" "1"
