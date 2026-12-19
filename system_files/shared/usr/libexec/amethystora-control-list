@@ -2355,6 +2355,9 @@ item desktop later-times choice "${ gettext "This evening and tomorrow morning";
 PILLKEY=just-dismissed pill_item just-dismissed "${ gettext "Just dismissed"; }" \
     "${ gettext "A notification you closed by mistake waits ten minutes in the calendar's list, with Open. Nothing is written to disk."; }" \
     notifications#just-dismissed ame desktop notifications just-dismissed
+PILLKEY=quiet-ignored pill_item quiet-ignored "${ gettext "Quiet what you always ignore"; }" \
+    "${ gettext "An app whose banners you close unopened twenty times in a week is asked about once: show its notifications in the list only? Only the app and the count are kept."; }" \
+    notifications#quiet-what-you-always-ignore ame desktop notifications quiet-ignored
 PILLKEY=whats-new pill_item whats-new "${ gettext "What's new after an update"; }" \
     "${ gettext "The first session after an update, the pill says Updated once and shows what it brought."; }" \
     updates#whats-new ame desktop whats-new

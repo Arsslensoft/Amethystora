@@ -154,5 +154,10 @@
       <summary>Just dismissed</summary>
       <description>The last five notifications you closed (not opened, answered or replaced) are kept in memory for ten minutes, never written anywhere, and listed under Just dismissed in the calendar's list with Open. `ame desktop notifications just-dismissed on|off` and Control write it.</description>
     </key>
+    <key name="quiet-ignored" type="b">
+      <default>false</default>
+      <summary>Quiet what you always ignore</summary>
+      <description>An app whose notifications you close without opening, twenty times in one week, is asked about once: show its notifications in the list only? Only an app id and a count are kept, in the shared counter file; the answer sets GNOME's own banner and sound switches for that app, which Settings can change back. `ame desktop notifications quiet-ignored on|off` and Control write it.</description>
+    </key>
   </schema>
 </schemalist>

@@ -37,6 +37,7 @@ import {Osd} from './pill/osd.js';
 import {Phone} from './pill/phone.js';
 import {Printing} from './pill/printing.js';
 import {Privacy} from './pill/privacy.js';
+import {QuietIgnored} from './pill/quietignored.js';
 import {ResumeCard} from './pill/resume.js';
 import {PutAwayCards} from './pill/putaway.js';
 import {ChargeCards} from './pill/chargeby.js';
@@ -134,6 +135,7 @@ export class Pill {
             'changed::printing', () => this._sync(),
             'changed::get-through', () => this._sync(),
             'changed::just-dismissed', () => this._sync(),
+            'changed::quiet-ignored', () => this._sync(),
             this);
         this._sync();
     }
@@ -142,6 +144,7 @@ export class Pill {
         this._settings?.disconnectObject(this);
         this._stopPart('_saving');
         this._stopPart('_dismissed');
+        this._stopPart('_ignored');
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
@@ -223,6 +226,8 @@ export class Pill {
         this._toggle('_dismissed', on('just-dismissed'), () => new JustDismissed());
         if (!this._dismissed)
             forgetDismissed();
+        // An app whose notifications are always closed unopened is asked about once (R8-14, offered, off)
+        this._toggle('_ignored', on('quiet-ignored'), () => new QuietIgnored());
         // Everything moving, one place: reads what the dock and the phone link say, and stays awake for it
         this._toggle('_moving', !!this._clock && on('moving'), () => new Moving(this._activities, {
             capture: this._capture,

@@ -116,6 +116,19 @@ action where it has one, else the app opens.
 ame desktop notifications just-dismissed on|off
 ```
 
+## Quiet what you always ignore
+
+Offered, and off as the image ships. With it on, an app whose notifications you close twenty times in one week without
+ever opening one is asked about once: **Show its notifications in the list only?** **List only** turns off that app's
+banner and sound in Settings > Notifications, so its notifications still wait in the list and count on the dot;
+**Keep banners** leaves it as it is. You can turn the banners back on in Settings at any time.
+
+- Only the app and the count are kept (a number a week for each, in the one counter file); what a notification said is not.
+
+```bash
+ame desktop notifications quiet-ignored on|off
+```
+
 ## Volume and brightness
 
 The volume, the brightness and the other signs GNOME shows for a key (Caps Lock, flight mode) appear as a slim pill

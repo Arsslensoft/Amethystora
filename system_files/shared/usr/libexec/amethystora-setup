@@ -186,7 +186,7 @@ PILL_KEYS='{
     "removable-writes": ["b"],
     "printing": ["b"], "get-through": ["b"],
     "second-zone": ["s-zone"],
-    "just-dismissed": ["b"]
+    "just-dismissed": ["b"], "quiet-ignored": ["b"]
 }'
 # Quick settings' tiles: the order they come first in and the ones put away, each a tile's short name
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
