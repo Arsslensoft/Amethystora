@@ -26,14 +26,17 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {appOf} from './later.js';
 import {afterRemove, modeAction, ordered, replyIndex, stepIndex} from './notifylogic.js';
-import {plain} from './text.js';
+import {bodyText, plain} from './text.js';
 
 // The notifications of GNOME's list in the order the card walks them
 function listed() {
     const found = [];
     for (const source of Main.messageTray.getSources()) {
-        for (const notification of source.notifications)
-            found.push(notification);
+        for (const notification of source.notifications) {
+            // One that a banner's end has just destroyed (animations off) is not listed
+            if (!notification._destroyed)
+                found.push(notification);
+        }
     }
     const order = ordered(found.map(n => ({
         critical: n.urgency === MessageTray.Urgency.CRITICAL,
@@ -57,6 +60,9 @@ export class NotificationMode {
     show() {
         if (this._root)
             return true;
+        // A banner showing sits where the card goes: it goes to the list first, where the card will find it (with animations
+        // off a transient one is destroyed by that, and is not listed)
+        Main.messageTray._expireNotification?.();
         const items = listed();
         const monitor = Main.layoutManager.primaryMonitor;
         if (items.length === 0 || !monitor) {
@@ -71,8 +77,6 @@ export class NotificationMode {
         this._card = this._build();
         this._root.add_child(this._card);
         Main.layoutManager.uiGroup.add_child(this._root);
-        // A banner showing sits where the card goes: it goes to the list, where the card will find it
-        Main.messageTray._expireNotification?.();
         this._grab = Main.pushModal(this._root, {actionMode: Shell.ActionMode.POPUP});
         // Another grab holds the input (the on-screen keyboard, a dialog): no card that nothing reaches
         if (this._grab.is_revoked()) {
@@ -161,7 +165,7 @@ export class NotificationMode {
         words.app.text = app?.name ?? plain(source?.title, 40);
         words.place.text = _('%d of %d').format(this._index + 1, this._items.length);
         words.title.text = plain(notification.title, 100);
-        const body = plain(notification.body, 220);
+        const body = plain(bodyText(notification), 220);
         words.body.text = body;
         words.body.visible = body !== '';
         words.reply.text = this._replyIn(notification) >= 0 ? _('reply') : _('open to reply');

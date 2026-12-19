@@ -21,7 +21,7 @@ import {listen} from './dismissed.js';
 import {appOf} from './later.js';
 import {listHeading, listRow} from './listrow.js';
 import {kept, minutesLeft, nextGone, pruned} from './notifylogic.js';
-import {plain} from './text.js';
+import {bodyText, plain} from './text.js';
 
 // What is kept: [{at, title, body, name, gicon, app, action, target}], newest first
 const store = {list: []};
@@ -35,7 +35,7 @@ export function forgetDismissed() {
 // What a person closed, as it is kept: null for one with nothing to show
 function entryOf(notification, now) {
     const title = plain(notification.title, 120);
-    const body = plain(notification.body, 160);
+    const body = plain(bodyText(notification), 160);
     if (!title && !body)
         return null;
     const source = notification.source;
@@ -198,7 +198,7 @@ class DismissedList {
         if (!box.visible)
             return;
         // Translators: the heading of the notifications just closed, with how many
-        box.add_child(listHeading(_('Just dismissed · %d').format(store.list.length)));
+        box.add_child(listHeading(ngettext('Just dismissed · %d', 'Just dismissed · %d', store.list.length).format(store.list.length)));
         for (const entry of store.list) {
             const left = minutesLeft(entry, now);
             const status = ngettext('%s · %d min left', '%s · %d min left', left).format(entry.name, left);

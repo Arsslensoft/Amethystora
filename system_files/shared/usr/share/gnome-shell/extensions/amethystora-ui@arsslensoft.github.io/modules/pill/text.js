@@ -4,6 +4,7 @@
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 
 import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -17,6 +18,19 @@ export function plain(text, length = 120) {
     const line = text.replace(UNSEEN, ' ').replace(/\s+/g, ' ').trim();
     const letters = [...line];
     return letters.length > length ? `${letters.slice(0, length - 1).join('')}…` : line;
+}
+
+// A notification's body as words: an app that sends it with markup (<b>Sam</b>: hi) has the tags taken off, and one whose
+// markup is broken is shown as it came
+export function bodyText(notification) {
+    const body = notification.body;
+    if (typeof body !== 'string' || !notification.useBodyMarkup)
+        return body;
+    try {
+        return Pango.parse_markup(body, -1, '\0')[2];
+    } catch {
+        return body;
+    }
 }
 
 // An address as the pill shows it: without its scheme (with it, for the phone link's notification), the host in its

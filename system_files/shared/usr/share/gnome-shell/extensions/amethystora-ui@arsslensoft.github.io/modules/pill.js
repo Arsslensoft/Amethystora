@@ -261,9 +261,9 @@ export class Pill {
         this.codesChanged();
         // The second timer's place, while timer-feel is on or one still runs in it
         this._toggle('_timer2', !!this._clock && (on('timer-feel') || secondRuns()), () => this._newTimer(1));
-        // A removable disk still being written to: a part of the live pill, as its own key says
         // A file just saved is named in the pill, with Show (R8-15): a part of the live pill, as its own key says
         this._toggle('_saved', !!this._clock && on('saved-where'), () => new Saved((...a) => this.notice(...a), () => this._glanceQuiet()));
+        // A removable disk still being written to: a part of the live pill, as its own key says
         this._toggle('_stick', !!this._clock && on('removable-writes'), () => new Stick(this._activities, (...a) => this.notice(...a)));
         // Print jobs in the pill, and the battery's offer to get through: parts of the live pill, each by its own key
         this._toggle('_printing', !!this._clock && on('printing'), () => new Printing(this._activities, (...a) => this.notice(...a)));

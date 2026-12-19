@@ -10,6 +10,7 @@
 // Off: nothing listens, nothing is counted, nothing is asked; what a person chose stays chosen (it is GNOME's own setting).
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -23,12 +24,17 @@ import {plain} from './text.js';
 const APP_SCHEMA = 'org.gnome.desktop.notifications.application';
 // The tally's type of an app already asked, whatever the answer
 const ASKED = 'quiet-asked';
+// Clear closes every notification in one go: an app counts once for those closed within this long (µs) of each other, and
+// a person closing them by hand is never that quick
+const BURST = 250 * 1000;
 
 export class QuietIgnored {
     enable() {
         this._counts = tally('pill');
         this._week = -1;
         this._asking = new Set();
+        this._read = false;
+        this._lastAt = new Map();
         this._off = listen(notification => this._dismissed(notification));
     }
 
@@ -36,6 +42,7 @@ export class QuietIgnored {
         this._off?.();
         this._off = null;
         this._asking = null;
+        this._lastAt = null;
         this._counts?.stop();
         this._counts = null;
         // The question not answered goes with the module, unless a lock stopped it: the answer still works then
@@ -52,6 +59,12 @@ export class QuietIgnored {
         // are already off has been quietened
         if (!policy?.id || policy.id === 'generic' || policy.showBanners === false)
             return;
+        const now = GLib.get_monotonic_time();
+        if (now - (this._lastAt.get(policy.id) ?? -BURST) < BURST)
+            return;
+        if (this._lastAt.size > 64)
+            this._lastAt.clear();
+        this._lastAt.set(policy.id, now);
         const week = weekOf(new Date());
         if (week !== this._week) {
             this._week = week;
@@ -60,7 +73,8 @@ export class QuietIgnored {
                 this._counts.forget(type);
         }
         const count = this._counts.add(weekType(week), policy.id);
-        if (count !== null && count >= ASK_AT)
+        // Until the file of earlier sessions has been read the count is this session's alone: it is looked at after the read
+        if (count !== null && (count >= ASK_AT || !this._read))
             this._maybeAsk(policy.id, weekType(week), plain(source.title, 40) || policy.id)
                 .catch(e => console.warn(`Amethystora UI: the question about an app's banners failed: ${e.message}`));
     }
@@ -73,6 +87,7 @@ export class QuietIgnored {
         try {
             // The count of earlier sessions in this week is in the file: wait for it before deciding
             await counts.ready();
+            this._read = true;
             if (this._counts !== counts || counts.get(type, id) < ASK_AT || counts.get(ASKED, id) > 0)
                 return;
             counts.add(ASKED, id);

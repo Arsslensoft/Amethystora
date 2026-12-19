@@ -19,8 +19,10 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import {addedSince, bookmarksOf, folderOf, nameOf, newestAdded, savedPath} from './notifylogic.js';
 import {plain} from './text.js';
 
-// A change is read this long after the last event of its list (ms): an app rewrites the whole list, in a few events
+// A change is read this long after the first event of its list (ms): an app rewrites the whole list, in a few events; and a
+// list is read at most this often (ms), however often it is written
 const SETTLE = 600;
+const EVERY = 5000;
 // A list longer than this is not read (the lists keep a few hundred entries, some tens of kilobytes)
 const MOST = 4 * 1024 * 1024;
 // A file counts as just saved for this long after its birth (or last change), and the pill says so this long (s)
@@ -42,9 +44,10 @@ export class Saved {
 
     enable() {
         this._cancellable = new Gio.Cancellable();
-        // path -> {monitor, newest (ms of the newest bookmark read, or -1 before the first read)}
+        // path -> {monitor, newest (ms: nothing added before it is news), timer, last (ms of the last read)}. The newest is
+        // the time this started: no read is made to learn where a list stands, and a bookmark older than two minutes is
+        // never a save anyway
         this._lists = new Map();
-        this._pending = new Set();
         this._home = GLib.get_home_dir();
         this._watchList(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
         this._apps();
@@ -53,15 +56,13 @@ export class Saved {
     disable() {
         this._cancellable?.cancel();
         this._cancellable = null;
-        if (this._timer)
-            GLib.source_remove(this._timer);
-        this._timer = 0;
         for (const list of this._lists?.values() ?? []) {
+            if (list.timer)
+                GLib.source_remove(list.timer);
             list.monitor.disconnectObject(this);
             list.monitor.cancel();
         }
         this._lists = null;
-        this._pending = null;
     }
 
     // Each Flatpak app's own list that exists now: one async look at the apps' folder, then at each list
@@ -121,25 +122,24 @@ export class Saved {
         } catch {
             return;
         }
-        this._lists.set(path, {monitor, newest: -1});
+        this._lists.set(path, {monitor, newest: Date.now(), timer: 0, last: 0});
         monitor.connectObject('changed', (m, file, other, event) => {
             if (CHANGES.includes(event))
                 this._changed(path);
         }, this);
-        // The first read is the baseline: what the list holds already is not news
-        this._changed(path);
     }
 
+    // One timer a list, started by its first event and not moved by the ones after it, and never sooner than EVERY after the
+    // list was last read: a list written every half second does not hold up the others, nor cost a read each time
     _changed(path) {
-        this._pending.add(path);
-        if (this._timer)
-            GLib.source_remove(this._timer);
-        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE, () => {
-            this._timer = 0;
-            const paths = [...this._pending];
-            this._pending.clear();
-            for (const one of paths)
-                this._read(one);
+        const list = this._lists?.get(path);
+        if (!list || list.timer)
+            return;
+        const wait = Math.max(SETTLE, list.last + EVERY - GLib.get_monotonic_time() / 1000);
+        list.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
+            list.timer = 0;
+            list.last = GLib.get_monotonic_time() / 1000;
+            this._read(path);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -147,25 +147,21 @@ export class Saved {
     _read(path) {
         const cancellable = this._cancellable;
         Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
+            // The module stopped, or stopped and started again (a lock), while this was reading: it is not this one's list
+            if (this._cancellable !== cancellable)
+                return;
             let bytes;
             try {
                 [, bytes] = file.load_contents_finish(result);
             } catch {
-                // No list yet: the baseline is an empty one, so that the first save is news
-                const empty = this._lists?.get(path);
-                if (empty && empty.newest < 0)
-                    empty.newest = 0;
                 return;
             }
             const list = this._lists?.get(path);
-            if (!list || this._cancellable !== cancellable || bytes.length > MOST)
+            if (!list || bytes.length > MOST)
                 return;
             const marks = bookmarksOf(new TextDecoder().decode(bytes));
             const since = list.newest;
             list.newest = Math.max(list.newest, newestAdded(marks));
-            // The first read only learns where the list stands
-            if (since < 0)
-                return;
             const fresh = addedSince(marks, since, Date.now()).slice(0, LOOKED);
             if (fresh.length > 0 && !this._quiet())
                 this._look(fresh.map(mark => savedPath(mark.href, this._home)).filter(Boolean), cancellable);
@@ -178,7 +174,7 @@ export class Saved {
         if (!path)
             return;
         const file = Gio.File.new_for_path(path);
-        file.query_info_async('standard::type,time::created,time::modified', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT,
+        file.query_info_async('standard::type,time::created,time::modified', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT,
             cancellable, (f, result) => {
                 let info;
                 try {
@@ -189,7 +185,8 @@ export class Saved {
                 }
                 if (this._cancellable !== cancellable)
                     return;
-                // Where the file system tells a birth time, that; else the last change
+                // A link is not a save (the type is the link's own, not followed). Where the file system tells a birth time, that;
+                // else the last change
                 const born = info.has_attribute('time::created') ? info.get_attribute_uint64('time::created') : info.get_attribute_uint64('time::modified');
                 if (info.get_file_type() === Gio.FileType.REGULAR && Date.now() - born * 1000 <= WITHIN && born * 1000 <= Date.now() + 60 * 1000)
                     this._say(path);
@@ -220,7 +217,7 @@ export class Saved {
 
     // For the suites: how many lists are watched, and whether a read waits; never a path or a name
     state() {
-        return {lists: this._lists?.size ?? 0, waiting: !!this._timer};
+        return {lists: this._lists?.size ?? 0, waiting: [...this._lists?.values() ?? []].some(list => list.timer)};
     }
 
     // For the suites: reads the list at PATH now, as a change would

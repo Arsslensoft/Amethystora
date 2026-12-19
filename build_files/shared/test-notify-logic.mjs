@@ -92,6 +92,31 @@ const d = note();
 d.destroy(DISMISSED);
 same('a wrapper over ours: still passes the call on, tells no one', [d.log, told, hub.state.passing], [['destroy:2'], [], true]);
 
+// Another wrapper that was under ours puts back the original: ours is out of the chain, and listening wraps again
+{
+    const p2 = makeProto();
+    const original = p2.destroy;
+    const h2 = createHub(p2, DISMISSED);
+    const heard = [];
+    const off1 = h2.listen(() => heard.push('a'));
+    const ours1 = p2.destroy;
+    p2.destroy = original;
+    same('ours is out of the chain', [h2.state.wrapped, h2.state.passing], [false, true]);
+    const off2 = h2.listen(() => heard.push('b'));
+    same('listening wraps again', [p2.destroy !== original, p2.destroy !== ours1, h2.state.wrapped], [true, true, true]);
+    const n2 = Object.assign(Object.create(p2), {log: [], source: {}});
+    n2.destroy(DISMISSED);
+    same('each listener is told once', heard, ['a', 'b']);
+    // The old wrapper of ours inside another's chain only passes the call on
+    const old = Object.assign(Object.create({destroy: ours1}), {log: [], source: {}});
+    heard.length = 0;
+    old.destroy(DISMISSED);
+    same('an old wrapper left in a chain tells no one', heard, []);
+    off1();
+    off2();
+    same('and everything is put back', p2.destroy === original, true);
+}
+
 // --- Just dismissed keeps five, each for ten minutes ----------------------------------------------------------------
 const T0 = 1_800_000_000_000;
 const e = (n, at = T0) => ({at, title: `t${n}`});
@@ -111,13 +136,13 @@ same('1 January 1970 (a Thursday) is week 0 and so is the Sunday after it', [wk(
 same('the Monday after starts week 1', wk(1970, 1, 5), 1);
 same('Sunday and Monday of 2026-12', [wk(2026, 12, 13), wk(2026, 12, 14)], [logic.weekOf(new Date(2026, 11, 7)), logic.weekOf(new Date(2026, 11, 7)) + 1]);
 same('a week\'s type is its number', logic.weekType(2900), 'unopened-2900');
-same('the eight weeks before are forgotten', logic.oldWeekTypes(2900), [2899, 2898, 2897, 2896, 2895, 2894, 2893, 2892].map(logic.weekType));
+same('the sixty weeks before are forgotten', [logic.oldWeekTypes(2900).length, logic.oldWeekTypes(2900)[0], logic.oldWeekTypes(2900)[59], logic.oldWeekTypes(2900, 2)], [60, 'unopened-2899', 'unopened-2840', ['unopened-2899', 'unopened-2898']]);
 same('GNOME\'s folder for an app\'s settings', [logic.canonicalId('org.gnome.Fractal'), logic.canonicalId('Foo__Bar.baz'), logic.appSettingsPath('org.gnome.Fractal')],
     ['org-gnome-fractal', 'foo-bar-baz', '/org/gnome/desktop/notifications/application/org-gnome-fractal/']);
 
 // --- R9-12: which of a notification's buttons is a reply -----------------------------------------------------------------
 same('Reply, in any case and with its stops', ['Reply', 'reply…', 'REPLY:', ' Reply '].map(w => logic.isReply(w)), [true, true, true, true]);
-same('Reply to ..., Answer, Respond', ['Reply to Sam', 'Answer', 'Respond'].map(w => logic.isReply(w)), [true, true, true]);
+same('Reply to ..., Respond; not Answer (it takes a call)', ['Reply to Sam', 'Respond', 'Answer'].map(w => logic.isReply(w)), [true, true, false]);
 same('not a reply', ['Open', 'Replying later', 'Mark as read', '', '   ', null, 5].map(w => logic.isReply(w)), [false, false, false, false, false, false, false]);
 same('our own words count', [logic.isReply('Antworten', ['Antworten']), logic.isReply('Antworten', [])], [true, false]);
 
@@ -129,7 +154,7 @@ same('after one goes the next takes its place, the last steps back', [logic.afte
 same('the keys', [['Return', false], ['KP_Enter', false], ['Delete', false], ['Delete', true], ['KP_Delete', true], ['Up', false], ['Down', false], ['Escape', false], ['r', false], ['R', true], ['x', false]]
     .map(([name, shift]) => logic.modeAction(name, shift)),
     ['open', 'open', 'dismiss', 'dismiss-all', 'dismiss-all', 'previous', 'next', 'leave', 'reply', 'reply', null]);
-same('R by its place on a layout where it is another letter', [logic.modeAction('Cyrillic_ka', false, 27), logic.modeAction('Cyrillic_ka', false, 28)], ['reply', null]);
+same('R by its place on a layout where it is another letter, not where it is a Latin one', [logic.modeAction('Cyrillic_ka', false, 27), logic.modeAction('Cyrillic_ka', false, 28), logic.modeAction('p', false, 27)], ['reply', null, null]);
 same('the reply button among the others', [logic.replyIndex(['Open', 'Reply']), logic.replyIndex(['Mark as read']), logic.replyIndex([])], [1, -1, -1]);
 
 // --- R8-15: the recent-files list ----------------------------------------------------------------------------------------

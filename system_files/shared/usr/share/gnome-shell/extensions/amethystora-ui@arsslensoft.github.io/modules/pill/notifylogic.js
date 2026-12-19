@@ -41,13 +41,15 @@ export function weekType(week) {
     return `unopened-${week}`;
 }
 
-// The types of the weeks before WEEK that may still be in the tally (the eight before it), to forget
-export function oldWeekTypes(week) {
-    return Array.from({length: 8}, (_, i) => weekType(week - 1 - i));
+// The types of the weeks before WEEK that may still be in the tally (the sixty before it, more than a year), to forget: a long
+// holiday or the key turned off for a while leaves none behind
+export function oldWeekTypes(week, count = 60) {
+    return Array.from({length: count}, (_, i) => weekType(week - 1 - i));
 }
 
 // R9-12: a notification's own button that replies, by its label in the app's words or ours
-const REPLY_WORDS = ['reply', 'answer', 'respond'];
+// (not Answer: on a call it takes the call, which is not a reply)
+const REPLY_WORDS = ['reply', 'respond'];
 
 export function isReply(label, ours = []) {
     if (typeof label !== 'string')
@@ -172,7 +174,8 @@ export function modeAction(name, shift, code = 0) {
     case 'R':
         return 'reply';
     default:
-        return code === R_KEY ? 'reply' : null;
+        // By its place only where the key makes no Latin letter of its own: on Dvorak or Colemak that key is another letter
+        return code === R_KEY && !/^[A-Za-z]$/.test(name) ? 'reply' : null;
     }
 }
 

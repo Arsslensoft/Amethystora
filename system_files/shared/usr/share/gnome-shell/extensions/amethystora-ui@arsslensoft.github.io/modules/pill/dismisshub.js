@@ -11,7 +11,7 @@
 
 export function createHub(proto, dismissed) {
     const listeners = new Set();
-    let below = null;
+    let restore = null;
     let wrapper = null;
 
     // Whether a person closed this one: nothing else names the reason itself
@@ -20,12 +20,15 @@ export function createHub(proto, dismissed) {
             !notification.isTransient && !notification.forFeedback && !notification.source?._inDestruction;
     }
 
+    // Ours goes on top whenever it is not there: another wrapper that was under ours and put the original back takes ours
+    // out of the chain, and a wrapper of ours left inside another's chain only passes the call on (it tells only while it
+    // is the current one, so nobody is told twice)
     function wrap() {
-        if (wrapper || typeof proto.destroy !== 'function')
+        if (proto.destroy === wrapper || typeof proto.destroy !== 'function')
             return;
-        below = proto.destroy;
-        wrapper = function (reason, ...rest) {
-            if (listeners.size > 0 && personal(this, reason)) {
+        const below = proto.destroy;
+        const self = function (reason, ...rest) {
+            if (wrapper === self && listeners.size > 0 && personal(this, reason)) {
                 for (const fn of [...listeners]) {
                     try {
                         fn(this);
@@ -37,16 +40,18 @@ export function createHub(proto, dismissed) {
             }
             return below.call(this, reason, ...rest);
         };
-        proto.destroy = wrapper;
+        wrapper = self;
+        restore = below;
+        proto.destroy = self;
     }
 
     function unwrap() {
         // Another wrapper on top of ours keeps calling ours, which then only passes the call on; ours goes when it is
         // the top one, now or at the next listen
         if (wrapper && proto.destroy === wrapper) {
-            proto.destroy = below;
+            proto.destroy = restore;
             wrapper = null;
-            below = null;
+            restore = null;
         }
     }
 
