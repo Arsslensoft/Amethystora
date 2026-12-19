@@ -164,6 +164,11 @@
       <summary>Sizes for recording</summary>
       <description>The window menu's Size for recording makes a window 1280 × 720, 1920 × 1080, square or upright, centred.</description>
     </key>
+    <key name="come-back" type="b">
+      <default>true</default>
+      <summary>Remind me in the window menu</summary>
+      <description>The window menu's Remind me brings the window back in an hour, tonight or tomorrow morning (Later's times), with a notification that says why; a closed one is offered as its app. Kept across a restart as the app and the time, never a title (~/.local/state/amethystora/comeback.json, 0600; taken away when this is turned off). `ame desktop windows come-back on|off` and Control write it.</description>
+    </key>
     <key name="reopen" type="b">
       <default>true</default>
       <summary>Reopen the app just closed</summary>

@@ -94,6 +94,19 @@ and size its window had. Press it again for the one before, up to five back.
 Only the app is started: what it had open is the app's own to bring back. What closed is kept in memory only and
 forgotten when you log out. `ame desktop windows reopen off` turns it off and forgets.
 
+## Come back to this
+
+A half-finished email five windows back is easy to forget. Open its window menu (right-click the title bar, or
+`Alt+Space`), **Remind me**, and pick **In an hour**, **Tonight** or **Tomorrow morning** (the same times as a
+notification's **Later**). At that time the window comes back, the strip gliding to it, and a notification says why,
+with **Later** (an hour more) and **Done**. While you are typing in another window it does not take the keyboard: the
+notification offers **Go there** instead. If the window was closed meanwhile, it offers to open the app again.
+
+Its menu then shows **Reminder at 15:32 · Cancel**. A reminder is kept across a restart as the app and the time, never
+a title, in `~/.local/state/amethystora/comeback.json` (yours alone to read). After a restart it offers to open the app,
+since the window is gone (a window of that app can cancel it from its menu); one that came due while the computer was off comes when you log in, unless it is more than a
+day and a half old. `ame desktop windows come-back off` takes **Remind me** away and forgets, the file too.
+
 ## Window settings
 
 The window settings GNOME keeps out of sight, in [Control](control.md)'s **Window settings** and with
@@ -123,6 +136,11 @@ The desktop asks over its window whether to **Wait** or **Force quit**. Waiting 
 `Enter` do. While the agentic features are on, **Ask the agent why** opens the agent on that app, to find out what it
 is waiting for without ending it (see [the AI agent](ai-agent.md)). `ame desktop frozen-dialog off` brings back
 GNOME's own question.
+
+The question waits half a minute first, since most apps come back by themselves: the window only greys a little, and a
+chip over its top counts, **Waiting for Image Editor · 6 s**, with **Quit** beside it. Nothing takes the keyboard, so
+the other windows on the strip work as usual. After 30 seconds the question shows. `ame desktop frozen-gentle off`
+asks at once.
 
 ## Motion
 

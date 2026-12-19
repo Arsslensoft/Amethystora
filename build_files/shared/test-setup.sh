@@ -438,7 +438,7 @@ saved="$(sed -n 's/^PRIVACY_KEYS=(\(.*\))$/\1/p' "$(dirname "${SETUP}")/amethyst
     { echo "the manifest saves other privacy keys than amethystora-setup reads:"; diff <(echo "${saved}") <(echo "${listed}"); false; }
 # The tools module: its switches, every key of the schema besides its two keybindings (the keybindings part keeps those),
 # and the manifest saves the same keys
-TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything uninstall-takes-data"
+TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything open-with-ask uninstall-takes-data"
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -r 'keys | join(" ")')" == "${TOOLS_SWITCHES}" ]]
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -c '[.[]] | unique')" == '[["b"]]' ]]
 [[ "$(GSETTINGS_BACKEND=memory /usr/bin/gsettings list-keys org.gnome.shell.extensions.amethystora-ui.tools |
@@ -498,6 +498,7 @@ org.gnome.shell.extensions.amethystora-ui.dock folders @a{sas} {}
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD']
 org.gnome.shell.extensions.amethystora-ui.bezel round-corners false
 org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug true
+org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset false
 org.gnome.shell.extensions.amethystora-ui.access filter 'none'
 org.gnome.shell.extensions.amethystora-ui.access filter-strength 100
 org.gnome.shell.extensions.amethystora-ui.access read-aloud false
@@ -524,6 +525,7 @@ org.gnome.shell.extensions.amethystora-ui.screenshot capture-thumbnail true
 org.gnome.shell.extensions.amethystora-ui.screenshot capture-pin true
 org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled false
 org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog true
+org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle true
 org.gnome.shell.extensions.amethystora-ui.privacy shield 'tile'
 org.gnome.shell.extensions.amethystora-ui.privacy network-apps false
 org.gnome.desktop.input-sources per-window false
@@ -658,7 +660,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
     | .settings.dock += {"magnify": "off", "folders": {"Writing": ["org.gnome.Nautilus.desktop", "firefox.desktop"]}}
     | .settings.bezel = {"round-corners": true} | .settings.sound = {"event-sounds": false}
-    | .settings.audio = {"pause-on-unplug": false}
+    | .settings.audio = {"pause-on-unplug": false, "calls-to-headset": true}
     | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false, "short-way": false}
     | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"], "plates": true}
     | .settings.backupdisk = {"ask": false}
@@ -669,7 +671,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false, "measure": false}
     | .settings.deskwidgets = {"enabled": true}
     | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true}
-    | .settings.quit = {"frozen-dialog": false}
+    | .settings.quit = {"frozen-dialog": false, "frozen-gentle": false}
     | .settings.privacy = {"shield": "attention", "network-apps": true}
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
     | .settings.keyboard = {"delay": 300} | .settings.paste = {"gtk-enable-primary-paste": false}
@@ -693,6 +695,7 @@ grep -qxF "  ~ the tiling's animation-time: 0.5, in place of 0.25" <<<"${out}"
 grep -qxF "  ! the tiling's workspace-colors: [\"\",\"#314e6c\"]: this machine's tiling has no such setting" <<<"${out}"
 grep -qxF "  ~ the screen's round-corners: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the audio module's pause-on-unplug: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the audio module's calls-to-headset: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the desktop's event-sounds: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the transitions' reveal: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the tips' enabled: false, in place of true" <<<"${out}"
@@ -717,6 +720,7 @@ grep -qxF "  ~ the desktop widgets' enabled: true, in place of false" <<<"${out}
 grep -qxF '  ~ the shelf'"'"'s shelf: "edge", in place of "off"' <<<"${out}"
 grep -qxF "  ~ the desks' desks: true, in place of false" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-dialog: false, in place of true" <<<"${out}"
+grep -qxF "  ~ force quit's frozen-gentle: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the privacy settings'"'"' shield: "attention", in place of "tile"' <<<"${out}"
 grep -qxF "  ~ the privacy settings' network-apps: true, in place of false" <<<"${out}"
 # The keyboard GNOME keeps out of sight (spec-keys): each window's layout, the xkb options, the repeat delay (a uint32,
@@ -737,6 +741,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.focus trigger-
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.focus work-apps ["org.gnome.Nautilus.desktop"]' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.bezel round-corners true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.shelf shelf "edge"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks true" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"
@@ -758,6 +763,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot cap
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot measure false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.privacy shield "attention"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.privacy network-apps true" "${LOG}"
 grep -qx "flatpak install --system --noninteractive flathub org.gnome.Maps" "${LOG}"

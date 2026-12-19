@@ -101,7 +101,7 @@ function loadFile(path) {
     return new Promise(resolve => {
         Gio.File.new_for_path(path).load_contents_async(null, (file, result) => {
             try {
-                const [bytes] = file.load_contents_finish(result);
+                const [, bytes] = file.load_contents_finish(result);
                 resolve(new TextDecoder().decode(bytes));
             } catch (e) {
                 if (!matches(e, Gio.IOErrorEnum.NOT_FOUND))

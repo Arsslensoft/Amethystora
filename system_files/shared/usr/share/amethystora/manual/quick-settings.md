@@ -33,6 +33,12 @@ It asks the sound server what each stream is while the menu is open and never li
 is loudest, and an app sending silence counts as sending. `ame desktop quick-settings sounding off`, or **Which app is
 making sound** in Control, lists them all by name instead.
 
+With more than one output, each app's row has an output button after its mute button: press it and the outputs show
+on a line under the row, the one the app plays through now marked. Pick one and that app's sound goes there, music on the
+speakers while the call stays in the headset, and the sound server remembers it for that app the next time it plays.
+**Default** lets it follow the system's output again. `ame desktop quick-settings outputs off`, or **An output for
+each app** in Control, takes the buttons away.
+
 ## Theme swatches
 
 A tap on a swatch switches to that theme, as `ame desktop theme` does: the desktop and Amethystora's apps change at

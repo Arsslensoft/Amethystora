@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The audio module (modules/audio.js): the players paused when the headphones come off, Clear voice and the sound
-     presets. Written by ame desktop pause-on-unplug, clear-voice, sound-presets and sound-preset (the last three through
+<!-- The audio module (modules/audio.js): the players paused when the headphones come off, calls sent to the headset,
+     Clear voice and the sound presets. Written by ame desktop pause-on-unplug, calls-to-headset, clear-voice, sound-presets
+     and sound-preset (the last three through
      /usr/libexec/amethystora-sound, which also starts and stops their PipeWire units) and Control; read live. -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.amethystora-ui.audio" path="/org/gnome/shell/extensions/amethystora-ui/audio/">
@@ -8,6 +9,11 @@
       <default>true</default>
       <summary>Pause when the headphones come off</summary>
       <description>When the headphones or a headset in use are unplugged or go away, every player that is playing pauses, so that nothing plays out loud from the speakers. A notice offers to play on.</description>
+    </key>
+    <key name="calls-to-headset" type="b">
+      <default>false</default>
+      <summary>Calls to the headset</summary>
+      <description>Whenever a headset is connected, a call's sound goes to it while music stays where it is. A call is a stream whose role says communication. A call sent back to the speakers by hand stays there. ame desktop calls-to-headset on|off and Control write it.</description>
     </key>
     <key name="clear-voice" type="b">
       <default>false</default>

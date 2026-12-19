@@ -1209,6 +1209,12 @@ item appearance pause-on-unplug switch "${ gettext "Pause when the headphones co
     "${ gettext "Every player pauses when the headphones or a headset in use go away, so nothing plays out loud."; }" \
     "${ audio_onoff pause-on-unplug; }" sound#pause-when-the-headphones-come-off
 audio_reason
+switch_choices false ame desktop calls-to-headset
+USAGE="ame desktop calls-to-headset on|off"
+item appearance calls-to-headset switch "${ gettext "Calls to the headset"; }" \
+    "${ gettext "Whenever a headset is connected, a call's sound goes to it while music stays where it is. The sound server then sends that app's other sounds there too."; }" \
+    "${ audio_onoff calls-to-headset; }" sound#calls-to-the-headset
+audio_reason
 switch_choices false ame desktop clear-voice
 USAGE="ame desktop clear-voice on|off"
 item appearance clear-voice switch "${ gettext "Clear voice"; }" \
@@ -1343,6 +1349,9 @@ win_item windows-recording-sizes recording-sizes "${ gettext "Sizes for recordin
     windows#sizes-for-recording false
 win_item windows-reopen reopen "${ gettext "Reopen the app you just closed"; }" \
     "${ gettext "Super+Alt+T opens it again, at its place; five back. Kept in memory only."; }" windows#reopen false
+win_item windows-come-back come-back "${ gettext "Come back to this"; }" \
+    "${ gettext "A window's menu offers Remind me: in an hour, tonight or tomorrow morning the window comes back, with a note that says why. Kept across a restart as the app and the time."; }" \
+    windows#come-back-to-this false
 win_item windows-hand-over hand-over "${ gettext "Hand a window over"; }"     "${ gettext "A window's menu pins that window alone until the screen is locked. A courtesy, not a security boundary."; }" people#hand-it-over false
 win_item windows-simple-desktop simple-desktop "${ gettext "A simple desktop"; }" \
     "${ gettext "Big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back."; }" people#a-simple-desktop false
@@ -1420,6 +1429,13 @@ if [[ "${ value_of "${QUIT}" frozen-dialog "(.*)\$"; }" == false ]]; then FROZEN
 item desktop frozen-dialog switch "${ gettext "When an app stops responding"; }" \
     "${ gettext "The question over the app offers Wait first, and Ask the agent why while the agentic features are on. Off, GNOME's own."; }" \
     "${FROZEN}" windows#force-quit
+[[ "${ ended quit; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop frozen-gentle
+USAGE="ame desktop frozen-gentle on|off"
+if [[ "${ value_of "${QUIT}" frozen-gentle "(.*)\$"; }" == false ]]; then GENTLE=off; else GENTLE=on; fi
+item desktop frozen-gentle switch "${ gettext "Wait before asking"; }" \
+    "${ gettext "For half a minute an app that stops responding only greys a little, with a chip to quit it; then the question."; }" \
+    "${GENTLE}" windows#when-an-app-stops-responding
 
 # The quick note is offered once the Notes command takes it
 NOTE_CAPTURE=false
@@ -2029,6 +2045,12 @@ USAGE="ame desktop quick-settings sounding on|off"
 item desktop sounding-apps switch "${ gettext "Which app is making sound"; }" \
     "${ gettext "Playing now in quick settings lists first the apps sending sound, and says Paused of the rest. It never listens to them."; }" \
     "${ quick_onoff sounding-apps; }" quick-settings
+[[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop quick-settings outputs
+USAGE="ame desktop quick-settings outputs on|off"
+item desktop app-outputs switch "${ gettext "An output for each app"; }" \
+    "${ gettext "With more than one output, each app under Playing now has its own output button, remembered for the app."; }" \
+    "${ quick_onoff app-outputs; }" quick-settings#each-apps-volume
 [[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
 switch_choices false ame desktop send-to-tv
 USAGE="ame desktop send-to-tv on|off"
@@ -2793,6 +2815,9 @@ tools_switch earlier-versions desktop earlier-versions "${ gettext "Earlier vers
 tools_switch open-anything desktop open-anything "${ gettext "A file nothing opens says what it is"; }" \
     "${ gettext "Opening a kind of file nothing here opens says what it is and offers the app on Flathub that does, from the list already on this computer. Off, GNOME says there is no app."; }" \
     files#a-file-nothing-opens ame desktop open-anything
+tools_switch open-with-ask desktop open-with-ask "${ gettext "Offer the app you keep choosing"; }" \
+    "${ gettext "Open the same kind of file with the same other app twice from Files, and it asks once whether to always use that app. It counts kinds of file, never files."; }" \
+    files#open-with-what-you-chose ame desktop open-with-ask
 GROUP=""
 
 # Where a connection breaks (the tools module)

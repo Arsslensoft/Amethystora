@@ -20,6 +20,11 @@
       <summary>Say which app is making sound</summary>
       <description>While quick settings is open, Playing now lists first the apps sending sound, says Paused of the rest, and names a sandboxed app by its launcher. It asks the sound server what each stream is and never listens to one. ame desktop quick-settings sounding and Control write it.</description>
     </key>
+    <key name="app-outputs" type="b">
+      <default>true</default>
+      <summary>An output for each app</summary>
+      <description>With more than one output, each app under Playing now has its own output button: the app's sound goes where it is sent, and the sound server remembers that for the app. It asks the sound server what each stream plays through, only while quick settings is open. ame desktop quick-settings outputs and Control write it.</description>
+    </key>
     <key name="send-to-tv" type="b">
       <default>false</default>
       <summary>A tile to send the screen to a TV</summary>

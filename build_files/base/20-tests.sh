@@ -1084,7 +1084,8 @@ grep -q "request_quit()" "${UI_EXTENSION}/modules/power/busy.js"
 # recipe and Control's two entries. Nothing in it reads text as markup, the theme block runs `ame desktop theme` and
 # nothing else, and the battery's limit is UPower's own method, never a file of the kernel's.
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "app-outputs send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" app-outputs)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" sounding-apps)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" send-to-tv)" == false ]]
 for key in tile-order tile-hidden; do
@@ -1403,11 +1404,12 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-dialog)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-gentle)" == true ]]
 for file in modules/agent.js modules/agent/status.js modules/agent/selection.js modules/agent/changes.js stylesheets/agent.css \
-    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js stylesheets/quit.css; do
+    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js stylesheets/quit.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-agent.css.tpl
@@ -1431,6 +1433,7 @@ grep -q '^undo ID:' /usr/share/amethystora/just/agent.just
 grep -q '^stop:' /usr/share/amethystora/just/agent.just
 grep -q '^force-quit STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-dialog STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^frozen-gentle STATE="":' /usr/share/amethystora/just/desktop.just
 # The quoted ask: the selected text after --, each line behind a bar, at most 4000 characters, never a question of its own
 grep -q 'ask_quoted "${question}" "$2"' /usr/bin/amethystora-agent
 grep -q 'sed '"'"'s/^/│ /'"'"'' /usr/bin/amethystora-agent
@@ -1734,7 +1737,7 @@ done
 # the module or the clipboard's text actions; Convert offered and off; What is using this? in Files' Scripts menu
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;uninstall-takes-data true" ]] ||
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;uninstall-takes-data true" ]] ||
     { echo "the tools module's keys or defaults are not the spec's"; exit 1; }
 TOOLS_ORDER="$(grep -oE "^    \['[a-z]+'," "${UI_EXTENSION}/extension.js" | tr -d " [',")"
 tools_at() { grep -nx "$1" <<<"${TOOLS_ORDER}" | cut -d: -f1; }
@@ -1771,7 +1774,7 @@ grep -q 'ame desktop files-convert' /usr/libexec/amethystora-control-list
 grep -q '"What is using this?")" /usr/libexec/amethystora-what-uses show$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 
 # Round 7, the files group (plans/ui-ideas/r7/spec-files.md). Every switch has its command and its Control entry
-for recipe in earlier-versions open-anything uninstall-data low-space; do
+for recipe in earlier-versions open-anything uninstall-data low-space open-with-ask; do
     grep -q "^${recipe} STATE=\"\":" /usr/share/amethystora/just/desktop.just
     grep -q "ame desktop ${recipe}" /usr/libexec/amethystora-control-list
 done
@@ -1875,6 +1878,21 @@ bash /ctx/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-a
 # (tally.json, 0600, version 1) for every module's counts, written at most once an hour and at a stop, never synchronously,
 # nothing done before a first count, and only a type, an app id and a count kept (test-tally.mjs, with stand-ins for Gio)
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tally.mjs
+# Round 8's apps group (spec-apps.md): R8-13 reads only what Files opened from the recent files, and keeps a kind and an
+# app, never a file; R8-03's times
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r8-apps.mjs
+# R8-03 keeps its reminders across a restart as the app and the time only (test-r8-apps.mjs reads savedText), in a
+# file of its own, 0600, written and read without blocking the shell
+COMEBACK=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+grep -q "'comeback.json'" "${COMEBACK}"
+grep -q 'Gio.FileCreateFlags.PRIVATE' "${COMEBACK}"
+grep -q 'replace_contents_bytes_async' "${COMEBACK}"
+grep -q 'load_contents_async' "${COMEBACK}"
+if grep -nE '_sync\(|file_get_contents|replace_contents\(' "${COMEBACK}"; then
+    echo "R8-03 blocks the shell to keep its reminders" >&2
+    exit 1
+fi
+grep -q "map(item => ({app: item.app, at: item.at}))" "${COMEBACK%/*}/comebackrules.js"
 TALLY="${UI_EXTENSION}/modules/lib/tally.js"
 test -s "${TALLY}"
 [[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]
@@ -1955,12 +1973,13 @@ done
 test ! -e /etc/dconf/db/distro.d/05-blur-my-shell-extension
 # The windows module (snap layouts, the switcher, the Super card, hot corners, show desktop, gestures, places, a copy
 # kept in view, dimming, and rounds 5 and 6's drop-down terminal and scratchpad, keep on top, see-through windows, the
-# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md): its twenty-seven keys and their defaults,
+# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md; round 8's Remind me, spec-apps.md): its
+# twenty-eight keys and their defaults,
 # after the tiling, whose layout it reads, and ame desktop windows, which refuses what it does not know. Super+Z,
 # Super+Alt+Return, Super+Alt+P and Super+Alt+T are in KEPT_COMBOS above.
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${WINDOWS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
+    "come-back true;corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
     { echo "the windows module's keys or defaults are not the spec's"; exit 1; }
 [[ " ${MODULE_ORDER} " == *" tiling windows "* ]] || { echo "the windows module does not start right after the tiling"; exit 1; }
 # A simple desktop (R7-65): every key it sets exists, and takes what it is set to; Super+Alt+Home is free. Hand it over
@@ -3402,7 +3421,8 @@ grep -q 'theme="amethystora-${choice}"' /usr/share/amethystora/just/desktop.just
 # module's one key off (R6-05). Both after quick settings, whose menus and grid they add to.
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${AUDIO}" | sort | paste -sd ' ')" == \
-    "clear-voice pause-on-unplug presets sound-presets" ]]
+    "calls-to-headset clear-voice pause-on-unplug presets sound-presets" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" calls-to-headset)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" pause-on-unplug)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" clear-voice)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" sound-presets)" == false ]]
@@ -3456,7 +3476,7 @@ SOUND_HOME="$(mktemp -d)"
     grep -q 'label = bq_lowshelf' <<<"${conf}"
 )
 rm -rf "${SOUND_HOME}"
-for recipe in pause-on-unplug clear-voice sound-presets sound-preset screen-brightness; do
+for recipe in pause-on-unplug calls-to-headset clear-voice sound-presets sound-preset screen-brightness; do
     grep -q "^${recipe} [A-Z]*=\"\":" /usr/share/amethystora/just/desktop.just
     grep -qx "desktop::${recipe}" <<<"$(ame --summary | tr ' ' '\n')"
 done

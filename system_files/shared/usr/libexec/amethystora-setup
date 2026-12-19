@@ -161,7 +161,7 @@ WINDOWS_KEYS='{
     "show-desktop": ["b"], "gesture-pinch": ["b"], "gesture-spread": ["b"], "gesture-down": ["b"],
     "gesture-today": ["b"], "places": ["b"], "dim": ["b"],
     "drop-down": ["b"], "scratchpad": ["b"], "keep-on-top": ["b"], "see-through": ["b"], "see-through-apps": ["opacity"],
-    "frame": ["b"], "recording-sizes": ["b"], "reopen": ["b"], "hand-over": ["b"],
+    "frame": ["b"], "recording-sizes": ["b"], "reopen": ["b"], "come-back": ["b"], "hand-over": ["b"],
     "simple-desktop": ["b"], "simple-tiles": ["as", "launchers"]
 }'
 # The dock's keys: how it moves, what it holds and where it lives. Its folders by name, each two launcher IDs or more,
@@ -189,7 +189,7 @@ PILL_KEYS='{
 }'
 # Quick settings' tiles: the order they come first in and the ones put away, each a tile's short name
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-QUICK_KEYS='{"tile-order": ["as", "ids"], "tile-hidden": ["as", "ids"], "sounding-apps": ["b"], "send-to-tv": ["b"]}'
+QUICK_KEYS='{"tile-order": ["as", "ids"], "tile-hidden": ["as", "ids"], "sounding-apps": ["b"], "send-to-tv": ["b"], "app-outputs": ["b"]}'
 # A top bar on every screen, and over a fullscreen window; what the main bar holds where (its items by id, never a
 # command), its size, its edge and hiding until touched
 BARS=org.gnome.shell.extensions.amethystora-ui.bars
@@ -218,16 +218,17 @@ SEARCH_KEYS='{
 # The emoji picker's skin tone. Never emoji-picker, its key, which the keybindings part keeps.
 EMOJI=org.gnome.shell.extensions.amethystora-ui.emoji
 EMOJI_KEYS='{"skin-tone": ["s", ["none", "light", "medium-light", "medium", "medium-dark", "dark"]]}'
-# The not-responding question in the image's look. Never force-quit, its key, which the keybindings part keeps.
+# The not-responding question in the image's look, and its half minute only greyed first. Never force-quit, its key,
+# which the keybindings part keeps.
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS='{"frozen-dialog": ["b"]}'
+QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"]}'
 # Rounded corners on a laptop's own screen
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS='{"round-corners": ["b"]}'
 # The players paused when the headphones come off, Clear voice and the sound presets' switch (ame desktop
 # pause-on-unplug, clear-voice, sound-presets). Never presets, whose keys are this machine's outputs' names.
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
-AUDIO_KEYS='{"pause-on-unplug": ["b"], "clear-voice": ["b"], "sound-presets": ["b"]}'
+AUDIO_KEYS='{"pause-on-unplug": ["b"], "clear-voice": ["b"], "sound-presets": ["b"], "calls-to-headset": ["b"]}'
 # Whether the desktop makes its own sounds (ame desktop sounds soft|off). Never theme-name: Settings points it at a
 # theme it writes into the account's own folder for the alert sound, which another machine does not have.
 SOUND=org.gnome.desktop.sound
@@ -327,7 +328,7 @@ PRIVACY_KEYS='{
 # The tools module: Convert and Earlier versions in Files' Scripts menu, the card for a file nothing opens, Uninstall taking an
 # app's data to the trash, and the offer to clear space
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
-TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "uninstall-takes-data": ["b"]}'
+TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "open-with-ask": ["b"], "uninstall-takes-data": ["b"]}'
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): each window's own layout and the xkb options
 # (Caps Lock, Compose, and whatever else the account chose there, each group:option), Num Lock at start and the repeat
 # delay, middle-click paste, and what Super alone opens. One schema each; never the input sources themselves, which

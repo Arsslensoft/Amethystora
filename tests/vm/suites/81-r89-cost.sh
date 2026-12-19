@@ -22,6 +22,11 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.search actions true'   # R8-24
     'org.gnome.shell.extensions.amethystora-ui.hints short-way true'   # R8-12
     'org.gnome.shell.extensions.amethystora-ui.screenshot measure true'   # R9-13
+    'org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle true'   # R8-04
+    'org.gnome.shell.extensions.amethystora-ui.quick app-outputs true'   # R8-10
+    'org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true'   # R8-10 (offered)
+    'org.gnome.shell.extensions.amethystora-ui.tools open-with-ask true'   # R8-13
+    'org.gnome.shell.extensions.amethystora-ui.windows come-back true'   # R8-03
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

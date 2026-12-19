@@ -1481,7 +1481,7 @@ tiling-settings:
 # windows, the frame, sizes for recording and reopening the app just closed:
 # ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS]
 # [corner top-left|top-right|bottom-left|bottom-right ACTION] [gesture pinch|spread|down|today on|off] [places forget]
-# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
+# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
 [positional-arguments]
 windows *ARGS:
     #!/usr/bin/bash
@@ -1490,7 +1490,7 @@ windows *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.windows
     usage() {
-        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
+        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
         exit 64
     }
     # The words a person types back, so left as they are
@@ -1509,14 +1509,14 @@ windows *ARGS:
         for name in pinch spread down today; do
             echo "gesture ${name} $(word "gesture-${name}")"
         done
-        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen hand-over simple-desktop; do
+        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen come-back hand-over simple-desktop; do
             echo "${key} $(word "${key}")"
         done
         echo "see-through-apps $(gsettings get "${schema}" see-through-apps)"
         exit 0
     fi
     case "$1" in
-        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | hand-over | simple-desktop)
+        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | come-back | hand-over | simple-desktop)
             [[ $# -eq 2 ]] || usage
             onoff "$2"
             gsettings set "${schema}" "$1" "$(bool "$2")"
@@ -1535,6 +1535,8 @@ windows *ARGS:
                 recording-sizes:off) echo "$(gettext "A window's menu offers no sizes for recording.")" ;;
                 reopen:on) echo "$(gettext "Super+Alt+T opens again the app you just closed, at its place; five back. Nothing is written down.")" ;;
                 reopen:off) echo "$(gettext "Super+Alt+T does nothing, and what had closed is forgotten.")" ;;
+                come-back:on) echo "$(gettext "A window's menu offers Remind me: the window comes back in an hour, tonight or tomorrow morning.")" ;;
+                come-back:off) echo "$(gettext "A window's menu does not offer Remind me, and what was waiting is forgotten.")" ;;
                 hand-over:on) echo "$(gettext "A window's menu offers Hand this over: that window alone until the screen is locked. A courtesy, not a security boundary.")" ;;
                 hand-over:off) echo "$(gettext "A window's menu does not offer Hand this over.")" ;;
                 simple-desktop:on) echo "$(gettext "A simple desktop: big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back.")" ;;
@@ -2669,7 +2671,8 @@ pill *ARGS:
     if [[ "${state}" == on ]]; then gsettings set "${schema}" "${what}" true; else gsettings set "${schema}" "${what}" false; fi
 
 # Quick settings: put every tile back where it was and show them all (reset), show or hide the theme block (theme on|off),
-# or say which app really makes sound under Playing now (sounding on|off)
+# say which app really makes sound under Playing now (sounding on|off), or give each app there an output of its own
+# (outputs on|off)
 [positional-arguments]
 quick-settings ACTION="" VALUE="":
     #!/usr/bin/bash
@@ -2678,7 +2681,7 @@ quick-settings ACTION="" VALUE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.quick
     usage() {
-        echo "usage: ame desktop quick-settings reset|theme|sounding [on|off]"
+        echo "usage: ame desktop quick-settings reset|theme|sounding|outputs [on|off]"
         exit 64
     }
     # The tiles put away, one id a line (an id is lower-case letters, digits and hyphens)
@@ -2701,6 +2704,19 @@ quick-settings ACTION="" VALUE="":
             gsettings reset "${schema}" tile-order
             gsettings reset "${schema}" tile-hidden
             echo "$(gettext "Quick settings have every tile again, in their first order.")"
+            ;;
+        outputs)
+            case "${2:-}" in
+                on)
+                    gsettings set "${schema}" app-outputs true
+                    echo "$(gettext "Each app under Playing now has an output button, with more than one output.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" app-outputs false
+                    echo "$(gettext "Every app plays through the output in use.")"
+                    ;;
+                *) usage ;;
+            esac
             ;;
         sounding)
             case "${2:-}" in
@@ -4411,6 +4427,34 @@ frozen-dialog STATE="":
             ;;
     esac
 
+# When an app stops responding, its first half minute: the window only greys a little under a chip that counts and
+# offers Quit, and takes no focus; then the question. Off, the question at once (STATE: on or off; without it, it flips)
+[positional-arguments]
+frozen-gentle STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" frozen-gentle)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" frozen-gentle true
+            echo "$(gettext "An app that stops responding: greyed for half a minute, then the question.")"
+            ;;
+        off)
+            gsettings set "${schema}" frozen-gentle false
+            echo "$(gettext "An app that stops responding: the question at once.")"
+            ;;
+        *)
+            echo "usage: ame desktop frozen-gentle on|off"
+            exit 64
+            ;;
+    esac
+
 # Text shortcuts: a shortcut you type, then a space, becomes its text in apps that use GNOME's input method (STATE: on or
 # off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]
@@ -4743,6 +4787,34 @@ pause-on-unplug STATE="":
             ;;
         *)
             echo "usage: ame desktop pause-on-unplug on|off"
+            exit 64
+            ;;
+    esac
+
+# Calls to the headset (the audio module): whenever a headset is connected, a call's sound goes to it while music stays
+# where it is; offered, off (STATE: on or off; without it, it flips)
+[positional-arguments]
+calls-to-headset STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.audio
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" calls-to-headset)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" calls-to-headset true
+            echo "$(gettext "Calls to the headset: on. A call goes to the headset whenever one is connected; music stays where it is.")"
+            ;;
+        off)
+            gsettings set "${schema}" calls-to-headset false
+            echo "$(gettext "Calls to the headset: off.")"
+            ;;
+        *)
+            echo "usage: ame desktop calls-to-headset on|off"
             exit 64
             ;;
     esac
@@ -5941,6 +6013,37 @@ uninstall-data STATE="":
             ;;
         *)
             echo "usage: ame desktop uninstall-data [on|off]"
+            exit 64
+            ;;
+    esac
+
+# Open with what you chose (R8-13): after the same kind of file is opened with the same other app twice from Files, a
+# notification asks once whether to always open that kind with it (STATE: on or off; without it, it says which)
+[positional-arguments]
+open-with-ask STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" open-with-ask)" == true ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        on | off)
+            gsettings set "${schema}" open-with-ask "$([[ "$1" == on ]] && echo true || echo false)"
+            if [[ "$1" == on ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        *)
+            echo "usage: ame desktop open-with-ask [on|off]"
             exit 64
             ;;
     esac

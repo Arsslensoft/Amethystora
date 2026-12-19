@@ -73,7 +73,8 @@ const stand_ins = {
             load_contents_finish() {
                 if (!fs.existsSync(p))
                     throw new IOError(1, 'No such file');
-                return [new Uint8Array(fs.readFileSync(p)), null];
+                // As GJS gives it: the boolean, then the contents and the etag
+                return [true, new Uint8Array(fs.readFileSync(p)), null];
             },
             make_directory_async(priority, cancellable, callback) {
                 calls.push(['mkdir', p]);
