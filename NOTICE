@@ -151,6 +151,14 @@ usr/share/licenses/unicode/LICENSE.
   - Unicode emoji  https://www.unicode.org/Public/emoji/16.0/
   - Unicode CLDR   https://github.com/unicode-org/cldr
 
+Look it up (Super+Alt+U) answers from WordNet 3.0, which is fetched at build time from Princeton University, made into
+one file in usr/share/amethystora/dictionary and kept on the computer, English only. WordNet Release 3.0, Copyright 2006
+by Princeton University. All rights reserved. It is used under the WordNet 3.0 licence, which allows using, copying,
+modifying and distributing the software and database for any purpose without fee or royalty, provided that this copyright
+notice and the licence's statements and disclaimer are kept, which ship in usr/share/licenses/wordnet/LICENSE.
+
+  - WordNet  https://wordnet.princeton.edu
+
 The themes write the desktop in fonts of their own, each under the SIL Open Font
 License, version 1.1. Those Fedora packages come with their packages: Comfortaa,
 Fira Code, Geist and Geist Mono, IBM Plex Mono and Sans, Inter, JetBrains Mono,

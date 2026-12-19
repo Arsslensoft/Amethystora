@@ -125,6 +125,11 @@
       <summary>Drop-down terminal</summary>
       <description>Super+Alt+Return slides a terminal down from the top of the screen and hides it again, still running.</description>
     </key>
+    <key name="drop-down-app" type="as">
+      <default>[]</default>
+      <summary>An app on the drop-down key</summary>
+      <description>A list of one launcher, such as org.gnome.Calculator.desktop: Super+Alt+Return drops that app down from the top of the screen in the terminal's place, over the strip without taking a place on it, and puts it away on the same key. Empty is the terminal, as it always was.</description>
+    </key>
     <key name="drop-down-key" type="as">
       <default><![CDATA[['<Super><Alt>Return']]]></default>
       <summary>Show or hide the drop-down terminal and the scratchpad</summary>

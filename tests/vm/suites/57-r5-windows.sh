@@ -17,6 +17,8 @@
 #   57.7  ame desktop window-settings: GNOME's keys, refusals, dialogs refused under the tiling;
 #   57.8  Size for recording: 1280 x 720 centred in the work area, from the window menu;
 #   57.9  reopen: a closed window's app back on its workspace at its place with Super+Alt+T, five deep, nothing on disk;
+#   57.1b R9-10: no app on the drop-down key as the image ships it (the terminal), and an app on it drops in the terminal's place and
+#         is given back as an ordinary window when it goes (headless shell, tests/real/checklist/64-r9-keys.md);
 #   57.10 a screen lock keeps the drop-down terminal; ten disables leave nothing behind;
 #   57.11 Control's entries, each an ame command;
 #   57.12 the lights over kitty's own window buttons: three, in GNOME's order, kitty's buttons clipped off its title bar,
@@ -136,7 +138,7 @@ ev "Main.activateWindow(${P}); 'a'" >/dev/null
 # --- 57.1 Keys and defaults -----------------------------------------------------------------------------------------
 same "the new keys and their defaults" \
     "$(gs list-recursively "${SCHEMA}" | grep -E " (drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen)" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" \
-    "drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {}"
+    "drop-down true;drop-down-app @as [];drop-down-key ['<Super><Alt>Return'];frame false;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {}"
 check "the parts that are on run" is_true "['scratch', 'ontop', 'sizes', 'reopen'].every(p => ${W}.running(p)) && !${W}.running('seeThrough') && !${W}.running('frame')"
 check "the three keys are bound" is_true "['drop-down-key', 'keep-on-top-key', 'reopen-key'].every(k => (Main.wm._allowedKeybindings[k] ?? 0) !== 0)"
 

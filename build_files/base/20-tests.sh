@@ -868,10 +868,17 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "notification-mode plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
 # Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode-alt)" == "['<Super>k']" ]]
+# A letter for every app (R9-07): Super+; and Super+J as the image ships them, no letters chosen
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader)" == "['<Super>semicolon']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader-alt)" == "['<Super>j']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
+# Look it up (R9-04): Super+Alt+U as the image ships it
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" look-up)" == "['<Super><Alt>u']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -881,7 +888,7 @@ jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBIND
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
-jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "notification-mode")] | length == 1' \
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader") or .key == "look-up"))] | length == 5' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -894,6 +901,56 @@ fi
 for recipe in 'shortcut \*ARGS:' 'keyboard WHAT="" VALUE="":'; do
     grep -q "^${recipe}" /usr/share/amethystora/just/desktop.just
 done
+# Keys from where you came from (R9-01): the preset is one xkb option and two terminal lines, taken away with it; a second key stands in
+# for a key that lands on another shortcut on a layout (lib/keylayout.js), and no key of rounds 8 and 9 lands on another on any layout
+# of xkeyboard-config (key-collisions.py: Mutter's own resolution through libxkbcommon). No file of the preset reads which keys are typed
+bash /ctx/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keylayout.mjs
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-key-collisions.mjs
+for file in lib/keylayout lib/layoutkeys keys/letters keys/letterlogic keys/lookup keys/lookuplogic; do
+    test -s "${UI_EXTENSION}/modules/${file}.js"
+    if grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}.js" | grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|add_filter|XInput|libinput|/dev/input|captured-event|\.spawn\(|launch_uris|GLib\.spawn"; then
+        echo "${file}.js blocks the shell, reads keys outside its grab or starts a command"
+        exit 1
+    fi
+done
+# The two cards that hold the keyboard read keys inside their own grab, and only there: one key handler each, on the card's own actor, which asks for
+# the key it is given and keeps nothing of it
+for file in keys/letters keys/lookup; do
+    [[ "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}.js" | grep -cE "key-press-event")" == 1 ]] || { echo "${file}.js reads keys in more than its one handler"; exit 1; }
+done
+# A letter for every app (R9-07): the letters, the recipe; a choice names a launcher and is never a command
+bash /ctx/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
+bash /ctx/build_files/shared/test-menu-run.sh /usr/bin/amethystora-menu /usr/libexec/amethystora-menu-index
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-letters.mjs
+grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control-list
+# The whole system from one menu (R9-08): the menu's lines are made from the recipes of ame, every public one has a description and a command
+# just knows, and the menu runs nothing but ame with the words typed
+test -x /usr/libexec/amethystora-menu-index
+bash /ctx/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
+grep -q 'commands_menu' /usr/bin/amethystora-menu
+# Look it up (R9-04): the dictionary WordNet made into one file at the build (09-dictionary.sh, in the assets layer, English only), searched by the helper without
+# reading it whole; the word reaches the helper on its standard input, and nothing in the files of the idea writes or logs it
+test -x /usr/libexec/amethystora-dictionary
+test -s /usr/share/amethystora/dictionary/wordnet-en.bin
+test -s /usr/share/licenses/wordnet/LICENSE
+grep -q "WordNet" /usr/share/licenses/amethystora/NOTICE
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-lookup.mjs
+bash /ctx/build_files/shared/test-dictionary.sh /ctx/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
+if grep -nE "console\.[a-z]+\(|log\(|file_set_contents|replace_contents|set_contents|write_all" "${UI_EXTENSION}/modules/keys/lookup.js" "${UI_EXTENSION}/modules/keys/lookuplogic.js"; then
+    echo "Look it up writes or logs what was selected"
+    exit 1
+fi
+# Any app as a drop-down (R9-10): one key of the windows schema, empty as the image ships it (the terminal); the recipe takes an installed launcher
+# and nothing else; the part reads the key as a list of one and looks the launcher up, never runs a command
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.windows drop-down-app)" == "@as []" ]]
+bash /ctx/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
+grep -q 'item desktop windows-drop-down-app action' /usr/libexec/amethystora-control-list
+if grep -nE "[a-z]_sync\(|file_get_contents|\.spawn_sync|wait_check\(|add_filter|libinput|/dev/input|eval\(" "${UI_EXTENSION}/modules/windows/scratch.js"; then
+    echo "windows/scratch.js blocks the shell, reads keys or runs a string"
+    exit 1
+fi
+grep -q 'item keyboard keyboard-preset choice' /usr/libexec/amethystora-control-list
 # The emoji data, made by 09-emoji.sh from Unicode's pinned files: every tab, every character named in English, the sizes
 # the picker reads in one go when it opens, and the licence
 python3 -I - <<'PYEOF'
@@ -2025,14 +2082,15 @@ done
 # hook on the keyboard: no Clutter.Event.add_filter, XInput, libinput or /dev/input, no `captured-event` or key signal, no key's symbol, code or
 # character, no KeyController. R9-15's whole.js is not on this list: it reads the keys of its own find box inside its own grab (checked below, with
 # the hooks that are never allowed). THE FILES OF R9-01 AND R9-07 (the keys branch: lib/keylayout.js, lib/layoutkeys.js, keys/letters.js and
-# keys/letterlogic.js there) ARE ADDED TO NO_KEY_READER AT THE MERGE, where their own greps now stand.
+# keys/letterlogic.js there) ARE ON IT (merged); the two cards that read one key inside their own grab are not, and have their own greps.
 KEY_READER='Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|captured-event|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController'
 NO_KEY_READER=(
     tiling/arrivals.js                                        # R8-01
     hints.js hints/longway.js hints/state.js                  # R8-12 (the module that reads its key, the tips and the state)
     pointer.js pointer/typing.js pointer/keyboards.js         # R8-22
     pointer/edges.js pointer/crossing.js                      # R8-08
-    # R9-01, R9-07: add here at the merge
+    lib/keylayout.js lib/layoutkeys.js                        # R9-01
+    keys/letterlogic.js keys/lookuplogic.js                   # R9-07, R9-04 (the sums: they are given a key's name, they never ask for one)
 )
 for file in "${NO_KEY_READER[@]}"; do
     test -s "${UI_EXTENSION}/modules/${file}"

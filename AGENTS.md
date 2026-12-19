@@ -1981,8 +1981,8 @@ The modules, and what each replaced:
   per-app `show-banners` and `enable-sound-alerts` false and nothing else.
   **Notifications from the keyboard** (`pill/keyboard.js`, the keys schema's `notification-mode`, `Super+'`, bound by `keys.js` only while it names a key): a modal card made by the
   press (nothing exists while it is closed, no timer) on GNOME's newest notification; Enter activates, R presses the notification's own Reply button else activates it (GNOME 51
-  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. R9-01's preset gives Super+K
-  on fr, be and ara.
+  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. On a layout where
+  Super+' lands on another shortcut (fr, be, ara and ~50 more: `lib/keylayout.js`) `notification-mode-alt`, Super+K, is bound in its place (R9-01).
   **Saved, and where** (`pill/saved.js`, `saved-where`, on, a part of the live pill): `Gio.FileMonitor`s on `recently-used.xbel` and each Flatpak app's own, read async 600 ms after the last event; a bookmark added since the last read, of a
   file in the home outside hidden folders, born (else modified) within two minutes, is named in the pill with Show (`FileManager1.ShowItems`); only the newest `added` time is kept, never a name. No drag: the shell cannot source one.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
@@ -2193,6 +2193,37 @@ Every rule above holds for each, and each part is off unless its spec says other
   `ame desktop windows` and `window-settings`.
 - **Keys** (58): `/usr/libexec/amethystora-keybindings` (`ame desktop keybindings`, Control's shortcuts page), accents by
   holding a key (`typing`), plain paste (`Super+Alt+V`, `keys`) and shortcuts kept from an app per window.
+  **Keys from where you came from** (R9-01, `ame desktop keyboard preset alt|super|off|sync`, Control's Keyboard page and the first look's **Keys** row): one xkb option
+  (`ctrl:swap_lalt_lctl_lwin`, or `ctrl:swap_lwin_lctl` for a keyboard whose key beside the space bar is Super or ⌘) in `org.gnome.desktop.input-sources xkb-options`, nothing that reads keys:
+  every binding is a keysym that Mutter resolves through the keymap, so the tiling's, GNOME's and the shell's keys follow with no code; kitty gets `copy_or_interrupt` and
+  `paste_from_clipboard` on Ctrl+C and Ctrl+V in `~/.config/amethystora/kitty.conf` (written beside `command-done`'s line, taken out with the preset; `preset sync` after
+  a setup file applied the option; Ptyxis has no such action, so it copies only on Ctrl+Shift+C). **Second keys** (`lib/keylayout.js`, bound by `lib/layoutkeys.js`): a key that
+  Mutter resolves onto another shortcut on some layouts (Super+; is Super+. on French, Super+' is Super+4 there and Super+M on Arabic) has a key of its own in the keys
+  schema (`NAME-alt`: `notification-mode-alt` Super+K, `leader-alt` Super+J) that is bound in its place while such a layout is in use and only while the first key is still the
+  image's; one signal of the input sources' manager, one string comparison per layout change. `build_files/shared/key-collisions.py` resolves every shortcut on every layout and
+  variant of xkeyboard-config with libxkbcommon as Mutter does, and `test-key-collisions.mjs` fails when a key of the round (its `MINE` list: add a key there when a round adds
+  one) collides on a layout its second key does not list.
+  **A letter for every app** (R9-07, `keys/letters.js` + `keys/letterlogic.js`, the keys schema's `leader` Super+; / `leader-alt` Super+J / `letters`, bound by `keys.js` through `lib/layoutkeys.js`,
+  `ame desktop app-letters on|off|set|clear|reset|list`, a Control switch): a modal card made by the press (nothing exists while it is closed, no timer) lists the apps with a letter; the
+  next key is read once, by its name or, for a layout with no Latin letters, by its place on a US keyboard (`letterlogic.keyLetter`), and `Shell.App.activate()` opens or glides to the
+  app. Letters: the person's `letters` (`t=app.desktop`, validated, only ever looked up with `AppSystem.lookup_app`, never a command), then T/B/F for the terminal, the default browser and
+  Files, then the pinned and running apps by the first free letter of their name. The Hold Super card has a row for the key as the layout has it (`keys.leaderAccelerator()`); the setup
+  file carries `letters`, `leader` and `leader-alt`.
+  **The whole system from one menu** (R9-08, `amethystora-menu commands`, the main menu's **Everything the system does**): `/usr/libexec/amethystora-menu-index` (Python, reads only the text of
+  `/usr/share/amethystora/just/*.just`, 1 MiB at most each, runs nothing) makes one line per public recipe (`[private]` left out): group, `ame` command, whether it needs an argument, usage, and
+  the first sentence of the comment above it; a recipe with no comment is refused by name, so the menu never shows a bare name (`test-menu-index.sh` runs it on the image's own files, checks
+  the set against `just --dump` and each command with `just --show`). The menu runs `ame` with the chosen command's words and the typed arguments, never through `eval`: one argument gets what is typed as that one word, several get as many words as they take (more are refused: `ame` would read a further word as another recipe), a variadic one each word; Esc anywhere, or no match, runs nothing (`test-menu-run.sh` runs the menu against a scripted gum and a stub ame).
+  The groups are `ame`'s own, not the board's Install/Look/Windows/Quiet/System/Setup (the recipes carry no such tag); typing finds anything.
+  **Any app as a drop-down** (R9-10, the windows schema's `drop-down-app`, a list of one launcher, empty = the kitty terminal; `ame desktop windows drop-down-app LAUNCHER|terminal`, Control's Windows page,
+  the setup file's launcher list kind): `windows/scratch.js` holds the app's window in the terminal's place (sticky, above, a share of the work area centred at the top, the same slide) on the same
+  `Super+Alt+Return`; an open window of the app is taken, else `Shell.App.open_new_window` and the window is taken at its first drawing (`shown`: its application id is known then) within 10 s;
+  changing the key gives the held window back as it was (above, on every workspace or not, its workspace, maximized or fullscreen, its place and size: recorded when an open window is taken; a launched window is only made ordinary again and the tiling takes it). An open window leaves maximized or fullscreen first. A launched window is stuck at `window-created` (its app known or not yet: the shell's `window:N` stand-in counts as not known) so that the tiling never inserts it, and let go of at its first drawing if it is not the app's. Only a launcher looked up in `Shell.AppSystem` is ever started.
+  **Look it up** (R9-04, the keys schema's `look-up` Super+Alt+U, `ame desktop look-up on|off`, a Control switch, `keys/lookup.js` + `keys/lookuplogic.js`): the primary selection is read only on the press, through Mutter's own
+  transfer with a size and a timeout (`agent/selection.js` `readSelection`: 16 KB at most, cancellable), checked (one to three words, 40 characters, no control or format character; a longer text is not scanned) and sent on the standard input of `/usr/libexec/amethystora-dictionary` (Python, `-IS`, ~20 ms with its start), a
+  short asynchronous `Gio.Subprocess` that answers one line of JSON and is gone; the card (the notification mode's look, under the pointer, a modal grab, any key or a click closes it) holds the words in
+  its labels only. The data is `/usr/share/amethystora/dictionary/wordnet-en.bin`, WordNet 3.0 made in the assets layer by `build_files/base/09-dictionary.sh make` (HTTPS only, SHA-256 checked before the tar, `build-dictionary.py`:
+  14.7 MB, 147,306 words, 117,659 senses, 5,950 irregular forms), opened with `O_NOFOLLOW`, a plain file under 64 MiB, mapped and bisected with every offset checked against the file's size; English only;
+  the licence ships in `/usr/share/licenses/wordnet`, in the NOTICE and in About. Nothing is written or logged (`20-tests.sh` greps the two files); a canary test searches the home, /tmp and the journal.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

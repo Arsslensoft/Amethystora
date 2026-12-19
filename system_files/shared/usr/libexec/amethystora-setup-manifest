@@ -84,7 +84,7 @@ WORKSPACES_KEYS=(auto-names sets resume put-away)
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 WINDOWS_KEYS=(snap switcher hold-super hold-super-delay corner-top-left corner-top-right corner-bottom-left
     corner-bottom-right show-desktop gesture-pinch gesture-spread gesture-down gesture-today places dim
-    drop-down scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen come-back hand-over simple-desktop simple-tiles)
+    drop-down drop-down-app scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen come-back hand-over simple-desktop simple-tiles)
 # The dock's keys amethystora-setup's DOCK_KEYS takes; a stack outside the home folder names this machine and is
 # left out (test-setup.sh holds the list to the schema)
 DOCK=org.gnome.shell.extensions.amethystora-ui.dock
@@ -180,7 +180,7 @@ KEYBOARD_KEYS=(remember-numlock-state numlock-state delay)
 PASTE=org.gnome.desktop.interface
 PASTE_KEYS=(gtk-enable-primary-paste)
 KEYS=org.gnome.shell.extensions.amethystora-ui.keys
-KEYS_KEYS=(super-alone)
+KEYS_KEYS=(super-alone letters)
 # The resting screen and the living wallpaper, which amethystora-setup's REST_KEYS and LIVING_KEYS take
 REST=org.gnome.shell.extensions.amethystora-ui.rest
 REST_KEYS=(enabled after)
@@ -380,7 +380,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
             elif .schema == $search then .key == "open" elif .schema == $emoji then .key == "emoji-picker"
             elif .schema == $quit then .key == "force-quit"
             elif .schema == $tools then (.key | IN("convert-in-files", "network-reach") | not)
-            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode"))
+            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up"))
             else .schema | IN("org.gnome.shell", $tiling, $pointer, $glass, $motion, $workspaces, $dock, $pill, $quick, $bars,
                 $today, $breaks, $bezel, $audio, $sound, $wm, $mutter, $transitions, $hints, $appgrid, $focus, $power,
                 $access, $touch, $present, $screenshot,
@@ -434,7 +434,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     + ([$all[] | select(.schema == $input)] | if length > 0 then {input: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $keyboard)] | if length > 0 then {keyboard: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $paste and (.key | IN($pastekeys | split(" ")[])))] | if length > 0 then {paste: (map({(.key): .value}) | add)} else {} end)
-    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode") | not))]
+    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up") | not))]
         | if length > 0 then {keys: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $rest)] | if length > 0 then {rest: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $hello)] | if length > 0 then {hello: (map({(.key): .value}) | add)} else {} end)

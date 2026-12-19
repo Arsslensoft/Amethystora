@@ -326,6 +326,8 @@ export class Hold {
         const list = [
             [_('Search'), accelerator(get('search'), 'open')],
             [_('Terminal'), accelerator(get('terminal'), 'binding')],
+            // Then a letter: the keys module's leader as the layout in use has it (R9-07), none while it is off
+            [_('An app by its letter'), this._ext.modules?.get('keys')?.leaderAccelerator?.() ?? null],
             [_('Manual'), accelerator(get('manual'), 'binding')],
             [_('Emoji'), accelerator(get('emoji'), 'emoji-picker')],
             [_('Clipboard'), accelerator(get('clipboard'), 'toggle-menu')],

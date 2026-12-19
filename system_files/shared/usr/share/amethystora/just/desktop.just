@@ -1662,7 +1662,7 @@ strip WHAT="" STATE="":
 # windows, the frame, sizes for recording and reopening the app just closed:
 # ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS]
 # [corner top-left|top-right|bottom-left|bottom-right ACTION] [gesture pinch|spread|down|today on|off] [places forget]
-# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
+# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
 [positional-arguments]
 windows *ARGS:
     #!/usr/bin/bash
@@ -1671,7 +1671,7 @@ windows *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.windows
     usage() {
-        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
+        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
         exit 64
     }
     # The words a person types back, so left as they are
@@ -1693,6 +1693,7 @@ windows *ARGS:
         for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen come-back hand-over simple-desktop; do
             echo "${key} $(word "${key}")"
         done
+        echo "drop-down-app $(gsettings get "${schema}" drop-down-app)"
         echo "see-through-apps $(gsettings get "${schema}" see-through-apps)"
         exit 0
     fi
@@ -1723,6 +1724,40 @@ windows *ARGS:
                 simple-desktop:on) echo "$(gettext "A simple desktop: big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back.")" ;;
                 simple-desktop:off) echo "$(gettext "The full desktop again, with the settings as they were.")" ;;
             esac
+            ;;
+        drop-down-app)
+            # Any app on the drop-down key (R9-10): its launcher, or terminal for the terminal as it was. In a terminal with none
+            # given, it is asked for; an empty answer is the terminal
+            shift
+            if [[ $# -eq 0 && -t 0 && -t 1 ]]; then
+                answer="$(gum input --header "$(gettext "The launcher of the app on the drop-down key (empty: the terminal)")" \
+                    --placeholder "org.gnome.Calculator.desktop" || true)"
+                read -ra chosen <<<"${answer:-terminal}"
+                set -- "${chosen[@]}"
+            fi
+            [[ $# -eq 1 ]] || usage
+            app="$1"
+            if [[ "${app}" == terminal ]]; then
+                gsettings reset "${schema}" drop-down-app
+                echo "$(gettext "The drop-down key drops the terminal, as before.")"
+            else
+                [[ "${app}" =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]{0,200}\.desktop$ ]] || usage
+                found=false
+                IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+                for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+                    "${data_dirs[@]}"; do
+                    [[ -f "${dir}/applications/${app}" ]] && found=true && break
+                done
+                if ! ${found}; then
+                    echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                    exit 1
+                fi
+                gsettings set "${schema}" drop-down-app "['${app}']"
+                echo "$(eval_gettext "The drop-down key drops \${app} now.")"
+                if [[ "$(gsettings get "${schema}" drop-down)" != true ]]; then
+                    echo "$(gettext "The drop-down is off, so the key does nothing yet: ame desktop windows drop-down on")"
+                fi
+            fi
             ;;
         simple-tiles)
             # The simple desktop's tiles by their launchers, six at most; none: the four it picks itself
@@ -4857,8 +4892,11 @@ shortcut *ARGS:
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): what Caps Lock does (caps normal, escape, ctrl,
 # backspace or none), the Compose key (compose off, ralt, rctrl, menu, rwin or caps), what Super on its own opens (super
 # overview, search or nothing), middle-click paste (middle-paste on|off), Num Lock on at start (numlock on|off), how long a
-# key is held before it repeats (repeat-delay 150 to 1000 ms) and whether each window keeps its keyboard layout
-# (per-window on|off). Without WHAT, how each is set now
+# key is held before it repeats (repeat-delay 150 to 1000 ms), whether each window keeps its keyboard layout
+# (per-window on|off) and the keys of where you came from (preset alt, super or off: the key beside the space bar copies,
+# pastes, undoes and saves in every app, as Ctrl does, and the corner key opens the windows' shortcuts, as Super does; alt for
+# a keyboard whose key beside the space bar says Alt, super for one whose says Super or ⌘; sync writes the terminal's two
+# lines again after the options changed some other way). Without WHAT, how each is set now
 [positional-arguments]
 keyboard WHAT="" VALUE="":
     #!/usr/bin/bash
@@ -4873,6 +4911,7 @@ keyboard WHAT="" VALUE="":
     usage() {
         echo "usage: ame desktop keyboard caps normal|escape|ctrl|backspace|none | compose off|ralt|rctrl|menu|rwin|caps"
         echo "       | super overview|search|nothing | middle-paste on|off | numlock on|off | repeat-delay MS | per-window on|off"
+        echo "       | preset alt|super|off|sync"
         exit 64
     }
     # xkb-options, one option a line: names such as caps:escape, which hold no quote or comma
@@ -4901,8 +4940,58 @@ keyboard WHAT="" VALUE="":
     onoff() {
         [[ "${value}" == on || "${value}" == off ]] || usage
     }
+    # The preset the options hold now: alt, super or off
+    preset_now() {
+        local option
+        while IFS= read -r option; do
+            case "${option}" in
+                ctrl:swap_lalt_lctl_lwin) echo alt; return ;;
+                ctrl:swap_lwin_lctl) echo super; return ;;
+            esac
+        done < <(options)
+        echo off
+    }
+    # The terminal copies and pastes on the key beside the space bar too while a preset is on: kitty's copy_or_interrupt copies
+    # a selection and otherwise is Ctrl+C as before, in ~/.config/amethystora/kitty.conf (which the image's kitty.conf reads last,
+    # and `ame desktop command-done` writes beside). Its other lines stay; the file goes when nothing else is in it
+    kitty_preset() {
+        local file="${XDG_CONFIG_HOME:-$HOME/.config}/amethystora/kitty.conf" kept="" text current="" target
+        local mark='# Keys from where you came from (ame desktop keyboard preset)'
+        local comment='# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.'
+        # A link is written through, never replaced by a file
+        target="${file}"
+        [[ -L "${file}" ]] && target="$(readlink -f "${file}")"
+        [[ -f "${target}" ]] && current="$(<"${target}")"
+        [[ -f "${target}" ]] && kept="$(grep -vxF -e "${mark}" -e 'map ctrl+c copy_or_interrupt' -e 'map ctrl+v paste_from_clipboard' "${target}" || true)"
+        text="${kept}"
+        if [[ "$1" == on ]]; then
+            [[ -n "${text}" ]] && text+=$'\n'
+            text+="${mark}"$'\n'"map ctrl+c copy_or_interrupt"$'\n'"map ctrl+v paste_from_clipboard"
+        elif [[ ! -f "${target}" ]]; then
+            return 0
+        elif [[ -z "${text//[[:space:]]/}" ]]; then
+            # Never taken away: the file the account's first login made says nothing, so that kitty finds what the image includes
+            text="${comment}"
+        fi
+        # Nothing changed: nothing written, and no kitty told
+        [[ "${text}" == "${current}" ]] && return 0
+        mkdir -p "$(dirname "${target}")"
+        rm -f "${target}.new"
+        printf '%s\n' "${text}" >"${target}.new"
+        mv "${target}.new" "${target}"
+        # The account's open kitty windows read their settings again, as a theme switch has them do
+        pkill -USR1 -U "$(id -u)" -x kitty 2>/dev/null || true
+    }
+    # A preset moves Super to the key Caps Lock-as-Ctrl-swap would also take (ctrl:swapcaps claims the left Ctrl key): the two cannot both stand, so
+    # Caps Lock stays Ctrl (ctrl:nocaps), which is what is left of that swap, and it is said. Prints whether it changed anything
+    settle_caps() {
+        options | grep -qx 'ctrl:swapcaps' || return 1
+        replace '^(ctrl:swapcaps|ctrl:nocaps)$' ctrl:nocaps
+        return 0
+    }
     case "${what}" in
         "")
+            echo "preset: $(preset_now)"
             echo "xkb-options: $(options | paste -sd ' ')"
             echo "super: $(gsettings get "${keys}" super-alone 2>/dev/null | tr -d "'")"
             echo "middle-paste: $(gsettings get org.gnome.desktop.interface gtk-enable-primary-paste)"
@@ -4960,6 +5049,39 @@ keyboard WHAT="" VALUE="":
             ms="$((10#${value}))"
             echo "$(eval_gettext "A held key repeats after \${ms} ms.")"
             ;;
+        preset)
+            case "${value}" in
+                alt) option=ctrl:swap_lalt_lctl_lwin ;;
+                super) option=ctrl:swap_lwin_lctl ;;
+                off) option="" ;;
+                sync) option="" ;;
+                *) usage ;;
+            esac
+            if [[ "${value}" == sync ]]; then
+                if [[ "$(preset_now)" == off ]]; then
+                    kitty_preset off
+                else
+                    settle_caps && echo "$(gettext "Caps Lock acts as Ctrl: swapping it with the key in the corner would have left no Super key.")" || true
+                    kitty_preset on
+                fi
+                exit 0
+            fi
+            replace '^ctrl:swap_(lalt_lctl_lwin|lwin_lctl)$' "${option}"
+            if [[ "${value}" != off ]] && settle_caps; then
+                echo "$(gettext "Caps Lock was swapped with Ctrl, which would have left no Super key: it acts as Ctrl now, and the key in the corner is Super.")"
+            fi
+            if [[ "${value}" == off ]]; then
+                kitty_preset off
+                echo "$(gettext "The keys are as Amethystora has them: Ctrl in the corner, Super and Alt beside the space bar.")"
+            else
+                kitty_preset on
+                if [[ "${value}" == alt ]]; then
+                    echo "$(gettext "The Alt key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                else
+                    echo "$(gettext "The key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                fi
+            fi
+            ;;
         per-window)
             onoff
             gsettings set "${input}" per-window "$([[ "${value}" == on ]] && echo true || echo false)"
@@ -4970,6 +5092,126 @@ keyboard WHAT="" VALUE="":
             fi
             ;;
         *) usage ;;
+    esac
+
+# A letter for every app (R9-07): Super+; and then a letter opens that app, or glides to it when it is open (T the terminal, B the
+# browser, F Files, the other pinned and open apps a letter of their name). `on` and `off` turn the key on and off; `set LETTER APP`
+# gives an app the letter (APP is its launcher's file, such as org.gnome.Ptyxis.desktop, and has to be installed), `clear LETTER`
+# takes the choice away, `reset` all of them; `list` says what you chose. Without arguments, it lists
+[positional-arguments]
+app-letters *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    # Written out, since a range of letters may take accented ones in some locales
+    alnum='abcdefghijklmnopqrstuvwxyz0123456789'
+    idchars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    usage() {
+        echo "usage: ame desktop app-letters on|off | list | set LETTER APP | clear LETTER | reset"
+        exit 64
+    }
+    # What was chosen, one letter=app a line
+    chosen() {
+        local raw
+        raw="$(gsettings get "${keys}" letters)"
+        raw="${raw#@as }"
+        raw="${raw#[}"
+        raw="${raw%]}"
+        tr ',' '\n' <<<"${raw}" | sed -E "s/^ *'//; s/' *$//" | grep -E "^[${alnum}]=[${idchars}._+-]+\$" || true
+    }
+    write() {
+        local out="[" first=true line
+        while IFS= read -r line; do
+            [[ -n "${line}" ]] || continue
+            ${first} || out+=", "
+            out+="'${line}'"
+            first=false
+        done
+        gsettings set "${keys}" letters "${out}]"
+    }
+    # Whether a launcher file of that id is installed, as the apps GNOME lists: the account's, the system's and Flatpak's
+    installed() {
+        local dir data_dirs
+        IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+        for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+            "${data_dirs[@]}"; do
+            [[ -f "${dir}/applications/$1" ]] && return 0
+        done
+        return 1
+    }
+    case "${1:-}:$#" in
+        :0 | list:1)
+            if [[ "$(gsettings get "${keys}" leader)" == "@as []" ]]; then
+                echo "$(gettext "The key for an app by its letter is off.")"
+            fi
+            list="$(chosen)"
+            if [[ -n "${list}" ]]; then
+                echo "${list}"
+            else
+                echo "$(gettext "No letters chosen: T is the terminal, B the browser and F Files, and the other apps take a letter of their name.")"
+            fi
+            ;;
+        on:1)
+            gsettings reset "${keys}" leader
+            echo "$(gettext "An app by its letter is on: Super+; and then a letter.")"
+            ;;
+        off:1)
+            gsettings set "${keys}" leader "@as []"
+            echo "$(gettext "An app by its letter is off.")"
+            ;;
+        set:3)
+            letter="${2,,}"
+            app="$3"
+            [[ "${app}" == *.desktop ]] || app+=".desktop"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || { echo "$(gettext "A letter is one letter or digit, a to z or 0 to 9.")" >&2; exit 64; }
+            [[ "${app}" =~ ^[${idchars}][${idchars}._+-]{0,200}\.desktop$ ]] || { echo "$(gettext "An app is its launcher's file, such as org.gnome.Ptyxis.desktop.")" >&2; exit 64; }
+            if ! installed "${app}"; then
+                echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                exit 1
+            fi
+            { chosen | grep -v "^${letter}=" || true; echo "${letter}=${app}"; } | write
+            echo "$(eval_gettext "\${letter} opens \${app}.")"
+            ;;
+        clear:2)
+            letter="${2,,}"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || usage
+            { chosen | grep -v "^${letter}=" || true; } | write
+            echo "$(eval_gettext "\${letter} is the app Amethystora gives it, if any.")"
+            ;;
+        reset:1)
+            gsettings reset "${keys}" letters
+            echo "$(gettext "The letters are as Amethystora gives them.")"
+            ;;
+        *) usage ;;
+    esac
+
+# Look it up (R9-04): select a word anywhere and press Super+Alt+U for its meaning, from a dictionary that ships with the image
+# (English only; nothing leaves this computer). `on` and `off` turn the key on and off; without them, it says which
+[positional-arguments]
+look-up STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${keys}" look-up)" == "@as []" ]]; then echo off; else echo on; fi
+            ;;
+        on)
+            gsettings reset "${keys}" look-up
+            echo "$(gettext "Look it up is on: select a word and press Super+Alt+U. The dictionary is on this computer and nothing leaves it.")"
+            ;;
+        off)
+            gsettings set "${keys}" look-up "@as []"
+            echo "$(gettext "Look it up is off.")"
+            ;;
+        *)
+            echo "usage: ame desktop look-up [on|off]"
+            exit 64
+            ;;
     esac
 
 # Hold a key for accents: a letter held shows its accented forms over the text cursor, and a number picks one (STATE: on

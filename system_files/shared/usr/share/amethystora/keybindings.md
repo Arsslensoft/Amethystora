@@ -122,7 +122,9 @@ The same from a terminal: `amethystora-theme list`, `amethystora-theme set <name
 | `Super+V` | Notifications and the calendar |
 | `Super+Shift+V` | The clipboard history |
 | `Super+Alt+V` | Paste what is copied as plain text, without its fonts, colours and links |
-| `Super+'` | Notifications from the keyboard: `Enter` opens the newest, `R` replies, `Delete` dismisses, `Up` and `Down` move, `Esc` leaves |
+| `Super+Alt+U` | Look it up: the meaning of the selected word, from a dictionary on this computer (English) |
+| `Super+;` | An app by its letter: then `T` is the terminal, `B` the browser, `F` Files, the other apps a letter of their name; where `Super+;` is another shortcut (French, Belgian, Russian and more) the key is `Super+J` |
+| `Super+'` | Notifications from the keyboard: `Enter` opens the newest, `R` replies, `Delete` dismisses, `Up` and `Down` move, `Esc` leaves; where `Super+'` is another shortcut (French, Belgian, Arabic and more) the key is `Super+K` |
 | `Super+L` | Lock the screen |
 | `Super+D` | Show the desktop |
 | `Print` | Take a screenshot or record the screen |

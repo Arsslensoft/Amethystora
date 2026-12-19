@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Keys (modules/keys.js): paste as plain text, notifications from the keyboard, and what Super pressed on its own opens.
-     Control's Keyboard page and `ame desktop shortcut` write plain-paste and notification-mode (keybindings: the setup file
+<!-- Keys (modules/keys.js): paste as plain text, notifications from the keyboard, a letter for every app, looking a word up, and what Super pressed on its own opens.
+     Control's Keyboard page and `ame desktop shortcut` write plain-paste, notification-mode, leader and look-up (keybindings: the setup file
      carries them with the others), `ame desktop keyboard super` and Control write super-alone, which the setup file keeps
      under keys. -->
 <schemalist>
@@ -14,6 +14,31 @@
       <default><![CDATA[['<Super>apostrophe']]]></default>
       <summary>Notifications from the keyboard</summary>
       <description>Opens a card on the newest notification: Enter opens it, R replies (the app's own Reply button, else it opens the notification), Delete dismisses it, Shift+Delete dismisses them all, Up and Down move between them, Escape leaves. An empty list turns it off.</description>
+    </key>
+    <key name="notification-mode-alt" type="as">
+      <default><![CDATA[['<Super>k']]]></default>
+      <summary>Notifications from the keyboard, second key</summary>
+      <description>Used in place of the key above on a keyboard layout where that one lands on another shortcut (Super+' is workspace 4 on French and Belgian layouts and the message tray on Arabic), and only while the key above is the one Amethystora ships. An empty list leaves those layouts without the key.</description>
+    </key>
+    <key name="leader" type="as">
+      <default><![CDATA[['<Super>semicolon']]]></default>
+      <summary>A letter for every app</summary>
+      <description>Opens a card of the apps that have a letter, and the next key, a letter, opens that app: the strip glides to it when it is open, and a new window opens beside the one in use when it is not. T is the terminal, B the browser and F Files; the other apps take a letter of their name, and the letters key changes any of them. An empty list turns it off.</description>
+    </key>
+    <key name="leader-alt" type="as">
+      <default><![CDATA[['<Super>j']]]></default>
+      <summary>A letter for every app, second key</summary>
+      <description>Used in place of the key above on a keyboard layout where that one lands on another shortcut (Super+; is the emoji picker's on French and Belgian layouts), and only while the key above is the one Amethystora ships. An empty list leaves those layouts without the key.</description>
+    </key>
+    <key name="letters" type="as">
+      <default>[]</default>
+      <summary>Letters you chose for apps</summary>
+      <description>Each entry is a letter or digit, an equals sign and an app's desktop file, such as t=org.gnome.Ptyxis.desktop. They come before the letters Amethystora gives. ame desktop app-letters sets them.</description>
+    </key>
+    <key name="look-up" type="as">
+      <default><![CDATA[['<Super><Alt>u']]]></default>
+      <summary>Look it up</summary>
+      <description>Gives the meaning of the word that is selected in a card by the pointer: its kind, what it means and words like it, from a dictionary that ships with the image (English only). Nothing leaves the computer. An empty list turns it off.</description>
     </key>
     <key name="super-alone" type="s">
       <choices>

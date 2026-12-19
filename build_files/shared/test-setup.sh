@@ -278,7 +278,7 @@ done
 for part in "INPUT org.gnome.desktop.input-sources per-window:b xkb-options:as" \
     "KEYBOARD org.gnome.desktop.peripherals.keyboard remember-numlock-state:b numlock-state:b delay:u" \
     "PASTE org.gnome.desktop.interface gtk-enable-primary-paste:b" \
-    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s"; do
+    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s letters:as"; do
     read -r name schema_id pairs <<<"${part}"
     TABLE="$(sed -n "s/^${name}_KEYS='\(.*\)'\$/\1/p" "${SETUP}")"
     listed="$(jq -r 'keys[]' <<<"${TABLE}" | sort | paste -sd ' ')"
@@ -546,6 +546,11 @@ org.gnome.desktop.peripherals.keyboard delay uint32 500
 org.gnome.desktop.interface gtk-enable-primary-paste true
 org.gnome.shell.extensions.amethystora-ui.keys plain-paste ['<Super><Alt>v']
 org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe']
+org.gnome.shell.extensions.amethystora-ui.keys notification-mode-alt ['<Super>k']
+org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon']
+org.gnome.shell.extensions.amethystora-ui.keys leader-alt ['<Super>j']
+org.gnome.shell.extensions.amethystora-ui.keys letters @as []
+org.gnome.shell.extensions.amethystora-ui.keys look-up ['<Super><Alt>u']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']
@@ -750,10 +755,12 @@ grep -qxF "  ~ the input sources' per-window: true, in place of false" <<<"${out
 grep -qxF '  ~ the input sources'"'"' xkb-options: ["grp:alt_shift_toggle","caps:escape"], in place of ["grp:alt_shift_toggle"]' <<<"${out}"
 grep -qxF "  ~ the keyboard's delay: 300, in place of 500" <<<"${out}"
 grep -qxF "  ~ middle-click paste's gtk-enable-primary-paste: false, in place of true" <<<"${out}"
-grep -qxF '  ~ the Super key'"'"'s super-alone: "search", in place of "overview"' <<<"${out}"
+grep -qxF '  ~ the keys'"'"' super-alone: "search", in place of "overview"' <<<"${out}"
 "${SETUP}" apply --yes "${T}/more.json" >/dev/null
 grep -qx "gsettings set org.gnome.desktop.input-sources per-window true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.desktop.input-sources xkb-options ["grp:alt_shift_toggle","caps:escape"]' "${LOG}"
+# ...and the terminal's two lines that go with a keys preset follow the options (R9-01), once
+[[ "$(grep -cx 'ame desktop keyboard preset sync' "${LOG}")" == 1 ]]
 grep -qx "gsettings set org.gnome.desktop.peripherals.keyboard delay 300" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.interface gtk-enable-primary-paste false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.keys super-alone "search"' "${LOG}"
@@ -814,7 +821,7 @@ grep -qxF "gsettings set ${DOCK} magnify \"off\"" "${LOG}"
 grep -qxF "gsettings set ${DOCK} folders {\"Writing\":[\"org.gnome.Nautilus.desktop\",\"firefox.desktop\"]}" "${LOG}"
 grep -q "${DOCK} stacks" "${LOG}" && false
 grep -qE "workspace-colors|cycle-width-steps" "${LOG}" && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
 # A file adds no Homebrew tap, and installs only plain names from Homebrew's own taps: not one from a tap, not a
 # path, not a formula file, with --yes as without
 : >"${LOG}"
@@ -833,7 +840,11 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 # --remove asks first, which takes a terminal: without one, nothing is taken away
 : >"${LOG}"
 "${SETUP}" apply --yes --remove "${T}/more.json" </dev/null >/dev/null 2>&1 && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
+# The terminal's two lines that go with a keys preset (R9-01) follow the input sources' options both when apply sets them (asserted above, once) and when
+# --remove resets them. The stand-in machine holds the options as the image's own, so nothing of theirs can be taken away here: the second place is held to its text
+[[ "$(grep -c 'ame desktop keyboard preset sync' "${SETUP}")" == 2 ]] || { echo "preset sync is not run after both apply and --remove"; false; }
+awk '/^remove_all\(\)/ { in_remove = 1 } in_remove && /preset sync/ { found = 1 } /^}/ { in_remove = 0 } END { exit !found }' "${SETUP}" || { echo "--remove does not run preset sync"; false; }
 # --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
 # line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
 LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
@@ -845,7 +856,7 @@ out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
 # With no base (after an upgrade): every key the file names is read and set, and nothing is said to wait
 jq -e '.set > 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
 grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
-grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
+grep -qE "flatpak install|brew install|uninstall|untap|\breset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
 [[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the last file applied is not 0600"; false; }
 # The machine's software is never read (rpm-ostree, Flatpak, Homebrew, containers): a save is cheap
 grep -qE "^(flatpak|brew|amethystora-pkg|amethystora-deployments)" "${LOG}" && { echo "apply --live read the machine's software: $(grep -E '^(flatpak|brew|amethystora-pkg)' "${LOG}")"; false; }

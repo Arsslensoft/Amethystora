@@ -19,6 +19,11 @@ GNOME's overview, where a session starts, takes keys for its search, and leaves 
 behind it: a click on its workspace (the middle of the screen) leaves it, as a person does.
 
     keys.py click:0.5,0.5 super+ctrl+shift+c
+
+preset:alt, preset:super and preset:off say which keyboard options the session has (ame desktop keyboard preset): the steps
+after it name the keys a person means (super, ctrl, alt) and the physical keys that make them are pressed. alt is
+ctrl:swap_lalt_lctl_lwin (the key beside the space bar is Ctrl, the corner key Super, the first Alt), super is
+ctrl:swap_lwin_lctl (the Super key beside the space bar is Ctrl, the corner key Super).
 """
 import fcntl
 import glob
@@ -38,9 +43,27 @@ KEYS["apostrophe"] = 40
 KEYS["delete"] = 111
 for i, c in enumerate("1234567890"):
     KEYS[c] = 2 + i
+KEYS["apostrophe"] = 40
+KEYS["slash"] = 53
 for row, start in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
     for i, c in enumerate(row):
         KEYS[c] = start + i
+
+# The physical key that gives each key a step names, under a preset (xkeyboard-config symbols/ctrl): the left Ctrl, Super and
+# Alt change places. Nothing else moves, and with no preset each is itself
+PRESETS = {
+    "alt": {"super": KEYS["ctrl"], "ctrl": KEYS["alt"], "alt": KEYS["super"]},
+    "super": {"super": KEYS["ctrl"], "ctrl": KEYS["super"]},
+    "off": {},
+}
+physical = {}
+
+
+def code(name):
+    """The physical key to press for a key's name, as the preset in use has it"""
+    name = name.lower()
+    return physical.get(name, KEYS[name])
+
 
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT, UI_SET_RELBIT = 0x40045564, 0x40045565, 0x40045567, 0x40045566
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
@@ -242,15 +265,19 @@ def main(steps):
                 shake(fd, *step[6:].split(","))
             elif step.startswith("text:"):
                 for c in step[5:].lower():
-                    press(fd, [KEYS["space" if c == " " else c]])
+                    press(fd, [code("space" if c == " " else c)])
             elif step.startswith(("down:", "up:")):
                 kind, key = step.split(":", 1)
-                emit(fd, EV_KEY, KEYS[key.lower()], 1 if kind == "down" else 0)
+                emit(fd, EV_KEY, code(key), 1 if kind == "down" else 0)
                 emit(fd, EV_SYN, 0, 0)
                 time.sleep(0.03)
                 continue
             elif step.startswith("sleep:"):
                 time.sleep(float(step[6:]) / 1000)
+                continue
+            elif step.startswith("preset:"):
+                physical.clear()
+                physical.update(PRESETS[step[7:]])
                 continue
             elif step.startswith("tap:"):
                 # A click at once, with no wait before or after: two of them make a double click
@@ -278,7 +305,7 @@ def main(steps):
                 time.sleep(0.03)
                 continue
             else:
-                press(fd, [KEYS[k] for k in step.lower().split("+")])
+                press(fd, [code(k) for k in step.split("+")])
             time.sleep(1.5)
     finally:
         fcntl.ioctl(fd, UI_DEV_DESTROY)
@@ -288,4 +315,5 @@ def main(steps):
             os.close(mouse)
 
 
-main(sys.argv[1:])
+if __name__ == "__main__":
+    main(sys.argv[1:])

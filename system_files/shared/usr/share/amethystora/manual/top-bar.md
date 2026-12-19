@@ -120,9 +120,17 @@ Control offers a city in each part of the world.
 | Control | Amethystora's own settings, in [a window of their own](control.md) |
 | Manual | This manual |
 | Web apps | Install or remove a [web app](web-apps.md) |
-| Apps and system commands | Every `ame` command, in its group |
+| Everything the system does | Every `ame` command, [by what it does](#everything-the-system-does) |
 | System | Lock, log out, restart, shut down, check for updates, the security report, the logs and backups |
 
 Type to filter or move with the arrow keys, `Enter` to choose; `Esc` leaves the filter, and a second `Esc` goes back.
-From a terminal, `amethystora-menu` opens it, and `amethystora-menu theme`, `background`, `keys`, `webapps` or `system`
+From a terminal, `amethystora-menu` opens it, and `amethystora-menu theme`, `background`, `keys`, `webapps`, `system` or `commands`
 opens that part of it.
+
+### Everything the system does
+
+The menu's list of everything the system does is made from the `ame` commands themselves, so it is never out of date: one line
+for each, what it does and the command it runs, such as `Pick the accent of buttons, switches and selections  ·  ame desktop accent [ACCENT]`.
+Type a few words of what you want, and `Enter` runs the command shown; one that cannot do without a word (a plugin's name, a file)
+asks for it first. What runs is always `ame` with those words, the same as typing it, and a command that asks before it changes
+something still asks. Commands that are not meant to be typed (the old names kept for scripts) are not listed.

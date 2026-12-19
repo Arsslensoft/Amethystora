@@ -365,6 +365,10 @@ export class Engine {
             // A dialog says whose it is after it is made: it floats, as GNOME has it, and is judged for the keyboard when
             // Mutter gives it
             if (!this.tileable(window)) {
+                // One that is untileable only for being on every workspace (the drop-down's, stuck as it opened, or any sticky window) joins the
+                // strip when it is put back on one: _stickyChanged inserts a window that was stuck, and this one was never in
+                if (window.is_on_all_workspaces() && !window.get_transient_for() && !this.floating.has(window) && !isPreviewer(window))
+                    info.stuck = true;
                 this.arrivals?.lazily(info);
                 return;
             }
