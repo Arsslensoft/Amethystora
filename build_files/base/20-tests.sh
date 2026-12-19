@@ -1101,10 +1101,14 @@ grep -qF 'pictureFits(' "${UI_EXTENSION}/modules/pill/media.js"
 for recipe in pill quiet digest; do
     grep -q "^${recipe} \*ARGS:" /usr/share/amethystora/just/desktop.just
 done
-if grep -rn "show-banners" "${UI_EXTENSION}/modules/pill.js" "${UI_EXTENSION}/modules/pill"; then
+# R8-14's List only sets one app's own switch (GNOME's per-app schema, at that app's path), never the whole desktop's
+if grep -rn "show-banners" "${UI_EXTENSION}/modules/pill.js" "${UI_EXTENSION}/modules/pill" | grep -v '/modules/pill/quietignored.js:'; then
     echo "the pill writes GNOME's Do Not Disturb"
     exit 1
 fi
+grep -q "^const APP_SCHEMA = 'org.gnome.desktop.notifications.application';$" "${UI_EXTENSION}/modules/pill/quietignored.js"
+[[ "$(grep -c 'new Gio.Settings(' "${UI_EXTENSION}/modules/pill/quietignored.js")" == \
+    "$(grep -c 'new Gio.Settings({schema_id: APP_SCHEMA, path: appSettingsPath(id)})' "${UI_EXTENSION}/modules/pill/quietignored.js")" ]]
 # Later and mute, and What's new (plans/beyond/spec-r4-notify.md): the times' default, the recipes, nothing that waits
 # ever written (a notification's text stays in memory), and nothing of either shown as markup. What's new's page is
 # in the Manual and its card's file is the build's, with no item when the build brought nothing

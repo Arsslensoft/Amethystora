@@ -30,7 +30,7 @@ SHA256="640db279c949a88f61f851dd54ebbb22d003f8b90b85267042ef85a3781d3a52"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
-curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 --connect-timeout 30 --max-time 300 \
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 15 --connect-timeout 30 --max-time 300 \
     -o "${WORK}/wordnet.tar.gz" "${URL}"
 echo "${SHA256}  ${WORK}/wordnet.tar.gz" | sha256sum -c -
 tar -xzf "${WORK}/wordnet.tar.gz" -C "${WORK}" --no-same-owner --no-same-permissions
