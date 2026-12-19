@@ -30,6 +30,16 @@ BEFORE="$(dconf dump / 2>/dev/null)"
 if [[ "${BEFORE}" =~ (^|$'\n')\[org/gnome/shell/extensions/amethystora-ui/setup\]$'\n'([^[]*$'\n')?history=false($'\n'|$) ]]; then
     exec just --justfile "${JUSTFILE}" "$@"
 fi
+# Whether anything changed is first asked of the settings' database file (a builtin test of two times, no process): dconf
+# replaces it on every write, so a marker made before the command that is newer than the file afterwards means nothing
+# was written, and the second dump (a process, ~7 ms) is not taken. With no such file (another profile, no runtime folder) the
+# second dump decides, as it always did.
+DB="${XDG_CONFIG_HOME:-${HOME}/.config}/dconf/user"
+MARK=""
+if [[ -z "${DCONF_PROFILE:-}" && -f "${DB}" && -d "${XDG_RUNTIME_DIR:-}" ]]; then
+    MARK="${XDG_RUNTIME_DIR}/ame-$$.mark"
+    : 2>/dev/null >"${MARK}" || MARK=""
+fi
 export AMETHYSTORA_HISTORY_RUN=$$
 STARTED=${SECONDS}
 # The command runs as a child that keeps the terminal (the same process group, still in the foreground, its stdin the
@@ -50,7 +60,12 @@ while :; do
     # A trap ends the wait early; a command that has ended, even a moment ago, is waited for once more for its code
     kill -0 "${CHILD}" 2>/dev/null || break
 done
-if [[ "$(dconf dump / 2>/dev/null)" != "${BEFORE}" ]]; then
+CHANGED=1
+if [[ -n "${MARK}" ]]; then
+    [[ "${MARK}" -nt "${DB}" ]] && CHANGED=0
+    rm -f "${MARK}"
+fi
+if ((CHANGED)) && [[ "$(dconf dump / 2>/dev/null)" != "${BEFORE}" ]]; then
     how=()
     [[ "${1:-}" =~ ^[a-z][a-z0-9-]*$ && "${2:-}" =~ ^[a-z][a-z0-9-]*$ ]] && how=(--how "$1" "$2")
     # Through a pipe, never a file: a here-string this long would be written to one. What it says is not shown (a value can

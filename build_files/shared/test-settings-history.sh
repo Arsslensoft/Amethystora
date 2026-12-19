@@ -15,6 +15,11 @@ fail() {
     exit 1
 }
 export XDG_STATE_HOME="${T}/state"
+# The settings' database file, which ame asks first whether anything was written (dconf replaces it on every write)
+export XDG_CONFIG_HOME="${T}/cfg" XDG_RUNTIME_DIR="${T}/run"
+mkdir -p "${XDG_CONFIG_HOME}/dconf" "${XDG_RUNTIME_DIR}"
+: >"${XDG_CONFIG_HOME}/dconf/user"
+sleep 0.05
 FILE="${XDG_STATE_HOME}/amethystora/settings-history.json"
 CANARY="CANARY-R8-17-$$"
 
@@ -32,7 +37,7 @@ EOF
 # that says which signal it got, JUST_ASK one that asks on its stdin
 cat >"${T}/bin/just" <<EOF
 #!/usr/bin/bash
-[[ -e "${T}/after" ]] && cp "${T}/after" "${T}/now"
+[[ -e "${T}/after" ]] && cp "${T}/after" "${T}/now" && [[ -z "\${JUST_QUIET_DB:-}" ]] && touch "${T}/cfg/dconf/user"
 echo "just \$*" >>"${T}/ran"
 if [[ -n "\${JUST_WAIT:-}" ]]; then
     trap 'echo TERM >"${T}/signal"; exit 143' TERM
@@ -262,6 +267,43 @@ if command -v script >/dev/null; then
     said="$(printf 'bob\n' | JUST_ASK=1 script -qec "bash ${T}/ame ask" /dev/null | tr -d '\r')"
     { grep -q "a terminal" <<<"${said}" && grep -q "got bob" <<<"${said}"; } || fail "the command lost the terminal: ${said}"
 fi
+
+# --- The second dump is asked for only when the settings' database was written ------------------------------------------------
+cp "${T}/before" "${T}/now"
+{ cat "${T}/before"; printf '\n[org/gnome/desktop/interface]\ncolor-scheme='"'prefer-dark'"'\n'; } >"${T}/after"
+python3 -I "${HELPER}" forget >/dev/null
+# the file is not newer than the marker: nothing was written by this command (as far as dconf's file says), no second dump
+JUST_QUIET_DB=1 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+[[ ! -e "${FILE}" ]] || fail "a database that was not written was diffed"
+[[ -z "$(ls -A "${XDG_RUNTIME_DIR}")" ]] || fail "ame left its marker: $(ls -A "${XDG_RUNTIME_DIR}")"
+# written: kept, and the marker goes
+cp "${T}/before" "${T}/now"
+bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+[[ "$(jq length "${FILE}")" == 1 ]] || fail "a written database was not diffed: $(cat "${FILE}" 2>&1)"
+[[ -z "$(ls -A "${XDG_RUNTIME_DIR}")" ]] || fail "ame left its marker after a change"
+# a failing command leaves no marker either
+cp "${T}/before" "${T}/now"
+JUST_CODE=4 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || true
+[[ -z "$(ls -A "${XDG_RUNTIME_DIR}")" ]] || fail "ame left its marker after a failure"
+# no database file, or another profile: the second dump decides, whether or not a file was touched
+for how in nofile profile; do
+    python3 -I "${HELPER}" forget >/dev/null
+    cp "${T}/before" "${T}/now"
+    if [[ "${how}" == nofile ]]; then
+        mv "${XDG_CONFIG_HOME}/dconf/user" "${T}/user.saved"
+        JUST_QUIET_DB=1 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+        mv "${T}/user.saved" "${XDG_CONFIG_HOME}/dconf/user"
+    else
+        DCONF_PROFILE=other JUST_QUIET_DB=1 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || fail "ame failed"
+    fi
+    [[ "$(jq length "${FILE}" 2>/dev/null)" == 1 ]] || fail "${how}: the second dump did not decide"
+done
+# the history off: no marker, the command as it ran
+{ cat "${T}/before"; printf '\n[org/gnome/shell/extensions/amethystora-ui/setup]\nhistory=false\n'; } >"${T}/now"
+bash "${T}/ame" desktop accent teal >/dev/null 2>&1
+[[ -z "$(ls -A "${XDG_RUNTIME_DIR}")" ]] || fail "ame made a marker with the history off"
+rm -f "${T}/after"
+python3 -I "${HELPER}" forget >/dev/null
 
 # --- What it may keep: no security setting, nothing that holds a command ------------------------------------------------
 allow="$(python3 -I - "${HELPER}" <<'EOF'
