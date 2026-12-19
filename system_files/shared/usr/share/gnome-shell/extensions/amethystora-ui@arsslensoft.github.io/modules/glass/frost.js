@@ -20,11 +20,13 @@ import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import System from 'system';
 
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {extremes} from './contrast.js';
+import {ScreensSettle, screensKey} from '../settle.js';
 
 // The strengths of frost: the blur's radius in pixels (times the screen's scale), the brightness after it, and how
 // many times smaller than the screen the texture is across. The glass is drawn from the first, whose recipe is the
@@ -168,6 +170,11 @@ class Picture {
 
     flush() {
         this._framebuffer?.flush();
+    }
+
+    // The GPU refused this picture its texture: the screen goes without glass until the pictures are made again
+    get refused() {
+        return Boolean(this._refused);
     }
 
     // Called from the paint that drew a new picture: the surfaces showing it are drawn again before the next frame,
@@ -318,6 +325,15 @@ class Picture {
     }
 }
 
+// GLib's timeouts, as settle.js takes them
+const TIMERS = {
+    add: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        fn();
+        return GLib.SOURCE_REMOVE;
+    }),
+    remove: id => GLib.source_remove(id),
+};
+
 export class Frost {
     // glass: the recipe of the glass's own pictures, the chosen variant's; glassMaterial: () => {variant, material},
     // what the variant's glass is made of, for the brightest and darkest parts of a picture read back; seed: what
@@ -330,11 +346,21 @@ export class Frost {
         this._pictures = new Map();
         this._queued = new Set();
         this._laterId = 0;
+        // Every picture holds a blur's framebuffers the size of its screen, so they are made again once the screens
+        // have settled, and only if the screens really changed (settle.js), or a new scale came, or the GPU refused a
+        // screen its picture, which a new one may now be given
+        this._settle = new ScreensSettle({
+            timers: TIMERS,
+            key: () => screensKey(Main.layoutManager.monitors),
+            rebuild: () => this._rebuild(),
+            stale: () => [...this._pictures.values()].some(picture => picture.refused),
+        });
         // Under every other actor of the stage, so that a new picture is ready before anything is drawn from it
         this._holder = new Clutter.Actor({name: 'amethystoraGlassPictures'});
         global.stage.insert_child_below(this._holder, Main.layoutManager.uiGroup);
-        Main.layoutManager.connectObject('monitors-changed', () => this._rebuild(), this);
-        St.ThemeContext.get_for_stage(global.stage).connectObject('notify::scale-factor', () => this._rebuild(), this);
+        Main.layoutManager.connectObject('monitors-changed', () => this._settle.changed(), this);
+        St.ThemeContext.get_for_stage(global.stage).connectObject('notify::scale-factor',
+            () => this._settle.changed({force: true}), this);
         // GNOME 50 says when the GPU lost what it held, and the pictures are drawn again; GNOME 51 has no such signal
         if (GObject.signal_lookup('gl-video-memory-purged', global.stage.constructor.$gtype)) {
             global.stage.connectObject('gl-video-memory-purged', () => {
@@ -349,6 +375,7 @@ export class Frost {
     // backdrop still to come
     _build() {
         this._byRecipe = null;
+        this._settle.built();
         // Counts every change to what a picture shows from, which effect.js gives the native paint again
         this.generation = (this.generation ?? 0) + 1;
         for (const monitor of Main.layoutManager.monitors) {
@@ -369,6 +396,7 @@ export class Frost {
         if (this._laterId)
             global.compositor.get_laters().remove(this._laterId);
         this._laterId = 0;
+        this._settle.cancel();
         this._queued.clear();
         for (const picture of this._pictures.values())
             picture.destroy();
@@ -433,6 +461,7 @@ export class Frost {
 
     // New screens, or a new scale: every picture is made again, and every surface finds its own on its next paint
     _rebuild() {
+        this._settle.cancel();
         const consumers = new Set();
         for (const picture of this._pictures.values()) {
             for (const consumer of picture.consumers)
@@ -440,6 +469,10 @@ export class Frost {
             picture.destroy();
         }
         this._pictures.clear();
+        this._queued.clear();
+        // The old pictures' wrappers let go of the GPU's memory now rather than at the next collection, as glass.js
+        // does when the glass goes solid
+        System.gc();
         this._build();
         for (const consumer of consumers)
             consumer.get_actor()?.queue_redraw();
