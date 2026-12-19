@@ -1,0 +1,891 @@
+#!/usr/bin/python3 -I
+"""amethystora-move-in-share: move in from another computer (a Mac) over the network (R9-02, `ame system move-in share`).
+
+    amethystora-move-in-share [--standard-port] [--hours N]
+        opens one share for this account, shows the address and a one-time code to type on the old computer, waits, and when Enter
+        is pressed (or the time is up) closes it and puts what was dropped into the right folders
+    amethystora-move-in-share --guard DIR      (internal) the process that cleans up if this one is killed
+
+What it promises, and how the code keeps each:
+- **Nothing runs until it is asked for, and it ends with the window.** The share is a Samba `smbd` started by this account (never the
+  system's service, never root), on port 44599 of the one network the computer is connected through, bound to that interface only
+  and open to that network's own addresses only (`hosts allow`). It exits when this program ends, however it ends: its standard input
+  is a pipe we hold, it has a parent-death signal, and a guard process (started first, in a session of its own) waits on a pipe too
+  and, when it closes without a clean stop, kills whatever still runs from this share's configuration (Samba's own helper daemons
+  leave their parent) and deletes the folder. Nothing polls: this waits for Enter, a signal, a process ending, the network's address changing (the
+  kernel says so), the computer sleeping (logind says so) or the time limit (a clock that counts the sleep).
+- **The firewall opens for this and for no longer.** A root helper (`amethystora-hardening hold-port`, through polkit, which asks
+  for an administrator's password) adds runtime-only rules for that one port and that one network, and takes them away when the pipe
+  it reads closes; firewalld also drops them by itself after the time limit.
+- **The code is a secret that stays in memory.** It is random, twenty characters (a recorded login can be tried against offline), shown once, handed to Samba on standard input (never an argument,
+  variable or file of ours); Samba keeps only its hash, in a file of the share's own folder under `$XDG_RUNTIME_DIR` (memory: the
+  folder is refused if that is not a RAM file system), deleted when the share closes. Nothing is logged or kept.
+- **Only what is dropped is touched.** The share is the one folder `~/Moved in`, which must be a real folder of the account's (a link, which could lead to the whole home, refuses
+  the share); links are never followed through it, POSIX extensions are off so that the modes are the share's, and the guest
+  login, the printers, the registry and user shares are off. The connection is SMB 3 with encryption required.
+- **It adds and never replaces.** What was dropped is moved into this account's folders (Documents, Pictures, Music, Movies as
+  Videos, Desktop, Downloads); a name that is there already stays, and the new one lands beside it. Fonts go to the account's own
+  font folder. What it does not know is left in `~/Moved in`."""
+
+import ctypes
+import errno
+import filecmp
+import gettext
+import ipaddress
+import json
+import os
+import pwd
+import re
+import secrets
+import select
+import selectors
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import time
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+PORT = 44599
+SHARE = "Move-in"
+HARDENING = "/usr/libexec/amethystora-hardening"
+HOLD_NAME = "move-in-share"
+MAX_HOURS = 4
+# No ambiguous characters (0 o 1 l i), so that a code read off a screen is typed right. Twenty of them (about 99 bits) in groups of four: a
+# recording of the login can be tried against offline, so the code has to hold for that, and it is typed once.
+ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+CODE_GROUPS = 5
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "amethystora", "move-in-share")
+# Mac's own folder names, the account's XDG name for each, and the fallback name here
+FOLDERS = (
+    ("Documents", "DOCUMENTS", "Documents"),
+    ("Pictures", "PICTURES", "Pictures"),
+    ("Music", "MUSIC", "Music"),
+    ("Movies", "VIDEOS", "Videos"),
+    ("Desktop", "DESKTOP", "Desktop"),
+    ("Downloads", "DOWNLOAD", "Downloads"),
+)
+FONT_TYPES = (".ttf", ".otf", ".ttc", ".otc")
+DROPPINGS = {".ds_store", ".localized", ".spotlight-v100", ".trashes", ".fseventsd", ".temporaryitems", "icon\r", ".documentrevisions-v100",
+             ".apdisk", ".volumeicon.icns", "thumbs.db", "desktop.ini"}
+BAD_IN_CONF = re.compile(r"[\x00-\x1f%$\\;#\"=\[\]]")
+IFACE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
+
+
+class Problem(Exception):
+    """Something to say in a sentence, and stop"""
+
+
+def say(text=""):
+    try:
+        print(text, flush=True)
+    except OSError:
+        # The terminal is gone (a hangup): what is left to do is done without it, and nothing is written to it again
+        null = os.open(os.devnull, os.O_RDWR)
+        for descriptor in (1, 2):
+            os.dup2(null, descriptor)
+
+
+# --- The folder of this share, its owner, and the cleaning up -------------------------------------------------------------------
+
+def started_at(pid):
+    """The time a process started (field 22 of its stat), which tells it from a later process with the same number"""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            return handle.read().rsplit(b")", 1)[1].split()[19].decode()
+    except (OSError, IndexError):
+        return None
+
+
+def with_config(conf):
+    """The processes of this account whose arguments name this configuration file: smbd and the helper daemons it starts, which
+    outlive it and carry `--configfile=` in their own arguments. As pidfds, so that a signal later goes to the process found here and
+    never to another that has the number by then."""
+    wanted = {conf.encode(), b"--configfile=" + conf.encode()}
+    me, uid, found = os.getpid(), os.getuid(), []
+    for name in os.listdir("/proc"):
+        if not name.isdigit() or int(name) == me:
+            continue
+        try:
+            if os.stat(f"/proc/{name}").st_uid != uid:
+                continue
+            with open(f"/proc/{name}/cmdline", "rb") as handle:
+                arguments = handle.read().split(b"\0")
+            if wanted.intersection(arguments):
+                found.append(os.pidfd_open(int(name)))
+        except OSError:
+            continue
+    return found
+
+
+def kill_all(pidfds, wait=3.0):
+    """Ends the processes a pidfd each names: asked to stop, and killed if they have not within `wait` seconds"""
+    running = list(pidfds)
+    for sig, patience in ((signal.SIGTERM, wait), (signal.SIGKILL, 0.5)):
+        for descriptor in running:
+            try:
+                signal.pidfd_send_signal(descriptor, sig)
+            except OSError:
+                pass
+        end = time.monotonic() + patience
+        while running and time.monotonic() < end:
+            # A pidfd is readable once its process has ended
+            gone, _w, _x = select.select(running, [], [], max(0.0, end - time.monotonic()))
+            running = [d for d in running if d not in gone]
+        if not running:
+            break
+    for descriptor in pidfds:
+        os.close(descriptor)
+
+
+def clean_folder(folder):
+    """Stops what runs from the share's folder and deletes it. Only ever the one folder this program makes."""
+    if folder != RUNTIME:
+        return
+    kill_all(with_config(os.path.join(folder, "smb.conf")))
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def guard(folder):
+    """Waits for the pipe from the main process to close, and then cleans up whatever way that process went"""
+    if folder != RUNTIME:
+        return 64
+    for sig in (signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, lambda *_args: (clean_folder(folder), os._exit(0)))
+    try:
+        while os.read(0, 4096):
+            pass
+    except OSError:
+        pass
+    clean_folder(folder)
+    return 0
+
+
+def make_folder():
+    """A new, empty folder of our own in memory, or the reason there is none. A leftover of a program that died is cleaned first."""
+    base = os.path.dirname(RUNTIME)
+    os.makedirs(base, mode=0o700, exist_ok=True)
+    info = os.lstat(base)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise Problem(_("The runtime folder is not private to you, so nothing is shared."))
+    try:
+        os.mkdir(RUNTIME, 0o700)
+        return
+    except FileExistsError:
+        pass
+    try:
+        with open(os.path.join(RUNTIME, "owner"), encoding="ascii") as handle:
+            owner = json.load(handle)
+        if started_at(int(owner["pid"])) == owner["start"]:
+            raise Problem(_("Move in is already open in another window. Close it there first."))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    clean_folder(RUNTIME)
+    os.mkdir(RUNTIME, 0o700)
+
+
+def in_memory(path):
+    out = subprocess.run(["stat", "-f", "-c", "%T", path], capture_output=True, text=True, check=False)
+    return out.stdout.strip() in ("tmpfs", "ramfs")
+
+
+# --- The configuration ---------------------------------------------------------------------------------------------------------
+
+def make_conf(folder, user, iface, subnets, shared):
+    """The smb.conf text: every directory is the share's own, and nothing in it is a secret"""
+    for text in (folder, user, iface, shared):
+        if BAD_IN_CONF.search(text):
+            raise Problem(_("A name here has a character that cannot go in the share's settings."))
+    allowed = " ".join(subnets)
+    lines = [
+        "[global]",
+        "server role = standalone server",
+        "security = user",
+        "workgroup = WORKGROUP",
+        "server string = Amethystora move in",
+        "disable netbios = yes",
+        "smb ports = " + str(PORT),
+        "interfaces = " + iface,
+        "bind interfaces only = yes",
+        "hosts allow = " + allowed,
+        "hosts deny = ALL",
+        "server min protocol = SMB3",
+        "server smb encrypt = required",
+        "restrict anonymous = 2",
+        "map to guest = Never",
+        "passdb backend = tdbsam:" + folder + "/passdb.tdb",
+        "private dir = " + folder + "/private",
+        "lock directory = " + folder + "/lock",
+        "state directory = " + folder + "/state",
+        "cache directory = " + folder + "/cache",
+        "pid directory = " + folder + "/pid",
+        "ncalrpc dir = " + folder + "/ncalrpc",
+        "log file = " + folder + "/log",
+        "logging = file",
+        "log level = 1",
+        "max log size = 256",
+        "load printers = no",
+        "disable spoolss = yes",
+        "printcap name = /dev/null",
+        "printing = bsd",
+        "usershare max shares = 0",
+        "registry shares = no",
+        "dns proxy = no",
+        "smb1 unix extensions = no",
+        "smb3 unix extensions = no",
+        "follow symlinks = no",
+        "wide links = no",
+        "vfs objects = catia fruit streams_xattr",
+        "fruit:metadata = stream",
+        "fruit:model = MacSamba",
+        "fruit:posix_rename = yes",
+        "fruit:nfs_aces = no",
+        "fruit:wipe_intentionally_left_blank_rfork = yes",
+        "fruit:delete_empty_adfiles = yes",
+        "",
+        "[" + SHARE + "]",
+        "path = " + shared,
+        "read only = no",
+        "guest ok = no",
+        "browseable = yes",
+        "valid users = " + user,
+        "create mask = 0600",
+        "directory mask = 0700",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_new(path, text):
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+# --- Starting and stopping what runs ------------------------------------------------------------------------------------------------
+
+_LIBC = None
+
+
+def parent_dies_with(parent):
+    """For preexec_fn: the child gets SIGTERM when this process goes, and ends at once if it had gone already"""
+    def prepare():
+        _LIBC.prctl(1, int(signal.SIGTERM))
+        if os.getppid() != parent:
+            os._exit(1)
+    return prepare
+
+
+def hold_port(standard, wake, caught):
+    """The root helper that opens the firewall for this one port and one network. Returns (process, interface, subnets). A person may be
+    asked for a password first: a signal to this program in the meantime, or three minutes, ends the wait and the question with it."""
+    command = ["pkexec", HARDENING, "hold-port", HOLD_NAME] + (["standard"] if standard else [])
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+
+    def give_up(reason):
+        # Before the password is typed pkexec is ours to end; the question goes with it. After, closing its input takes the rules away.
+        try:
+            process.terminate()
+        except PermissionError:
+            # Authenticated already: it is root's now, and closing its input is what ends it
+            pass
+        process.stdin.close()
+        process.wait()
+        raise Problem(reason)
+
+    selector = selectors.DefaultSelector()
+    selector.register(process.stdout, selectors.EVENT_READ, "line")
+    selector.register(wake, selectors.EVENT_READ, "signal")
+    end = time.monotonic() + 180
+    while not caught:
+        events = selector.select(timeout=max(0.0, end - time.monotonic()))
+        if not events:
+            give_up(_("The firewall was not opened in time, so nothing is shared."))
+        if any(key.data == "line" for key, _events in events):
+            break
+    selector.close()
+    if caught:
+        give_up(_("Stopped before the share was opened."))
+    line = process.stdout.readline().split()
+    if len(line) < 3 or line[0] != "open" or not IFACE.match(line[1]):
+        process.stdin.close()
+        process.wait()
+        raise Problem(_("The firewall could not be opened for the share, so nothing is shared."))
+    try:
+        subnets = [str(ipaddress.ip_network(cidr, strict=False)) for cidr in line[2:]]
+    except ValueError:
+        process.stdin.close()
+        raise Problem(_("The firewall could not be opened for the share, so nothing is shared."))
+    return process, line[1], subnets
+
+
+def address_of(iface):
+    """This computer's first IPv4 address on the interface, for the person to read and for the check that the share answers"""
+    out = subprocess.run(["ip", "-j", "-4", "addr", "show", "dev", iface], capture_output=True, text=True, check=False)
+    try:
+        for entry in json.loads(out.stdout):
+            for info in entry.get("addr_info", []):
+                return str(ipaddress.ip_address(info["local"]))
+    except (ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def answers(address, until=6.0):
+    """Waits briefly, once, for the share to listen: it is how a share that did not start is told from one that did"""
+    end = time.monotonic() + until
+    while time.monotonic() < end:
+        try:
+            socket.create_connection((address, PORT), timeout=0.5).close()
+            return True
+        except OSError:
+            time.sleep(0.1)
+    return False
+
+
+def gateway_of(iface):
+    """The default gateway reached through the interface, or None"""
+    out = subprocess.run(["ip", "-j", "-4", "route", "show", "default", "dev", iface], capture_output=True, text=True, check=False)
+    try:
+        for route in json.loads(out.stdout):
+            if route.get("gateway"):
+                return str(ipaddress.ip_address(route["gateway"]))
+    except (ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def identity(iface):
+    """Where this computer is on the network, as far as the share is concerned: its address and the gateway it reaches the rest by. The same
+    address behind another gateway is another network."""
+    return address_of(iface), gateway_of(iface)
+
+
+def links_up():
+    """How many of this computer's own network links (Ethernet and Wi-Fi: not a bridge, a tunnel or a loopback) are up"""
+    count = 0
+    try:
+        names = os.listdir("/sys/class/net")
+    except OSError:
+        return 0
+    for name in names:
+        base = f"/sys/class/net/{name}"
+        try:
+            with open(f"{base}/operstate", encoding="ascii") as handle:
+                up = handle.read().strip() == "up"
+        except OSError:
+            continue
+        if up and (os.path.exists(f"{base}/device") or os.path.isdir(f"{base}/wireless")):
+            count += 1
+    return count
+
+
+# What the kernel tells a program that asks for it about links, addresses and routes (rtnetlink groups)
+RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE = 0x1, 0x10, 0x40
+
+
+def watch_network():
+    """A socket that is readable when a link, an IPv4 address or an IPv4 route changes, which costs nothing until they do; None if the
+    system will not give one"""
+    try:
+        watch = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, socket.NETLINK_ROUTE)
+        watch.bind((0, RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV4_ROUTE))
+        watch.setblocking(False)
+        return watch
+    except OSError:
+        return None
+
+
+def watch_sleep(me):
+    """logind's word that the computer is going to sleep or has woken: `gdbus monitor` as a child that ends with this program, whose
+    lines are read when they come. None if gdbus is not there."""
+    if not shutil.which("gdbus"):
+        return None
+    try:
+        return subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=parent_dies_with(me))
+    except OSError:
+        return None
+
+
+def new_code():
+    groups = ["".join(secrets.choice(ALPHABET) for _ignored in range(4)) for _ignored2 in range(CODE_GROUPS)]
+    return "-".join(groups)
+
+
+def set_password(conf, user, code):
+    """Into Samba's own list, on standard input twice (as pdbedit asks for it), never on a command line"""
+    result = subprocess.run(["pdbedit", "-s", conf, "-t", "-a", "-u", user], input=f"{code}\n{code}\n", capture_output=True, text=True, check=False)
+    return result.returncode == 0
+
+
+# --- What was dropped ----------------------------------------------------------------------------------------------------------------
+
+def dropping(name):
+    return name.lower() in DROPPINGS or name.startswith("._")
+
+
+def user_dir(xdg, fallback):
+    """This account's folder of the kind, in its language, made if there is none; never the home itself"""
+    home = os.path.expanduser("~")
+    out = subprocess.run(["xdg-user-dir", xdg], capture_output=True, text=True, check=False) if shutil.which("xdg-user-dir") else None
+    path = out.stdout.strip() if out is not None and out.returncode == 0 else ""
+    if not path or not os.path.isabs(path) or os.path.realpath(path) == os.path.realpath(home):
+        path = os.path.join(home, fallback)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def same_file(one, other):
+    return one.st_size == other.st_size and abs(one.st_mtime - other.st_mtime) < 2
+
+
+def put_in(source, info, target_dir, name, counts, tag):
+    """One file into place, never replacing: linked (which refuses a name that exists) and the source unlinked; the file already
+    there stays, and this one lands beside it as `NAME (tag).EXT`. Where a link cannot be made, a copy."""
+    stem, ext = os.path.splitext(name)
+    for number in range(0, 100):
+        candidate = name if number == 0 else (f"{stem} ({tag}){ext}" if number == 1 else f"{stem} ({tag} {number}){ext}")
+        destination = os.path.join(target_dir, candidate)
+        try:
+            os.link(source, destination, follow_symlinks=False)
+        except FileExistsError:
+            try:
+                there = os.lstat(destination)
+            except OSError:
+                continue
+            if stat.S_ISREG(there.st_mode):
+                # The same file under the same name (the share's folder is, or holds, the folder it is moved into): its only name is never unlinked
+                if (there.st_dev, there.st_ino) == (info.st_dev, info.st_ino):
+                    counts["left"] += 1
+                    return
+                # The same only when every byte is: a size and a time are not enough to throw a file away on
+                if same_file(info, there) and filecmp.cmp(source, destination, shallow=False):
+                    os.unlink(source)
+                    counts["same"] += 1
+                    return
+            continue
+        except OSError as error:
+            if error.errno not in (errno.EXDEV, errno.EPERM, errno.EMLINK, errno.ENOTSUP, errno.EACCES):
+                counts["failed"] += 1
+                return
+            if not copy_in(source, info, destination):
+                counts["failed"] += 1
+                return
+        os.unlink(source)
+        counts["moved"] += 1
+        return
+    counts["failed"] += 1
+
+
+def copy_in(source, info, destination):
+    try:
+        descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        return False
+    except OSError:
+        return False
+    try:
+        with os.fdopen(descriptor, "wb") as out, open(source, "rb") as src:
+            shutil.copyfileobj(src, out, 1 << 20)
+        os.utime(destination, ns=(info.st_atime_ns, info.st_mtime_ns))
+        return True
+    except OSError:
+        try:
+            os.unlink(destination)
+        except OSError:
+            pass
+        return False
+
+
+def move_tree(source, target, counts, tag, only=None):
+    """Everything plain under source into target, the folders made as needed; links and what is not a file or folder stay.
+    `only` limits what is moved to names with those endings (fonts)."""
+    stack, emptied = [(source, target)], []
+    while stack:
+        here, there = stack.pop()
+        try:
+            entries = list(os.scandir(here))
+        except OSError:
+            counts["failed"] += 1
+            continue
+        emptied.append(here)
+        for entry in entries:
+            if dropping(entry.name):
+                continue
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except OSError:
+                counts["failed"] += 1
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                if only is not None:
+                    stack.append((entry.path, there))
+                    continue
+                sub = os.path.join(there, entry.name)
+                try:
+                    os.mkdir(sub, 0o755)
+                except FileExistsError:
+                    pass
+                except OSError:
+                    counts["failed"] += 1
+                    continue
+                if os.path.islink(sub) or not os.path.isdir(sub):
+                    counts["clash"] += 1
+                    continue
+                stack.append((entry.path, sub))
+            elif stat.S_ISREG(info.st_mode):
+                if only is not None and not entry.name.lower().endswith(only):
+                    continue
+                put_in(entry.path, info, there, entry.name, counts, tag)
+            else:
+                counts["left"] += 1
+    for folder in reversed(emptied):
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+
+def home_root(shared):
+    """Where the person's folders are: in the share itself, or in the one home folder they dropped whole"""
+    try:
+        entries = [e for e in os.scandir(shared) if not dropping(e.name)]
+    except OSError:
+        return shared
+    known = {name for name, _x, _y in FOLDERS} | {"Library"}
+    if any(e.name in known for e in entries):
+        return shared
+    folders = [e for e in entries if e.is_dir(follow_symlinks=False)]
+    if len(folders) == 1:
+        try:
+            if any(sub.name in known for sub in os.scandir(folders[0].path)):
+                return folders[0].path
+        except OSError:
+            pass
+    return shared
+
+
+def is_plain_dir(path):
+    try:
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def prepare_share(shared):
+    """The folder that is shared: made if it is not there, and only ever a real folder of this account's (never a link, which could lead
+    anywhere, the home itself included), read and written by this account alone"""
+    try:
+        os.mkdir(shared, 0o700)
+    except FileExistsError:
+        pass
+    except OSError:
+        raise Problem(_("{folder} could not be made, so nothing is shared.").format(folder=shared))
+    info = os.lstat(shared)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise Problem(_("{folder} is not a folder of yours (it may be a link), so nothing is shared.").format(folder=shared))
+    try:
+        descriptor = os.open(shared, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        # Swapped for a link between the look and the opening, or not a folder after all
+        raise Problem(_("{folder} is not a folder of yours (it may be a link), so nothing is shared.").format(folder=shared))
+    try:
+        os.fchmod(descriptor, 0o700)
+    finally:
+        os.close(descriptor)
+
+
+def tidy(shared):
+    """What was dropped, into the account's folders. Returns the counts."""
+    counts = {"moved": 0, "same": 0, "failed": 0, "clash": 0, "left": 0, "fonts": 0}
+    if not is_plain_dir(shared):
+        return counts
+    inside = os.path.realpath(shared)
+    tag = _("from your old computer")
+    root = home_root(shared)
+    for mac_name, xdg, fallback in FOLDERS:
+        source = os.path.join(root, mac_name)
+        if is_plain_dir(source):
+            target = user_dir(xdg, fallback)
+            say(_("Putting {folder} in place…").format(folder=fallback))
+            # A folder that is, or is inside, the one dropped into is not moved into itself
+            if os.path.realpath(target) == inside or os.path.realpath(target).startswith(inside + os.sep):
+                counts["left"] += 1
+                continue
+            move_tree(source, target, counts, tag)
+    fonts = [p for p in (os.path.join(root, "Library", "Fonts"), os.path.join(root, "Fonts")) if is_plain_dir(p)]
+    if fonts:
+        say(_("Installing the fonts…"))
+        target = os.path.join(os.path.expanduser("~"), ".local", "share", "fonts", _("Moved in"))
+        os.makedirs(target, exist_ok=True)
+        before = counts["moved"]
+        for source in fonts:
+            move_tree(source, target, counts, tag, only=FONT_TYPES)
+        counts["fonts"] = counts["moved"] - before
+        counts["moved"] = before
+        if counts["fonts"] and shutil.which("fc-cache"):
+            subprocess.run(["fc-cache", "-f", target], capture_output=True, check=False)
+    # What is left of the folders that were emptied, and the droppings of the old computer's file manager
+    for name in ("Library", "Fonts"):
+        for sub in (os.path.join(root, name),):
+            if is_plain_dir(sub):
+                try:
+                    os.rmdir(sub)
+                except OSError:
+                    pass
+    for entry in list(os.scandir(root)) if is_plain_dir(root) else []:
+        if dropping(entry.name):
+            try:
+                os.unlink(entry.path)
+            except OSError:
+                pass
+    if root != shared:
+        try:
+            os.rmdir(root)
+        except OSError:
+            pass
+    return counts
+
+
+def say_counts(counts, shared):
+    say(_("{count} files were put in their folders.").format(count=counts["moved"]))
+    if counts["fonts"]:
+        say(_("{count} fonts were installed for you.").format(count=counts["fonts"]))
+    if counts["same"]:
+        say(_("{count} files were here already, and the extra copy was dropped.").format(count=counts["same"]))
+    if counts["failed"] or counts["clash"]:
+        say(_("{count} things could not be moved and were left in {folder}.").format(count=counts["failed"] + counts["clash"], folder=shared))
+    remaining = [e for e in os.scandir(shared)] if is_plain_dir(shared) else []
+    if remaining:
+        say(_("{count} other things were left in {folder}.").format(count=len(remaining), folder=shared))
+    elif is_plain_dir(shared):
+        try:
+            os.rmdir(shared)
+        except OSError:
+            pass
+
+
+# --- The session --------------------------------------------------------------------------------------------------------------------
+
+def stopped(caught):
+    if caught:
+        raise Problem(_("Stopped before the share was opened."))
+
+
+def serve(standard, hours):
+    global _LIBC
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise Problem(_("This needs a terminal, with a person at it."))
+    if os.getuid() == 0:
+        raise Problem(_("Run this as your own account, not as an administrator."))
+    for tool in ("smbd", "pdbedit", "pkexec"):
+        if not shutil.which(tool):
+            raise Problem(_("{tool} is not on this computer, so nothing can be shared.").format(tool=tool))
+    user = pwd.getpwuid(os.getuid()).pw_name
+    shared = os.path.join(os.path.expanduser("~"), _("Moved in"))
+    _LIBC = ctypes.CDLL(None, use_errno=True)
+    me = os.getpid()
+    make_folder()
+    folder = RUNTIME
+    holder = guarding = smbd = avahi = netlink = sleeping = None
+    wake_read, wake_write = socket.socketpair()
+    wake_read.setblocking(False)
+    wake_write.setblocking(False)
+    signal.set_wakeup_fd(wake_write.fileno(), warn_on_full_buffer=False)
+    caught = []
+
+    def on_signal(number, _frame):
+        caught.append(number)
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, on_signal)
+    try:
+        if not in_memory(folder):
+            raise Problem(_("The runtime folder is not in memory, so a code could end up on a disk. Nothing is shared."))
+        with open(os.path.join(folder, "owner"), "w", encoding="ascii") as handle:
+            json.dump({"pid": me, "start": started_at(me)}, handle)
+        # The guard first: from here on, however this ends, the share's processes and folder do
+        guarding = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--guard", folder], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, start_new_session=True)
+        prepare_share(shared)
+        holder, iface, subnets = hold_port(standard, wake_read, caught)
+        for sub in ("private", "lock", "state", "cache", "pid", "ncalrpc"):
+            os.mkdir(os.path.join(folder, sub), 0o700)
+        address = address_of(iface)
+        if address is None:
+            raise Problem(_("This network has no IPv4 address, which the share needs, so nothing is shared."))
+        conf = os.path.join(folder, "smb.conf")
+        write_new(conf, make_conf(folder, user, iface, subnets, shared))
+        code = new_code()
+        if not set_password(conf, user, code):
+            raise Problem(_("The share's code could not be made, so nothing is shared."))
+        stopped(caught)
+        smbd = subprocess.Popen(["smbd", "-F", "--no-process-group", "-s", conf], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                preexec_fn=parent_dies_with(me), process_group=0)
+        host = socket.gethostname().split(".")[0]
+        if not answers(address):
+            tail = ""
+            try:
+                with open(os.path.join(folder, "log"), encoding="utf-8", errors="replace") as handle:
+                    tail = " ".join(handle.read().split())[-300:]
+            except OSError:
+                pass
+            raise Problem(_("The share did not start.") + (" " + tail if tail else ""))
+        where = identity(iface)
+        stopped(caught)
+        # Avahi has no way to say on which link: with another link up the name would be announced there too, so it is not announced and the
+        # address is what is typed
+        announced = shutil.which("avahi-publish") is not None and links_up() <= 1
+        if announced:
+            avahi = subprocess.Popen(["avahi-publish", "-s", host, "_smb._tcp", str(PORT)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, preexec_fn=parent_dies_with(me))
+        netlink, sleeping = watch_network(), watch_sleep(me)
+        port = "" if standard else f":{PORT}"
+        say(_("Move in from another computer"))
+        say()
+        say(_("On the old computer, in the file manager (on a Mac: Finder, Go, Connect to Server), open:"))
+        say(f"    smb://{address}{port}")
+        if announced:
+            say(_("    (or {name}.local)").format(name=host + port))
+        say(_("Name:      {user}").format(user=user))
+        say(_("Password:  {code}").format(code=code))
+        say()
+        say(_("Then drag in your folders (Documents, Pictures, Music, Movies, Desktop, and the fonts of Library, Fonts), or your whole home folder."))
+        say(_("The share is open to this network only and is encrypted. The code is used once and kept nowhere."))
+        say(_("It closes when you press Enter here, when this computer sleeps or changes network, or in {hours} hours at the latest. Close it only when the copying on the old computer is done.").format(hours=hours))
+        say()
+        reason = wait_for_end(smbd, holder, wake_read, hours, caught, netlink, sleeping, lambda: identity(iface) == where)
+        say(reason or _("Closing the share…"))
+        say(_("The code no longer works."))
+    finally:
+        signal.set_wakeup_fd(-1)
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        if netlink is not None:
+            netlink.close()
+        for child in (avahi, smbd, sleeping):
+            if child is not None:
+                child.terminate()
+        for child in (avahi, smbd, sleeping):
+            if child is not None:
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+        if holder is not None:
+            try:
+                holder.stdin.close()
+            except OSError:
+                pass
+            try:
+                holder.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        if guarding is not None:
+            try:
+                guarding.stdin.close()
+                guarding.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        clean_folder(folder)
+    if smbd is not None:
+        counts = tidy(shared)
+        say_counts(counts, shared)
+    return 0
+
+
+def wait_for_end(smbd, holder, wake, hours, caught, netlink=None, sleeping=None, unchanged=None):
+    """Until Enter, a signal, smbd or the firewall helper ending, the network changing (the kernel says so, and a moment later it is looked at:
+    the same address on the same link is not a change), the computer sleeping or waking (logind says so), or the time (a clock that goes on
+    while it sleeps): nothing is looked at in between. Returns what ended it."""
+    selector = selectors.DefaultSelector()
+    selector.register(sys.stdin, selectors.EVENT_READ, "enter")
+    selector.register(wake, selectors.EVENT_READ, "signal")
+    if netlink is not None:
+        selector.register(netlink, selectors.EVENT_READ, "network")
+    if sleeping is not None:
+        selector.register(sleeping.stdout, selectors.EVENT_READ, "sleep")
+    ended = {"smbd": _("The share stopped by itself."), "firewall": _("The firewall's rule ended, so the share was closed.")}
+    pidfds = []
+    timer = os.timerfd_create(time.CLOCK_BOOTTIME)
+    try:
+        for name, process in (("smbd", smbd), ("firewall", holder)):
+            try:
+                descriptor = os.pidfd_open(process.pid)
+            except ProcessLookupError:
+                return ended[name]
+            pidfds.append(descriptor)
+            selector.register(descriptor, selectors.EVENT_READ, name)
+        os.timerfd_settime(timer, initial=hours * 3600)
+        selector.register(timer, selectors.EVENT_READ, "time")
+        settle, seen_lines = None, b""
+        while not caught:
+            wait = None if settle is None else max(0.0, settle - time.monotonic())
+            events = selector.select(timeout=wait)
+            if not events and settle is not None:
+                # Two seconds after the last change: a renewal that brought the same address back is not one
+                settle = None
+                if unchanged is not None and not unchanged():
+                    return _("The network changed, so the share was closed.")
+            for key, _events in events:
+                if key.data == "enter":
+                    sys.stdin.readline()
+                    return ""
+                if key.data == "time":
+                    return _("The time is up.")
+                if key.data in ended:
+                    return ended[key.data]
+                if key.data == "network":
+                    try:
+                        while netlink.recv(65536):
+                            pass
+                    except (BlockingIOError, OSError):
+                        pass
+                    if settle is None:
+                        settle = time.monotonic() + 2.0
+                if key.data == "sleep":
+                    # Read as it comes, whatever is in the pipe: a line that came with another is not held back in a buffer
+                    chunk = os.read(sleeping.stdout.fileno(), 65536)
+                    if not chunk:
+                        # Nothing now says when the computer sleeps: the share closes rather than go on without that
+                        return _("The watch for sleep ended, so the share was closed.")
+                    seen_lines = (seen_lines + chunk)[-4096:]
+                    if b"PrepareForSleep" in seen_lines:
+                        return _("This computer slept, so the share was closed.")
+        return ""
+    finally:
+        selector.close()
+        os.close(timer)
+        for descriptor in pidfds:
+            os.close(descriptor)
+
+
+def main(argv):
+    args = argv[1:]
+    if len(args) == 2 and args[0] == "--guard":
+        return guard(args[1])
+    standard, hours = False, MAX_HOURS
+    try:
+        while args:
+            arg = args.pop(0)
+            if arg == "--standard-port":
+                standard = True
+            elif arg == "--hours" and args and re.fullmatch("[0-9]", args[0]) and 1 <= int(args[0]) <= MAX_HOURS:
+                hours = int(args.pop(0))
+            else:
+                print("usage: amethystora-move-in-share [--standard-port] [--hours 1-4]", file=sys.stderr)
+                return 64
+        return serve(standard, hours)
+    except Problem as problem:
+        print(f"amethystora-move-in-share: {problem}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

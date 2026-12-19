@@ -1,0 +1,947 @@
+#!/usr/bin/python3 -I
+"""amethystora-dotfiles: your old window manager's setup, read and brought here as a setup file (R9-09, `ame setup dotfiles`).
+
+    amethystora-dotfiles [FILE]               in a terminal: read FILE (asked for if it is not given), show what each part becomes here, ask
+                                              only where a key clashes, and write nothing until Apply
+    amethystora-dotfiles FILE --json          what it read and what each part would become, as JSON: nothing is asked or written
+    amethystora-dotfiles FILE --yes           apply it without asking: a clash keeps what is here, the accent is taken
+
+What it reads is a person's own configuration file, in one of two formats that tiling window managers use: lines of `bindsym KEYS COMMAND`
+with `set $name value` and `{ }` blocks, and lines of `bind = MODS, KEY, ACTION, ARGS` with `$name = value` and `section { }` blocks. Both
+are read as text from their public descriptions. No format or program is named to the person: the file is theirs, and what it holds is
+shown as what it does.
+
+What it promises, and how the code keeps each:
+- **It reads and changes nothing until Apply.** The file is opened for reading (a link to a folder of dotfiles is followed, as it is the
+  person's own choice); a file it includes is followed only inside the home folder, a few levels deep, and a size is capped. Nothing in the
+  file is run, evaluated or sent anywhere.
+- **What it writes is a setup file**, `~/.config/amethystora/setup-from-old.json` (0600, Plain), which `ame setup diff` shows and `ame setup
+  apply` applies: keys, the tiling's gap, margin and frame, and the accent. It never writes a command or an address, which a setup file may
+  not hold: a key that starts a program, and what starts with the old setup, are shown and left for the person to add. What the setup tool
+  would refuse is never written.
+- **It undoes.** Beside it goes `setup-before-old.json`, the values it is about to replace, so `ame setup apply` of that file puts them back.
+- **A key that is taken is asked about, never overwritten.** A key the image gives to another action is a clash, and the answer is the
+  person's (`--yes` keeps what is here). What is added joins a key's own list; nothing is taken from it.
+- Whatever it does not know is counted and said, never guessed: layouts, window rules, modes, bar settings, scripts and input settings."""
+
+import ast
+import colorsys
+import gettext
+import glob
+import json
+import os
+import re
+import itertools
+import subprocess
+import sys
+import unicodedata
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+SETUP = "/usr/libexec/amethystora-setup"
+TILING = "org.gnome.shell.extensions.amethystora-ui.tiling"
+TILING_KEYS_SCHEMA = TILING + ".keybindings"
+WM = "org.gnome.desktop.wm.keybindings"
+MAX_FILE = 1 << 20
+MAX_LINE = 4096
+MAX_LINES = 20000
+MAX_FILES = 20
+MAX_DEPTH = 3
+MAX_VARIABLES = 5000
+MAX_INCLUDES_A_FILE = 50
+# The schemas whose keybindings the setup file may set (amethystora-setup's list), and the one or two keys of the module schemas it may
+KEY_SCHEMAS = (WM, "org.gnome.shell.keybindings", "org.gnome.mutter.keybindings", "org.gnome.mutter.wayland.keybindings",
+               "org.gnome.settings-daemon.plugins.media-keys", TILING_KEYS_SCHEMA)
+ONE_KEY = {
+    "org.gnome.shell.extensions.amethystora-ui.windows": ("snap-chooser", "drop-down-key", "keep-on-top-key", "reopen-key", "simple-desktop-leave"),
+    "org.gnome.shell.extensions.amethystora-ui.search": ("open",),
+    "org.gnome.shell.extensions.amethystora-ui.emoji": ("emoji-picker",),
+    "org.gnome.shell.extensions.amethystora-ui.agent": ("ask-selection", "ask-here"),
+    "org.gnome.shell.extensions.amethystora-ui.quit": ("force-quit",),
+    "org.gnome.shell.extensions.amethystora-ui.tools": ("colour-picker", "mute-microphone"),
+    "org.gnome.shell.extensions.amethystora-ui.keys": ("plain-paste",),
+}
+MEDIA = "org.gnome.settings-daemon.plugins.media-keys"
+ACCENTS = {"amethyst": "9148f0", "iris": "5b5cf0", "sky": "2172e2", "lagoon": "008194", "jade": "16865c", "moss": "5b7f1f", "amber": "a66800",
+           "ember": "c6531c", "coral": "d63b5c", "rose": "c2338f", "orchid": "a43fc7", "slate": "5b6680"}
+GAP_KEYS = {"window-gap": (0, 200), "horizontal-margin": (0, 400), "vertical-margin": (0, 400), "vertical-margin-bottom": (0, 400),
+            "selection-border-size": (0, 100)}
+MODIFIERS = {"mod4": "Super", "super": "Super", "win": "Super", "windows": "Super", "logo": "Super", "mod1": "Alt", "alt": "Alt",
+             "shift": "Shift", "ctrl": "Ctrl", "control": "Ctrl"}
+KEYSYMS = {"return": "Return", "enter": "Return", "kp_enter": "KP_Enter", "left": "Left", "right": "Right", "up": "Up", "down": "Down",
+           "space": "space", "tab": "Tab", "escape": "Escape", "esc": "Escape", "backspace": "BackSpace", "delete": "Delete", "del": "Delete",
+           "insert": "Insert", "print": "Print", "home": "Home", "end": "End", "prior": "Page_Up", "next": "Page_Down", "page_up": "Page_Up",
+           "pageup": "Page_Up", "page_down": "Page_Down", "pagedown": "Page_Down", "minus": "minus", "plus": "plus", "equal": "equal",
+           "comma": "comma", "period": "period", "slash": "slash", "backslash": "backslash", "semicolon": "semicolon", "apostrophe": "apostrophe",
+           "grave": "grave", "bracketleft": "bracketleft", "bracketright": "bracketright", "question": "question"}
+TERMINALS = {"kitty", "alacritty", "foot", "footclient", "wezterm", "gnome-terminal", "ptyxis", "xterm", "urxvt", "rxvt", "konsole", "st", "tilix",
+             "terminator", "xfce4-terminal", "ghostty", "x-terminal-emulator", "sakura", "lxterminal"}
+DIRECTIONS = {"left": "left", "right": "right", "up": "up", "down": "down", "l": "left", "r": "right", "u": "up", "d": "down"}
+# What a command of the old setup comes to here: (the schema, the key) by the kind of action and its direction or number
+FOCUS = {d: (TILING_KEYS_SCHEMA, f"switch-{d}") for d in ("left", "right", "up", "down")}
+MOVE = {d: (TILING_KEYS_SCHEMA, f"move-{d}") for d in ("left", "right", "up", "down")}
+RESIZE = {"w+": (TILING_KEYS_SCHEMA, "resize-w-inc"), "w-": (TILING_KEYS_SCHEMA, "resize-w-dec"),
+          "h+": (TILING_KEYS_SCHEMA, "resize-h-inc"), "h-": (TILING_KEYS_SCHEMA, "resize-h-dec")}
+CLOSE = (WM, "close")
+FULLSCREEN = (TILING_KEYS_SCHEMA, "paper-toggle-fullscreen")
+FLOAT = (TILING_KEYS_SCHEMA, "toggle-scratch")
+ACCEL = re.compile(r"^(<[A-Za-z0-9_]+>)*[A-Za-z0-9_]*\Z")
+
+
+class Problem(Exception):
+    """Something to say in a sentence, and stop"""
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+# --- Reading the file --------------------------------------------------------------------------------------------------------------------------
+
+def read_file(path):
+    """The text of one file: refused when it is large or not text, never partly read"""
+    try:
+        if os.path.getsize(path) > MAX_FILE:
+            raise Problem(_("That file is too large to be a setup."))
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_FILE + 1)
+    except OSError:
+        raise Problem(_("That file could not be read."))
+    if b"\0" in data[:4096]:
+        raise Problem(_("That is not a text file."))
+    return data.decode("utf-8", errors="replace")
+
+
+def inside_home(path):
+    home = os.path.realpath(os.path.expanduser("~"))
+    real = os.path.realpath(path)
+    return real == home or real.startswith(home + os.sep)
+
+
+def lines_of(text):
+    """The lines of a file with a backslash at the end joined to the next, comments at the start of a line and blanks left out, and
+    a line that is too long cut: a file of garbage costs no more than its size"""
+    out, parts, size = [], [], 0
+    for raw in text.splitlines()[:MAX_LINES]:
+        line = raw.strip()[:MAX_LINE]
+        continued = line.endswith("\\")
+        if continued:
+            line = line[:-1].rstrip()
+        if size + len(line) <= MAX_LINE:
+            parts.append(line)
+            size += len(line) + 1
+        if continued:
+            continue
+        joined = " ".join(part for part in parts if part)
+        parts, size = [], 0
+        if joined and not joined.startswith("#"):
+            out.append(joined)
+    joined = " ".join(part for part in parts if part)
+    if joined and not joined.startswith("#"):
+        out.append(joined)
+    return out
+
+
+MAGIC = re.compile(r"[*?\[]")
+
+
+def glob_inside_home(target):
+    """Whether a pattern can only reach the home folder cheaply: every folder before the last part of the path is a plain name (no wildcard),
+    and the folder they name is inside the home, so that only the one folder is looked into for names that fit. Checked before anything is
+    walked: a pattern with a wildcard in a folder (`~/*/*/x`) would walk the whole tree, and one for the whole disk would walk that."""
+    folder = os.path.dirname(target)
+    if MAGIC.search(folder):
+        return False
+    return inside_home(folder or "/")
+
+
+def with_includes(path, state, depth=0):
+    """The lines of the file and of what it includes (`include PATH`, `source = PATH`), the included ones inside the home only"""
+    if state["count"] >= MAX_FILES or depth > MAX_DEPTH:
+        return []
+    real = os.path.realpath(path)
+    if real in state["seen"]:
+        return []
+    state["seen"].add(real)
+    state["count"] += 1
+    result = []
+    base = os.path.dirname(real)
+    includes = 0
+    for line in lines_of(read_file(real)):
+        include = re.match(r"^(?:include\s+|source\s*=\s*)(.+)$", line)
+        if not include:
+            result.append(line)
+            continue
+        includes += 1
+        target = os.path.expandvars(os.path.expanduser(include.group(1).strip().strip('"')))
+        if not os.path.isabs(target):
+            target = os.path.join(base, target)
+        if includes > MAX_INCLUDES_A_FILE or state["count"] >= MAX_FILES or not glob_inside_home(target):
+            state["unread"] += 1
+            continue
+        for found in sorted(itertools.islice(glob.iglob(target), MAX_FILES - state["count"])):
+            if os.path.isfile(found) and inside_home(found):
+                try:
+                    result += with_includes(found, state, depth + 1)
+                except Problem:
+                    state["unread"] += 1
+            else:
+                state["unread"] += 1
+    return result
+
+
+# --- What a key is -------------------------------------------------------------------------------------------------------------------------------
+
+def keysym(name):
+    low = name.lower()
+    if low in KEYSYMS:
+        return KEYSYMS[low]
+    if re.fullmatch(r"[a-z0-9]", low):
+        return low
+    if re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", low):
+        return low.upper()
+    return None
+
+
+def accelerator(mods, key):
+    """GTK's text for a key: <Super><Ctrl><Alt><Shift>key, or None for a modifier or key this machine does not name the same way"""
+    found = set()
+    for mod in mods:
+        word = MODIFIERS.get(mod.lower())
+        if word is None:
+            return None
+        found.add(word)
+    symbol = keysym(key)
+    if symbol is None:
+        return None
+    return "".join(f"<{m}>" for m in ("Super", "Ctrl", "Alt", "Shift") if m in found) + symbol
+
+
+def normal(accel):
+    """A key as something comparable: its modifiers, whatever their names, and the key without regard to case for a letter"""
+    found = re.findall(r"<([A-Za-z0-9_]+)>", accel)
+    key = accel[accel.rfind(">") + 1:] if ">" in accel else accel
+    names = {"primary": "ctrl", "control": "ctrl", "ctrl": "ctrl", "super": "super", "mod4": "super", "alt": "alt", "mod1": "alt", "shift": "shift"}
+    return frozenset(names.get(m.lower(), m.lower()) for m in found), key.lower() if len(key) == 1 else key
+
+
+def split_combo(combo):
+    parts = [p for p in re.split(r"\+", combo) if p]
+    return parts[:-1], (parts[-1] if parts else "")
+
+
+# --- The two formats ---------------------------------------------------------------------------------------------------------------------------
+
+class Old:
+    """What a setup holds, in one shape whichever format it was written in"""
+
+    def __init__(self):
+        self.binds = []          # (mods, key, kind, argument, text): kind is a word of this tool's, argument what it needs
+        self.inner = self.outer = self.border = self.color = None
+        self.autostart = []
+        self.screens = []
+        self.left = {}           # what is not brought over, by kind, counted
+        self.format = ""
+
+    def drop(self, kind, count=1):
+        self.left[kind] = self.left.get(kind, 0) + count
+
+
+VARIABLE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*")
+
+
+def expand(text, variables):
+    """The text with each variable it names replaced by its value, once (a value was expanded when it was defined, so nothing grows by
+    nesting), or None when it would be longer than a line may be: it stops as soon as it is, so that a file of variables of variables
+    costs no more than its size"""
+    if "$" not in text:
+        return text
+    out, at, size = [], 0, 0
+    for found in VARIABLE.finditer(text):
+        piece, value = text[at:found.start()], variables.get(found.group(0), found.group(0))
+        size += len(piece) + len(value)
+        if size > MAX_LINE:
+            return None
+        out += (piece, value)
+        at = found.end()
+    out.append(text[at:])
+    result = "".join(out)
+    return result if len(result) <= MAX_LINE else None
+
+
+def define(variables, name, value):
+    """A variable's value, expanded now. Returns False when it is too long, or there are too many."""
+    value = expand(value, variables)
+    if value is None or (name not in variables and len(variables) >= MAX_VARIABLES):
+        return False
+    variables[name] = value
+    return True
+
+
+def digits(text, signed=True):
+    return re.fullmatch(r"-?[0-9]+" if signed else r"[0-9]+", text) is not None
+
+
+def shown(text, most=100):
+    """Text from the file as it is shown in a terminal: a control character (an escape that would move the cursor, set the title or write
+    to the clipboard) is a question mark"""
+    return "".join("?" if unicodedata.category(c).startswith("C") else c for c in text[:most])
+
+
+def program_of(command):
+    words = [w for w in command.split() if not w.startswith("-") and "=" not in w.split("/")[-1][:1]]
+    return os.path.basename(words[0]) if words else ""
+
+
+def which_format(lines):
+    block = sum(1 for l in lines if re.match(r"^(bindsym|bindcode|set\s+\$|exec_always|for_window|assign|gaps|workspace_layout)\b", l))
+    keyvalue = sum(1 for l in lines if re.match(r"^(bind[a-z]*\s*=|exec-once\s*=|monitor\s*=|\$[A-Za-z_]\w*\s*=|windowrule\w*\s*=)", l))
+    if block == keyvalue:
+        return ""
+    return "block" if block > keyvalue else "keyvalue"
+
+
+def block_command(command, old, in_mode):
+    """A command of the first format, as (kind, argument), or None. Several commands in one are only read as far as the first."""
+    command = re.split(r"\s*[;,]\s*", command, maxsplit=1)[0].strip()
+    words = command.split()
+    if not words:
+        return None
+    head = words[0]
+    if head in ("exec", "exec_always"):
+        rest = [w for w in words[1:] if w != "--no-startup-id"]
+        return ("exec", " ".join(rest))
+    if head == "kill":
+        return ("close", None)
+    if head == "fullscreen":
+        return ("fullscreen", None)
+    if head == "floating" and "toggle" in words[1:]:
+        return ("float", None)
+    if head == "focus" and len(words) > 1 and words[1] in DIRECTIONS:
+        return ("focus", DIRECTIONS[words[1]])
+    if head == "move":
+        if len(words) > 1 and words[1] in DIRECTIONS:
+            return ("move", DIRECTIONS[words[1]])
+        number = re.search(r"workspace(?:\s+number)?\s+([0-9]+)\b", command)
+        if number and ("container" in words or "window" in words or "to" in words):
+            return ("moveto", int(number.group(1)))
+    if head == "workspace":
+        number = re.match(r"^workspace(?:\s+number)?\s+([0-9]+)\b", command)
+        if number:
+            return ("workspace", int(number.group(1)))
+    if head == "resize" and len(words) > 2 and words[1] in ("grow", "shrink") and words[2] in ("width", "height"):
+        return ("resize", ("w" if words[2] == "width" else "h") + ("+" if words[1] == "grow" else "-"))
+    return None
+
+
+def parse_block(lines, old):
+    variables, stack = {}, []
+    for line in lines:
+        if line == "}":
+            if stack:
+                stack.pop()
+            continue
+        variable = re.match(r"^set\s+(\$[A-Za-z_][A-Za-z0-9_]*)\s+(.+)$", line)
+        if variable:
+            if not define(variables, variable.group(1), variable.group(2).strip().strip('"')):
+                old.drop("other")
+            continue
+        line = expand(line, variables)
+        if line is None:
+            old.drop("other")
+            continue
+        opens = line.endswith("{")
+        head = line[:-1].strip() if opens else line
+        if opens:
+            stack.append(head.split()[0] if head else "")
+            if stack[-1] not in ("mode", "bar", "input", "colors", "seat"):
+                old.drop("blocks")
+            continue
+        if stack:
+            kind = stack[-1]
+            if kind == "mode":
+                old.drop("modes")
+            elif kind == "bar":
+                old.drop("bar")
+            else:
+                old.drop("input")
+            continue
+        words = head.split()
+        if not words:
+            continue
+        if words[0] in ("bindsym", "bindcode"):
+            rest = [w for w in words[1:] if not w.startswith("--")]
+            if words[0] == "bindcode" or len(rest) < 2:
+                old.drop("bindcode")
+                continue
+            mods, key = split_combo(rest[0])
+            command = block_command(" ".join(rest[1:]), old, False)
+            if command is None:
+                old.drop("commands")
+            else:
+                old.binds.append((mods, key, command[0], command[1], line))
+        elif words[0] in ("exec", "exec_always"):
+            old.autostart.append(" ".join(w for w in words[1:] if w != "--no-startup-id"))
+        elif words[0] == "gaps" and len(words) >= 3 and digits(words[2]):
+            if words[1] == "inner":
+                old.inner = int(words[2])
+            elif words[1] == "outer":
+                old.outer = int(words[2])
+        elif words[0] in ("default_border", "new_window", "default_floating_border") and len(words) >= 3 and words[1] == "pixel" and digits(words[2], False):
+            old.border = int(words[2])
+        elif words[0] == "client.focused" and len(words) >= 2 and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", words[1]):
+            old.color = words[1][1:7].lower()
+        elif words[0] == "output" and len(words) >= 2:
+            old.screens.append(" ".join(words[1:]))
+        elif words[0] in ("for_window", "assign", "workspace", "workspace_layout", "default_orientation", "workspace_auto_back_and_forth",
+                          "focus_follows_mouse", "floating_modifier", "font", "mode", "bar"):
+            old.drop("rules" if words[0] in ("for_window", "assign") else "layout")
+        else:
+            old.drop("other")
+
+
+def kv_dispatch(dispatcher, args, old):
+    args = args.strip()
+    if dispatcher == "exec":
+        return ("exec", args)
+    if dispatcher == "killactive":
+        return ("close", None)
+    if dispatcher == "fullscreen":
+        return ("fullscreen", None)
+    if dispatcher == "togglefloating":
+        return ("float", None)
+    if dispatcher == "movefocus" and args.lower() in DIRECTIONS:
+        return ("focus", DIRECTIONS[args.lower()])
+    if dispatcher in ("movewindow", "swapwindow") and args.lower() in DIRECTIONS:
+        return ("move", DIRECTIONS[args.lower()])
+    if dispatcher == "workspace" and digits(args, False):
+        return ("workspace", int(args))
+    if dispatcher in ("movetoworkspace", "movetoworkspacesilent") and digits(args, False):
+        return ("moveto", int(args))
+    if dispatcher == "resizeactive":
+        match = re.match(r"^(?:exact\s+)?(-?[0-9]+)\s+(-?[0-9]+)$", args)
+        if match:
+            x, y = int(match.group(1)), int(match.group(2))
+            if x and not y:
+                return ("resize", "w+" if x > 0 else "w-")
+            if y and not x:
+                return ("resize", "h+" if y > 0 else "h-")
+    return None
+
+
+def first_color(value):
+    match = re.search(r"rgba?\(([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?\)|0x[0-9a-fA-F]{2}([0-9a-fA-F]{6})|#([0-9a-fA-F]{6})", value)
+    if not match:
+        return None
+    return next(g for g in match.groups() if g).lower()
+
+
+def parse_keyvalue(lines, old):
+    variables, stack = {}, []
+    for line in lines:
+        if line == "}":
+            if stack:
+                stack.pop()
+            continue
+        variable = re.match(r"^(\$[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        if variable:
+            if not define(variables, variable.group(1), variable.group(2).strip()):
+                old.drop("other")
+            continue
+        line = expand(line, variables)
+        if line is None:
+            old.drop("other")
+            continue
+        if line.endswith("{"):
+            stack.append(line[:-1].strip())
+            continue
+        match = re.match(r"^([A-Za-z_.\-:\[\]0-9]+)\s*=\s*(.*)$", line)
+        if not match:
+            old.drop("other")
+            continue
+        name, value = match.group(1), match.group(2).strip()
+        section = stack[-1] if stack else ""
+        if section == "general":
+            if name == "gaps_in" and digits(value):
+                old.inner = int(value.split()[0]) * 2
+            elif name == "gaps_out" and digits(value):
+                old.outer = int(value.split()[0])
+            elif name == "border_size" and digits(value, False):
+                old.border = int(value)
+            elif name == "col.active_border":
+                old.color = first_color(value)
+            else:
+                old.drop("layout")
+            continue
+        if stack:
+            old.drop("layout" if section in ("dwindle", "master", "decoration", "animations", "misc", "gestures") else "input")
+            continue
+        if name.startswith("bind") and "m" not in name[4:]:
+            parts = [p.strip() for p in value.split(",", 3)]
+            if len(parts) < 3:
+                old.drop("commands")
+                continue
+            mods = [m for m in re.split(r"[ _+]+", parts[0]) if m]
+            command = kv_dispatch(parts[2], parts[3] if len(parts) > 3 else "", old)
+            if command is None:
+                old.drop("commands")
+            else:
+                old.binds.append((mods, parts[1], command[0], command[1], line))
+        elif name.startswith("bind"):
+            old.drop("mouse")
+        elif name in ("exec-once", "exec"):
+            old.autostart.append(value)
+        elif name == "monitor":
+            old.screens.append(value)
+        elif name.startswith("windowrule") or name.startswith("layerrule"):
+            old.drop("rules")
+        elif name in ("workspace", "env", "animation", "bezier"):
+            old.drop("layout")
+        else:
+            old.drop("other")
+
+
+def parse(lines):
+    old = Old()
+    old.format = which_format(lines)
+    if old.format == "block":
+        parse_block(lines, old)
+    elif old.format == "keyvalue":
+        parse_keyvalue(lines, old)
+    else:
+        raise Problem(_("That does not look like a window manager's setup: no keys, gaps or start-up lines were found."))
+    return old
+
+
+# --- This machine ---------------------------------------------------------------------------------------------------------------------------------
+
+def gsettings(*args):
+    out = subprocess.run(["gsettings", *args], capture_output=True, text=True, check=False)
+    return out.stdout if out.returncode == 0 else ""
+
+
+def accel_list(text):
+    text = text.strip()
+    if text.startswith("@as"):
+        text = text[3:].strip()
+    try:
+        value = ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return None
+    if isinstance(value, list) and all(isinstance(v, str) and ACCEL.match(v) for v in value):
+        return value
+    return None
+
+
+def machine_keys():
+    """Every key of the image that a setup file may set, with its list: {(schema, key): [accelerators]}, and the custom bindings' keys,
+    which are the image's own and are never taken"""
+    keys, custom = {}, []
+    for schema in KEY_SCHEMAS:
+        for line in gsettings("list-recursively", schema).splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) == 3 and parts[0] == schema:
+                value = accel_list(parts[2])
+                if value is not None and parts[1] != "custom-keybindings":
+                    keys[(schema, parts[1])] = value
+    for schema, names in ONE_KEY.items():
+        for name in names:
+            value = accel_list(gsettings("get", schema, name))
+            if value is not None:
+                keys[(schema, name)] = value
+    paths = gsettings("get", MEDIA, "custom-keybindings")
+    try:
+        listed = ast.literal_eval(paths.strip().replace("@as ", "")) if paths.strip() else []
+    except (ValueError, SyntaxError):
+        listed = []
+    for path in [p for p in listed if isinstance(p, str) and re.fullmatch(r"/[A-Za-z0-9_/-]+/", p)][:50]:
+        bound = gsettings("get", f"{MEDIA}.custom-keybinding:{path}", "binding").strip().strip("'")
+        if ACCEL.match(bound) and bound:
+            custom.append(bound)
+    return keys, custom
+
+
+def tiling_value(key):
+    text = gsettings("get", TILING, key).strip()
+    return int(text) if re.fullmatch(r"-?[0-9]+", text) else None
+
+
+def hue_saturation(color):
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hue, _light, saturation = colorsys.rgb_to_hls(r, g, b)
+    return hue * 360, saturation
+
+
+def nearest_accent(color):
+    """The accent of the same hue (the accents are dark, so a light or dark shade of a colour still has its hue); a grey is the slate one"""
+    hue, saturation = hue_saturation(color)
+    if saturation < 0.15:
+        return "slate"
+    best = None
+    for name, hex_ in ACCENTS.items():
+        if name == "slate":
+            continue
+        other = hue_saturation(hex_)[0]
+        distance = min(abs(hue - other), 360 - abs(hue - other))
+        if best is None or distance < best[0]:
+            best = (distance, name)
+    return best[1]
+
+
+# --- What each part becomes ------------------------------------------------------------------------------------------------------------------------
+
+def label_of(kind, argument):
+    return {
+        "focus": lambda: _("Move to the window on the {side}").format(side=side_text(argument)),
+        "move": lambda: _("Move the window to the {side}").format(side=side_text(argument)),
+        "workspace": lambda: _("Go to workspace {number}").format(number=argument),
+        "moveto": lambda: _("Send the window to workspace {number}").format(number=argument),
+        "close": lambda: _("Close the window"),
+        "fullscreen": lambda: _("Make the window full screen"),
+        "float": lambda: _("Float the window, or put it back in the strip"),
+        "resize": lambda: _("Make the window wider") if argument == "w+" else _("Make the window narrower") if argument == "w-"
+        else _("Make the window taller") if argument == "h+" else _("Make the window shorter"),
+        "exec": lambda: _("Open {program}").format(program=shown(program_of(argument) or argument, 30)),
+    }[kind]()
+
+
+def side_text(direction):
+    return {"left": _("left"), "right": _("right"), "up": _("above"), "down": _("below")}[direction]
+
+
+def target_of(kind, argument):
+    if kind == "focus":
+        return FOCUS[argument]
+    if kind == "move":
+        return MOVE[argument]
+    if kind == "workspace" and 1 <= argument <= 12:
+        return (WM, f"switch-to-workspace-{argument}")
+    if kind == "moveto" and 1 <= argument <= 12:
+        return (WM, f"move-to-workspace-{argument}")
+    if kind == "close":
+        return CLOSE
+    if kind == "fullscreen":
+        return FULLSCREEN
+    if kind == "float":
+        return FLOAT
+    if kind == "resize":
+        return RESIZE[argument]
+    return None
+
+
+def key_text(accel):
+    return re.sub(r"<([A-Za-z0-9_]+)>", r"\1+", accel).replace("Page_Up", "PageUp").replace("Page_Down", "PageDown")
+
+
+def plan(old, keys, custom):
+    """What each part becomes, in order: a list of items. status: same (already so here), add (a key added to the action's own list), clash
+    (the key is another action's here: `owners`), shown (only said: it is a program to start, or a key this machine names otherwise)."""
+    items, seen = [], set()
+    owners = {}
+    for (schema, key), accels in keys.items():
+        for accel in accels:
+            owners.setdefault(normal(accel), []).append((schema, key))
+    custom_keys = {normal(a) for a in custom}
+    for mods, key, kind, argument, text in old.binds:
+        accel = accelerator(mods, key)
+        what = label_of(kind, argument)
+        if accel is None:
+            old.drop("keys")
+            continue
+        if kind == "exec":
+            program = program_of(argument)
+            if program in TERMINALS:
+                items.append({"what": what, "key": key_text(accel), "status": "shown", "note": _("The terminal opens with Super+Return here.")})
+            else:
+                items.append({"what": what, "key": key_text(accel), "status": "shown", "note": _("A shortcut that starts a program: add it in Control, Shortcuts.")})
+            continue
+        target = target_of(kind, argument)
+        if target is None or target not in keys:
+            old.drop("commands")
+            continue
+        if (target, accel) in seen:
+            continue
+        seen.add((target, accel))
+        wanted = normal(accel)
+        if wanted in {normal(a) for a in keys[target]}:
+            items.append({"what": what, "key": key_text(accel), "status": "same", "target": list(target), "accel": accel})
+            continue
+        others = [o for o in owners.get(wanted, []) if o != target]
+        if wanted in custom_keys:
+            items.append({"what": what, "key": key_text(accel), "status": "kept", "target": list(target), "accel": accel,
+                          "note": _("That key starts something of the image's own, which stays.")})
+        elif others:
+            items.append({"what": what, "key": key_text(accel), "status": "clash", "target": list(target), "accel": accel,
+                          "owners": [list(o) for o in others]})
+        else:
+            items.append({"what": what, "key": key_text(accel), "status": "add", "target": list(target), "accel": accel})
+    return items
+
+
+def settings_of(old):
+    """The tiling's gap, margins and frame from the old setup, within the schema's ranges"""
+    wanted = {}
+    if old.inner is not None:
+        wanted["window-gap"] = old.inner
+    if old.outer is not None:
+        wanted["horizontal-margin"] = wanted["vertical-margin"] = wanted["vertical-margin-bottom"] = old.outer
+    if old.border is not None:
+        wanted["selection-border-size"] = old.border
+    return {key: max(GAP_KEYS[key][0], min(GAP_KEYS[key][1], value)) for key, value in wanted.items()}
+
+
+def build(old, keys, custom, now_gap, answers, accent_yes, accent_now="theme"):
+    """The setup file to write, and the one that puts back what it replaces. `answers`: {(schema, key, accel): True} for a clash taken."""
+    new_keys, before_keys = {}, {}
+
+    def set_key(schema, key, value):
+        before_keys.setdefault((schema, key), list(keys[(schema, key)]))
+        new_keys[(schema, key)] = value
+
+    for item in plan(old, keys, custom):
+        if item["status"] not in ("add", "clash"):
+            continue
+        schema, key = item["target"]
+        if item["status"] == "clash":
+            if not answers.get((schema, key, item["accel"])):
+                continue
+            for owner_schema, owner_key in item["owners"]:
+                current = new_keys.get((owner_schema, owner_key), keys[(owner_schema, owner_key)])
+                set_key(owner_schema, owner_key, [a for a in current if normal(a) != normal(item["accel"])])
+        current = new_keys.get((schema, key), keys[(schema, key)])
+        if item["accel"] not in current:
+            set_key(schema, key, current + [item["accel"]])
+    tiling = settings_of(old)
+    before_tiling = {key: now_gap[key] for key in tiling if now_gap.get(key) is not None}
+    tiling = {key: value for key, value in tiling.items() if now_gap.get(key) != value}
+    before_tiling = {key: value for key, value in before_tiling.items() if key in tiling}
+    look = {"accent": nearest_accent(old.color)} if accent_yes and old.color else {}
+    before_look = {"accent": accent_now} if look else {}
+
+    def file(keybindings, gaps, look_part):
+        settings = {}
+        grouped = {}
+        for (schema, key), value in keybindings.items():
+            grouped.setdefault(schema, {})[key] = value
+        if grouped:
+            settings["keybindings"] = grouped
+        if gaps:
+            settings["tiling"] = gaps
+        if look_part:
+            settings["look"] = look_part
+        return {"version": 1, "settings": settings}
+
+    return file(new_keys, tiling, look), file(before_keys, before_tiling, before_look), bool(new_keys or tiling or look)
+
+
+def current_accent():
+    """The accent in force now, as the setup file names it: one of the image's, or `theme` for the theme's own"""
+    try:
+        out = subprocess.run(["bash", "-c", ". /usr/lib/amethystora/theme/lib.sh && account_accent"], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return "theme"
+    name = out.stdout.strip()
+    return name if name in ACCENTS else "theme"
+
+
+def merge_undo(older, newer):
+    """The file that puts back, from an earlier run's and this one's: what the earlier run replaced is what was there first, so a key it has
+    keeps its value, and only keys it lacks are added"""
+    merged = json.loads(json.dumps(older))
+    settings = merged.setdefault("settings", {})
+    for area, part in newer.get("settings", {}).items():
+        if area == "keybindings":
+            have = settings.setdefault("keybindings", {})
+            for schema, keys in part.items():
+                for key, value in keys.items():
+                    have.setdefault(schema, {}).setdefault(key, value)
+        else:
+            have = settings.setdefault(area, {})
+            for key, value in part.items():
+                have.setdefault(key, value)
+    return merged
+
+
+def earlier_undo(path):
+    """What an earlier run left to put back, or None when there is none that can be read (it is moved aside, not lost)"""
+    try:
+        if os.path.getsize(path) > MAX_FILE:
+            raise ValueError
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("settings"), dict):
+            return data
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        pass
+    try:
+        os.replace(path, path + ".unreadable")
+    except OSError:
+        pass
+    return None
+
+
+# --- Writing it ------------------------------------------------------------------------------------------------------------------------------------
+
+def write_private(path, data):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    temporary = f"{path}.new"
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, path)
+
+
+def config_dir():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "amethystora")
+
+
+# --- The person at the terminal ----------------------------------------------------------------------------------------------------------------------
+
+def ask(question, default=True):
+    hint = _("[Y/n]") if default else _("[y/N]")
+    while True:
+        answer = input(f"{question} {hint} ").strip().lower()
+        if not answer:
+            return default
+        if answer in ("y", "yes", "j", "o", "s", "ja", "oui", "si", "sí", "да", "نعم"):
+            return True
+        if answer in ("n", "no", "non", "nein", "нет", "لا"):
+            return False
+
+
+def left_text(kind, count):
+    names = {
+        "layout": _("layouts and workspace settings"), "rules": _("rules for particular windows"), "modes": _("keys inside a mode"),
+        "bar": _("the status bar"), "input": _("keyboard, mouse and touchpad settings"), "bindcode": _("keys given by number"),
+        "commands": _("commands with no match here"), "blocks": _("other sections"), "mouse": _("mouse bindings"),
+        "keys": _("keys this keyboard names differently"), "other": _("other settings"),
+    }
+    return f"{names.get(kind, kind)}: {count}"
+
+
+def report(old, items, accent_color):
+    say(_("What your old setup holds, and what it becomes here:"))
+    say()
+    groups = (("same", _("Already the same here")), ("add", _("Added")), ("clash", _("Taken here by something else")),
+              ("kept", _("Kept as it is here")), ("shown", _("Shown, for you to add")))
+    for status, title in groups:
+        chosen = [i for i in items if i["status"] == status]
+        if not chosen:
+            continue
+        say(f"  {title}")
+        for item in chosen:
+            line = f"    {item['key']:<22} {item['what']}"
+            if item.get("note"):
+                line += f" ({item['note']})"
+            say(line)
+    gaps = settings_of(old)
+    if gaps:
+        say(f"  {_('Gaps and frame')}")
+        names = {"window-gap": _("Space between windows"), "horizontal-margin": _("Space at the sides"), "vertical-margin": _("Space above"),
+                 "vertical-margin-bottom": _("Space below"), "selection-border-size": _("Frame around the focused window")}
+        for key in ("window-gap", "horizontal-margin", "vertical-margin", "vertical-margin-bottom", "selection-border-size"):
+            if key in gaps:
+                say(f"    {names[key]:<34} {gaps[key]} px")
+    if accent_color:
+        say(f"  {_('Colour')}")
+        say("    " + _("The frame's colour #{color} is closest to the accent {accent}.").format(color=accent_color, accent=nearest_accent(accent_color)))
+    if old.screens:
+        say(f"  {_('Screens (set in Settings, Displays)')}")
+        for screen in old.screens[:10]:
+            say(f"    {shown(screen)}")
+    if old.autostart:
+        say(f"  {_('Started with your old setup (add what you want in Settings, Apps)')}")
+        for command in old.autostart[:20]:
+            say(f"    {shown(command)}")
+    if old.left:
+        say(f"  {_('Not brought over')}")
+        for kind, count in sorted(old.left.items()):
+            say(f"    {left_text(kind, count)}")
+    say()
+
+
+def interactive_path():
+    if not sys.stdin.isatty():
+        raise Problem(_("Name the file: amethystora-dotfiles FILE"))
+    try:
+        import readline  # noqa: F401  (tab completion of paths while typing)
+    except ImportError:
+        pass
+    path = input(_("Where is your old setup file? ")).strip()
+    if not path:
+        raise Problem(_("No file was named."))
+    return path
+
+
+def run(args):
+    as_json = "--json" in args
+    yes = "--yes" in args
+    files = [a for a in args if not a.startswith("--")]
+    unknown = [a for a in args if a.startswith("--") and a not in ("--json", "--yes")]
+    if unknown or len(files) > 1:
+        raise Problem("usage: amethystora-dotfiles [FILE] [--json | --yes]")
+    tty = sys.stdin.isatty() and sys.stdout.isatty()
+    path = os.path.expanduser(files[0]) if files else interactive_path()
+    if not os.path.isfile(path):
+        raise Problem(_("That is not a file."))
+    state = {"seen": set(), "count": 0, "unread": 0}
+    old = parse(with_includes(path, state))
+    keys, custom = machine_keys()
+    items = plan(old, keys, custom)
+    if as_json:
+        print(json.dumps({"version": 1, "keys": items, "settings": settings_of(old), "accent": nearest_accent(old.color) if old.color else None,
+                          "autostart": old.autostart, "screens": old.screens, "left": old.left, "unread_includes": state["unread"]}))
+        return 0
+    if not (tty or yes):
+        raise Problem(_("This asks before it changes anything, which needs a terminal, or --yes."))
+    report(old, items, old.color)
+    answers = {}
+    for item in items:
+        if item["status"] != "clash":
+            continue
+        schema, key = item["target"]
+        owner = ", ".join(f"{o[1]}" for o in item["owners"])
+        if yes:
+            answers[(schema, key, item["accel"])] = False
+        else:
+            say(_("{key} is already used here for {owner}.").format(key=item["key"], owner=owner))
+            answers[(schema, key, item["accel"])] = ask(_("Use it for \"{what}\" instead?").format(what=item["what"]), default=False)
+    accent_yes = bool(old.color) and (yes or ask(_("Use the accent {accent}?").format(accent=nearest_accent(old.color)), default=True))
+    now_gap = {key: tiling_value(key) for key in GAP_KEYS}
+    new_file, before_file, anything = build(old, keys, custom, now_gap, answers, accent_yes, current_accent() if accent_yes and old.color else "theme")
+    if not anything:
+        say(_("There is nothing to change: this computer already has what your old setup holds, or it is only shown above."))
+        return 0
+    if not yes and not ask(_("Apply this to your setup?"), default=False):
+        say(_("Nothing was changed."))
+        return 0
+    target = os.path.join(config_dir(), "setup-from-old.json")
+    undo = os.path.join(config_dir(), "setup-before-old.json")
+    earlier = earlier_undo(undo)
+    write_private(undo, merge_undo(earlier, before_file) if earlier else before_file)
+    write_private(target, new_file)
+    result = subprocess.run([SETUP, "apply", "--yes", target], check=False)
+    if result.returncode != 0:
+        raise Problem(_("The setup tool stopped. Your setup file is {file}; nothing else was changed by this.").format(file=target))
+    say(_("Done. To put back what it replaced: ame setup apply {file}").format(file=undo))
+    return 0
+
+
+def main(argv):
+    try:
+        return run(argv[1:])
+    except Problem as problem:
+        print(f"amethystora-dotfiles: {problem}", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print(file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

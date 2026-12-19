@@ -15,7 +15,7 @@
 #   - with screen-follows-pointer off the keyboard stays where it is while the pointer is on another screen, and a
 #     click there gives that screen the keyboard;
 #   - nothing of Amethystora UI throws meanwhile.
-# vmlab-paths: @ui/extension.js @ui/*tiling* @ui/*glass* @ui/*bars* @ui/*workspaces* @ui/*desks*
+# vmlab-paths: @ui/extension.js @ui/*tiling* @ui/*glass* @ui/*bars* @ui/*workspaces* @ui/*desks* apps/phone-setup/* apps/qr/* @sf/usr/bin/amethystora-phone-setup
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io

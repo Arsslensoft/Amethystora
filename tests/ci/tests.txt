@@ -71,6 +71,7 @@ integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
+integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
 integration	bash $CTX/build_files/shared/test-driver-status.sh
 integration	bash $CTX/build_files/shared/test-early-units.sh
 integration	bash $CTX/build_files/shared/test-file-find.sh
@@ -88,6 +89,7 @@ integration	bash $CTX/build_files/shared/test-levels.sh "$UI/modules/pill/levels
 integration	bash $CTX/build_files/shared/test-locked-poweroff.sh
 integration	bash $CTX/build_files/shared/test-mirror.sh
 integration	bash $CTX/build_files/shared/test-move-in.sh /usr/libexec/amethystora-move-in
+integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 integration	bash $CTX/build_files/shared/test-notify-users.sh
 integration	bash $CTX/build_files/shared/test-pdf-sign.sh
 integration	bash $CTX/build_files/shared/test-photos.sh

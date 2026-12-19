@@ -31,12 +31,22 @@ thread_local! {
     static MOVE_AWAY: Cell<bool> = const { Cell::new(false) };
     /// This window has offered Move in from Windows, so that it stays while the page is drawn again
     static MOVE_OFFERED: Cell<bool> = const { Cell::new(false) };
+    /// Not now was pressed on the Mac card, and this window has offered it (R9-02)
+    static SHARE_AWAY: Cell<bool> = const { Cell::new(false) };
+    static SHARE_OFFERED: Cell<bool> = const { Cell::new(false) };
+    /// Not now was pressed on the phone card, and this window has offered it (R9-14)
+    static PHONE_AWAY: Cell<bool> = const { Cell::new(false) };
+    static PHONE_OFFERED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The list's entry that starts from a backup (`ame backup restore-from`)
 const BACKUP_ENTRY: &str = "start-from-backup";
 /// The list's entry that moves in from a Windows disk (`ame system move-in`), available while the partition table shows one
 const MOVE_ENTRY: &str = "move-in";
+/// The list's entry that opens a share for another computer's files (`ame system move-in share`, R9-02), always available
+const SHARE_ENTRY: &str = "move-in-share";
+/// The list's entry that opens Set up with your phone (`ame system phone-setup`, R9-14), available only with a camera and a Wi-Fi card
+const PHONE_ENTRY: &str = "phone-setup";
 
 /// The entries the page shows, by id, in its order
 const ROWS: [&str; 5] = ["theme", "style", "dock-magnify", "pointer", "layout"];
@@ -358,13 +368,13 @@ fn first_look_file() -> PathBuf {
     state.join("amethystora").join("first-look.json")
 }
 
-/// Whether the page offers Move in from Windows: once for an account, the first time the list says a Windows disk is there; later windows
-/// offer it no more (it is still an entry of Control's System page)
-fn move_in_offer() -> bool {
-    if MOVE_OFFERED.with(Cell::get) {
+/// Whether the page offers a move once for an account: the first time it is drawn, later windows offer it no more (it is still an entry of
+/// Control's System page). `name` is the file in the state folder that remembers it, `offered` what this window already did.
+fn offered_once(name: &str, offered: &'static std::thread::LocalKey<Cell<bool>>) -> bool {
+    if offered.with(Cell::get) {
         return true;
     }
-    let file = first_look_file().with_file_name("move-in-offered");
+    let file = first_look_file().with_file_name(name);
     if file.exists() {
         return false;
     }
@@ -372,8 +382,13 @@ fn move_in_offer() -> bool {
         let _ = std::fs::create_dir_all(folder);
     }
     let _ = std::fs::write(&file, "");
-    MOVE_OFFERED.with(|offered| offered.set(true));
+    offered.with(|offered| offered.set(true));
     true
+}
+
+/// Move in from Windows: once, the first time the list says a Windows disk is there
+fn move_in_offer() -> bool {
+    offered_once("move-in-offered", &MOVE_OFFERED)
 }
 
 /// Written whole under another name and moved into place, with a copy beside it; once
@@ -512,6 +527,30 @@ impl Control {
         )
     }
 
+    /// Coming from a Mac (or any computer on this network)? Not now puts it away, Move in runs the list's entry in a terminal, which opens the share
+    fn share_card(&self) -> gtk::Widget {
+        self.offer_card(
+            &t!("Coming from a Mac?"),
+            &t!("Your old computer can drop its folders into a share this computer opens for as long as the window stays open. Nothing you have is replaced, and the share is gone when you are done."),
+            &t!("Not now"),
+            &t!("Move in"),
+            SHARE_ENTRY,
+            &SHARE_AWAY,
+        )
+    }
+
+    /// Set up with your phone? Not now puts it away, Set up opens its window: the phone's Wi-Fi code to the camera, then its language and time zone
+    fn phone_card(&self) -> gtk::Widget {
+        self.offer_card(
+            &t!("Set up with your phone?"),
+            &t!("Hold your phone's Wi-Fi share code up to the camera to join its network without typing the password, then take its language and time zone. Nothing goes through a server."),
+            &t!("Not now"),
+            &t!("Set up"),
+            PHONE_ENTRY,
+            &PHONE_AWAY,
+        )
+    }
+
     /// The page itself, drawn again whenever the list comes back
     pub(crate) fn welcome_view(&self) -> gtk::Widget {
         let list = self.state.borrow().list.clone();
@@ -536,6 +575,19 @@ impl Control {
             && move_in_offer()
         {
             view.append(&self.move_card());
+        } else if !SHARE_AWAY.with(Cell::get)
+            && list.as_deref().is_some_and(|list| list.items.iter().any(|item| item.id == SHARE_ENTRY && item.available))
+            && offered_once("move-in-share-offered", &SHARE_OFFERED)
+        {
+            // No Windows disk: the other way in, over the network, once
+            view.append(&self.share_card());
+        }
+        // Set up with your phone: once, and only where the list says there is a camera and a Wi-Fi card
+        if !PHONE_AWAY.with(Cell::get)
+            && list.as_deref().is_some_and(|list| list.items.iter().any(|item| item.id == PHONE_ENTRY && item.available))
+            && offered_once("phone-setup-offered", &PHONE_OFFERED)
+        {
+            view.append(&self.phone_card());
         }
 
         let card = ui::hbox(16, &["welcome-card"]);

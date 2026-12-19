@@ -3816,6 +3816,34 @@ USAGE="ame system move-in"
 item system move-in action "${ gettext "Move in from Windows"; }" \
     "${ gettext "The Documents, Pictures, Music, Videos and Desktop of a Windows account, from its disk. The disk is only read, never changed; a BitLocker disk asks for its recovery key, which is not kept; a file you already have is never replaced."; }" \
     "" move-in
+# Move in from another computer over the network (R9-02): a share that exists only while the window is open
+COMMAND=(ame system move-in share)
+TERMINAL=true
+BUTTON="${ gettext "Open the share…"; }"
+USAGE="ame system move-in share"
+item system move-in-share action "${ gettext "Move in from a Mac, over the network"; }" \
+    "${ gettext "Opens one share on this network for as long as the window stays open, with a code that is new each time (it asks for an administrator's password to open the firewall for it). On the old computer you connect to it and drop your folders in; they are put in the right folders here, fonts installed, and nothing already here is replaced."; }" \
+    "" move-in#from-another-computer-over-the-network
+# Bring your old window manager's setup (R9-09): in a terminal, which asks for the file and shows what each part becomes
+COMMAND=(ame setup dotfiles)
+TERMINAL=true
+BUTTON="${ gettext "Bring it…"; }"
+USAGE="ame setup dotfiles"
+item system dotfiles action "${ gettext "Bring your old window manager's setup"; }" \
+    "${ gettext "Point it at the configuration file of the tiling setup you used before: it reads the keys, gaps, frame colour and screens, shows what each becomes here, asks only where a key clashes, and changes nothing until you apply. What it writes is a setup file, and a second one puts back what it replaced."; }" \
+    "" dotfiles
+# Set up with your phone (R9-14): a window, not a terminal. Offered only where there is a camera and a Wi-Fi card to use it with (a look at /sys,
+# which starts nothing)
+COMMAND=(ame system phone-setup)
+TERMINAL=false
+BUTTON="${ gettext "Set up…"; }"
+if ! compgen -G "/sys/class/video4linux/video*" >/dev/null || ! compgen -G "/sys/class/net/*/wireless" >/dev/null; then
+    REASON="${ gettext "This computer needs a camera and Wi-Fi."; }"
+fi
+USAGE="ame system phone-setup"
+item system phone-setup action "${ gettext "Set up with your phone"; }" \
+    "${ gettext "Hold your phone's Wi-Fi share code up to the camera to join its network without typing the password, then take the phone's language and time zone from a page this computer serves for a few minutes, only on that network. Nothing goes through a server."; }" \
+    "" phone-setup
 GROUP=""
 
 # The pools of disks, as `amethystora-raid status --json` has them, and the system's disks when it spans
