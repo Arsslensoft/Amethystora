@@ -127,8 +127,8 @@ const MODULES = [
     ['rest', Rest],
     ['living', Living],
     ['found', Found],
-    ['focus', Focus],
     ['setuplive', SetupLive],
+    ['focus', Focus],
 ];
 
 // The image's other extensions whose stylesheets are loaded with the modules' (modules/theme/stylesheets.js), each
