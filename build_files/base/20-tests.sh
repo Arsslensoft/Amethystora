@@ -752,7 +752,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -1663,7 +1663,7 @@ grep -q -- "'flatpak', 'run', GRADIA, \`--ocr-file=" "${UI_EXTENSION}/modules/sc
 grep -q "^export const GRADIA = 'be.alexandervanhee.gradia';$" "${UI_EXTENSION}/modules/screenshot/capture.js"
 test -s "${UI_EXTENSION}/icons/screenshot/extract-symbolic.svg"
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.screenshot | sort | paste -sd ' ')" == \
-    "capture-pin capture-thumbnail hide-private recording-trim tool-settings translate-to" ]]
+    "capture-pin capture-thumbnail hide-private measure recording-trim tool-settings translate-to" ]]
 # Pin a capture (R4-17): the thumbnail and pinning on as the image ships, the bar's Pin button and Ctrl+P, the pin's two
 # icons drawn for the extension, at most six pinned, and a pinned picture never saved by itself
 for key in capture-thumbnail capture-pin; do
@@ -3561,7 +3561,7 @@ for name in Breeze_Light breeze_cursors amethystora-pointer-halo amethystora-poi
     grep -q "${name}" /usr/bin/amethystora-theme
 done
 # The pointer module: its schema, its defaults, started by the extension, and the pointer handed back however it ends
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense shake " ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense edges edges-mode hide-typing shake " ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer shake)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer dense)" == "true" ]]
 grep -q "\['pointer', Pointer\]" "${UI_EXTENSION}/extension.js"
@@ -4021,9 +4021,9 @@ GSETTINGS_BACKEND=memory ame desktop transition reveal off >/dev/null
 # glass, whose contract they use, and the app grid after the dock; the tips' rule table and its seven owners
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${HINTS}" | paste -sd ' ')" == enabled ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${HINTS}" | sort | paste -sd ' ')" == "enabled short-way" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${HINTS}" enabled)" == true ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order recent" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order plates recent" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" recent)" == true ]]
 [[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
 grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch'\];" \
