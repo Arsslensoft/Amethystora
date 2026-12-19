@@ -2209,6 +2209,11 @@ Every rule above holds for each, and each part is off unless its spec says other
   app. Letters: the person's `letters` (`t=app.desktop`, validated, only ever looked up with `AppSystem.lookup_app`, never a command), then T/B/F for the terminal, the default browser and
   Files, then the pinned and running apps by the first free letter of their name. The Hold Super card has a row for the key as the layout has it (`keys.leaderAccelerator()`); the setup
   file carries `letters`, `leader` and `leader-alt`.
+  **The whole system from one menu** (R9-08, `amethystora-menu commands`, the main menu's **Everything the system does**): `/usr/libexec/amethystora-menu-index` (Python, reads only the text of
+  `/usr/share/amethystora/just/*.just`, 1 MiB at most each, runs nothing) makes one line per public recipe (`[private]` left out): group, `ame` command, whether it needs an argument, usage, and
+  the first sentence of the comment above it; a recipe with no comment is refused by name, so the menu never shows a bare name (`test-menu-index.sh` runs it on the image's own files, checks
+  the set against `just --dump` and each command with `just --show`). The menu runs `ame` with the chosen command's words and the typed arguments as separate words, never through `eval`.
+  The groups are `ame`'s own, not the board's Install/Look/Windows/Quiet/System/Setup (the recipes carry no such tag); typing finds anything.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

@@ -916,6 +916,11 @@ done
 bash /ctx/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-letters.mjs
 grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control-list
+# The whole system from one menu (R9-08): the menu's lines are made from the recipes of ame, every public one has a description and a command
+# just knows, and the menu runs nothing but ame with the words typed
+test -x /usr/libexec/amethystora-menu-index
+bash /ctx/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
+grep -q 'commands_menu' /usr/bin/amethystora-menu
 grep -q 'item keyboard keyboard-preset choice' /usr/libexec/amethystora-control-list
 # The emoji data, made by 09-emoji.sh from Unicode's pinned files: every tab, every character named in English, the sizes
 # the picker reads in one go when it opens, and the licence

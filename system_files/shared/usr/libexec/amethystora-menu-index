@@ -1,0 +1,127 @@
+#!/usr/bin/python3 -I
+"""The lines of the Amethystora menu's "Everything the system does" (R9-08), made from the recipes of `ame` themselves, so that the
+menu is never out of date: one tab-separated line for each public recipe, in the order the files have them.
+
+    amethystora-menu-index [JUSTDIR]          GROUP<TAB>COMMAND<TAB>NEEDS<TAB>USAGE<TAB>DESCRIPTION, sorted by group then command
+
+GROUP is the recipe's `ame` group (`desktop`, `security`, ...; `ame` for the ones with no group), COMMAND what is typed (`ame desktop accent`),
+NEEDS 1 when the recipe takes an argument it cannot do without, USAGE the arguments as the recipe names them (`[ACCENT]`, `ARGS...`), and
+DESCRIPTION the first sentence of the comment above the recipe, at most 100 characters. A `[private]` recipe is left out. A public
+recipe with no comment above it is refused: the exit status is 1 and the line `no description: COMMAND` is printed to standard error, so
+that the menu never shows a bare name (the tests run this on the image's own files). The files are read as the account's, as text
+only, 1 MiB at most each; nothing in them is run.
+"""
+import os
+import re
+import sys
+
+JUSTDIR = '/usr/share/amethystora/just'
+ENTRY = '00-entry.just'
+MAX_FILE = 1 << 20
+MAX_WORDS = 100
+# A recipe's first line: a name, its parameters, a colon, and what it depends on; a variable (`:=`) or a setting is not one
+HEADER = re.compile(r'^@?([A-Za-z_][A-Za-z0-9_-]*)((?:[ \t]+[*+$]*[A-Za-z_][A-Za-z0-9_-]*(?:=(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s:"\']+))?)*)[ \t]*:(?!=)')
+PARAM = re.compile(r'([*+$]*)([A-Za-z_][A-Za-z0-9_-]*)(=(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s:"\']+))?')
+MOD = re.compile(r'^mod[ \t]+([a-z][a-z0-9-]*)[ \t]*$')
+IMPORT = re.compile(r'^import[ \t]+"([A-Za-z0-9._-]+\.just)"[ \t]*$')
+
+
+def read(path):
+    with open(path, 'rb') as file:
+        data = file.read(MAX_FILE + 1)
+    if len(data) > MAX_FILE:
+        raise SystemExit(f'amethystora-menu-index: {path} is over 1 MiB')
+    return data.decode('utf-8', 'replace').splitlines()
+
+
+def sentence(text):
+    """The first sentence of a comment's first line, cut at a clause when it is long"""
+    text = text.strip()
+    cut = re.search(r'(?<=[.;])\s|:\s| \(', text)
+    if cut and cut.start() >= 12:
+        text = text[:cut.start()]
+    text = text.rstrip('.;:, ')
+    if len(text) > MAX_WORDS:
+        text = text[:MAX_WORDS].rsplit(' ', 1)[0].rstrip('.;:, ,') + '…'
+    return text[:1].upper() + text[1:]
+
+
+def recipes(lines):
+    """[(name, parameters as written, doc or None, private)] of a file"""
+    found = []
+    block = []
+    private = False
+    for line in lines:
+        if line.startswith('#'):
+            block.append(line.lstrip('#').strip())
+            continue
+        if line.startswith('['):
+            attributes = [a.strip() for a in line.strip().strip('[]').split(',')]
+            private = private or 'private' in attributes
+            continue
+        match = HEADER.match(line) if line and not line[0].isspace() and not line.startswith(('alias ', 'mod ', 'import ')) else None
+        if match:
+            doc = next((b for b in block if b), None)
+            found.append((match.group(1), match.group(2), doc, private))
+        block, private = [], False
+    return found
+
+
+def usage(params):
+    needs = False
+    words = []
+    for param in PARAM.finditer(params):
+        mark, name, default = param.groups()
+        if '*' in mark:
+            words.append(f'{name}...')
+        elif '+' in mark:
+            needs = True
+            words.append(f'{name}...')
+        elif default is None:
+            needs = True
+            words.append(name)
+        else:
+            words.append(f'[{name}]')
+    return needs, ' '.join(words)
+
+
+def index(justdir):
+    entry = read(os.path.join(justdir, ENTRY))
+    groups = {}
+    for line in entry:
+        match = MOD.match(line)
+        if match:
+            groups[match.group(1)] = f'{match.group(1)}.just'
+    files = [(None, ENTRY)] + [(name, file) for name, file in groups.items()]
+    files += [(None, m.group(1)) for m in map(IMPORT.match, entry) if m]
+    rows, refused = [], []
+    seen = set()
+    for group, file in files:
+        if (group, file) in seen:
+            continue
+        seen.add((group, file))
+        path = os.path.join(justdir, file)
+        if not os.path.isfile(path) or os.path.islink(path):
+            continue
+        for name, params, doc, private in recipes(read(path)):
+            if private:
+                continue
+            command = ' '.join(['ame'] + ([group] if group else []) + [name])
+            if not doc:
+                refused.append(command)
+                continue
+            needs, words = usage(params)
+            rows.append((group or 'ame', command, '1' if needs else '0', words, sentence(doc)))
+    return sorted(rows), refused
+
+
+def main():
+    rows, refused = index(sys.argv[1] if len(sys.argv) > 1 else JUSTDIR)
+    for command in refused:
+        print(f'no description: {command}', file=sys.stderr)
+    for row in rows:
+        print('\t'.join(row))
+    return 1 if refused else 0
+
+
+sys.exit(main())
