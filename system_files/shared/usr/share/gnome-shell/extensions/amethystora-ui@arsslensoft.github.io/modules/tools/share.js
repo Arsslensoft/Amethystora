@@ -19,9 +19,9 @@ import St from 'gi://St';
 import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {callerOf} from '../lib/caller.js';
+import {Callers} from '../lib/caller.js';
 import {ShareSheet} from './sharesheet.js';
-import {classify, classifyText, command, copiedFiles, fitsMail, fitsQr, ways} from './shareways.js';
+import {classify, classifyText, command, copiedFiles, fitsMail, fitsQr, pathAllowed, ways} from './shareways.js';
 
 Gio._promisify(Gio.File.prototype, 'query_info_async');
 Gio._promisify(Gio.File.prototype, 'copy_async', 'copy_finish');
@@ -60,16 +60,61 @@ async function exists(path) {
     }
 }
 
+// A folder's real path: each part of it that is a link is followed (at most so many links, so a loop ends), by asynchronous looks at the
+// parts one after another; folders already resolved are kept for this call. Null when something cannot be read or the links go on.
+const MAX_LINKS = 24;
+async function realDirectory(dir, known) {
+    if (known.has(dir))
+        return known.get(dir);
+    let hops = 0;
+    let resolved = '';
+    let rest = dir.split('/').filter(part => part !== '');
+    while (rest.length > 0) {
+        const part = rest.shift();
+        const here = `${resolved}/${part}`;
+        let info;
+        try {
+            info = await Gio.File.new_for_path(here).query_info_async('standard::is-symlink,standard::symlink-target',
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT, null);
+        } catch {
+            return null;
+        }
+        if (!info.get_is_symlink()) {
+            resolved = here;
+            continue;
+        }
+        const target = info.get_symlink_target();
+        if (++hops > MAX_LINKS || !target)
+            return null;
+        // The link's own place starts again from the folder it is in, or from the root for an absolute target; `..` and `.` are
+        // settled on the way
+        const start = target.startsWith('/') ? '' : resolved;
+        const joined = GLib.canonicalize_filename([...target.split('/').filter(p => p !== ''), ...rest].join('/'), start === '' ? '/' : start);
+        resolved = '';
+        rest = joined.split('/').filter(p => p !== '');
+    }
+    const real = resolved === '' ? '/' : resolved;
+    known.set(dir, real);
+    return real;
+}
+
 // Which of the files can be shared now, in the order given: regular files, not links (a link is a way to show one file under another's
-// name: it is looked at without being followed, and refused), and ones this account can read. A folder, a device and a name that is
-// gone cannot be sent.
+// name: it is looked at without being followed, and refused), ones this account can read, and ones whose real place (the folders
+// that are links resolved) is not one the path rule refuses. A folder, a device and a name that is gone cannot be sent.
 async function regularOnly(paths) {
     const kept = [];
+    const known = new Map();
+    const runtime = GLib.get_user_runtime_dir();
+    const user = GLib.get_user_name();
     await Promise.all(paths.map(async (path, at) => {
         try {
             const info = await Gio.File.new_for_path(path).query_info_async('standard::type,standard::is-symlink,access::can-read',
                 Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT, null);
-            if (info.get_file_type() === Gio.FileType.REGULAR && !info.get_is_symlink() && info.get_attribute_boolean('access::can-read'))
+            if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_is_symlink() || !info.get_attribute_boolean('access::can-read'))
+                return;
+            const slash = path.lastIndexOf('/');
+            const real = await realDirectory(slash <= 0 ? '/' : path.slice(0, slash), known);
+            if (real !== null && pathAllowed(`${real === '/' ? '' : real}/${path.slice(slash + 1)}`, runtime, user))
                 kept[at] = path;
         } catch {}
     }));
@@ -98,6 +143,7 @@ export class Share {
         this._last = -CALL_GAP_US;
         this._noticed = -NOTICE_GAP_US;
         this._busy = false;
+        this._callers = new Callers();
         // The method does something for whoever calls, so each call is looked at before it is answered (_called)
         this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {
             ShowAsync: (params, invocation) => this._called(invocation, () => this.show(params[0])),
@@ -109,6 +155,7 @@ export class Share {
     disable() {
         this._cancellable?.cancel();
         this._cancellable = null;
+        this._callers = null;
         this._dbus?.unexport();
         this._dbus = null;
         this._closeRequest();
@@ -116,25 +163,31 @@ export class Share {
         this._sheet = null;
     }
 
-    // A call on the bus. Refused (an error, never a sheet) when a sheet is open or another call is being looked at, when it comes
-    // within a second of the last one, and when the caller is a sandboxed app or cannot be told: a Flatpak app that may talk to any
-    // name the shell's connection holds reaches this object, and a sheet on a file named by a stranger is a way to share files under
-    // false names. Answered once it is let through; the sheet opens when it is ready, and a caller does not wait for a person.
+    // A call on the bus. The caller is looked at first: a sandboxed app, or one that cannot be told, is refused (AccessDenied) without
+    // touching the gate, so that an app that keeps calling cannot keep the gate shut for the person's own programs (a Flatpak app that
+    // may talk to any name the shell's connection holds reaches this object, and a sheet on a file named by a stranger is a way to
+    // share files under false names). Only calls let through are counted: a sheet already open, another call being served or one
+    // within a second of the last gets LimitsExceeded. Answered once let through; the sheet opens when it is ready, and a caller does
+    // not wait for a person.
     async _called(invocation, run) {
         const refuse = (name, words) => invocation.return_dbus_error(name, words);
-        if (!this._cancellable)
+        const cancellable = this._cancellable;
+        if (!cancellable)
             return refuse('org.freedesktop.DBus.Error.ServiceUnknown', 'The share sheet is off');
-        const now = GLib.get_monotonic_time();
-        if (this._busy || this._sheet || now - this._last < CALL_GAP_US) {
-            this._last = now;
-            return refuse('org.freedesktop.DBus.Error.LimitsExceeded', 'A sheet is open, or the last call was a moment ago');
+        let refused;
+        try {
+            refused = await this._callers.refused(invocation.get_sender(), cancellable);
+        } catch {
+            refused = true;
         }
+        if (refused)
+            return refuse('org.freedesktop.DBus.Error.AccessDenied', 'The share sheet is not for an app in a sandbox');
+        const now = GLib.get_monotonic_time();
+        if (!this._cancellable || this._busy || this._sheet || now - this._last < CALL_GAP_US)
+            return refuse('org.freedesktop.DBus.Error.LimitsExceeded', 'A sheet is open, or the last call was a moment ago');
         this._last = now;
         this._busy = true;
         try {
-            const who = await callerOf(invocation.get_sender(), this._cancellable);
-            if (!who || who.flatpak !== null)
-                return refuse('org.freedesktop.DBus.Error.AccessDenied', 'The share sheet is not for an app in a sandbox');
             invocation.return_value(new GLib.Variant('()', []));
             await run();
         } catch (e) {
@@ -165,7 +218,7 @@ export class Share {
             } catch {
                 return null;
             }
-        }, GLib.get_user_runtime_dir());
+        }, GLib.get_user_runtime_dir(), GLib.get_user_name());
         if (thing?.kind === 'files') {
             const there = await regularOnly(thing.items);
             thing.left += thing.items.length - there.length;
@@ -298,7 +351,7 @@ export class Share {
             if (!this._cancellable || this._cancellable.is_cancelled())
                 return;
             try {
-                await Gio.File.new_for_path(paths[at]).copy_async(Gio.File.new_for_uri(uris[at]), Gio.FileCopyFlags.NONE,
+                await Gio.File.new_for_path(paths[at]).copy_async(Gio.File.new_for_uri(uris[at]), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS,
                     GLib.PRIORITY_DEFAULT, this._cancellable, null);
                 saved++;
             } catch (e) {

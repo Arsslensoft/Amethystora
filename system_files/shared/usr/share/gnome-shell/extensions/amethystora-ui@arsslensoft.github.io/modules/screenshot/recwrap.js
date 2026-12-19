@@ -34,6 +34,7 @@ class RecordingHooks {
     register(name, rank, hooks) {
         this._clients.set(name, {rank, hooks});
         this._sync();
+        this.verify();
     }
 
     unregister(name) {
@@ -44,6 +45,17 @@ class RecordingHooks {
     // Whether anything of the UI is wrapped now (for the suite)
     get wrapped() {
         return [...this._wrapped.keys()];
+    }
+
+    // A wrapper that something else took off the UI (it put back what it had saved before this was made) is put on again; one that has
+    // something wrapped over it is left, and keeps working. Looked at when a client registers and when the bar arms a how-to, not on a
+    // timer.
+    verify() {
+        const ui = this._ui;
+        for (const [method, have] of this._wrapped) {
+            if (this._wanted(method) && ui[method] === have.original)
+                ui[method] = have.wrapper;
+        }
     }
 
     _wanted(method) {
@@ -84,7 +96,7 @@ class RecordingHooks {
             return hooks._call(this, method, original, args);
         };
         ui[method] = wrapper;
-        this._wrapped.set(method, {descriptor, wrapper});
+        this._wrapped.set(method, {descriptor, wrapper, original});
     }
 
     _call(self, method, original, args) {

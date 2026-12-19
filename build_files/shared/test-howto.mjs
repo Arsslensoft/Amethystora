@@ -1,7 +1,7 @@
 // Record a how-to (R9-06), the shell's side that needs no screen: the corners, the lines sent to the recorder and what it says back.
 //   node build_files/shared/test-howto.mjs
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {CORNERS, nextCorner, isCorner, clickLine, zoomLine, STOP_LINE, parseSaid, rectArgument, pressed, moved, POLL_MS} = await import(`${UI}/screenshot/howtologic.js`);
+const {CORNERS, nextCorner, isCorner, clickLine, zoomLine, STOP_LINE, parseSaid, rectArgument, pressed, moved, POLL_MS, inside} = await import(`${UI}/screenshot/howtologic.js`);
 
 const say = globalThis.print ?? console.log;
 const failures = [];
@@ -54,6 +54,12 @@ same('moved from nowhere', moved(null, 5, 5), true);
 same('moved less than a pixel', moved([5, 5], 5.4, 5.4), false);
 same('moved a pixel', moved([5, 5], 6, 5), true);
 same('an error with the disk', parseSaid('error disk full'), {kind: 'error', words: 'disk full'});
+
+same('a click inside the area', inside([100, 100, 200, 100], 150, 150), true);
+same('on its first pixel', inside([100, 100, 200, 100], 100, 100), true);
+same('on its far edge (not in it)', [inside([100, 100, 200, 100], 300, 150), inside([100, 100, 200, 100], 150, 200)], [false, false]);
+same('on the other screen', inside([100, 100, 200, 100], -500, 150), false);
+same('no area', inside(null, 1, 1), false);
 
 if (failures.length > 0)
     throw new Error(`${failures.length} of ${count} checks failed:\n${failures.join('\n')}`);

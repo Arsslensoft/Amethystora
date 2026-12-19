@@ -14,3 +14,16 @@ export function flatpakOf(cgroup) {
     }
     return null;
 }
+
+// Whether the scope names a Snap (snap.NAME.APP-ID.scope), the other sandbox a desktop may meet
+export function snapOf(cgroup) {
+    if (typeof cgroup !== 'string')
+        return null;
+    const line = cgroup.split('\n').find(l => l.startsWith('0::')) ?? '';
+    for (const part of line.slice(3).split('/').reverse()) {
+        const match = /^snap\.([^.]+)\..*\.scope$/.exec(part);
+        if (match)
+            return match[1];
+    }
+    return null;
+}

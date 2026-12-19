@@ -6,7 +6,7 @@
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
 const {classify, classifyText, webAddress, ways, command, fileUri, copiedFiles, baseName, fitsQr, fitsMail, pathAllowed, MAX_ITEMS, MAX_PATH, MAX_TEXT, MAIL_BODY} =
     await import(`${UI}/tools/shareways.js`);
-const {flatpakOf} = await import(`${UI}/lib/cgroup.js`);
+const {flatpakOf, snapOf} = await import(`${UI}/lib/cgroup.js`);
 
 const say = globalThis.print ?? console.log;
 const failures = [];
@@ -144,6 +144,13 @@ same('an escaped id', flatpakOf('0::/app.slice/app-flatpak-org.foo.Bar\\x2dBaz-1
 same('a program outside', flatpakOf('0::/user.slice/user-1000.slice/session-3.scope\n'), null);
 same('an app of the host in a scope of its own', flatpakOf('0::/app.slice/app-gnome-Files-2222.scope'), null);
 same('no cgroup', flatpakOf(''), null);
+same('a Snap', snapOf('0::/user.slice/user-1000.slice/user@1000.service/app.slice/snap.firefox.firefox-1a2b.scope'), 'firefox');
+same('not a Snap', snapOf('0::/app.slice/app-gnome-Files-2222.scope'), null);
+same('a drive of the person\'s own', pathAllowed('/run/media/u/USB/photo.jpg', RUN, 'u'), true);
+same('...not another account\'s', pathAllowed('/run/media/other/USB/photo.jpg', RUN, 'u'), false);
+same('...not the folder of drives itself', pathAllowed('/run/media/u/x', RUN, 'u'), false);
+same('...not with no account named', pathAllowed('/run/media/u/USB/photo.jpg', RUN), false);
+same('...and not another place under /run', pathAllowed('/run/media/u/../../secrets/x', RUN, 'u'), false);
 same('not text', flatpakOf(null), null);
 
 if (failures.length > 0)

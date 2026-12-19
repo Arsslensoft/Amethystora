@@ -2,7 +2,7 @@
 // its name, when a card is wanted, how a screen is named for a tablet's setting. Checked under node and gjs alike:
 //   node build_files/shared/test-plugged.mjs
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {arrival, plainName, wanted, outputOf, tabletPath, productIds, sameDevice, COUNT_TYPES, KINDS, NAME_LENGTH} = await import(`${UI}/pill/pluggedlogic.js`);
+const {arrival, plainName, wanted, outputOf, tabletPath, productIds, sameDevice, addressIn, COUNT_TYPES, KINDS, NAME_LENGTH} = await import(`${UI}/pill/pluggedlogic.js`);
 // The shapes lib/tally.js takes (it imports GNOME, so they are written here as it has them: NAME and APP there)
 const validName = name => /^[a-z][a-z0-9-]{0,39}$/.test(name);
 const validApp = app => /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/.test(app) && !app.includes('..');
@@ -44,6 +44,13 @@ same('ids that are not ids', productIds('three/x/y'), null);
 same('the id is one the counter takes', validApp(arrival(bluetooth).id), true);
 same('a battery matched by name', sameDevice({label: 'Wireless Controller', name: 'Wireless Controller', uniq: ''}, {model: 'DualSense Wireless Controller'}), true);
 same('a battery matched by address', sameDevice({label: '', name: 'Pad', uniq: 'e8473a123456'}, {serial: 'e8:47:3a:12:34:56', model: 'x'}), true);
+same('two pads of one model: the address decides', [
+    sameDevice({label: 'Wireless Controller', name: '', uniq: 'e8473a123450'}, {model: 'DualSense Wireless Controller', serial: 'aa:bb:cc:dd:ee:ff'}),
+    sameDevice({label: 'Wireless Controller', name: '', uniq: 'e8473a123450'}, {model: 'DualSense Wireless Controller', serial: 'E8:47:3A:12:34:50'})], [false, true]);
+same('the address is found in a native path', addressIn('/org/bluez/hci0/dev_E8_47_3A_12_34_50'), 'e8473a123450');
+same('no address in a name', addressIn('DualSense'), '');
+same('a pad with no address on either side matches by name', sameDevice({label: 'Wireless Controller', name: '', uniq: ''}, {model: 'DualSense Wireless Controller'}), true);
+same('a pad with an address and a battery with none matches by name', sameDevice({label: 'Wireless Controller', name: '', uniq: 'e8473a123450'}, {model: 'DualSense Wireless Controller', serial: 'x'}), true);
 same('a stranger\'s battery is not matched', sameDevice({label: 'Wireless Controller', name: '', uniq: 'e8473a123456'}, {model: 'Xbox Controller', serial: 'aa:bb:cc:dd:ee:ff'}), false);
 same('a short name matches nothing', sameDevice({label: 'Pad', name: 'Pad', uniq: ''}, {model: 'Gamepad'}), false);
 same('a keyboard is not one', arrival({SUBSYSTEM: 'input', DEVNAME: '/dev/input/event3', ID_VENDOR_ID: '046d', ID_MODEL_ID: 'c31c', ID_INPUT_KEYBOARD: '1'}), null);

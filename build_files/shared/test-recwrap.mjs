@@ -127,6 +127,18 @@ for (const order of [['trim', 'howto'], ['howto', 'trim']]) {
     ui.stopScreencast();
     same('another wrapper over ours goes on, with no hook of Trim', log, ['other', 'gnome-stop']);
 }
+// Something that wrapped before ours and then took its own back off removes ours: it is put on again when a client registers or verify()
+{
+    const {ui, log} = makeUi();
+    const hooks = recordingHooks(ui);
+    hooks.register('trim', 10, trim(log));
+    delete ui.stopScreencast;
+    same('taken off by another', Object.hasOwn(ui, 'stopScreencast'), false);
+    hooks.verify();
+    log.length = 0;
+    ui.stopScreencast();
+    same('put on again', log, ['trim>stop', 'gnome-stop']);
+}
 // A method the UI does not have is not wrapped
 {
     const ui = Object.create({stopScreencast() { return 1; }});

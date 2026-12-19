@@ -29,7 +29,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
-import {MAX_SAID, POLL_MS, STOP_LINE, ZOOM_MAX_MS, clickLine, isCorner, moved, nextCorner, parseSaid, pressed, rectArgument, zoomLine}
+import {MAX_SAID, POLL_MS, STOP_LINE, ZOOM_MAX_MS, clickLine, inside, isCorner, moved, nextCorner, parseSaid, pressed, rectArgument, zoomLine}
     from './howtologic.js';
 import {recordingHooks} from './recwrap.js';
 
@@ -119,6 +119,9 @@ export class Howto {
 
     set armed(on) {
         this._armed = Boolean(on);
+        // Arming is when a hook that was taken off from under the wrapper (by something else) is put back
+        if (this._registered)
+            recordingHooks(this._ui).verify();
     }
 
     get recording() {
@@ -236,6 +239,7 @@ export class Howto {
             writing: Promise.resolve(),
             cancellable: new Gio.Cancellable(),
             path: null,
+            rect: [x, y, w, h],
             finished: null,
             errorWords: null,
             state: 'starting',
@@ -392,7 +396,8 @@ export class Howto {
         }
         const [x, y, mods] = global.get_pointer();
         const down = (mods & BUTTONS) !== 0;
-        if (pressed(this._down, down))
+        // A click outside the recorded area is not in the recording
+        if (pressed(this._down, down) && inside(run.rect, x, y))
             this._send(clickLine(x, y));
         this._down = down;
         if (run.zoom && moved(this._lastSent, x, y)) {

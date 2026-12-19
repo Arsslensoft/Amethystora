@@ -23,6 +23,7 @@ import System from 'system';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Callers} from '../lib/caller.js';
 import {tally} from '../lib/tally.js';
 import {reading} from '../power/devices.js';
 import {Capture} from './capture.js';
@@ -66,7 +67,11 @@ export class Plugged {
         this._stopped = false;
         // `ame desktop pill plugged forget`: the counts of what was plugged in are forgotten, by the shell that holds them (the file alone
         // would be written over again by the counter)
-        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {Forget: () => this._forget()});
+        this._callers = new Callers(16);
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {
+            // For the person's own programs only: a sandboxed app that reaches the shell's connection is told no
+            ForgetAsync: (params, invocation) => this._called(invocation),
+        });
         this._dbus.export(Gio.DBus.session, PATH);
         this._listen().catch(e => console.warn(`Amethystora UI: a device being plugged in cannot be heard: ${e.message}`));
     }
@@ -75,6 +80,7 @@ export class Plugged {
         this._stopped = true;
         this._dbus?.unexport();
         this._dbus = null;
+        this._callers = null;
         this._cancellable?.cancel();
         this._cancellable = null;
         this._client?.disconnectObject(this);
@@ -108,6 +114,21 @@ export class Plugged {
             return;
         this._client = new GUdev.Client({subsystems: ['input', 'video4linux']});
         this._client.connectObject('uevent', (client, action, device) => this._uevent(action, device), this);
+    }
+
+    async _called(invocation) {
+        let refused;
+        try {
+            refused = await this._callers?.refused(invocation.get_sender(), this._cancellable);
+        } catch {
+            refused = true;
+        }
+        if (refused || this._stopped) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Not for an app in a sandbox');
+            return;
+        }
+        this._forget();
+        invocation.return_value(new GLib.Variant('()', []));
     }
 
     // The counts of the three kinds are gone, now and in the file

@@ -123,6 +123,12 @@ def zoom_geometry(zoom, cx, cy, width, height):
     return x, y, w, h
 
 
+def rect_has(rect, px, py):
+    """Whether a screen point is inside the recorded area"""
+    rx, ry, rw, rh = rect
+    return rx <= px < rx + rw and ry <= py < ry + rh
+
+
 def to_frame(px, py, rect, width, height):
     """A screen point in the picture's own pixels, kept inside the picture"""
     rx, ry, rw, rh = rect
@@ -555,6 +561,9 @@ class Recorder:
         if self.pipeline is None or self.width == 0:
             return
         if name == 'click':
+            # A click outside the recorded area is not in the recording: no ring is made on its edge for it
+            if not rect_has(self.rect, *numbers):
+                return
             x, y = to_frame(*numbers, self.rect, self.width, self.height)
             slot = next((i for i in range(MAX_RINGS) if self.rings[i] is None), 0)
             self.rings[slot] = (x, y, self.now())
@@ -661,7 +670,8 @@ class Recorder:
         if self.finished:
             return False
         self.finished = True
-        self.exit_code = code
+        # A failure that was said stays the exit code when the file is finished after it
+        self.exit_code = code or self.exit_code
         if self.pipeline is not None:
             self.pipeline.set_state(self.Gst.State.NULL)
         if self.session is not None:
@@ -783,6 +793,11 @@ def main(argv):
     recorder.say('ready')
     GLib.idle_add(lambda: recorder.start() or False)
     recorder.loop.run()
+    # A reader that went away leaves stdout unable to flush: that is not a failure of the recording
+    try:
+        sys.stdout.flush()
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
     return recorder.exit_code
 
 

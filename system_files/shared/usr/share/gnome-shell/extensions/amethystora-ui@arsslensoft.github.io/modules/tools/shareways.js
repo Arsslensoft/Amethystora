@@ -29,8 +29,10 @@ function plainName(text) {
 
 // Where a file may not be shared from, by the path itself: the kernel's and the system's own places, which a name can reach and a
 // person's files are never in (/proc/self/environ is the shell's environment), except the folders where the portals and GVFS put what
-// a person opened (/run/user/UID/doc, /run/user/UID/gvfs). A path with a `.` or `..` part, or an empty one, is not looked at further.
-export function pathAllowed(path, runtimeDir = '') {
+// a person opened (/run/user/UID/doc, /run/user/UID/gvfs) and the drives the person mounted (/run/media/USER). A path with a `.` or `..`
+// part, or an empty one, is not looked at further. The caller gives the real path: a folder that is a link is resolved first, so that
+// /var/run/... (a link to /run) and a link into /proc are seen for what they are.
+export function pathAllowed(path, runtimeDir = '', user = '') {
     if (typeof path !== 'string' || !path.startsWith('/'))
         return false;
     const parts = path.split('/').slice(1);
@@ -41,7 +43,8 @@ export function pathAllowed(path, runtimeDir = '') {
         return false;
     if (first === 'run') {
         const here = runtimeDir !== '' && path.startsWith(`${runtimeDir}/`) ? path.slice(runtimeDir.length + 1).split('/')[0] : '';
-        return here === 'doc' || here === 'gvfs';
+        // A drive of the person's own (udisks mounts removable drives under /run/media/USER/LABEL); another account's is no place
+        return here === 'doc' || here === 'gvfs' || (user !== '' && /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user) && parts[1] === 'media' && parts[2] === user && parts.length > 4);
     }
     return true;
 }
@@ -57,7 +60,7 @@ export function webAddress(text) {
 // What a caller handed over, as one thing to share. ITEMS are absolute paths, file: addresses (decoded by FILENAME, which
 // answers a path or null) or one web address; a thing of another kind than the first is left out and counted. Returns
 // {kind, items, left} or null when nothing usable was given.
-export function classify(items, filenameOf, runtimeDir = '') {
+export function classify(items, filenameOf, runtimeDir = '', user = '') {
     if (!Array.isArray(items) || items.length === 0)
         return null;
     let kind = null;
@@ -78,7 +81,7 @@ export function classify(items, filenameOf, runtimeDir = '') {
             link = webAddress(item);
         }
         if (path !== null && (typeof path !== 'string' || !path.startsWith('/') || path.length > MAX_PATH || !plainName(path) ||
-            !pathAllowed(path, runtimeDir)))
+            !pathAllowed(path, runtimeDir, user)))
             path = null;
         const mine = path !== null ? 'files' : link !== null ? 'link' : null;
         if (mine === null || (kind !== null && kind !== mine) || (mine === 'link' && taken.length > 0) || taken.length >= MAX_ITEMS) {

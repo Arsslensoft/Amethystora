@@ -87,3 +87,9 @@ export function pressed(wasDown, isDown) {
 export function moved(last, x, y) {
     return !last || Math.abs(last[0] - x) >= 1 || Math.abs(last[1] - y) >= 1;
 }
+
+// Whether a place is inside the recorded area [x, y, width, height]: a click elsewhere (the other screen, GNOME's stop button in the top
+// bar) is not in the recording and makes no ring on its edge
+export function inside(rect, x, y) {
+    return Array.isArray(rect) && x >= rect[0] && y >= rect[1] && x < rect[0] + rect[2] && y < rect[1] + rect[3];
+}

@@ -86,14 +86,22 @@ export function tabletPath(id) {
     return HEX.test(vendor ?? '') && HEX.test(product ?? '') ? `/org/gnome/desktop/peripherals/tablets/${vendor}:${product}/` : null;
 }
 
-// Whether a UPower device is the one that was plugged in: its model is the device's own name (either contains the other, case aside), or
-// its serial or native path holds the device's Bluetooth address. Nothing else matches: with no match its battery is not known, and a
-// stranger's is never shown.
+// A Bluetooth address in a UPower device's serial or native path (aa:bb:cc:dd:ee:ff, or with _ or - between the pairs), as twelve hex
+// digits, or '' when there is none
+export function addressIn(value) {
+    const found = /(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}/i.exec(typeof value === 'string' ? value : '');
+    return found ? found[0].toLowerCase().replace(/[^0-9a-f]/g, '') : '';
+}
+
+// Whether a UPower device is the one that was plugged in. When the device and UPower's both have an address it is decided by the
+// address alone: two controllers of one model have the same name and different addresses, and each must show its own battery. With no
+// address on either side, the model is the device's own name (either contains the other, case aside). Nothing else matches: with no
+// match its battery is not known, and a stranger's is never shown.
 export function sameDevice(arrived, upower) {
     const text = value => (typeof value === 'string' ? value.toLowerCase().replace(/\s+/g, ' ').trim() : '');
-    const flat = value => text(value).replace(/[^0-9a-f]/g, '');
-    if (arrived?.uniq && [upower?.serial, upower?.nativePath].some(value => flat(value).includes(arrived.uniq)))
-        return true;
+    const theirs = addressIn(upower?.serial) || addressIn(upower?.nativePath);
+    if (arrived?.uniq && theirs)
+        return theirs === arrived.uniq;
     const model = text(upower?.model);
     return [arrived?.label, arrived?.name].map(text).some(name => name.length >= 4 && model.length >= 4 && (model.includes(name) || name.includes(model)));
 }
