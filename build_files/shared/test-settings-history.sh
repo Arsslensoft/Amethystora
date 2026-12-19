@@ -28,7 +28,7 @@ mkdir -p "${T}/bin"
 cat >"${T}/bin/dconf" <<EOF
 #!/usr/bin/bash
 case "\$1" in
-    dump) cat "${T}/now" ;;
+    dump) echo dump >>"${T}/dumps"; cat "${T}/now" ;;
     write|reset) printf '%s\n' "\$*" >>"${T}/written"; [[ -n "\${DCONF_AFTER:-}" ]] && cp "\${DCONF_AFTER}" "${T}/now"; exit 0 ;;
     *) exit 1 ;;
 esac
@@ -37,12 +37,14 @@ EOF
 # that says which signal it got, JUST_ASK one that asks on its stdin
 cat >"${T}/bin/just" <<EOF
 #!/usr/bin/bash
+# JUST_NEST: this recipe runs another ame (as a recipe that calls ame does), which must not record on its own
+if [[ -n "\${JUST_NEST:-}" && -z "\${NEST_INNER:-}" ]]; then NEST_INNER=1 bash "\${JUST_NEST}" desktop inner; exit; fi
 [[ -e "${T}/after" ]] && cp "${T}/after" "${T}/now" && [[ -z "\${JUST_QUIET_DB:-}" ]] && touch "${T}/cfg/dconf/user"
 echo "just \$*" >>"${T}/ran"
 if [[ -n "\${JUST_WAIT:-}" ]]; then
     trap 'echo TERM >"${T}/signal"; exit 143' TERM
     trap 'echo HUP >"${T}/signal"; exit 129' HUP
-    trap 'echo INT >"\${JUST_WAIT}"; exit 130' INT
+    trap 'echo INT >"\${JUST_WAIT}"; exit \${JUST_INT_CODE:-130}' INT
     echo ready >"${T}/ready"
     sleep 20 & wait
 fi
@@ -198,7 +200,9 @@ cp "${T}/before" "${T}/now"
 code=0
 JUST_CODE=5 bash "${T}/ame" desktop accent teal >/dev/null 2>&1 || code=$?
 [[ "${code}" == 5 ]] || fail "ame lost the command's exit code"
-[[ "$(jq length "${FILE}")" -gt "$(jq length <<<"${before_rows}")" ]] || fail "a failing command's change was not kept"
+# (a row planted by hand outside the allow-list is dropped as the file is read: count the ones record wrote)
+real='[.[] | select(.id | startswith("1-") | not)] | length'
+[[ "$(jq "${real}" "${FILE}")" -gt "$(jq "${real}" <<<"${before_rows}")" ]] || fail "a failing command's change was not kept"
 
 # --- Turning the history off is no row; a run whose regex look misses the key still keeps nothing -----------------------
 rows_now="$(cat "${FILE}")"
@@ -221,6 +225,26 @@ for stale in "$$" 999999999 x; do
     [[ "$(jq length "${FILE}")" -gt "${n}" ]] || fail "AMETHYSTORA_HISTORY_RUN=${stale} kept ame from recording"
 done
 
+# The outer ame under another name for the same file (/bin/ame, a PATH with /bin first) is still the outer ame
+cp "${T}/before" "${T}/now"
+n="$(jq length "${FILE}")"
+bash "${T}/ame" desktop accent teal >/dev/null 2>&1
+each=$(( $(jq length "${FILE}") - n ))
+ln -sf "${T}/ame" "${T}/ame-link"
+cp "${T}/before" "${T}/now"
+n="$(jq length "${FILE}")"
+JUST_NEST="${T}/ame" bash "${T}/ame-link" desktop accent teal >/dev/null 2>&1 || fail "nested ame failed"
+[[ "$(( $(jq length "${FILE}") - n ))" == "${each}" ]] || fail "an ame inside ame, started under another name, recorded again"
+
+# A top-level recipe is recorded by its name only, never its argument; no dump for the list of commands or an option
+cp "${T}/before" "${T}/now"
+bash "${T}/ame" restore-setup a1b2c3 >/dev/null 2>&1 || fail "ame failed"
+[[ "$(jq -r '.[-1].how' "${FILE}")" == "ame restore-setup" ]] || fail "how: $(jq -r '.[-1].how' "${FILE}")"
+: >"${T}/dumps"
+bash "${T}/ame" >/dev/null 2>&1
+bash "${T}/ame" --list >/dev/null 2>&1
+[[ ! -s "${T}/dumps" ]] || fail "ame took a dump for the list of commands"
+
 # --- A long command's rows are during it, not by it; records at once all land, apart; a spoilt row stops nothing -----------
 cp "${T}/after.kept" "${T}/now"
 python3 -I "${HELPER}" record --by control --how desktop accent --took 30 <"${T}/before" || fail "record failed"
@@ -232,6 +256,24 @@ for _ in 1 2 3 4; do python3 -I "${HELPER}" record --by ame <"${T}/before" & don
 wait
 [[ "$(python3 -I "${HELPER}" list --json | jq '.rows | length')" == $((n + 12)) ]] || fail "records at once were lost"
 [[ "$(jq -r 'map(.id) | (length == (unique | length))' "${FILE}")" == true ]] || fail "two rows share an id"
+
+# A row whose path is not a setting's cannot stop the text list; forget waits for a record and sweeps a half-written copy
+jq -c '. + [{"id": "2-2", "time": now | floor, "by": "ame", "path": "abc", "old": null, "new": null}]' "${FILE}" >"${T}/spoilt" && cp "${T}/spoilt" "${FILE}"
+python3 -I "${HELPER}" list >/dev/null 2>&1 || fail "a row with a path that is no setting's stopped the list"
+touch "$(dirname "${FILE}")/.settings-history.abc123"
+if command -v flock >/dev/null; then
+    ( flock "${FILE}.lock" sleep 1 ) &
+    sleep 0.2
+    start="$(date +%s%N)"
+    python3 -I "${HELPER}" forget >/dev/null || fail "forget failed"
+    [[ "$(( ($(date +%s%N) - start) / 1000000 ))" -ge 400 ]] || fail "forget did not wait for the history's lock"
+    wait
+else
+    python3 -I "${HELPER}" forget >/dev/null || fail "forget failed"
+fi
+[[ ! -e "${FILE}" && ! -e "$(dirname "${FILE}")/.settings-history.abc123" ]] || fail "forget left the history or a half-written copy"
+cp "${T}/before" "${T}/now"
+bash "${T}/ame" desktop accent teal >/dev/null 2>&1
 
 # --- Signals: TERM and HUP sent to ame reach the command, which is kept; Ctrl+C ends ame by SIGINT ---------------------------
 for signal in TERM HUP; do
@@ -262,6 +304,28 @@ PY
 )"
 [[ -e "${T}/int" ]] || fail "Ctrl+C did not reach the command"
 [[ "${died}" == -2 ]] || fail "after Ctrl+C ame ended with ${died}, not by SIGINT"
+# (on one CPU, where the race shows in about one run of two)
+ONE_CPU=()
+taskset -c 0 true 2>/dev/null && ONE_CPU=(taskset -c 0)
+# A command that handles Ctrl+C itself and ends with a code of its own keeps that code: ame's wait is not cut short by the
+# signal, whatever the order the two are seen in (the loop is the race: it went wrong in about one run of eight)
+for _ in $(seq "${INT_RUNS:-25}"); do
+    cp "${T}/before" "${T}/now"
+    rm -f "${T}/ready" "${T}/int"
+    code="$(JUST_INT_CODE=1 JUST_WAIT="${T}/int" ${ONE_CPU[@]+"${ONE_CPU[@]}"} python3 -I - "${T}/ame" "${T}/ready" <<'PY'
+import os, signal, subprocess, sys, time
+child = subprocess.Popen(["bash", sys.argv[1], "desktop", "accent", "teal"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for _ in range(50):
+    if os.path.exists(sys.argv[2]):
+        break
+    time.sleep(0.02)
+os.killpg(child.pid, signal.SIGINT)
+print(child.wait(timeout=20))
+PY
+)"
+    [[ "${code}" == 1 ]] || fail "after Ctrl+C a command that ended with 1 made ame end with ${code}"
+done
 # The command keeps the terminal: its stdin is the terminal, and it reads it
 if command -v script >/dev/null; then
     said="$(printf 'bob\n' | JUST_ASK=1 script -qec "bash ${T}/ame ask" /dev/null | tr -d '\r')"

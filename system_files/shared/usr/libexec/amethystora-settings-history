@@ -2,7 +2,7 @@
 """amethystora-settings-history: Settings with a past (R8-17). What Control, `ame`, the AI agent and the setup file changed
 in the desktop's settings, each with its time and the value before, and Put back on each. Control's History page shows it.
 
-    amethystora-settings-history record --by WHO [--how GROUP RECIPE] [--took SECONDS]   (stdin: `dconf dump /` from before)
+    amethystora-settings-history record --by WHO [--how GROUP RECIPE | --how RECIPE] [--took SECONDS]   (stdin: `dconf dump /` from before)
     amethystora-settings-history list [--json]
     amethystora-settings-history put-back ID
     amethystora-settings-history forget
@@ -128,7 +128,7 @@ ID = re.compile(r"^[0-9]{1,12}-[0-9]{1,4}$")
 LETTERS = "/org/gnome/desktop/interface/letters"
 AME = "/usr/bin/ame"
 LETTERS_WAYS = ("sharp", "balanced", "print")
-LETTERS_NAMES = {"sharp": "Sharp", "balanced": "Balanced", "print": "Like print"}
+LETTERS_NAMES = {"sharp": _("Sharp"), "balanced": _("Balanced"), "print": _("Like print")}
 LETTERS_KEYS = tuple(f"/org/gnome/desktop/interface/font-{key}" for key in ("rendering", "hinting", "antialiasing"))
 
 
@@ -245,7 +245,8 @@ def good(row):
     text_or_none = lambda value: value is None or isinstance(value, str)
     return (isinstance(row, dict) and isinstance(row.get("id"), str) and bool(ID.match(row["id"]))
             and isinstance(row.get("time"), int) and not isinstance(row.get("time"), bool) and row.get("by") in BY
-            and isinstance(row.get("path"), str) and text_or_none(row.get("old")) and text_or_none(row.get("new"))
+            and isinstance(row.get("path"), str) and (kept(row["path"]) or row["path"] == LETTERS)
+            and text_or_none(row.get("old")) and text_or_none(row.get("new"))
             and text_or_none(row.get("how")) and isinstance(row.get("during", False), bool))
 
 
@@ -283,7 +284,8 @@ def save(rows):
             os.fchmod(f.fileno(), 0o600)
             json.dump(rows, f, ensure_ascii=False)
         os.replace(temporary, FILE)
-    except OSError:
+    except BaseException:
+        # Whatever stopped it (a full disk, a signal), the half-written copy goes
         try:
             os.unlink(temporary)
         except OSError:
@@ -338,55 +340,55 @@ def record(by, how, took):
 
 # A setting's name for a person, where the key's own reads badly; the rest are the folder's and the key's words
 TITLES = {
-    "/org/gnome/desktop/interface/color-scheme": "Dark style",
-    "/org/gnome/desktop/interface/accent-color": "Accent",
-    "/org/gnome/desktop/interface/letters": "How letters are drawn",
-    "/org/gnome/desktop/interface/font-name": "Font",
-    "/org/gnome/desktop/interface/monospace-font-name": "Monospace font",
-    "/org/gnome/desktop/interface/text-scaling-factor": "Text size",
-    "/org/gnome/desktop/interface/icon-theme": "Icons",
-    "/org/gnome/desktop/interface/cursor-theme": "Pointer",
-    "/org/gnome/desktop/interface/clock-format": "Clock",
-    "/org/gnome/desktop/wm/preferences/button-layout": "Window buttons",
-    "/org/gnome/shell/favorite-apps": "Apps in the dock",
-    "/org/gnome/settings-daemon/plugins/color/night-light-enabled": "Night Light",
-    "/org/gnome/shell/extensions/amethystora-ui/tiling/enabled": "Window layout",
-    "/org/gnome/shell/extensions/amethystora-ui/dock/icon-size": "Dock size",
-    "/org/gnome/shell/extensions/amethystora-ui/dock/edge": "Dock edge",
-    "/org/gnome/shell/extensions/amethystora-ui/style/style": "Desktop style",
+    "/org/gnome/desktop/interface/color-scheme": _("Dark style"),
+    "/org/gnome/desktop/interface/accent-color": _("Accent"),
+    "/org/gnome/desktop/interface/letters": _("How letters are drawn"),
+    "/org/gnome/desktop/interface/font-name": _("Font"),
+    "/org/gnome/desktop/interface/monospace-font-name": _("Monospace font"),
+    "/org/gnome/desktop/interface/text-scaling-factor": _("Text size"),
+    "/org/gnome/desktop/interface/icon-theme": _("Icons"),
+    "/org/gnome/desktop/interface/cursor-theme": _("Pointer"),
+    "/org/gnome/desktop/interface/clock-format": _("Clock"),
+    "/org/gnome/desktop/wm/preferences/button-layout": _("Window buttons"),
+    "/org/gnome/shell/favorite-apps": _("Apps in the dock"),
+    "/org/gnome/settings-daemon/plugins/color/night-light-enabled": _("Night Light"),
+    "/org/gnome/shell/extensions/amethystora-ui/tiling/enabled": _("Window layout"),
+    "/org/gnome/shell/extensions/amethystora-ui/dock/icon-size": _("Dock size"),
+    "/org/gnome/shell/extensions/amethystora-ui/dock/edge": _("Dock edge"),
+    "/org/gnome/shell/extensions/amethystora-ui/style/style": _("Desktop style"),
 }
 FOLDERS = {
-    "org/gnome/desktop/interface": "Interface",
-    "org/gnome/desktop/wm/preferences": "Windows",
-    "org/gnome/desktop/wm/keybindings": "Shortcuts",
-    "org/gnome/shell/keybindings": "Shortcuts",
-    "org/gnome/settings-daemon/plugins/media-keys": "Shortcuts",
-    "org/gnome/desktop/input-sources": "Keyboard",
-    "org/gnome/desktop/peripherals": "Devices",
-    "org/gnome/desktop/sound": "Sound",
-    "org/gnome/settings-daemon/plugins/color": "Night Light",
-    "org/gnome/shell/extensions/amethystora-transitions": "Transitions",
-    "org/gnome/shell/extensions/amethystora-clipboard": "Clipboard",
+    "org/gnome/desktop/interface": _("Interface"),
+    "org/gnome/desktop/wm/preferences": _("Windows"),
+    "org/gnome/desktop/wm/keybindings": _("Shortcuts"),
+    "org/gnome/shell/keybindings": _("Shortcuts"),
+    "org/gnome/settings-daemon/plugins/media-keys": _("Shortcuts"),
+    "org/gnome/desktop/input-sources": _("Keyboard"),
+    "org/gnome/desktop/peripherals": _("Devices"),
+    "org/gnome/desktop/sound": _("Sound"),
+    "org/gnome/settings-daemon/plugins/color": _("Night Light"),
+    "org/gnome/shell/extensions/amethystora-transitions": _("Transitions"),
+    "org/gnome/shell/extensions/amethystora-clipboard": _("Clipboard"),
 }
-WHO = {"control": "by Control", "agent": "by the AI agent", "setup-file": "from your setup file", "ame": "by a command"}
+WHO = {"control": _("by Control"), "agent": _("by the AI agent"), "setup-file": _("from your setup file"), "ame": _("by a command")}
 
 
 def who(row):
     """Who changed it, in words; a change seen across a long command is said to be during it, not by it"""
     if row.get("during"):
         return _("while {command} ran").format(command=row.get("how") or _("a command"))
-    return _(WHO.get(row.get("by"), WHO["ame"]))
+    return WHO.get(row.get("by"), WHO["ame"])
 
 
 def title(path):
     if path in TITLES:
-        return _(TITLES[path])
+        return TITLES[path]
     folder, key = path.strip("/").rsplit("/", 1)
     ui = "org/gnome/shell/extensions/amethystora-ui/"
     if folder.startswith(ui):
         place = folder[len(ui):].split("/")[0].capitalize()
     else:
-        place = next((_(words) for start, words in FOLDERS.items() if folder.startswith(start)), folder.rsplit("/", 1)[-1].capitalize())
+        place = next((words for start, words in FOLDERS.items() if folder.startswith(start)), folder.rsplit("/", 1)[-1].capitalize())
     return f"{place}: {key.replace('-', ' ')}"
 
 
@@ -395,7 +397,7 @@ def shown(value):
     if value is None:
         return _("as the image ships it")
     if value in LETTERS_NAMES:
-        return _(LETTERS_NAMES[value])
+        return LETTERS_NAMES[value]
     if value in ("true", "false"):
         return _("On") if value == "true" else _("Off")
     value = re.sub(r"^(u?int(16|32|64)|byte|double) ", "", value)
@@ -456,10 +458,15 @@ def main(args):
             if rest[0] == "--by" and len(rest) > 1:
                 by = rest[1] if rest[1] in BY else "ame"
                 rest = rest[2:]
-            elif rest[0] == "--how" and len(rest) > 2:
-                words = [word for word in rest[1:3] if WORD.match(word)]
-                how = "ame " + " ".join(words) if len(words) == 2 else None
-                rest = rest[3:]
+            elif rest[0] == "--how":
+                # A group and its recipe, or a top-level recipe alone: up to two words, each one a name
+                words = []
+                for word in rest[1:3]:
+                    if not WORD.match(word):
+                        break
+                    words.append(word)
+                how = "ame " + " ".join(words) if words else None
+                rest = rest[1 + len(words):]
             else:
                 rest = rest[1:]
         try:
@@ -472,10 +479,21 @@ def main(args):
     if args[:1] == ["put-back"] and len(args) == 2 and ID.match(args[1]):
         return put_back(args[1])
     if args == ["forget"]:
+        # Under the lock a record holds from its read to its write, so one ending now cannot write the rows back; and a copy
+        # an interrupted write left beside the history goes too
         try:
-            os.unlink(FILE)
+            with Locked():
+                for name in os.listdir(os.path.dirname(FILE)):
+                    if name == os.path.basename(FILE) or name.startswith(".settings-history."):
+                        try:
+                            os.unlink(os.path.join(os.path.dirname(FILE), name))
+                        except FileNotFoundError:
+                            pass
         except FileNotFoundError:
             pass
+        except OSError:
+            print(_("The history could not be forgotten."), file=sys.stderr)
+            return 1
         print(_("The history of your settings is forgotten."))
         return 0
     print(__doc__.split("\n\n")[1], file=sys.stderr)
