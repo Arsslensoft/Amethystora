@@ -19,7 +19,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {tally} from '../lib/tally.js';
-import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, readOpens} from './openwithrules.js';
+import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, newest, readLimited, readOpens} from './openwithrules.js';
 import {run} from './run.js';
 
 const KEY = 'open-with-ask';
@@ -27,6 +27,8 @@ const KEY = 'open-with-ask';
 const SETTLE_MS = 1500;
 
 const DECODER = new TextDecoder();
+// The list is read this many bytes at a time
+const CHUNK = 64 * 1024;
 
 // The newest time read, kept across the lock (which stops the module): what came before it was counted, or was before
 let seen = null;
@@ -94,44 +96,72 @@ export class OpenWith {
             GLib.source_remove(this._settleId);
         this._settleId = GLib.timeout_add(GLib.PRIORITY_LOW, delay, () => {
             this._settleId = 0;
-            this.read().catch(e => console.warn(`Amethystora UI: open with what you chose: ${e.message}`));
+            // One read at a time: a change that comes while one is running is read after it
+            this._reading = (this._reading ?? Promise.resolve()).then(() => this.read())
+                .catch(e => console.warn(`Amethystora UI: open with what you chose: ${e.message}`));
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    // The list's text; '' when there is none yet, null when it cannot be read or is too big to read on the main thread
+    // The list's text; '' when there is none yet, null when it cannot be read or is not fit to read on the main thread: not a
+    // plain file (a link, a device, a pipe), or more than MAX_BYTES. The bytes are read through a stream that stops at the
+    // limit, whatever the file has become since it was looked at
     async _load() {
         const cancellable = this._cancellable;
+        let stream = null;
         try {
-            const info = await new Promise((resolve, reject) => this._file.query_info_async('standard::size',
-                Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (file, result) => {
+            const info = await new Promise((resolve, reject) => this._file.query_info_async('standard::type,standard::size',
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_LOW, cancellable, (file, result) => {
                     try {
                         resolve(file.query_info_finish(result));
                     } catch (e) {
                         reject(e);
                     }
                 }));
-            if (info.get_size() > MAX_BYTES) {
-                if (!toldBig) {
-                    toldBig = true;
-                    console.warn(`Amethystora UI: the list of recent files is over ${MAX_BYTES} bytes and is not read`);
-                }
+            if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > MAX_BYTES) {
+                this._tell('is not a plain file, or is over');
                 return null;
             }
+            stream = await new Promise((resolve, reject) => this._file.read_async(GLib.PRIORITY_LOW, cancellable,
+                (file, result) => {
+                    try {
+                        resolve(file.read_finish(result));
+                    } catch (e) {
+                        reject(e);
+                    }
+                }));
+            const bytes = await readLimited(() => new Promise((resolve, reject) => stream.read_bytes_async(CHUNK, GLib.PRIORITY_LOW,
+                cancellable, (source, result) => {
+                    try {
+                        const chunk = source.read_bytes_finish(result);
+                        resolve(chunk.get_size() === 0 ? null : chunk.toArray());
+                    } catch (e) {
+                        reject(e);
+                    }
+                })));
+            if (bytes === null) {
+                this._tell('is not a plain file, or is over');
+                return null;
+            }
+            return DECODER.decode(bytes);
         } catch (e) {
             // No list yet: everything in the one to come is new
             return e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null;
-        }
-        return new Promise(resolve => {
-            this._file.load_contents_async(cancellable, (file, result) => {
+        } finally {
+            stream?.close_async(GLib.PRIORITY_LOW, null, (s, result) => {
                 try {
-                    const [, bytes] = file.load_contents_finish(result);
-                    resolve(DECODER.decode(bytes));
-                } catch (e) {
-                    resolve(e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null);
-                }
+                    s.close_finish(result);
+                } catch {}
             });
-        });
+        }
+    }
+
+    // Said once a session: the list was not read (no path, no content)
+    _tell(why) {
+        if (toldBig)
+            return;
+        toldBig = true;
+        console.warn(`Amethystora UI: the list of recent files ${why} ${MAX_BYTES} bytes and is not read`);
     }
 
     // Reads the list and counts what Files opened since the last read; returns those opens
@@ -150,28 +180,43 @@ export class OpenWith {
         await this._counts.ready();
         if (cancellable.is_cancelled())
             return [];
+        // The apps of a kind are looked at once for the whole read, and only the newest opens are counted
+        const known = new Map();
         const counted = [];
-        for (const open of opens) {
-            const result = this._count(open);
+        for (const open of newest(opens)) {
+            const result = this._count(open, known);
             if (result)
                 counted.push(result);
         }
         return counted;
     }
 
+    // What the apps of a kind are, and which is the default: looked at once a kind in a read (both are synchronous GIO)
+    _apps(mime, known) {
+        let apps = known.get(mime);
+        if (!apps) {
+            apps = {
+                candidates: Gio.AppInfo.get_all_for_type(mime).map(info => ({
+                    id: info.get_id(), commandline: info.get_commandline(), executable: info.get_executable(), info,
+                })),
+                defaultId: Gio.AppInfo.get_default_for_type(mime, false)?.get_id() ?? null,
+            };
+            known.set(mime, apps);
+        }
+        return apps;
+    }
+
     // One open: counted when it was with an app other than the kind's default
-    _count({mime, command}) {
+    _count({mime, command}, known = new Map()) {
         const kind = kindKey(mime);
         if (!kind || this._counts.get(NEVER, kind) > 0)
             return null;
-        const candidates = Gio.AppInfo.get_all_for_type(mime).map(info => ({
-            id: info.get_id(), commandline: info.get_commandline(), executable: info.get_executable(), info,
-        }));
+        const {candidates, defaultId} = this._apps(mime, known);
         const app = appOfCommand(command, candidates);
         const key = appKey(app?.id);
         if (!app || !key)
             return null;
-        if (Gio.AppInfo.get_default_for_type(mime, false)?.get_id() === app.id)
+        if (defaultId === app.id)
             return null;
         const count = this._counts.add(kind, key);
         if (count !== null && count >= ASK_AFTER && !this._notice)

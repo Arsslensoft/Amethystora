@@ -4,7 +4,7 @@
 //   node build_files/shared/test-r8-apps.mjs
 // A failure throws, which makes node exit with an error.
 
-import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, readOpens} from
+import {ASK_AFTER, MAX_BYTES, MAX_OPENS, NEVER, appKey, appOfCommand, kindKey, newest, readLimited, readOpens} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwithrules.js';
 import {LATEST_S, SAVED_MAX, choices, dueAt, readSaved, savedText} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comebackrules.js';
@@ -77,12 +77,35 @@ const crowded = `${header}<bookmark href="x">${'<bookmark:application name="a" '
 same('unclosed applications', timed('unclosed application tags', () => readOpens(crowded), 250).opens, []);
 const bare = `${header}${'<bookmark '.repeat(100000)}`;
 same('bare openings', timed('bare opening tags', () => readOpens(bare), 250).opens, []);
-// A big list that is well formed: 30 000 bookmarks (some 15 MB of text is over the cap, this is under what GTK keeps)
+// A big list that is well formed: 8 000 bookmarks (some 4 MB of text: about the cap)
 const big = header + Array.from({length: 8000}, (_, n) => opened(n, true)).join('') + '</xbel>';
 read = timed('a big well-formed list', () => readOpens(big), 400);
 same('a big list is counted', read.opens.length, 8000);
 same('the cap is a few MB', MAX_BYTES >= 2 * 1024 * 1024 && MAX_BYTES <= 16 * 1024 * 1024, true);
 same('a list over the cap is not the module\'s to read', big.length < MAX_BYTES, true);
+// A list made of lines that are all new: of the opens a read finds only the newest are counted (each costs a look at the apps
+// of its kind in the shell), so what is made up cannot make the shell work for seconds
+const flood = header + Array.from({length: 7000}, (_, n) => opened(n, true).replace('2026-12-05T10:00:00Z',
+    `2026-12-18T${String(10 + Math.floor(n / 3600)).padStart(2, '0')}:${String(Math.floor(n / 60) % 60).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}Z`)).join('') + '</xbel>';
+same('a flood stays under the cap of the file', flood.length < MAX_BYTES, true);
+const flooded = timed('a flood of new opens', () => readOpens(flood, '2026-12-01T00:00:00Z'), 400);
+same('the flood is all new', flooded.opens.length, 7000);
+const counted = newest(flooded.opens);
+same('only the newest are counted', counted.length, MAX_OPENS);
+same('the newest of them, oldest first', [counted[0].at <= counted[counted.length - 1].at, counted.at(-1).at === flooded.opens.at(-1).at], [true, true]);
+same('a few opens are all counted', newest(flooded.opens.slice(0, 3)).length, 3);
+
+// A file that is not what it was when it was looked at (it grows, or has no end, as a link to /dev/zero has): read through a
+// stream that gives up at the limit, in chunks, without ever holding more than the limit and a chunk
+let chunks = 0;
+const endless = async () => { chunks++; return new Uint8Array(65536); };
+same('a stream with no end is given up', await readLimited(endless, MAX_BYTES), null);
+same('and stopped at the limit, not read on', chunks <= MAX_BYTES / 65536 + 2, true);
+let left = 3;
+same('a stream that ends', (await readLimited(async () => (left-- > 0 ? Uint8Array.of(left, left) : null), 100)).join(','), '2,2,1,1,0,0');
+same('a stream of exactly the limit', (await readLimited((() => { let once = true; return async () => (once ? (once = false, new Uint8Array(10)) : null); })(), 10)).length, 10);
+same('a stream one byte over', await readLimited((() => { let once = true; return async () => (once ? (once = false, new Uint8Array(11)) : null); })(), 10), null);
+
 // One line dated far ahead does not stop counting
 read = readOpens(xbel.replace('2026-12-04T08:00:00Z', '2099-01-01T00:00:00Z'));
 same('a time far ahead is not the newest', read.latest, '2026-12-03T08:00:00Z');

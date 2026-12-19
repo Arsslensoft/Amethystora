@@ -38,6 +38,37 @@ const MAX_TAG = 8192;
 // A time this far ahead of the clock (ms) is a wrong clock's or another writer's, not an open
 const SLACK_MS = 60 * 1000;
 
+// Files does not open more than a few files in the 1.5 s the list settles for: of the opens a read finds, only this many of
+// the newest are counted (each costs a look at the apps of its kind), so a list full of lines made up cannot take the time
+export const MAX_OPENS = 32;
+export function newest(opens, most = MAX_OPENS) {
+    return opens.length > most ? opens.slice(opens.length - most) : opens;
+}
+
+// The bytes a stream gives, never more than a limit: next() answers with the next chunk (a Uint8Array) or null at the end;
+// the answer is the bytes joined, or null as soon as they pass the limit (what is read stops there: a file that grows, or
+// one with no end, is never loaded whole)
+export async function readLimited(next, limit = MAX_BYTES) {
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+        const chunk = await next();
+        if (chunk === null)
+            break;
+        total += chunk.length;
+        if (total > limit)
+            return null;
+        chunks.push(chunk);
+    }
+    const bytes = new Uint8Array(total);
+    let at = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, at);
+        at += chunk.length;
+    }
+    return bytes;
+}
+
 // What Files opened since a time (an ISO time; '' for everything), and the newest time of any line:
 // {latest, opens: [{mime, command, at}]}, oldest first. One pass with indexOf and no pattern that backtracks over the
 // text, so that a list with tags left open costs time in proportion to its size, never its square.
