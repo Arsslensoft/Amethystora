@@ -13,6 +13,8 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-06 An autostarted app and an Xwayland app. How: log in and start typing at once while an autostarted app (Element) opens; run an X11 app that opens a window by itself. Expect: they wait, with the pill's line. [needs: real login, Xwayland app] → NOT DONE: needs a real login
 - [x] R8-STRIP-07 Off is as before. How: `ame desktop strip typing off`, repeat R8-STRIP-01. Expect: Files takes the keyboard and the strip glides to it, as before. → PASS (headless, 2026-12-18)
 - [ ] R8-STRIP-08 Nothing kept. How: after R8-STRIP-01, `grep -r "is waiting" ~/.local ~/.config /tmp 2>/dev/null; journalctl --user -b | grep -i waiting`. Expect: nothing. → NOT DONE: real machine
+- [ ] R8-STRIP-50 A shortcut of your own comes forward. How: while typing in one window, press Ctrl+Alt+T, Super+Shift+F, and Ctrl+Alt+Space (the emoji picker). Expect: each opens and takes the keyboard (the emoji picker must take it). → NOT DONE: needs gsd-media-keys (headless: the unasked/asked logic checked by setting the shortcut's time; `accelerator-activated` never fired by a virtual key in the headless shell)
+- [ ] R8-STRIP-51 A link with an activation token. How: while typing in a chat app, click a link that starts the browser (not running). Expect: the browser comes forward and keeps the keyboard (no glide back). → NOT DONE: Lab / real machine
 
 ## R8-02 Each app opens at its own width
 
@@ -62,6 +64,9 @@ Walk on a real machine running the image with rounds 8 and 9, as a person would.
 - [ ] R8-STRIP-37 A Flatpak with several scopes. How: Element (three scopes). Expect: the window's scope rests; note whether the helper scopes need it too.
 - [ ] R8-STRIP-38 Never while sound plays or in a call. How: a call in a chosen app, music in another chosen one, then scroll away. Expect: neither rests; `pw-top` shows no xruns.
 - [ ] R8-STRIP-39 Mains. How: plug in with an app resting. Expect: it wakes at once; nothing rests on mains.
+- [ ] R8-STRIP-52 A crashed shell leaves nothing frozen. How: rest an app, `kill -9` the shell's pid (the maintainer's own session, logged in again), then look at `cat /sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service/app.slice/app-*.scope/cgroup.freeze`. Expect: all 0 after the next start; `$XDG_RUNTIME_DIR/amethystora/resting` gone. → PASS in part (headless, 2026-12-19): freeze and thaw written to a throwaway scope, the list written first, `recover()` thawed it and removed the list; NOT DONE: a real crash
+- [ ] R8-STRIP-53 A shared scope is left alone. How: choose Document Viewer to rest; open it from Files and scroll it away with Files in view. Expect: nothing freezes (Files stays live). → NOT DONE: real machine
+- [ ] R8-STRIP-54 A player, a download or an inhibitor keeps an app awake. How: a chosen browser playing a muted video / downloading; scroll away on battery. Expect: it does not rest. → PASS in part (headless, 2026-12-19): an inhibitor of the app's id refused the rest (a stand-in session manager); NOT DONE: a real player
 - [ ] R8-STRIP-40 The ways back. How: with an app resting, click it in the dock; Alt+Tab to it; the overview; open the notifications. Expect: it wakes each time, before Mutter's ping.
 - [ ] R8-STRIP-41 Battery life. How: an afternoon on battery with a chat app chosen, against one without. Expect: longer, `powertop` shows it at zero. [needs: laptop on battery] → NOT DONE: Lab / real machine
 - [x] R8-STRIP-42 The window menu. How: rest on, Alt+Space. Expect: **Rest this app while off the screen**, ticked for a chosen app; off, not there. → PASS (headless, 2026-12-18)

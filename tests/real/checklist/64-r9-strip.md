@@ -13,6 +13,8 @@ Each check names the idea, how to do it, and what to expect. Mark PASS, FAIL (wi
 - [ ] R9-STRIP-07 The open's time. How: open with 8, 20 and 30 windows, on the iGPU laptop and the NVIDIA desktop at 4K. Expect: within one frame of the overview's opening; no dropped frames in `ame bench` (or the frame clock). [needs: real GPU] → NOT DONE: Lab / real machine
 - [x] R9-STRIP-08 Off. How: `ame desktop strip whole off`, Super+Alt+W and the pinch. Expect: nothing happens. → PASS (headless, 2026-12-18): whole-strip false: the key does nothing
 - [ ] R9-STRIP-09 Other layouts. How: on French, German and Dvorak layouts press Super+Alt+W. Expect: the view opens as on US. [needs: keyboard layouts] → NOT DONE: Lab keys.py
+- [ ] R9-STRIP-20 The input method comes back. How: in a text editor with an IBus engine, Super+Alt+W, Escape, then type with the engine. Expect: the engine still works without clicking away and back. → PASS in part (headless, 2026-12-19): the key focus is null and no modal after Escape; NOT DONE: an IBus engine
+- [ ] R9-STRIP-21 Far windows' pictures arrive one at a time. How: 20 windows, open the view. Expect: the open does not hitch; the far cards fill in nearest first within about a second; `pw-top`/`top`: far apps do not draw while the view is open. → PASS in part (headless, 2026-12-19): 6 windows with 2 live: 4 stills filled in, clones removed; NOT DONE: timings, a real GPU
 
 ## R9-16 The wallpaper follows the strip
 
