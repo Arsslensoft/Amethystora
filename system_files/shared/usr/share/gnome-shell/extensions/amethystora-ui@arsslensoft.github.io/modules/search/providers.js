@@ -326,4 +326,3 @@ export function resultsOf(display) {
     walk(display);
     return found.filter(result => result.can_focus !== false && result.has_allocation?.() !== false);
 }
-
