@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+#
+# Set up with your phone: join Wi-Fi with the phone's own share code (held to the camera), then take the phone's language and time zone
+# from a page this computer serves on that network for a few minutes.
+#
+#   amethystora-phone-setup      the window
+#
+# The window is a GTK program, one with the other Amethystora apps (apps/, build_files/base/13-apps.sh). `ame system phone-setup` is the same.
+
+set -euo pipefail
+
+case "${1:-}" in
+    -h | --help | help) sed -n '3,9p' "$0" | sed 's/^# \?//' ;;
+    *) exec /usr/lib/amethystora-phone-setup/amethystora-phone-setup "$@" ;;
+esac

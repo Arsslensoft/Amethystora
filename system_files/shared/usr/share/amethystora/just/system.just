@@ -519,6 +519,14 @@ bring-over *ARGS:
 move-in *ARGS:
     @/usr/libexec/amethystora-move-in "$@"
 
+# Set up with your phone (R9-14): the phone's own Wi-Fi share code, held to the camera, joins its network, and a page this computer serves for a few
+# minutes on that network takes the phone's language and time zone. Nothing runs until it is opened, and it all ends with the window
+[no-cd]
+[no-exit-message]
+[positional-arguments]
+phone-setup *ARGS:
+    @/usr/bin/amethystora-phone-setup "$@"
+
 # A warning before the disk dies: the disks the system is on have their health read hourly, and a notice says once when
 # one begins to fail, with Back up now. Off, nothing is read (STATE: on, off or status; without it, it says what they said)
 [positional-arguments]

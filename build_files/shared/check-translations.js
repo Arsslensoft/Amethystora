@@ -32,7 +32,7 @@ const appsDir = appsAt >= 0 ? args[appsAt + 1] : path.join(__dirname, '..', '..'
 const root = args.find((arg, at) => !arg.startsWith('--') && (poAt < 0 || at !== poAt + 1) && (appsAt < 0 || at !== appsAt + 1)) || '/';
 
 const APPS = ['amethystora-manual', 'amethystora-security', 'amethystora-update', 'amethystora-logs', 'amethystora-notes', 'amethystora-control',
-    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help'];
+    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help', 'amethystora-phone-setup'];
 
 // --- Messages, as common/src/i18n.rs reads them ------------------------------------------------------
 //
@@ -160,6 +160,7 @@ const DATA = {
     'amethystora-shelf': () => launcher('amethystora-shelf'),
     'amethystora-trim': () => launcher('amethystora-trim'),
     'amethystora-help': () => launcher('amethystora-help'),
+    'amethystora-phone-setup': () => launcher('amethystora-phone-setup'),
 };
 
 // The title of every page of the manual that some language has no manual/<language>/<page>.md of

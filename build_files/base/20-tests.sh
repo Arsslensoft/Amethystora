@@ -1885,6 +1885,17 @@ grep -nE '_sync|file_get_contents' /usr/libexec/amethystora-move-in-share && fal
 test -x /usr/libexec/amethystora-dotfiles
 grep -q '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just
 bash /ctx/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
+# Set up with your phone (R9-14): a window of the apps' one program (a hard link), the camera's reading shared with the Vault, the page's one listener
+# told to the watcher, the firewall helper that opens its port for a session, and an entry in Control that is offered only with a camera and Wi-Fi
+test -x /usr/bin/amethystora-phone-setup
+test -x /usr/lib/amethystora-phone-setup/amethystora-phone-setup
+[[ "$(/usr/lib/amethystora-phone-setup/amethystora-phone-setup --version)" == "amethystora-phone-setup "* ]]
+[[ "$(stat -c %i /usr/lib/amethystora-phone-setup/amethystora-phone-setup)" == "$(stat -c %i /usr/lib/amethystora-apps/amethystora-apps)" ]]
+grep -q '^StartupWMClass=org.amethystora.PhoneSetup$' /usr/share/applications/amethystora-phone-setup.desktop
+grep -q '^phone-setup \*ARGS:' /usr/share/amethystora/just/system.just
+grep -qx '/usr/lib/amethystora-phone-setup/amethystora-phone-setup 44598' /usr/share/amethystora/allow.d/listeners
+grep -q 'item system phone-setup action' /usr/libexec/amethystora-control-list
+grep -q 'phone-setup)' /usr/libexec/amethystora-hardening || grep -q '\[phone-setup\]=44598' /usr/libexec/amethystora-hardening
 # Send to anyone (R7-66): offered and off; Warp only after a yes, from Flathub, by the one helper that installs; the relay said first
 test -x /usr/libexec/amethystora-send-anyone
 grep -q '^send-anyone ACTION="":' /usr/share/amethystora/just/desktop.just

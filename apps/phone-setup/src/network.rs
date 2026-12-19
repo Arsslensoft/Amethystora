@@ -1,0 +1,249 @@
+//! What the window asks of the system, each a blocking call to run off the window's thread (`gio::spawn_blocking`): joining a network
+//! with NetworkManager, opening the firewall for the page's port, working out this computer's address, and setting the language and the
+//! time zone. Nothing here is a program started with a password in its arguments: the network's password goes to NetworkManager in one
+//! D-Bus call and into its own store, and nowhere else.
+
+use std::collections::HashSet;
+use std::io::{BufRead, BufReader};
+use std::net::Ipv4Addr;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use amethystora_qr::wifi::{Security, WifiCode};
+use amethystora_ui::gio::prelude::*;
+use amethystora_ui::{gio, glib};
+use glib::variant::ObjectPath;
+
+pub const PAGE_PORT: u16 = 44598;
+const NM: &str = "org.freedesktop.NetworkManager";
+const NM_PATH: &str = "/org/freedesktop/NetworkManager";
+const NM_DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+const NM_ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+const NM_SETTINGS_CONNECTION: &str = "org.freedesktop.NetworkManager.Settings.Connection";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const WIFI_DEVICE: u32 = 2;
+const ACTIVATED: u32 = 2;
+const DEACTIVATED: u32 = 4;
+const HARDENING: &str = "/usr/libexec/amethystora-hardening";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JoinError {
+    /// This computer has no Wi-Fi, or NetworkManager is not there
+    NoWifi,
+    /// NetworkManager or the system's rules would not take the network
+    Refused,
+    /// It was tried and did not connect (the password is wrong, or the network is out of range)
+    Failed,
+}
+
+fn dict(entries: Vec<(&str, glib::Variant)>) -> glib::Variant {
+    let dict = glib::VariantDict::new(None);
+    for (key, value) in &entries {
+        dict.insert_value(key, value);
+    }
+    dict.end()
+}
+
+fn call(bus: &gio::DBusConnection, destination: &str, path: &str, interface: &str, method: &str, parameters: Option<&glib::Variant>) -> Result<glib::Variant, glib::Error> {
+    bus.call_sync(Some(destination), path, interface, method, parameters, None, gio::DBusCallFlags::NONE, 15_000, gio::Cancellable::NONE)
+}
+
+fn property(bus: &gio::DBusConnection, path: &str, interface: &str, name: &str) -> Option<glib::Variant> {
+    let parameters = glib::Variant::tuple_from_iter([interface.to_variant(), name.to_variant()]);
+    call(bus, NM, path, PROPERTIES, "Get", Some(&parameters)).ok()?.child_value(0).as_variant()
+}
+
+fn first_wifi(bus: &gio::DBusConnection) -> Option<String> {
+    let devices = call(bus, NM, NM_PATH, NM, "GetDevices", None).ok()?.child_value(0);
+    devices.iter().filter_map(|path| path.str().map(str::to_string)).find(|path| property(bus, path, NM_DEVICE, "DeviceType").and_then(|v| v.get::<u32>()) == Some(WIFI_DEVICE))
+}
+
+/// The settings NetworkManager takes for the network a code names: a profile of the whole system's, started at once and again whenever
+/// the network is in range. The password is in this one value and goes in one call.
+fn settings(code: &WifiCode, id: &str) -> glib::Variant {
+    let mut sections: Vec<(&str, glib::Variant)> = vec![
+        ("connection", dict(vec![("id", id.to_variant()), ("type", "802-11-wireless".to_variant()), ("uuid", uuid().to_variant()), ("autoconnect", true.to_variant())])),
+        ("802-11-wireless", dict(vec![("ssid", code.ssid.as_bytes().to_variant()), ("mode", "infrastructure".to_variant()), ("hidden", code.hidden.to_variant())])),
+        ("ipv4", dict(vec![("method", "auto".to_variant())])),
+        ("ipv6", dict(vec![("method", "auto".to_variant())])),
+    ];
+    let key_management = match code.security {
+        Security::Wpa => Some("wpa-psk"),
+        Security::Sae => Some("sae"),
+        Security::Open => None,
+    };
+    if let Some(key_management) = key_management {
+        sections.push(("802-11-wireless-security", dict(vec![("key-mgmt", key_management.to_variant()), ("psk", code.password.as_str().to_variant())])));
+    }
+    glib::Variant::array_from_iter_with_type(
+        glib::VariantTy::new("{sa{sv}}").expect("a type"),
+        sections.iter().map(|(name, section)| glib::Variant::from_dict_entry(&name.to_variant(), section)),
+    )
+}
+
+fn uuid() -> String {
+    let mut bytes = [0u8; 16];
+    // A profile's identifier, not a secret: a failed draw gives a fixed one that NetworkManager answers with its own error
+    let _ = getrandom::fill(&mut bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let h: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", h[0..4].concat(), h[4..6].concat(), h[6..8].concat(), h[8..10].concat(), h[10..16].concat())
+}
+
+/// Joins the network of a code, and returns when it is joined or has failed. Blocks for up to forty seconds, on its own main context.
+pub fn join(code: &WifiCode) -> Result<(), JoinError> {
+    let context = glib::MainContext::new();
+    context.with_thread_default(|| join_here(code, &context)).map_err(|_| JoinError::Refused)?
+}
+
+fn join_here(code: &WifiCode, context: &glib::MainContext) -> Result<(), JoinError> {
+    let bus = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).map_err(|_| JoinError::NoWifi)?;
+    let device = first_wifi(&bus).ok_or(JoinError::NoWifi)?;
+    let main_loop = glib::MainLoop::new(Some(context), false);
+    let outcome: std::rc::Rc<std::cell::Cell<Option<u32>>> = Default::default();
+    let watched: std::rc::Rc<std::cell::RefCell<String>> = Default::default();
+    let (quit, seen, which) = (main_loop.clone(), outcome.clone(), watched.clone());
+    // Before the call, so that no change is missed; each is checked against the connection that was made
+    let _subscription = bus.subscribe_to_signal(Some(NM), Some(NM_ACTIVE), Some("StateChanged"), None, None, gio::DBusSignalFlags::NONE, move |signal| {
+        if signal.object_path != which.borrow().as_str() {
+            return;
+        }
+        if let Some(state) = signal.parameters.child_value(0).get::<u32>() {
+            if state == ACTIVATED || state == DEACTIVATED {
+                seen.set(Some(state));
+                quit.quit();
+            }
+        }
+    });
+    let parameters = glib::Variant::tuple_from_iter([
+        settings(code, &code.ssid),
+        ObjectPath::try_from(device).map_err(|_| JoinError::Refused)?.to_variant(),
+        ObjectPath::try_from("/".to_string()).map_err(|_| JoinError::Refused)?.to_variant(),
+    ]);
+    let made = call(&bus, NM, NM_PATH, NM, "AddAndActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?;
+    let profile = made.child_value(0).str().map(str::to_string).unwrap_or_default();
+    let active = made.child_value(1).str().map(str::to_string).ok_or(JoinError::Refused)?;
+    *watched.borrow_mut() = active.clone();
+    // It may have connected before the signal was listened for
+    if property(&bus, &active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>()) == Some(ACTIVATED) {
+        return Ok(());
+    }
+    let quit = main_loop.clone();
+    let timeout = glib::timeout_source_new_seconds(40, None, glib::Priority::DEFAULT, move || {
+        quit.quit();
+        glib::ControlFlow::Break
+    });
+    timeout.attach(Some(context));
+    main_loop.run();
+    timeout.destroy();
+    if outcome.get() == Some(ACTIVATED) {
+        return Ok(());
+    }
+    // A profile that did not connect is not kept: a wrong password would be tried again at every start
+    if !profile.is_empty() {
+        let _ = call(&bus, NM, &profile, NM_SETTINGS_CONNECTION, "Delete", None);
+    }
+    Err(JoinError::Failed)
+}
+
+// --- The page's port ---------------------------------------------------------------------------------------------------------------
+
+/// The firewall opened for the page's one port, on the network this computer is connected through, for as long as this is alive:
+/// `amethystora-hardening hold-port` through polkit, which closes it when its standard input does
+pub struct Hold {
+    child: Option<Child>,
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            // Closing its input is what closes the port; waiting is for the process table, and not for the window to wait on
+            drop(child.stdin.take());
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+    }
+}
+
+/// Asks for the firewall to be opened (a person may be asked for a password). Blocks until it is or is refused.
+pub fn hold_port() -> Option<Hold> {
+    let mut child = Command::new("pkexec").args([HARDENING, "hold-port", "phone-setup"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut line = String::new();
+    let read = BufReader::new(child.stdout.take()?).read_line(&mut line);
+    let hold = Hold { child: Some(child) };
+    (read.ok()? > 0 && line.starts_with("open ")).then_some(hold)
+}
+
+/// The address this computer reaches the network by, as a route to some far address would use it (nothing is sent: it is the
+/// kernel's routing table that answers)
+pub fn address() -> Option<Ipv4Addr> {
+    let out = Command::new("ip").args(["-j", "-4", "route", "get", "192.0.2.1"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let routes: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let address: Ipv4Addr = routes.get(0)?.get("prefsrc")?.as_str()?.parse().ok()?;
+    (!address.is_loopback() && !address.is_unspecified()).then_some(address)
+}
+
+fn lines_of(program: &str, argument: &str) -> HashSet<String> {
+    Command::new(program)
+        .arg(argument)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// What this computer has: its installed locales and its time zones
+pub fn lists() -> crate::serve::Lists {
+    crate::serve::Lists { locales: lines_of("localectl", "list-locales"), zones: lines_of("timedatectl", "list-timezones") }
+}
+
+// --- Language and time ------------------------------------------------------------------------------------------------------------
+
+/// The person's own language, in the account service, which the next log-in reads
+pub fn set_language(locale: &str) -> bool {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else { return false };
+    let accounts = "org.freedesktop.Accounts";
+    // SAFETY: getuid cannot fail
+    let uid = i64::from(unsafe { libc::getuid() });
+    let Ok(found) = call(&bus, accounts, "/org/freedesktop/Accounts", accounts, "FindUserById", Some(&glib::Variant::tuple_from_iter([uid.to_variant()]))) else { return false };
+    let Some(path) = found.child_value(0).str().map(str::to_string) else { return false };
+    call(&bus, accounts, &path, "org.freedesktop.Accounts.User", "SetLanguage", Some(&glib::Variant::tuple_from_iter([locale.to_variant()]))).is_ok()
+}
+
+/// The computer's time zone, through the time service, which asks for a password if the system's rules say so
+pub fn set_zone(zone: &str) -> bool {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) else { return false };
+    let parameters = glib::Variant::tuple_from_iter([zone.to_variant(), true.to_variant()]);
+    bus.call_sync(
+        Some("org.freedesktop.timedate1"),
+        "/org/freedesktop/timedate1",
+        "org.freedesktop.timedate1",
+        "SetTimezone",
+        Some(&parameters),
+        None,
+        gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION,
+        120_000,
+        gio::Cancellable::NONE,
+    )
+    .is_ok()
+}
+
+/// How long a page stays open when nobody uses it
+pub const PAGE_OPEN: Duration = Duration::from_secs(600);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifiers_are_well_formed() {
+        let id = uuid();
+        assert_eq!(id.len(), 36);
+        assert_eq!(id.matches('-').count(), 4);
+        assert_eq!(&id[14..15], "4");
+        assert_ne!(id, uuid());
+    }
+}

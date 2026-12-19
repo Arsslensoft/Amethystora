@@ -81,6 +81,7 @@ dependencies = [
  "amethystora-manual",
  "amethystora-notes",
  "amethystora-phone",
+ "amethystora-phone-setup",
  "amethystora-security",
  "amethystora-shelf",
  "amethystora-trim",
@@ -239,6 +240,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-phone-setup"
+version = "1.0.0"
+dependencies = [
+ "amethystora-qr",
+ "amethystora-ui",
+ "getrandom",
+ "libc",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "amethystora-plugin-host"
 version = "1.0.0"
 dependencies = [
@@ -253,6 +266,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "amethystora-qr"
+version = "1.0.0"
+dependencies = [
+ "amethystora-ui",
+ "libc",
+ "rqrr",
+ "zeroize",
 ]
 
 [[package]]
@@ -327,12 +350,12 @@ dependencies = [
 name = "amethystora-vault"
 version = "1.0.0"
 dependencies = [
+ "amethystora-qr",
  "amethystora-ui",
  "amethystora-vault-client",
  "amethystora-vault-core",
  "base64",
  "libc",
- "rqrr",
  "serde",
  "serde_json",
  "zeroize",

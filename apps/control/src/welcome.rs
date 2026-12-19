@@ -34,6 +34,9 @@ thread_local! {
     /// Not now was pressed on the Mac card, and this window has offered it (R9-02)
     static SHARE_AWAY: Cell<bool> = const { Cell::new(false) };
     static SHARE_OFFERED: Cell<bool> = const { Cell::new(false) };
+    /// Not now was pressed on the phone card, and this window has offered it (R9-14)
+    static PHONE_AWAY: Cell<bool> = const { Cell::new(false) };
+    static PHONE_OFFERED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The list's entry that starts from a backup (`ame backup restore-from`)
@@ -42,6 +45,8 @@ const BACKUP_ENTRY: &str = "start-from-backup";
 const MOVE_ENTRY: &str = "move-in";
 /// The list's entry that opens a share for another computer's files (`ame system move-in share`, R9-02), always available
 const SHARE_ENTRY: &str = "move-in-share";
+/// The list's entry that opens Set up with your phone (`ame system phone-setup`, R9-14), available only with a camera and a Wi-Fi card
+const PHONE_ENTRY: &str = "phone-setup";
 
 /// The entries the page shows, by id, in its order
 const ROWS: [&str; 5] = ["theme", "style", "dock-magnify", "pointer", "layout"];
@@ -534,6 +539,18 @@ impl Control {
         )
     }
 
+    /// Set up with your phone? Not now puts it away, Set up opens its window: the phone's Wi-Fi code to the camera, then its language and time zone
+    fn phone_card(&self) -> gtk::Widget {
+        self.offer_card(
+            &t!("Set up with your phone?"),
+            &t!("Hold your phone's Wi-Fi share code up to the camera to join its network without typing the password, then take its language and time zone. Nothing goes through a server."),
+            &t!("Not now"),
+            &t!("Set up"),
+            PHONE_ENTRY,
+            &PHONE_AWAY,
+        )
+    }
+
     /// The page itself, drawn again whenever the list comes back
     pub(crate) fn welcome_view(&self) -> gtk::Widget {
         let list = self.state.borrow().list.clone();
@@ -564,6 +581,13 @@ impl Control {
         {
             // No Windows disk: the other way in, over the network, once
             view.append(&self.share_card());
+        }
+        // Set up with your phone: once, and only where the list says there is a camera and a Wi-Fi card
+        if !PHONE_AWAY.with(Cell::get)
+            && list.as_deref().is_some_and(|list| list.items.iter().any(|item| item.id == PHONE_ENTRY && item.available))
+            && offered_once("phone-setup-offered", &PHONE_OFFERED)
+        {
+            view.append(&self.phone_card());
         }
 
         let card = ui::hbox(16, &["welcome-card"]);

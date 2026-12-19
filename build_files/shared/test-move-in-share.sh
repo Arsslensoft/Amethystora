@@ -101,6 +101,13 @@ gone "${T}/pids/hold" || fail "hold-port did not end when told to stop"
 [[ "$(grep -c -- '--remove-rich-rule' "${FW}")" == 3 ]] || fail "TERM left rules behind"
 kill "$(cat "${T}/pids/hold-writer")"
 
+# The other session that uses it (Set up with your phone, R9-14) has its own port, and no 445
+hold phone-setup
+grep -q 'source address="192.168.1.0/24" port port="44598" protocol="tcp" accept' "${FW}" || fail "no rule for the phone page's port: $(cat "${FW}")"
+grep -q '44599' "${FW}" && fail "the phone page's rules name the share's port"
+kill "$(cat "${T}/pids/hold-writer")"
+gone "${T}/pids/hold" || fail "hold-port phone-setup did not end"
+
 # Port 445 for an old computer that cannot name a port: only when asked, and with the same source limits and timeout
 hold move-in-share standard
 grep -q 'source address="192.168.1.0/24" forward-port port="445" protocol="tcp" to-port="44599"' "${FW}" || fail "no forward of 445: $(cat "${FW}")"

@@ -34,3 +34,8 @@
 # to the connected network's interface alone, only while its window is open (four hours at most). The firewall opens it for that network and
 # window only (amethystora-hardening hold-port); nothing listens on it otherwise
 /usr/bin/smbd 44599
+
+# Set up with your phone (R9-14, ame system phone-setup): the page that takes the phone's language and time zone, on one port, bound to the one address
+# of the network just joined, for ten minutes at most and only while the window is open. The firewall opens it for that network and window only
+# (amethystora-hardening hold-port phone-setup)
+/usr/lib/amethystora-phone-setup/amethystora-phone-setup 44598
