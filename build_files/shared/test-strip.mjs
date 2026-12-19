@@ -167,12 +167,36 @@ const config = {config: {keepTyping: true}};
 
 // ---- R9-15 The whole strip at once (whole.js) ----
 {
+    const Clutter = {TouchpadGesturePhase: {BEGIN: 0, UPDATE: 1, END: 2, CANCEL: 3}, EVENT_STOP: true, EVENT_PROPAGATE: false};
     const W = await load('whole.js', {
-        'gi://Clutter': {}, 'gi://GLib': {}, 'gi://Mtk': {}, 'gi://Shell': {}, 'gi://St': {},
+        'gi://Clutter': Clutter, 'gi://GLib': {}, 'gi://Mtk': {}, 'gi://Shell': {}, 'gi://St': {},
         'resource:///org/gnome/shell/extensions/extension.js': gettext,
         'resource:///org/gnome/shell/ui/background.js': {}, 'resource:///org/gnome/shell/ui/main.js': {},
-        './config.js': {config: {wholeStrip: true}}, './backgrounds.js': {backgroundActor: () => null},
+        '../emoji/paste.js': {giveBackTextInput: () => {}},
+        './config.js': {config: {wholeStrip: true, gestures: true}}, './backgrounds.js': {backgroundActor: () => null},
     });
+    // Four fingers spread close the view; a gesture that opened it never does; other counts are not its
+    const whole = new W.Whole({});
+    let closed = 0;
+    whole.close = () => { closed++; };
+    const pinch = (phase, scale, fingers = 4) => whole._pinch({
+        get_touchpad_gesture_finger_count: () => fingers, get_gesture_phase: () => phase, get_gesture_pinch_scale: () => scale,
+    });
+    check(pinch(1, 1.5) === false, 'no view: not its');
+    whole._view = {};
+    check(pinch(1, 1.5) === true && closed === 0, 'the gesture that opened it does not close it');
+    check(pinch(2, 1) === true && pinch(0, 1) === true, 'a new gesture begins');
+    check(pinch(1, 1.02) === true && closed === 0, 'a little spread is not enough');
+    check(pinch(1, W.SPREAD_OUT) === true && closed === 1, 'spread: closes');
+    check(pinch(1, 1.5) === true && closed === 1, 'once per gesture');
+    pinch(0, 1);
+    check(pinch(1, 1.5, 3) === false && closed === 1, 'three fingers are the windows module\'s');
+    check(W.PINCH_IN < 1 && W.SPREAD_OUT > 1, 'pinch in and spread out are either side of one');
+    const code = fs.readFileSync(new URL('whole.js', TILING), 'utf8');
+    check(/popModal[\s\S]*set_key_focus\(null\);\s*giveBackTextInput\(\)/.test(code), 'the input method goes back to the window when it closes');
+    const bare = code.replace(/^\s*\/\/.*$/gm, '');
+    check((bare.match(/paint_to_content/g) ?? []).length === 1 && /_photograph\(current\)/.test(bare), 'one picture a step, never all at once');
+    check(/view\.stills/.test(code) && /source_remove\(view\.stills\)/.test(code), 'the stills\' timer is the view\'s and goes with it');
     const f = W.fit(9000, 1000, {width: 1920, height: 1080});
     check(Math.abs(f.scale - 1920 * 0.92 / 9000) < 1e-9, 'a long strip fits the screen\'s width');
     check(f.x === Math.round((1920 - 9000 * f.scale) / 2), 'in the middle');

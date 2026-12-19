@@ -17,6 +17,7 @@ import * as Layout from './layout.js';
 import {config} from './config.js';
 import {WorkspacePreview, activateQuietly} from './previews.js';
 import {Carry} from './carry.js';
+import {PINCH_IN} from './whole.js';
 
 // The preview's size, the speed of a drag's drift and the gestures' fingers, speed and friction are the settings'
 // (config.js)
@@ -42,10 +43,6 @@ const DECIDE = 16;
 const MONITOR_POLL = 100;
 // Where the pointer is put, off the edge, once staying there went to the window beyond it
 const NUDGE = 3;
-
-// A pinch is a pinch once the fingers have gone this far together or apart (as the windows module's)
-const PINCH_IN = 0.92;
-const SPREAD_OUT = 1.08;
 
 export class Pointer {
     constructor(tiling) {
@@ -667,8 +664,9 @@ export class Pointer {
             overview.enabled = wanted;
     }
 
-    // Four fingers pinched together show the whole strip, spread they go back (R9-15). Three are the windows module's
-    // (the app grid and the desktop); a pinch is taken only once it is recognised.
+    // Four fingers pinched together show the whole strip (R9-15); spread apart they close it, which the view itself reads
+    // (whole.js: while it is open it holds the grab, and the stage hears none of the gesture). Three are the windows
+    // module's (the app grid and the desktop); a pinch is taken only once it is recognised.
     _pinch(event) {
         if (!config.gestures || !config.wholeStrip || event.get_touchpad_gesture_finger_count() !== 4)
             return Clutter.EVENT_PROPAGATE;
@@ -685,12 +683,12 @@ export class Pointer {
         if (pinching.done)
             return Clutter.EVENT_STOP;
         const whole = this._engine.whole;
-        const scale = event.get_gesture_pinch_scale();
-        if (scale <= PINCH_IN && !whole?.open && !Main.overview.visible)
-            pinching.done = whole?.show() ?? false;
-        else if (scale >= SPREAD_OUT && whole?.open)
-            pinching.done = (whole.close(), true);
-        return pinching.done ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+        if (event.get_gesture_pinch_scale() <= PINCH_IN && !whole?.open && !Main.overview.visible && whole?.show()) {
+            // The view has the grab: the rest of this gesture, and its end, are its
+            this._pinching = null;
+            return Clutter.EVENT_STOP;
+        }
+        return Clutter.EVENT_PROPAGATE;
     }
 
     _touchpad(event) {

@@ -4,10 +4,13 @@
 // choice; Escape, the key again or four fingers spread go back to where you were.
 //
 // It draws the strip's own windows again, smaller: a clone of each window's actor for the windows nearest the chosen one
-// (LIVE of them, drawn as they change), and a still of the rest (one picture each, taken when the view opens; a still
-// turns live under the pointer). A clone adds no texture, but while one is shown its app keeps drawing, so the far
-// windows stay still. Nothing of it exists while it is closed: every clone and still goes with the view. What is typed
-// into its find box is in memory only, for as long as it is open.
+// (LIVE of them, drawn as they change), and a still of the rest (one picture each, as the screen shows it small, taken
+// one window at a time once the view has opened, nearest the chosen one first, so no frame carries them all; a still turns
+// live under the pointer). A clone adds no texture, but while one is shown its app keeps drawing, so a far window has
+// one for a single frame, just long enough to be seen and photographed (a window the strip has scrolled off is not
+// drawn by itself, so a picture of the window's own actor would be empty). Nothing of it exists while it is closed: every clone and still goes with the view, and the keyboard goes back to the
+// window with its input method. What is typed into its find box is in memory only, for as long as it is open. Four
+// fingers spread close it: the pinch is read on the view, which holds the grab the stage's handler would never hear.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -19,11 +22,17 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {giveBackTextInput} from '../emoji/paste.js';
 import {config} from './config.js';
 import {backgroundActor} from './backgrounds.js';
 
 // How many windows are drawn live, nearest the chosen one first; the rest are stills
 export const LIVE = 12;
+// How far four fingers pinch together to open the view, and spread apart to close it (a share of where they began)
+export const PINCH_IN = 0.92;
+export const SPREAD_OUT = 1.08;
+// Between one still and the next, in milliseconds: about a frame
+const STILL_MS = 20;
 // The open and the close take the overview's own time
 const OPEN_MS = 250;
 const CLOSE_MS = 150;
@@ -60,6 +69,8 @@ export class Whole {
     constructor(engine) {
         this._engine = engine;
         this._view = null;
+        // How many windows are drawn live (a test sets it)
+        this.live = LIVE;
     }
 
     get open() {
@@ -119,7 +130,7 @@ export class Whole {
         actor.add_child(board);
 
         const chosen = Math.max(0, windows.indexOf(strip.selected));
-        const live = liveOnes(windows.length, chosen);
+        const live = liveOnes(windows.length, chosen, this.live);
         const tracker = Shell.WindowTracker.get_default();
         const cards = windows.map((window, i) => {
             const rect = geo.rects.get(window);
@@ -134,14 +145,17 @@ export class Whole {
             card.set_child(inner);
             const frame = window.get_frame_rect();
             const buffer = window.get_buffer_rect();
-            // Every window is a clone while the view opens; the far ones become stills once it has (_settle)
-            const drawing = this._clone(source);
-            drawing.set_position(buffer.x - frame.x, buffer.y - frame.y);
-            inner.add_child(drawing);
+            // The near windows are clones; the far ones are empty cards until their still is taken (_stills), so that
+            // no far app is made to draw for the view for longer than that
             const entry = {
-                window, card, inner, drawing, live: live.has(i), source, offset: [buffer.x - frame.x, buffer.y - frame.y],
-                app: tracker.get_window_app(window)?.get_name() ?? '', title: window.get_title() ?? '',
+                window, card, inner, drawing: null, live: live.has(i), source, offset: [buffer.x - frame.x, buffer.y - frame.y],
+                app: tracker.get_window_app(window)?.get_name() ?? '', title: window.get_title() ?? '', distance: Math.abs(i - chosen),
             };
+            if (entry.live) {
+                entry.drawing = this._clone(source);
+                entry.drawing.set_position(...entry.offset);
+                inner.add_child(entry.drawing);
+            }
             card.connect('clicked', () => this.close(window));
             // A still turns live under the pointer
             card.connect('notify::hover', () => {
@@ -171,8 +185,12 @@ export class Whole {
 
         find.clutter_text.connect('text-changed', () => this._filter());
         // The view's keys before the find box has them: the rest is typed into it
-        actor.connect('captured-event', (a, event) => event.type() === Clutter.EventType.KEY_PRESS
-            ? this._key(event) : Clutter.EVENT_PROPAGATE);
+        actor.connect('captured-event', (a, event) => {
+            const type = event.type();
+            if (type === Clutter.EventType.KEY_PRESS)
+                return this._key(event);
+            return type === Clutter.EventType.TOUCHPAD_PINCH ? this._pinch(event) : Clutter.EVENT_PROPAGATE;
+        });
         // A click beside every window goes back (the wallpaper is under the windows, never their parent)
         ground.connect('button-release-event', () => {
             this.close();
@@ -187,25 +205,58 @@ export class Whole {
         board.ease({
             x: place.x, y: place.y, scale_x: place.scale, scale_y: place.scale,
             duration: OPEN_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this._settle(view),
+            onComplete: () => this._stills(view),
         });
         return true;
     }
 
-    // The view is open: the windows beyond the live ones become one picture each, as they are drawn at its scale
-    _settle(view) {
+    // The view is open: the windows beyond the live ones get one picture each, taken at the scale they are shown at. One
+    // every STILL_MS: a clone is put in a card, the frame after it is photographed and taken away, and the next card's
+    // clone put in. A timer exists only while there are cards to do.
+    _stills(view) {
         if (this._view !== view)
             return;
-        for (const entry of view.cards) {
-            if (entry.live)
-                continue;
-            const still = this._still(entry.inner);
-            if (!still)
-                continue;
-            entry.inner.add_child(still);
-            entry.drawing.destroy();
-            entry.drawing = still;
+        const waiting = view.cards.filter(entry => !entry.live).sort((a, b) => a.distance - b.distance);
+        let next = 0, current = null;
+        const step = () => {
+            if (this._view !== view) {
+                view.stills = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (current && !current.live)
+                this._photograph(current);
+            current = null;
+            while (next < waiting.length && waiting[next].live)
+                next++;
+            if (next >= waiting.length) {
+                view.stills = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            current = waiting[next++];
+            current.drawing = this._clone(current.source);
+            current.drawing.set_position(...current.offset);
+            current.inner.add_child(current.drawing);
+            return GLib.SOURCE_CONTINUE;
+        };
+        if (waiting.length)
+            view.stills = GLib.timeout_add(GLib.PRIORITY_LOW, STILL_MS, step);
+    }
+
+    // The card's clone drawn small, as a picture in its place; the clone stays (the window live) when none can be had
+    _photograph(entry) {
+        const clone = entry.drawing;
+        // As it is shown, not as a search has dimmed it
+        const opacity = entry.card.opacity;
+        entry.card.opacity = 255;
+        const content = this._still(entry.inner);
+        entry.card.opacity = opacity;
+        if (!content) {
+            entry.live = true;
+            return;
         }
+        entry.inner.add_child(content);
+        clone.destroy();
+        entry.drawing = content;
     }
 
     _clone(source) {
@@ -213,8 +264,7 @@ export class Whole {
     }
 
     // A picture of what the screen shows where `inner` is (a window drawn small, so a small picture), sized as `inner`;
-    // null when it cannot be had. A window the strip has scrolled off the screen is not drawn by itself, so the picture
-    // is taken of its clone, from the stage.
+    // null when it cannot be had
     _still(inner) {
         try {
             const [x, y] = inner.get_transformed_position();
@@ -232,14 +282,32 @@ export class Whole {
     }
 
     _liven(entry) {
-        if (!this._view)
+        if (!this._view || entry.live)
             return;
         const drawing = this._clone(entry.source);
         drawing.set_position(...entry.offset);
         entry.inner.add_child(drawing);
-        entry.drawing.destroy();
+        entry.drawing?.destroy();
         entry.drawing = drawing;
         entry.live = true;
+    }
+
+    // Four fingers on the touchpad while the view is open: spread apart closes it; the rest of the gesture is the view's
+    // (a gesture that opened it never closes it, and none reaches the windows or GNOME)
+    _pinch(event) {
+        const view = this._view;
+        if (!view || event.get_touchpad_gesture_finger_count() !== 4)
+            return Clutter.EVENT_PROPAGATE;
+        const phase = event.get_gesture_phase();
+        if (phase === Clutter.TouchpadGesturePhase.BEGIN)
+            view.spread = config.gestures;
+        else if (phase !== Clutter.TouchpadGesturePhase.UPDATE)
+            view.spread = false;
+        else if (view.spread && event.get_gesture_pinch_scale() >= SPREAD_OUT) {
+            view.spread = false;
+            this.close();
+        }
+        return Clutter.EVENT_STOP;
     }
 
     _found() {
@@ -302,12 +370,18 @@ export class Whole {
         if (!view)
             return;
         this._view = null;
+        if (view.stills)
+            GLib.source_remove(view.stills);
+        view.stills = 0;
         Main.overview.disconnectObject(this);
         try {
             Main.popModal(view.grab);
         } catch (e) {
             console.warn(`Amethystora UI: the whole strip's grab was not released: ${e.message}`);
         }
+        // The find box held the keyboard: it goes to the window, and the window gets its input method back
+        global.stage.set_key_focus(null);
+        giveBackTextInput();
         this._engine.boxHidden--;
         if (window && this._engine.info(window)?.strip && !window.minimized) {
             // Picked here: no other app's jump (back.js)
