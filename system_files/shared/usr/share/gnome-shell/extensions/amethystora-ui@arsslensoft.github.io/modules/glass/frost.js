@@ -26,6 +26,7 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {extremes} from './contrast.js';
+import {ScreensSettle, screensKey} from '../settle.js';
 
 // The strengths of frost: the blur's radius in pixels (times the screen's scale), the brightness after it, and how
 // many times smaller than the screen the texture is across. The glass is drawn from the first, whose recipe is the
@@ -42,12 +43,6 @@ export const RECIPES = {
 const SETTLE = 500;
 const CONFIRM = 3000;
 const SAMPLES = [64, 36];
-// How long the screens have to stay as they are before the pictures are made again, in milliseconds. Mutter sends
-// monitors-changed several times for one change (seen five times within 50 ms, also when nothing about the screens
-// changed at all), and every picture holds a blur's framebuffers the size of its screen: made again on each, a burst
-// left over a gigabyte of the GPU's memory waiting for the next collection (the shell crashed out of video memory on
-// 2026-12-19).
-const SCREENS_SETTLE = 400;
 let statsVersion = 0;
 
 // Renders the actor it is on, blurred by the effect after it, into the picture's texture whenever the actor has
@@ -175,6 +170,11 @@ class Picture {
 
     flush() {
         this._framebuffer?.flush();
+    }
+
+    // The GPU refused this picture its texture: the screen goes without glass until the pictures are made again
+    get refused() {
+        return Boolean(this._refused);
     }
 
     // Called from the paint that drew a new picture: the surfaces showing it are drawn again before the next frame,
@@ -325,10 +325,14 @@ class Picture {
     }
 }
 
-// The screens as the pictures are made for them: where each is, its size and its scale
-function screensKey() {
-    return Main.layoutManager.monitors.map(m => `${m.x},${m.y},${m.width}x${m.height}@${m.geometry_scale}`).join(' ');
-}
+// GLib's timeouts, as settle.js takes them
+const TIMERS = {
+    add: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        fn();
+        return GLib.SOURCE_REMOVE;
+    }),
+    remove: id => GLib.source_remove(id),
+};
 
 export class Frost {
     // glass: the recipe of the glass's own pictures, the chosen variant's; glassMaterial: () => {variant, material},
@@ -342,15 +346,21 @@ export class Frost {
         this._pictures = new Map();
         this._queued = new Set();
         this._laterId = 0;
-        this._screensId = 0;
+        // Every picture holds a blur's framebuffers the size of its screen, so they are made again once the screens
+        // have settled, and only if the screens really changed (settle.js), or a new scale came, or the GPU refused a
+        // screen its picture, which a new one may now be given
+        this._settle = new ScreensSettle({
+            timers: TIMERS,
+            key: () => screensKey(Main.layoutManager.monitors),
+            rebuild: () => this._rebuild(),
+            stale: () => [...this._pictures.values()].some(picture => picture.refused),
+        });
         // Under every other actor of the stage, so that a new picture is ready before anything is drawn from it
         this._holder = new Clutter.Actor({name: 'amethystoraGlassPictures'});
         global.stage.insert_child_below(this._holder, Main.layoutManager.uiGroup);
-        Main.layoutManager.connectObject('monitors-changed', () => this._screensChanged(), this);
-        St.ThemeContext.get_for_stage(global.stage).connectObject('notify::scale-factor', () => {
-            this._scaleChanged = true;
-            this._screensChanged();
-        }, this);
+        Main.layoutManager.connectObject('monitors-changed', () => this._settle.changed(), this);
+        St.ThemeContext.get_for_stage(global.stage).connectObject('notify::scale-factor',
+            () => this._settle.changed({force: true}), this);
         // GNOME 50 says when the GPU lost what it held, and the pictures are drawn again; GNOME 51 has no such signal
         if (GObject.signal_lookup('gl-video-memory-purged', global.stage.constructor.$gtype)) {
             global.stage.connectObject('gl-video-memory-purged', () => {
@@ -365,7 +375,7 @@ export class Frost {
     // backdrop still to come
     _build() {
         this._byRecipe = null;
-        this._screens = screensKey();
+        this._settle.built();
         // Counts every change to what a picture shows from, which effect.js gives the native paint again
         this.generation = (this.generation ?? 0) + 1;
         for (const monitor of Main.layoutManager.monitors) {
@@ -386,9 +396,7 @@ export class Frost {
         if (this._laterId)
             global.compositor.get_laters().remove(this._laterId);
         this._laterId = 0;
-        if (this._screensId)
-            GLib.source_remove(this._screensId);
-        this._screensId = 0;
+        this._settle.cancel();
         this._queued.clear();
         for (const picture of this._pictures.values())
             picture.destroy();
@@ -451,23 +459,9 @@ export class Frost {
         });
     }
 
-    // The screens changed, or seem to: once they have settled, the pictures are made again if the screens are
-    // really other than the ones they were made for
-    _screensChanged() {
-        if (this._screensId)
-            GLib.source_remove(this._screensId);
-        this._screensId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SCREENS_SETTLE, () => {
-            this._screensId = 0;
-            const scaled = this._scaleChanged;
-            this._scaleChanged = false;
-            if (scaled || screensKey() !== this._screens)
-                this._rebuild();
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-
     // New screens, or a new scale: every picture is made again, and every surface finds its own on its next paint
     _rebuild() {
+        this._settle.cancel();
         const consumers = new Set();
         for (const picture of this._pictures.values()) {
             for (const consumer of picture.consumers)
