@@ -182,7 +182,10 @@ export class ComeBack {
 
     // The file's reminders, each without its window, beside what this session set
     async _load() {
-        const text = await readFile();
+        // After any write or delete before it: a key turned off and on again does not read what it just took away
+        const read = writing.then(readFile);
+        writing = read.then(() => {});
+        const text = await read;
         if (text === null)
             return;
         // Stopped meanwhile: read again at the next start
@@ -222,10 +225,12 @@ export class ComeBack {
     menuItems(menu, window) {
         if (window.get_window_type() !== Meta.WindowType.NORMAL || window.skip_taskbar || !this._app(window))
             return null;
-        const item = waiting.find(each => each.window === window);
+        // The window's own reminder, or one kept across a restart for its app (it has no window), which this window may cancel
+        const item = waiting.find(each => each.window === window) ??
+            waiting.find(each => !each.window && each.app === this._app(window).get_id());
         if (item) {
             const line = new PopupMenu.PopupMenuItem(_('Reminder at %s · Cancel').format(timeOfDay(new Date(item.at))));
-            line.connect('activate', () => this.cancel(window));
+            line.connect('activate', () => current?.cancel(window, true, item));
             menu.addMenuItem(line);
             return line;
         }
@@ -234,7 +239,7 @@ export class ComeBack {
         menu.addMenuItem(sub);
         const times = this._times();
         for (const kind of choices(Date.now(), times))
-            sub.menu.addAction(words[kind], () => this.remind(window, kind, times));
+            sub.menu.addAction(words[kind], () => current?.remind(window, kind, times));
         return sub;
     }
 
@@ -254,11 +259,12 @@ export class ComeBack {
         return true;
     }
 
-    cancel(window, write = true) {
-        const gone = waiting.filter(each => each.window === window);
+    // The window's reminders, or only one given (a reminder kept across a restart has no window)
+    cancel(window, write = true, only = null) {
+        const gone = only ? waiting.filter(each => each === only) : waiting.filter(each => each.window === window);
         if (gone.length === 0)
             return;
-        waiting = waiting.filter(each => each.window !== window);
+        waiting = waiting.filter(each => !gone.includes(each));
         window.disconnectObject(this);
         if (write && gone.some(each => each.kept))
             save();
