@@ -115,10 +115,11 @@ holds "the offer finds the disk and mounts nothing" bash -c "jq -e --arg p '${PA
 after="$(entry)"
 same "Control's Move in from Windows is available with one" "$(jq -r '.available' <<<"${after}")" true
 
-# The account is let through for udisks alone while the suite runs (polkit would ask a person for an administrator's password)
+# The account is let through for udisks alone while the suite runs, and for an hour at most (a suite killed before its trap leaves the file
+# behind): polkit would ask a person for an administrator's password
 cat >"${POLKIT}" <<EOF
 polkit.addRule(function (action, subject) {
-    if (subject.user == "${TEST_USER}" && action.id.indexOf("org.freedesktop.udisks2.") == 0) { return polkit.Result.YES; }
+    if (subject.user == "${TEST_USER}" && action.id.indexOf("org.freedesktop.udisks2.") == 0 && Date.now() < $((($(date +%s) + 3600) * 1000))) { return polkit.Result.YES; }
 });
 EOF
 sleep 2
