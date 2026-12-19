@@ -4,7 +4,7 @@
 # NetworkManager's check really off and on again whoever last set it, the firmware catalogue's timer, the account's
 # location), and then the machine left idle with resolved's monitor listening: every name it looks up is one the
 # list names. That last check is the one that finds the next thing nobody listed.
-# vmlab-paths: @sf/usr/libexec/amethystora-sends @sf/usr/libexec/amethystora-hardening @ui/modules/tools/reach* @ui/*quick/tv.js @sf/usr/libexec/amethystora-send-anyone @sf/usr/libexec/amethystora-camera @sf/usr/libexec/amethystora-photos @sf/usr/libexec/amethystora-translate
+# vmlab-paths: @sf/usr/libexec/amethystora-sends @sf/usr/libexec/amethystora-hardening @ui/modules/tools/reach* @ui/*quick/tv.js @sf/usr/libexec/amethystora-send-anyone @sf/usr/libexec/amethystora-camera @sf/usr/libexec/amethystora-photos @sf/usr/libexec/amethystora-translate @sf/usr/libexec/amethystora-move-in-share @sf/usr/share/amethystora/allow.d/listeners @sf/usr/share/polkit-1/actions/org.amethystora.hardening.policy
 source "$(dirname "$0")/lib.sh"
 
 H=/usr/libexec/amethystora-hardening

@@ -3670,6 +3670,14 @@ USAGE="ame system move-in"
 item system move-in action "${ gettext "Move in from Windows"; }" \
     "${ gettext "The Documents, Pictures, Music, Videos and Desktop of a Windows account, from its disk. The disk is only read, never changed; a BitLocker disk asks for its recovery key, which is not kept; a file you already have is never replaced."; }" \
     "" move-in
+# Move in from another computer over the network (R9-02): a share that exists only while the window is open
+COMMAND=(ame system move-in share)
+TERMINAL=true
+BUTTON="${ gettext "Open the share…"; }"
+USAGE="ame system move-in share"
+item system move-in-share action "${ gettext "Move in from a Mac, over the network"; }" \
+    "${ gettext "Opens one share on this network for as long as the window stays open, with a code that is new each time (it asks for an administrator's password to open the firewall for it). On the old computer you connect to it and drop your folders in; they are put in the right folders here, fonts installed, and nothing already here is replaced."; }" \
+    "" move-in#from-another-computer-over-the-network
 GROUP=""
 
 # The pools of disks, as `amethystora-raid status --json` has them, and the system's disks when it spans

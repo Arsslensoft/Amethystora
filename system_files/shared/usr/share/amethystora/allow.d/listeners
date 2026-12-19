@@ -29,3 +29,8 @@
 # and python3 on 8766 for the three minutes a pairing waits. The firewall opens them at home only (ame security backup-store)
 /usr/bin/rclone 87[6-9][0-9]
 /usr/bin/python3* 8766
+
+# Move in from another computer (R9-02, ame system move-in share): a share of Samba's file server, started by the account, on one port, bound
+# to the connected network's interface alone, only while its window is open (four hours at most). The firewall opens it for that network and
+# window only (amethystora-hardening hold-port); nothing listens on it otherwise
+/usr/bin/smbd 44599

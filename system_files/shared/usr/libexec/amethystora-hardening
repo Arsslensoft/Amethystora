@@ -21,6 +21,9 @@
 #   amethystora-hardening home [UUID...]          the saved connections named home, in place of the ones
 #                                                 before (root): the only networks the phone link is open on
 #   amethystora-hardening ask-home                choose them: `ame security home-networks`
+#   amethystora-hardening hold-port NAME [standard]
+#                                                 (root, through polkit) the firewall opened for one session's own port on the connected
+#                                                 network, until standard input closes: Move in from another computer (R9-02)
 #
 # What the owner turned off is kept in /etc/amethystora/hardening-off, one switch a line ("kernel-args
 # init_on_alloc=1" for one argument), and what they turned on in /etc/amethystora/hardening-on ("kernel
@@ -143,7 +146,7 @@ HOME_ZONE=amethystora-home
 usage() {
     echo "usage: ${0##*/} status [--json] | is-on NAME [ARGUMENT] | set NAME on|off|strict [ARGUMENT...]" \
         "| ask NAME [ARGUMENT] [on|off] | managed" \
-        "| expected PATH | home [UUID...] | ask-home (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
+        "| expected PATH | home [UUID...] | ask-home | hold-port NAME [standard] (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
     exit 64
 }
 
@@ -1181,6 +1184,77 @@ status() {
     done | if [[ "${json}" == true ]]; then jq -s .; else cat; fi
 }
 
+# --- A port held open for one session ------------------------------------------------------------------------------------------
+#
+# hold-port NAME [standard] (root, through polkit's org.amethystora.hardening.hold-port): the firewall opened for one named
+# port and for the one network the computer is connected through, and only while standard input stays open. It is how a share
+# that lives for one window (Move in from another computer, R9-02; setting up with a phone, R9-14) is let in without a standing
+# rule: the rules are runtime-only (nothing in /etc, gone at a restart), source-limited to the connected network's own subnets
+# and removed when the caller closes the pipe, however it ends. firewalld ends them by itself after HOLD_MAX seconds as well,
+# so a helper killed in its sleep leaves nothing open. `standard` (move-in-share only) sends port 445 of the same network to
+# the share's port, for an old computer that cannot name a port; it is refused when something listens on 445.
+# Prints one line, "open INTERFACE SUBNET...", when the rules are in; a refusal says why on standard error and exits 1.
+declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598)
+HOLD_MAX=14700
+HOLD_ZONE=""
+HOLD_RULES=()
+
+hold_cleanup() {
+    local rule
+    for rule in "${HOLD_RULES[@]}"; do
+        firewall-cmd --zone="${HOLD_ZONE}" --remove-rich-rule="${rule}" >/dev/null 2>&1
+    done
+    HOLD_RULES=()
+}
+
+hold_port() {
+    local name="$1" standard="${2:-}" port iface cidr family prefix rule
+    local -a cidrs=()
+    port="${HOLD_PORTS[${name}]:-}"
+    [[ -n "${port}" ]] || usage
+    [[ -z "${standard}" || ( "${standard}" == standard && "${name}" == move-in-share ) ]] || usage
+    iface="$(ip -o route show default 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')"
+    [[ "${iface}" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]] || { echo "This computer is not on a network, so there is nothing to open the firewall for." >&2; return 1; }
+    # The network's own addresses: the kernel's routes of that interface. Nothing wider than a /16 (or a /48) is opened to.
+    while read -r cidr; do
+        [[ "${cidr}" =~ ^[0-9a-fA-F:.]+/([0-9]{1,3})$ ]] || continue
+        prefix="${BASH_REMATCH[1]}"
+        if [[ "${cidr}" == *:* ]]; then ((prefix >= 48 && prefix <= 128)) || continue; else ((prefix >= 16 && prefix <= 32)) || continue; fi
+        cidrs+=("${cidr}")
+    done < <(ip -o -4 route show dev "${iface}" proto kernel scope link 2>/dev/null | awk '{ print $1 }'
+        ip -o -6 route show dev "${iface}" proto kernel 2>/dev/null | awk '{ print $1 }')
+    ((${#cidrs[@]} > 0)) || { echo "The network of ${iface} is not one a share is opened to (too wide, or none)." >&2; return 1; }
+    if firewall-cmd --state >/dev/null 2>&1; then
+        HOLD_ZONE="$(firewall-cmd --get-zone-of-interface="${iface}" 2>/dev/null)"
+        [[ "${HOLD_ZONE}" =~ ^[A-Za-z0-9_-]+$ ]] || HOLD_ZONE="$(firewall-cmd --get-default-zone 2>/dev/null)"
+        [[ "${HOLD_ZONE}" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "The firewall's zone is not known." >&2; return 1; }
+        if [[ -n "${standard}" ]] && [[ -n "$(ss -Hltn 'sport = :445' 2>/dev/null)" ]]; then
+            echo "Something on this computer already answers on port 445." >&2
+            return 1
+        fi
+        trap hold_cleanup EXIT
+        trap 'exit 1' TERM HUP INT
+        for cidr in "${cidrs[@]}"; do
+            family=ipv4
+            [[ "${cidr}" == *:* ]] && family=ipv6
+            rule="rule family=\"${family}\" source address=\"${cidr}\" port port=\"${port}\" protocol=\"tcp\" accept"
+            firewall-cmd --zone="${HOLD_ZONE}" --timeout="${HOLD_MAX}" --add-rich-rule="${rule}" >/dev/null 2>&1 || { echo "The firewall refused the rule." >&2; return 1; }
+            HOLD_RULES+=("${rule}")
+            if [[ -n "${standard}" ]]; then
+                rule="rule family=\"${family}\" source address=\"${cidr}\" forward-port port=\"445\" protocol=\"tcp\" to-port=\"${port}\""
+                firewall-cmd --zone="${HOLD_ZONE}" --timeout="${HOLD_MAX}" --add-rich-rule="${rule}" >/dev/null 2>&1 || { echo "The firewall refused the rule." >&2; return 1; }
+                HOLD_RULES+=("${rule}")
+            fi
+        done
+    else
+        trap 'exit 1' TERM HUP INT
+    fi
+    echo "open ${iface} ${cidrs[*]}"
+    # Until the caller closes standard input (which is also what its dying does), or the time is up. Nothing is read in between.
+    while IFS= read -r -t "${HOLD_MAX}" _; do :; done
+    return 0
+}
+
 case "${1:-}" in
     status)
         status "${2:-}"
@@ -1223,6 +1297,11 @@ case "${1:-}" in
         ;;
     ask-home)
         ask_home
+        ;;
+    hold-port)
+        [[ $# -ge 2 && $# -le 3 ]] || usage
+        need_root
+        hold_port "$2" "${3:-}"
         ;;
     *)
         usage

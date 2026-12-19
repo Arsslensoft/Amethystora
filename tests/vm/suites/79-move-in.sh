@@ -16,7 +16,7 @@
 # Polkit's own question (an administrator's password for a disk inside the computer) is not asked here: the suite lets the account through for udisks
 # alone while it runs, as 80-control.sh does for everything. Not here (by hand, `tests/real/checklist`): a BitLocker disk (cryptsetup cannot make
 # one), a disk Windows really hibernated, and real OneDrive placeholders; the attribute the suite sets (offline) stands for them where the driver takes it.
-# vmlab-paths: @sf/usr/libexec/amethystora-move-in @sf/*just/system.just @sf/usr/libexec/amethystora-control-list apps/control/src/welcome.rs
+# vmlab-paths: @sf/usr/libexec/amethystora-move-in @sf/*just/system.just @sf/usr/libexec/amethystora-control-list apps/control/src/welcome.rs @sf/usr/libexec/amethystora-move-in-share @sf/usr/share/amethystora/allow.d/listeners
 source "$(dirname "$0")/lib.sh"
 
 HERE="$(dirname "$0")"

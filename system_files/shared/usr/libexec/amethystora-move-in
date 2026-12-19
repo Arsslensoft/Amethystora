@@ -10,6 +10,8 @@
     amethystora-move-in copy PART ACCOUNT [--folders ID,ID] [--yes] [--json]
                                                  copies the account's Documents, Pictures, Music, Videos and Desktop (the ids
                                                  documents, pictures, music, videos, desktop)
+    amethystora-move-in share [--standard-port]  from another computer (a Mac) over the network instead of a disk: a share that
+                                                 exists only while it is open (R9-02, amethystora-move-in-share)
 
 What it promises, and how the code keeps each:
 - **It never writes to the Windows disk.** The disk is mounted through udisks as `ro,noexec,nosuid,nodev`, whatever drives it (the
@@ -914,6 +916,10 @@ def stop(*_args):
 
 def main(argv):
     args = argv[1:]
+    if args[:1] == ["share"]:
+        # Move in from another computer over the network (R9-02): its own helper, which opens a share for as long as it is open
+        helper = os.path.join(os.path.dirname(os.path.realpath(__file__)), "amethystora-move-in-share")
+        os.execv(helper, [helper] + args[1:])
     as_json = "--json" in args
     offer = "--offer" in args
     yes = "--yes" in args
@@ -1006,7 +1012,7 @@ def main(argv):
         print(file=sys.stderr)
         print(_("Stopped. Run it again to carry on where it stopped."), file=sys.stderr)
         return 1
-    print("usage: amethystora-move-in [find [--offer] | look PART | copy PART ACCOUNT [--folders ID,ID] [--yes]] [--json]", file=sys.stderr)
+    print("usage: amethystora-move-in [find [--offer] | look PART | copy PART ACCOUNT [--folders ID,ID] [--yes] | share [--standard-port]] [--json]", file=sys.stderr)
     return 64
 
 

@@ -895,6 +895,8 @@ mod tests {
             "ame system bring-over",
             "ame system move-in",
             "ame system move-in copy /dev/sda2 Sam",
+            "ame system move-in share",
+            "/usr/libexec/amethystora-move-in-share --standard-port",
             "/usr/libexec/amethystora-move-in find",
             "/usr/libexec/amethystora-move send",
             "amethystora-raid create",

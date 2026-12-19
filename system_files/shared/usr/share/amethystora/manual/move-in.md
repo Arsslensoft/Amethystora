@@ -62,6 +62,32 @@ another account's files is for an administrator, and it says so first and asks. 
 Showing anyone else only the account named like them is a courtesy, not protection: a person can change their own name in
 Settings, and a disk you plug in can be read in Files anyway.
 
+## From another computer, over the network
+
+A Mac's disk cannot be read here, but it does not have to be: this computer can open a share for as long as you
+need it, and the old computer drops its folders into it.
+
+```bash
+ame system move-in share
+```
+
+It asks for an administrator's password, because the firewall has to let the old computer in, and then shows an address
+(`smb://name.local:44599`), your user name and a code. The code is made at that moment, shown once and kept nowhere. On the
+old computer, in Finder, choose **Go, Connect to Server**, type the address and the code, and drag in your Documents,
+Pictures, Music, Movies and Desktop (or your whole home folder). Fonts in `Library/Fonts` come too. Press **Enter** here
+when the copying there is done.
+
+- **It lasts as long as the window, and four hours at most.** Pressing Enter, closing the window, or a crash closes the
+  share and takes the firewall's rule away, and a guard process makes sure nothing is left running.
+- **Only this network.** The firewall opens for this one port and for your network's own addresses, until the window
+  closes, and not past a restart. The connection is encrypted, and nobody without the code gets in.
+- **Only one folder is shared**, `Moved in` in your home. Nothing else on this computer can be seen through it.
+- **What was dropped is put in its folders** (Documents, Pictures, Music, Movies as Videos, Desktop and Downloads), and
+  never replaces a file you have: the new one lands beside it as `report (from your old computer).docx`. Whatever it
+  does not know stays in `Moved in`.
+- **If a Mac's Finder will not take the port**, run `ame system move-in share --standard-port`, which sends the usual port
+  (445) of this network to the share. It refuses when something here already answers on 445.
+
 ## Stopping, and carrying on
 
 Press `Ctrl+C` at any time. A file appears under its name only when whole, so nothing half copied is left. Run it again
