@@ -79,6 +79,18 @@ assert.equal(cleanReason(''), '');
     assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 200, 'a hostile reason is cut before it is cleaned');
 }
 
+// An emoji at the cut, or half of one, never leaves a broken character
+{
+    const emoji = '😀';
+    const cut = cleanReason('x'.repeat(MOST_REASON - 2) + emoji + emoji + 'tail');
+    assert.ok(!/[\ud800-\udfff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(cut.replace(/😀/g, 'e')), 'no half of a pair');
+    assert.equal(Array.from(cut).length, MOST_REASON);
+    assert.equal(cleanReason('a\ud83dz'), 'a z', 'a lone half is a space');
+    assert.equal(cleanReason('a\ude00z'), 'a z');
+    assert.equal(cleanReason('a😀z'), 'a😀z');
+    assert.equal(cleanReason('x'.repeat(MOST_REASON - 1) + '😀'), 'x'.repeat(MOST_REASON - 1) + '😀');
+}
+
 // ---- Which window Show goes to ----
 assert.equal(nextWindow([], undefined), -1);
 assert.equal(nextWindow([5, 3, 9], undefined), 0, 'the first time, the most recently used');

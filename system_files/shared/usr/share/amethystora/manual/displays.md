@@ -35,7 +35,9 @@ kept, with no question.
   computer you already set up. If you change a screen's size in Settings, that is what is remembered.
 - A TV that does not say its size (many say only a ratio) takes the size GNOME itself would pick, and the same card.
 - The change is temporary as far as GNOME is concerned, so GNOME's own "keep these display settings" countdown does
-  not appear, and nothing is written into GNOME's own display file. If the screens are arranged so that another size
+  not appear, and nothing is written into GNOME's own display file. So the size you kept is put on again each time the screen
+  is plugged in, after GNOME's own layout for it; while GNOME's own countdown is waiting for an answer (after a change
+  in Settings), nothing is changed. If the screens are arranged so that another size
   cannot be fitted in (a grid of four, say), the card says so and nothing changes; Settings still can.
 - Only a short hash of each screen, its size and the day it was last seen are kept, in
   `~/.local/state/amethystora/screens.json`, for the 64 screens seen last. Turning it off forgets them.

@@ -8,8 +8,8 @@
 import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 
-import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, hasSerial, mayApply, nearest,
-    parseKnown, planScales, readOutputs, readState, remember, same, screenKey, serializeKnown, signature, step, suggest} from
+import {APPLY_MOST, MAX_SCREENS, MIN_LOGICAL_WIDTH, SETTLE_MS, classify, decide, hasCea, hasSize, hasSerial, keyScreens, mayApply, nearest,
+    parseKnown, planScales, readOutputs, readState, remember, same, sameMonitor, screenKey, serializeKnown, signature, step, suggest, supports} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizeslogic.js';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
@@ -182,8 +182,25 @@ assert.notEqual(odyssey('DP-4'), screenKey({connector: 'DP-4', vendor: 'SAM', pr
     'two of one model with their own serials are two screens');
 for (const none of ['', 'unknown', '0x00', '0x00000000', '00000000', '0x01010101', '0101', 'FFFFFFFF', null, undefined])
     assert.equal(hasSerial(none), false, `no serial: ${none}`);
-for (const some of ['HNAYC00148', '0x0A1B2C3D', 'ABC123', '0x00000001', '1234'])
+for (const some of ['HNAYC00148', '0x0A1B2C3D', 'ABC123', '0x00012345', '1234'])
     assert.equal(hasSerial(some), true, `a serial: ${some}`);
+// A counter as a serial is no serial; two identical monitors whose serial looks like their own are told apart by connector, and only they
+for (const counter of ['0x00000001', '0x00000002', '07', 'a'])
+    assert.equal(hasSerial(counter), false, `a counter: ${counter}`);
+{
+    const lg = connector => ({connector, vendor: 'GSM', product: 'LG FHD', serial: 'ABCD1234'});
+    const twin = connector => ({connector, vendor: 'GSM', product: 'LG FHD', serial: '0x00000001'});
+    const odysseyOn = connector => ({connector, vendor: 'SAM', product: 'Odyssey G5', serial: 'HNAYC00148'});
+    const [a, b, c] = keyScreens([twin('DP-1'), twin('DP-2'), odysseyOn('DP-3')], hash);
+    assert.notEqual(a, b, 'two identical monitors with one serial are two screens');
+    assert.equal(c, screenKey(odysseyOn('DP-3'), hash), 'a screen that is alone in its key keeps it');
+    // Two with the same serial that looks like a serial: the connector is added to both
+    const [d, e] = keyScreens([lg('DP-1'), lg('DP-2')], hash);
+    assert.notEqual(d, e);
+    // One of them alone keeps the key without a connector (and is asked again when its twin comes: a limit, said in the spec)
+    assert.equal(keyScreens([lg('DP-1')], hash)[0], screenKey(lg('DP-1'), hash));
+    assert.deepEqual(keyScreens([], hash), []);
+}
 assert.notEqual(screenKey({connector: 'HDMI-1', vendor: 'GSM', product: 'LG FHD', serial: ''}, hash),
     screenKey({connector: 'HDMI-2', vendor: 'GSM', product: 'LG FHD', serial: ''}, hash));
 assert.notEqual(screenKey({connector: 'eDP-1', vendor: 'BOE', product: '0x0998', serial: '0x00000000'}, hash),
@@ -193,6 +210,7 @@ assert.equal(signature([{key: 'b', scale: 1}, {key: 'a', scale: 2}]), signature(
     'the order of the screens is no change');
 assert.notEqual(signature([{key: 'a', scale: 2}]), signature([{key: 'a', scale: 1.75}]));
 assert.notEqual(signature([{key: 'a', scale: 2}]), signature([{key: 'a', scale: 2}, {key: 'b', scale: 1}]));
+assert.notEqual(signature([{key: 'a', scale: 2, index: 0}]), signature([{key: 'a', scale: 2, index: 1}]), 'a screen that moved in the list is a change');
 assert.equal(SETTLE_MS, 400);
 
 // ---- What a layout can take ----
@@ -286,6 +304,24 @@ assert.equal(plan({'DP-3': 1.75}), null, '1920 over 1.75 is not whole, so Mutter
     assert.equal(plan({A: third}, fine).logicals[0].scale, third);
     assert.equal(plan({A: 1.0004}, fine).logicals[1].x, 2880, 'a scale that is the one it has changes nothing');
 }
+// A monitor for lease (a headset) is not in any logical monitor: any apply would take its lease away, so none is made
+{
+    const leased = machine();
+    leased[1].push(monitor('DP-9', 'VR', 'Headset', 'x1', [mode('m', 2160, 1200, [1], 1)], {'is-for-lease': true}));
+    assert.equal(readState(leased).monitors.get('DP-9').forLease, true);
+    assert.equal(plan({'HDMI-1': 1.5}, leased), null);
+}
+// supports() and sameMonitor(): the scale is one the mode has; the connector is the monitor it was
+{
+    const st = readState(machine());
+    assert.equal(supports(st, 'HDMI-1', 1.5), true);
+    assert.equal(supports(st, 'HDMI-1', 1.3333), false);
+    assert.equal(supports(st, 'NOPE-1', 1), false);
+    assert.equal(supports(null, 'HDMI-1', 1), false);
+    assert.equal(sameMonitor(st, 'HDMI-1', {vendor: 'GSM', product: 'LG FHD', serial: '0x01010101'}), true);
+    assert.equal(sameMonitor(st, 'HDMI-1', {vendor: 'SAM', product: 'Odyssey G5', serial: 'HNAYC00148'}), false, 'another monitor is on that connector now');
+    assert.equal(sameMonitor(st, 'DP-9', {vendor: 'GSM', product: 'LG FHD', serial: '0x01010101'}), false);
+}
 // A mirrored pair takes the scale together
 {
     const mirrored = [1, [
@@ -350,10 +386,18 @@ assert.equal(parseKnown('{"version":2,"screens":{}}').readOnly, true, 'a newer f
     assert.deepEqual(d.apply, [['aaaaaaaaaaaa', 1.75]]);
     assert.deepEqual(d.ask.map(s => s.key), ['cccccccccccc']);
     // A screen that stayed, whose scale the person changed: theirs is kept, nothing is applied over it
-    d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc']), known, expected: new Map()});
+    d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc']), known, expected: new Map(), personal: true});
     assert.deepEqual(d.apply, []);
     assert.deepEqual(d.learn.map(([key, scale]) => `${key}:${scale}`), ['aaaaaaaaaaaa:1', 'bbbbbbbbbbbb:2']);
     assert.deepEqual(d.ask.map(s => s.key), ['cccccccccccc'], 'a screen the last layout had but nobody wrote down is asked about once');
+    // A change that nobody asked for (Mutter put a stored layout back after a lid or a dock) is not learned: the kept scale is put back
+    d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']), known, expected: new Map(), personal: false});
+    assert.deepEqual(d.apply, [['aaaaaaaaaaaa', 1.75]], 'a transient is put back, not learned');
+    assert.ok(!d.learn.some(([key]) => key === 'aaaaaaaaaaaa'));
+    // A person's change (a confirmation was asked) is learned and nothing is applied over it
+    d = decide({screens, previous: new Set(['aaaaaaaaaaaa', 'bbbbbbbbbbbb']), known, expected: new Map(), personal: true});
+    assert.deepEqual(d.apply, []);
+    assert.deepEqual(d.learn.map(([key, scale]) => `${key}:${scale}`), ['aaaaaaaaaaaa:1', 'bbbbbbbbbbbb:2']);
     // What this module just set is not the person's change
     const expected = new Map([['aaaaaaaaaaaa', 1]]);
     d = decide({screens, previous: new Set(['aaaaaaaaaaaa']), known, expected});

@@ -61,7 +61,7 @@ export class Desks {
             'changed::desks', () => this._sync(),
             'changed::desks-learn', () => this._syncLearning(),
             'changed::desk-windows', () => this._syncWindows(),
-            'changed::screen-sizes', () => this._syncSizes(), this);
+            'changed::screen-sizes', () => this._syncSizes({forget: true}), this);
         this._on = false;
         this._sync();
         this._syncWindows();
@@ -98,7 +98,8 @@ export class Desks {
     }
 
     // The size of the text on each screen, offered when a screen is connected for the first time (R8-07)
-    _syncSizes() {
+    // forget: the key was changed while the shell runs (never at start: a key that is off then costs no file call)
+    _syncSizes({forget = false} = {}) {
         const on = this._settings.get_boolean('screen-sizes');
         if (on && !this.sizes) {
             this.sizes = new ScreenSizes(this._ext);
@@ -110,8 +111,9 @@ export class Desks {
             }
         } else if (!on) {
             this._stopSizes();
-            // However it was turned off, what was remembered goes
-            forgetSizes();
+            // Turned off, what was remembered goes
+            if (forget)
+                forgetSizes();
         }
     }
 

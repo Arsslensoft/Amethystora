@@ -36,9 +36,10 @@ const KEY = /^[0-9a-f]{12}$/;
 const HAS_CONTROL = /[\p{Cc}\p{Cf}]/gu;
 const text = value => String(value ?? '').replace(HAS_CONTROL, '').slice(0, 64);
 
-// A serial number that says nothing: none, Mutter's "unknown", or one digit over and over ("0x00000000" is a laptop panel's,
-// "0x01010101" is what two identical LG monitors here both give)
-const NO_SERIAL = /^(?:0x)?(?:(.)\1*|(?:01)+)$/i;
+// A serial number that says nothing: none, Mutter's "unknown", one digit over and over ("0x00000000" is a laptop panel's), a
+// short run of 01 ("0x01010101" is what two identical LG monitors here both give), or a number of one or two hex digits
+// ("0x00000001": a counter, not a serial)
+const NO_SERIAL = /^(?:0x)?(?:(.)\1*|(?:01)+|0*[0-9a-f]{1,2})$/i;
 export function hasSerial(serial) {
     const text_ = text(serial).trim();
     return text_ !== '' && text_.toLowerCase() !== 'unknown' && !NO_SERIAL.test(text_);
@@ -49,15 +50,26 @@ export function hasSerial(serial) {
 // serial alone is no key, as work/spikes.md found). With a serial of its own the connector is left out, so that a screen that
 // a dock names differently at each plug is still the same screen. hash(text) answers a hex string; the module gives it GLib's
 // SHA-256.
-export function screenKey({connector, vendor, product, serial}, hash) {
-    const where = hasSerial(serial) ? '' : text(connector);
+export function screenKey({connector, vendor, product, serial}, hash, withConnector = false) {
+    const where = withConnector || !hasSerial(serial) ? text(connector) : '';
     return hash(`amethystora-screen\n${where}|${text(vendor)}|${text(product)}|${text(serial)}`).slice(0, 12);
 }
 
+// The keys of a list of screens ([{connector, vendor, product, serial}]): each screen's own, and the connector added to the key of
+// every screen whose key another connected screen has too (two identical monitors whose serial looks like one of their own)
+export function keyScreens(parts, hash) {
+    const keys = parts.map(part => screenKey(part, hash));
+    const count = new Map();
+    for (const key of keys)
+        count.set(key, (count.get(key) ?? 0) + 1);
+    return keys.map((key, i) => (count.get(key) > 1 ? screenKey(parts[i], hash, true) : key));
+}
+
 // The layout as it is, in one string, of the screens that count (real and on) by their key and scale: a burst of changes that
-// leaves it as it was is no change. entries: [{key, scale}]
+// leaves it as it was is no change (where a screen is in the shell's list of monitors is part of it: a card goes to its index).
+// entries: [{key, scale, index}]
 export function signature(entries) {
-    const parts = entries.map(entry => `${entry.key}@${Math.round(entry.scale * 1000)}`);
+    const parts = entries.map(entry => `${entry.key}@${Math.round(entry.scale * 1000)}#${entry.index ?? ''}`);
     parts.sort();
     return parts.join(' ');
 }
@@ -94,7 +106,7 @@ export function readState(raw) {
         monitors.set(connector, {
             connector, vendor, product, serial, modes, current, builtin: props['is-builtin'] === true,
             widthMm: num(props['width-mm']) ?? 0, heightMm: num(props['height-mm']) ?? 0,
-            underscanning: props['is-underscanning'] === true,
+            underscanning: props['is-underscanning'] === true, forLease: props['is-for-lease'] === true,
             colorMode: num(props['color-mode']), rgbRange: num(props['rgb-range']),
         });
     }
@@ -279,6 +291,12 @@ export function validLayout(rects) {
 export function planScales(state, wanted) {
     if (!state || state.globalScale || wanted.size === 0)
         return null;
+    // A monitor offered for lease (a headset) is not in any logical monitor, and an apply that does not name it takes the lease
+    // away: nothing is sent while there is one
+    for (const monitor of state.monitors.values()) {
+        if (monitor.forLease)
+            return null;
+    }
     const items = state.logicals.map(l => ({...l, size: logicalSize(state, l)}));
     if (items.some(item => item.size === null))
         return null;
@@ -335,6 +353,19 @@ export function planScales(state, wanted) {
         })),
         props: state.canChangeLayoutMode ? {layoutMode: state.layoutMode} : {},
     };
+}
+
+// Whether a connector's monitor can take a scale at all: the scale is one its current mode supports. A scale that is not is the
+// only reason a kept scale is given up when it cannot be brought back (any other failure is for another time)
+export function supports(state, connector, scale) {
+    const mode = state?.monitors.get(connector)?.current;
+    return !!mode && mode.supported.some(s => same(s, scale));
+}
+
+// Whether a connector is still the monitor it was: the maker, model and serial number as the screens were read
+export function sameMonitor(state, connector, {vendor, product, serial}) {
+    const monitor = state?.monitors.get(connector);
+    return !!monitor && monitor.vendor === text(vendor) && monitor.product === text(product) && monitor.serial === text(serial);
 }
 
 // Whether another apply is allowed now: fewer than APPLY_MOST in the last APPLY_WINDOW_S seconds (times: the seconds of each,
@@ -402,12 +433,14 @@ export function remember(known, key, scale, day) {
 
 // Screens: [{key, scale}] of the real, active screens now. previous: the set of keys of the layout before this one, or null
 // when there was none (the shell has just started). known: parseKnown's. expected: key -> scale of what this module just
-// applied (taken out of it as it is met). The answer says, of each screen:
+// applied (taken out of it as it is met). personal: whether a person has just changed the display configuration (Settings and
+// every other tool that sets one for good make the shell ask "keep these settings?"; Mutter putting a stored layout back after
+// a lid or a dock does not). The answer says, of each screen:
 //   learn  [[key, scale]]  its scale as it is is what it keeps (a screen already there at the start, or one the person
 //                          has set since)
-//   apply  [[key, scale]]  a screen come back whose remembered scale is not the one it has
+//   apply  [[key, scale]]  a screen come back, or put back by Mutter, whose remembered scale is not the one it has
 //   ask    [{key, scale}]  a screen never seen before, now connected
-export function decide({screens, previous, known, expected}) {
+export function decide({screens, previous, known, expected, personal = false}) {
     const learn = [];
     const apply = [];
     const ask = [];
@@ -429,9 +462,12 @@ export function decide({screens, previous, known, expected}) {
             learn.push([screen.key, screen.scale]);
         } else if (appeared) {
             apply.push([screen.key, had.scale]);
-        } else {
+        } else if (personal) {
             // The person set it (Settings, a command) while the screen was there: theirs is the scale to keep
             learn.push([screen.key, screen.scale]);
+        } else {
+            // Nobody asked for it: Mutter put a stored layout back (a lid, a dock) and the kept scale is not to be given up for it
+            apply.push([screen.key, had.scale]);
         }
     }
     return {learn, apply, ask};

@@ -121,6 +121,10 @@ const results = {};
     results.underSmall = await new RecentList(Gio.File.new_for_path(path('plain.xbel')), null, 4096).load(new Gio.Cancellable());
     results.hugeLimit = await new RecentList(Gio.File.new_for_path(path('big.xbel')), null, 1e12).load(new Gio.Cancellable());
     results.smallTold = small;
+    // A limit that is no number (null, NaN, 0, negative) is the module's own, never "nothing is read"
+    results.noLimit = [];
+    for (const limit of [null, NaN, 0, -5, undefined])
+        results.noLimit.push(await new RecentList(Gio.File.new_for_path(path('plain.xbel')), null, limit).load(new Gio.Cancellable()));
     await swaps();
 })().catch(e => failures.push(`a read threw: ${e.message}`)).finally(() => loop.quit());
 GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 20, () => { failures.push('the reads did not end in 20 s'); loop.quit(); return GLib.SOURCE_REMOVE; });
@@ -132,6 +136,7 @@ same('a list over a smaller limit is not read', results.overSmall, null);
 same('and the one who asked is told', results.smallTold, 1);
 same('a list under a smaller limit is read', results.underSmall, '<xbel><bookmark href="file:///a"/></xbel>');
 same('no limit asked for goes past the module\'s own', results.hugeLimit, null);
+same('a limit that is no number is the module\'s own', results.noLimit.every(text => text === '<xbel><bookmark href="file:///a"/></xbel>'), true);
 same('a directory is not read', results['folder.xbel'], null);
 same('a link to /dev/zero is not read', results['zero.xbel'], null);
 same('a pipe is not read (and nothing blocks)', results['pipe.xbel'], null);

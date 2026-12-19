@@ -36,7 +36,7 @@ export class RecentList {
     constructor(file, unfit = null, limit = MAX_BYTES) {
         this._file = file;
         this._unfit = unfit;
-        this._limit = Math.min(limit, MAX_BYTES);
+        this._limit = Number.isFinite(limit) && limit > 0 ? Math.min(limit, MAX_BYTES) : MAX_BYTES;
     }
 
     // The list's text (see above); one load runs at a time, and a call while it runs marks it to run again and gets the answer

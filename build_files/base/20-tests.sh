@@ -3840,7 +3840,7 @@ DESKS=org.gnome.shell.extensions.amethystora-ui.desks
 grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
     modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
-    modules/desks/sizeslogic.js modules/desks/sizesdbus.js stylesheets/desks.css; do
+    modules/desks/sizeslogic.js modules/desks/sizesdbus.js modules/desks/sizesapply.js stylesheets/desks.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 # Screens come back as you left them (R7-46; manual: desks.md#screens-come-back-as-you-left-them): on; what it keeps has
@@ -3862,8 +3862,16 @@ grep -qF 'WRONG_ETAG' "${UI_EXTENSION}/modules/desks/layouts.js"
 # a configuration that is temporary (no countdown, nothing in monitors.xml), and what is remembered goes when it is turned off
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" screen-sizes)" == true ]]
 grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizeslogic.js" && false
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizesapply.js" && false
 [[ -z "$(grep -nE '_sync\(|file_get_contents|load_contents\(|file_test|query_exists|\.spawn_sync|wait_check\(|communicate_utf8\(|Subprocess|spawn|get_title|use_markup = true' \
-    "${UI_EXTENSION}/modules/desks/sizes.js" "${UI_EXTENSION}/modules/desks/sizesdbus.js" "${UI_EXTENSION}/modules/desks/sizeslogic.js")" ]]
+    "${UI_EXTENSION}/modules/desks/sizes.js" "${UI_EXTENSION}/modules/desks/sizesdbus.js" "${UI_EXTENSION}/modules/desks/sizeslogic.js" \
+    "${UI_EXTENSION}/modules/desks/sizesapply.js")" ]]
+# Nothing is sent to Mutter while GNOME's "keep these display settings?" waits (any apply would cancel its countdown): the one place
+# that sends, sizesapply.js, asks the gate first, and sizes.js listens for the shell's confirm-display-change
+grep -qF "changeScales" "${UI_EXTENSION}/modules/desks/sizes.js"
+grep -qF "confirm-display-change" "${UI_EXTENSION}/modules/desks/sizes.js"
+[[ "$(grep -c "await apply(" "${UI_EXTENSION}/modules/desks/sizesapply.js")" == 1 ]]
+[[ -z "$(grep -n "apply(" "${UI_EXTENSION}/modules/desks/sizes.js" | grep -v "changeScales\|_apply\|apply: back\|apply(wanted\|// ")" ]]
 grep -qF 'const TEMPORARY = 1;' "${UI_EXTENSION}/modules/desks/sizesdbus.js"
 [[ "$(grep -ohE "call\('[A-Za-z]+'" "${UI_EXTENSION}/modules/desks/sizesdbus.js" | sort -u | paste -sd ' ')" == \
     "call('ApplyMonitorsConfig' call('GetCurrentState' call('GetResources'" ]]

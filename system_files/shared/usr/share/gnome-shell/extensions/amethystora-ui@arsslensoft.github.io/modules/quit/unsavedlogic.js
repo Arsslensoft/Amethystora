@@ -13,6 +13,7 @@ export const MOST_REASON = 120;
 
 // An inhibitor is the session manager's own object at a numbered path; nothing else is ever called
 const PATH = /^\/org\/gnome\/SessionManager\/Inhibitor[0-9]{1,10}$/;
+const HALF_PAIR = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 const HAS_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 export function validPath(path) {
@@ -23,9 +24,11 @@ export function validPath(path) {
 export function cleanReason(text) {
     if (typeof text !== 'string')
         return '';
-    // Cut first: a text of a megabyte is never walked
-    const line = text.slice(0, MOST_REASON * 4).replace(HAS_CONTROL, ' ').replace(/\s+/g, ' ').trim();
-    return line.length > MOST_REASON ? `${line.slice(0, MOST_REASON - 1)}…` : line;
+    // Cut first: a text of a megabyte is never walked. A half of a surrogate pair left by the cut, or sent as one, is a space
+    const line = text.slice(0, MOST_REASON * 4).replace(HALF_PAIR, ' ').replace(HAS_CONTROL, ' ').replace(/\s+/g, ' ').trim();
+    // At most MOST_REASON characters, by code point, so that no pair is cut in two
+    const points = Array.from(line);
+    return points.length > MOST_REASON ? `${points.slice(0, MOST_REASON - 1).join('')}…` : line;
 }
 
 // The desktop file id GNOME looks the app up by: the id the inhibitor gave, with `.desktop`; '' when it is not an id

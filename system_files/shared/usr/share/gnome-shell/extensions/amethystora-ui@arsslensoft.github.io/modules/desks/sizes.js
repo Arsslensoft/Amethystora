@@ -10,12 +10,17 @@
 // the one actor is the card. Nothing is rebuilt per event, and with the key off nothing here exists.
 //
 // Writes to Mutter: only a temporary configuration (no countdown of GNOME's, nothing in monitors.xml), at most three in a
-// minute that nobody asked for, and none when the layout cannot be kept valid (sizeslogic.js's planScales).
+// minute counting the card's previews (a person's Smaller and Larger are their own presses and are not counted), none while
+// GNOME's "keep these display settings?" is waiting for an answer (any apply would cancel its countdown, and with it Revert),
+// none that would end a monitor's lease, none to a connector that is no longer the monitor it was, and none when the layout
+// cannot be kept valid (sizeslogic.js's planScales). A kept scale is never given up for a failure: only for a scale the screen's
+// mode cannot take at all.
 // Remembers in ~/.local/state/amethystora/screens.json (a hash of each screen, its scale and the day last seen; 0600; at most
 // 64), read through lib/recentlist.js's safe reader and written whole, atomically.
 //
 // A screen that is there when the shell starts is learned as it is, never asked about. The person's own change of a
-// screen's size (Settings) is learned too, so that nothing here undoes it.
+// screen's size (Settings, which asks "keep these display settings?") is learned too, so that nothing here undoes it; a change
+// nobody asked for (Mutter putting a stored layout back after a lid or a dock) is not, and the kept scale is put back.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -24,9 +29,10 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 
 import {RecentList} from '../lib/recentlist.js';
 import {makeCard} from './card.js';
-import {apply, currentState, isStale, outputs} from './sizesdbus.js';
-import {SETTLE_MS, classify, decide, hasSize, mayApply, parseKnown, planScales, readOutputs, readState, remember, same,
-    screenKey, serializeKnown, signature, step, suggest} from './sizeslogic.js';
+import {outputs, currentState} from './sizesdbus.js';
+import {CONFIRM_S, Gate, changeScales} from './sizesapply.js';
+import {SETTLE_MS, classify, decide, hasSize, keyScreens, parseKnown, readOutputs, readState, remember, same, serializeKnown,
+    signature, step, suggest, supports} from './sizeslogic.js';
 
 const FOLDER = GLib.build_filenamev([GLib.get_user_state_dir(), 'amethystora']);
 const FILE = GLib.build_filenamev([FOLDER, 'screens.json']);
@@ -34,6 +40,8 @@ const FILE = GLib.build_filenamev([FOLDER, 'screens.json']);
 const MOST_BYTES = 64 * 1024;
 // The card closes, keeping the size, when nobody answers for this long
 const CARD_FOR = 60000;
+// A card or a restore put off by the cap is tried again after this long
+const CAP_WAIT_MS = 20000;
 
 const hash = text => GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, text, -1);
 const today = () => Math.floor(GLib.get_real_time() / 86400e6);
@@ -47,8 +55,9 @@ let lastSignature = null;
 let lastKeys = null;
 const asked = new Set();
 const expected = new Map();
-const appliedAt = [];
-const memory = {known: null, loading: null, saving: Promise.resolve(), tried: false};
+// Until when a display-change confirmation may be waiting, when a change is a person's, and what was sent to Mutter (sizesapply.js)
+const gate = new Gate();
+const memory = {known: null, loading: null, saving: Promise.resolve()};
 
 function makeFolder(path) {
     return new Promise((resolve, reject) => {
@@ -153,6 +162,8 @@ export class ScreenSizes {
         this._card = null;
         this._busy = false;
         global.backend.get_monitor_manager().connectObject('monitors-changed', () => this._queue(), this);
+        // The signal GNOME's own dialog is made on: a configuration set for good is waiting to be kept or reverted
+        global.window_manager.connectObject('confirm-display-change', () => this._confirmAsked(), this);
         // The screens as they are now: the first look, and after an unlock one that finds them as they were does nothing
         this._queue();
     }
@@ -160,14 +171,43 @@ export class ScreenSizes {
     disable() {
         this._token++;
         global.backend.get_monitor_manager().disconnectObject(this);
+        global.window_manager.disconnectObject(this);
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
+        if (this._wakeTimer)
+            GLib.source_remove(this._wakeTimer);
+        this._wakeTimer = 0;
         this._closeCard();
         this._cancellable?.cancel();
         this._cancellable = null;
         this._cards = [];
         this._screens = null;
+    }
+
+    // ---- GNOME's "keep these display settings?" ----
+
+    _held() {
+        return gate.held(seconds());
+    }
+
+    _confirmAsked() {
+        gate.confirmAsked(seconds());
+        this._refresh();
+        this._wake(CONFIRM_S * 1000 + 500);
+    }
+
+    // Whatever was put off is looked at again after this long
+    _wake(ms) {
+        if (this._wakeTimer)
+            GLib.source_remove(this._wakeTimer);
+        this._wakeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._wakeTimer = 0;
+            this._refresh();
+            this._queue();
+            this._nextCard();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     // ---- Each change of screens: a pause, then one look ----
@@ -186,6 +226,7 @@ export class ScreenSizes {
     _snapshot() {
         const manager = global.backend.get_monitor_manager();
         const screens = [];
+        const parts = [];
         for (const monitor of manager.get_monitors()) {
             if (monitor.is_virtual() || !monitor.is_active())
                 continue;
@@ -193,11 +234,15 @@ export class ScreenSizes {
             const index = manager.get_monitor_for_connector(connector);
             if (index < 0)
                 continue;
-            screens.push({
-                key: screenKey({connector, vendor: monitor.get_vendor(), product: monitor.get_product(), serial: monitor.get_serial()}, hash),
-                connector, index, builtin: monitor.is_builtin(), scale: global.display.get_monitor_scale(index),
-            });
+            const ident = {connector, vendor: monitor.get_vendor(), product: monitor.get_product(), serial: monitor.get_serial()};
+            parts.push(ident);
+            screens.push({connector, index, ident, builtin: monitor.is_builtin(), scale: global.display.get_monitor_scale(index)});
         }
+        // Two connected screens with one key (identical monitors with a serial that is no serial) are told apart by connector
+        const keys = keyScreens(parts, hash);
+        screens.forEach((screen, i) => {
+            screen.key = keys[i];
+        });
         return screens;
     }
 
@@ -210,9 +255,11 @@ export class ScreenSizes {
         const token = this._token;
         const screens = this._snapshot();
         const sig = signature(screens);
-        if (sig === lastSignature) {
-            // The screens are as they were: a card on one of them is put where its screen is now
-            this._card?.place?.();
+        if (sig === lastSignature)
+            return;
+        // A confirmation is waiting: what this part would do waits too, and is looked at when it is over
+        if (this._held()) {
+            this._wake((gate.confirmUntil - seconds()) * 1000 + 500);
             return;
         }
         this._busy = true;
@@ -233,25 +280,35 @@ export class ScreenSizes {
             return;
         lastSignature = sig;
         this._screens = screens;
-        // A card whose screen is gone is gone with it; one that stays is put where its screen is now
-        if (this._shown && !screens.some(s => s.key === this._shown.key)) {
-            asked.delete(this._shown.key);
-            this._closeCard();
+        const personal = gate.personal(seconds());
+        let changed = false;
+        // The card's screen: gone, the card goes with it (it is still not asked about again in this run); its size changed under
+        // the card, the card goes (a person's choice is kept, anything else is not learned); else the card is put where it is
+        const shown = this._shown;
+        if (shown) {
+            const here = screens.find(s => s.key === shown.key);
+            if (!here) {
+                this._closeCard();
+            } else if (!this._nudging && !same(here.scale, shown.scale)) {
+                this._closeCard();
+                if (personal)
+                    changed = remember(known, here.key, here.scale, today()) || changed;
+            } else {
+                this._card?.place?.(here.index);
+            }
         }
-        this._card?.place?.();
         const previous = lastKeys;
         lastKeys = new Set(screens.map(s => s.key));
-        const {learn, apply: back, ask} = decide({screens, previous, known, expected});
-        let changed = false;
+        const {learn, apply: back, ask} = decide({screens, previous, known, expected, personal});
         for (const [key, scale] of learn)
             changed = remember(known, key, scale, today()) || changed;
         const fresh = ask.filter(s => !asked.has(s.key));
-        const connectorOf = new Map(screens.map(s => [s.key, s]));
+        const byKey = new Map(screens.map(s => [s.key, s]));
         if (back.length || fresh.length) {
             const read = await this._read(token, fresh.length > 0);
             if (token !== this._token)
                 return;
-            changed = (await this._bring(read, back, connectorOf, known, token)) || changed;
+            changed = (await this._bring(read, back, byKey, known)) || changed;
             if (token !== this._token)
                 return;
             changed = this._offer(read, fresh, known) || changed;
@@ -277,61 +334,44 @@ export class ScreenSizes {
         }
     }
 
-    // Screens come back to the size they were kept at, in one change; what cannot be brought back is learned as it is
-    async _bring(read, back, screens, known, token) {
+    // Screens come back to the size they were kept at, in one change. What cannot be done now (the cap, a confirmation, an error,
+    // a layout that cannot follow) leaves what was kept as it is: it is tried at the next return. Only a size that the screen's
+    // mode cannot take at all is given up, for the size it has.
+    async _bring(read, back, byKey, known) {
         if (back.length === 0)
             return false;
         const wanted = new Map();
         for (const [key, scale] of back) {
-            const screen = screens.get(key);
+            const screen = byKey.get(key);
             if (screen)
-                wanted.set(screen.connector, scale);
+                wanted.set(screen.connector, {scale, ident: screen.ident});
         }
-        let done = false;
-        if (read && mayApply(appliedAt, seconds())) {
-            appliedAt.push(seconds());
-            done = await this._apply(wanted, read.state);
-            if (token !== this._token)
-                return false;
-        }
-        let changed = false;
-        if (done) {
+        const result = await this._apply(wanted, {state: read?.state ?? null, count: true});
+        if (result.ok) {
             for (const [key, scale] of back)
                 expected.set(key, scale);
-        } else {
-            // Not brought back: this size is what the screen keeps, and nothing is tried again over it
-            for (const [key] of back) {
-                const screen = screens.get(key);
-                if (screen)
+            return false;
+        }
+        let changed = false;
+        if (result.why === 'impossible' && read) {
+            for (const [key, scale] of back) {
+                const screen = byKey.get(key);
+                if (screen && !supports(read.state, screen.connector, scale))
                     changed = remember(known, key, screen.scale, today()) || changed;
             }
         }
         return changed;
     }
 
-    // A change of scales as one temporary configuration; one new read when Mutter says the state moved on. True when it was made.
-    async _apply(wanted, state = null) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-                if (!state)
-                    state = readState(await currentState(this._cancellable));
-                const plan = planScales(state, wanted);
-                if (!plan)
-                    return false;
-                await apply(plan, this._cancellable);
-                return true;
-            } catch (e) {
-                if (matches(e, Gio.IOErrorEnum.CANCELLED))
-                    return false;
-                if (attempt === 0 && isStale(e)) {
-                    state = null;
-                    continue;
-                }
-                console.warn(`Amethystora UI: a screen's size could not be changed: ${e.message}`);
-                return false;
-            }
-        }
-        return false;
+    // A change of scales as one temporary configuration (sizesapply.js has the rules): wanted is connector -> {scale, ident}, ident
+    // being the monitor it was meant for; count: it counts in the cap of three a minute (the card's previews and the screens put
+    // back do; a person's Smaller and Larger do not). {ok: true}, or {ok: false, why}.
+    _apply(wanted, {state = null, count = false} = {}) {
+        return changeScales(wanted, {
+            gate, now: seconds, count, state, cancellable: this._cancellable,
+            isCancelled: e => matches(e, Gio.IOErrorEnum.CANCELLED),
+            warn: e => console.warn(`Amethystora UI: a screen's size could not be changed: ${e.message}`),
+        });
     }
 
     // Screens never seen, connected now: a card for each that has a better size than it has, the rest remembered as they are
@@ -355,33 +395,40 @@ export class ScreenSizes {
                 changed = remember(known, screen.key, screen.scale, today()) || changed;
                 continue;
             }
-            this._cards.push({key: screen.key, connector: screen.connector, builtin: screen.builtin, mode, info, scale, original: screen.scale});
+            this._cards.push({key: screen.key, builtin: screen.builtin, mode, info, scale, original: screen.scale});
         }
         return changed;
     }
 
     // ---- The card ----
 
-    // One at a time: the next screen's size is applied (the preview) and its card shown
+    // One at a time: the next screen's size is applied (the preview, counted like any other apply of ours) and its card shown
     async _nextCard() {
         if (this._card || this._opening || !this._cards.length)
             return;
         this._opening = true;
         const token = this._token;
         try {
-            const item = this._cards.shift();
-            const screen = this._screens?.find(s => s.key === item.key);
+            const item = this._cards[0];
+            // The screen as it is now: its connector may have changed since it was read
+            const screen = this._snapshot().find(s => s.key === item.key);
             if (!screen) {
-                asked.delete(item.key);
+                this._cards.shift();
                 return;
             }
-            const done = await this._apply(new Map([[item.connector, item.scale]]));
+            const result = await this._apply(new Map([[screen.connector, {scale: item.scale, ident: screen.ident}]]), {count: true});
             if (token !== this._token)
                 return;
+            if (!result.ok && (result.why === 'held' || result.why === 'capped')) {
+                // Put off, not given up: tried again when it can be
+                this._wake(result.why === 'held' ? (gate.confirmUntil - seconds()) * 1000 + 500 : CAP_WAIT_MS);
+                return;
+            }
+            this._cards.shift();
             const known = memory.known;
-            if (!done) {
+            if (!result.ok) {
                 // This screen's arrangement cannot take another size from here: it is left as it is, and not asked again
-                if (known && remember(known, item.key, item.original, today()))
+                if (result.why !== 'moved' && known && remember(known, item.key, item.original, today()))
                     saveMemory();
                 return;
             }
@@ -406,7 +453,7 @@ export class ScreenSizes {
             this._glass();
         } finally {
             this._opening = false;
-            if (!this._card && token === this._token && this._cards.length)
+            if (!this._card && token === this._token && this._cards.length && !this._wakeTimer)
                 this._nextCard();
         }
     }
@@ -419,14 +466,14 @@ export class ScreenSizes {
         return info.inches ? _('%d-inch monitor').format(info.inches) : _('Monitor');
     }
 
-    // Smaller and Larger are there while there is a size on that side
+    // Smaller and Larger are there while there is a size on that side, and no confirmation is waiting
     _refresh() {
         const shown = this._shown;
         if (!shown || !this._card)
             return;
         this._card.setValue(0, percent(shown.scale));
         for (const [button, direction] of [[this._smaller, -1], [this._larger, 1]]) {
-            const there = step(shown.mode, shown.scale, direction) !== null;
+            const there = step(shown.mode, shown.scale, direction) !== null && !this._held();
             button.reactive = there;
             button.opacity = there ? 255 : 110;
         }
@@ -445,23 +492,25 @@ export class ScreenSizes {
 
     async _nudge(direction) {
         const shown = this._shown;
-        if (!shown || this._nudging)
+        if (!shown || this._nudging || this._held())
             return;
         const next = step(shown.mode, shown.scale, direction);
-        if (next === null)
+        const screen = this._snapshot().find(s => s.key === shown.key);
+        if (next === null || !screen)
             return;
         this._nudging = true;
         const token = this._token;
         try {
-            const done = await this._apply(new Map([[shown.connector, next]]));
+            // The person's own press: not counted in the cap
+            const result = await this._apply(new Map([[screen.connector, {scale: next, ident: screen.ident}]]));
             if (token !== this._token || this._shown !== shown)
                 return;
-            if (done) {
+            if (result.ok) {
                 shown.scale = next;
                 expected.set(shown.key, next);
                 this._card?.setNote('');
                 this._refresh();
-            } else {
+            } else if (result.why !== 'held') {
                 this._card?.setNote(_('This arrangement of screens cannot take that size from here. Settings can.'));
             }
             this._armCard();
@@ -470,12 +519,14 @@ export class ScreenSizes {
         }
     }
 
-    // Keep: the size the screen has now is what it keeps
+    // Keep: the size the screen has now is what it keeps, if it is still the size the card showed (a size set in Settings meanwhile,
+    // or one Mutter put back, is not replaced by the card's)
     _keep() {
         const shown = this._shown;
+        const here = shown ? this._snapshot().find(s => s.key === shown.key) : null;
         this._closeCard();
         const known = memory.known;
-        if (shown && known && remember(known, shown.key, shown.scale, today()))
+        if (shown && known && here && same(here.scale, shown.scale) && remember(known, shown.key, shown.scale, today()))
             saveMemory();
         this._nextCard();
     }
@@ -514,6 +565,7 @@ export class ScreenSizes {
             screens: this._screens?.length ?? 0,
             remembered: memory.known ? Object.keys(memory.known.screens).length : null,
             timer: !!this._timer,
+            held: this._held(),
         };
     }
 }

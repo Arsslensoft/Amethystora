@@ -98,7 +98,8 @@ export function makeCard({title, has, text = null, rows, buttons, note, monitor:
     Main.layoutManager.addTopChrome(card);
     // Where it sits: 16 px in from its screen's right edge and 10 px under the top of its work area. A card on a screen
     // whose size changes is put again (sizes.js)
-    card.place = () => {
+    card.place = (screen = index) => {
+        index = screen;
         const at = index !== null && Main.layoutManager.monitors[index] ? index : Main.layoutManager.primaryIndex;
         const monitor = Main.layoutManager.monitors[at];
         const area = Main.layoutManager.getWorkAreaForMonitor(at);
