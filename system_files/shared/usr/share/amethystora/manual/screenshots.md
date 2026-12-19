@@ -21,7 +21,7 @@ the width the slider (or the mouse wheel) sets.
 
 Once it is taken, a thumbnail rests at the bottom right for six seconds, longer while the pointer is on it. Click the
 picture to open it in your image viewer, or use its buttons: **Edit** opens it in Gradia, **Copy** copies it again,
-**Pin on top** pins it (see [Pinned pictures](#pinned-pictures)), **Show in Files** shows it in its folder and
+**Share** opens the [share sheet](share-and-record.md#share-one-sheet), **Pin on top** pins it (see [Pinned pictures](#pinned-pictures)), **Show in Files** shows it in its folder and
 **Delete** moves it to the trash. `ame desktop screenshot thumbnail off` (or Control, **Desktop**, **Screenshots**)
 puts GNOME's own notification back.
 

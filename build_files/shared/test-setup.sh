@@ -442,7 +442,7 @@ saved="$(sed -n 's/^PRIVACY_KEYS=(\(.*\))$/\1/p' "$(dirname "${SETUP}")/amethyst
     { echo "the manifest saves other privacy keys than amethystora-setup reads:"; diff <(echo "${saved}") <(echo "${listed}"); false; }
 # The tools module: its switches, every key of the schema besides its two keybindings (the keybindings part keeps those),
 # and the manifest saves the same keys
-TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything open-with-ask uninstall-takes-data"
+TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything open-with-ask share-sheet uninstall-takes-data"
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -r 'keys | join(" ")')" == "${TOOLS_SWITCHES}" ]]
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -c '[.[]] | unique')" == '[["b"]]' ]]
 [[ "$(GSETTINGS_BACKEND=memory /usr/bin/gsettings list-keys org.gnome.shell.extensions.amethystora-ui.tools |
@@ -551,6 +551,7 @@ org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon']
 org.gnome.shell.extensions.amethystora-ui.keys leader-alt ['<Super>j']
 org.gnome.shell.extensions.amethystora-ui.keys letters @as []
 org.gnome.shell.extensions.amethystora-ui.keys look-up ['<Super><Alt>u']
+org.gnome.shell.extensions.amethystora-ui.keys recording-zoom ['<Super><Alt>z']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']
@@ -695,10 +696,12 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
     | .settings.keyboard = {"delay": 300} | .settings.paste = {"gtk-enable-primary-paste": false}
     | .settings.keys = {"super-alone": "search"}
-    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"]}' \
+    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"], "recording-zoom": ["<Super><Shift>z"]}' \
     "${FILE}" >"${T}/more.json"
 out="$("${SETUP}" diff "${T}/more.json")"
 grep -qxF "  ~ the windows' dim: false, in place of true" <<<"${out}"
+# a changed zoom key (R9-06) is a keybinding of the keys schema the file may carry, as plain-paste is: the file is not refused for it
+grep -qF "recording-zoom" <<<"${out}"
 grep -qxF '  ~ the windows'"'"' corner-top-right: "overview", in place of "none"' <<<"${out}"
 grep -qxF "  ~ the windows' hold-super-delay: 1500, in place of 1000" <<<"${out}"
 grep -qxF '  ~ the dock'"'"'s magnify: "off", in place of "lift"' <<<"${out}"

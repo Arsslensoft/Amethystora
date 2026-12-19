@@ -161,6 +161,60 @@
   padding: 8px 0;
 }
 
+/* --- The share sheet (R9-05) ---------------------------------------------------------------------------------- */
+
+.amethystora-tools-share-dialog .modal-dialog-content-box {
+  spacing: 6px;
+}
+
+.amethystora-tools-share-title {
+  font-size: 15px;
+  font-weight: 700;
+  max-width: 420px;
+}
+
+.amethystora-tools-share-detail {
+  font-size: 11.5px;
+  color: #cdbbe6;
+  max-width: 420px;
+}
+
+.amethystora-tools-share-row {
+  spacing: 8px;
+  padding-top: 6px;
+}
+
+.amethystora-tools-share-way {
+  width: 104px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.amethystora-tools-share-way:hover,
+.amethystora-tools-share-way:focus {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.amethystora-tools-share-way-later {
+  opacity: 190;
+}
+
+.amethystora-tools-share-icon {
+  icon-size: 24px;
+  padding-bottom: 4px;
+}
+
+.amethystora-tools-share-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.amethystora-tools-share-note {
+  font-size: 10.5px;
+  color: #cdbbe6;
+}
+
 /* Is it me or the internet? The drawing's colours are the theme's (shell-tools.css.tpl), with stand-ins for a theme not
    yet applied */
 .amethystora-tools-reach {

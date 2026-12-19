@@ -551,3 +551,57 @@
 /* Put this away for tomorrow (pill/putaway.js): a row of the list */
 .amethystora-pill-putaway-row { spacing: 8px; }
 .amethystora-pill-putaway-row > StLabel { y-align: center; }
+
+/* Hello, anything you plug in (R8-18, modules/pill/plugged.js): a card at the right, under the top bar. The colours that follow the
+   theme are in shell-pill.css.tpl; these stand in until a theme is applied. */
+.amethystora-plugged-layer {
+  spacing: 8px;
+}
+
+.amethystora-plugged-card {
+  width: 280px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  spacing: 8px;
+  background-color: rgba(26, 16, 42, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #efe4ff;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.amethystora-plugged-head {
+  spacing: 8px;
+}
+
+.amethystora-plugged-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.amethystora-plugged-body {
+  spacing: 6px;
+}
+
+.amethystora-plugged-text {
+  font-size: 12px;
+  color: #cdbbe6;
+}
+
+.amethystora-plugged-button {
+  min-height: 26px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #efe4ff;
+}
+
+.amethystora-plugged-button:hover,
+.amethystora-plugged-button:focus {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.amethystora-plugged-done {
+  margin-top: 2px;
+}

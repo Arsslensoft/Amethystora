@@ -49,6 +49,9 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.tiling rest-hidden true'   # R8-19 (rest-apps is empty and the VM is on mains: the switch's idle cost only; the rest itself is measured on a real machine)
     'org.gnome.shell.extensions.amethystora-ui.desks screen-sizes true'   # R8-07 (the lab has one virtual screen: the key's idle cost only; a connected screen's card is the real machine's)
     'org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown true'   # R8-21 (nothing exists while the dialog is closed: one signal)
+    'org.gnome.shell.extensions.amethystora-ui.tools share-sheet true'   # R9-05 (one exported D-Bus method while on; nothing between sheets)
+    'org.gnome.shell.extensions.amethystora-ui.screenshot howto true'   # R9-06 (wraps the bar's start and stop of a recording; nothing runs between recordings)
+    'org.gnome.shell.extensions.amethystora-ui.pill plugged true'   # R8-18 (one GUdev client on input and video4linux while on; nothing between plugs)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

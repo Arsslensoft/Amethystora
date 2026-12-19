@@ -528,7 +528,7 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 6 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
@@ -868,7 +868,7 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste recording-zoom super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
 # Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
@@ -879,6 +879,8 @@ KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
 # Look it up (R9-04): Super+Alt+U as the image ships it
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" look-up)" == "['<Super><Alt>u']" ]]
+# Zooming a how-to's recording (R9-06): Super+Alt+Z as the image ships it, one key of the keys schema, bound only while a how-to records
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" recording-zoom)" == "['<Super><Alt>z']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -889,6 +891,8 @@ jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDIN
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader") or .key == "look-up"))] | length == 5' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "recording-zoom")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -1004,8 +1008,8 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
-for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where; do
+    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where plugged; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
 for key in quiet-night digest quiet-ignored; do
@@ -1663,7 +1667,7 @@ grep -q -- "'flatpak', 'run', GRADIA, \`--ocr-file=" "${UI_EXTENSION}/modules/sc
 grep -q "^export const GRADIA = 'be.alexandervanhee.gradia';$" "${UI_EXTENSION}/modules/screenshot/capture.js"
 test -s "${UI_EXTENSION}/icons/screenshot/extract-symbolic.svg"
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.screenshot | sort | paste -sd ' ')" == \
-    "capture-pin capture-thumbnail hide-private measure recording-trim tool-settings translate-to" ]]
+    "capture-pin capture-thumbnail hide-private howto howto-camera measure recording-trim tool-settings translate-to" ]]
 # Pin a capture (R4-17): the thumbnail and pinning on as the image ships, the bar's Pin button and Ctrl+P, the pin's two
 # icons drawn for the extension, at most six pinned, and a pinned picture never saved by itself
 for key in capture-thumbnail capture-pin; do
@@ -1857,13 +1861,14 @@ done
 # the module or the clipboard's text actions; Convert offered and off; What is using this? in Files' Scripts menu
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;uninstall-takes-data true" ]] ||
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;share-sheet true;uninstall-takes-data true" ]] ||
     { echo "the tools module's keys or defaults are not the spec's"; exit 1; }
 TOOLS_ORDER="$(grep -oE "^    \['[a-z]+'," "${UI_EXTENSION}/extension.js" | tr -d " [',")"
 tools_at() { grep -nx "$1" <<<"${TOOLS_ORDER}" | cut -d: -f1; }
 (($(tools_at privacy) < $(tools_at tools) && $(tools_at tools) < $(tools_at focus)))
 for file in modules/tools.js modules/tools/microphone.js modules/tools/picker.js modules/tools/qr.js modules/tools/run.js \
-    modules/tools/users.js modules/tools/wifi.js stylesheets/tools.css; do
+    modules/tools/share.js modules/tools/sharesheet.js modules/tools/shareways.js modules/tools/users.js modules/tools/wifi.js \
+    stylesheets/tools.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-tools.css.tpl
@@ -1882,6 +1887,78 @@ grep -qF "run([QRENCODE, '-t', 'ASCII', '-m', '0', '-l', 'M', '-8']," "${UI_EXTE
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(|spawn_command_line|GLib\.spawn_async|Util\.spawn' \
     "${UI_EXTENSION}/modules/tools.js" "${UI_EXTENSION}/modules/tools" \
     /usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js)" ]]
+# Share, one sheet (R9-05): its sums (what is handed over, the ways in order, the argument vectors) run under Node; its three files
+# block nothing and take no markup; the entry is a program that takes argv only and calls the shell's method; the desktop file
+# is a way in for an app that has no other; Files' menu has Share; and the key is on, with its recipe
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-share.mjs
+for file in share sharesheet shareways; do
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true' \
+        "${UI_EXTENSION}/modules/tools/${file}.js"; then
+        echo "modules/tools/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+# What the share sheet does for whoever calls is refused to a sandboxed caller, a sheet already open and a call that came a moment
+# after another; a file is looked at without following a link; the check of who calls is the dock's, now in lib/
+grep -qF "callerOf(invocation.get_sender()" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
+test -s "${UI_EXTENSION}/modules/lib/caller.js"
+test -s "${UI_EXTENSION}/modules/lib/cgroup.js"
+test -x /usr/bin/amethystora-share
+bash -n /usr/bin/amethystora-share
+[[ "$(/usr/bin/amethystora-share >/dev/null 2>&1; echo $?)" == 64 ]]
+grep -qF 'org.amethystora.UI.Share' /usr/bin/amethystora-share
+grep -q '^Exec=amethystora-share %U$' /usr/share/applications/amethystora-share.desktop
+grep -q '^NoDisplay=true$' /usr/share/applications/amethystora-share.desktop
+grep -q '"Share")" amethystora-share$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TOOLS}" share-sheet)" == true ]]
+# Record a how-to (R9-06): the shell's sums under Node, the recorder against a test picture (rings, the zoom and the camera's circle
+# are in the recording's own pictures); the two shell files block nothing, take no markup and never read a key (the listener is on
+# the pointer's events only, the zoom is an ordinary keybinding); the recorder runs under python -I and takes argv only; the keys
+# are on as the image ships
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
+bash /ctx/build_files/shared/test-record.sh
+for file in howto howtologic recwrap; do
+    test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
+    if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \
+        "${UI_EXTENSION}/modules/screenshot/${file}.js"; then
+        echo "modules/screenshot/${file}.js blocks the shell, takes markup or reads keys"
+        exit 1
+    fi
+done
+grep -qF "global.get_pointer()" "${UI_EXTENSION}/modules/screenshot/howto.js"
+grep -qF "recordingHooks" "${UI_EXTENSION}/modules/screenshot/trim.js"
+[[ -z "$(grep -nE 'defineProperty|delete ui\[' "${UI_EXTENSION}/modules/screenshot/howto.js" "${UI_EXTENSION}/modules/screenshot/trim.js")" ]]
+test -x /usr/libexec/amethystora-record
+[[ "$(head -n 1 /usr/libexec/amethystora-record)" == "#!/usr/bin/python3 -I" ]]
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' /usr/libexec/amethystora-record
+grep -vh '^ *#' /usr/libexec/amethystora-record | grep -qE 'shell=True|os\.system|subprocess|eval\(|exec\(' && false
+[[ "$(/usr/libexec/amethystora-record >/dev/null 2>&1; echo $?)" == 64 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto-camera)" == "'off'" ]]
+grep -q '^        howto/on)$' /usr/share/amethystora/just/desktop.just
+# Hello, anything you plug in (R8-18): the sums under Node; its two files block nothing and take no markup; udev wakes it on signals
+# alone (no timer to look for devices), the counts are the shared counter's, and the pill key is on
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-plugged.mjs
+for file in plugged pluggedlogic; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|Util\.spawn' \
+        "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "modules/pill/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+grep -qF "gi://GUdev" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "System.gc()" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "org.amethystora.UI.Plugged" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "plugged forget" /usr/share/amethystora/just/desktop.just
+grep -qF "tally('plugged')" "${UI_EXTENSION}/modules/pill/plugged.js"
+[[ -z "$(grep -nE 'timeout_add_seconds|setInterval' "${UI_EXTENSION}/modules/pill/plugged.js")" ]]
+grep -q '^        plugged:on)' /usr/share/amethystora/just/desktop.just
 for helper in amethystora-what-uses amethystora-convert; do
     test -x "/usr/libexec/${helper}"
     python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "/usr/libexec/${helper}"

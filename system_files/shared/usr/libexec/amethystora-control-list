@@ -2210,6 +2210,9 @@ PILLKEY=stay-awake pill_item pill-stay-awake "${ gettext "Stay awake for what is
 PILLKEY=hello pill_item pill-hello "${ gettext "Hello, headphones"; }" \
     "${ gettext "A device arriving grows the pill for two seconds, with its name and battery. Quiet during a call, a recording, Focus and quiet hours."; }" \
     pill#hello-headphones ame desktop pill hello
+PILLKEY=plugged pill_item pill-plugged "${ gettext "Hello, anything you plug in"; }" \
+    "${ gettext "The first time a drawing tablet, a game controller or a camera is plugged in, one card offers the one setting it needs: a tablet's screen and pen, a controller's battery and test, a camera's mirror."; }" \
+    devices#hello-anything-you-plug-in ame desktop pill plugged
 PILLKEY=drop-targets pill_item pill-drop "${ gettext "Drop things on the pill"; }" \
     "${ gettext "Drag a file up to the pill and it opens into targets: Send to phone, Shelf, Convert, Copy without hidden data, Ask the agent."; }" \
     pill#drop-things-on-the-pill ame desktop pill drop
@@ -2739,6 +2742,23 @@ USAGE="ame desktop screenshot trim on|off"
 item desktop screenshot-trim switch "${ gettext "Trim a recording"; }" \
     "${ gettext "A screen recording's notice offers Trim: drag its two ends, then save that part as WebM or a short GIF. The recording stays as it was."; }" \
     "${ onoff_of "${SCREENSHOT}" recording-trim; }" screenshots#trim-a-recording
+# Record a how-to (R9-06, on) and the corner of its camera
+switch_choices false ame desktop screenshot howto
+USAGE="ame desktop screenshot howto on|off"
+item desktop screenshot-howto switch "${ gettext "Record a how-to"; }" \
+    "${ gettext "In the screenshot bar's recording mode, How-to shows each click as a ring, zooms on the pointer with Super+Alt+Z and can put your camera in a circle. All of it is in the recording only, never on your screen."; }" \
+    "${ onoff_of "${SCREENSHOT}" howto; }" share-and-record#record-a-how-to
+CAMERA="${ key_of "${SCREENSHOT}" howto-camera; }"
+CAMERA="${CAMERA//\'/}"
+choice off "${ gettext "No camera"; }" "" false ame desktop screenshot camera off
+choice bottom-right "${ gettext "Bottom right"; }" "" false ame desktop screenshot camera bottom-right
+choice bottom-left "${ gettext "Bottom left"; }" "" false ame desktop screenshot camera bottom-left
+choice top-left "${ gettext "Top left"; }" "" false ame desktop screenshot camera top-left
+choice top-right "${ gettext "Top right"; }" "" false ame desktop screenshot camera top-right
+USAGE="ame desktop screenshot camera off|bottom-right|bottom-left|top-left|top-right"
+item desktop screenshot-camera choice "${ gettext "The camera in a how-to"; }" \
+    "${ gettext "Where a circle shows your camera in a how-to's recording, or no camera. The camera is opened only while a how-to with a corner records, and its light shows it."; }" \
+    "${CAMERA:-off}" share-and-record#record-a-how-to
 # The shelf (shelf module): where things are put down while moving between apps, offered and off
 SHELF="${ said shelf; }"
 SHELF="${SHELF//\'/}"
@@ -2935,6 +2955,12 @@ tools_switch open-anything desktop open-anything "${ gettext "A file nothing ope
 tools_switch open-with-ask desktop open-with-ask "${ gettext "Offer the app you keep choosing"; }" \
     "${ gettext "Open the same kind of file with the same other app twice from Files, and it asks once whether to always use that app. It counts kinds of file, never files."; }" \
     files#open-with-what-you-chose ame desktop open-with-ask
+GROUP=""
+
+# Share, one sheet (R9-05, the tools module)
+tools_switch share-sheet desktop share "${ gettext "One share sheet"; }" \
+    "${ gettext "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. It sends nothing by itself."; }" \
+    share-and-record#share-one-sheet ame desktop share
 GROUP=""
 
 # Where a connection breaks (the tools module)

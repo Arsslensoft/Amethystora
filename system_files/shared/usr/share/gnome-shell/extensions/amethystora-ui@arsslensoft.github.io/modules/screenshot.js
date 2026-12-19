@@ -35,6 +35,7 @@ import {DRAWING, MAX_WIDTH, MIN_WIDTH} from './screenshot/marks.js';
 import {Pins, forgetWaiting} from './screenshot/pins.js';
 import {Capture} from './pill/capture.js';
 import {Session} from './screenshot/session.js';
+import {Howto} from './screenshot/howto.js';
 import {RecordingTrim} from './screenshot/trim.js';
 import {Ruler, takeStill} from './screenshot/measure.js';
 
@@ -106,9 +107,23 @@ export class Screenshot {
                 if (!this._settings.get_boolean('capture-thumbnail'))
                     this._card?.close(true);
             }, this);
-        // Trim on a recording's notice (R6-19), while recording-trim is on
+        // Record a how-to (R9-06), while howto is on, and Trim on a recording's notice (R6-19), while recording-trim is on: both hook the
+        // UI's recording through one wrapper (screenshot/recwrap.js), which gives GNOME's own back whatever order they go in
+        this.howto = new Howto(ui, this._settings, this._ext);
+        this.howto.enable();
         this.trim = new RecordingTrim(ui, this._settings);
         this.trim.enable();
+    }
+
+    // The share sheet's way in (R9-05) for the card and a recording's notice: a function that opens the sheet on a saved file, or null
+    // while the tools module's share-sheet key is off
+    _shareSheet() {
+        const share = this._ext.modules?.get('tools')?.share;
+        return share ? file => {
+            const path = file.get_path();
+            if (path)
+                share.show([path]).catch(e => console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`));
+        } : null;
     }
 
     // GNOME's screenshot UI on a selection, whose capture copies the text in it (through Gradia), for the pen's Text
@@ -136,6 +151,8 @@ export class Screenshot {
         this._ruler = null;
         this.trim?.disable();
         this.trim = null;
+        this.howto?.disable();
+        this.howto = null;
         this._settings?.disconnectObject(this);
         ui.disconnectObject(this);
         this._endSession();
@@ -499,6 +516,7 @@ export class Screenshot {
             shared,
             pin: this.pinOn ? (p, place) => this._pins?.pin(p, place) : null,
             pinIcon: this.icon('pin'),
+            share: this._shareSheet(),
         });
         this._card = card;
         card.actor.connect('destroy', () => {

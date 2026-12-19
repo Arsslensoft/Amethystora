@@ -27,6 +27,7 @@ import {Zone} from './pill/zone.js';
 import {DropTargets} from './pill/drop.js';
 import {Glow} from './pill/glow.js';
 import {Hello} from './pill/hello.js';
+import {Plugged} from './pill/plugged.js';
 import {Hold} from './pill/hold.js';
 import {JustDismissed, forgetDismissed} from './pill/justdismissed.js';
 import {NotificationMode} from './pill/keyboard.js';
@@ -125,6 +126,7 @@ export class Pill {
             'changed::music-see', () => this._media?.seeChanged(),
             'changed::music-bars', () => this._media?.seeChanged(),
             'changed::hello', () => this._sync(),
+            'changed::plugged', () => this._sync(),
             'changed::drop-targets', () => this._sync(),
             'changed::stay-awake', () => this._awakeChanged(),
             'changed::weight', () => this._sync(),
@@ -154,6 +156,7 @@ export class Pill {
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
+        this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
         this._stopPart('_timer2');
@@ -250,6 +253,8 @@ export class Pill {
             connect: this._ext.modules?.get('connect') ?? null,
             quiet: () => this._glanceQuiet(),
         }));
+        // The first time a tablet, a controller or a camera is plugged in, one card (R8-18)
+        this._toggle('_plugged', !!this._clock && on('plugged'), () => new Plugged({quiet: () => this._glanceQuiet()}));
         // What a dragged file can be dropped on
         this._toggle('_drop', !!this._clock && on('drop-targets'), () => new DropTargets(this._activities, {
             ext: this._ext,
@@ -562,6 +567,7 @@ export class Pill {
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
+        this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
         this._stopPart('_timer2');
@@ -725,6 +731,10 @@ export class Pill {
 
     get hello() {
         return this._hello ?? null;
+    }
+
+    get plugged() {
+        return this._plugged ?? null;
     }
 
     get code() {

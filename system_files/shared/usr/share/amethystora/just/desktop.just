@@ -2828,7 +2828,7 @@ pill *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|drop|music|music-bars] [on|off]"
+        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|plugged|drop|music|music-bars] [on|off] | plugged forget"
         exit 64
     }
     what=live
@@ -2842,6 +2842,7 @@ pill *ARGS:
         moving) what=moving; shift ;;
         stay-awake) what=stay-awake; shift ;;
         hello) what=hello; shift ;;
+        plugged) what=plugged; shift ;;
         drop) what=drop-targets; shift ;;
         music) what=music-see; shift ;;
         music-bars) what=music-bars; shift ;;
@@ -2849,6 +2850,14 @@ pill *ARGS:
     esac
     [[ $# -le 1 ]] || usage
     state="${1:-}"
+    # Hello, anything you plug in forgets what it has seen: the shell that holds the counts does it (the file alone would be written over)
+    if [[ "${what}:${state}" == plugged:forget ]]; then
+        gdbus call --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Plugged \
+            --method org.amethystora.UI.Plugged.Forget >/dev/null 2>&1 ||
+            { echo "$(gettext "It cannot forget: Hello, anything you plug in is off (ame desktop pill plugged on), or Amethystora UI is not running.")" >&2; exit 1; }
+        echo "$(gettext "The tablets, controllers and cameras seen before are forgotten: each gets its card again the next time it is plugged in.")"
+        exit 0
+    fi
     if [[ -z "${state}" ]]; then
         if [[ "$(gsettings get "${schema}" "${what}")" == true ]]; then current=on; else current=off; fi
         state="$(gum choose --header "$(eval_gettext "\${what} (current: \${current})")" --selected "${current}" on off)" || exit 0
@@ -2874,6 +2883,8 @@ pill *ARGS:
         stay-awake:off) echo "$(gettext "The computer sleeps as usual, also with something moving.")" ;;
         hello:on) echo "$(gettext "A device arriving now shows in the pill for two seconds.")" ;;
         hello:off) echo "$(gettext "The pill says nothing of a device arriving.")" ;;
+        plugged:on) echo "$(gettext "The first time a drawing tablet, a game controller or a camera is plugged in, a card offers the one setting it needs.")" ;;
+        plugged:off) echo "$(gettext "Plugging in a tablet, a controller or a camera shows no card.")" ;;
         drop-targets:on) echo "$(gettext "Drag a file up to the pill and it opens into what the file can be dropped on.")" ;;
         drop-targets:off) echo "$(gettext "The pill is no place to drop a file.")" ;;
         music-see:on) echo "$(gettext "The pill takes the album's colour, and the position in its card can be dragged.")" ;;
@@ -3349,6 +3360,37 @@ network-check STATE="":
             ;;
         *)
             echo "usage: ame desktop network-check on|off"
+            exit 64
+            ;;
+    esac
+
+# Share, one sheet (R9-05): Files' Share, a screenshot's, a recording's and the clipboard's open one sheet of the ways to send
+# (STATE: on or off; without it, it says which). The sheet sends nothing by itself
+[positional-arguments]
+share STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" share-sheet)" == true ]]; then
+                echo "$(gettext "The share sheet: on.")"
+            else
+                echo "$(gettext "The share sheet: off.")"
+            fi
+            ;;
+        on)
+            gsettings set "${schema}" share-sheet true
+            echo "$(gettext "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. Nothing is sent until you pick one.")"
+            ;;
+        off)
+            gsettings set "${schema}" share-sheet false
+            echo "$(gettext "There is no share sheet: Share in Files, in a screenshot's card and in the clipboard's menu does nothing, and amethystora-share says so.")"
+            ;;
+        *)
+            echo "usage: ame desktop share on|off"
             exit 64
             ;;
     esac
@@ -6019,7 +6061,7 @@ screenshot WHAT="" STATE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.screenshot
     usage() {
-        echo "usage: ame desktop screenshot thumbnail|pin|trim|private on|off"
+        echo "usage: ame desktop screenshot thumbnail|pin|trim|private|howto on|off | camera off|bottom-right|bottom-left|top-left|top-right"
         exit 64
     }
     case "${1:-}/${2:-}" in
@@ -6061,6 +6103,23 @@ screenshot WHAT="" STATE="":
         trim/off)
             gsettings set "${schema}" recording-trim false
             echo "$(gettext "A recording's notice offers no Trim.")"
+            ;;
+        # Record a how-to (R9-06, on): the bar's recording mode offers How-to, which shows clicks and zooms in the recording only
+        howto/on)
+            gsettings set "${schema}" howto true
+            echo "$(gettext "The screenshot bar's recording mode offers How-to: a ring at each click, a zoom on the pointer with Super+Alt+Z, and your camera in a circle, all in the recording only.")"
+            ;;
+        howto/off)
+            gsettings set "${schema}" howto false
+            echo "$(gettext "The screenshot bar records as GNOME's own recorder does.")"
+            ;;
+        camera/off | camera/bottom-right | camera/bottom-left | camera/top-left | camera/top-right)
+            gsettings set "${schema}" howto-camera "${2}"
+            if [[ "${2}" == off ]]; then
+                echo "$(gettext "A how-to has no camera in it.")"
+            else
+                echo "$(gettext "A how-to shows your camera in a circle at that corner, only while it records.")"
+            fi
             ;;
         *) usage ;;
     esac

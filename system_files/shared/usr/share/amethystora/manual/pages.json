@@ -17,7 +17,7 @@
   },
   {
     "section": "Everyday tools",
-    "pages": ["files.md", "clipboard.md", "screenshots.md", "sound.md", "calls.md", "people.md", "notes.md", "notes-encryption.md", "web-apps.md"]
+    "pages": ["files.md", "clipboard.md", "screenshots.md", "share-and-record.md", "sound.md", "calls.md", "people.md", "notes.md", "notes-encryption.md", "web-apps.md"]
   },
   {
     "section": "Look and feel",

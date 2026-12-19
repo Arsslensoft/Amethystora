@@ -187,7 +187,7 @@ PILL_KEYS='{
     "meetings": ["b"], "meeting-mirror": ["b"],
     "digest-through": ["as", "launchers"], "digest-wait": ["as", "launchers"],
     "saving-data": ["b"],
-    "two-at-once": ["b"], "weight": ["b"], "timer-feel": ["b"], "moving": ["b"], "stay-awake": ["b"], "hello": ["b"], "drop-targets": ["b"], "music-see": ["b"], "music-bars": ["b"],
+    "two-at-once": ["b"], "weight": ["b"], "timer-feel": ["b"], "moving": ["b"], "stay-awake": ["b"], "hello": ["b"], "plugged": ["b"], "drop-targets": ["b"], "music-see": ["b"], "music-bars": ["b"],
     "removable-writes": ["b"],
     "printing": ["b"], "get-through": ["b"],
     "second-zone": ["s-zone"],
@@ -320,7 +320,7 @@ PRESENT=org.gnome.shell.extensions.amethystora-ui.present
 PRESENT_KEYS='{"enabled": ["b"], "pointer-mark": ["s", ["halo", "torch", "none"]], "ask-on-screen": ["b"]}'
 # The thumbnail after a screenshot and pinning pictures on top. Never tool-settings, the drawing tools' last colours
 SCREENSHOT=org.gnome.shell.extensions.amethystora-ui.screenshot
-SCREENSHOT_KEYS='{"capture-thumbnail": ["b"], "capture-pin": ["b"], "recording-trim": ["b"], "hide-private": ["b"], "measure": ["b"]}'
+SCREENSHOT_KEYS='{"capture-thumbnail": ["b"], "capture-pin": ["b"], "recording-trim": ["b"], "hide-private": ["b"], "measure": ["b"], "howto": ["b"], "howto-camera": ["s", ["off", "bottom-right", "bottom-left", "top-left", "top-right"]]}'
 # Widgets on the desktop: the switch only; the widgets themselves are commands, which a setup file never carries
 DESKWIDGETS=org.gnome.shell.extensions.amethystora-ui.deskwidgets
 DESKWIDGETS_KEYS='{"enabled": ["b"]}'
@@ -334,7 +334,7 @@ PRIVACY_KEYS='{
 # The tools module: Convert and Earlier versions in Files' Scripts menu, the card for a file nothing opens, Uninstall taking an
 # app's data to the trash, and the offer to clear space
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
-TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "open-with-ask": ["b"], "uninstall-takes-data": ["b"]}'
+TOOLS_KEYS='{"convert-in-files": ["b"], "earlier-versions": ["b"], "network-reach": ["b"], "offer-room": ["b"], "open-anything": ["b"], "open-with-ask": ["b"], "share-sheet": ["b"], "uninstall-takes-data": ["b"]}'
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): each window's own layout and the xkb options
 # (Caps Lock, Compose, and whatever else the account chose there, each group:option), Num Lock at start and the repeat
 # delay, middle-click paste, and what Super alone opens. One schema each; never the input sources themselves, which
@@ -535,7 +535,7 @@ if type != "object" then "it is not a JSON object" else
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.tools"
                                 or .key == "colour-picker" or .key == "mute-microphone")
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.keys" or .key == "plain-paste" or .key == "notification-mode"
-                                or .key == "notification-mode-alt" or .key == "leader" or .key == "leader-alt" or .key == "look-up") then empty
+                                or .key == "notification-mode-alt" or .key == "leader" or .key == "leader-alt" or .key == "look-up" or .key == "recording-zoom") then empty
                         else "settings.keybindings.\($s).\(.key) is not a keybinding set to a list of keys" end
                     end else empty end)),
             at("tiling"; only($tiling | keys; "settings.tiling."),

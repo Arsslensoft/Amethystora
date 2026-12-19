@@ -3,7 +3,7 @@
 # either side and the phone as a slide clicker. The phone is phonepeer.py, the stand-in of suite 24, from a network
 # namespace whose link the firewall counts as home, paired by its pin, and listing the ring, the players and the presenter;
 # the computer's own player is mprisstandin.py on the session bus. The numbers are the spec's acceptance criteria (7).
-# vmlab-paths: apps/connect/* apps/phone/* @ui/*connect* @ui/*present* @ui/*pill/media* @sf/*just/desktop.just @sf/*amethystora-control-list @sf/*org.amethystora.Connect.gschema.xml
+# vmlab-paths: apps/connect/* apps/phone/* @ui/*connect* @ui/*present* @ui/*pill/media* @sf/*just/desktop.just @sf/*amethystora-control-list @sf/*org.amethystora.Connect.gschema.xml @ui/modules/tools/share* @sf/usr/bin/amethystora-share @sf/usr/share/applications/amethystora-share.desktop @ui/modules/lib/caller.js @ui/modules/lib/cgroup.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io

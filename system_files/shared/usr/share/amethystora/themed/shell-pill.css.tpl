@@ -249,3 +249,24 @@
   background-color: rgba({{ accent_bg_rgb }}, 0.45);
   color: {{ accent_fg }};
 }
+
+/* Hello, anything you plug in (R8-18): the card in the theme's colours */
+#uiGroup .amethystora-plugged-card {
+  background-color: rgba({{ background_rgb }}, 0.88);
+  border-color: rgba({{ foreground_rgb }}, 0.16);
+  color: {{ foreground }};
+}
+
+#uiGroup .amethystora-plugged-text {
+  color: rgba({{ foreground_rgb }}, 0.8);
+}
+
+#uiGroup .amethystora-plugged-button {
+  background-color: rgba({{ foreground_rgb }}, 0.1);
+  color: {{ foreground }};
+}
+
+#uiGroup .amethystora-plugged-button:hover,
+#uiGroup .amethystora-plugged-button:focus {
+  background-color: rgba({{ foreground_rgb }}, 0.2);
+}
