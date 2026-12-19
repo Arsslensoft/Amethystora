@@ -18,7 +18,7 @@ source "$(dirname "$0")/lib.sh"
 HELPER=/usr/libexec/amethystora-move-in-share
 PORT=44599
 POLKIT=/etc/polkit-1/rules.d/00-vmlab-79-share.rules
-WORK=/run/vmlab-79
+WORK=/run/vmlab-79-share
 UID_T="$(id -u "${TEST_USER}")"
 RUNTIME="/run/user/${UID_T}/amethystora/move-in-share"
 same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }
@@ -55,7 +55,7 @@ import select
 import signal
 import sys
 
-run, work = sys.argv[1], "/run/vmlab-79"
+run, work = sys.argv[1], sys.argv[2]
 pid, fd = pty.fork()
 if pid == 0:
     os.execv("/usr/libexec/amethystora-move-in-share", ["amethystora-move-in-share"])
@@ -100,7 +100,7 @@ if $FIREWALL; then no_rules && ok "before: no rule of the firewall names ${PORT}
 # open RUN: the helper started in the user manager; true once it shows the code, false (with what it said) when it ended or never did
 open_share() {
     local run="$1"
-    user_bus systemd-run --user --collect --quiet --unit="vmlab-79-share-${run}" --description=vmlab-79 python3 "${WORK}/driver.py" "${run}" >/dev/null 2>&1
+    user_bus systemd-run --user --collect --quiet --unit="vmlab-79-share-${run}" --description=vmlab-79 python3 "${WORK}/driver.py" "${run}" "${WORK}" >/dev/null 2>&1
     shown() { grep -aq 'Password:' "${WORK}/out.${run}" 2>/dev/null || [[ -e "${WORK}/exit.${run}" ]]; }
     wait_for 90 shown && grep -aq 'Password:' "${WORK}/out.${run}"
 }
