@@ -336,7 +336,8 @@ export class Actions {
         return window.get_frame_rect().width;
     }
 
-    _setWidth(window, width) {
+    // `temporary`: a width the person has not chosen to keep (filling the screen, and back): never counted as an app's own
+    _setWidth(window, width, temporary = false) {
         const info = this.engine.info(window);
         const strip = info?.strip;
         if (!strip) {
@@ -346,7 +347,10 @@ export class Actions {
         info.width = Math.min(width, this._area(window).width);
         this.engine.endAtEdge(strip);
         this.engine.ensureVisible(strip, window);
-        this.engine.widths?.given(window);
+        if (temporary)
+            this.engine.widths?.forget(window);
+        else
+            this.engine.widths?.given(window);
     }
 
     cycleWidth(window, forward) {
@@ -408,14 +412,14 @@ export class Actions {
             const before = info.beforeFill;
             info.beforeFill = null;
             if (info.strip)
-                this._setWidth(window, before.width);
+                this._setWidth(window, before.width, true);
             else
                 this._floatingFrame(window, {x: before.x, width: before.width});
             return;
         }
         info.beforeFill = {x: frame.x, width: this._width(window)};
         if (info.strip)
-            this._setWidth(window, full);
+            this._setWidth(window, full, true);
         else
             this._floatingFrame(window, {x: area.x + Layout.MARGIN, width: full});
     }
