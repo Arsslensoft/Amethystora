@@ -19,7 +19,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {tally} from '../lib/tally.js';
-import {ASK_AFTER, NEVER, appKey, appOfCommand, kindKey, readOpens} from './openwithrules.js';
+import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, readOpens} from './openwithrules.js';
 import {run} from './run.js';
 
 const KEY = 'open-with-ask';
@@ -30,6 +30,8 @@ const DECODER = new TextDecoder();
 
 // The newest time read, kept across the lock (which stops the module): what came before it was counted, or was before
 let seen = null;
+// Whether a list over the size limit was said so already
+let toldBig = false;
 
 export class OpenWith {
     constructor(settings) {
@@ -97,15 +99,35 @@ export class OpenWith {
         });
     }
 
-    _load() {
+    // The list's text; '' when there is none yet, null when it cannot be read or is too big to read on the main thread
+    async _load() {
         const cancellable = this._cancellable;
+        try {
+            const info = await new Promise((resolve, reject) => this._file.query_info_async('standard::size',
+                Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (file, result) => {
+                    try {
+                        resolve(file.query_info_finish(result));
+                    } catch (e) {
+                        reject(e);
+                    }
+                }));
+            if (info.get_size() > MAX_BYTES) {
+                if (!toldBig) {
+                    toldBig = true;
+                    console.warn(`Amethystora UI: the list of recent files is over ${MAX_BYTES} bytes and is not read`);
+                }
+                return null;
+            }
+        } catch (e) {
+            // No list yet: everything in the one to come is new
+            return e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null;
+        }
         return new Promise(resolve => {
             this._file.load_contents_async(cancellable, (file, result) => {
                 try {
                     const [, bytes] = file.load_contents_finish(result);
                     resolve(DECODER.decode(bytes));
                 } catch (e) {
-                    // No list yet: everything in the one to come is new
                     resolve(e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null);
                 }
             });

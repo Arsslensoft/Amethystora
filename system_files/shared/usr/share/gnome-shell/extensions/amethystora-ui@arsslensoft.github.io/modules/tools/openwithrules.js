@@ -30,37 +30,76 @@ function commandOf(exec) {
     return line.length > 1 && line.startsWith("'") && line.endsWith("'") ? line.slice(1, -1) : line;
 }
 
+// The list is read on the shell's main thread, from a file any process of the account can write: a file over this many
+// bytes is not read at all (GTK keeps its list far smaller)
+export const MAX_BYTES = 4 * 1024 * 1024;
+// A tag longer than this is not one of GTK's
+const MAX_TAG = 8192;
+// A time this far ahead of the clock (ms) is a wrong clock's or another writer's, not an open
+const SLACK_MS = 60 * 1000;
+
 // What Files opened since a time (an ISO time; '' for everything), and the newest time of any line:
-// {latest, opens: [{mime, command, at}]}, oldest first
-export function readOpens(text, since = '') {
+// {latest, opens: [{mime, command, at}]}, oldest first. One pass with indexOf and no pattern that backtracks over the
+// text, so that a list with tags left open costs time in proportion to its size, never its square.
+export function readOpens(text, since = '', now = Date.now()) {
     const opens = [];
+    const body = String(text ?? '');
+    const ahead = new Date(now + SLACK_MS).toISOString();
     let latest = since;
-    for (const [block] of String(text ?? '').matchAll(/<bookmark\s[^>]*>[\s\S]*?<\/bookmark>/g)) {
+    let from = 0;
+    for (;;) {
+        const start = body.indexOf('<bookmark', from);
+        if (start < 0)
+            break;
+        // `<bookmark:application` and `<bookmark:applications` begin the same way: only `<bookmark ` opens a bookmark
+        if (!/\s/.test(body[start + 9] ?? '')) {
+            from = start + 9;
+            continue;
+        }
+        const end = body.indexOf('</bookmark>', start);
+        // No closing tag left: no later bookmark can close either
+        if (end < 0)
+            break;
+        from = end + 11;
+        // Only this bookmark's own text is searched, so that bookmarks with no application line cost nothing more
+        const inner = body.slice(start, end);
         let mime = null;
-        for (const [, attributes] of block.matchAll(/<bookmark:application\s([^>]*?)\/?>/g)) {
+        let at = 0;
+        for (;;) {
+            const tag = inner.indexOf('<bookmark:application', at);
+            if (tag < 0)
+                break;
+            const close = inner.indexOf('>', tag);
+            if (close < 0)
+                break;
+            at = close + 1;
+            const attributes = inner.slice(tag + 21, close);
+            // The next character after `application` must separate it from `applications`
+            if (!/^\s/.test(attributes) || attributes.length > MAX_TAG)
+                continue;
             // The three attributes wanted, in one pass over the tag (it can have more, in any order)
-            let at = '', name = '', exec = '';
+            let modified = '', name = '', exec = '';
             for (const [, key, value] of attributes.matchAll(/\b(modified|name|exec)="([^"]*)"/g)) {
                 if (key === 'modified')
-                    at = value;
+                    modified = value;
                 else if (key === 'name')
                     name = value;
                 else
                     exec = value;
             }
-            if (!TIME.test(at))
+            if (!TIME.test(modified) || modified > ahead)
                 continue;
-            if (at > latest)
-                latest = at;
+            if (modified > latest)
+                latest = modified;
             // Most of the list is older than the last read: nothing more is looked at for it
-            if (at <= since || !FILES.includes(name))
+            if (modified <= since || !FILES.includes(name))
                 continue;
-            mime ??= /<mime:mime-type\s+type="([^"]*)"/.exec(block)?.[1] ?? '';
+            mime ??= /<mime:mime-type\s+type="([^"]*)"/.exec(inner)?.[1] ?? '';
             if (!MIME.test(mime))
                 continue;
             const command = commandOf(exec);
             if (command)
-                opens.push({mime: mime.toLowerCase(), command, at});
+                opens.push({mime: mime.toLowerCase(), command, at: modified});
         }
     }
     opens.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));

@@ -4,7 +4,7 @@
 //   node build_files/shared/test-r8-apps.mjs
 // A failure throws, which makes node exit with an error.
 
-import {ASK_AFTER, NEVER, appKey, appOfCommand, kindKey, readOpens} from
+import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, readOpens} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwithrules.js';
 import {LATEST_S, SAVED_MAX, choices, dueAt, readSaved, savedText} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comebackrules.js';
@@ -54,6 +54,39 @@ same('only what came after a time', read.opens.map(open => open.mime), ['text/ma
 same('nothing new', readOpens(xbel, read.latest).opens, []);
 same('not the list', readOpens('Connection failure').opens, []);
 same('nothing at all', readOpens(null), {latest: '', opens: []});
+
+// A list written by another process, to freeze the shell: reading is in time proportional to its size, and a long list is not
+// read at all
+function timed(what, run, limitMs) {
+    const from = performance.now();
+    const result = run();
+    const took = performance.now() - from;
+    same(`${what} in time (${Math.round(took)} ms)`, took < limitMs, true);
+    return result;
+}
+const opened = (n, close) => `<bookmark href="file:///x/${n}" added="2026-12-01T10:00:00Z" modified="2026-12-01T10:00:00Z" visited="2026-12-01T10:00:00Z">\n`
+    + `<info><metadata><mime:mime-type type="text/plain"/><bookmark:applications>`
+    + `<bookmark:application name="org.gnome.Nautilus" exec="&apos;gnome-text-editor %U&apos;" modified="2026-12-05T10:00:00Z" count="1"/>`
+    + `</bookmark:applications></metadata></info>${close ? '\n</bookmark>' : ''}\n`;
+const header = '<?xml version="1.0"?>\n<xbel version="1.0">\n';
+// 4 000 bookmarks that never close (some 1.2 MB): was seconds, and grew with the square of the size
+const unclosed = header + Array.from({length: 4000}, (_, n) => opened(n, false)).join('');
+same('unclosed tags: nothing read, nothing thrown', timed('unclosed bookmarks', () => readOpens(unclosed), 250).opens, []);
+// Many applications lines and no closing tags inside one bookmark; many opening angle brackets and no ends
+const crowded = `${header}<bookmark href="x">${'<bookmark:application name="a" '.repeat(40000)}`;
+same('unclosed applications', timed('unclosed application tags', () => readOpens(crowded), 250).opens, []);
+const bare = `${header}${'<bookmark '.repeat(100000)}`;
+same('bare openings', timed('bare opening tags', () => readOpens(bare), 250).opens, []);
+// A big list that is well formed: 30 000 bookmarks (some 15 MB of text is over the cap, this is under what GTK keeps)
+const big = header + Array.from({length: 8000}, (_, n) => opened(n, true)).join('') + '</xbel>';
+read = timed('a big well-formed list', () => readOpens(big), 400);
+same('a big list is counted', read.opens.length, 8000);
+same('the cap is a few MB', MAX_BYTES >= 2 * 1024 * 1024 && MAX_BYTES <= 16 * 1024 * 1024, true);
+same('a list over the cap is not the module\'s to read', big.length < MAX_BYTES, true);
+// One line dated far ahead does not stop counting
+read = readOpens(xbel.replace('2026-12-04T08:00:00Z', '2099-01-01T00:00:00Z'));
+same('a time far ahead is not the newest', read.latest, '2026-12-03T08:00:00Z');
+same('a time far ahead is not an open', read.opens.map(open => open.mime), ['application/pdf', 'text/markdown']);
 
 same('a kind', kindKey('text/markdown'), 'open-text-markdown');
 same('two long kinds stay apart', kindKey('application/vnd.oasis.opendocument.text') !==
