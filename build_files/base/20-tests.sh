@@ -1008,8 +1008,8 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
-for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where; do
+    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where plugged; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
 for key in quiet-night digest quiet-ignored; do
@@ -1930,6 +1930,21 @@ grep -vh '^ *#' /usr/libexec/amethystora-record | grep -qE 'shell=True|os\.syste
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto-camera)" == "'off'" ]]
 grep -q '^        howto/on)$' /usr/share/amethystora/just/desktop.just
+# Hello, anything you plug in (R8-18): the sums under Node; its two files block nothing and take no markup; udev wakes it on signals
+# alone (no timer to look for devices), the counts are the shared counter's, and the pill key is on
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-plugged.mjs
+for file in plugged pluggedlogic; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|Util\.spawn' \
+        "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "modules/pill/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+grep -qF "gi://GUdev" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "tally('plugged')" "${UI_EXTENSION}/modules/pill/plugged.js"
+[[ -z "$(grep -nE 'timeout_add_seconds|setInterval' "${UI_EXTENSION}/modules/pill/plugged.js")" ]]
+grep -q '^        plugged:on)' /usr/share/amethystora/just/desktop.just
 for helper in amethystora-what-uses amethystora-convert; do
     test -x "/usr/libexec/${helper}"
     python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "/usr/libexec/${helper}"

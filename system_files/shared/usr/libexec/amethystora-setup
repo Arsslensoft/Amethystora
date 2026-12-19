@@ -187,7 +187,7 @@ PILL_KEYS='{
     "meetings": ["b"], "meeting-mirror": ["b"],
     "digest-through": ["as", "launchers"], "digest-wait": ["as", "launchers"],
     "saving-data": ["b"],
-    "two-at-once": ["b"], "weight": ["b"], "timer-feel": ["b"], "moving": ["b"], "stay-awake": ["b"], "hello": ["b"], "drop-targets": ["b"], "music-see": ["b"], "music-bars": ["b"],
+    "two-at-once": ["b"], "weight": ["b"], "timer-feel": ["b"], "moving": ["b"], "stay-awake": ["b"], "hello": ["b"], "plugged": ["b"], "drop-targets": ["b"], "music-see": ["b"], "music-bars": ["b"],
     "removable-writes": ["b"],
     "printing": ["b"], "get-through": ["b"],
     "second-zone": ["s-zone"],

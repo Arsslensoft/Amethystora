@@ -51,6 +51,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown true'   # R8-21 (nothing exists while the dialog is closed: one signal)
     'org.gnome.shell.extensions.amethystora-ui.tools share-sheet true'   # R9-05 (one exported D-Bus method while on; nothing between sheets)
     'org.gnome.shell.extensions.amethystora-ui.screenshot howto true'   # R9-06 (wraps the bar's start and stop of a recording; nothing runs between recordings)
+    'org.gnome.shell.extensions.amethystora-ui.pill plugged true'   # R8-18 (one GUdev client on input and video4linux while on; nothing between plugs)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

@@ -27,7 +27,7 @@ import {buttonRow, cardButton, retire} from './clock.js';
 import {plain, shownAddress, timeOfDay} from './text.js';
 
 const HELPER = '/usr/libexec/amethystora-meeting-link';
-const MIRROR = ['systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', 'MemoryMax=256M', '-p', 'CPUWeight=50',
+export const MIRROR = ['systemd-run', '--user', '--scope', '--quiet', '--collect', '-p', 'MemoryMax=256M', '-p', 'CPUWeight=50',
     '/usr/libexec/amethystora-mirror'];
 const MIRROR_ID = 'org.amethystora.Mirror';
 // Below the top bar, in the middle of the screen, as the pill's card is
@@ -38,7 +38,7 @@ const MIRROR_GRACE_S = 4;
 // SIGTERM asks the mirror to put the camera down. A driver that is stuck in doing so would hold the camera's light on for
 // good, so the process is ended if it is still there after a few seconds. A source of its own and not the module's
 // state: a screen lock stops the module first, and the camera must not wait for the unlock.
-function endMirror(process) {
+export function endMirror(process) {
     // Already gone (the window was closed by the person): nothing to wait for
     if (process.get_identifier() === null)
         return;

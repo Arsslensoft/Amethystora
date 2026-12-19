@@ -2828,7 +2828,7 @@ pill *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|drop|music|music-bars] [on|off]"
+        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|plugged|drop|music|music-bars] [on|off]"
         exit 64
     }
     what=live
@@ -2842,6 +2842,7 @@ pill *ARGS:
         moving) what=moving; shift ;;
         stay-awake) what=stay-awake; shift ;;
         hello) what=hello; shift ;;
+        plugged) what=plugged; shift ;;
         drop) what=drop-targets; shift ;;
         music) what=music-see; shift ;;
         music-bars) what=music-bars; shift ;;
@@ -2874,6 +2875,8 @@ pill *ARGS:
         stay-awake:off) echo "$(gettext "The computer sleeps as usual, also with something moving.")" ;;
         hello:on) echo "$(gettext "A device arriving now shows in the pill for two seconds.")" ;;
         hello:off) echo "$(gettext "The pill says nothing of a device arriving.")" ;;
+        plugged:on) echo "$(gettext "The first time a drawing tablet, a game controller or a camera is plugged in, a card offers the one setting it needs.")" ;;
+        plugged:off) echo "$(gettext "Plugging in a tablet, a controller or a camera shows no card.")" ;;
         drop-targets:on) echo "$(gettext "Drag a file up to the pill and it opens into what the file can be dropped on.")" ;;
         drop-targets:off) echo "$(gettext "The pill is no place to drop a file.")" ;;
         music-see:on) echo "$(gettext "The pill takes the album's colour, and the position in its card can be dragged.")" ;;

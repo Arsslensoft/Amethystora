@@ -2210,6 +2210,9 @@ PILLKEY=stay-awake pill_item pill-stay-awake "${ gettext "Stay awake for what is
 PILLKEY=hello pill_item pill-hello "${ gettext "Hello, headphones"; }" \
     "${ gettext "A device arriving grows the pill for two seconds, with its name and battery. Quiet during a call, a recording, Focus and quiet hours."; }" \
     pill#hello-headphones ame desktop pill hello
+PILLKEY=plugged pill_item pill-plugged "${ gettext "Hello, anything you plug in"; }" \
+    "${ gettext "The first time a drawing tablet, a game controller or a camera is plugged in, one card offers the one setting it needs: a tablet's screen and pen, a controller's battery and test, a camera's mirror."; }" \
+    devices#hello-anything-you-plug-in ame desktop pill plugged
 PILLKEY=drop-targets pill_item pill-drop "${ gettext "Drop things on the pill"; }" \
     "${ gettext "Drag a file up to the pill and it opens into targets: Send to phone, Shelf, Convert, Copy without hidden data, Ask the agent."; }" \
     pill#drop-things-on-the-pill ame desktop pill drop
