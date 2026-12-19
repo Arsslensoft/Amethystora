@@ -1256,22 +1256,75 @@ diff_setup() {
     fi
 }
 
-# The changes that add software, which only `ame setup apply` makes, after asking
-APPS='["image", "flatpak", "tap", "formula", "cask", "container", "packages", "aur"]'
-
 # A setup file saved in an editor, applied as it is saved (R9-11; Amethystora UI's setuplive module runs it): the whole file is
-# checked first and nothing changes unless all of it is right (load dies, saying why, on stderr); then its settings are set,
-# and nothing is added, installed or taken away. One line of JSON says what came of it: {set, waiting, failed}, waiting being
-# what adds software and waits for `ame setup apply`.
+# checked first and nothing changes unless all of it is right (load dies, saying why, on stderr); then what the file says
+# about the settings, the look and the theme is set, and nothing is added, installed, enabled or taken away. One line of JSON says
+# what came of it: {set, waiting, failed}, waiting being what adds software (apps, packages, containers, extensions, the system)
+# and waits for `ame setup apply`, which asks.
+#
+# It must be cheap, since a person saves often: it never reads the machine's software (rpm-ostree, Flatpak, Homebrew, the
+# containers), and it reads the settings only for the keys the file changed since the last file it applied, kept in
+# LIVE_LAST (the file as normalised, 0600, in the account's state folder; `ame setup live on|off` forgets it). With none (the
+# first save after turning it on), every key the file names is read, and waiting counts what the file names of software, which
+# the terminal then sorts out. A key changed by hand and written in the file as it was in the last one is brought back by
+# `ame setup apply`, not by saving.
+LIVE_LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/setup-live.json"
+LIVE_JQ="$(
+    cat <<'EOF'
+# What differs from the old value: null where nothing does, else the new one (an object only down to its differing keys)
+def changed($old):
+    . as $new
+    | if ($new | type) == "object" and ($old | type) == "object" then
+        (reduce ($new | keys[]) as $k ({}; ($new[$k] | changed($old[$k])) as $c | if $c == null then . else .[$k] = $c end))
+        | if length == 0 then null else . end
+      elif $new == $old then null else $new end;
+def entries($f):
+    [($f.flatpaks // {} | to_entries[] | .key as $i | .value[]? | "flatpak \($i) \(.app)"),
+     ($f.brew // {} | to_entries[] | .key as $k | .value[]? | "brew \($k) \(.)"),
+     ($f.containers // [] | .[] | "container \(.name)", (.packages // [] | .[] | "package \(.)")),
+     ($f.extensions // [] | .[] | "extension \(.)"),
+     ($f.image // empty | "image \(.name):\(.stream)")];
+{
+    settings: (($file.settings // {}) | changed($last.settings)),
+    theme: (if $file.theme == null or $file.theme == $last.theme then null else $file.theme end),
+    waiting: (if $last == null then (entries($file) | length) else ((entries($file) - entries($last)) | length) end)
+}
+EOF
+)"
+
 live() {
-    local file="${1:-${DEFAULT_FILE}}" changes todo waiting
+    local file="${1:-${DEFAULT_FILE}}" norm last="null" diff delta here now can todo layout="" theme="" themes="[]"
     load "${file}"
-    changes="$(changes "${file}")" || exit 1
-    todo="$(jq -c --argjson apps "${APPS}" '[.[] | select(.ok and .action != "remove" and (.area | IN($apps[]) | not))]' <<<"${changes}")"
-    waiting="$(jq -c --argjson apps "${APPS}" '[.[] | select(.ok and .action == "add" and (.area | IN($apps[])))] | length' <<<"${changes}")"
+    norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}")" || die "${file} could not be read."
+    [[ ! -r "${LIVE_LAST}" ]] || last="$(jq -c 'if type == "object" then . else null end' "${LIVE_LAST}" 2>/dev/null)" || last=null
+    diff="$(jq -nc --argjson file "${norm}" --argjson last "${last:-null}" "${LIVE_JQ}")" || exit 1
+    delta="$(jq -c '{version: 1} + (if .settings then {settings} else {} end) + (if .theme then {theme} else {} end)' <<<"${diff}")"
+    todo="[]"
+    if [[ "${delta}" != '{"version":1}' ]]; then
+        # Only what the changed keys need of the machine: its theme and layout, and the keys' own values
+        if jq -e '.theme' <<<"${delta}" >/dev/null 2>&1; then
+            theme="$(amethystora-theme current 2>/dev/null)"
+            themes="$(amethystora-theme list 2>/dev/null | sed 's/^[*] /  /' | awk '{ print $1 }' | jq -R . | jq -sc .)"
+        fi
+        if jq -e '.settings.layout' <<<"${delta}" >/dev/null 2>&1; then
+            layout=tiling
+            [[ "$(gsettings get "${TILING}" enabled 2>/dev/null)" == false ]] && layout=classic
+        fi
+        here="$(jq -nc --arg theme "${theme}" --arg layout "${layout}" \
+            '{theme: $theme, settings: (if $layout == "" then {} else {layout: $layout} end)}')"
+        can="$(jq -nc --argjson themes "${themes:-[]}" \
+            '{remotes: {system: [], user: []}, templates: [], aur_templates: [], themes: $themes, extensions: [], brew: false}')"
+        now="$(current "${delta}")"
+        todo="$(jq -nc --argjson file "${delta}" --argjson here "${here}" --argjson now "${now}" --argjson can "${can}" "${CHANGES}" |
+            jq -c '[.[] | select(.ok and .action == "set")]')" || exit 1
+    fi
     [[ "${todo}" == "[]" ]] || add_all "${todo}" >&2 </dev/null
-    jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "${waiting}" '{$set, $waiting, failed: $ARGS.positional}' \
-        --args "${FAILED[@]}"
+    # Kept for the next save once all of it went in; a part that failed is tried again (the file before it stays the base)
+    if [[ ${#FAILED[@]} -eq 0 ]]; then
+        { mkdir -p "$(dirname "${LIVE_LAST}")" && (umask 077 && jq -c . <<<"${norm}" >"${LIVE_LAST}.new" && mv "${LIVE_LAST}.new" "${LIVE_LAST}"); } 2>/dev/null || true
+    fi
+    jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "$(jq .waiting <<<"${diff}")" \
+        '{$set, $waiting, failed: $ARGS.positional}' --args "${FAILED[@]}"
     [[ ${#FAILED[@]} -eq 0 ]]
 }
 

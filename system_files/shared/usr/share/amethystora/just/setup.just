@@ -60,6 +60,8 @@ live ACTION="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.setup
     action="${1:-}"
+    # The file as it was last applied, which a save is compared with, starts afresh whenever this is turned on or off
+    rm -f "${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
     if [[ -z "${action}" ]]; then
         if [[ "$(gsettings get "${schema}" live)" == true ]]; then action=off; else action=on; fi
     fi

@@ -793,11 +793,34 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
 # --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
 # line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
+LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
+rm -f "${LIVE_LAST}"
 : >"${LOG}"
 out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)"
-jq -e '.set > 0 and .waiting == 2 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
+# The first save after turning it on: every key the file names is read and set; waiting is what the file names of software
+jq -e '.set > 0 and .waiting > 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
 grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
 grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
+[[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the last file applied is not 0600"; false; }
+# The machine's software is never read (rpm-ostree, Flatpak, Homebrew, containers): a save is cheap
+grep -qE "^(flatpak|brew|amethystora-pkg|amethystora-deployments)" "${LOG}" && { echo "apply --live read the machine's software: $(grep -E '^(flatpak|brew|amethystora-pkg)' "${LOG}")"; false; }
+# Saved again as it was: nothing is read or set, nothing waits
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)"
+jq -e '.set == 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live again said ${out}"; false; }
+[[ ! -s "${LOG}" ]] || { echo "apply --live again touched: $(cat "${LOG}")"; false; }
+# One key changed, an app and an extension added: that one key is set, the app and the extension wait (the extension is never
+# switched on by a save, or by a pull of the file)
+jq '.settings.tiling["window-gap"] = 22 | .flatpaks.user += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .extensions += ["live-test@example.org"]' \
+    "${T}/more.json" >"${T}/live-more.json"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-more.json" </dev/null 2>/dev/null)"
+jq -e '.set == 1 and .waiting == 2 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live (one change) said ${out}"; false; }
+grep -qx "gsettings set ${TILING} window-gap 22" "${LOG}"
+[[ "$(grep -c "^gsettings set" "${LOG}")" == 1 ]] || { echo "apply --live set more than the changed key: $(cat "${LOG}")"; false; }
+grep -qE "gnome-extensions enable|flatpak install" "${LOG}" && { echo "apply --live switched an extension on or installed"; false; }
+# Forgetting the base (ame setup live on|off) makes the next save read the whole file again
+rm -f "${LIVE_LAST}"
 : >"${LOG}"
 jq '.settings.tiling["window-gap"] = 21 | .settings.dock.magnify = "huge"' "${T}/more.json" >"${T}/live-bad.json"
 "${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && { echo "apply --live took a wrong file"; false; }
