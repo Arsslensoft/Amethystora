@@ -23,7 +23,7 @@ one from a link you clicked in another app, a new window or a dialog of the app 
 the window you are in, such as a program you ran in the terminal.
 
 The desktop cannot tell typing from clicking without reading your keys, which it never does: it knows only the time
-of your last key or click.
+of your last key or click. This stops careless apps, not hostile ones: an app can claim to have been asked for.
 
 ```bash
 ame desktop strip typing on       # on as shipped; off, every new window takes the keyboard
@@ -146,7 +146,8 @@ that answers searches), or opening the notifications. On mains, nothing rests.
 **A paused app shows no new messages or notifications until you go back to it**: choose only apps you can miss for a
 while. An app never rests while it plays sound or its media player says it is playing, nor while it holds back a log-out or a
 sleep (a download, a backup), nor while the microphone or the camera is in use or the screen is shared or recorded, nor
-when it shares its place with another app's window (an app another app started). If the desktop crashes while an app
+when it shares its place with another app's window or with programs running of their own (an app another app started,
+a terminal's commands, a download), nor when anything that keeps the computer awake cannot be told whose it is. If the desktop crashes while an app
 rests, it is resumed when the desktop starts again.
 
 ```bash

@@ -20,6 +20,7 @@ import {TopBar} from './tiling/topbar.js';
 import {GnomeSettings} from './tiling/settings.js';
 import {Pointer} from './tiling/pointer.js';
 import {ShellPatches} from './tiling/patches.js';
+import {recover} from './tiling/naps.js';
 
 export class Tiling {
     constructor(ext) {
@@ -41,6 +42,8 @@ export class Tiling {
             this.state.set('openPosition', undefined);
         }
         this._history = [];
+        // Apps an earlier shell left resting are resumed, the tiling on or not
+        recover().catch(e => console.warn(`Amethystora UI: resting apps were not looked for: ${e.message}`));
         this._sync();
     }
 

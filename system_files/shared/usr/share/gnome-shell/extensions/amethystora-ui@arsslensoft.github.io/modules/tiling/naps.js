@@ -34,6 +34,8 @@ import {config} from './config.js';
 
 // How long every window of an app is off the screen before it rests
 export const AFTER_S = 300;
+// The most processes a scope may hold for each to be looked at (a session each, once, when it rests)
+const MOST_PIDS = 256;
 // The sound of these is never an app's own
 const NOT_APPS = ['org.gnome.Shell', 'org.gnome.VolumeControl', 'org.PulseAudio.pavucontrol'];
 const LEVEL_METERS = ['org.gnome.VolumeControl', 'org.PulseAudio.pavucontrol'];
@@ -43,15 +45,22 @@ const encoder = new TextEncoder();
 // Where the scopes frozen are written, for the next start of the shell
 const RESTING = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'amethystora', 'resting']);
 
-// The scope a /proc/PID/cgroup names, when it is an app's own (…/app.slice/app-….scope), else null
+// The scope a /proc/PID/cgroup names, when it is an app's own of this account (/user.slice/user-N.slice/user@N.service/
+// …/app.slice/app-….scope), else null
+const APP_SCOPE = /^\/user\.slice\/user-\d+\.slice\/user@\d+\.service\/(?:[A-Za-z0-9._-]+\/)*app\.slice\/app-[A-Za-z0-9._\\-]+\.scope$/;
 export function scopeOf(cgroup) {
     const line = (cgroup ?? '').split('\n').find(l => l.startsWith('0::')) ?? '';
     const path = line.slice(3).trim();
-    const parts = path.split('/');
-    const name = parts[parts.length - 1] ?? '';
-    if (!/^app-[A-Za-z0-9._\\-]+\.scope$/.test(name) || parts[parts.length - 2] !== 'app.slice' || path.includes('..'))
-        return null;
-    return path;
+    return APP_SCOPE.test(path) && !path.includes('..') ? path : null;
+}
+
+// The session in a /proc/PID/stat line ("pid (name) state ppid pgrp session ..."), or 0
+export function sessionOf(stat) {
+    const close = (stat ?? '').lastIndexOf(')');
+    if (close < 0)
+        return 0;
+    const session = Number.parseInt(stat.slice(close + 2).split(' ')[3], 10);
+    return Number.isInteger(session) && session > 0 ? session : 0;
 }
 
 // Whether a sound's own names (its application id and name, as the sound server has them) are an app's (its id
@@ -241,26 +250,27 @@ function queued(scope, job) {
     return run;
 }
 
-// The list of scopes frozen: written whole, or removed when empty
+// The list of scopes frozen: written whole, or removed when empty; true when it is as it should be
 function writeList() {
-    listed = listed.then(() => new Promise(resolve => {
+    const job = listed.then(() => new Promise(resolve => {
         const file = Gio.File.new_for_path(RESTING);
-        const done = () => resolve();
         if (!frozen.size) {
             file.delete_async(GLib.PRIORITY_DEFAULT, null, (f, result) => {
                 try {
                     f.delete_finish(result);
                 } catch {}
-                done();
+                resolve(true);
             });
             return;
         }
         const write = () => file.replace_contents_bytes_async(new GLib.Bytes(encoder.encode(`${[...frozen].join('\n')}\n`)), null, false,
-            Gio.FileCreateFlags.PRIVATE, null, (f, result) => {
+            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null, (f, result) => {
                 try {
                     f.replace_contents_finish(result);
-                } catch {}
-                done();
+                    resolve(true);
+                } catch {
+                    resolve(false);
+                }
             });
         file.get_parent().make_directory_async(GLib.PRIORITY_DEFAULT, null, (dir, result) => {
             try {
@@ -269,14 +279,21 @@ function writeList() {
             write();
         });
     }));
-    return listed;
+    listed = job.then(() => {});
+    return job;
 }
 
-// Freeze a scope, after it is on the list; false (and off the list) when the kernel refused
+// Freeze a scope, after it is on the list; false (and off the list) when the list could not be written or the kernel refused
 export function freeze(scope) {
     return queued(scope, async () => {
         frozen.add(scope);
-        await writeList();
+        if (!await writeList()) {
+            // Nothing frozen is left unrecorded: a crash could not thaw it
+            frozen.delete(scope);
+            await writeList();
+            console.warn('Amethystora UI: a scope could not rest: its list could not be written');
+            return false;
+        }
         const error = await writeFreeze(scope, true);
         if (error) {
             frozen.delete(scope);
@@ -294,6 +311,23 @@ export function thaw(scope) {
         if (frozen.delete(scope))
             await writeList();
     });
+}
+
+// The shell is going away: every scope frozen is thawed at once, writing before it returns (a few bytes into the
+// kernel's own files; the only blocking write here, and only at the end). systemd thaws a unit it froze itself before
+// stopping it; whether it does for a scope frozen by a write to cgroup.freeze is not known, so this does not rely on it
+export function thawNow() {
+    for (const scope of [...frozen]) {
+        try {
+            const stream = Gio.File.new_for_path(`/sys/fs/cgroup${scope}/cgroup.freeze`).append_to(Gio.FileCreateFlags.NONE, null);
+            stream.write_bytes(new GLib.Bytes(encoder.encode('0\n')), null);
+            stream.close(null);
+        } catch {}
+        frozen.delete(scope);
+    }
+    try {
+        Gio.File.new_for_path(RESTING).delete(null);
+    } catch {}
 }
 
 // The start of the shell: scopes an earlier shell left frozen (it was killed or crashed while they rested) are thawed, once
@@ -335,6 +369,9 @@ export class Naps {
         this._listened = null;
         this._shellScope = null;
         recover().catch(e => console.warn(`Amethystora UI: resting apps were not looked for: ${e.message}`));
+        // What an earlier Naps froze and never thawed (it was stopped part way) is thawed now
+        for (const scope of [...frozen])
+            thaw(scope);
         this._sync();
     }
 
@@ -348,11 +385,25 @@ export class Naps {
             this._unlistenAll();
             return;
         }
-        Shell.WindowTracker.get_default().connectObject('notify::focus-app', () => {
-            const app = Shell.WindowTracker.get_default().focus_app;
+        const tracker = Shell.WindowTracker.get_default();
+        tracker.connectObject('notify::focus-app', () => {
+            const app = tracker.focus_app;
+            if (app)
+                this._wake(app.get_id());
+        }, 'startup-sequence-changed', (t, sequence) => {
+            // Something is starting that app (the dock's New Window, a link, a file): it must answer
+            const launch = sequence.get_application_id();
+            if (launch)
+                this._wake(launch.split('/').pop());
+        }, this);
+        global.display.connectObject('window-created', (d, window) => {
+            const app = tracker.get_window_app(window);
             if (app)
                 this._wake(app.get_id());
         }, this);
+        // The overview shows every window: none is off the screen, and a close from it must be answered
+        Main.overview.connectObject('showing', () => this.wakeAll(), this);
+        global.connectObject('shutdown', () => thawNow(), this);
         Main.panel.statusArea.dateMenu?.menu?.connectObject('open-state-changed', (menu, open) => {
             if (open)
                 this.wakeAll();
@@ -369,6 +420,9 @@ export class Naps {
         this._unlisten = null;
         this._listened = null;
         Shell.WindowTracker.get_default().disconnectObject(this);
+        global.display.disconnectObject(this);
+        global.disconnectObject(this);
+        Main.overview.disconnectObject(this);
         Main.panel.statusArea.dateMenu?.menu?.disconnectObject(this);
         Main.overview.searchController?.disconnectObject(this);
     }
@@ -420,7 +474,8 @@ export class Naps {
             return;
         this._sync();
         if (!this._on) {
-            this.wakeAll();
+            if (this._resting.size || this._waiting.size || this._pending.size)
+                this.wakeAll();
             return;
         }
         this._listen();
@@ -493,16 +548,19 @@ export class Naps {
     // Whether anything keeps this app (or every app) awake now
     _keptAwake(id) {
         const mixer = Volume.getMixerControl();
-        const sounds = (mixer?.get_sink_inputs?.() ?? [])
+        // Streams count while a sink is not idle: the sound server says a stream is corked or paused only by its sink
+        // going idle, and a stream's own state is never filled in
+        const idle = [Gvc.MixerStreamState.IDLE, Gvc.MixerStreamState.SUSPENDED];
+        const sinks = mixer?.get_sinks?.() ?? [];
+        const sounding = sinks.length > 0 && sinks.some(sink => !idle.includes(sink.state));
+        const sounds = !sounding ? [] : (mixer?.get_sink_inputs?.() ?? [])
             .filter(s => s instanceof Gvc.MixerSinkInput && !s.is_event_stream && !s.is_virtual &&
-                !NOT_APPS.includes(s.get_application_id() ?? '') &&
-                ![Gvc.MixerStreamState.IDLE, Gvc.MixerStreamState.SUSPENDED].includes(s.state))
+                !NOT_APPS.includes(s.get_application_id() ?? ''))
             .map(s => ({id: s.get_application_id(), name: s.get_name()}));
         const recording = (mixer?.get_source_outputs?.() ?? [])
             .some(o => !LEVEL_METERS.includes(o.get_application_id() ?? ''));
-        const system = Shell.AppSystem.get_default();
-        const apps = config.restApps.map(a => system.lookup_app(a)).filter(Boolean)
-            .map(app => ({id: app.get_id(), name: app.get_name()}));
+        // Every app running, chosen or not: a sound of one nobody chose keeps that one awake, and no other
+        const apps = Shell.AppSystem.get_default().get_running().map(app => ({id: app.get_id(), name: app.get_name()}));
         const state = awake(sounds, apps, {recording, ...this._seen()});
         return state.all || state.apps.has(id);
     }
@@ -538,51 +596,80 @@ export class Naps {
     async _restWith(id, app, ticket) {
         this._shellScope ??= (await readLater('/proc/self/cgroup') ?? '').split('\n').find(l => l.startsWith('0::'))?.slice(3).trim() ?? '';
         const pids = [...new Set(app.get_windows().map(w => w.get_pid()).filter(pid => pid > 0))];
-        const scopes = new Set();
+        const scopes = new Set(), sessions = new Set();
         for (const pid of pids) {
-            const scope = scopeOf(await readLater(`/proc/${pid}/cgroup`));
-            if (scope && scope !== this._shellScope)
-                scopes.add(scope);
+            const [cgroup, stat] = await Promise.all([readLater(`/proc/${pid}/cgroup`), readLater(`/proc/${pid}/stat`)]);
+            const scope = scopeOf(cgroup);
+            // A window of a process that is no app's own scope: the app does not rest
+            if (!scope || scope === this._shellScope)
+                return;
+            scopes.add(scope);
+            if (sessionOf(stat))
+                sessions.add(sessionOf(stat));
         }
-        if (!scopes.size || !this._wanted(id, ticket))
+        if (!scopes.size || !sessions.size || !this._wanted(id, ticket))
             return;
+        const mains = new Set(scopes);
         // The sibling scopes of a Flatpak
         for (const scope of [...scopes]) {
-            const dir = scope.slice(0, scope.lastIndexOf('/'));
             if (/\/app-flatpak-/.test(scope)) {
-                for (const sibling of siblingsOf(scope, await namesIn(`/sys/fs/cgroup${dir}`)))
+                for (const sibling of siblingsOf(scope, await namesIn(`/sys/fs/cgroup${scope.slice(0, scope.lastIndexOf('/'))}`)))
                     scopes.add(sibling);
             }
         }
-        // Each scope: only this app's windows in it, none on the screen, nothing playing from it, nothing inhibiting
+        // What each scope holds, once: a scope that cannot be read is no scope to freeze (the window's own: no rest);
+        // one holding a process in a session of its own (a terminal's shell and what it runs, a dev server, a
+        // download) or more processes than can be looked at, is left alone
         const procs = new Map();
-        for (const scope of scopes)
-            procs.set(scope, pidsOf(await readLater(`/sys/fs/cgroup${scope}/cgroup.procs`)));
-        const players = await playersPlaying();
-        const inhibited = await inhibiting();
+        for (const scope of scopes) {
+            const text = await readLater(`/sys/fs/cgroup${scope}/cgroup.procs`);
+            const set = pidsOf(text);
+            if (!set.size) {
+                if (mains.has(scope))
+                    return;
+                continue;
+            }
+            procs.set(scope, set);
+        }
+        const strangers = new Set();
+        for (const [scope, set] of procs) {
+            if (set.size > MOST_PIDS) {
+                strangers.add(scope);
+                continue;
+            }
+            const stats = await Promise.all([...set].map(pid => readLater(`/proc/${pid}/stat`)));
+            // A process that has gone since is nothing to freeze
+            if (stats.some(text => text !== null && !sessions.has(sessionOf(text))))
+                strangers.add(scope);
+        }
+        const [players, inhibited] = await Promise.all([playersPlaying(), inhibiting()]);
         if (!this._wanted(id, ticket) || !this._away(app))
             return;
         const appInfo = {id: app.get_id(), name: app.get_name()};
-        if (inhibited.some(a => inhibitorOwns(a, appInfo)))
+        // An inhibitor that is this app's, or that nobody can name (the compositor's own for a window that keeps the
+        // screen awake, a portal's with no id): nothing rests
+        if (inhibited.some(a => !a || a === 'mutter' || inhibitorOwns(a, appInfo)))
             return;
         const owned = new Set(app.get_windows());
         const windows = global.display.list_all_windows();
         const own = [];
         for (const [scope, pidSet] of procs) {
-            if (players.some(p => playerOwns(p, appInfo, pidSet)))
-                return;
-            // Another app's window in the scope, or a window of this app that is shown: the scope is left alone
+            if (players.some(p => playerOwns(p, appInfo, pidSet)) || strangers.has(scope))
+                continue;
+            // Another app's window in the scope: the scope is left alone
             if (windows.some(w => pidSet.has(w.get_pid()) && !owned.has(w)))
                 continue;
             own.push(scope);
         }
-        // The scope of the window's own process must be among them, or nothing rests
-        const mains = [...scopes].filter(scope => pids.some(pid => procs.get(scope)?.has(pid)));
-        if (!own.length || (mains.length && !mains.some(scope => own.includes(scope))))
+        // The scope of every window's own process must be among them, or nothing rests
+        if (!own.length || [...mains].some(scope => !own.includes(scope)))
             return;
         this._resting.set(id, new Set(own));
-        for (const scope of own)
-            freeze(scope);
+        Promise.all(own.map(freeze)).then(done => {
+            // One that could not be frozen: the others are thawed again
+            if (done.some(ok => !ok))
+                this._wake(id);
+        });
     }
 
     _wake(id) {

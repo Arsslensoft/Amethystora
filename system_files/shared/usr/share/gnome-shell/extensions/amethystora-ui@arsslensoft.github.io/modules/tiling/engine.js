@@ -171,6 +171,13 @@ export class Engine {
 
     // suspend: the screen is locking. What the strips are is kept for unlock, and everything drawn is put back.
     disable(suspend = false) {
+        // First, and whatever comes next: an app that rests must be woken even if something below throws
+        try {
+            this.naps?.disable();
+        } catch (e) {
+            console.error(`Amethystora UI: resting apps were not woken cleanly: ${e.message}`);
+        }
+        this.naps = null;
         global.display.disconnectObject(this);
         global.window_manager.disconnectObject(this);
         global.workspace_manager.disconnectObject(this);
@@ -190,8 +197,6 @@ export class Engine {
         this.whole = null;
         this.depth?.disable();
         this.depth = null;
-        this.naps?.disable();
-        this.naps = null;
         for (const glide of this._glides?.values() ?? [])
             glide.timeline.stop();
         this._glides = null;

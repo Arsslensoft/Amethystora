@@ -268,6 +268,7 @@ const config = {config: {keepTyping: true}};
 {
     // A stand-in for the files the freezer writes: each write takes the time it is given, in the order asked
     const files = new Map(), writes = [], slow = [];
+    let failList = false;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     class File {
         constructor(path) { this.path = path; }
@@ -297,14 +298,20 @@ const config = {config: {keepTyping: true}};
             return [true, new TextEncoder().encode(files.get(r.path))];
         }
         replace_contents_bytes_async(bytes, e, b, f, c, cb) {
-            setTimeout(() => { files.set(this.path, new TextDecoder().decode(bytes.data)); cb(this, {}); }, 1);
+            setTimeout(() => { if (!failList) files.set(this.path, new TextDecoder().decode(bytes.data)); cb(this, {}); }, 1);
         }
-        replace_contents_finish() {}
+        replace_contents_finish() { if (failList) throw new Error('no room'); }
+        // The shell is going away: written at once
+        append_to(f, c) {
+            const path = this.path;
+            return {write_bytes(bytes) { const text = new TextDecoder().decode(bytes.data); writes.push([path, text.trim()]); files.set(path, text); }, close() {}};
+        }
+        delete() { files.delete(this.path); }
         delete_async(p, c, cb) { setTimeout(() => { files.delete(this.path); cb(this, {}); }, 1); }
         delete_finish() {}
     }
     const stands = () => ({
-        'gi://Gio': {File: {new_for_path: path => new File(path)}, FileCreateFlags: {NONE: 0, PRIVATE: 1}},
+        'gi://Gio': {File: {new_for_path: path => new File(path)}, FileCreateFlags: {NONE: 0, PRIVATE: 1, REPLACE_DESTINATION: 2}},
         'gi://GLib': {
             build_filenamev: parts => parts.join('/'), get_user_runtime_dir: () => '/run/user/1000', PRIORITY_DEFAULT: 0, PRIORITY_LOW: 1,
             Bytes: class { constructor(data) { this.data = data; } },
@@ -318,6 +325,8 @@ const config = {config: {keepTyping: true}};
     const app = `0::${slice}/app-flatpak-im.riot.Riot-4242.scope\n`;
     check(N.scopeOf(app) === `${slice}/app-flatpak-im.riot.Riot-4242.scope`, 'an app\'s scope');
     check(N.scopeOf('0::/user.slice/user-1000.slice/user@1000.service/session.slice/org.gnome.Shell@wayland.service') === null, 'never the shell\'s');
+    check(N.scopeOf('0::app.slice/app-x.scope') === null && N.scopeOf('0::/system.slice/foo/app.slice/app-x.scope') === null, 'only this account\'s, by a full path');
+    check(N.sessionOf('4242 (my prog) (x) S 100 4242 4200 0 -1') === 4200 && N.sessionOf('garbage') === 0, 'the session in a stat line');
     check(N.scopeOf(`0::${slice}/app-gnome-kitty-99.scope/sub`) === null, 'not inside a scope');
     check(N.scopeOf('0::/user.slice/user-1000.slice/session-2.scope') === null && N.scopeOf(null) === null, 'not a session');
     const element = {id: 'im.riot.Riot.desktop', name: 'Element'}, music = {id: 'org.gnome.Music.desktop', name: 'Music'};
@@ -356,6 +365,17 @@ const config = {config: {keepTyping: true}};
     await N.freeze(scope);
     check(files.get('/run/user/1000/amethystora/resting') === `${scope}\n`, 'the list names the scope frozen');
     check(files.get(file) === '1\n', 'frozen');
+    // The list cannot be written: nothing is frozen unrecorded
+    failList = true;
+    writes.length = 0;
+    check(await N.freeze(scope) === false && !writes.some(w => w[0] === file) && N.frozen.size === 0, 'no list, no freeze');
+    failList = false;
+    // The shell is going away: all that is frozen is thawed before it returns
+    await N.freeze(scope);
+    writes.length = 0;
+    N.thawNow();
+    check(writes.length === 1 && writes[0][0] === file && writes[0][1] === '0' && N.frozen.size === 0 && !files.has('/run/user/1000/amethystora/resting'), 'thawed at once at the end');
+    await N.freeze(scope);
     // A shell that died with the scope frozen: the next one thaws what the list names, and only app scopes, then removes the list
     const D = await load('naps.js', stands());
     files.set('/run/user/1000/amethystora/resting', `${scope}\n/sys/../etc/passwd\n${slice}/../x.scope\nnot a path\n`);
