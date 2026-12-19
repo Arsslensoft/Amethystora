@@ -1252,6 +1252,16 @@ PRESENT_SCHEMA=org.gnome.shell.extensions.amethystora-ui.present
     "${UI_EXTENSION}/modules/present.js" "${UI_EXTENSION}/modules/present" "${UI_EXTENSION}/modules/deskwidgets.js" \
     "${UI_EXTENSION}/modules/screenshot" "${UI_EXTENSION}/schemas/${PRESENT_SCHEMA}.gschema.xml" \
     /usr/share/amethystora/themed/shell-present.css.tpl)" ]] || { echo "present names another maker's feature"; exit 1; }
+# Clean room, rounds 8 and 9: the tiling's modules (the ones these rounds added are arrivals, back, carry, depth, folds, naps, pairs, whole and
+# widths; the grep is on the whole tiling, which was clean before them and stays so), its sheet and its schema name no other tiler's or desktop's
+# product, in what a person sees or in what a thing is called. A format is named by what it is, never by the product that writes it
+OTHER_MAKERS='\b(paperwm|niri|sway|swayfx|hyprland|i3wm|i3|bspwm|awesomewm|xmonad|pop[ _-]?shell|forge|krohnkite|aerospace|yabai|komorebi)\b|macos|mac os|tahoe|genie|mission control|spotlight|launchpad|quick look|stage manager|exposé'
+for module in arrivals back carry depth folds naps pairs whole widths; do
+    test -s "${UI_EXTENSION}/modules/tiling/${module}.js"
+done
+[[ -z "$(grep -rniE "${OTHER_MAKERS}" "${UI_EXTENSION}/modules/tiling.js" "${UI_EXTENSION}/modules/tiling" "${UI_EXTENSION}/stylesheets/tiling.css" \
+    "${UI_EXTENSION}/schemas/org.gnome.shell.extensions.amethystora-ui.tiling.gschema.xml" /usr/share/amethystora/themed/shell-tiling.css.tpl)" ]] ||
+    { echo "the tiling names another maker's product"; exit 1; }
 for file in modules/present.js modules/present/mark.js modules/present/scribble.js modules/deskwidgets.js \
     modules/screenshot/pins.js modules/screenshot/picture.js stylesheets/present.css stylesheets/deskwidgets.css; do
     test -s "${UI_EXTENSION}/${file}"
@@ -1918,6 +1928,12 @@ grep -nE '_sync|file_get_contents' /usr/libexec/amethystora-move-in-share && fal
 test -x /usr/libexec/amethystora-dotfiles
 grep -q '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just
 bash /ctx/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
+# ...and no product in what a person sees of it. The two parsers read formats (a line of `bindsym`, a section in braces), which they must name to
+# read them and never by the product that writes them: the helper's own words (what it says through _(), say() and print()), the manual's page and the line
+# of the recipe in the list, the same names as above
+[[ -z "$({ grep -ohE '(_|say|print)\(f?"([^"\\]|\\.)*"' /usr/libexec/amethystora-dotfiles; cat /usr/share/amethystora/manual/dotfiles.md
+    grep -B4 '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just; } | grep -iE "${OTHER_MAKERS}")" ]] ||
+    { echo "Bring your dotfiles names another maker's product to the person"; exit 1; }
 # Set up with your phone (R9-14): a window of the apps' one program (a hard link), the camera's reading shared with the Vault, the page's one listener
 # told to the watcher, the firewall helper that opens its port for a session, and an entry in Control that is offered only with a camera and Wi-Fi
 test -x /usr/bin/amethystora-phone-setup
