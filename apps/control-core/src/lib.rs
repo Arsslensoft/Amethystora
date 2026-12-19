@@ -165,6 +165,26 @@ pub struct Disk {
     pub actions: Vec<PoolAction>,
 }
 
+/// The one step beside an unavailable entry's reason (R8-16): the entry of the list it waits for, or the page of Security
+/// whose switch it needs, which the window only opens
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fix {
+    Entry(String),
+    Security(String),
+}
+
+impl Fix {
+    /// entry:ID or security:PAGE, in the list's own words; anything else is no step at all
+    pub fn parse(text: &str) -> Option<Fix> {
+        let word = |s: &str, extra: bool| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_lowercase() || (extra && (b.is_ascii_digit() || b == b'-')));
+        match text.split_once(':')? {
+            ("entry", id) if word(id, true) => Some(Fix::Entry(id.to_string())),
+            ("security", page) if word(page, false) => Some(Fix::Security(page.to_string())),
+            _ => None,
+        }
+    }
+}
+
 /// An entry of the list, as amethystora-control-list's item() makes it, with what its kind adds
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Item {
@@ -178,6 +198,8 @@ pub struct Item {
     pub detail: Option<String>,
     pub available: bool,
     pub reason: Option<String>,
+    /// The one step that makes it available again (R8-16), as the list gives it: entry:ID or security:PAGE
+    pub fix: Option<Fix>,
     pub manual: Option<String>,
     pub usage: Option<String>,
     pub choices: Vec<Choice>,
@@ -308,6 +330,7 @@ fn item(value: &Value) -> Item {
         detail: text(field("detail")),
         available: truthy(field("available")),
         reason: text(field("reason")),
+        fix: text(field("fix")).as_deref().and_then(Fix::parse),
         manual: text(field("manual")),
         usage: text(field("usage")),
         choices: array(field("choices")).iter().map(choice).collect(),
@@ -932,6 +955,7 @@ mod tests {
          "choices": [{"value": "on", "title": "On", "text": null, "terminal": false, "command": ["ame", "desktop", "greeting", "on"]},
                      {"value": "off", "title": "Off", "text": null, "terminal": true, "command": ["ame", "desktop", "greeting", "off"]}]},
         {"page": "apps", "id": "gaming", "kind": "switch", "title": "Games", "state": "off", "available": false, "reason": "No",
+         "fix": "entry:greeting",
          "choices": [{"value": "on", "title": "On", "terminal": true, "command": ["ame", "apps", "gaming", "on"]}]},
         {"page": "apps", "id": "cli", "kind": "action", "title": "Tools", "available": true, "terminal": true, "command": ["ame", "apps", "cli"], "button": "Install…"},
         {"page": "apps", "id": "bad", "kind": "action", "title": "Bad", "available": true, "terminal": false, "command": ["ame", 3]},
@@ -1283,5 +1307,16 @@ mod tests {
         // A list that would put anything else among the arguments is not followed
         let leaky = parse_list(&KEYS_JSON.replace(r#""{key}", "{accel}"]"#, r#""{key}", "{accel}", "{title}"]"#)).unwrap();
         assert_eq!(keybinding(Some(&leaky), "set", MEDIA, "previous", "<Super>n"), Err(Refusal::Refused));
+    }
+
+    #[test]
+    fn a_fix_is_an_entry_or_a_page_of_security_and_nothing_else() {
+        assert_eq!(list().find("gaming").and_then(|item| item.fix.clone()), Some(Fix::Entry("greeting".into())));
+        assert_eq!(list().find("greeting").and_then(|item| item.fix.clone()), None);
+        assert_eq!(Fix::parse("entry:sound-presets"), Some(Fix::Entry("sound-presets".into())));
+        assert_eq!(Fix::parse("security:network"), Some(Fix::Security("network".into())));
+        for bad in ["", "entry:", "entry:A", "entry:a b", "security:net-work", "security:../x", "command:rm", "entry", "entry:x:y"] {
+            assert_eq!(Fix::parse(bad), None, "{bad}");
+        }
     }
 }

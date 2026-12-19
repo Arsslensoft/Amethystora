@@ -128,7 +128,8 @@ fn change_to(cache: &Cache, jobs: &Jobs, entry: &str, value: &str, undoing: Opti
         ));
     }
     let argv: Vec<&str> = planned.argv.iter().map(String::as_str).collect();
-    let output = run::run(&argv, Duration::from_secs(300));
+    // `ame` keeps what it changed in the settings' history as the agent's (R8-17)
+    let output = run::run_env(&argv, &[("AMETHYSTORA_BY", "agent")], Duration::from_secs(300));
     record["result"] = json!(if output.ok() { "ok" } else { "failed" });
     history::record(&record)?;
     let now = read_list(cache).ok().and_then(|list| list.find(entry).and_then(|item| item.state.clone()));

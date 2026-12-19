@@ -331,6 +331,7 @@ impl Control {
             ("agent", "sparkle", t!("AI agent")),
             ("system", "chip", t!("System")),
             ("setup", "file", t!("Your setup")),
+            ("history", "refresh", t!("History")),
         ] {
             let button = NavButton::new(icon(name, 20), &title, 12);
             let me = me.clone();
@@ -730,6 +731,28 @@ impl Control {
                 this.render();
             }
         });
+    }
+
+    /// The title of another entry of the list, for the step beside a reason (R8-16): only one the list has now
+    fn title_of(&self, id: &str) -> Option<String> {
+        self.known().and_then(|list| list.find(id).map(|item| item.title.clone()))
+    }
+
+    /// The step beside a reason (R8-16): the page of the entry it waits for, scrolled to that entry's card
+    fn go_to(self: &Rc<Self>, id: &str) {
+        let Some(page) = self.known().and_then(|list| list.find(id).and_then(|item| backend::PAGES.iter().find(|page| **page == item.page).copied())) else {
+            return;
+        };
+        self.show(page);
+        self.state.borrow_mut().reveal = Some(id.to_string());
+        self.reveal();
+    }
+
+    /// Security, on the page whose switch an entry needs (R8-16): the window opens it and changes nothing there
+    fn open_security(&self, page: &str) {
+        if amethystora_control_core::Fix::parse(&format!("security:{page}")).is_some() {
+            process::launch("amethystora-security", &[page]);
+        }
     }
 
     /// The window another link opens, each by the one command that opens it

@@ -13,7 +13,7 @@
 #
 # Each entry is made by item():
 #
-#   {page, id, kind, group, title, text, state, detail, available, reason, manual, usage, choices, ...}
+#   {page, id, kind, group, title, text, state, detail, available, reason, fix, manual, usage, choices, ...}
 #
 # where kind is switch (its choices are on and off), choice, range, action, link, themes, theme-maker, wallpapers,
 # widgets, webapps, shortcuts, trust-image or setup, each of which the window knows how to draw. A choice is
@@ -124,12 +124,15 @@ CHOICES=()
 # Set before item() and cleared by it: an action's command, whether it opens in a terminal and the words
 # on its button, what else the window needs to draw the entry (a JSON object), why it is not available
 # here, a sentence under its state, and the command to type for the same thing in a terminal. GROUP, the
-# sub-heading on the page, stays until it is set again.
+# sub-heading on the page, stays until it is set again. FIX is the one step that makes an entry available again
+# (R8-16), said beside its reason: entry:ID, the entry of this list that it waits for, or security:PAGE, the page of
+# Security whose switch it needs (the window only opens Security; it never changes a security setting).
 COMMAND=()
 TERMINAL=true
 BUTTON=""
 EXTRA=""
 REASON=""
+FIX=""
 DETAIL=""
 GROUP=""
 USAGE=""
@@ -155,7 +158,7 @@ item() {
     # Neither separator may be in a field or a command word (the choices were cleaned as they were made, and
     # hold the unit separator on purpose)
     local -a own=("${page}" "${id}" "${kind}" "${GROUP}" "${title}" "${text}" "${state}" "${DETAIL}" "${REASON}"
-        "${manual}" "${USAGE}" "${BUTTON}" "${TERMINAL}" "${extra}")
+        "${manual}" "${USAGE}" "${BUTTON}" "${TERMINAL}" "${extra}" "${FIX}")
     local -a words=("${COMMAND[@]}")
     own=("${own[@]//[$'\x1e\x1f']/}")
     words=("${words[@]//[$'\x1e\x1f']/}")
@@ -168,6 +171,7 @@ item() {
     BUTTON=""
     EXTRA=""
     REASON=""
+    FIX=""
     DETAIL=""
     USAGE=""
 }
@@ -527,6 +531,9 @@ read_in_background app-looks /usr/libexec/amethystora-app-look list --json
 read_in_background startup /usr/libexec/amethystora-startup list --json
 read_in_background tidy-downloads systemctl --user is-enabled amethystora-tidy-downloads.timer
 gsettings_read backup-disk org.gnome.shell.extensions.amethystora-ui.backupdisk ask
+# Your settings' history and the setup file applied when saved (R8-17, R9-11)
+gsettings_read setup-keys org.gnome.shell.extensions.amethystora-ui.setup
+read_in_background settings-history /usr/libexec/amethystora-settings-history list --json
 gsettings_in_background
 # Each is waited for where it is first read (need)
 
@@ -880,8 +887,21 @@ USAGE="ame desktop mono-font FAMILY"
 item appearance mono-font choice "${ gettext "Monospace font"; }" \
     "${ gettext "The font of the terminal, of code and of Text Editor."; }" "${MONO_SET}" styles#fonts
 
+# Type that looks right (R9-03): how letters are drawn, one choice for every screen (the account's file, as the theme library reads it)
+LETTERS=balanced
+[[ "$(head -n1 "${CONFIG_DIR}/letters" 2>/dev/null)" == @(sharp|print) ]] && LETTERS="$(head -n1 "${CONFIG_DIR}/letters")"
+choice sharp "${ gettext "Sharp"; }" "${ gettext "Thin strokes snapped to the pixels: crisp on a dense screen, light on a plain one."; }" false \
+    ame desktop letters sharp
+choice balanced "${ gettext "Balanced"; }" "${ gettext "As the image draws them."; }" false ame desktop letters balanced
+choice print "${ gettext "Like print"; }" "${ gettext "Fuller strokes, as some other systems draw them: easier for long reading. Complete after you log in again."; }" false \
+    ame desktop letters print
+USAGE="ame desktop letters sharp|balanced|print"
+item appearance letters choice "${ gettext "How letters are drawn"; }" \
+    "${ gettext "On every screen. This window shows the change as you pick."; }" "${LETTERS}" styles#how-letters-are-drawn
+
 if [[ -z "${THEME}" ]]; then
     REASON="${ gettext "Pick a theme first: each theme has wallpapers of its own."; }"
+    FIX=entry:theme
 fi
 CURRENT_PICTURE="${ readlink "${CURRENT_BACKGROUND}" 2>/dev/null || true; }"
 OPENING="${ first_path "${CURRENT_THEME_DIR}/backgrounds.list"; }"
@@ -971,7 +991,7 @@ item appearance theme-maker theme-maker "${ gettext "Make a theme"; }" \
     "" make-a-theme#make-a-theme
 
 # A look in one file: shared any time; opened only while the account turned that on
-[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first."; }"
+[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first."; }" FIX=entry:theme
 COMMAND=(ame desktop theme share)
 TERMINAL=true
 BUTTON="${ gettext "Share"; }"
@@ -999,7 +1019,7 @@ OWN_PICTURE=""
 [[ -n "${THEME}" ]] && OWN_PICTURE="${ first_path "${ theme_source_dir "${THEME}"; }/backgrounds.list"; }"
 # A theme with no pictures of its own opens on the one drawn from its palette
 [[ -z "${OWN_PICTURE}" && -f "${CURRENT_THEME_DIR}/wallpaper.svg" ]] && OWN_PICTURE="${CURRENT_THEME_DIR}/wallpaper.svg"
-[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first: the drawings are in its colours."; }"
+[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first: the drawings are in its colours."; }" FIX=entry:theme
 need patterns
 mapfile -t -O "${#CHOICES[@]}" CHOICES < <(
     {
@@ -1014,7 +1034,7 @@ USAGE="ame desktop pattern PATTERN|shuffle|off"
 item appearance pattern wallpapers "${ gettext "Drawn wallpapers"; }" \
     "${ gettext "Seven patterns drawn in the theme's colours, drawn again when the theme or the accent changes. Daylight shows them at dawn, day, dusk and night."; }" \
     "${PATTERN_SET:-off}" wallpapers#drawn-wallpapers
-[[ -n "${PATTERN_SET}" ]] || REASON="${ gettext "Choose a drawn wallpaper first."; }"
+[[ -n "${PATTERN_SET}" ]] || REASON="${ gettext "Choose a drawn wallpaper first."; }" FIX=entry:pattern
 COMMAND=(ame desktop pattern shuffle)
 TERMINAL=false
 BUTTON="${ gettext "Shuffle"; }"
@@ -1044,7 +1064,7 @@ item appearance day-night choice "${ gettext "Light by day, dark by night"; }" \
     "${ gettext "A theme with a light and a dark side switches to its light side when the day starts and to its dark side when the night does."; }" \
     "${DAY_NIGHT}" wallpapers#light-by-day-dark-by-night
 for which in day night; do
-    [[ "${DAY_NIGHT}" == hours ]] || REASON="${ gettext "Choose Hours you choose first."; }"
+    [[ "${DAY_NIGHT}" == hours ]] || REASON="${ gettext "Choose Hours you choose first."; }" FIX=entry:day-night
     if [[ "${which}" == day ]]; then
         EXTRA="${| object min 0 max 23 step 1 unit '"h"' terminal false \
             command "${| words ame desktop day-night hours "{value}" "${NIGHT_STARTS}"; }"; }"
@@ -1242,7 +1262,7 @@ else
     REASON="${ gettext "No sound output is in use."; }"
 fi
 audio_reason
-[[ "${ audio_onoff sound-presets; }" == on ]] || REASON="${ gettext "Sound presets are off."; }"
+[[ "${ audio_onoff sound-presets; }" == on ]] || REASON="${ gettext "Sound presets are off."; }" FIX=entry:sound-presets
 choice flat "${ gettext "Flat"; }" "${ gettext "As it comes"; }" false ame desktop sound-preset flat
 choice laptop "${ gettext "Laptop"; }" "${ gettext "Fills out thin speakers"; }" false ame desktop sound-preset laptop
 choice speech "${ gettext "Speech"; }" "${ gettext "Voices and podcasts clearer"; }" false ame desktop sound-preset speech
@@ -1407,7 +1427,7 @@ item desktop window-settings-resize-right switch "${ gettext "Resize with the ri
     "${ gettext "With the drag key held."; }" "${RESIZE_RIGHT}" windows#window-settings
 switch_choices false ame desktop window-settings attach-dialogs
 USAGE="ame desktop window-settings attach-dialogs on|off"
-[[ "${LAYOUT}" == tiling ]] && REASON="${ gettext "The tiling keeps dialogs apart while it is on."; }"
+[[ "${LAYOUT}" == tiling ]] && REASON="${ gettext "The tiling keeps dialogs apart while it is on."; }" FIX=entry:layout
 if [[ "${ mutter_key attach-modal-dialogs; }" == true ]]; then ATTACH=on; else ATTACH=off; fi
 item desktop window-settings-attach-dialogs switch "${ gettext "Dialogs stay attached"; }" \
     "${ gettext "A dialog moves with its window."; }" "${ATTACH}" windows#window-settings
@@ -2003,7 +2023,8 @@ item desktop hello switch "${ gettext "A greeting for a new account"; }" \
     "${ gettext "Its first login says hello in every language Amethystora speaks, once, and then goes on to Pick a look. Any key goes straight on."; }" \
     "${ [[ "${ said hello; }" == true ]] && echo on || echo off; }" login#the-first-login
 hello_reason
-[[ "${ said hello; }" == true ]] || REASON="${REASON:-${ gettext "The greeting is off."; }}"
+# Its own reason, with the step that turns it on; "not installed" has no step
+if [[ "${ said hello; }" != true && -z "${REASON}" ]]; then REASON="${ gettext "The greeting is off."; }" FIX=entry:hello; fi
 TERMINAL=false
 COMMAND=(ame desktop hello show)
 BUTTON="${ gettext "Show it"; }"
@@ -2615,14 +2636,14 @@ if [[ "${ [[ "$(<"${HARDENING_ON:-/etc/amethystora/hardening-on}")" == *remote-s
 else
     SHARING_REASON="${ gettext "Turn it on in Security first: Network, Let another computer see or extend this screen (ame security remote-screen on)."; }"
 fi
-REASON="${SHARING_REASON}"
+REASON="${SHARING_REASON}" FIX=security:network
 choice on "${ON}" "" true ame desktop second-screen on
 choice off "${OFF}" "" false ame desktop second-screen off
 USAGE="ame desktop second-screen on|off"
 item desktop second-screen switch "${ gettext "Another screen from what you have"; }" \
     "${ gettext "An old laptop or tablet becomes a second screen over your home network, with any remote desktop (RDP) app and a code shown here. Its keyboard and pointer can use this whole computer. It ends when you lock the screen."; }" \
     "${ [[ "$(<"${HOME}/.local/state/amethystora/share-screen/mode")" == second-screen ]] 2>/dev/null && echo on || echo off; }" calls#another-screen-from-what-you-have
-REASON="${SHARING_REASON}"
+REASON="${SHARING_REASON}" FIX=security:network
 choice on "${ON}" "" true ame desktop help-me on
 choice off "${OFF}" "" false ame desktop help-me off
 USAGE="ame desktop help-me on|off"
@@ -2892,7 +2913,7 @@ item desktop phone-computers switch "${ gettext "Pair with other computers"; }" 
 
 # The phone, a little further (plans/ui-ideas/spec-phone.md): ring it, even on silent, while the phone link is on; music
 # from either side and the phone as a slide clicker, each offered and off
-[[ "${PHONE}" == on ]] || REASON="${ gettext "Turn Phone pairing on first."; }"
+[[ "${PHONE}" == on ]] || REASON="${ gettext "Turn Phone pairing on first."; }" FIX=entry:phone
 COMMAND=(ame desktop phone ring)
 TERMINAL=false
 BUTTON="${ gettext "Ring"; }"
@@ -3243,6 +3264,7 @@ item agent agent switch "${ gettext "Agentic features"; }" \
 if [[ "${CHANGES_ON}" == true ]]; then CHANGES=on; else CHANGES=off; fi
 if [[ "${AGENTIC}" != true ]]; then
     REASON="${ gettext "Turn the agentic features on first."; }"
+    FIX=entry:agent
 elif [[ "${CEILING}" != act ]]; then
     REASON="${ gettext "An administrator allows the agent only to know on this machine."; }"
 fi
@@ -3266,7 +3288,7 @@ while IFS=$'\t' read -r agent state title; do
     choice "${agent}" "${title}" "${words}" false ame agent use "${agent}"
     [[ "${agent}" != "${CHOSEN}" || "${state}" == installed ]] || MISSING="${title}"
 done < <(said agents)
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 AGENT_IDS=""
 first=true
 while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -3292,7 +3314,7 @@ COMMAND=(ame agent history)
 TERMINAL=false
 BUTTON="${ gettext "Show"; }"
 USAGE="ame agent history"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 item agent agent-history action "${ gettext "What the agent changed"; }" \
     "${ gettext "Every change the agent's tools made, newest first, each with its id for undoing it."; }" "" agent-control#history-and-undo
 
@@ -3301,14 +3323,14 @@ item agent agent-history action "${ gettext "What the agent changed"; }" \
 AGENT_UI="${ said agent-ui; }"
 if [[ "${ value_of "${AGENT_UI}" ask-selection "(.*)\$"; }" == *"'<"* ]]; then SELECTION=on; else SELECTION=off; fi
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent selection
 USAGE="ame agent selection on|off"
 item agent agent-selection switch "${ gettext "Ask about a selection"; }" \
     "${ gettext "Select text in any window and press Super+Shift+A: the agent gets it, quoted as data, with your question, in a terminal."; }" \
     "${SELECTION}" agent-desktop#asking-about-a-selection
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent pill
 USAGE="ame agent pill on|off"
 item agent agent-pill switch "${ gettext "The agent's changes in the live pill"; }" \
@@ -3319,28 +3341,28 @@ item agent agent-pill switch "${ gettext "The agent's changes in the live pill";
 # the line about what it reads, pictures and files for it, and little routines
 if [[ "${ value_of "${AGENT_UI}" ask-here "(.*)\$"; }" == *"'<"* ]]; then ASK_HERE=on; else ASK_HERE=off; fi
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-here
 USAGE="ame agent ask-here on|off"
 item agent agent-ask-here switch "${ gettext "Ask the agent in the pill"; }" \
     "${ gettext "Super+/ opens a field in the pill's card: the agent answers there, looking at this computer with its tools that only read, and changes nothing. Your words go to its maker."; }" \
     "${ASK_HERE}" agent-desktop#asking-in-the-pill
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-questions
 USAGE="ame agent ask-questions on|off"
 item agent agent-ask-questions switch "${ gettext "The agent's questions in the pill"; }" \
     "${ gettext "When the agent's tools ask to run a command, the question is a card in the pill with the exact command, Allow and Not now. A password for a root command is still asked by sudo. Off, they ask in a terminal."; }" \
     "${ onoff_of "${AGENT_UI}" ask-questions; }" agent-desktop#questions-in-the-pill
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent doing
 USAGE="ame agent doing on|off"
 item agent agent-doing switch "${ gettext "What the agent is reading, in the pill"; }" \
     "${ gettext "While the agent's tools read, the pill says which one in a few words, with a tick when it is done. Only the tool's name, never what it read."; }" \
     "${ onoff_of "${AGENT_UI}" doing; }" agent-desktop#what-it-is-doing
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-about
 USAGE="ame agent ask-about on|off"
 item agent agent-ask-about switch "${ gettext "Ask about a picture or a file"; }" \
@@ -4093,6 +4115,9 @@ GROUP=""
 
 # --- Your setup ------------------------------------------------------------------------------------
 
+# The setup schema's keys: the settings' history (R8-17) and the file applied when saved (R9-11)
+setup_key() { value_of "${ said setup-keys; }" "$1" "(.*)\$"; }
+
 SETUP="${CONFIG_DIR}/setup.json"
 SAVED=""
 [[ -f "${SETUP}" ]] && SAVED="$(stat -c %Y "${SETUP}" 2>/dev/null)"
@@ -4104,6 +4129,14 @@ USAGE="ame setup save|diff|apply"
 item setup setup-file setup "${ gettext "Your setup file"; }" \
     "${ gettext "Your image, apps, containers, extensions, theme and the settings you changed, in one file to keep, compare and apply here or on another machine."; }" \
     "${ [[ -n "${SAVED}" ]] && echo saved; }" setup
+# Edit it as text, see it at once (R9-11; offered, off): Amethystora UI's setuplive module watches the one file while this is on
+if [[ "${ setup_key live; }" == true ]]; then SETUP_LIVE=on; else SETUP_LIVE=off; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame setup live
+USAGE="ame setup live on|off"
+item setup setup-live switch "${ gettext "Apply the file as you save it"; }" \
+    "${ gettext "Save setup.json in any editor and the desktop changes at once. A mistake shows in a notification, with nothing changed; apps the file adds still wait for Apply, which asks first."; }" \
+    "${SETUP_LIVE}" setup#edit-it-as-text
 
 if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
     COMMAND=(ame restore-setup)
@@ -4113,6 +4146,50 @@ if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
         "${ gettext "On a new machine: the image, apps, containers and theme of your last backup, each step chosen first."; }" \
         "" backups
 fi
+
+# --- History ---------------------------------------------------------------------------------------
+
+# Settings with a past (R8-17): what Control, ame, the AI agent and the setup file changed, newest first, each with the value
+# before and Put back, which runs the same `ame` command a terminal would. The helper keeps only its allow-list
+# (amethystora-settings-history); the newest fifty are shown here, `ame setup history` lists them all.
+if [[ "${ setup_key history; }" == false ]]; then HISTORY=off; else HISTORY=on; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+GROUP=""
+switch_choices false ame setup history
+USAGE="ame setup history on|off"
+item history history switch "${ gettext "Keep a history of your settings"; }" \
+    "${ gettext "What Control, ame, the AI agent and your setup file change in the desktop's settings, with what each was before. Only Amethystora's own settings and the GNOME ones Control changes, never a name, a place or a secret, kept on this computer for 90 days."; }" \
+    "${HISTORY}" control#settings-with-a-past
+HISTORY_ROWS=""
+if [[ "${ ended settings-history; }" == 0 ]]; then
+    HISTORY_ROWS="${ jq -c --arg back "${ gettext "Put back"; }" '
+        {rows: [.rows[:50][] | {id: .id, title: .title,
+            text: ([(.from + " → " + .to), .by, (.time | strflocaltime("%Y-%m-%d %H:%M"))] | join(" · ")),
+            state: "plain",
+            actions: [{id: "put-back", title: $back, terminal: false, command: ["ame", "setup", "history", "put-back", .id]}]}]}
+        | . + {count: (.rows | length)}' <<<"${ said settings-history; }" 2>/dev/null; }"
+else
+    REASON="${ gettext "The history could not be read."; }"
+fi
+if [[ -n "${HISTORY_ROWS}" ]]; then
+    count="${HISTORY_ROWS##*\"count\":}"
+    count="${count%\}}"
+    [[ "${count}" != 0 ]] || DETAIL="${ gettext "Nothing has changed yet."; }"
+    EXTRA="${HISTORY_ROWS}"
+else
+    EXTRA='{"rows": []}'
+fi
+USAGE="ame setup history"
+item history settings-history rows "${ gettext "What changed"; }" \
+    "${ gettext "Newest first. Put back sets the value it had before, and is kept here too."; }" \
+    "" control#settings-with-a-past
+COMMAND=(ame setup history forget)
+TERMINAL=false
+BUTTON="${ gettext "Forget…"; }"
+EXTRA='{"danger": true}'
+USAGE="ame setup history forget"
+item history history-forget action "${ gettext "Forget the history"; }" \
+    "${ gettext "Deletes what was kept. Your settings stay as they are."; }" "" control#settings-with-a-past
 
 # --- Elsewhere -------------------------------------------------------------------------------------
 
@@ -4129,13 +4206,14 @@ BACKUPS=false
 # breaks a character that its reads of standard input cut in two
 ITEM='def text: if . == "" then null else . end;
     def item: split("\u001e") as $f
-        | ($f[14] | tonumber) as $count
-        | ($f[15:$count + 15] | map(if startswith("{") then fromjson else split("\u001f")
+        | ($f[15] | tonumber) as $count
+        | ($f[16:$count + 16] | map(if startswith("{") then fromjson else split("\u001f")
             | {value: .[0], title: .[1], text: (.[2] | text), terminal: (.[3] == "true"), command: .[4:]} end)) as $choices
-        | $f[$count + 15:] as $command
+        | $f[$count + 16:] as $command
         | {page: $f[0], id: $f[1], kind: $f[2], group: ($f[3] | text), title: $f[4], text: ($f[5] | text),
            state: ($f[6] | text), detail: ($f[7] | text), available: ($f[8] == ""), reason: ($f[8] | text),
            manual: ($f[9] | text), usage: ($f[10] | text)}
+        + (if $f[8] != "" and ($f[14] | test("^(entry:[a-z0-9-]+|security:[a-z]+)$")) then {fix: $f[14]} else {} end)
         + (if $count > 0 then {$choices} else {} end)
         + (if ($command | length) > 0 then {terminal: ($f[12] | fromjson), $command, button: ($f[11] | text)} else {} end)
         + ($f[13] | fromjson);'
@@ -4164,8 +4242,9 @@ declare -A HEADINGS=(
     [system]="${ gettext "System"; }"
     [keyboard]="${ gettext "Keyboard"; }"
     [setup]="${ gettext "Your setup"; }"
+    [history]="${ gettext "History"; }"
 )
-for page in appearance desktop keyboard apps agent system setup; do
+for page in appearance desktop keyboard apps agent system setup history; do
     printf '\n  %s\n' "${HEADINGS[${page}]}"
     jq -r --arg page "${page}" \
         'select(.page == $page and .kind != "link")

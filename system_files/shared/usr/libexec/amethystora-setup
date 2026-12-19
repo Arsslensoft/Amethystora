@@ -5,6 +5,7 @@
 #   amethystora-setup save [FILE]                      write this machine's setup to FILE ("-" prints it)
 #   amethystora-setup diff [--json] [FILE]             what the machine and the file disagree on
 #   amethystora-setup apply [--remove] [--yes] [FILE]  bring the machine in line with the file
+#   amethystora-setup apply --live [FILE]              its settings only, asking nothing: the file was just saved (R9-11)
 #
 # FILE is ~/.config/amethystora/setup.json unless one is named. It is what amethystora-setup-manifest
 # writes, less what describes the machine rather than the setup (its name, the account, the time), and
@@ -25,7 +26,7 @@
 #                bars, today, breaks, search, emoji, bezel, audio, sound, wm, mutter, look, transitions, hints, appgrid,
 #                focus, power,
 #                access, touch, present, screenshot, deskwidgets, shelf, desks,
-#                quit, privacy, tools, input, keyboard, paste, keys, rest, hello, guide, living, backupdisk, interface, calendar}: the window
+#                quit, privacy, tools, input, keyboard, paste, keys, rest, hello, setup, guide, living, backupdisk, interface, calendar}: the window
 #                layout, the dock's apps, the keys of
 #                keybindings (the image's custom keybindings by their id, never a command), the tiling's
 #                settings by their key in its schema (TILING_KEYS: numbers, switches and lists, never its
@@ -65,7 +66,7 @@
 #                the microphone's keys are keybindings), the keyboard GNOME keeps out of sight: each window's own layout and
 #                the xkb options (INPUT_KEYS), Num Lock at start and the repeat delay (KEYBOARD_KEYS), middle-click paste
 #                (PASTE_KEYS) and what Super alone opens (KEYS_KEYS; never accents, which look at what is typed), the
-#                resting screen and when it comes (REST_KEYS), the first login's greeting (HELLO_KEYS), the Manual's Show me (GUIDE_KEYS), the living wallpaper (LIVING_KEYS), and no other GNOME
+#                resting screen and when it comes (REST_KEYS), the first login's greeting (HELLO_KEYS), the settings' history and the setup file applied when saved (SETUP_KEYS), the Manual's Show me (GUIDE_KEYS), the living wallpaper (LIVING_KEYS), and no other GNOME
 #                setting (Reduce motion and High Contrast are GNOME's accessibility keys, left out). A file
 #                from before the tiling replaced PaperWM may still hold its gaps under paperwm, which are read
 #                as the tiling's when the file has no tiling of its own (a gap the tiling cannot take is left
@@ -255,7 +256,7 @@ LOOK_KEYS='{
     "accent-per-workspace": ["b"], "workspace-accents": ["as", "accents"],
     "pattern": ["s", ["off", "facets", "waves", "contour", "mesh", "grain", "dots", "bands"]],
     "day-night": ["b"], "day-night-times": ["s", ["night-light", "hours"]], "day-starts": ["d", 0, 23.99],
-    "night-starts": ["d", 0, 23.99]
+    "night-starts": ["d", 0, 23.99], "letters": ["s", ["sharp", "balanced", "print"]]
 }'
 # The first start's three switches: the reveal at login, the tips, and the app grid's row of the apps used most. Never
 # the tips' state file or the app grid's folders, which are GNOME's and may name another machine's apps.
@@ -348,6 +349,9 @@ REST_KEYS='{"enabled": ["b"], "after": ["i", 60, 1800]}'
 # The greeting at a new account's first login (R7-24)
 HELLO=org.gnome.shell.extensions.amethystora-ui.hello
 HELLO_KEYS='{"greet": ["b"]}'
+# Settings with a past and the setup file applied when it is saved (R8-17, R9-11)
+SETUP_SCHEMA=org.gnome.shell.extensions.amethystora-ui.setup
+SETUP_KEYS='{"history": ["b"], "live": ["b"]}'
 # The Manual's Show me
 GUIDE=org.gnome.shell.extensions.amethystora-ui.guide
 GUIDE_KEYS='{"show-me": ["b"]}'
@@ -497,7 +501,7 @@ if type != "object" then "it is not a JSON object" else
             "windows", "dock", "pill", "quick", "bars", "today", "breaks", "search", "emoji", "bezel", "audio", "sound",
             "wm", "mutter", "look", "transitions",
             "hints", "appgrid", "focus", "power", "access", "touch", "present",
-            "screenshot", "deskwidgets", "shelf", "desks", "quit", "privacy", "tools", "input", "keyboard", "paste", "keys", "rest", "hello", "guide", "living", "backupdisk", "interface", "calendar"]; "settings."),
+            "screenshot", "deskwidgets", "shelf", "desks", "quit", "privacy", "tools", "input", "keyboard", "paste", "keys", "rest", "hello", "setup", "guide", "living", "backupdisk", "interface", "calendar"]; "settings."),
         (if type == "object" then
             at("layout"; if IN("tiling", "classic") then empty else "settings.layout is tiling or classic" end),
             at("favorites"; each("settings.favorites";
@@ -678,6 +682,10 @@ if type != "object" then "it is not a JSON object" else
                 (if type == "object" then to_entries[] | select(.key | IN($hello | keys[])) | $hello[.key] as $spec
                     | if .value | valid($spec) then empty else "settings.hello.\(.key) is \(wanted($spec))" end
                  else empty end)),
+            at("setup"; only($setup | keys; "settings.setup."),
+                (if type == "object" then to_entries[] | select(.key | IN($setup | keys[])) | $setup[.key] as $spec
+                    | if .value | valid($spec) then empty else "settings.setup.\(.key) is \(wanted($spec))" end
+                 else empty end)),
             at("guide"; only($guide | keys; "settings.guide."),
                 (if type == "object" then to_entries[] | select(.key | IN($guide | keys[])) | $guide[.key] as $spec
                     | if .value | valid($spec) then empty else "settings.guide.\(.key) is \(wanted($spec))" end
@@ -725,11 +733,11 @@ check() {
         --argjson privacy "${PRIVACY_KEYS}" --argjson tools "${TOOLS_KEYS}" \
         --argjson input "${INPUT_KEYS}" --argjson keyboard "${KEYBOARD_KEYS}" --argjson paste "${PASTE_KEYS}" \
         --argjson superkeys "${KEYS_KEYS}" \
-        --argjson rest "${REST_KEYS}" --argjson hello "${HELLO_KEYS}" --argjson guide "${GUIDE_KEYS}" --argjson living "${LIVING_KEYS}" \
+        --argjson rest "${REST_KEYS}" --argjson hello "${HELLO_KEYS}" --argjson setup "${SETUP_KEYS}" --argjson guide "${GUIDE_KEYS}" --argjson living "${LIVING_KEYS}" \
         --argjson backupdisk "${BACKUPDISK_KEYS}" \
         --argjson interface "${INTERFACE_KEYS}" --argjson calendar "${CALENDAR_KEYS}" \
         "${TILING_JQ} ${CHECK}" 2>&1)" ||
-        die "$1 is not JSON."
+        die "$1 is not JSON: ${problems##*$'\n'}"
     [[ -z "${problems}" ]] ||
         die "$1 is not a setup file this version of Amethystora reads:"$'\n'"$(sed 's/^/  /' <<<"${problems}")"
 }
@@ -870,7 +878,7 @@ current() {
             jq -nc --arg k "${key}" --argjson v "${value:-null}" '{pill: {($k): $v}}'
         done < <(jq -r '.settings.pill // {} | keys[]' <<<"$1")
         for area in quick bars today breaks search emoji bezel audio sound wm mutter transitions hints appgrid focus power \
-            access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello guide living \
+            access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello setup guide living \
             backupdisk interface calendar; do
             case "${area}" in
                 input) schema="${INPUT}" ;;
@@ -905,6 +913,7 @@ current() {
                 tools) schema="${TOOLS}" ;;
                 rest) schema="${REST}" ;;
                 hello) schema="${HELLO}" ;;
+                setup) schema="${SETUP_SCHEMA}" ;;
                 guide) schema="${GUIDE}" ;;
                 living) schema="${LIVING}" ;;
                 backupdisk) schema="${BACKUPDISK}" ;;
@@ -927,7 +936,7 @@ current() {
         power: {}, access: {},
         touch: {}, present: {},
         screenshot: {}, deskwidgets: {}, shelf: {}, desks: {},
-        quit: {}, privacy: {}, tools: {}, input: {}, keyboard: {}, paste: {}, keys: {}, rest: {}, hello: {}, guide: {}, living: {},
+        quit: {}, privacy: {}, tools: {}, input: {}, keyboard: {}, paste: {}, keys: {}, rest: {}, hello: {}, setup: {}, guide: {}, living: {},
         backupdisk: {}, interface: {}, calendar: {}};
         . * $x)'
 }
@@ -948,6 +957,10 @@ look_value() {
         colours)
             value="$(source /usr/lib/amethystora/theme/lib.sh && colours_way)"
             jq -nc --arg v "${value}" 'if $v | IN("vivid", "soft", "mono") then $v else "off" end'
+            ;;
+        letters)
+            value="$(source /usr/lib/amethystora/theme/lib.sh && letters_way)"
+            jq -nc --arg v "${value}" '$v'
             ;;
         pattern)
             # The drawn wallpaper's pattern, never its seed, which Shuffle draws afresh
@@ -1077,7 +1090,7 @@ def brew($x; $k): $x.brew[$k] // [];
     (("quick", "bars", "today", "breaks", "search", "emoji", "bezel", "audio", "sound", "wm", "mutter", "transitions",
         "hints", "appgrid", "focus", "power",
         "access", "touch", "present",
-        "screenshot", "deskwidgets", "shelf", "desks", "quit", "privacy", "tools", "input", "keyboard", "paste", "keys", "rest", "hello", "guide", "living", "backupdisk", "interface", "calendar") as $a
+        "screenshot", "deskwidgets", "shelf", "desks", "quit", "privacy", "tools", "input", "keyboard", "paste", "keys", "rest", "hello", "setup", "guide", "living", "backupdisk", "interface", "calendar") as $a
     | ($fs[$a] // {} | to_entries[] | .key as $k | $now[$a][$k] as $v
         | select(.value != $v) | {area: $a, action: "set", key: $k, to: .value, from: $v}
         + if $v == null then {ok: false, why: "this machine has no such \({quick: "quick settings", bezel: "screen corners",
@@ -1159,7 +1172,7 @@ def text:
         or .area == "present" or .area == "screenshot" or .area == "deskwidgets"
         or .area == "shelf" or .area == "desks" or .area == "quit" or .area == "privacy" or .area == "tools"
         or .area == "input" or .area == "keyboard" or .area == "paste" or .area == "keys"
-        or .area == "rest" or .area == "hello" or .area == "guide" or .area == "living"
+        or .area == "rest" or .area == "hello" or .area == "setup" or .area == "guide" or .area == "living"
         or .area == "backupdisk"
         or .area == "interface" or .area == "calendar" then
         {quick: "quick settings'", bars: "the top bar's", today: "the calendar's", breaks: "the rest reminders'",
@@ -1173,7 +1186,7 @@ def text:
             privacy: "the privacy settings'", tools: "the tools'",
             input: "the input sources'", keyboard: "the keyboard's",
             paste: "middle-click paste's", keys: "the Super key's",
-            rest: "the resting screen's", hello: "the greeting's", guide: "Show me's", living: "the living wallpaper's",
+            rest: "the resting screen's", hello: "the greeting's", setup: "the history's and the setup file's", guide: "Show me's", living: "the living wallpaper's",
             backupdisk: "the backup disk's",
             interface: "the clock's and the text's", calendar: "the calendar's"}[.area]
         + " \(.key)"
@@ -1245,8 +1258,119 @@ diff_setup() {
     fi
 }
 
+# A setup file saved in an editor, applied as it is saved (R9-11; Amethystora UI's setuplive module runs it): the whole file is
+# checked first and nothing changes unless all of it is right (load dies, saying why, on stderr); then what the file says
+# about the settings, the look and the theme is set, and nothing is added, installed, enabled or taken away. One line of JSON says
+# what came of it: {set, waiting, failed}, waiting being what adds software (apps, packages, containers, extensions, the system)
+# and waits for `ame setup apply`, which asks.
+#
+# It must be cheap, since a person saves often: it never reads the machine's software (rpm-ostree, Flatpak, Homebrew, the
+# containers), and it reads the settings only for the keys the file changed since the last file it applied, kept in
+# LIVE_LAST (the file as normalised, 0600, in the account's state folder; `ame setup live on|off` forgets it). With none (the
+# first save after turning it on), every key the file names is read, and waiting counts what the file names of software, which
+# the terminal then sorts out. A key changed by hand and written in the file as it was in the last one is brought back by
+# `ame setup apply`, not by saving.
+LIVE_LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/setup-live.json"
+LIVE_JQ="$(
+    cat <<'EOF'
+# What differs from the old file, null where nothing does: a setting is compared whole (a value that is an object, a dock folder
+# among others, is written whole or not at all, never cut down to the part that changed), at the level of its area and key, and
+# one level deeper for the keybindings (schema, then key)
+def obj: if type == "object" then . else {} end;
+def nonempty: if length == 0 then null else . end;
+def keys_changed($new; $old):
+    reduce ($new | keys[]) as $k ({}; if $new[$k] == ($old | obj)[$k] then . else .[$k] = $new[$k] end);
+def settings_changed($new; $old):
+    reduce ($new | keys[]) as $a ({};
+        (if $a == "keybindings" and ($new[$a] | type) == "object" then
+            (reduce ($new[$a] | keys[]) as $s ({}; keys_changed($new[$a][$s]; (($old | obj)[$a] | obj)[$s]) as $c
+                | if $c == {} then . else .[$s] = $c end) | nonempty)
+         elif ($new[$a] | type) == "object" then (keys_changed($new[$a]; ($old | obj)[$a]) | nonempty)
+         elif $new[$a] == ($old | obj)[$a] then null
+         else $new[$a] end) as $c
+        | if $c == null then . else .[$a] = $c end) | nonempty;
+def entries($f):
+    [($f.flatpaks // {} | to_entries[] | .key as $i | .value[]? | "flatpak \($i) \(.app)"),
+     ($f.brew // {} | to_entries[] | .key as $k | .value[]? | "brew \($k) \(.)"),
+     ($f.containers // [] | .[] | "container \(.name)", (.packages // [] | .[] | "package \(.)")),
+     ($f.extensions // [] | .[] | "extension \(.)"),
+     ($f.image // empty | "image \(.name):\(.stream)")];
+{
+    settings: settings_changed($file.settings // {}; $last.settings),
+    theme: (if $file.theme == null or $file.theme == $last.theme then null else $file.theme end),
+    waiting: (if $last == null then 0 else ((entries($file) - entries($last)) | length) end)
+}
+EOF
+)"
+
+# The file kept as the base of the next save: written in the account's state folder, readable by it alone, through a new file
+# that is not there beforehand (never over a link or a file somebody left)
+live_keep() {
+    local new="${LIVE_LAST}.new"
+    mkdir -p "$(dirname "${LIVE_LAST}")" 2>/dev/null || return 0
+    rm -f "${new}"
+    (umask 077 && set -C && jq -c . <<<"$1" >"${new}" && mv -f "${new}" "${LIVE_LAST}") 2>/dev/null || rm -f "${new}"
+}
+
+# The base when saving applied as it is saved is turned on (ame setup live on): the file's software, as it names it now, so that
+# the first save counts only what it adds, and no setting, so that the first save reads and sets every key the file names. Nothing
+# if there is no file or it is wrong (that is said by the first save)
+live_base() {
+    local file="${1:-${DEFAULT_FILE}}" norm
+    [[ -f "${file}" ]] || return 0
+    (load "${file}") >/dev/null 2>&1 || return 0
+    norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}" | jq -c 'del(.settings, .theme)')" || return 0
+    live_keep "${norm}"
+}
+
+live() {
+    local file="${1:-${DEFAULT_FILE}}" norm last="null" diff delta here now can todo layout="" theme="" themes="[]"
+    local -a cannot=()
+    load "${file}"
+    norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}")" || die "${file} could not be read."
+    [[ ! -r "${LIVE_LAST}" ]] || last="$(jq -c 'if type == "object" then . else null end' "${LIVE_LAST}" 2>/dev/null)" || last=null
+    diff="$(jq -nc --argjson file "${norm}" --argjson last "${last:-null}" "${LIVE_JQ}")" || exit 1
+    delta="$(jq -c '{version: 1} + (if .settings then {settings} else {} end) + (if .theme then {theme} else {} end)' <<<"${diff}")"
+    todo="[]"
+    if [[ "${delta}" != '{"version":1}' ]]; then
+        # Only what the changed keys need of the machine: its theme and layout, and the keys' own values
+        if jq -e '.theme' <<<"${delta}" >/dev/null 2>&1; then
+            theme="$(amethystora-theme current 2>/dev/null)"
+            themes="$(amethystora-theme list 2>/dev/null | sed 's/^[*] /  /' | awk '{ print $1 }' | jq -R . | jq -sc .)"
+        fi
+        if jq -e '.settings.layout' <<<"${delta}" >/dev/null 2>&1; then
+            layout=tiling
+            [[ "$(gsettings get "${TILING}" enabled 2>/dev/null)" == false ]] && layout=classic
+        fi
+        here="$(jq -nc --arg theme "${theme}" --arg layout "${layout}" \
+            '{theme: $theme, settings: (if $layout == "" then {} else {layout: $layout} end)}')"
+        can="$(jq -nc --argjson themes "${themes:-[]}" \
+            '{remotes: {system: [], user: []}, templates: [], aur_templates: [], themes: $themes, extensions: [], brew: false}')"
+        now="$(current "${delta}")"
+        todo="$(jq -nc --argjson file "${delta}" --argjson here "${here}" --argjson now "${now}" --argjson can "${can}" "${CHANGES}")" ||
+            exit 1
+        # What this machine cannot take (a theme it has not, a key it lacks) is said, and the file is not kept as the base, so that
+        # saving again tries it once more
+        mapfile -t cannot < <(jq -r '.[] | select((.ok | not) and .action == "set") | "\(.area) \(.key // .to // "")" | rtrimstr(" ")' <<<"${todo}")
+        FAILED+=("${cannot[@]}")
+        todo="$(jq -c '[.[] | select(.ok and .action == "set")]' <<<"${todo}")"
+    fi
+    [[ "${todo}" == "[]" ]] || add_all "${todo}" >&2 </dev/null
+    # Kept for the next save once all of it went in; a part that failed is tried again (the file before it stays the base)
+    [[ ${#FAILED[@]} -gt 0 ]] || live_keep "${norm}"
+    jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "$(jq .waiting <<<"${diff}")" \
+        '{$set, $waiting, failed: $ARGS.positional}' --args "${FAILED[@]}"
+    [[ ${#FAILED[@]} -eq 0 ]]
+}
+
 apply() {
     local remove=false yes=false did=false file="" changes todo gone
+    if [[ "${1:-}" == --live ]]; then
+        shift
+        [[ $# -le 1 && "${1:-}" != -* ]] || die "usage: ame setup apply --live [FILE]"
+        live "$@"
+        return
+    fi
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --remove) remove=true ;;
@@ -1420,7 +1544,7 @@ add_all() {
         gsettings set "${PILL}" "${name}" "$(jq -c .to <<<"${change}")" || FAILED+=("the live pill's ${name}")
     done
     for area in quick bars today breaks search emoji bezel audio sound wm mutter transitions hints appgrid focus power \
-        access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello guide living \
+        access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello setup guide living \
         backupdisk interface calendar; do
         case "${area}" in
             input) schema="${INPUT}" label="the input sources'" ;;
@@ -1455,6 +1579,7 @@ add_all() {
             tools) schema="${TOOLS}" label="the tools'" ;;
             rest) schema="${REST}" label="the resting screen's" ;;
             hello) schema="${HELLO}" label="the greeting's" ;;
+            setup) schema="${SETUP_SCHEMA}" label="the history's and the setup file's" ;;
             guide) schema="${GUIDE}" label="Show me's" ;;
             living) schema="${LIVING}" label="the living wallpaper's" ;;
             backupdisk) schema="${BACKUPDISK}" label="the backup disk's" ;;
@@ -1472,7 +1597,7 @@ add_all() {
     for change in "${changes[@]}"; do
         name="$(jq -r .key <<<"${change}")"
         case "${name}" in
-            accent | daylight | colours | pattern) ame desktop "${name}" "$(jq -r .to <<<"${change}")" >/dev/null ;;
+            accent | daylight | colours | pattern | letters) ame desktop "${name}" "$(jq -r .to <<<"${change}")" >/dev/null ;;
             day-night | day-night-times | day-starts | night-starts)
                 gsettings set "${THEME_UI}" "${name}" "$(jq -c .to <<<"${change}")" ;;
             accent-per-workspace) ame desktop accent-per-workspace "$(jq -r 'if .to then "on" else "off" end' <<<"${change}")" >/dev/null ;;
@@ -1563,7 +1688,7 @@ remove_all() {
         gsettings reset "${PILL}" "${name}" || FAILED+=("the live pill's ${name}")
     done
     for area in quick bars today breaks search emoji bezel audio sound wm mutter transitions hints appgrid focus power \
-        access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello guide living \
+        access touch present screenshot deskwidgets shelf desks quit privacy tools input keyboard paste keys rest hello setup guide living \
         backupdisk interface calendar; do
         case "${area}" in
             input) schema="${INPUT}" label="the input sources'" ;;
@@ -1598,6 +1723,7 @@ remove_all() {
             tools) schema="${TOOLS}" label="the tools'" ;;
             rest) schema="${REST}" label="the resting screen's" ;;
             hello) schema="${HELLO}" label="the greeting's" ;;
+            setup) schema="${SETUP_SCHEMA}" label="the history's and the setup file's" ;;
             guide) schema="${GUIDE}" label="Show me's" ;;
             living) schema="${LIVING}" label="the living wallpaper's" ;;
             backupdisk) schema="${BACKUPDISK}" label="the backup disk's" ;;
@@ -1731,6 +1857,7 @@ bake() {
           section("org.gnome.shell.extensions.amethystora-ui.keys"; ($s.keys // {})),
           section("org.gnome.shell.extensions.amethystora-ui.rest"; ($s.rest // {})),
           section("org.gnome.shell.extensions.amethystora-ui.hello"; ($s.hello // {})),
+          section("org.gnome.shell.extensions.amethystora-ui.setup"; ($s.setup // {})),
           section("org.gnome.shell.extensions.amethystora-ui.guide"; ($s.guide // {})),
           section("org.gnome.shell.extensions.amethystora-ui.living"; ($s.living // {})),
           section("org.gnome.shell.extensions.amethystora-ui.backupdisk"; ($s.backupdisk // {})),
@@ -1802,6 +1929,7 @@ case "${1:-}" in
     bake) shift; bake "$@" ;;
     diff) shift; diff_setup "$@" ;;
     apply) shift; apply "$@" ;;
+    live-base) shift; live_base "$@" ;;
     -h | --help | help) usage ;;
     *) usage >&2; exit 1 ;;
 esac

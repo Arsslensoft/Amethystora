@@ -31,6 +31,8 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.pill quiet-ignored true'   # R8-14
     'org.gnome.shell.extensions.amethystora-ui.pill saved-where true'   # R8-15
     "org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe'] []"   # R9-12
+    'org.gnome.shell.extensions.amethystora-ui.setup history true'   # R8-17 (read by ame, not the shell: on costs the shell nothing)
+    'org.gnome.shell.extensions.amethystora-ui.setup live true'      # R9-11 (one file monitor while on)
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

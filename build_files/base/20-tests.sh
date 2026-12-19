@@ -1953,6 +1953,22 @@ grep -q '^measure STATE="":' /usr/share/amethystora/just/desktop.just
 for file in "${UI_EXTENSION}/modules/screenshot/measure.js" "${UI_EXTENSION}/modules/screenshot/edges.js"; do
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'replace_contents|file_set_contents|create\(|writeToPNG|save_to|build_filename')" ]]
 done
+# Settings with a past (R8-17): on, kept by `ame` from the dconf it reads before and after a command, the allow-list only
+# (never a name, a place, a command, a path, a secret or a security setting), 0600; off keeps nothing
+test -x /usr/libexec/amethystora-settings-history
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.setup history)" == true ]]
+grep -q '^history ACTION="list" ID="":' /usr/share/amethystora/just/setup.just
+bash /ctx/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
+# Edit it as text, see it at once (R9-11): offered and off; one file monitor while on, one run of `ame setup apply --live`
+# after a save, a mistake said and nothing logged (test-setuplive.mjs, with stand-ins); --live itself is test-setup.sh's
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.setup live)" == false ]]
+grep -q '^live ACTION="":' /usr/share/amethystora/just/setup.just
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-setuplive.mjs
+# Type that looks right (R9-03): Balanced (the image's) until chosen; one choice for every screen through GNOME's own keys, and
+# Like print's stem darkening as the session's variable in environment.d, which every other choice takes away
+grep -q '^letters WAY="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface font-rendering)" == "'automatic'" ]]
+bash /ctx/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \
