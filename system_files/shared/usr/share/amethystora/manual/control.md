@@ -52,10 +52,14 @@ Something changed last week, and you do not know which setting did it: **History
 command, the AI agent or your [setup file](setup.md) made to the desktop's settings, newest first, with its time, what it
 was before and what changed it. **Put back** sets the value it had before, and that is kept in the list too.
 
-It keeps Amethystora's own settings and the GNOME ones Control changes, and nothing else: never a name, a folder, a
-picture's place, a command or anything you typed, and no security setting (Security keeps its own). A change made in
-GNOME's Settings or by an app is not in it. It stays on this computer for 90 days, at most 300 changes, in
-`~/.local/state/amethystora/settings-history.json`, which only you can read.
+It keeps Amethystora's own settings and the GNOME ones Control changes, and nothing else: only switches, numbers, a
+choice from a list, keyboard shortcuts and the apps in the dock. Never a name, a folder, a picture's place, a command, a
+font's name or anything you typed, and no security setting (Security keeps its own). A change made in GNOME's Settings
+or by an app is not in it. How letters are drawn is one line, "Sharp → Like print", and **Put back** goes through the
+same command as Control's choice, so its file and the session follow. A long command (a menu you answered, a download)
+says "while it ran" instead of "by" it, since another program may have changed a setting meanwhile. It stays on this
+computer for 90 days, at most 300 changes, in `~/.local/state/amethystora/settings-history.json`, which only you can
+read. With the history off, nothing is written, and the command runs as it always did.
 
 ```bash
 ame setup history                 # the list, in a terminal
