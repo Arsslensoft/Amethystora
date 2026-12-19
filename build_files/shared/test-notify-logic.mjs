@@ -117,6 +117,34 @@ same('a wrapper over ours: still passes the call on, tells no one', [d.log, told
     same('and everything is put back', p2.destroy === original, true);
 }
 
+// Toggling the key while another extension's wrapper sits on top cannot grow the chain without limit
+{
+    const p3 = makeProto();
+    const base = p3.destroy;
+    const h3 = createHub(p3, DISMISSED);
+    for (let i = 0; i < 1000; i++) {
+        const off = h3.listen(() => {});
+        // Another extension wraps on top of ours each time, and puts its own back under ours never: ours stays under it
+        const ours = p3.destroy;
+        const other = function (...a) { return ours.apply(this, a); };
+        p3.destroy = other;
+        off();
+    }
+    const probe = Object.assign(Object.create(p3), {log: [], source: {}});
+    // Each layer of ours calls the one below once: a destroy reaches GNOME's own once, whatever the depth
+    probe.destroy(DISMISSED);
+    same('1000 toggles under another extension still reach GNOME\'s destroy once', probe.log.length, 1);
+    same('the chain of ours is bounded', h3.state.layers, 4);
+}
+
+// A body with markup Pango cannot parse (a link) is shown as words
+same('tags taken off, entities decoded, a lone < kept', [logic.stripTags('<b>Sam</b>: see <a href="x">this</a> &amp; that'), logic.stripTags('a <b'), logic.stripTags('')],
+    ['Sam: see this & that', 'a <b', '']);
+const began2 = Date.now();
+logic.stripTags('<'.repeat(200000) + 'x'.repeat(1 << 20));
+logic.stripTags('<a '.repeat(300000));
+same(`markup made to cost is stripped in well under a second (${Date.now() - began2} ms)`, Date.now() - began2 < 500, true);
+
 // --- Just dismissed keeps five, each for ten minutes ----------------------------------------------------------------
 const T0 = 1_800_000_000_000;
 const e = (n, at = T0) => ({at, title: `t${n}`});

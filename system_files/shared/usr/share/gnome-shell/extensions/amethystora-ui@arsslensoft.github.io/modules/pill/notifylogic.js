@@ -3,7 +3,7 @@
 // save and how its folder is named (R8-15). No gi import, so that build_files/shared/test-notify-logic.mjs runs them
 // under node.
 
-import {attributeOf, nextBookmark} from '../lib/recentscan.js';
+import {attributeOf, nextBookmark, unescapeXml} from '../lib/recentscan.js';
 
 // R8-23: the last few a person dismissed, each for ten minutes
 export const KEEP = 5;
@@ -188,4 +188,25 @@ export function modeAction(name, shift, code = 0) {
 // The index of a notification's own reply button among its buttons' labels, or -1
 export function replyIndex(labels, ours = []) {
     return labels.findIndex(label => isReply(label, ours));
+}
+
+// A body sent with markup, as words when the markup cannot be parsed (GNOME allows <a href=...>, which Pango's markup does not):
+// the tags taken off in one pass over the text with indexOf, and the entities decoded
+export function stripTags(text) {
+    let out = '';
+    let at = 0;
+    for (;;) {
+        const open = text.indexOf('<', at);
+        if (open < 0)
+            break;
+        out += text.slice(at, open);
+        const close = text.indexOf('>', open);
+        // A `<` with no `>` after it is a letter of the text
+        if (close < 0) {
+            at = open;
+            break;
+        }
+        at = close + 1;
+    }
+    return unescapeXml(out + text.slice(at));
 }

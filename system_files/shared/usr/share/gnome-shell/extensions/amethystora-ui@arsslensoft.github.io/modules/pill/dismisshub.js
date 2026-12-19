@@ -9,10 +9,16 @@
 // Nothing is made per notification: with no listener the prototype has GNOME's own destroy back; with one, a dismissal costs
 // a few property reads and one call per listener, and anything else costs one comparison.
 
+// The most wrappers of ours that may be in the chain (more would only be toggles made while another extension sits on top)
+const LAYERS = 4;
+
 export function createHub(proto, dismissed) {
     const listeners = new Set();
+    const ground = proto.destroy;
     let restore = null;
     let wrapper = null;
+    // How many wrappers of ours are in the chain, so that toggling the key while another extension sits on top cannot grow it
+    let layers = 0;
 
     // Whether a person closed this one: nothing else names the reason itself
     function personal(notification, reason) {
@@ -26,6 +32,12 @@ export function createHub(proto, dismissed) {
     function wrap() {
         if (proto.destroy === wrapper || typeof proto.destroy !== 'function')
             return;
+        // GNOME's own method is on the prototype: none of ours is in the chain
+        if (proto.destroy === ground)
+            layers = 0;
+        if (layers >= LAYERS)
+            return;
+        layers++;
         const below = proto.destroy;
         const self = function (reason, ...rest) {
             if (wrapper === self && listeners.size > 0 && personal(this, reason)) {
@@ -52,6 +64,7 @@ export function createHub(proto, dismissed) {
             proto.destroy = restore;
             wrapper = null;
             restore = null;
+            layers = Math.max(0, layers - 1);
         }
     }
 
@@ -68,7 +81,7 @@ export function createHub(proto, dismissed) {
         },
         // For the test: how it stands
         get state() {
-            return {listeners: listeners.size, wrapped: wrapper !== null && proto.destroy === wrapper, passing: wrapper !== null};
+            return {listeners: listeners.size, wrapped: wrapper !== null && proto.destroy === wrapper, passing: wrapper !== null, layers};
         },
     };
 }

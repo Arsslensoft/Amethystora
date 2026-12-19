@@ -16,7 +16,7 @@ const failures = [];
 let count = 0;
 function same(what, got, want) {
     count++;
-    if (got !== want)
+    if (JSON.stringify(got) !== JSON.stringify(want))
         failures.push(`${what}: expected ${want}, got ${got}`);
 }
 const rss = () => Number(/VmRSS:\s+(\d+)/.exec(new TextDecoder().decode(GLib.file_get_contents('/proc/self/status')[1]))[1]);
@@ -27,6 +27,73 @@ GLib.mkdir(path('folder.xbel'), 0o700);
 Gio.File.new_for_path(path('zero.xbel')).make_symbolic_link('/dev/zero', null);
 Gio.File.new_for_path(path('linked.xbel')).make_symbolic_link(path('plain.xbel'), null);
 GLib.spawn_command_line_sync(`mkfifo ${GLib.shell_quote(path('pipe.xbel'))}`);
+
+const sleep = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { resolve(); return GLib.SOURCE_REMOVE; }));
+const threads = () => Number(/Threads:\s+(\d+)/.exec(new TextDecoder().decode(GLib.file_get_contents('/proc/self/status')[1]))[1]);
+// The descriptors of this process that point at a file
+const openAt = target => GLib.Dir.open('/proc/self/fd', 0) && (() => {
+    const dir = GLib.Dir.open('/proc/self/fd', 0);
+    let found = 0;
+    for (let name = dir.read_name(); name !== null; name = dir.read_name()) {
+        try {
+            if (GLib.file_read_link(`/proc/self/fd/${name}`) === target)
+                found++;
+        } catch {
+            // closed meanwhile
+        }
+    }
+    return found;
+})();
+// A list whose first look is at one file and whose open is at another (a file swapped after it was looked at), counting its opens
+function swapped(lookAt, openAt_) {
+    const looked = Gio.File.new_for_path(lookAt);
+    const opened = Gio.File.new_for_path(openAt_);
+    const file = {opens: 0, query_info_async: (...a) => looked.query_info_async(...a), get_path: () => openAt_,
+        read_async: (...a) => { file.opens++; return opened.read_async(...a); }};
+    return file;
+}
+async function swaps() {
+    // The stream that was opened is looked at again: a plain file swapped for /dev/zero after the first look is refused, closed
+    const zeroed = swapped(path('plain.xbel'), '/dev/zero');
+    results.zeroedTold = 0;
+    results.zeroed = await new RecentList(zeroed, () => results.zeroedTold++).load(new Gio.Cancellable());
+    await sleep(200);
+    results.zeroOpen = openAt('/dev/null') + openAt('/dev/zero');
+    // A blocked open (a pipe put in the file's place) ends with a cancel, at once, though its thread stays blocked
+    const piped = swapped(path('plain.xbel'), path('pipe.xbel'));
+    const list = new RecentList(piped);
+    const cancel = new Gio.Cancellable();
+    const baseline = threads();
+    const began = GLib.get_monotonic_time();
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => { cancel.cancel(); return GLib.SOURCE_REMOVE; });
+    results.blocked = await list.load(cancel);
+    results.blockedMs = (GLib.get_monotonic_time() - began) / 1000;
+    // Never a second open while that one is stuck: twenty loads, one open, and the pool of threads does not grow
+    for (let i = 0; i < 20; i++) {
+        const again = new Gio.Cancellable();
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 20, () => { again.cancel(); return GLib.SOURCE_REMOVE; });
+        await list.load(again);
+    }
+    results.opens = piped.opens;
+    results.grown = threads() - baseline;
+    // Loads asked for while one runs are one run and one rerun
+    const shared = swapped(path('plain.xbel'), path('plain.xbel'));
+    const one = new RecentList(shared);
+    const [first, second, third] = [one.load(new Gio.Cancellable()), one.load(new Gio.Cancellable()), one.load(new Gio.Cancellable())];
+    results.sharedAnswer = (await Promise.all([first, second, third])).every(text => text === '<xbel><bookmark href="file:///a"/></xbel>');
+    results.sharedOpens = shared.opens;
+    // The pipe is let go of (something opens it for writing): the late stream is closed, and the list reads again
+    GLib.spawn_command_line_sync(`sh -c ': > ${GLib.shell_quote(path('pipe.xbel'))}'`);
+    await sleep(500);
+    results.pipeOpen = openAt(path('pipe.xbel'));
+    const before = piped.opens;
+    const later = new Gio.Cancellable();
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => { later.cancel(); return GLib.SOURCE_REMOVE; });
+    await list.load(later);
+    results.reopened = piped.opens - before;
+    GLib.spawn_command_line_sync(`sh -c ': > ${GLib.shell_quote(path('pipe.xbel'))}'`);
+    await sleep(300);
+}
 
 let told = 0;
 const read = name => new RecentList(Gio.File.new_for_path(path(name)), () => told++).load(new Gio.Cancellable());
@@ -41,6 +108,7 @@ const results = {};
     const cancelled = new Gio.Cancellable();
     cancelled.cancel();
     results.cancelled = await new RecentList(Gio.File.new_for_path(path('plain.xbel'))).load(cancelled);
+    await swaps();
 })().catch(e => failures.push(`a read threw: ${e.message}`)).finally(() => loop.quit());
 GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 20, () => { failures.push('the reads did not end in 20 s'); loop.quit(); return GLib.SOURCE_REMOVE; });
 loop.run();
@@ -55,6 +123,14 @@ same('a list that is not there is empty', results['missing.xbel'], '');
 same('a cancelled read ends without text', results.cancelled === '' || results.cancelled === null, true);
 same('each refusal was told once', told, 5);
 same('the process did not grow by what a link to /dev/zero would have been (under 40 MB)', rss() - before < 40 * 1024, true);
+same('a plain file swapped for /dev/zero after it was looked at is refused when opened', results.zeroed, null);
+same('and told, and nothing of it is left open', [results.zeroedTold, results.zeroOpen], [1, 0]);
+same('a blocked open ends with a cancel, in time', results.blocked === null && results.blockedMs < 1500, true);
+same('twenty loads on a stuck list start no second open', results.opens, 1);
+same('and no thread is added to the pool for them (at most one more)', results.grown <= 2, true);
+same('three loads at once give one answer, with one run and one rerun', [results.sharedAnswer, results.sharedOpens], [true, 2]);
+same('the stream that came late is closed', results.pipeOpen, 0);
+same('once the stuck open has come back, the list is opened again', results.reopened, 1);
 same('all of it took under ten seconds', (GLib.get_monotonic_time() - began) / 1e6 < 10, true);
 
 GLib.spawn_command_line_sync(`rm -rf ${GLib.shell_quote(dir)}`);

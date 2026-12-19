@@ -8,6 +8,8 @@ import Pango from 'gi://Pango';
 
 import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {stripTags} from './notifylogic.js';
+
 // Control and format characters (bidirectional marks and overrides among them) and line and paragraph separators
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
@@ -29,7 +31,7 @@ export function bodyText(notification) {
     try {
         return Pango.parse_markup(body, -1, '\0')[2];
     } catch {
-        return body;
+        return stripTags(body);
     }
 }
 

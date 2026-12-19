@@ -6,8 +6,11 @@
 //   - the stream that was opened is looked at again (what was opened, not what was looked at, since the file can be swapped
 //     between the two) and must be a plain file as well;
 //   - read in chunks that stop when they pass the limit, so that a file that grows, or one with no end, is never loaded whole.
-// An open that blocks (a pipe put in the file's place after it was looked at) does not answer a cancel: the promise ends with
-// the cancel all the same, so that no read waits behind it, and a stream that comes later is closed.
+// An open that blocks (a pipe put in the file's place after it was looked at) does not answer a cancel, and holds a thread of
+// GLib's pool until something opens the pipe: the promise ends with the cancel all the same, so that no read waits behind it, and
+// a stream that comes later is closed; but the open counts as still going until its callback really comes, and no second open
+// is started on that path meanwhile (a file swapped for a pipe again and again could otherwise block a thread a read, for good).
+// One load at a time a list: a load asked for while one runs waits for it and is run once more after it.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -18,6 +21,11 @@ const DECODER = new TextDecoder();
 // The list is read this many bytes at a time
 const CHUNK = 64 * 1024;
 const ATTRIBUTES = 'standard::type,standard::size';
+// A rerun of a load asked for while it ran, at most this many in a row
+const RERUNS = 2;
+
+// The paths with an open that has not come back (module scope: a lock makes new lists of the same files)
+const stuck = new Set();
 
 function fit(info) {
     return info.get_file_type() === Gio.FileType.REGULAR && info.get_size() <= MAX_BYTES;
@@ -30,7 +38,35 @@ export class RecentList {
         this._unfit = unfit;
     }
 
-    async load(cancellable) {
+    // The list's text (see above); one load runs at a time, and a call while it runs marks it to run again and gets the answer
+    // of that run
+    load(cancellable) {
+        if (this._pending) {
+            this._dirty = true;
+            return this._pending;
+        }
+        const run = (async () => {
+            let text = await this._once(cancellable);
+            for (let again = 0; this._dirty && again < RERUNS; again++) {
+                this._dirty = false;
+                text = await this._once(cancellable);
+            }
+            return text;
+        })();
+        this._pending = run;
+        const done = () => {
+            this._dirty = false;
+            if (this._pending === run)
+                this._pending = null;
+        };
+        run.then(done, done);
+        return run;
+    }
+
+    async _once(cancellable) {
+        // An open of this list is still stuck: nothing is started on it
+        if (stuck.has(this._file.get_path()))
+            return null;
         let stream = null;
         try {
             const info = await new Promise((resolve, reject) => this._file.query_info_async(ATTRIBUTES,
@@ -93,7 +129,12 @@ export class RecentList {
                 over = true;
                 reject(new Error('cancelled'));
             });
-            this._file.read_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
+            const path = this._file.get_path();
+            stuck.add(path);
+            // No cancellable for the open itself: it cannot interrupt a blocked open, and a stream that comes after a cancel is
+            // then delivered, and closed here, and not left open until the collector comes
+            this._file.read_async(GLib.PRIORITY_LOW, null, (file, result) => {
+                stuck.delete(path);
                 if (!over)
                     cancellable.disconnect(id);
                 try {

@@ -60,11 +60,13 @@ export class QuietIgnored {
         if (!policy?.id || policy.id === 'generic' || policy.showBanners === false)
             return;
         const now = GLib.get_monotonic_time();
-        if (now - (this._lastAt.get(policy.id) ?? -BURST) < BURST)
-            return;
+        const last = this._lastAt.get(policy.id) ?? -BURST;
         if (this._lastAt.size > 64)
             this._lastAt.clear();
+        // The window slides: every close of the app moves it, so a Clear that runs slowly is still one
         this._lastAt.set(policy.id, now);
+        if (now - last < BURST)
+            return;
         const week = weekOf(new Date());
         if (week !== this._week) {
             this._week = week;
