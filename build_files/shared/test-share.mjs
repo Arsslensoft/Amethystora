@@ -4,8 +4,9 @@
 // A failure throws, which makes either exit with an error.
 
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {classify, classifyText, webAddress, ways, command, fileUri, copiedFiles, baseName, fitsQr, MAX_ITEMS, MAX_PATH, MAX_TEXT, MAIL_BODY} =
+const {classify, classifyText, webAddress, ways, command, fileUri, copiedFiles, baseName, fitsQr, fitsMail, pathAllowed, MAX_ITEMS, MAX_PATH, MAX_TEXT, MAIL_BODY} =
     await import(`${UI}/tools/shareways.js`);
+const {flatpakOf} = await import(`${UI}/lib/cgroup.js`);
 
 const say = globalThis.print ?? console.log;
 const failures = [];
@@ -107,6 +108,43 @@ same('no argument is a shell string', command('mail', 'files', ['/a b; ls'], [])
 same('an address percent-encodes', fileUri('/home/a/b c#d.png'), 'file:///home/a/b%20c%23d.png');
 same('and a quote', fileUri("/a/it's"), 'file:///a/it%27s');
 same('the clipboard form', copiedFiles(['/a', '/b c']), 'copy\nfile:///a\nfile:///b%20c');
+
+// --- Where a file may be shared from, and names that do not lie ------------------------------------------------------------
+const RUN = '/run/user/1000';
+same('a home file', pathAllowed('/home/a/b.txt', RUN), true);
+same('/proc is no place', pathAllowed('/proc/self/environ', RUN), false);
+same('/sys is no place', pathAllowed('/sys/kernel/notes', RUN), false);
+same('/dev is no place', pathAllowed('/dev/zero', RUN), false);
+same('/run is no place', pathAllowed('/run/secrets/x', RUN), false);
+same('...but the portal documents are', pathAllowed(`${RUN}/doc/abc/photo.jpg`, RUN), true);
+same('...and GVFS', pathAllowed(`${RUN}/gvfs/smb-share/photo.jpg`, RUN), true);
+same('...and nothing else of the runtime folder', pathAllowed(`${RUN}/bus`, RUN), false);
+same('another account\'s runtime folder', pathAllowed('/run/user/0/doc/x', RUN), false);
+same('a .. part', pathAllowed('/home/a/../../proc/self/environ', RUN), false);
+same('a . part', pathAllowed('/home/a/./b', RUN), false);
+same('an empty part', pathAllowed('/home//b', RUN), false);
+same('not absolute', pathAllowed('home/a', RUN), false);
+same('a prefix is not the folder (/procfoo)', pathAllowed('/procfoo/a', RUN), true);
+same('classify refuses them too', classify(['/proc/self/environ', '/home/a/ok.txt', '/dev/sda'], filenameOf, RUN), {kind: 'files', items: ['/home/a/ok.txt'], left: 2});
+same('a right-to-left override in a name', classify(['/x/photo\u202Egpj.sh'], filenameOf), null);
+same('...and in a link', webAddress('https://example.org/\u202Efdp.exe'), null);
+same('a zero-width joiner', classify(['/x/a\u200Db'], filenameOf), null);
+same('a C1 control', classify(['/x/a\u0085b'], filenameOf), null);
+same('a line separator', classify(['/x/a\u2028b'], filenameOf), null);
+same('an ordinary non-Latin name stays', classify(['/x/\u0645\u0631\u062d\u0628\u0627.txt'], filenameOf)?.items.length, 1);
+same('files fit a mail', fitsMail('files', ['/a']), true);
+same('a note that fits', fitsMail('text', ['x'.repeat(MAIL_BODY)]), true);
+same('a note too long', fitsMail('text', ['x'.repeat(MAIL_BODY + 1)]), false);
+same('Mail is not ready for what it cannot carry', ways('text', {...nothing, mail: true, mailFits: false}).find(way => way.id === 'mail'), {id: 'mail', ready: false, why: 'long'});
+same('Mail is ready for what it can', ways('text', {...nothing, mail: true, mailFits: true}).find(way => way.id === 'mail').ready, true);
+
+// --- A Flatpak's scope, as the shell tells a sandboxed caller ---------------------------------------------------------------
+same('a Flatpak app', flatpakOf('0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-com.brave.Browser-12345.scope\n'), 'com.brave.Browser');
+same('an escaped id', flatpakOf('0::/app.slice/app-flatpak-org.foo.Bar\\x2dBaz-1.scope'), 'org.foo.Bar-Baz');
+same('a program outside', flatpakOf('0::/user.slice/user-1000.slice/session-3.scope\n'), null);
+same('an app of the host in a scope of its own', flatpakOf('0::/app.slice/app-gnome-Files-2222.scope'), null);
+same('no cgroup', flatpakOf(''), null);
+same('not text', flatpakOf(null), null);
 
 if (failures.length > 0)
     throw new Error(`${failures.length} of ${count} checks failed:\n${failures.join('\n')}`);

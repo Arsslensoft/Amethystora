@@ -41,6 +41,7 @@ unit	$NODE $CTX/build_files/shared/test-r8-apps.mjs
 unit	$NODE $CTX/build_files/shared/test-notify-logic.mjs
 unit	$NODE $CTX/build_files/shared/test-share.mjs
 unit	$NODE $CTX/build_files/shared/test-howto.mjs
+unit	$NODE $CTX/build_files/shared/test-recwrap.mjs
 unit	$NODE $CTX/build_files/shared/test-plugged.mjs
 unit	$NODE $CTX/build_files/shared/test-recentlist.mjs
 unit	timeout 60 gjs -m $CTX/build_files/shared/test-recentlist-gio.mjs

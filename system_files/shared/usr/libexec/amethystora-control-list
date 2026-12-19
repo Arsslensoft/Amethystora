@@ -2757,7 +2757,7 @@ choice top-left "${ gettext "Top left"; }" "" false ame desktop screenshot camer
 choice top-right "${ gettext "Top right"; }" "" false ame desktop screenshot camera top-right
 USAGE="ame desktop screenshot camera off|bottom-right|bottom-left|top-left|top-right"
 item desktop screenshot-camera choice "${ gettext "The camera in a how-to"; }" \
-    "${ gettext "Where a circle shows your camera in a how-to's recording, or no camera. The camera portal asks you before it opens."; }" \
+    "${ gettext "Where a circle shows your camera in a how-to's recording, or no camera. The camera is opened only while a how-to with a corner records, and its light shows it."; }" \
     "${CAMERA:-off}" share-and-record#record-a-how-to
 # The shelf (shelf module): where things are put down while moving between apps, offered and off
 SHELF="${ said shelf; }"
@@ -2959,7 +2959,7 @@ GROUP=""
 
 # Share, one sheet (R9-05, the tools module)
 tools_switch share-sheet desktop share "${ gettext "One share sheet"; }" \
-    "${ gettext "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, a link for anyone, a QR code, a copy and a folder. It sends nothing by itself."; }" \
+    "${ gettext "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. It sends nothing by itself."; }" \
     share-and-record#share-one-sheet ame desktop share
 GROUP=""
 

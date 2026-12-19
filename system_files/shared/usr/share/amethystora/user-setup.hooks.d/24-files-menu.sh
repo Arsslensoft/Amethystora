@@ -139,7 +139,7 @@ entry "${SCRIPTS}/$(entry_name "$(gettext "What is using this?")" "What is using
 # and computers that can take them shown as round avatars
 entry "${SCRIPTS}/$(entry_name "$(gettext "Send to nearby")" "Send to nearby")" amethystora-phone send
 # Translators: an entry of Files' Scripts menu, which opens the share sheet on the files picked: the phone, a nearby computer,
-# the TV, mail, a link for anyone, a QR code, a copy and a folder, those that work now first (R9-05)
+# the TV, mail, to anyone (three words), a QR code, a copy and a folder, those that work now first (R9-05)
 entry "${SCRIPTS}/$(entry_name "$(gettext "Share")" "Share")" amethystora-share
 
 # The list, written whole beside a copy, so that a file cut short never loses it

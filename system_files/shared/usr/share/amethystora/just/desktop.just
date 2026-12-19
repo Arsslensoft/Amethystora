@@ -2828,7 +2828,7 @@ pill *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|plugged|drop|music|music-bars] [on|off]"
+        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|plugged|drop|music|music-bars] [on|off] | plugged forget"
         exit 64
     }
     what=live
@@ -2850,6 +2850,14 @@ pill *ARGS:
     esac
     [[ $# -le 1 ]] || usage
     state="${1:-}"
+    # Hello, anything you plug in forgets what it has seen: the shell that holds the counts does it (the file alone would be written over)
+    if [[ "${what}:${state}" == plugged:forget ]]; then
+        gdbus call --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Plugged \
+            --method org.amethystora.UI.Plugged.Forget >/dev/null 2>&1 ||
+            { echo "$(gettext "It cannot forget: Hello, anything you plug in is off (ame desktop pill plugged on), or Amethystora UI is not running.")" >&2; exit 1; }
+        echo "$(gettext "The tablets, controllers and cameras seen before are forgotten: each gets its card again the next time it is plugged in.")"
+        exit 0
+    fi
     if [[ -z "${state}" ]]; then
         if [[ "$(gsettings get "${schema}" "${what}")" == true ]]; then current=on; else current=off; fi
         state="$(gum choose --header "$(eval_gettext "\${what} (current: \${current})")" --selected "${current}" on off)" || exit 0
@@ -3375,7 +3383,7 @@ share STATE="":
             ;;
         on)
             gsettings set "${schema}" share-sheet true
-            echo "$(gettext "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, a link for anyone, a QR code, a copy and a folder. Nothing is sent until you pick one.")"
+            echo "$(gettext "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. Nothing is sent until you pick one.")"
             ;;
         off)
             gsettings set "${schema}" share-sheet false
@@ -6110,7 +6118,7 @@ screenshot WHAT="" STATE="":
             if [[ "${2}" == off ]]; then
                 echo "$(gettext "A how-to has no camera in it.")"
             else
-                echo "$(gettext "A how-to shows your camera in a circle at that corner. The camera portal asks you first.")"
+                echo "$(gettext "A how-to shows your camera in a circle at that corner, only while it records.")"
             fi
             ;;
         *) usage ;;

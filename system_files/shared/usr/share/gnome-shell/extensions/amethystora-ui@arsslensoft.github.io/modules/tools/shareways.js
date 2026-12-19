@@ -21,15 +21,35 @@ export const MAIL_BODY = 2000;
 
 const ENCODER = new TextEncoder();
 
-// Whether a string has a control character or a NUL: such a name is never sent on anywhere
+// Whether a string has a character that makes a name lie or be unreadable: a control character, a NUL, a C1 control, a line or
+// paragraph separator, or a format character (the right-to-left override that turns photo<U+202E>gpj.sh into "photohs.jpg")
 function plainName(text) {
-    return !/[\u0000-\u001f\u007f]/u.test(text);
+    return !/[\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]/u.test(text);
+}
+
+// Where a file may not be shared from, by the path itself: the kernel's and the system's own places, which a name can reach and a
+// person's files are never in (/proc/self/environ is the shell's environment), except the folders where the portals and GVFS put what
+// a person opened (/run/user/UID/doc, /run/user/UID/gvfs). A path with a `.` or `..` part, or an empty one, is not looked at further.
+export function pathAllowed(path, runtimeDir = '') {
+    if (typeof path !== 'string' || !path.startsWith('/'))
+        return false;
+    const parts = path.split('/').slice(1);
+    if (parts.some((part, at) => part === '.' || part === '..' || (part === '' && at < parts.length - 1)))
+        return false;
+    const first = parts[0];
+    if (first === 'proc' || first === 'sys' || first === 'dev')
+        return false;
+    if (first === 'run') {
+        const here = runtimeDir !== '' && path.startsWith(`${runtimeDir}/`) ? path.slice(runtimeDir.length + 1).split('/')[0] : '';
+        return here === 'doc' || here === 'gvfs';
+    }
+    return true;
 }
 
 // An address, if it is one web address and nothing else (connect.js address() is the same rule for the phone link)
 export function webAddress(text) {
     const candidate = typeof text === 'string' ? text.trim() : '';
-    if (candidate === '' || candidate.length > MAX_LINK || /[\s\p{Cc}]/u.test(candidate))
+    if (candidate === '' || candidate.length > MAX_LINK || /[\s\p{Cc}\p{Cf}]/u.test(candidate))
         return null;
     return /^https?:\/\/[^/?#]+/i.test(candidate) ? candidate : null;
 }
@@ -37,7 +57,7 @@ export function webAddress(text) {
 // What a caller handed over, as one thing to share. ITEMS are absolute paths, file: addresses (decoded by FILENAME, which
 // answers a path or null) or one web address; a thing of another kind than the first is left out and counted. Returns
 // {kind, items, left} or null when nothing usable was given.
-export function classify(items, filenameOf) {
+export function classify(items, filenameOf, runtimeDir = '') {
     if (!Array.isArray(items) || items.length === 0)
         return null;
     let kind = null;
@@ -57,7 +77,8 @@ export function classify(items, filenameOf) {
         } else {
             link = webAddress(item);
         }
-        if (path !== null && (typeof path !== 'string' || !path.startsWith('/') || path.length > MAX_PATH || !plainName(path)))
+        if (path !== null && (typeof path !== 'string' || !path.startsWith('/') || path.length > MAX_PATH || !plainName(path) ||
+            !pathAllowed(path, runtimeDir)))
             path = null;
         const mine = path !== null ? 'files' : link !== null ? 'link' : null;
         if (mine === null || (kind !== null && kind !== mine) || (mine === 'link' && taken.length > 0) || taken.length >= MAX_ITEMS) {
@@ -93,6 +114,11 @@ export function copiedFiles(paths) {
     return `copy\n${paths.map(fileUri).join('\n')}`;
 }
 
+// Whether Mail can carry a thing: files are attached, a link or a note goes in the body, which has a limit
+export function fitsMail(kind, items) {
+    return kind === 'files' || (items.length === 1 && items[0].length <= MAIL_BODY);
+}
+
 // The ways, in the order the sheet shows them: those that work now first (a row's `ready`), each group in this fixed order.
 // KIND is files, link or text; HAVE says what this machine has now:
 //   phones      the devices a file can be sent to now: [{type}] (type phone, tablet, laptop, desktop or tv)
@@ -101,7 +127,9 @@ export function copiedFiles(paths) {
 //   anyone      'ready' when Send to anyone is set up, 'setup' when it is offered and not set up yet, else absent
 //   qr          a QR code can be drawn (qrencode is there)
 //   save        a folder can be chosen (the file chooser portal answers)
-// Returns [{id, ready}] with id one of phone, computer, tv, mail, anyone, qr, copy, save.
+//   mailFits    the thing fits a mail (fitsMail); absent counts as fitting
+// Returns [{id, ready, why?}] with id one of phone, computer, tv, mail, anyone, qr, copy, save; why says what a way that is not
+// ready lacks when that is not just setting up: 'long' (a note or link too long for a mail).
 export function ways(kind, have) {
     const list = [];
     const phones = have.phones ?? [];
@@ -115,7 +143,7 @@ export function ways(kind, have) {
     }
     if (kind === 'files' && (have.tv === 'ready' || have.tv === 'setup'))
         list.push({id: 'tv', ready: have.tv === 'ready'});
-    list.push({id: 'mail', ready: have.mail === true});
+    list.push(have.mailFits === false ? {id: 'mail', ready: false, why: 'long'} : {id: 'mail', ready: have.mail === true});
     if (kind === 'files' && (have.anyone === 'ready' || have.anyone === 'setup'))
         list.push({id: 'anyone', ready: have.anyone === 'ready'});
     if (kind !== 'files' && have.qr === true)

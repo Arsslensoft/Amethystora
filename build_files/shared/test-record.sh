@@ -81,26 +81,44 @@ d = record.description({'fps': 30, 'threads': 4, 'source': 'screen', 'node': 77,
 same('the screen is the stream Mutter named', 'pipewiresrc name=screen path=77 ' in d, True)
 same('no camera, no second chain', 'sink_1' in d, False)
 
-# A file name: STEM.webm, then STEM (2).webm, and no file is ever replaced
+# The file: no name while it is written (or .part made with O_EXCL), 0600, linked to STEM.webm (STEM (2).webm, ...) when it is finished,
+# never over another file and never through a link
 import os, tempfile
 with tempfile.TemporaryDirectory() as folder:
     stem = os.path.join(folder, 'How-to')
     same('the first name', record.final_path(stem), stem + '.webm')
-    open(stem + '.webm', 'w').close()
-    same('the second name', record.final_path(stem), stem + ' (2).webm')
-    part = record.make_part(stem + ' (2).webm')
-    same('the part is private', oct(os.stat(part).st_mode & 0o777), '0o600')
+    descriptor, part = record.make_part(stem)
+    same('the file is private', oct(os.fstat(descriptor).st_mode & 0o777), '0o600')
+    same('the folder shows nothing while it is written (or only a .part)', [n for n in os.listdir(folder)] in ([], [os.path.basename(part)] if part else []), True)
+    os.write(descriptor, b'one')
+    same('it is linked to its name', record.link_final(descriptor, part, stem), stem + '.webm')
+    same('nothing is left of the part', os.listdir(folder), ['How-to.webm'])
+    same('a taken name gives the next', record.link_final(descriptor, None, stem), stem + ' (2).webm')
+    same('the name is the file written', open(stem + '.webm', 'rb').read(), b'one')
+    os.close(descriptor)
+    # a link put in the next name is never followed or replaced
+    os.symlink('/nonexistent-target', stem + ' (3).webm')
+    other, part2 = record.make_part(stem)
+    os.write(other, b'two')
+    same('a link in the way is skipped', record.link_final(other, part2, stem), stem + ' (4).webm')
+    same('and its target was not made', os.path.lexists('/nonexistent-target'), False)
+    os.close(other)
+    # the .part fallback never goes through a link either
+    os.symlink('/etc/passwd', stem + 'Z.webm.part')
     try:
-        record.make_part(stem + ' (2).webm')
-        bad.append('a part was made over another')
-    except FileExistsError:
-        pass
-    os.symlink('/etc/passwd', stem + ' (3).webm.part')
-    try:
-        record.make_part(stem + ' (3).webm')
-        bad.append('a part was made through a link')
+        if record.make_part(stem + 'Z')[1] is None:
+            pass  # a folder that takes O_TMPFILE needs no name: nothing to follow
+        else:
+            bad.append('a part was made through a link')
     except OSError:
         pass
+# a zoom crops the picture to what it shows, and fills the output
+same('no zoom is the whole picture', record.zoom_crop(1.0, 500, 300, 1000, 600), (0, 0, 1000, 600))
+same('zoom on the middle', record.zoom_crop(2.0, 500, 300, 1000, 600), (250, 150, 500, 300))
+same('zoom at a corner stays at the corner', record.zoom_crop(2.0, 0, 0, 1000, 600), (0, 0, 500, 300))
+same('zoom at the far corner', record.zoom_crop(2.0, 1000, 600, 1000, 600), (500, 300, 500, 300))
+sx, sy, sw, sh = record.zoom_crop(2.0, 123, 456, 1000, 600)
+same('the crop is inside the picture', (sx >= 0, sy >= 0, sx + sw <= 1000, sy + sh <= 600), (True, True, True, True))
 if bad:
     print('\n'.join(bad)); sys.exit(1)
 PY
@@ -143,6 +161,44 @@ SAID="$(record --camera top-left)"
 [[ "$(find "${T}" -type f | sort)" == "${T}/How-to.webm" ]] || fail "it left more than the file: $(find "${T}" -type f)"
 [[ "$(stat -c %a "${T}/How-to.webm")" == 600 ]] || fail "the recording is not private"
 [[ "$(stat -c %s "${T}/How-to.webm")" -gt 10000 ]] || fail "the recording is empty"
+
+# The file is finished, not just written: it has its duration and can be sought in (the muxer wrote them through the descriptor)
+python3 -I - "${T}/How-to.webm" <<'PY' || fail "the file is not a finished WebM"
+import sys, gi
+gi.require_version('Gst', '1.0'); gi.require_version('GstPbutils', '1.0')
+from gi.repository import Gst, GstPbutils
+Gst.init(None)
+info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri('file://' + sys.argv[1])
+if info.get_duration() < 3 * Gst.SECOND or not info.get_seekable():
+    print(f'duration {info.get_duration() / Gst.SECOND} s, seekable {info.get_seekable()}')
+    sys.exit(1)
+PY
+
+# A camera that fails does not end the recording of the screen: its branch is let go, the screen goes on, and the file is whole
+python3 -I -W ignore - "${HELPER}" "${T}/Drop" <<'PY' >"${T}/drop.out" 2>&1 || fail "a camera that fails ended the recording: $(cat "${T}/drop.out")"
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader('record', sys.argv[1])
+record = importlib.util.module_from_spec(importlib.util.spec_from_loader('record', loader))
+loader.exec_module(record)
+import gi
+gi.require_version('Gst', '1.0'); gi.require_version('GstBase', '1.0'); gi.require_foreign('cairo')
+import cairo
+from gi.repository import Gst, GstBase, GLib, Gio
+Gst.init(None)
+args = record.parse_args(['--source', 'test', '--camera-source', 'test', '--camera', 'top-left', '--output', sys.argv[2]])
+recorder = record.Recorder(args, Gst, GstBase, GLib, Gio, cairo)
+def fail_the_camera():
+    camera = recorder.pipeline.get_by_name('cam_src')
+    camera.post_message(Gst.Message.new_error(camera, GLib.Error('x', 'gst-resource-error-quark', 1), 'x'))
+    return False
+GLib.idle_add(lambda: (recorder.start(), False)[1])
+GLib.timeout_add(2000, fail_the_camera)
+GLib.timeout_add(4000, lambda: (recorder.stop(), False)[1])
+recorder.loop.run()
+if recorder.exit_code != 0 or recorder.pipeline.get_by_name('cam_src') is not None:
+    sys.exit(1)
+PY
+[[ -s "${T}/Drop.webm" ]] || fail "the recording after a camera failed is missing"
 
 # The pictures: the 2nd second (no ring yet), just after the click (a ring at 300,200), the middle of the zoom (the squares of the
 # test picture are twice as wide), and the circle of the camera at the top left, whose corner outside the circle is the picture
@@ -242,4 +298,10 @@ kill -TERM "${PID}"
 wait "${PID}" || true
 exec 9>&-
 [[ "$(tail -n 1 "${T}/said2")" == "stopped ${T}/Term.webm" && -s "${T}/Term.webm" ]] || fail "SIGTERM did not finish the file"
+# A shell that went away (its pipe closed) ends the recorder, which finishes the file first: it must not linger
+( set +e; timeout 40 python3 -I -W ignore "${HELPER}" --source test --test-size 640x360 --output "${T}/Gone" 2>/dev/null < <(sleep 3) | head -n 2 >/dev/null
+  echo "${PIPESTATUS[0]}" >"${T}/gone.rc" ) &
+wait || true
+[[ -s "${T}/Gone.webm" ]] || fail "a recorder whose reader went away did not finish its file"
+[[ "$(cat "${T}/gone.rc")" != 124 ]] || fail "a recorder whose reader went away did not end"
 echo "test-record: ok"

@@ -107,11 +107,10 @@ export class Screenshot {
                 if (!this._settings.get_boolean('capture-thumbnail'))
                     this._card?.close(true);
             }, this);
-        // Record a how-to (R9-06), while howto is on: it wraps the UI's start and stop of a recording first, and Trim over it, so that
-        // Trim's own wrapper (stopped first) gives back what it found
+        // Record a how-to (R9-06), while howto is on, and Trim on a recording's notice (R6-19), while recording-trim is on: both hook the
+        // UI's recording through one wrapper (screenshot/recwrap.js), which gives GNOME's own back whatever order they go in
         this.howto = new Howto(ui, this._settings, this._ext);
         this.howto.enable();
-        // Trim on a recording's notice (R6-19), while recording-trim is on
         this.trim = new RecordingTrim(ui, this._settings);
         this.trim.enable();
     }

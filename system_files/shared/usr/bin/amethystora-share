@@ -29,11 +29,24 @@ quoted() { # TEXT
     printf "'%s'" "${text}"
 }
 
+# The most files that are passed on: the sheet takes a hundred, and a list over what a command line can hold is not made
+MOST=200
+
+# Why a call failed, in words: the shell's answer is told apart from there being no sheet at all
 call() { # METHOD ARGUMENT
-    gdbus call --session --dest "${SHELL_NAME}" --object-path "${SHELL_PATH}" --method "${SHELL_INTERFACE}.$1" "$2" >/dev/null 2>&1 || {
-        echo "$(gettext "The share sheet cannot be opened: it is off (ame desktop share on), or Amethystora UI is not running.")" >&2
-        exit 1
-    }
+    local why
+    if why="$(gdbus call --session --dest "${SHELL_NAME}" --object-path "${SHELL_PATH}" --method "${SHELL_INTERFACE}.$1" "$2" 2>&1 >/dev/null)"; then
+        return 0
+    fi
+    case "${why}" in
+        *AccessDenied*) echo "$(gettext "The share sheet is not for programs in a sandbox.")" >&2 ;;
+        *LimitsExceeded*) echo "$(gettext "A share sheet is open, or one was just asked for: try again in a moment.")" >&2 ;;
+        *UnknownMethod* | *UnknownObject* | *ServiceUnknown* | *NameHasNoOwner* | *"is not activatable"* | *"not provided by any"*)
+            echo "$(gettext "The share sheet cannot be opened: it is off (ame desktop share on), or Amethystora UI is not running.")" >&2 ;;
+        *"valid UTF-8"*) echo "$(gettext "A name or the text is not valid text, so it cannot be shared.")" >&2 ;;
+        *) echo "$(gettext "The share sheet could not be opened.")" >&2 ;;
+    esac
+    exit 1
 }
 
 case "${1:-}" in
@@ -43,8 +56,9 @@ case "${1:-}" in
     --text)
         [[ $# -eq 2 ]] || { echo "usage: amethystora-share --text TEXT" >&2; exit 64; }
         text="$2"
-        # At most 64 KiB, as the sheet takes: from the input, the first 64 KiB, so that a pipe that goes on cannot fill memory
-        [[ "${text}" == - ]] && text="$(head -c 65536)"
+        # At most 64 KiB, as the sheet takes: from the input, the first 64 KiB, so that a pipe that goes on cannot fill memory, with
+        # what is not valid text (a character cut by the limit among it) left out
+        [[ "${text}" == - ]] && text="$(head -c 65536 | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)"
         [[ -n "${text}" ]] || { echo "$(gettext "There is nothing to share.")" >&2; exit 64; }
         call ShowText "$(quoted "${text}")"
         ;;
@@ -52,7 +66,9 @@ case "${1:-}" in
         [[ "${1:-}" == -- ]] && shift
         [[ $# -gt 0 ]] || { echo "usage: amethystora-share [--] FILE_OR_ADDRESS... | --text TEXT" >&2; exit 64; }
         list=
+        count=0
         for item in "$@"; do
+            ((++count > MOST)) && break
             # A name that is not an address or an absolute path is a file of the folder this was run in
             case "${item}" in
                 /* | file:* | http:* | https:*) ;;

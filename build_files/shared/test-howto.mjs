@@ -1,7 +1,7 @@
 // Record a how-to (R9-06), the shell's side that needs no screen: the corners, the lines sent to the recorder and what it says back.
 //   node build_files/shared/test-howto.mjs
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {CORNERS, nextCorner, isCorner, clickLine, zoomLine, STOP_LINE, parseSaid, rectArgument} = await import(`${UI}/screenshot/howtologic.js`);
+const {CORNERS, nextCorner, isCorner, clickLine, zoomLine, STOP_LINE, parseSaid, rectArgument, pressed, moved, POLL_MS} = await import(`${UI}/screenshot/howtologic.js`);
 
 const say = globalThis.print ?? console.log;
 const failures = [];
@@ -47,6 +47,13 @@ same('a rectangle', rectArgument(0, 0, 1920, 1080), '0,0,1920,1080');
 same('a rectangle rounds', rectArgument(0.4, 10.6, 100.2, 99.9), '0,11,100,100');
 same('a thin rectangle', rectArgument(0, 0, 5, 100), null);
 same('not a number', rectArgument(NaN, 0, 100, 100), null);
+
+same('a press', [pressed(false, true), pressed(true, true), pressed(true, false), pressed(false, false)], [true, false, false, false]);
+same('a look is often enough for a click and cheap', POLL_MS >= 16 && POLL_MS <= 60, true);
+same('moved from nowhere', moved(null, 5, 5), true);
+same('moved less than a pixel', moved([5, 5], 5.4, 5.4), false);
+same('moved a pixel', moved([5, 5], 6, 5), true);
+same('an error with the disk', parseSaid('error disk full'), {kind: 'error', words: 'disk full'});
 
 if (failures.length > 0)
     throw new Error(`${failures.length} of ${count} checks failed:\n${failures.join('\n')}`);

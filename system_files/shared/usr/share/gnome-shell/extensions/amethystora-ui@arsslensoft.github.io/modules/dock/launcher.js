@@ -13,6 +13,8 @@ import Shell from 'gi://Shell';
 
 import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
 
+import {flatpakOf} from '../lib/cgroup.js';
+
 const BUS_NAME = 'com.canonical.Unity';
 const INTERFACE = 'com.canonical.Unity.LauncherEntry';
 const SCHEME = 'application://';
@@ -33,17 +35,6 @@ const KEYS = {
     'updating': 'updating',
     'quicklist': 'quicklist',
 };
-
-// The app id a Flatpak's scope names in /proc/PID/cgroup (app-flatpak-ID-N.scope), or null for any other process
-function flatpakOf(cgroup) {
-    const line = cgroup.split('\n').find(l => l.startsWith('0::')) ?? '';
-    for (const part of line.slice(3).split('/').reverse()) {
-        const match = /^app-flatpak-(.+?)-\d+\.scope$/.exec(part);
-        if (match)
-            return match[1].replace(/\\x([0-9a-fA-F]{2})/g, (m, hex) => String.fromCharCode(parseInt(hex, 16)));
-    }
-    return null;
-}
 
 export class LauncherEntries extends EventEmitter {
     start() {

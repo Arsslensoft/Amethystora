@@ -119,9 +119,13 @@ and offers the one thing it needs:
 - A camera: **Mirror**, a small window with you in it, the one a call's card offers. The camera is on only while it shows.
 
 The card is there for thirty seconds, or until you press **Done**; pulling the device out takes it away. It comes **once for
-each device**: plug the same tablet in again and there is no card. For that the computer counts, in the shared counter file,
-the maker's two numbers of each device (never its name or serial). Nothing is said during a call, a recording, Focus or quiet
+each device**: plug the same tablet in again and there is no card. For that the computer counts, in
+`~/.local/state/amethystora/tally.json` (the one counter file, readable by you alone), the maker's two numbers of each device
+(never its name or serial): which models of tablet, controller and camera were plugged in. `ame desktop pill plugged forget`
+forgets them all, and each device gets its card again. Nothing is said during a call, a recording, Focus or quiet
 hours, and then the device still counts as new next time. udev tells the desktop a device arrived: nothing looks for devices
 on a timer.
+
+A Bluetooth controller or tablet is known by the numbers its Bluetooth connection gives it, the same ones.
 
 Turn it off with `ame desktop pill plugged off` (or Control, **Top bar**, **Hello, anything you plug in**).

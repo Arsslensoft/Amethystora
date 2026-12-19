@@ -19,7 +19,7 @@ const WAYS = {
     computer: {icon: 'computer-symbolic', label: () => _('Nearby computer')},
     tv: {icon: 'video-display-symbolic', label: () => _('TV')},
     mail: {icon: 'mail-send-symbolic', label: () => _('Mail')},
-    anyone: {icon: 'send-to-symbolic', label: () => _('A link for anyone')},
+    anyone: {icon: 'send-to-symbolic', label: () => _('To anyone')},
     qr: {icon: 'view-grid-symbolic', label: () => _('QR code')},
     copy: {icon: 'edit-copy-symbolic', label: () => _('Copy')},
     save: {icon: 'document-save-symbolic', label: () => _('Save to…')},
@@ -63,7 +63,11 @@ class ShareSheet extends ModalDialog.ModalDialog {
     _init(thing, ways, chosen) {
         super._init({styleClass: 'amethystora-tools-share-dialog', destroyOnClose: true});
         this._chosen = chosen;
-        this.contentLayout.add_child(new St.Label({style_class: 'amethystora-tools-share-title', text: titleOf(thing)}));
+        const title = new St.Label({style_class: 'amethystora-tools-share-title', text: titleOf(thing)});
+        title.clutter_text.use_markup = false;
+        // A long name is cut in the middle, where the kind of file shows at its end
+        title.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
+        this.contentLayout.add_child(title);
         const detail = detailOf(thing);
         if (detail) {
             const line = new St.Label({style_class: 'amethystora-tools-share-detail', text: detail});
@@ -92,8 +96,10 @@ class ShareSheet extends ModalDialog.ModalDialog {
         const label = new St.Label({text: spec.label(), style_class: 'amethystora-tools-share-label', x_align: Clutter.ActorAlign.CENTER});
         label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         box.add_child(label);
-        if (!way.ready && NEEDS[way.id]) {
-            const note = new St.Label({text: NEEDS[way.id](), style_class: 'amethystora-tools-share-note', x_align: Clutter.ActorAlign.CENTER});
+        // What a way lacks, in a few words; Send to anyone says that it asks, whether or not it is set up
+        const lacks = way.why === 'long' ? _('Too long for a mail') : (!way.ready || way.id === 'anyone') && NEEDS[way.id] ? NEEDS[way.id]() : '';
+        if (lacks) {
+            const note = new St.Label({text: lacks, style_class: 'amethystora-tools-share-note', x_align: Clutter.ActorAlign.CENTER});
             note.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             box.add_child(note);
         }
@@ -101,7 +107,7 @@ class ShareSheet extends ModalDialog.ModalDialog {
             style_class: way.ready ? 'amethystora-tools-share-way' : 'amethystora-tools-share-way amethystora-tools-share-way-later',
             child: box, can_focus: true, reactive: true, track_hover: true,
         });
-        button.accessible_name = way.ready || !NEEDS[way.id] ? spec.label() : `${spec.label()}, ${NEEDS[way.id]()}`;
+        button.accessible_name = lacks ? `${spec.label()}, ${lacks}` : spec.label();
         button.connect('clicked', () => {
             this.close();
             this._chosen(way.id);

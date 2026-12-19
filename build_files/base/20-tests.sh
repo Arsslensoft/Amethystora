@@ -1898,6 +1898,14 @@ for file in share sharesheet shareways; do
         exit 1
     fi
 done
+# What the share sheet does for whoever calls is refused to a sandboxed caller, a sheet already open and a call that came a moment
+# after another; a file is looked at without following a link; the check of who calls is the dock's, now in lib/
+grep -qF "callerOf(invocation.get_sender()" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
+test -s "${UI_EXTENSION}/modules/lib/caller.js"
+test -s "${UI_EXTENSION}/modules/lib/cgroup.js"
 test -x /usr/bin/amethystora-share
 bash -n /usr/bin/amethystora-share
 [[ "$(/usr/bin/amethystora-share >/dev/null 2>&1; echo $?)" == 64 ]]
@@ -1912,16 +1920,19 @@ grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
 # the pointer's events only, the zoom is an ordinary keybinding); the recorder runs under python -I and takes argv only; the keys
 # are on as the image ships
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
 bash /ctx/build_files/shared/test-record.sh
-for file in howto howtologic; do
+for file in howto howtologic recwrap; do
     test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
-    if grep -nE '_sync\(|file_get_contents|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input' \
+    if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \
         "${UI_EXTENSION}/modules/screenshot/${file}.js"; then
         echo "modules/screenshot/${file}.js blocks the shell, takes markup or reads keys"
         exit 1
     fi
 done
-grep -qF "captured-event::pointer" "${UI_EXTENSION}/modules/screenshot/howto.js"
+grep -qF "global.get_pointer()" "${UI_EXTENSION}/modules/screenshot/howto.js"
+grep -qF "recordingHooks" "${UI_EXTENSION}/modules/screenshot/trim.js"
+[[ -z "$(grep -nE 'defineProperty|delete ui\[' "${UI_EXTENSION}/modules/screenshot/howto.js" "${UI_EXTENSION}/modules/screenshot/trim.js")" ]]
 test -x /usr/libexec/amethystora-record
 [[ "$(head -n 1 /usr/libexec/amethystora-record)" == "#!/usr/bin/python3 -I" ]]
 python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' /usr/libexec/amethystora-record
@@ -1942,6 +1953,9 @@ for file in plugged pluggedlogic; do
     fi
 done
 grep -qF "gi://GUdev" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "System.gc()" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "org.amethystora.UI.Plugged" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "plugged forget" /usr/share/amethystora/just/desktop.just
 grep -qF "tally('plugged')" "${UI_EXTENSION}/modules/pill/plugged.js"
 [[ -z "$(grep -nE 'timeout_add_seconds|setInterval' "${UI_EXTENSION}/modules/pill/plugged.js")" ]]
 grep -q '^        plugged:on)' /usr/share/amethystora/just/desktop.just

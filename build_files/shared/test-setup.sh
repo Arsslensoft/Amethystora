@@ -696,10 +696,12 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
     | .settings.keyboard = {"delay": 300} | .settings.paste = {"gtk-enable-primary-paste": false}
     | .settings.keys = {"super-alone": "search"}
-    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"]}' \
+    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"], "recording-zoom": ["<Super><Shift>z"]}' \
     "${FILE}" >"${T}/more.json"
 out="$("${SETUP}" diff "${T}/more.json")"
 grep -qxF "  ~ the windows' dim: false, in place of true" <<<"${out}"
+# a changed zoom key (R9-06) is a keybinding of the keys schema the file may carry, as plain-paste is: the file is not refused for it
+grep -qF "recording-zoom" <<<"${out}"
 grep -qxF '  ~ the windows'"'"' corner-top-right: "overview", in place of "none"' <<<"${out}"
 grep -qxF "  ~ the windows' hold-super-delay: 1500, in place of 1000" <<<"${out}"
 grep -qxF '  ~ the dock'"'"'s magnify: "off", in place of "lift"' <<<"${out}"

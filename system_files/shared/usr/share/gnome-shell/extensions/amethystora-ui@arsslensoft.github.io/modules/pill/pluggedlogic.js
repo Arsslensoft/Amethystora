@@ -23,17 +23,34 @@ export function plainName(text) {
     return clean.length > NAME_LENGTH ? `${clean.slice(0, NAME_LENGTH - 1)}…` : clean;
 }
 
-// The device a udev add event is about, from the properties udev holds (a plain object of strings), or null when it is not one the
-// card is for. `id` is the vendor and product numbers ("056a-0357"): the hardware's own, never a serial or a name.
+// The ids of an input device from its parent's PRODUCT property ("bus/vendor/product/version", each in hex without padding): udev sets
+// ID_VENDOR_ID and ID_MODEL_ID only for USB, so a Bluetooth pad or tablet is known by what the kernel says of it, which is also what
+// libinput gives Mutter. A virtual device (bus 6: a remote desktop's pad, a uinput one) has no maker.
+export function productIds(product) {
+    const found = /^([0-9a-f]{1,2})\/([0-9a-f]{1,4})\/([0-9a-f]{1,4})(?:\/[0-9a-f]{1,4})?$/i.exec(typeof product === 'string' ? product : '');
+    if (!found || parseInt(found[1], 16) === 6)
+        return null;
+    return {vendor: found[2].toLowerCase().padStart(4, '0'), product: found[3].toLowerCase().padStart(4, '0')};
+}
+
+// The device a udev add event is about, from the properties udev holds (a plain object of strings; PARENT_PRODUCT, PARENT_NAME and
+// PARENT_UNIQ are the input device's own, the event node's parent), or null when it is not one the card is for. `id` is the vendor and
+// product numbers ("056a-0357"): the hardware's own, never a serial or a name. `uniq` (a Bluetooth address, for matching a battery) and
+// `label` (the device's own name) are for this arrival only and are never kept.
 export function arrival(props) {
     const get = key => (typeof props?.[key] === 'string' ? props[key] : '');
-    const vendor = get('ID_VENDOR_ID').toLowerCase();
-    const product = get('ID_MODEL_ID').toLowerCase();
-    // A virtual device (the loopback camera, a remote desktop's pad) has no maker's numbers
-    if (!HEX.test(vendor) || !HEX.test(product))
-        return null;
+    let vendor = get('ID_VENDOR_ID').toLowerCase();
+    let product = get('ID_MODEL_ID').toLowerCase();
+    if (!HEX.test(vendor) || !HEX.test(product)) {
+        // Not USB (or not named by udev's usb_id): an input device's own numbers, never a camera's (cameras are USB or built in)
+        const own = get('SUBSYSTEM') === 'input' ? productIds(get('PARENT_PRODUCT')) : null;
+        if (!own)
+            return null;
+        ({vendor, product} = own);
+    }
     const node = get('DEVNAME');
-    const name = plainName(get('ID_MODEL_FROM_DATABASE') || get('ID_MODEL')) || null;
+    const label = plainName(get('PARENT_NAME').replace(/^"|"$/g, ''));
+    const name = plainName(get('ID_MODEL_FROM_DATABASE') || get('ID_MODEL')) || label || null;
     const id = `${vendor}-${product}`;
     let kind = null;
     if (get('SUBSYSTEM') === 'input' && EVENT_NODE.test(node) && get('ID_INPUT_ACCELEROMETER') !== '1') {
@@ -44,12 +61,8 @@ export function arrival(props) {
     } else if (get('SUBSYSTEM') === 'video4linux' && VIDEO_NODE.test(node) && get('ID_V4L_CAPABILITIES').includes(':capture:')) {
         kind = 'camera';
     }
-    return kind ? {kind, id, name} : null;
-}
-
-// What a card says it is called: the device's name, or the kind
-export function titleOf(kind, name) {
-    return name || {tablet: 'Drawing tablet', controller: 'Game controller', camera: 'Camera'}[kind] || '';
+    const uniq = get('PARENT_UNIQ').replace(/^"|"$/g, '').toLowerCase().replace(/[^0-9a-f]/g, '');
+    return kind ? {kind, id, name, label, uniq: uniq.length >= 6 && uniq.length <= 16 ? uniq : ''} : null;
 }
 
 // Whether a card is for this arrival: not one seen before (the count of its kind and id is 0), and not while a card for the same
@@ -71,4 +84,16 @@ export function outputOf(monitor) {
 export function tabletPath(id) {
     const [vendor, product] = id.split('-');
     return HEX.test(vendor ?? '') && HEX.test(product ?? '') ? `/org/gnome/desktop/peripherals/tablets/${vendor}:${product}/` : null;
+}
+
+// Whether a UPower device is the one that was plugged in: its model is the device's own name (either contains the other, case aside), or
+// its serial or native path holds the device's Bluetooth address. Nothing else matches: with no match its battery is not known, and a
+// stranger's is never shown.
+export function sameDevice(arrived, upower) {
+    const text = value => (typeof value === 'string' ? value.toLowerCase().replace(/\s+/g, ' ').trim() : '');
+    const flat = value => text(value).replace(/[^0-9a-f]/g, '');
+    if (arrived?.uniq && [upower?.serial, upower?.nativePath].some(value => flat(value).includes(arrived.uniq)))
+        return true;
+    const model = text(upower?.model);
+    return [arrived?.label, arrived?.name].map(text).some(name => name.length >= 4 && model.length >= 4 && (model.includes(name) || name.includes(model)));
 }

@@ -5,8 +5,10 @@
 export const CORNERS = ['off', 'bottom-right', 'bottom-left', 'top-left', 'top-right'];
 // A zoom that nobody turns off ends by itself after this long
 export const ZOOM_MAX_MS = 20000;
-// While zoomed, the pointer's place is sent at most this often
-export const FOLLOW_MS = 33;
+// While a how-to records, the pointer is looked at this often (one timer, for the clicks and for the zoom's follow): a button
+// pressed is a click, and while zoomed the pointer's place goes on. Mutter takes the pointer's events over an app's own window
+// before a stage handler sees them, so the clicks cannot be heard: they are looked at.
+export const POLL_MS = 33;
 // What the recorder says is read as lines at most this long
 export const MAX_SAID = 4200;
 
@@ -73,4 +75,15 @@ export function rectArgument(x, y, w, h) {
     if (parts.some(n => !Number.isFinite(n)) || parts[2] < 16 || parts[3] < 16)
         return null;
     return parts.join(',');
+}
+
+// A button went down since the last look: it was up and is down. The look is only of whether a button is down, never of which
+// key is: the caller masks the keyboard's bits out.
+export function pressed(wasDown, isDown) {
+    return isDown && !wasDown;
+}
+
+// Whether the pointer is somewhere else than where it was last sent (a whole pixel), or nowhere was sent yet
+export function moved(last, x, y) {
+    return !last || Math.abs(last[0] - x) >= 1 || Math.abs(last[1] - y) >= 1;
 }

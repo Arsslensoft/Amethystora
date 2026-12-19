@@ -21,14 +21,16 @@ that is not ready yet is still there, dimmed, with what it needs: tapping it sta
 | **Phone**, **Nearby computer** | The phone link's window, on a connected phone or computer (see [Sharing with your phone](phone-sharing.md)). Not connected: the Phone app, where one is paired. |
 | **TV** | Opens GNOME Network Displays, which sends your **screen**, not the file. Only where Send to the TV is on. |
 | **Mail** | A new message in your mail app, with the files attached, or the link or note in its body. |
-| **A link for anyone** | Opens Send to anyone's terminal, which says where the file passes and asks first. Files only. |
+| **To anyone** | Opens Send to anyone's terminal, which says where the file passes and asks first; the person you send to gets three words to type, and you choose the file again in the app it opens. Files only. |
 | **QR code** | A code any phone's camera reads, for a link or a short note. Hidden while the screen is shared. |
 | **Copy** | The files, ready to paste in Files, or the link or note as text. |
 | **Save to…** | Asks for a folder in the system's own chooser and puts a copy there. Nothing is replaced. |
 
-**The sheet sends nothing by itself.** Each way is a click, and a way that sends over the network (a phone, a computer, a
-link for anyone) shows its own window and asks, as it does when you open it yourself. There is no share portal in this
-image for an app to call, so an app that wants to share offers **Open with**, **Share** instead; Flatpak apps do the same.
+**The sheet sends nothing by itself.** Each way is a click, and a way that sends over the network (a phone, a computer,
+to anyone) shows its own window and asks, as it does when you open it yourself. There is no share portal in this
+image for an app to call, so an app that wants to share offers **Open with**, **Share** instead. A program in a sandbox (a Flatpak
+app) cannot open the sheet by calling the desktop itself, so that no app can show you a file of yours under a false name: **Open
+with**, **Share** starts it from the system, and works for them.
 
 Turn it off with `ame desktop share off` (or Control, **Desktop**, **One share sheet**): **Share** then does nothing, and
 `amethystora-share` says why.
@@ -48,8 +50,8 @@ While it records:
 - **Every click is a ring** that grows and fades where the pointer was.
 - **`Super+Alt+Z` zooms the recording** on the pointer, smoothly, and follows the pointer. Press it again to go back; it also
   goes back by itself after twenty seconds. Change the key in Control, **Keyboard**, **Zoom a how-to on the pointer**.
-- **Your camera is a circle** at the corner you chose. The camera portal asks you before it opens the camera, and it is
-  open only while the how-to records. If it is not there, the how-to goes on without the circle.
+- **Your camera is a circle** at the corner you chose. The camera is opened through the camera portal, only while the how-to records (its
+  light shows it). If it is not there, the how-to goes on without the circle.
 
 The recording is a WebM file in **Screencasts**, like GNOME's own, named **How-to From** and the day and time. It is private
 to you (only you can read it) and never replaces another file. Its notice has **Show in Files**, **Trim** (see

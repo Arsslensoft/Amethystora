@@ -170,6 +170,7 @@
 .amethystora-tools-share-title {
   font-size: 15px;
   font-weight: 700;
+  max-width: 420px;
 }
 
 .amethystora-tools-share-detail {

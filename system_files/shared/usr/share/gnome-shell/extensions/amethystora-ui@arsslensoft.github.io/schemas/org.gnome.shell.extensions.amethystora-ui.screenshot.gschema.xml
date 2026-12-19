@@ -52,7 +52,7 @@
       </choices>
       <default>'off'</default>
       <summary>The camera in a how-to</summary>
-      <description>The corner of a how-to's recording where a circle shows your camera, or off for none. The camera is asked for through the camera portal, which asks you first, and only while a how-to with a corner records.</description>
+      <description>The corner of a how-to's recording where a circle shows your camera, or off for none. The camera is opened through the camera portal, and only while a how-to with a corner records: its light is on while it shows.</description>
     </key>
   </schema>
 </schemalist>

@@ -19,8 +19,9 @@ import St from 'gi://St';
 import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {callerOf} from '../lib/caller.js';
 import {ShareSheet} from './sharesheet.js';
-import {classify, classifyText, command, copiedFiles, fitsQr, ways} from './shareways.js';
+import {classify, classifyText, command, copiedFiles, fitsMail, fitsQr, ways} from './shareways.js';
 
 Gio._promisify(Gio.File.prototype, 'query_info_async');
 Gio._promisify(Gio.File.prototype, 'copy_async', 'copy_finish');
@@ -44,6 +45,10 @@ const PORTAL = 'org.freedesktop.portal.Desktop';
 const PORTAL_PATH = '/org/freedesktop/portal/desktop';
 const SEND_ANYONE_SETUP = GLib.build_filenamev([GLib.get_user_config_dir(), 'amethystora', 'send-anyone']);
 const ENCODER = new TextEncoder();
+// A call on the bus is looked at at most this often (a program that calls in a loop is not answered), and a notice that nothing was
+// usable is posted at most this often
+const CALL_GAP_US = 1000 * 1000;
+const NOTICE_GAP_US = 60 * 1000 * 1000;
 
 // Whether a file is there, without waiting for the disk
 async function exists(path) {
@@ -55,14 +60,16 @@ async function exists(path) {
     }
 }
 
-// Which of the files are regular files now (a folder, a device and a name that is gone cannot be sent), in the order given
+// Which of the files can be shared now, in the order given: regular files, not links (a link is a way to show one file under another's
+// name: it is looked at without being followed, and refused), and ones this account can read. A folder, a device and a name that is
+// gone cannot be sent.
 async function regularOnly(paths) {
     const kept = [];
     await Promise.all(paths.map(async (path, at) => {
         try {
-            const info = await Gio.File.new_for_path(path).query_info_async('standard::type', Gio.FileQueryInfoFlags.NONE,
-                GLib.PRIORITY_DEFAULT, null);
-            if (info.get_file_type() === Gio.FileType.REGULAR)
+            const info = await Gio.File.new_for_path(path).query_info_async('standard::type,standard::is-symlink,access::can-read',
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT, null);
+            if (info.get_file_type() === Gio.FileType.REGULAR && !info.get_is_symlink() && info.get_attribute_boolean('access::can-read'))
                 kept[at] = path;
         } catch {}
     }));
@@ -88,14 +95,13 @@ export class Share {
 
     enable() {
         this._cancellable = new Gio.Cancellable();
+        this._last = -CALL_GAP_US;
+        this._noticed = -NOTICE_GAP_US;
+        this._busy = false;
+        // The method does something for whoever calls, so each call is looked at before it is answered (_called)
         this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {
-            // Nothing is answered: the sheet opens when it is ready, and a caller does not wait for a person
-            Show: items => {
-                this.show(items).catch(e => console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`));
-            },
-            ShowText: text => {
-                this.showText(text).catch(e => console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`));
-            },
+            ShowAsync: (params, invocation) => this._called(invocation, () => this.show(params[0])),
+            ShowTextAsync: (params, invocation) => this._called(invocation, () => this.showText(params[0])),
         });
         this._dbus.export(Gio.DBus.session, PATH);
     }
@@ -105,8 +111,38 @@ export class Share {
         this._cancellable = null;
         this._dbus?.unexport();
         this._dbus = null;
+        this._closeRequest();
         this._sheet?.close();
         this._sheet = null;
+    }
+
+    // A call on the bus. Refused (an error, never a sheet) when a sheet is open or another call is being looked at, when it comes
+    // within a second of the last one, and when the caller is a sandboxed app or cannot be told: a Flatpak app that may talk to any
+    // name the shell's connection holds reaches this object, and a sheet on a file named by a stranger is a way to share files under
+    // false names. Answered once it is let through; the sheet opens when it is ready, and a caller does not wait for a person.
+    async _called(invocation, run) {
+        const refuse = (name, words) => invocation.return_dbus_error(name, words);
+        if (!this._cancellable)
+            return refuse('org.freedesktop.DBus.Error.ServiceUnknown', 'The share sheet is off');
+        const now = GLib.get_monotonic_time();
+        if (this._busy || this._sheet || now - this._last < CALL_GAP_US) {
+            this._last = now;
+            return refuse('org.freedesktop.DBus.Error.LimitsExceeded', 'A sheet is open, or the last call was a moment ago');
+        }
+        this._last = now;
+        this._busy = true;
+        try {
+            const who = await callerOf(invocation.get_sender(), this._cancellable);
+            if (!who || who.flatpak !== null)
+                return refuse('org.freedesktop.DBus.Error.AccessDenied', 'The share sheet is not for an app in a sandbox');
+            invocation.return_value(new GLib.Variant('()', []));
+            await run();
+        } catch (e) {
+            console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`);
+        } finally {
+            this._busy = false;
+        }
+        return null;
     }
 
     // Whether the sheet is open now (for the suites)
@@ -129,7 +165,7 @@ export class Share {
             } catch {
                 return null;
             }
-        });
+        }, GLib.get_user_runtime_dir());
         if (thing?.kind === 'files') {
             const there = await regularOnly(thing.items);
             thing.left += thing.items.length - there.length;
@@ -147,8 +183,13 @@ export class Share {
         if (Main.sessionMode.isLocked || !this._cancellable)
             return;
         if (!thing) {
-            // What was handed over was nothing a sheet can share: a name that is gone, a folder, an address that is not a web one
-            Main.notify(_('Nothing to share'), _('Share takes files, a web address or a note.'));
+            // What was handed over was nothing a sheet can share: a name that is gone, a folder, a link, an address that is not a web
+            // one. Said, but not over and over.
+            const now = GLib.get_monotonic_time();
+            if (now - this._noticed >= NOTICE_GAP_US) {
+                this._noticed = now;
+                Main.notify(_('Nothing to share'), _('Share takes files, a web address or a note.'));
+            }
             return;
         }
         const cancellable = this._cancellable;
@@ -185,6 +226,7 @@ export class Share {
             mail: !!Gio.AppInfo.get_default_for_uri_scheme('mailto'),
             anyone: anyone ? 'ready' : 'setup',
             qr: qr && fitsQr(thing.kind, thing.items),
+            mailFits: fitsMail(thing.kind, thing.items),
             save: true,
         };
     }
@@ -221,6 +263,8 @@ export class Share {
         const argv = command(id, kind, items, have.phones);
         if (argv)
             launch(argv);
+        else
+            Main.notifyError(_('Sharing did not work'), _('That cannot be sent in this way.'));
     }
 
     _copy(kind, items) {
@@ -250,6 +294,9 @@ export class Share {
             return;
         let saved = 0;
         for (let at = 0; at < paths.length && at < uris.length; at++) {
+            // The module stopped while the copies ran: nothing more is made
+            if (!this._cancellable || this._cancellable.is_cancelled())
+                return;
             try {
                 await Gio.File.new_for_path(paths[at]).copy_async(Gio.File.new_for_uri(uris[at]), Gio.FileCopyFlags.NONE,
                     GLib.PRIORITY_DEFAULT, this._cancellable, null);
@@ -265,7 +312,8 @@ export class Share {
     }
 
     // The portal's SaveFiles: its window asks for a folder, and the answer is an address for each name. Null when the person
-    // closes it or the portal is not there.
+    // closes it, the module stops first or the portal is not there. The request is kept while it is open, so that turning the key off
+    // (or a lock) closes the portal's window and lets go of the answer: nothing is copied after the module is gone.
     async _chooseFolder(names) {
         const bus = Gio.DBus.session;
         const token = `amethystora${GLib.random_int_range(0, 0x7fffffff)}`;
@@ -273,9 +321,12 @@ export class Share {
         const request = `${PORTAL_PATH}/request/${sender}/${token}`;
         const files = GLib.Variant.new_array(new GLib.VariantType('ay'),
             names.map(name => new GLib.Variant('ay', ENCODER.encode(`${name}\0`))));
-        let subscription = 0;
+        this._closeRequest();
+        const open = {bus, path: request, subscription: 0, resolve: null};
+        this._request = open;
         const answer = new Promise(resolve => {
-            subscription = bus.signal_subscribe(PORTAL, 'org.freedesktop.portal.Request', 'Response', request, null,
+            open.resolve = resolve;
+            open.subscription = bus.signal_subscribe(PORTAL, 'org.freedesktop.portal.Request', 'Response', request, null,
                 Gio.DBusSignalFlags.NONE, (c, s, p, i, n, params) => {
                     const [code, results] = params.deepUnpack();
                     const uris = results?.uris?.deepUnpack?.() ?? [];
@@ -289,9 +340,30 @@ export class Share {
                     files,
                 }]), null, Gio.DBusCallFlags.NONE, -1, this._cancellable);
             return await answer;
+        } catch (e) {
+            // A call that was cancelled is a stop, not a failure to say
+            if (!this._cancellable || e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                return null;
+            throw e;
         } finally {
-            if (subscription)
-                bus.signal_unsubscribe(subscription);
+            if (this._request === open) {
+                if (open.subscription)
+                    bus.signal_unsubscribe(open.subscription);
+                this._request = null;
+            }
         }
+    }
+
+    // The portal's window is closed, and its answer let go: the module stops, or another save begins
+    _closeRequest() {
+        const open = this._request;
+        if (!open)
+            return;
+        this._request = null;
+        if (open.subscription)
+            open.bus.signal_unsubscribe(open.subscription);
+        open.resolve?.(null);
+        open.bus.call(PORTAL, open.path, 'org.freedesktop.portal.Request', 'Close', null, null, Gio.DBusCallFlags.NONE, 2000, null)
+            .catch(() => {});
     }
 }
