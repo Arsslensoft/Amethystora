@@ -56,9 +56,11 @@ async function swaps() {
     // The stream that was opened is looked at again: a plain file swapped for /dev/zero after the first look is refused, closed
     const zeroed = swapped(path('plain.xbel'), '/dev/zero');
     results.zeroedTold = 0;
+    // Counted against what was open before (a container gives the process /dev/null as its stdin)
+    const openBefore = openAt('/dev/null') + openAt('/dev/zero');
     results.zeroed = await new RecentList(zeroed, () => results.zeroedTold++).load(new Gio.Cancellable());
     await sleep(200);
-    results.zeroOpen = openAt('/dev/null') + openAt('/dev/zero');
+    results.zeroOpen = openAt('/dev/null') + openAt('/dev/zero') - openBefore;
     // A blocked open (a pipe put in the file's place) ends with a cancel, at once, though its thread stays blocked
     const piped = swapped(path('plain.xbel'), path('pipe.xbel'));
     const list = new RecentList(piped);
