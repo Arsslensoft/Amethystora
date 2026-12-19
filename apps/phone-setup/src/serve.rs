@@ -571,7 +571,12 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         drop(server);
         ended.recv_timeout(Duration::from_secs(2)).unwrap();
-        TcpListener::bind(at).unwrap();
+        // The thread has ended; its accepted socket closes as it unwinds, so the port is free within moments, not at once
+        let freed = Instant::now();
+        while let Err(error) = TcpListener::bind(at) {
+            assert!(freed.elapsed() < Duration::from_secs(2), "the port stays taken: {error}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let _ = holding.write_all(b"E");
     }
 
