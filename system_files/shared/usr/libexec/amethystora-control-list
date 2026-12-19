@@ -2352,6 +2352,15 @@ USAGE="ame desktop notifications later-times HH:MM HH:MM"
 item desktop later-times choice "${ gettext "This evening and tomorrow morning"; }" \
     "${ gettext "When Later's This evening and Tomorrow morning bring a banner back."; }" "${LATER_TIMES}" \
     notifications#later-and-mute
+PILLKEY=just-dismissed pill_item just-dismissed "${ gettext "Just dismissed"; }" \
+    "${ gettext "A notification you closed by mistake waits ten minutes in the calendar's list, with Open. Nothing is written to disk."; }" \
+    notification-list#just-dismissed ame desktop notifications just-dismissed
+PILLKEY=quiet-ignored pill_item quiet-ignored "${ gettext "Quiet what you always ignore"; }" \
+    "${ gettext "An app whose banners you close unopened twenty times in a week is asked about once: show its notifications in the list only? Only the app and the count are kept."; }" \
+    notification-list#quiet-what-you-always-ignore ame desktop notifications quiet-ignored
+PILLKEY=saved-where pill_item saved-where "${ gettext "Saved, and where"; }" \
+    "${ gettext "When you save a file in your home folder, the pill says where, with Show, which opens Files with the file picked out."; }" \
+    notification-list#saved-and-where ame desktop notifications saved-where
 PILLKEY=whats-new pill_item whats-new "${ gettext "What's new after an update"; }" \
     "${ gettext "The first session after an update, the pill says Updated once and shows what it brought."; }" \
     updates#whats-new ame desktop whats-new

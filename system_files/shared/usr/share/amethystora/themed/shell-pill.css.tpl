@@ -223,6 +223,20 @@
 #uiGroup .amethystora-pill-later-link:hover,
 #uiGroup .amethystora-pill-later-link:focus { background-color: rgba({{ foreground_rgb }}, 0.08); }
 
+/* Notifications from the keyboard: the card on the background's tint, the app and the place in the text colour's tones */
+#uiGroup .amethystora-pill-mode {
+  background-color: rgba({{ background_rgb }}, 0.92);
+  border-color: rgba({{ foreground_rgb }}, 0.14);
+  color: {{ foreground }};
+}
+#uiGroup .amethystora-pill-mode-app,
+#uiGroup .amethystora-pill-mode-place,
+#uiGroup .amethystora-pill-mode-hint { color: rgba({{ foreground_rgb }}, 0.8); }
+#uiGroup .amethystora-pill-mode-cap {
+  border-color: rgba({{ foreground_rgb }}, 0.3);
+  color: {{ foreground }};
+}
+
 /* What's new: the plate in the accent, as the board's, and the card's rows */
 #uiGroup .amethystora-pill-plate-news .amethystora-pill-piece { background-color: rgba({{ accent_bg_rgb }}, 0.6); }
 #uiGroup .amethystora-pill-card .amethystora-pill-news-title,

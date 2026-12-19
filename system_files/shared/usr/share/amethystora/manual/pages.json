@@ -5,7 +5,7 @@
   },
   {
     "section": "The desktop",
-    "pages": ["desktop.md", "top-bar.md", "quick-settings.md", "power.md", "pill.md", "notifications.md", "today.md", "search.md", "login.md", "control.md"]
+    "pages": ["desktop.md", "top-bar.md", "quick-settings.md", "power.md", "pill.md", "notifications.md", "notification-list.md", "today.md", "search.md", "login.md", "control.md"]
   },
   {
     "section": "Windows",

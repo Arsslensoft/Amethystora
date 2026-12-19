@@ -1968,6 +1968,22 @@ The modules, and what each replaced:
   (`pill/whatsnew.js`, `whats-new`, see The manual) says an update once, from the version an account saw in
   `~/.local/state/amethystora/whats-new.json`; a new account or a rollback says nothing. **Getting set** (`today/getting.js`,
   `getting-set`) ticks a young account's first steps by what the machine says, never by a click.
+- The notification list's round 8 and 9 parts (group notify, held by `test-notify-logic.mjs`): **who dismissed** (`pill/dismisshub.js`, `pill/dismissed.js`)
+  wraps `Notification.prototype.destroy` only while a listener wants it, and a person's dismissal is the one that names `DISMISSED` itself (the message
+  list's close, Delete, Clear): an activation, an action button, an expiry and a source going away end with the default reason or their own, so nothing
+  is counted for them; with no listener GNOME's own method is back. **Just dismissed** (`pill/justdismissed.js`, `just-dismissed`, on): the last five a person
+  closed, ten minutes, title/body/app in memory at module scope only (the lock keeps them, any other disable forgets them, never written or logged),
+  under the list's scroll with Open (a GTK app's `app.` default action, else the app); one timeout while something is kept. `pill/listrow.js` is the one look of Later's,
+  Muted's and its rows.
+  **Quiet what you always ignore** (`pill/quietignored.js`, `quiet-ignored`, offered/off): a person's dismissals count in `tally('pill')` as `unopened-WEEK` per policy app id
+  (never a title; earlier weeks forgotten), and at twenty in a week, once per app ever (`quiet-asked`), a notification of ours asks; **List only** sets GNOME's own
+  per-app `show-banners` and `enable-sound-alerts` false and nothing else.
+  **Notifications from the keyboard** (`pill/keyboard.js`, the keys schema's `notification-mode`, `Super+'`, bound by `keys.js` only while it names a key): a modal card made by the
+  press (nothing exists while it is closed, no timer) on GNOME's newest notification; Enter activates, R presses the notification's own Reply button else activates it (GNOME 51
+  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. R9-01's preset gives Super+K
+  on fr, be and ara.
+  **Saved, and where** (`pill/saved.js`, `saved-where`, on, a part of the live pill): `Gio.FileMonitor`s on `recently-used.xbel` and each Flatpak app's own, read async 600 ms after the last event; a bookmark added since the last read, of a
+  file in the home outside hidden folders, born (else modified) within two minutes, is named in the pill with Show (`FileManager1.ShowItems`); only the newest `added` time is kept, never a name. No drag: the shell cannot source one.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
   `gst-vosk`; nothing in its pipeline writes or sends the sound, which `20-tests.sh` greps for). `ame desktop captions on`
   asks, then downloads Vosk's small English model once, pinned by SHA-256, into `~/.local/share/amethystora/captions`

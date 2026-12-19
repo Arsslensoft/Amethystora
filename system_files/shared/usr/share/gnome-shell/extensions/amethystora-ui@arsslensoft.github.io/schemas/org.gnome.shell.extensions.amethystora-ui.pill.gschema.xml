@@ -149,5 +149,20 @@
       <summary>A second time zone beside the clock</summary>
       <description>A time zone by its name in the system's time-zone data (Asia/Tokyo), whose time is shown after the clock with its city; empty for none.</description>
     </key>
+    <key name="just-dismissed" type="b">
+      <default>true</default>
+      <summary>Just dismissed</summary>
+      <description>The last five notifications you closed (not opened, answered or replaced) are kept in memory for ten minutes, never written anywhere, and listed under Just dismissed in the calendar's list with Open. `ame desktop notifications just-dismissed on|off` and Control write it.</description>
+    </key>
+    <key name="quiet-ignored" type="b">
+      <default>false</default>
+      <summary>Quiet what you always ignore</summary>
+      <description>An app whose notifications you close without opening, twenty times in one week, is asked about once: show its notifications in the list only? Only an app id and a count are kept, in the shared counter file; the answer sets GNOME's own banner and sound switches for that app, which Settings can change back. `ame desktop notifications quiet-ignored on|off` and Control write it.</description>
+    </key>
+    <key name="saved-where" type="b">
+      <default>true</default>
+      <summary>Saved, and where</summary>
+      <description>When a file is saved in your home folder, the pill says where for a few seconds, with Show, which opens Files with the file picked out. It learns of a save from the recent-files lists the apps write, watched without polling; no name is kept or logged. `ame desktop notifications saved-where on|off` and Control write it.</description>
+    </key>
   </schema>
 </schemalist>

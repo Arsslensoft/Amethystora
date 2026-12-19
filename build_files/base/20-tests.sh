@@ -868,8 +868,10 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "notification-mode plain-paste super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
+# Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -878,6 +880,8 @@ KEYBINDINGS_JSON="$(GSETTINGS_BACKEND=memory /usr/libexec/amethystora-keybinding
 jq -e '[.bindings[] | select(.owner == "tiling")] | length == 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "notification-mode")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -943,11 +947,11 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-night removable-writes saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
-for key in live privacy-dots glow quiet later whats-new meetings printing get-through; do
+    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
-for key in quiet-night digest; do
+for key in quiet-night digest quiet-ignored; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == false ]]
 done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" digest-times)" == "['12:00', '18:00']" ]]
@@ -976,6 +980,32 @@ for file in "${PILL_R7[@]}"; do
     test -s "${UI_EXTENSION}/modules/pill/${file}.js"
     if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
         echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+done
+# Notifications (R8-23 Just dismissed, R8-14, R9-12, R8-15): who dismissed, what is kept and for how long, the week, a reply;
+# none of their files blocks the shell or writes anything (the counts go through lib/tally.js), and none logs what a notification
+# said: Memory means never written
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-notify-logic.mjs
+# The recent-files list both R8-13 and R8-15 read (modules/lib/recentlist.js): a scan linear in the text, its entities, a bounded read, and
+# under gjs a link to /dev/zero, a pipe, a directory and a big file refused unread; nothing in either file waits for the disk
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recentlist.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-recentlist-gio.mjs
+for file in recentlist recentscan; do
+    if grep -nE "[a-z]_sync\(|file_get_contents|load_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/lib/${file}.js"; then
+        echo "lib/${file}.js blocks the shell"
+        exit 1
+    fi
+done
+PILL_NOTIFY=(dismisshub dismissed justdismissed keyboard listrow notifylogic quietignored saved)
+for file in "${PILL_NOTIFY[@]}"; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+    if grep -nE "replace_contents|file_set_contents|create_readwrite|\.replace\(null|filesink|\.append_to|console\.[a-z]+\(.*(title|body|text|label|name)" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js writes or logs what a notification said"
         exit 1
     fi
 done

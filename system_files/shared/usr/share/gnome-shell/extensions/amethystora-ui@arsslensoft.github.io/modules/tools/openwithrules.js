@@ -7,6 +7,11 @@
 // things are taken from each: the file's kind (its MIME type), that command line and the time. The file's own name and
 // place are never read out of the text.
 
+import {MAX_BYTES, MAX_TAG, nextBookmark, readLimited, unescapeXml} from '../lib/recentscan.js';
+
+// Stays importable from here, where the tests and the module have always found them
+export {MAX_BYTES, readLimited};
+
 // The names Files writes its lines under
 export const FILES = ['org.gnome.Nautilus'];
 // Opened with the same other app this many times, Files' choice is offered
@@ -18,23 +23,14 @@ const PREFIX = 'open-';
 
 const MIME = /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,127}$/i;
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
-const ENTITIES = {amp: '&', apos: "'", quot: '"', lt: '<', gt: '>'};
-
-function unescape(text) {
-    return text.replace(/&(amp|apos|quot|lt|gt);/g, (whole, name) => ENTITIES[name]);
-}
 
 // The command line as Files wrote it, its quotes taken off
 function commandOf(exec) {
-    const line = unescape(exec).trim();
+    const line = unescapeXml(exec).trim();
     return line.length > 1 && line.startsWith("'") && line.endsWith("'") ? line.slice(1, -1) : line;
 }
 
-// The list is read on the shell's main thread, from a file any process of the account can write: a file over this many
-// bytes is not read at all (GTK keeps its list far smaller)
-export const MAX_BYTES = 4 * 1024 * 1024;
-// A tag longer than this is not one of GTK's
-const MAX_TAG = 8192;
+// The limits and the bounded read of the list are the shared ones (lib/recentscan.js); a tag longer than MAX_TAG is not GTK's
 // A time this far ahead of the clock (ms) is a wrong clock's or another writer's, not an open
 const SLACK_MS = 60 * 1000;
 
@@ -43,30 +39,6 @@ const SLACK_MS = 60 * 1000;
 export const MAX_OPENS = 32;
 export function newest(opens, most = MAX_OPENS) {
     return opens.length > most ? opens.slice(opens.length - most) : opens;
-}
-
-// The bytes a stream gives, never more than a limit: next() answers with the next chunk (a Uint8Array) or null at the end;
-// the answer is the bytes joined, or null as soon as they pass the limit (what is read stops there: a file that grows, or
-// one with no end, is never loaded whole)
-export async function readLimited(next, limit = MAX_BYTES) {
-    const chunks = [];
-    let total = 0;
-    for (;;) {
-        const chunk = await next();
-        if (chunk === null)
-            break;
-        total += chunk.length;
-        if (total > limit)
-            return null;
-        chunks.push(chunk);
-    }
-    const bytes = new Uint8Array(total);
-    let at = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, at);
-        at += chunk.length;
-    }
-    return bytes;
 }
 
 // What Files opened since a time (an ISO time; '' for everything), and the newest time of any line:
@@ -79,14 +51,11 @@ export function readOpens(text, since = '', now = Date.now()) {
     let latest = since;
     let from = 0;
     for (;;) {
-        const start = body.indexOf('<bookmark', from);
-        if (start < 0)
+        // `<bookmark ` only, and none after the last `>`: lib/recentscan.js, linear in the text
+        const found = nextBookmark(body, from);
+        if (!found)
             break;
-        // `<bookmark:application` and `<bookmark:applications` begin the same way: only `<bookmark ` opens a bookmark
-        if (!/\s/.test(body[start + 9] ?? '')) {
-            from = start + 9;
-            continue;
-        }
+        const start = found.start;
         const end = body.indexOf('</bookmark>', start);
         // No closing tag left: no later bookmark can close either
         if (end < 0)
