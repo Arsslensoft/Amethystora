@@ -35,6 +35,7 @@ import {DRAWING, MAX_WIDTH, MIN_WIDTH} from './screenshot/marks.js';
 import {Pins, forgetWaiting} from './screenshot/pins.js';
 import {Capture} from './pill/capture.js';
 import {Session} from './screenshot/session.js';
+import {Howto} from './screenshot/howto.js';
 import {RecordingTrim} from './screenshot/trim.js';
 import {Ruler, takeStill} from './screenshot/measure.js';
 
@@ -106,6 +107,10 @@ export class Screenshot {
                 if (!this._settings.get_boolean('capture-thumbnail'))
                     this._card?.close(true);
             }, this);
+        // Record a how-to (R9-06), while howto is on: it wraps the UI's start and stop of a recording first, and Trim over it, so that
+        // Trim's own wrapper (stopped first) gives back what it found
+        this.howto = new Howto(ui, this._settings, this._ext);
+        this.howto.enable();
         // Trim on a recording's notice (R6-19), while recording-trim is on
         this.trim = new RecordingTrim(ui, this._settings);
         this.trim.enable();
@@ -147,6 +152,8 @@ export class Screenshot {
         this._ruler = null;
         this.trim?.disable();
         this.trim = null;
+        this.howto?.disable();
+        this.howto = null;
         this._settings?.disconnectObject(this);
         ui.disconnectObject(this);
         this._endSession();

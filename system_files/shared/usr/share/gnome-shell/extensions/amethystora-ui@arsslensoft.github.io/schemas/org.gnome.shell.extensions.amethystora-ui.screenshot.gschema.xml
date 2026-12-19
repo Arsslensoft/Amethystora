@@ -37,5 +37,22 @@
       <summary>Measure anything on the screen</summary>
       <description>Measure, in the screenshot tool and in search, turns the pointer into a ruler: lines to the nearest edges around it and the space between them in screen pixels; drag for a box, click to copy. The edges are found in a still of the screen kept in memory only while the ruler is open. No key of its own.</description>
     </key>
+    <key name="howto" type="b">
+      <default>true</default>
+      <summary>Record a how-to</summary>
+      <description>In the screenshot bar's recording mode, How-to makes the recording show where you clicked (a ring at each click), zoom on the pointer with a key (recording-zoom of the keys schema) and put your camera in a circle at a corner you choose. All three are drawn into the recording only, never on your screen. Off, the bar records as GNOME's own recorder does.</description>
+    </key>
+    <key name="howto-camera" type="s">
+      <choices>
+        <choice value="off"/>
+        <choice value="bottom-right"/>
+        <choice value="bottom-left"/>
+        <choice value="top-left"/>
+        <choice value="top-right"/>
+      </choices>
+      <default>'off'</default>
+      <summary>The camera in a how-to</summary>
+      <description>The corner of a how-to's recording where a circle shows your camera, or off for none. The camera is asked for through the camera portal, which asks you first, and only while a how-to with a corner records.</description>
+    </key>
   </schema>
 </schemalist>

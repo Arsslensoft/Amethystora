@@ -6050,7 +6050,7 @@ screenshot WHAT="" STATE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.screenshot
     usage() {
-        echo "usage: ame desktop screenshot thumbnail|pin|trim|private on|off"
+        echo "usage: ame desktop screenshot thumbnail|pin|trim|private|howto on|off | camera off|bottom-right|bottom-left|top-left|top-right"
         exit 64
     }
     case "${1:-}/${2:-}" in
@@ -6092,6 +6092,23 @@ screenshot WHAT="" STATE="":
         trim/off)
             gsettings set "${schema}" recording-trim false
             echo "$(gettext "A recording's notice offers no Trim.")"
+            ;;
+        # Record a how-to (R9-06, on): the bar's recording mode offers How-to, which shows clicks and zooms in the recording only
+        howto/on)
+            gsettings set "${schema}" howto true
+            echo "$(gettext "The screenshot bar's recording mode offers How-to: a ring at each click, a zoom on the pointer with Super+Alt+Z, and your camera in a circle, all in the recording only.")"
+            ;;
+        howto/off)
+            gsettings set "${schema}" howto false
+            echo "$(gettext "The screenshot bar records as GNOME's own recorder does.")"
+            ;;
+        camera/off | camera/bottom-right | camera/bottom-left | camera/top-left | camera/top-right)
+            gsettings set "${schema}" howto-camera "${2}"
+            if [[ "${2}" == off ]]; then
+                echo "$(gettext "A how-to has no camera in it.")"
+            else
+                echo "$(gettext "A how-to shows your camera in a circle at that corner. The camera portal asks you first.")"
+            fi
             ;;
         *) usage ;;
     esac

@@ -35,4 +35,29 @@ Turn it off with `ame desktop share off` (or Control, **Desktop**, **One share s
 
 ## Record a how-to
 
-(Coming with the recorder.)
+A screen recording shows the switch move but not where you clicked, and small text is unreadable. **How-to** fixes both:
+it draws into the recording, and **only into the recording**: your own screen never shows a ring, a zoom or the camera.
+
+1. Press `Print`, choose the recording mode (the video button) and pick an area or the screen.
+2. Press **How-to** (the mouse button at the right of the bar, beside the pointer button). The **Camera** button next to it
+   goes through **No camera**, **Bottom right**, **Bottom left**, **Top left** and **Top right** each time you press it.
+3. Press the red record button. GNOME's recording indicator and its stop button work as always.
+
+While it records:
+
+- **Every click is a ring** that grows and fades where the pointer was.
+- **`Super+Alt+Z` zooms the recording** on the pointer, smoothly, and follows the pointer. Press it again to go back; it also
+  goes back by itself after twenty seconds. Change the key in Control, **Keyboard**, **Zoom a how-to on the pointer**.
+- **Your camera is a circle** at the corner you chose. The camera portal asks you before it opens the camera, and it is
+  open only while the how-to records. If it is not there, the how-to goes on without the circle.
+
+The recording is a WebM file in **Screencasts**, like GNOME's own, named **How-to From** and the day and time. It is private
+to you (only you can read it) and never replaces another file. Its notice has **Show in Files**, **Trim** (see
+[Trim a recording](screenshots.md#trim-a-recording)) and **Share** (the [sheet above](#share-one-sheet)).
+
+What it costs: nothing between recordings. While one runs, the recorder makes the picture itself, so it is somewhat more
+than GNOME's: expect a busier processor at a large screen size. Lock the screen or turn How-to off in the middle and the file
+is finished and kept. The clicks, the pointer's places and the camera's picture are never written anywhere: only the video.
+
+Turn it off with `ame desktop screenshot howto off` (or Control, **Desktop**, **Screenshots**): the bar then records as GNOME's
+own recorder does. `ame desktop screenshot camera bottom-right` (or `off`) sets the camera's corner.

@@ -143,6 +143,7 @@ export class Session {
         this.syncCover(false);
         this.syncTranslate(false);
         this.syncMeasure(false);
+        this._buildHowto();
 
         for (const button of [ui._selectionButton, ui._screenButton, ui._windowButton, ui._castButton])
             button.connectObject('notify::checked', () => this._sync(), this);
@@ -183,6 +184,11 @@ export class Session {
         this._measureTip?.destroy();
         this._measure?.destroy();
         this._measureTip = this._measure = null;
+        this._howtoTips?.forEach(tip => tip.destroy());
+        this._howtoTips = null;
+        this._howto?.destroy();
+        this._camera?.destroy();
+        this._howto = this._camera = null;
         this._ui._panel.set_style(null);
         this._toolbarBin.destroy();
         this._overlay.destroy();
@@ -315,6 +321,63 @@ export class Session {
             this._sync();
     }
 
+    // Record a how-to (R9-06): a toggle and a camera button beside the pointer button, only while the bar is in recording mode and the
+    // recorder is offered. The toggle arms the how-to for the next recording; the camera button goes through the corners.
+    _buildHowto() {
+        const howto = this._module.howto;
+        if (!howto?.offered)
+            return;
+        const ui = this._ui;
+        const make = (icon, name, style) => new St.Button({
+            style_class: `screenshot-ui-show-pointer-button amethystora-screenshot-compact ${style}`,
+            child: new St.Icon({icon_name: icon, icon_size: 16}),
+            accessible_name: name,
+            toggle_mode: false,
+            visible: false,
+        });
+        this._howto = make('input-mouse-symbolic', _('Record a how-to'), 'amethystora-screenshot-howto');
+        this._howto.toggle_mode = true;
+        this._howto.checked = howto.armed;
+        this._howto.connect('notify::checked', () => {
+            howto.armed = this._howto.checked;
+            this._syncHowto();
+        });
+        this._camera = make('camera-web-symbolic', _('Camera'), 'amethystora-screenshot-howto-camera');
+        this._camera.connect('clicked', () => {
+            howto.cycleCorner();
+            this._syncHowto();
+        });
+        ui._showPointerButtonContainer.insert_child_below(this._camera, this._compact);
+        ui._showPointerButtonContainer.insert_child_below(this._howto, this._compact);
+        this._howtoTips = [[this._howto, _('Record a how-to: clicks shown, zoom, camera')], [this._camera, '']].map(([button, text], i) => {
+            const tip = new ScreenshotUI.Tooltip(button, {text: text || _('Camera'), style_class: 'screenshot-ui-tooltip', visible: false});
+            tip._camera = i === 1;
+            ui.add_child(tip);
+            return tip;
+        });
+    }
+
+    // The two buttons show in recording mode only; the camera button only while a how-to is armed, and says its corner
+    _syncHowto() {
+        const howto = this._module.howto;
+        if (!this._howto || !howto)
+            return;
+        const cast = this._ui._castButton.checked;
+        this._howto.visible = cast && howto.offered;
+        this._camera.visible = cast && howto.offered && howto.armed;
+        const corner = howto.corner;
+        const words = {
+            'off': _('Camera: off'), 'bottom-right': _('Camera: bottom right'), 'bottom-left': _('Camera: bottom left'),
+            'top-left': _('Camera: top left'), 'top-right': _('Camera: top right'),
+        };
+        this._camera.accessible_name = words[corner];
+        this._camera.opacity = corner === 'off' ? 120 : 255;
+        for (const tip of this._howtoTips ?? []) {
+            if (tip._camera)
+                tip.text = words[corner];
+        }
+    }
+
     // Measure anything on the screen (R9-13): a ruler over the screen the tool froze; never for an app that asked for a
     // screenshot, nor while recording
     get measureLive() {
@@ -392,6 +455,7 @@ export class Session {
 
     _sync() {
         const ui = this._ui;
+        this._syncHowto();
         const drawing = this.drawing;
         if (!drawing) {
             this._closeEntry(true);

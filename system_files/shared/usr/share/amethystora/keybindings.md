@@ -128,6 +128,7 @@ The same from a terminal: `amethystora-theme list`, `amethystora-theme set <name
 | `Super+L` | Lock the screen |
 | `Super+D` | Show the desktop |
 | `Print` | Take a screenshot or record the screen |
+| `Super+Alt+Z` | While a how-to records: zoom the recording on the pointer, and back (see [Record a how-to](share-and-record.md#record-a-how-to)) |
 | `Ctrl+E`, in the screenshot bar | Copy the text out of the selected area (Gradia) |
 | `1` … `9`, in the screenshot bar | Pick a drawing tool |
 | `Ctrl+Z`, in the screenshot bar | Undo the last mark |

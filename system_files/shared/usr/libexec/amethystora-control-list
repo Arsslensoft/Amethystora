@@ -2739,6 +2739,23 @@ USAGE="ame desktop screenshot trim on|off"
 item desktop screenshot-trim switch "${ gettext "Trim a recording"; }" \
     "${ gettext "A screen recording's notice offers Trim: drag its two ends, then save that part as WebM or a short GIF. The recording stays as it was."; }" \
     "${ onoff_of "${SCREENSHOT}" recording-trim; }" screenshots#trim-a-recording
+# Record a how-to (R9-06, on) and the corner of its camera
+switch_choices false ame desktop screenshot howto
+USAGE="ame desktop screenshot howto on|off"
+item desktop screenshot-howto switch "${ gettext "Record a how-to"; }" \
+    "${ gettext "In the screenshot bar's recording mode, How-to shows each click as a ring, zooms on the pointer with Super+Alt+Z and can put your camera in a circle. All of it is in the recording only, never on your screen."; }" \
+    "${ onoff_of "${SCREENSHOT}" howto; }" share-and-record#record-a-how-to
+CAMERA="${ key_of "${SCREENSHOT}" howto-camera; }"
+CAMERA="${CAMERA//\'/}"
+choice off "${ gettext "No camera"; }" "" false ame desktop screenshot camera off
+choice bottom-right "${ gettext "Bottom right"; }" "" false ame desktop screenshot camera bottom-right
+choice bottom-left "${ gettext "Bottom left"; }" "" false ame desktop screenshot camera bottom-left
+choice top-left "${ gettext "Top left"; }" "" false ame desktop screenshot camera top-left
+choice top-right "${ gettext "Top right"; }" "" false ame desktop screenshot camera top-right
+USAGE="ame desktop screenshot camera off|bottom-right|bottom-left|top-left|top-right"
+item desktop screenshot-camera choice "${ gettext "The camera in a how-to"; }" \
+    "${ gettext "Where a circle shows your camera in a how-to's recording, or no camera. The camera portal asks you before it opens."; }" \
+    "${CAMERA:-off}" share-and-record#record-a-how-to
 # The shelf (shelf module): where things are put down while moving between apps, offered and off
 SHELF="${ said shelf; }"
 SHELF="${SHELF//\'/}"

@@ -868,7 +868,7 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste recording-zoom super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
 # Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
@@ -879,6 +879,8 @@ KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
 # Look it up (R9-04): Super+Alt+U as the image ships it
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" look-up)" == "['<Super><Alt>u']" ]]
+# Zooming a how-to's recording (R9-06): Super+Alt+Z as the image ships it, one key of the keys schema, bound only while a how-to records
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" recording-zoom)" == "['<Super><Alt>z']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -889,6 +891,8 @@ jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDIN
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader") or .key == "look-up"))] | length == 5' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "recording-zoom")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -1663,7 +1667,7 @@ grep -q -- "'flatpak', 'run', GRADIA, \`--ocr-file=" "${UI_EXTENSION}/modules/sc
 grep -q "^export const GRADIA = 'be.alexandervanhee.gradia';$" "${UI_EXTENSION}/modules/screenshot/capture.js"
 test -s "${UI_EXTENSION}/icons/screenshot/extract-symbolic.svg"
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.screenshot | sort | paste -sd ' ')" == \
-    "capture-pin capture-thumbnail hide-private recording-trim tool-settings translate-to" ]]
+    "capture-pin capture-thumbnail hide-private howto howto-camera measure recording-trim tool-settings translate-to" ]]
 # Pin a capture (R4-17): the thumbnail and pinning on as the image ships, the bar's Pin button and Ctrl+P, the pin's two
 # icons drawn for the extension, at most six pinned, and a pinned picture never saved by itself
 for key in capture-thumbnail capture-pin; do
@@ -1903,6 +1907,29 @@ grep -q '^NoDisplay=true$' /usr/share/applications/amethystora-share.desktop
 grep -q '"Share")" amethystora-share$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TOOLS}" share-sheet)" == true ]]
+# Record a how-to (R9-06): the shell's sums under Node, the recorder against a test picture (rings, the zoom and the camera's circle
+# are in the recording's own pictures); the two shell files block nothing, take no markup and never read a key (the listener is on
+# the pointer's events only, the zoom is an ordinary keybinding); the recorder runs under python -I and takes argv only; the keys
+# are on as the image ships
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
+bash /ctx/build_files/shared/test-record.sh
+for file in howto howtologic; do
+    test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
+    if grep -nE '_sync\(|file_get_contents|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input' \
+        "${UI_EXTENSION}/modules/screenshot/${file}.js"; then
+        echo "modules/screenshot/${file}.js blocks the shell, takes markup or reads keys"
+        exit 1
+    fi
+done
+grep -qF "captured-event::pointer" "${UI_EXTENSION}/modules/screenshot/howto.js"
+test -x /usr/libexec/amethystora-record
+[[ "$(head -n 1 /usr/libexec/amethystora-record)" == "#!/usr/bin/python3 -I" ]]
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' /usr/libexec/amethystora-record
+grep -vh '^ *#' /usr/libexec/amethystora-record | grep -qE 'shell=True|os\.system|subprocess|eval\(|exec\(' && false
+[[ "$(/usr/libexec/amethystora-record >/dev/null 2>&1; echo $?)" == 64 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto-camera)" == "'off'" ]]
+grep -q '^        howto/on)$' /usr/share/amethystora/just/desktop.just
 for helper in amethystora-what-uses amethystora-convert; do
     test -x "/usr/libexec/${helper}"
     python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "/usr/libexec/${helper}"

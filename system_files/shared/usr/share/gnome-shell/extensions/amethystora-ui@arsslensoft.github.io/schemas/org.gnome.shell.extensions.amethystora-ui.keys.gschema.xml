@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Keys (modules/keys.js): paste as plain text, notifications from the keyboard, a letter for every app, looking a word up, and what Super pressed on its own opens.
-     Control's Keyboard page and `ame desktop shortcut` write plain-paste, notification-mode, leader and look-up (keybindings: the setup file
+     Control's Keyboard page and `ame desktop shortcut` write plain-paste, notification-mode, leader, look-up and recording-zoom (keybindings: the setup file
      carries them with the others), `ame desktop keyboard super` and Control write super-alone, which the setup file keeps
      under keys. -->
 <schemalist>
@@ -39,6 +39,11 @@
       <default><![CDATA[['<Super><Alt>u']]]></default>
       <summary>Look it up</summary>
       <description>Gives the meaning of the word that is selected in a card by the pointer: its kind, what it means and words like it, from a dictionary that ships with the image (English only). Nothing leaves the computer. An empty list turns it off.</description>
+    </key>
+    <key name="recording-zoom" type="as">
+      <default><![CDATA[['<Super><Alt>z']]]></default>
+      <summary>Zoom a how-to on the pointer</summary>
+      <description>While a how-to is recorded, zooms the recording on the pointer and follows it; pressed again, or after twenty seconds, it goes back. Only the recording is zoomed, never your screen. The key is bound only while a how-to records. An empty list turns it off.</description>
     </key>
     <key name="super-alone" type="s">
       <choices>

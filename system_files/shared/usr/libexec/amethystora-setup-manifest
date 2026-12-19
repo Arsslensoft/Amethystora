@@ -161,7 +161,7 @@ FOCUS=org.gnome.shell.extensions.amethystora-ui.focus
 PRESENT=org.gnome.shell.extensions.amethystora-ui.present
 PRESENT_KEYS=(enabled pointer-mark ask-on-screen)
 SCREENSHOT=org.gnome.shell.extensions.amethystora-ui.screenshot
-SCREENSHOT_KEYS=(capture-thumbnail capture-pin recording-trim hide-private measure)
+SCREENSHOT_KEYS=(capture-thumbnail capture-pin recording-trim hide-private measure howto howto-camera)
 DESKWIDGETS=org.gnome.shell.extensions.amethystora-ui.deskwidgets
 DESKWIDGETS_KEYS=(enabled)
 # The privacy module's keys, which amethystora-setup's PRIVACY_KEYS takes: the share guard, the shield, network by app
@@ -380,7 +380,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
             elif .schema == $search then .key == "open" elif .schema == $emoji then .key == "emoji-picker"
             elif .schema == $quit then .key == "force-quit"
             elif .schema == $tools then (.key | IN("convert-in-files", "network-reach") | not)
-            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up"))
+            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up", "recording-zoom"))
             else .schema | IN("org.gnome.shell", $tiling, $pointer, $glass, $motion, $workspaces, $dock, $pill, $quick, $bars,
                 $today, $breaks, $bezel, $audio, $sound, $wm, $mutter, $transitions, $hints, $appgrid, $focus, $power,
                 $access, $touch, $present, $screenshot,
@@ -434,7 +434,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     + ([$all[] | select(.schema == $input)] | if length > 0 then {input: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $keyboard)] | if length > 0 then {keyboard: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $paste and (.key | IN($pastekeys | split(" ")[])))] | if length > 0 then {paste: (map({(.key): .value}) | add)} else {} end)
-    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up") | not))]
+    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up", "recording-zoom") | not))]
         | if length > 0 then {keys: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $rest)] | if length > 0 then {rest: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $hello)] | if length > 0 then {hello: (map({(.key): .value}) | add)} else {} end)
