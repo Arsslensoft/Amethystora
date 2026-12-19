@@ -12,13 +12,17 @@
 #                          history keeps, a workspace name and a shortcut's command it never does, both holding the string)
 #   R9-13 Measure   canary-steps.md: a window of one colour, the ruler from search, by a drag, and from Print; no picture of the screen
 #                          anywhere, no line of the journal over 2000 characters, the shell's memory back within 60 MB
-# Then, once: the home, /var, /tmp, /run/user/UID and the newest snapshot of the home (taken now, where the machine has the hourly
+# Then, once: the home, /var, /tmp, /run/user/UID and a snapshot of the home made after the strings (where it has the hourly
 # snapshots) are searched for the strings, the journal too; the first four are one `find -cnewer` and one `grep -F -f` over what
 # changed since the suite began, not a walk of the disk. What may hold a string is named below (the saved file's own name is in the
 # apps' recent-files lists and their search index, and nowhere of Amethystora's). R8-17's state folder is searched on its own, too.
 # An idea whose key or schema the image does not have yet is skipped with a line; with none installed the suite measures nothing.
-# No string is ever on a command line or printed (a unit's description and the audit log would keep it): each is in a file of the
-# suite's own folder, /run/vmlab-82, which is not searched, and the scripts read it from there.
+# No string is ever printed or in a unit's description (the journal would keep that): each is in a file of the suite's own folder, /run/vmlab-82,
+# which is not searched, and the scripts read it from there. The few commands that carry one in their arguments (notify-send, the script that
+# saves the file, the stand-in's gsettings) hold it in their argv for a moment, which nothing here records (the audit rules that watch
+# executions are /tmp, /var/tmp and /dev/shm only).
+# The snapshot is a real one: where the home is not a btrfs subvolume yet, phase 1 makes it (as 70-backups and 93-privacy do) and the suite goes on
+# after a restart; a snapshot made after the strings were written is searched, never an older one, and deleted at the end.
 # vmlab-paths: @ui/modules/pill.js @ui/modules/pill/* @ui/modules/lib/* @ui/modules/keys.js @ui/modules/setuplive* @ui/modules/screenshot* @ui/modules/search/* @ui/schemas/* @sf/usr/bin/ame @sf/usr/libexec/amethystora-settings-history @sf/usr/libexec/amethystora-setup @sf/*just/setup.just @sf/*just/desktop.just tests/vm/suites/keys.py
 source "$(dirname "$0")/lib.sh"
 
@@ -57,6 +61,7 @@ ev() {
 pst() { ev "JSON.stringify(${P}.state())" | jq -r "$1" 2>/dev/null; }
 as_tester() { user_bus env HOME="${HOME_DIR}" USER="${TEST_USER}" LOGNAME="${TEST_USER}" XDG_STATE_HOME="${HOME_DIR}/.local/state" "$@"; }
 keys() { python3 "${HERE}/keys.py" "$@" >/dev/null 2>&1; }
+shell() { user_bus python3 "${WORK}/atspi.py" gnome-shell "$@"; }
 have() { user_bus gsettings list-keys "${SCHEMA}.$1" 2>/dev/null | grep -qxF "$2"; }
 listed() { ev "Main.messageTray.getSources().flatMap(s => s.notifications.map(n => n.title)).join('|')"; }
 # What a diagnostic may say of a string: never the string
@@ -98,17 +103,25 @@ have keys notification-mode && WANT+=(r9-12) || skip "R9-12 Notifications from t
 if have setup live && [[ -x /usr/libexec/amethystora-setup ]]; then WANT+=(r9-11); else skip "R9-11 Edit it as text: the setup schema's live key is not in this image yet"; fi
 if have setup history && [[ -x /usr/libexec/amethystora-settings-history ]]; then WANT+=(r8-17); else skip "R8-17 Settings with a past: the setup schema's history key (or its helper) is not in this image yet"; fi
 have screenshot measure && WANT+=(r9-13) || skip "R9-13 Measure: the screenshot schema's measure key is not in this image yet"
-# R9-04 (the dictionary): the key bound to Super+Alt+U, wherever the keys group put it
-DICT="$(user_bus gsettings list-recursively 2>/dev/null | awk -v p="${SCHEMA}" 'index($1, p ".") == 1 && tolower($0) ~ /<super><alt>u/ { print $1 " " $2; exit }')"
+# R9-04 (the dictionary): the key bound to Super+Alt+U, wherever the keys group put it (the accelerator closed by its quote: the tiling's
+# Super+Alt+Up is not it)
+DICT="$(user_bus gsettings list-recursively 2>/dev/null | awk -v p="${SCHEMA}" 'index($1, p ".") == 1 && tolower($0) ~ /<super><alt>u'"'"'/ { print $1 " " $2; exit }')"
 [[ -n "${DICT}" ]] && WANT+=(r9-04) || skip "R9-04 Look it up: no key of Amethystora UI is bound to Super+Alt+U in this image yet"
 if ((${#WANT[@]} == 0)); then
     skip "no idea of the canary test is in this image yet: nothing to look for"
     finish
 fi
 echo "# canary for: ${WANT[*]}"
+# The snapshots need the home folders to be a subvolume of their own, as the installer makes them (70-backups and 93-privacy make it the same way):
+# made now, in effect after a restart, with which the suite goes on
+if [[ "${SUITE_PHASE}" == 1 ]] && systemctl cat amethystora-home-snapshot.service >/dev/null 2>&1 && ! home_subvolume; then
+    make_home_subvolume
+    reboot_and_continue
+fi
 wants() { [[ " ${WANT[*]} " == *" $1 "* ]]; }
 
 install -d -m 0755 "${WORK}" "${WORK}/bin"
+install -m 0644 "${HERE}/atspi.py" "${WORK}/"
 : >"${MARK}"
 for id in "${WANT[@]}"; do [[ "${id}" == r9-13 ]] || canary "${id}"; done >"${PATTERNS}"
 chmod 0644 "${PATTERNS}"
@@ -130,11 +143,12 @@ if ! wait_for 20 pill_ready; then
         finish
     fi
 fi
-sleep 5
 ev "Main.overview.hide(); 'hidden'" >/dev/null
 
 # What the suite changes outside the keys, put back at the end
 SETUP_FILE="${HOME_DIR}/.config/amethystora/setup.json"
+HISTORY_JSON="${HOME_DIR}/.local/state/amethystora/settings-history.json"
+NEW_SNAP=""
 XBEL="${HOME_DIR}/.local/share/recently-used.xbel"
 DOCS="${HOME_DIR}/Documents"
 cleanup() {
@@ -142,8 +156,13 @@ cleanup() {
     user_systemctl stop vmlab-82-kitty.service >/dev/null 2>&1
     wants r8-17 && as_tester dconf reset -f /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/vmlab-82/ >/dev/null 2>&1
     if wants r9-11; then
-        if [[ -e "${WORK}/setup.json.orig" ]]; then cp -a "${WORK}/setup.json.orig" "${SETUP_FILE}"; else rm -f "${SETUP_FILE}"; fi
+        if [[ -e "${WORK}/setup.json.orig" ]]; then cp -a "${WORK}/setup.json.orig" "${SETUP_FILE}"; elif [[ -e "${WORK}/setup.none" ]]; then rm -f "${SETUP_FILE}"; fi
     fi
+    if wants r8-17; then
+        if [[ -e "${WORK}/history.orig" ]]; then mv -f "${WORK}/history.orig" "${HISTORY_JSON}"; elif [[ -e "${WORK}/history.none" ]]; then rm -f "${HISTORY_JSON}"; fi
+    fi
+    # The snapshot made for the search is not left to the account's list of them
+    [[ -z "${NEW_SNAP}" ]] || btrfs subvolume delete "${NEW_SNAP}" >/dev/null 2>&1
     if [[ -e "${WORK}/xbel.orig" ]]; then cp -a "${WORK}/xbel.orig" "${XBEL}"; elif [[ -e "${WORK}/xbel.none" ]]; then rm -f "${XBEL}"; fi
     rm -f "${DOCS}/$(canary r8-15).odt"
     rm -rf "${WORK}"
@@ -165,6 +184,10 @@ kept() { [[ "$(pst '.dismissed.kept // 0')" -ge "$1" ]]; }
 
 # --- R8-23 Just dismissed -------------------------------------------------------------------------------------------------
 if wants r8-23; then
+    # Off and on again forgets what earlier suites left in the five it keeps for ten minutes, so that one more can be told from a full list
+    setkey pill just-dismissed false
+    part_gone() { [[ "$(pst '.dismissed')" == null ]]; }
+    wait_for 10 part_gone
     setkey pill just-dismissed true
     part_there() { [[ "$(pst '.dismissed')" != null && -n "$(pst '.dismissed')" ]]; }
     wait_for 10 part_there
@@ -260,17 +283,17 @@ fi
 
 # --- R9-11 Edit it as text, see it at once --------------------------------------------------------------------------------
 if wants r9-11; then
-    if [[ -e "${SETUP_FILE}" ]]; then cp -a "${SETUP_FILE}" "${WORK}/setup.json.orig"; fi
+    if [[ -e "${SETUP_FILE}" ]]; then cp -a "${SETUP_FILE}" "${WORK}/setup.json.orig"; else : >"${WORK}/setup.none"; fi
     setkey setup live true
     as_tester ame setup live on >/dev/null 2>&1
     sleep 2
     printf '{"version": 1, "settings": {"dock": {"magnify": "%s"}}}\n' "$(canary r9-11)" >"${WORK}/setup-new.json"
     install -d -o "${TEST_USER}" -g "${TEST_USER}" "$(dirname "${SETUP_FILE}")"
     install -o "${TEST_USER}" -g "${TEST_USER}" -m 0600 "${WORK}/setup-new.json" "${SETUP_FILE}"
-    refused() { [[ "$(listed)" == *"setup.json"* ]]; }
+    refused() { [[ "$(listed)" == *"setup.json not applied"* ]]; }
     if wait_for 40 refused; then
         ok "R9-11: a save with a value it cannot take is refused and said so"
-        ev "Main.messageTray.getSources().forEach(s => [...s.notifications].filter(n => n.title.includes('setup.json')).forEach(n => n.destroy(2))); 'closed'" >/dev/null
+        ev "Main.messageTray.getSources().forEach(s => [...s.notifications].filter(n => n.title.includes('setup.json not applied')).forEach(n => n.destroy(2))); 'closed'" >/dev/null
     else
         not_ok "R9-11: the save was not answered by a notification" "$(listed | scrub)"
     fi
@@ -283,21 +306,33 @@ fi
 if wants r9-04; then
     read -r dict_schema dict_key <<<"${DICT}"
     echo "# R9-04: ${dict_schema} ${dict_key}"
+    # The selected word is the primary selection, as a text selected in any app is; read only when the key is pressed. First a real word: the key must
+    # open a lookup that shows it (what the shell's accessibility tree says: it asserts nothing of the card but that it is there; tighten it to the
+    # card's state() when the dictionary has one), so that the line below is not an unconditional ok
+    ev "imports.gi.St.Clipboard.get_default().set_text(imports.gi.St.ClipboardType.PRIMARY, 'dictionary'); 'selected'" >/dev/null
+    keys super+alt+u
+    if shell wait 10 dictionary >/dev/null 2>&1; then
+        ok "R9-04: the key, with a word selected, opens a lookup that shows the word"
+    else
+        not_ok "R9-04: the key, with a word selected, opened nothing that shows the word"
+    fi
+    keys esc
+    sleep 1
+    # Then the string, as the word nobody else holds
     printf '%s' "$(canary r9-04)" >"${WORK}/word"
     chmod 0644 "${WORK}/word"
-    # The selected word: the primary selection, as a text selected in any app is; read only when the key is pressed
     ev "const word = new TextDecoder().decode(imports.gi.GLib.file_get_contents('${WORK}/word')[1]); imports.gi.St.Clipboard.get_default().set_text(imports.gi.St.ClipboardType.PRIMARY, word); 'selected'" >/dev/null
     keys super+alt+u
     sleep 3
     keys esc
     sleep 1
-    ok "R9-04: the key was pressed with the word selected"
 fi
 
 # --- R8-17 Settings with a past ---------------------------------------------------------------------------------------------
 if wants r8-17; then
     setkey setup history true
-    HISTORY_JSON="${HOME_DIR}/.local/state/amethystora/settings-history.json"
+    # The history as it was is put aside (and back at the end): what is in it afterwards is this run's, never an earlier one's
+    if [[ -e "${HISTORY_JSON}" ]]; then mv -f "${HISTORY_JSON}" "${WORK}/history.orig"; else : >"${WORK}/history.none"; fi
     # The stand-in changes what a real recipe would: a number the history keeps, and, in the same run, what it never keeps
     cat >"${WORK}/bin/just" <<EOF
 #!/usr/bin/bash
@@ -398,15 +433,16 @@ if wants r9-13; then
         painted="$(LC_ALL=C xargs -0 -r grep -l -a -P "${PIXELS}" <"${WORK}/newer" 2>/dev/null || true)"
         [[ -z "${painted}" ]] && ok "R9-13: the window's colour is in no file as pixels" || not_ok "R9-13: the window's colour is in a file as pixels" "${painted}"
         # 6. The journal: no error of Measure, no line over 2000 characters
-        journal="$(journalctl -b "_UID=${UID_T}" --since "${R13_SINCE}" -o cat --no-pager -q 2>/dev/null)"
+        journal="$(journalctl -b "_UID=${UID_T}" _COMM=gnome-shell --since "${R13_SINCE}" -o cat --no-pager -q 2>/dev/null)"
         errors="$(grep -a 'Measure:' <<<"${journal}" | head -n 3)"
         [[ -z "${errors}" ]] && ok "R9-13: the journal has no error of Measure" || not_ok "R9-13: the journal has an error of Measure" "${errors}"
         long="$(awk 'length > 2000 { n++ } END { print n + 0 }' <<<"${journal}")"
-        [[ "${long}" == 0 ]] && ok "R9-13: no journal line is over 2000 characters" || not_ok "R9-13: ${long} journal lines are over 2000 characters"
+        [[ "${long}" == 0 ]] && ok "R9-13: no line of the shell's journal is over 2000 characters" || not_ok "R9-13: ${long} lines of the shell's journal are over 2000 characters"
         # 7. The shell's memory, within 60 MB of before, a minute after
         within() { (($(shell_rss_kb) <= rss0 + 61440)); }
-        sleep 20
-        if wait_for 90 within; then
+        # The collector run, as it would a minute on: the number is what the ruler left, not what has not been collected yet
+        ev "imports.system.gc(); 'collected'" >/dev/null
+        if wait_for 60 within; then
             ok "R9-13: the shell's memory is within 60 MB of what it was (${rss0} kB before, $(shell_rss_kb) kB after)"
         else
             not_ok "R9-13: the shell's memory is more than 60 MB above what it was (${rss0} kB before, $(shell_rss_kb) kB after)"
@@ -418,15 +454,25 @@ if wants r9-13; then
 fi
 
 # --- The search ---------------------------------------------------------------------------------------------------------------
-# A snapshot of the home taken now, where the machine has the hourly snapshots (ame security ransomware on), is searched too
-SNAP=""
-if home_subvolume && [[ -d "${SNAPSHOTS}" ]] && systemctl cat amethystora-home-snapshot.service >/dev/null 2>&1; then
-    # Snapshots are named to the minute: one more try, a minute later, when this minute has one
-    wait_for 80 systemctl start amethystora-home-snapshot.service
-    SNAP="${SNAPSHOTS}/$(find "${SNAPSHOTS}" -mindepth 1 -maxdepth 1 -regextype egrep -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}' -printf '%f\n' | sort | tail -n 1)"
-    [[ -d "${SNAP}" ]] || SNAP=""
+# A snapshot of the home taken now, after the strings were written, is searched too: one that is new (a name that was not there before this
+# step), never an older one, whose files would all predate the strings
+snapshot_names() { find "${SNAPSHOTS}" -mindepth 1 -maxdepth 1 -regextype egrep -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}' -printf '%f\n' 2>/dev/null | sort; }
+SNAP="" SNAPTEXT=", in no snapshot"
+if ! systemctl cat amethystora-home-snapshot.service >/dev/null 2>&1; then
+    skip "snapshots: this image has no hourly snapshot service, so none is searched"
+elif ! home_subvolume; then
+    skip "snapshots: the home is not a btrfs subvolume in this boot (phase ${SUITE_PHASE}), so none can be taken and none is searched (the real machine's checklist holds it)"
+else
+    before_names="$(snapshot_names)"
+    # Snapshots are named to the minute and the service takes none, and still succeeds, when this minute has one: it is started again until a name
+    # that was not there appears (the next minute at the latest)
+    new_snapshot() { systemctl start amethystora-home-snapshot.service && [[ -n "$(comm -13 <(echo "${before_names}") <(snapshot_names))" ]]; }
+    if wait_for 100 new_snapshot; then
+        NEW_SNAP="${SNAPSHOTS}/$(comm -13 <(echo "${before_names}") <(snapshot_names) | tail -n 1)"
+        [[ -d "${NEW_SNAP}/${TEST_USER}" ]] && SNAP="${NEW_SNAP}" SNAPTEXT=", in the snapshot made after them"
+    fi
+    [[ -n "${SNAP}" ]] || skip "snapshots: no new snapshot of the home could be taken in 100 s, so none is searched (never an older one)"
 fi
-[[ -n "${SNAP}" ]] || skip "snapshots: the home is not a btrfs subvolume with the hourly snapshots on here, so none is searched"
 
 # Only what an app or a search index holds, not Amethystora: the recent-files lists and the file indexes, for the saved file's name
 ALLOWED_R8_15='/recently-used\.xbel(\.new)?:|/(tracker3|localsearch3?|gvfs-metadata)/|/\.local/share/Trash/'
@@ -438,7 +484,7 @@ hits="$({
         [[ -n "${SNAP}" ]] && find "${SNAP}/${TEST_USER}" -xdev -type f -cnewer "${MARK}" -size -64M -print0 2>/dev/null
     } | xargs -0 -r grep -aHoF -f "${PATTERNS}" 2>/dev/null
 } | sort -u)"
-journal_hits="$(journalctl -b --since "${SINCE}" -o cat --no-pager -q 2>/dev/null | grep -aoF -f "${PATTERNS}" | sort -u | sed 's/^/journal:/')"
+journal_hits="$(journalctl -b --since "${SINCE}" -o export --no-pager -q 2>/dev/null | grep -av '^_CMDLINE=' | grep -aoF -f "${PATTERNS}" | sort -u | sed 's/^/journal:/')"
 # A file's name is a hit as well (R8-15's)
 name_hits="$(find "${HOME_DIR}" /var /tmp "/run/user/${UID_T}" -xdev \( -path /var/lib/vmlab-tests -o -path /var/lib/flatpak -o -path /var/lib/containers -o -path /var/lib/ostree \) -prune -o \
     -cnewer "${MARK}" -name '*vlcnry-*' -print 2>/dev/null | sed 's/$/:name/')"
@@ -452,7 +498,7 @@ for id in "${WANT[@]}"; do
         found="$(grep -vE "^${DOCS}/${string}\.odt:name$|${ALLOWED_R8_15}" <<<"${found}" || true)"
     fi
     if [[ -z "${found}" ]]; then
-        ok "${id^^}: its string is in no file of the home, /var, /tmp or /run/user, in no snapshot made now, and not in the journal"
+        ok "${id^^}: its string is in no file of the home, /var, /tmp or /run/user${SNAPTEXT}, and not in the journal"
     else
         not_ok "${id^^}: its string is somewhere it should not be" "$(sed "s/${string}/<${id}>/g" <<<"${found}" | sort -u | head -n 12)"
     fi
