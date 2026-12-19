@@ -1743,8 +1743,9 @@ windows *ARGS:
             else
                 [[ "${app}" =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]{0,200}\.desktop$ ]] || usage
                 found=false
+                IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
                 for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
-                    $(tr ':' ' ' <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"); do
+                    "${data_dirs[@]}"; do
                     [[ -f "${dir}/applications/${app}" ]] && found=true && break
                 done
                 if ! ${found}; then
@@ -1752,7 +1753,10 @@ windows *ARGS:
                     exit 1
                 fi
                 gsettings set "${schema}" drop-down-app "['${app}']"
-                echo "$(eval_gettext "The drop-down key drops \${app} now. The terminal's drop-down must be on: ame desktop windows drop-down on")"
+                echo "$(eval_gettext "The drop-down key drops \${app} now.")"
+                if [[ "$(gsettings get "${schema}" drop-down)" != true ]]; then
+                    echo "$(gettext "The drop-down is off, so the key does nothing yet: ame desktop windows drop-down on")"
+                fi
             fi
             ;;
         simple-tiles)
@@ -4951,25 +4955,39 @@ keyboard WHAT="" VALUE="":
     # a selection and otherwise is Ctrl+C as before, in ~/.config/amethystora/kitty.conf (which the image's kitty.conf reads last,
     # and `ame desktop command-done` writes beside). Its other lines stay; the file goes when nothing else is in it
     kitty_preset() {
-        local file="${XDG_CONFIG_HOME:-$HOME/.config}/amethystora/kitty.conf" kept="" text
+        local file="${XDG_CONFIG_HOME:-$HOME/.config}/amethystora/kitty.conf" kept="" text current="" target
         local mark='# Keys from where you came from (ame desktop keyboard preset)'
-        [[ -f "${file}" ]] && kept="$(grep -vxF -e "${mark}" -e 'map ctrl+c copy_or_interrupt' -e 'map ctrl+v paste_from_clipboard' "${file}" || true)"
+        local comment='# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.'
+        # A link is written through, never replaced by a file
+        target="${file}"
+        [[ -L "${file}" ]] && target="$(readlink -f "${file}")"
+        [[ -f "${target}" ]] && current="$(<"${target}")"
+        [[ -f "${target}" ]] && kept="$(grep -vxF -e "${mark}" -e 'map ctrl+c copy_or_interrupt' -e 'map ctrl+v paste_from_clipboard' "${target}" || true)"
         text="${kept}"
         if [[ "$1" == on ]]; then
             [[ -n "${text}" ]] && text+=$'\n'
             text+="${mark}"$'\n'"map ctrl+c copy_or_interrupt"$'\n'"map ctrl+v paste_from_clipboard"
-        elif [[ -z "${text//[[:space:]]/}" || "${text}" == '# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.' ]]; then
-            text=""
+        elif [[ ! -f "${target}" ]]; then
+            return 0
+        elif [[ -z "${text//[[:space:]]/}" ]]; then
+            # Never taken away: the file the account's first login made says nothing, so that kitty finds what the image includes
+            text="${comment}"
         fi
-        if [[ -n "${text}" ]]; then
-            mkdir -p "$(dirname "${file}")"
-            printf '%s\n' "${text}" >"${file}.new"
-            mv "${file}.new" "${file}"
-        else
-            rm -f "${file}"
-        fi
+        # Nothing changed: nothing written, and no kitty told
+        [[ "${text}" == "${current}" ]] && return 0
+        mkdir -p "$(dirname "${target}")"
+        rm -f "${target}.new"
+        printf '%s\n' "${text}" >"${target}.new"
+        mv "${target}.new" "${target}"
         # The account's open kitty windows read their settings again, as a theme switch has them do
         pkill -USR1 -U "$(id -u)" -x kitty 2>/dev/null || true
+    }
+    # A preset moves Super to the key Caps Lock-as-Ctrl-swap would also take (ctrl:swapcaps claims the left Ctrl key): the two cannot both stand, so
+    # Caps Lock stays Ctrl (ctrl:nocaps), which is what is left of that swap, and it is said. Prints whether it changed anything
+    settle_caps() {
+        options | grep -qx 'ctrl:swapcaps' || return 1
+        replace '^(ctrl:swapcaps|ctrl:nocaps)$' ctrl:nocaps
+        return 0
     }
     case "${what}" in
         "")
@@ -5040,10 +5058,18 @@ keyboard WHAT="" VALUE="":
                 *) usage ;;
             esac
             if [[ "${value}" == sync ]]; then
-                if [[ "$(preset_now)" == off ]]; then kitty_preset off; else kitty_preset on; fi
+                if [[ "$(preset_now)" == off ]]; then
+                    kitty_preset off
+                else
+                    settle_caps && echo "$(gettext "Caps Lock acts as Ctrl: swapping it with the key in the corner would have left no Super key.")" || true
+                    kitty_preset on
+                fi
                 exit 0
             fi
             replace '^ctrl:swap_(lalt_lctl_lwin|lwin_lctl)$' "${option}"
+            if [[ "${value}" != off ]] && settle_caps; then
+                echo "$(gettext "Caps Lock was swapped with Ctrl, which would have left no Super key: it acts as Ctrl now, and the key in the corner is Super.")"
+            fi
             if [[ "${value}" == off ]]; then
                 kitty_preset off
                 echo "$(gettext "The keys are as Amethystora has them: Ctrl in the corner, Super and Alt beside the space bar.")"
@@ -5107,9 +5133,10 @@ app-letters *ARGS:
     }
     # Whether a launcher file of that id is installed, as the apps GNOME lists: the account's, the system's and Flatpak's
     installed() {
-        local dir
+        local dir data_dirs
+        IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
         for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
-            $(tr ':' ' ' <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"); do
+            "${data_dirs[@]}"; do
             [[ -f "${dir}/applications/$1" ]] && return 0
         done
         return 1

@@ -75,6 +75,7 @@ integration	bash $CTX/build_files/shared/test-clipboard.sh
 integration	bash $CTX/build_files/shared/test-control-list-separators.sh
 integration	bash $CTX/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
 integration	bash $CTX/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-menu-run.sh /usr/bin/amethystora-menu /usr/libexec/amethystora-menu-index
 integration	bash $CTX/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
 integration	bash $CTX/build_files/shared/test-dictionary.sh $CTX/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary
 integration	bash $CTX/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just

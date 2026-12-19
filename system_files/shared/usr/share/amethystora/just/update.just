@@ -1,8 +1,8 @@
 # vim: set ft=make :
 
+# Update system, flatpaks and homebrew packages all at once; restart to finish, in seconds when the kernel stays.
 # boot-guard on|off: an update that does not start goes back by itself.
 # check looks for updates, layered packages included, without installing them; check on|off is its daily look.
-# Update system, flatpaks and homebrew packages all at once; restart to finish, in seconds when the kernel stays.
 # night-restart off|02:00..05:00 chooses when Restart while you're away restarts, and tonight [off] sets it for tonight.
 [positional-arguments]
 update ACTION="" VALUE="":

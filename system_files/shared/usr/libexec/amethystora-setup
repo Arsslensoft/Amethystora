@@ -1194,7 +1194,7 @@ def text:
             shelf: "the shelf's", desks: "the desks'", quit: "force quit's",
             privacy: "the privacy settings'", tools: "the tools'",
             input: "the input sources'", keyboard: "the keyboard's",
-            paste: "middle-click paste's", keys: "the Super key's",
+            paste: "middle-click paste's", keys: "the keys'",
             rest: "the resting screen's", hello: "the greeting's", setup: "the history's and the setup file's", guide: "Show me's", living: "the living wallpaper's",
             backupdisk: "the backup disk's",
             interface: "the clock's and the text's", calendar: "the calendar's"}[.area]
@@ -1574,7 +1574,7 @@ add_all() {
             input) schema="${INPUT}" label="the input sources'" ;;
             keyboard) schema="${KEYBOARD}" label="the keyboard's" ;;
             paste) schema="${PASTE}" label="middle-click paste's" ;;
-            keys) schema="${KEYS}" label="the Super key's" ;;
+            keys) schema="${KEYS}" label="the keys'" ;;
             quick) schema="${QUICK}" label="quick settings'" ;;
             bars) schema="${BARS}" label="the bars setting" ;;
             today) schema="${TODAY}" label="the today setting" ;;
@@ -1723,7 +1723,7 @@ remove_all() {
             input) schema="${INPUT}" label="the input sources'" ;;
             keyboard) schema="${KEYBOARD}" label="the keyboard's" ;;
             paste) schema="${PASTE}" label="middle-click paste's" ;;
-            keys) schema="${KEYS}" label="the Super key's" ;;
+            keys) schema="${KEYS}" label="the keys'" ;;
             quick) schema="${QUICK}" label="quick settings'" ;;
             bars) schema="${BARS}" label="the bars setting" ;;
             today) schema="${TODAY}" label="the today setting" ;;
@@ -1764,6 +1764,10 @@ remove_all() {
             gsettings reset "${schema}" "${name}" || FAILED+=("${label} ${name}")
         done
     done
+    # Keys from where you came from (R9-01): the options reset, so are the terminal's two lines that went with them
+    if [[ -n "$(of "${gone}" input | jq -r 'select(.key == "xkb-options") | .key')" ]]; then
+        ame desktop keyboard preset sync >/dev/null || FAILED+=("the terminal's keys")
+    fi
     mapfile -t names < <(of "${gone}" look | jq -r .key)
     for name in "${names[@]}"; do
         case "${name}" in

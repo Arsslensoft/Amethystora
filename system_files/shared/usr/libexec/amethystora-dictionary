@@ -25,6 +25,8 @@ MAX_FILE = 64 << 20
 MAX_WORD = 40
 MAX_SENSES = 5
 MAX_ALSO = 6
+# WordNet lists a few forms for an irregular word: a table that lists more is damaged, and is read no further
+MAX_EXCEPTIONS = 8
 KINDS = ('noun', 'verb', 'adjective', 'adverb')
 EDGES = '.,;:!?"\'`()[]{}<>«»“”‘’…*_/\\|'
 # WordNet's rules of detachment: (ending, replacement) for each kind
@@ -80,8 +82,8 @@ class Dictionary:
                 high = middle
         return low
 
-    def senses(self, word):
-        """[(kind, meaning, example, [words])] of a word, in WordNet's order"""
+    def senses(self, word, kind=None, limit=MAX_SENSES):
+        """[(kind, meaning, example, [words])] of a word in WordNet's order, of one kind if asked, the first `limit`: the rest are not read"""
         key = word.encode('utf-8')
         index = self._search(self.words, self.words_at, key)
         if index >= self.words:
@@ -93,7 +95,17 @@ class Dictionary:
         count = self.map[at]
         if at + 1 + 4 * count > self.size:
             raise Bad('senses are out of the file')
-        return [self._sense(struct.unpack_from('<I', self.map, at + 1 + 4 * i)[0]) for i in range(count)]
+        found = []
+        for i in range(count):
+            (offset,) = struct.unpack_from('<I', self.map, at + 1 + 4 * i)
+            if offset >= self.size:
+                raise Bad('a sense is out of the file')
+            if kind is not None and self.map[offset] != kind:
+                continue
+            found.append(self._sense(offset))
+            if len(found) >= limit:
+                break
+        return found
 
     def _sense(self, offset):
         if offset + 3 > self.size:
@@ -123,7 +135,7 @@ class Dictionary:
         key = word.encode('utf-8')
         out = []
         index = self._search(self.exc, self.exc_at, key)
-        while index < self.exc:
+        while index < self.exc and len(out) < MAX_EXCEPTIONS:
             found, at = self._key(self._at(index, self.exc_at))
             if found != key:
                 break
@@ -162,10 +174,10 @@ def answer(dictionary, text):
     if word is None:
         return {'word': '', 'found': None, 'senses': []}
     for form, kind in candidates(dictionary, word):
-        found = [s for s in dictionary.senses(form) if kind is None or s[0] == kind]
+        found = dictionary.senses(form, kind)
         if found:
             senses = []
-            for sense_kind, meaning, example, names in found[:MAX_SENSES]:
+            for sense_kind, meaning, example, names in found:
                 also = [n for n in names if n != form][:MAX_ALSO]
                 senses.append({'kind': KINDS[sense_kind] if sense_kind < len(KINDS) else '', 'meaning': meaning,
                                'example': example, 'also': also})

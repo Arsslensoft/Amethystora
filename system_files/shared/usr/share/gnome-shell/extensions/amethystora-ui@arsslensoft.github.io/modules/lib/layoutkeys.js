@@ -31,10 +31,8 @@ export class LayoutKeys {
                 signals.push(`changed::${alt}`, () => this._sync());
         }
         settings.connectObject(...signals, this);
-        if (this._keys.some(key => ALTERNATES[key.name])) {
+        if (this._keys.some(key => ALTERNATES[key.name]))
             this._manager = getInputSourceManager();
-            this._manager.connectObject('current-source-changed', () => this._layoutChanged(), this);
-        }
         this._layout = this._layoutId();
         this._sync();
     }
@@ -42,6 +40,7 @@ export class LayoutKeys {
     destroy() {
         this._settings?.disconnectObject(this);
         this._manager?.disconnectObject(this);
+        this._watching = false;
         for (const key of this._keys) {
             if (key.bound)
                 Main.wm.removeKeybinding(key.bound);
@@ -97,7 +96,26 @@ export class LayoutKeys {
             // Counted as bound even then: the key may be taken by another, and a next change tries again
             key.bound = wanted;
         }
+        this._watch(this._keys.some(key => ALTERNATES[key.name] && this._settings.get_strv(key.name).some(a => a !== '')));
         if (changed)
             this._changed?.();
+    }
+
+    // The input sources' signal is connected only while a key with a second key is on: with all of them off nothing here is listening
+    _watch(on) {
+        if (!this._manager || on === !!this._watching)
+            return;
+        this._watching = on;
+        if (!on) {
+            this._manager.disconnectObject(this);
+            return;
+        }
+        this._manager.connectObject('current-source-changed', () => this._layoutChanged(), this);
+        // The layout may have changed while nobody listened: the keys are settled again on it
+        const id = this._layoutId();
+        if (id !== this._layout) {
+            this._layout = id;
+            this._sync();
+        }
     }
 }

@@ -111,6 +111,27 @@ for i in range(words):
 open(sys.argv[2], 'wb').write(data)
 PY
 if ask mouse "${T}/lies.bin" >/dev/null 2>&1; then fail "followed an offset outside the file"; fi
+# A table of exceptions that lists one word a hundred thousand times is read no further than a few entries (a damaged file costs milliseconds)
+python3 -I - "${T}/en.bin" "${T}/many.bin" <<'PY'
+import struct, sys
+data = bytearray(open(sys.argv[1], 'rb').read())
+words, exc, words_at, exc_at = struct.unpack_from('<4I', data, 8)
+# One record for the key `a` -> `b`, which every entry of the table points at, in a table 100000 long
+record = len(data)
+data += bytes([1]) + b'a' + bytes([0, 1]) + b'b'
+table = struct.pack('<I', record) * 100000
+head = bytes(data[:8]) + struct.pack('<4I', words, 100000, words_at, len(data))
+body = bytes(data[24:])
+# The table of exceptions goes last, so that nothing else has to move
+out = bytearray(head + bytes(data[24:len(data)]) + table)
+struct.pack_into('<I', out, 20, len(data) - 0 + 0)
+struct.pack_into('<I', out, 12, 100000)
+open(sys.argv[2], 'wb').write(out)
+PY
+start="${EPOCHREALTIME/./}"
+ask a "${T}/many.bin" >"${T}/many.out" 2>&1 || true
+end="${EPOCHREALTIME/./}"
+((end - start < 1500000)) || fail "a table of 100000 exceptions took $(((end - start) / 1000)) ms"
 [[ "$(ask mouse "${T}/missing.bin" 2>&1 || true)" != *mouse* ]] || fail "said the word of a failure"
 if [[ -n "${REAL}" ]]; then
     start="${EPOCHREALTIME/./}"

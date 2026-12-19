@@ -126,7 +126,7 @@ system_menu() {
 # command does and the command it runs; typing narrows the list, Enter runs it (asking for the arguments it cannot do without),
 # and what runs is `ame` with those words and nothing else
 commands_menu() {
-    local index line group command needs usage desc choice args i
+    local index line group command needs count many usage desc choice args i found=-1
     local -a lines shown words run
     heading "Everything the system does"
     if ! index="$(/usr/libexec/amethystora-menu-index)"; then
@@ -137,23 +137,42 @@ commands_menu() {
     fi
     mapfile -t lines <<<"${index}"
     for line in "${lines[@]}"; do
-        IFS=$'\t' read -r group command needs usage desc <<<"${line}"
+        IFS=$'\t' read -r group command needs count many usage desc <<<"${line}"
+        [[ "${usage}" == - ]] && usage=""
         shown+=("${desc}  ·  ${command}${usage:+ ${usage}}")
     done
     choice="$(printf '%s\n' "${shown[@]}" | choose "Type what you want to do; Enter runs the command shown" || true)"
-    [[ -n ${choice} ]] || back
+    # Esc, or nothing that matched: nothing is run. (A menu entered from here that comes back returns to this line, never to a run.)
+    [[ -n ${choice} ]] || { back; return; }
     for i in "${!shown[@]}"; do
-        [[ "${shown[i]}" == "${choice}" ]] && break
+        if [[ "${shown[i]}" == "${choice}" ]]; then
+            found="${i}"
+            break
+        fi
     done
-    IFS=$'\t' read -r group command needs usage desc <<<"${lines[i]}"
+    [[ ${found} -ge 0 ]] || { back; return; }
+    IFS=$'\t' read -r group command needs count many usage desc <<<"${lines[found]}"
     read -ra run <<<"${command}"
-    args=""
+    words=()
     if [[ ${needs} == 1 ]]; then
-        args="$(gum input --width 80 --placeholder "${usage}" --header "${command}")" || back
-        [[ -n ${args} ]] || back
+        args="$(gum input --width 80 --placeholder "${usage}" --header "${command}")" || { back; return; }
+        [[ -n ${args} ]] || { back; return; }
+        if [[ ${many} == 1 ]]; then
+            read -ra words <<<"${args}"
+        elif [[ ${count} == 1 ]]; then
+            # One argument: what is typed, spaces and all, is that one word
+            words=("${args}")
+        else
+            read -ra words <<<"${args}"
+            if ((${#words[@]} > count)); then
+                echo "${command} takes ${count} words: ${usage}"
+                read -rsn1 -p "Press a key to go back" || true
+                back
+                return
+            fi
+        fi
     fi
-    read -ra words <<<"${args}"
-    echo "Runs: ${command}${args:+ ${args}}"
+    echo "Runs: ${command}${words[*]:+ ${words[*]}}"
     "${run[@]}" "${words[@]}" || true
     read -rsn1 -p "Press a key to go back" || true
     back

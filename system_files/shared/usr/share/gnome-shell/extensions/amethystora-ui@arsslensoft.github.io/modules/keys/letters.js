@@ -19,16 +19,18 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {assign, parseChosen, pressed} from './letterlogic.js';
+import {assign, isLeader, parseChosen, pressed} from './letterlogic.js';
 
 // The terminals the image opens, the first one installed first (etc/xdg/xdg-terminals.list), and Files
 const TERMINALS = ['kitty.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.Console.desktop'];
 const FILES = 'org.gnome.Nautilus.desktop';
 
 export class Letters {
-    // settings: the keys schema's; closed(): the card went away, so that its owner lets go of it
-    constructor(settings, closed) {
+    // settings: the keys schema's; leader(): the accelerator that opens the card as the layout in use has it (a second press closes the card);
+    // closed(): the card went away, so that its owner lets go of it
+    constructor(settings, leader, closed) {
         this._settings = settings;
+        this._leader = leader;
         this._closed = closed;
     }
 
@@ -96,6 +98,15 @@ export class Letters {
             this.close();
             return Clutter.EVENT_STOP;
         });
+        // A touch leaves as a click does, and another modal taking the input (the screenshot's, a dialog) takes the card with it
+        this._root.connect('touch-event', (actor, event) => {
+            if (event.type() === Clutter.EventType.TOUCH_BEGIN)
+                this.close();
+            return Clutter.EVENT_STOP;
+        });
+        this._grab.connect('notify::revoked', () => this.close());
+        // The key that opened the card, as the layout has it now, is known once: pressing it again closes the card
+        this._opener = this._leader?.() ?? null;
         const [, width] = this._card.get_preferred_width(-1);
         const [, height] = this._card.get_preferred_height(width);
         const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
@@ -104,14 +115,16 @@ export class Letters {
     }
 
     close() {
-        if (this._grab) {
-            Main.popModal(this._grab);
-            this._grab = null;
-        }
+        // The grab let go first: popping it announces its revoking, which comes back here
+        const grab = this._grab;
+        this._grab = null;
+        if (grab)
+            Main.popModal(grab);
         this._root?.destroy();
         this._root = null;
         this._card = null;
         this._apps = null;
+        this._opener = null;
         this._closed?.();
     }
 
@@ -142,7 +155,15 @@ export class Letters {
         const state = event.get_state();
         if (state & (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK))
             return Clutter.EVENT_STOP;
-        const key = pressed(Clutter.keyval_name(event.get_key_symbol()), event.get_key_code());
+        const name = Clutter.keyval_name(event.get_key_symbol());
+        const code = event.get_key_code();
+        const char = String.fromCodePoint(Clutter.keysym_to_unicode(event.get_key_symbol()) || 0x20).trim();
+        // The key that opened the card, pressed again, closes it (the binding itself is not heard while the card holds the keyboard)
+        if (isLeader(this._opener, name, code, char, (state & (Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK)) !== 0)) {
+            this.close();
+            return Clutter.EVENT_STOP;
+        }
+        const key = pressed(name, code, char);
         if (key === null)
             return Clutter.EVENT_STOP;
         if (key === 'leave') {

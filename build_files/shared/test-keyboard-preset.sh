@@ -69,11 +69,50 @@ preset off || fail "off: $(cat "${T}/said")"
 [[ "$(options)" == "grp:alt_shift_toggle ctrl:nocaps" && "$(now)" == off ]] || fail "off keeps the rest: $(cat "${OPTIONS}")"
 grep -q "copy_or_interrupt\|paste_from_clipboard\|Keys from where" "${KITTY}" && fail "off left the terminal's lines: $(cat "${KITTY}")"
 grep -qx "notify_on_cmd_finish never" "${KITTY}" || fail "off took command-done's line away"
-# With nothing else in the file, it goes
+# With nothing else in the file, the comment the first login made stays (kitty warns at every start of an include that is missing), and a file that
+# is not there is not made by going off
+COMMENT='# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.'
 rm -f "${KITTY}"
+preset off
+[[ ! -e "${KITTY}" ]] || fail "off made a file"
 preset alt
 preset off
-[[ ! -e "${KITTY}" ]] || fail "an empty file stays: $(cat "${KITTY}")"
+[[ "$(cat "${KITTY}")" == "${COMMENT}" ]] || fail "the file after off: $(cat "${KITTY}")"
+
+# The comment-only file the account's first login made: a sync with no preset, and an off, leave it as it is and tell no kitty
+printf '%s\n' "${COMMENT}" >"${KITTY}"
+echo "@as []" >"${OPTIONS}"
+preset sync
+[[ "$(cat "${KITTY}")" == "${COMMENT}" ]] || fail "sync with no preset changed the first login's file: $(cat "${KITTY}")"
+grep -q "^pkill" "${T}/log" && fail "kitty was told of nothing"
+preset off
+[[ "$(cat "${KITTY}")" == "${COMMENT}" ]] && ! grep -q "^pkill" "${T}/log" || fail "off with no preset changed it or told kitty"
+# A link is written through
+echo "# mine" >"${T}/real.conf"
+rm -f "${KITTY}"
+ln -s "${T}/real.conf" "${KITTY}"
+preset alt
+[[ -L "${KITTY}" && "$(grep -c copy_or_interrupt "${T}/real.conf")" == 1 && "$(head -n1 "${T}/real.conf")" == "# mine" ]] || fail "a link was replaced or its target not written: $(cat "${T}/real.conf")"
+preset off
+[[ -L "${KITTY}" && "$(cat "${T}/real.conf")" == "# mine" ]] || fail "off through a link: $(cat "${T}/real.conf")"
+rm -f "${KITTY}"
+# Ctrl and Caps Lock swapped would leave no Super key beside the preset: Caps Lock stays Ctrl, and it is said
+echo "['grp:alt_shift_toggle', 'ctrl:swapcaps']" >"${OPTIONS}"
+preset alt || fail "alt with swapcaps"
+[[ "$(options)" == "grp:alt_shift_toggle ctrl:swap_lalt_lctl_lwin ctrl:nocaps" ]] || fail "swapcaps: $(cat "${OPTIONS}")"
+grep -q "Caps Lock" "${T}/said" || fail "swapcaps was not said: $(cat "${T}/said")"
+echo "['ctrl:swapcaps', 'ctrl:nocaps']" >"${OPTIONS}"
+preset super || fail "super with both"
+[[ "$(options)" == "ctrl:swap_lwin_lctl ctrl:nocaps" ]] || fail "both: $(cat "${OPTIONS}")"
+# ...and a setup file that brings both is settled by sync
+echo "['ctrl:swap_lalt_lctl_lwin', 'ctrl:swapcaps']" >"${OPTIONS}"
+preset sync || fail "sync with swapcaps"
+[[ "$(options)" == "ctrl:swap_lalt_lctl_lwin ctrl:nocaps" ]] || fail "sync swapcaps: $(cat "${OPTIONS}")"
+# swapcaps alone is not touched by off
+echo "['ctrl:swapcaps']" >"${OPTIONS}"
+preset off
+[[ "$(options)" == "ctrl:swapcaps" ]] || fail "off took swapcaps: $(cat "${OPTIONS}")"
+rm -f "${KITTY}"
 
 # sync follows the options, set some other way (a setup file)
 echo "['ctrl:swap_lwin_lctl']" >"${OPTIONS}"
@@ -81,7 +120,8 @@ preset sync || fail "sync: $(cat "${T}/said")"
 [[ "$(cat "${KITTY}")" == "${LINES_ON}" && "$(cat "${OPTIONS}")" == "['ctrl:swap_lwin_lctl']" ]] || fail "sync on"
 echo "@as []" >"${OPTIONS}"
 preset sync
-[[ ! -e "${KITTY}" ]] || fail "sync off left the file"
+[[ "$(cat "${KITTY}")" == "${COMMENT}" ]] || fail "sync off left $(cat "${KITTY}")"
+rm -f "${KITTY}"
 
 # A wrong word changes nothing, a name that is a brand is not one
 echo "['caps:escape']" >"${OPTIONS}"

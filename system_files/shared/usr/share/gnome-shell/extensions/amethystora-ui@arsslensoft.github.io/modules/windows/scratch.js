@@ -58,15 +58,22 @@ export class Scratch {
         this._pad = new Map();
         this._launch = null;
         this._heldFor = '';
+        // How an app's window that was already open was before the key took it (above, on every workspace, which workspace, maximized or
+        // fullscreen, where): given back so, and null for the terminal and a window the key launched
+        this._was = null;
+        // The windows of an app's launch that are held back from the strip and asked for their app at their first drawing
+        this._asking = new Map();
+        this._askOwner = {};
         this._waiting = new Set();
         Main.wm.addKeybinding('drop-down-key', this._module.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.toggle());
         if (waiting) {
-            const {terminal, pad} = waiting;
+            const {terminal, pad, heldFor, was} = waiting;
             waiting = null;
             const window = terminal ? windowById(terminal) : null;
-            if (window)
-                this._adopt(window, false);
+            if (window) {
+                this._adopt(window, false, heldFor, was);
+            }
             for (const {id, was} of pad) {
                 const each = windowById(id);
                 if (each)
@@ -79,6 +86,7 @@ export class Scratch {
     disable() {
         Main.wm.removeKeybinding('drop-down-key');
         this._endLaunch();
+        this._asking = null;
         for (const owner of this._waiting ?? [])
             owner.actor.disconnectObject(owner);
         this._waiting = null;
@@ -86,7 +94,7 @@ export class Scratch {
         if (Main.sessionMode.isLocked) {
             if (this._terminal || this._pad?.size) {
                 waiting = {
-                    terminal: this._terminal?.get_id() ?? null,
+                    terminal: this._terminal?.get_id() ?? null, heldFor: this._heldFor, was: this._was,
                     pad: [...this._pad].map(([w, was]) => ({id: w.get_id(), was})),
                 };
             }
@@ -112,6 +120,9 @@ export class Scratch {
             this._release(this._terminal, true);
             this._terminal = null;
         }
+        // A launch for an app that is no longer the one on the key is let go of, and the windows it held back go to the strip
+        if (this._launch?.app && this._launch.app !== this._appId())
+            this._endLaunch();
         if (!this.padOn) {
             for (const window of [...this._pad.keys()])
                 this._leave(window, true);
@@ -230,7 +241,7 @@ export class Scratch {
         }
         const open = app.get_windows().find(w => w.get_window_type() === Meta.WindowType.NORMAL && !w.get_transient_for() && !this.holds(w));
         if (open) {
-            this._dropOpen(open);
+            this._dropOpen(open, false, id);
             return;
         }
         this._launch = {pid: 0, at: GLib.get_monotonic_time(), app: id};
@@ -248,54 +259,99 @@ export class Scratch {
         }
     }
 
-    // A window the app already has, taken and brought down at the drop-down's place
-    _dropOpen(window) {
-        this._adopt(window, false);
-        const place = this._place();
+    // How a window is before the key takes it, to be given back so
+    _state(window) {
+        return {
+            sticky: window.is_on_all_workspaces(),
+            above: window.is_above(),
+            workspace: window.get_workspace()?.index() ?? -1,
+            fullscreen: window.is_fullscreen(),
+            maximized: window.maximized_horizontally && window.maximized_vertically,
+            frame: (({x, y, width, height}) => ({x, y, width, height}))(window.get_frame_rect()),
+        };
+    }
+
+    // A window the app has, taken and brought down at the drop-down's place; `fresh`: the key's own launch, which has no earlier state to give back
+    _dropOpen(window, fresh, id) {
+        const was = fresh ? null : this._state(window);
+        // A maximized or fullscreen window would keep its whole-screen size whatever it is asked: it leaves both first (and goes back to them)
+        if (window.is_fullscreen())
+            window.unmake_fullscreen();
+        if (window.maximized_horizontally || window.maximized_vertically)
+            window.unmaximize();
+        this._adopt(window, false, id, was);
+        const place = this._place(window);
         window.move_resize_frame(true, place.x, place.y, place.width, place.height);
         if (window.minimized)
             window.unminimize();
-        this._slideIn(window);
+        this._slideIn(window, place);
         Main.activateWindow(window);
     }
 
+    // The windows held back for the launch are given up, and the launch is over
     _endLaunch() {
         if (this._launchTimer)
             GLib.source_remove(this._launchTimer);
         this._launchTimer = 0;
         this._launch = null;
         global.display.disconnectObject(this);
+        for (const window of [...this._asking?.keys() ?? []])
+            this._unask(window, true);
+    }
+
+    _unask(window, give) {
+        if (!this._asking?.delete(window))
+            return;
+        window.disconnectObject(this._askOwner);
+        if (give)
+            window.unstick();
     }
 
     _isLaunched(window) {
         const launch = this._launch;
         if (!launch || window.get_window_type() !== Meta.WindowType.NORMAL)
             return false;
-        if (launch.app) {
-            // The app of the window, by what Mutter knows of it as it opens (its application id) and the shell's own tracker
-            const id = launch.app;
-            const known = Shell.WindowTracker.get_default().get_window_app(window)?.get_id();
-            return GLib.get_monotonic_time() - launch.at < ADOPT && !window.get_transient_for() &&
-                (known === id || `${window.get_gtk_application_id()}.desktop` === id || `${window.get_wm_class()}.desktop` === id);
-        }
+        if (launch.app)
+            return GLib.get_monotonic_time() - launch.at < ADOPT && !window.get_transient_for() && this._isApp(window, launch.app) === true;
         if (launch.pid && window.get_pid() === launch.pid)
             return true;
         return window.get_wm_class() === DROP_DOWN_CLASS && GLib.get_monotonic_time() - launch.at < ADOPT;
     }
 
+    // Whether a window is of the app: true, false, or null while its application id is not known yet (it comes with the first drawing)
+    _isApp(window, id) {
+        // An app with no launcher yet is the shell's own stand-in for the window ("window:17"): no answer, as none of its names is known either
+        let known = Shell.WindowTracker.get_default().get_window_app(window)?.get_id();
+        if (known?.startsWith('window:'))
+            known = null;
+        const gtk = window.get_gtk_application_id();
+        const wmClass = window.get_wm_class();
+        if (known === id || (gtk && `${gtk}.desktop` === id) || (wmClass && `${wmClass}.desktop` === id))
+            return true;
+        return known || gtk || wmClass ? false : null;
+    }
+
     _created(window) {
         if (this._launch?.app) {
-            // Its application id arrives with its first drawing: the window is asked then, and not before
-            if (this._terminal || window.get_window_type() !== Meta.WindowType.NORMAL)
+            if (this._terminal || window.get_window_type() !== Meta.WindowType.NORMAL || window.get_transient_for())
                 return;
-            const owner = {};
+            // Another app's window, known as such already, is not ours
+            if (this._isApp(window, this._launch.app) === false)
+                return;
+            // Held back from the strip from the start (as the terminal's is, which is stuck when it is made): the tiling would
+            // insert it at its first drawing and take it out again at its first look. Its app is asked at that drawing; one that is
+            // not ours is let go of, and the strip takes it then
+            window.stick();
+            this._asking.set(window, true);
             window.connectObject('shown', () => {
-                window.disconnectObject(owner);
-                if (this._launch?.app && !this._terminal && this._isLaunched(window)) {
+                const ours = this._launch?.app && !this._terminal && this._isLaunched(window);
+                const id = this._launch?.app;
+                this._unask(window, !ours);
+                if (ours) {
                     this._endLaunch();
-                    this._dropOpen(window);
+                    this._dropOpen(window, true, id);
                 }
-            }, 'unmanaging', () => window.disconnectObject(owner), owner);
+            }, 'unmanaging', () => this._unask(window, false), this._askOwner);
             return;
         }
         if (!this._isLaunched(window) || this._terminal)
@@ -305,9 +361,10 @@ export class Scratch {
     }
 
     // The terminal's window, taken in: on every workspace, above, at the top of the screen with the pointer
-    _adopt(window, fresh) {
+    _adopt(window, fresh, heldFor = this._appId(), was = null) {
         this._terminal = window;
-        this._heldFor = this._appId();
+        this._heldFor = heldFor;
+        this._was = was;
         window.stick();
         window.make_above();
         window.connectObject('unmanaging', () => {
@@ -341,13 +398,20 @@ export class Scratch {
     }
 
     // Where the terminal goes: the work area of the screen with the pointer; an app, a share of it, centred at the top
-    _place() {
+    _place(window = null) {
         const monitor = global.display.get_current_monitor();
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
         const inset = Math.round(INSET * scale());
-        if (this._appId()) {
-            const width = Math.max(1, Math.round(area.width * APP_WIDTH));
-            return {x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height: Math.max(1, Math.round(area.height * APP_HEIGHT))};
+        if (this._heldFor) {
+            let width = Math.max(1, Math.round(area.width * APP_WIDTH));
+            let height = Math.max(1, Math.round(area.height * APP_HEIGHT));
+            // A window that cannot be resized keeps the size it has, and is centred as that
+            if (window && !window.allows_resize()) {
+                const frame = window.get_frame_rect();
+                width = Math.min(frame.width, area.width);
+                height = Math.min(frame.height, area.height);
+            }
+            return {x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height};
         }
         return {
             x: area.x + inset, y: area.y,
@@ -363,8 +427,30 @@ export class Scratch {
         actor?.set_translation(0, 0, 0);
         if (actor)
             actor.opacity = 255;
-        window.unmake_above();
-        window.unstick();
+        const was = this._was;
+        this._was = null;
+        if (was) {
+            // A window that was open when the key took it is as it was: above or not, on every workspace or on its own, maximized or
+            // fullscreen, or where it was and as large
+            if (!was.above)
+                window.unmake_above();
+            if (!was.sticky) {
+                window.unstick();
+                const manager = global.workspace_manager;
+                const workspace = was.workspace >= 0 && was.workspace < manager.n_workspaces ? manager.get_workspace_by_index(was.workspace) : null;
+                if (workspace && !window.is_on_all_workspaces())
+                    window.change_workspace(workspace);
+            }
+            if (was.fullscreen)
+                window.make_fullscreen();
+            else if (was.maximized)
+                window.maximize();
+            else
+                window.move_resize_frame(true, was.frame.x, was.frame.y, was.frame.width, was.frame.height);
+        } else {
+            window.unmake_above();
+            window.unstick();
+        }
         if (show && window.minimized)
             window.unminimize();
         this._module.heldChanged(window);
@@ -444,7 +530,13 @@ export class Scratch {
 
     _show(window) {
         const actor = window.get_compositor_private();
-        if (window === this._terminal) {
+        if (window === this._terminal && this._heldFor) {
+            // An app keeps the size it was left at; it comes to the screen with the pointer, centred at the top, when it is on another
+            if (window.get_monitor() !== global.display.get_current_monitor()) {
+                const place = this._place(window);
+                window.move_frame(true, place.x, place.y);
+            }
+        } else if (window === this._terminal) {
             // On the screen with the pointer each time it comes down
             const place = this._place();
             const f = window.get_frame_rect();
@@ -493,7 +585,7 @@ export class Scratch {
         }
     }
 
-    _slideIn(window) {
+    _slideIn(window, place = null) {
         const actor = window.get_compositor_private();
         if (!actor)
             return;
@@ -507,8 +599,9 @@ export class Scratch {
             this._fadeIn(window);
             return;
         }
-        const f = window.get_frame_rect();
-        const area = Main.layoutManager.getWorkAreaForMonitor(window.get_monitor());
+        // From the place the window was asked for, which is not yet the rectangle it has (Wayland applies a resize when the client agrees)
+        const f = place ?? window.get_frame_rect();
+        const area = Main.layoutManager.getWorkAreaForMonitor(place ? global.display.get_current_monitor() : window.get_monitor());
         actor.opacity = 255;
         actor.translation_y = -(f.y - area.y + f.height + INSET * scale());
         this._whenMapped(actor, () =>

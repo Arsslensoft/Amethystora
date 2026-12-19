@@ -53,14 +53,14 @@ on the Keyboard page (or on the first page you see, under **Keys**):
 
 - **Alt beside the space bar**: for a keyboard that has Ctrl, Super, Alt in that order on the left of the space bar. The Alt key
   beside the space bar becomes Ctrl, and the key in the corner becomes Super. `ame desktop keyboard preset alt`.
-- **⌘ or Super beside the space bar**: for a keyboard whose key beside the space bar is the Super key (⌘ on an Apple keyboard).
+- **⌘ or Super beside the space bar**: for a keyboard whose key beside the space bar is the Super key (the key marked ⌘ on some keyboards).
   It becomes Ctrl, and the corner key becomes Super. `ame desktop keyboard preset super`.
 - **As they are** puts every key back: `ame desktop keyboard preset off`.
 
 Only the left-hand keys change, so AltGr's characters stay. It is one keyboard option, `ctrl:swap_lalt_lctl_lwin` or
 `ctrl:swap_lwin_lctl`, and no program reads your keys. Every shortcut follows it: the tiling's, the desktop's, GNOME's, and
 `Super` on its own. The terminal copies on the new Ctrl+C when something is selected and stops a program when nothing is, and
-pastes on Ctrl+V; the terminal that comes with GNOME's apps (Ptyxis) has no such setting, so it copies only on `Ctrl+Shift+C`.
+pastes on Ctrl+V (so Ctrl+V no longer reaches programs that use it themselves in the terminal, such as a text editor's block select or the shell's quoted insert; `Ctrl+Shift+V` still pastes); the terminal that comes with GNOME's apps (Ptyxis) has no such setting, so it copies only on `Ctrl+Shift+C`.
 
 It does not reach virtual machines and remote desktops, which pass on the physical keys, nor games that read them, nor the login
 screen. Your [setup file](setup.md) keeps the option, and `ame desktop keyboard preset sync` writes the terminal's two lines again

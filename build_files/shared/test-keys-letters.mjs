@@ -2,7 +2,7 @@
 // press means, how a person's choices are read. Plain functions, checked under node:
 //   node build_files/shared/test-keys-letters.mjs
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {MAX_CHOSEN, assign, chosenEntry, fold, keyLetter, parseChosen, pressed} = await import(`${UI}/keys/letterlogic.js`);
+const {MAX_CHOSEN, assign, chosenEntry, fold, isLeader, keyLetter, parseChosen, pressed} = await import(`${UI}/keys/letterlogic.js`);
 
 const failures = [];
 let count = 0;
@@ -52,11 +52,17 @@ same('nothing in, nothing out', assign([], [], []), []);
 same('a letter, either case, a digit, the keypad\'s', ['t', 'T', '5', 'KP_7'].map(name => keyLetter(name, 0)), ['t', 't', '5', '7']);
 same('Escape leaves', pressed('Escape', 9), 'leave');
 same('other keys mean nothing', ['Return', 'Tab', 'semicolon', 'Shift_L', 'space'].map(name => pressed(name, 0)), [null, null, null, null, null]);
-same('a layout with no Latin letters: the key at T\'s place', [pressed('Cyrillic_ie', 28), pressed('Arabic_ain', 25)], ['t', 'w']);
-same('a digit\'s place on a French keyboard unshifted', pressed('eacute', 11), '2');
+same('a layout with no Latin letters: the key at T\'s place', [pressed('Cyrillic_ie', 28, 'е'), pressed('Arabic_ain', 25, 'ع')], ['t', 'w']);
+same('a digit\'s place on a French keyboard unshifted', pressed('eacute', 11, 'é'), '2');
+same('a key that makes punctuation is no letter, though it sits at a US letter\'s place (AZERTY\'s comma is where US has M)', [pressed('comma', 58, ','), pressed('semicolon', 47, ';')], [null, null]);
 same('a key that is another Latin letter here is not read by its place (Dvorak)', pressed('x', 28), 'x');
 same('a Latin name that is no letter we take', pressed('Q', 0), 'q');
-same('no place, no name', pressed('Cyrillic_ie', 200), null);
+same('no place, no name', pressed('Cyrillic_ie', 200, 'е'), null);
+same('a key with no character is not read by its place', pressed('Shift_L', 28, ''), null);
+// The key that opened the card, pressed again (isLeader)
+same('Super+; again, on a layout where it is the semicolon', [isLeader('<Super>semicolon', 'semicolon', 47, ';', true), isLeader('<Super>semicolon', 'semicolon', 47, ';', false), isLeader('<Super>semicolon', 'comma', 51, ',', true)], [true, false, false]);
+same('Super+J again, by its name or by its place on a layout with no Latin letters', [isLeader('<Super>j', 'j', 44, 'j', true), isLeader('<Super>j', 'Cyrillic_o', 44, 'о', true), isLeader('<Super>j', 't', 28, 't', true)], [true, true, false]);
+same('not an accelerator', [isLeader(null, 'j', 1, 'j', true), isLeader('', 'j', 1, 'j', true), isLeader('<Super>', 'j', 1, 'j', true)], [false, false, false]);
 
 if (failures.length) {
     for (const failure of failures)

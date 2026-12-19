@@ -19,6 +19,8 @@ import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {readSelection} from '../agent/selection.js';
+
 import {SHOWN_SENSES, asked, read} from './lookuplogic.js';
 
 const HELPER = '/usr/libexec/amethystora-dictionary';
@@ -37,19 +39,21 @@ export class LookUp {
         return !!this._root;
     }
 
-    // The key: the card closes if it is up; else the selection is asked for and looked up
+    // The key: the card closes if it is up; else the selection is asked for and looked up. The selection is read through Mutter's own transfer with
+    // a size (agent/selection.js: 16 KB at most, cleaned, a timeout), never whole: an app that owns it cannot make the shell read a book, or wait for ever
     press() {
         if (this._root) {
             this.close();
             return;
         }
-        if (this._asking)
+        if (this._reading)
             return;
-        this._asking = true;
-        St.Clipboard.get_default().get_text(St.ClipboardType.PRIMARY, (clipboard, text) => {
-            if (!this._asking)
+        const reading = new Gio.Cancellable();
+        this._reading = reading;
+        readSelection(reading).then(text => {
+            if (this._reading !== reading)
                 return;
-            this._asking = false;
+            this._reading = null;
             const word = asked(text);
             if (word === null) {
                 Main.osdWindowManager.showAll(Gio.ThemedIcon.new('accessories-dictionary-symbolic'),
@@ -57,10 +61,14 @@ export class LookUp {
                 return;
             }
             this._look(word);
+        }).catch(() => {
+            this._reading = null;
         });
     }
 
     async _look(word) {
+        // One at a time: a lookup still going is given up for this one
+        this._cancellable?.cancel();
         const cancellable = new Gio.Cancellable();
         this._cancellable = cancellable;
         let process = null;
@@ -117,6 +125,12 @@ export class LookUp {
             this.close();
             return Clutter.EVENT_STOP;
         });
+        this._root.connect('touch-event', (actor, event) => {
+            if (event.type() === Clutter.EventType.TOUCH_BEGIN)
+                this.close();
+            return Clutter.EVENT_STOP;
+        });
+        this._grab.connect('notify::revoked', () => this.close());
         // Under the pointer, which is where the word was selected, kept inside the work area
         const area = Main.layoutManager.getWorkAreaForMonitor(global.display.get_current_monitor());
         const [, width] = this._card.get_preferred_width(-1);
@@ -127,15 +141,17 @@ export class LookUp {
     }
 
     close() {
-        this._asking = false;
+        this._reading?.cancel();
+        this._reading = null;
         if (this._cancellable) {
             this._cancellable.cancel();
             this._cancellable = null;
         }
-        if (this._grab) {
-            Main.popModal(this._grab);
-            this._grab = null;
-        }
+        // The grab let go first: popping it announces its revoking, which comes back here
+        const grab = this._grab;
+        this._grab = null;
+        if (grab)
+            Main.popModal(grab);
         this._root?.destroy();
         this._root = null;
         this._card = null;
@@ -175,6 +191,7 @@ export class LookUp {
 
     // For the suites: what the card shows
     state() {
-        return this._root ? {open: true, title: this._card.get_first_child().text} : {open: false};
+        // Never the word itself (Memory): whether a card is up, and how long its title is
+        return this._root ? {open: true, titleLength: this._card.get_first_child().text.length} : {open: false};
     }
 }

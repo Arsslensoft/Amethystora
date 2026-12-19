@@ -755,7 +755,7 @@ grep -qxF "  ~ the input sources' per-window: true, in place of false" <<<"${out
 grep -qxF '  ~ the input sources'"'"' xkb-options: ["grp:alt_shift_toggle","caps:escape"], in place of ["grp:alt_shift_toggle"]' <<<"${out}"
 grep -qxF "  ~ the keyboard's delay: 300, in place of 500" <<<"${out}"
 grep -qxF "  ~ middle-click paste's gtk-enable-primary-paste: false, in place of true" <<<"${out}"
-grep -qxF '  ~ the Super key'"'"'s super-alone: "search", in place of "overview"' <<<"${out}"
+grep -qxF '  ~ the keys'"'"' super-alone: "search", in place of "overview"' <<<"${out}"
 "${SETUP}" apply --yes "${T}/more.json" >/dev/null
 grep -qx "gsettings set org.gnome.desktop.input-sources per-window true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.desktop.input-sources xkb-options ["grp:alt_shift_toggle","caps:escape"]' "${LOG}"

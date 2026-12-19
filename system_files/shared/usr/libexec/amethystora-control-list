@@ -4177,7 +4177,7 @@ item keyboard keyboard-preset choice "${ gettext "Keys from where you came from"
 CAPS=normal
 case "${XKB}" in
     *"'caps:escape'"*) CAPS=escape ;;
-    *"'ctrl:nocaps'"*) CAPS=ctrl ;;
+    *"'ctrl:nocaps'"* | *"'ctrl:swapcaps'"*) CAPS=ctrl ;;
     *"'caps:backspace'"*) CAPS=backspace ;;
     *"'caps:none'"*) CAPS=none ;;
 esac

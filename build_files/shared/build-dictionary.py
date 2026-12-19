@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """build-dictionary.py DICT_DIR OUT: the file Look it up (R9-04, /usr/libexec/amethystora-dictionary) answers from, made from the `dict`
-folder of WordNet 3.0 (Princeton University's lexical database of English; its licence ships beside the file).
+folder of WordNet 3.0 (Princeton University's lexical database of English; its licence ships in /usr/share/licenses/wordnet).
 
 One file, read by memory map and binary search, never parsed whole:
 
@@ -13,7 +13,8 @@ One file, read by memory map and binary search, never parsed whole:
     exceptions  u32 offsets, in the order of the inflected word's bytes; each: u8 length and the word, u8 kind, u8 length and its base
              (WordNet's *.exc files: `mice mouse`, `went go`)
 
-Everything is little-endian and every length is checked by the reader. Run at image build (build-dictionary.sh), not on the machine.
+Everything is little-endian and every length is checked by the reader. Run at image build (build_files/base/09-dictionary.sh make, in the assets layer), not on the machine. WordNet's licence is installed beside the
+other licences, in /usr/share/licenses/wordnet.
 """
 import os
 import re

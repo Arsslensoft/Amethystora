@@ -85,9 +85,11 @@ export function assign(chosen, preferred, others) {
     return [...byLetter].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
-// The letter a key press means: its name when that is a Latin letter or digit (or the keypad's digit), else by its place on a US
-// keyboard, else null. `name` is Clutter.keyval_name, `code` the hardware code
-export function keyLetter(name, code = 0) {
+// The letter a key press means: its name when that is a Latin letter or digit (or the keypad's digit); else, only where the key makes a
+// letter of another alphabet or an accented one (Cyrillic, Arabic, Greek, and the AZERTY digit row's é and è), its place on a US
+// keyboard; else null. `name` is Clutter.keyval_name, `code` the hardware code, `char` the character the key makes (Clutter.keysym_to_unicode,
+// '' for none). A key that makes punctuation (AZERTY's comma, which sits where US has M) is no letter: it is not read by its place
+export function keyLetter(name, code = 0, char = '') {
     if (typeof name === 'string') {
         if (name.length === 1 && LETTER.test(name.toLowerCase()))
             return name.toLowerCase();
@@ -98,12 +100,26 @@ export function keyLetter(name, code = 0) {
         if (/^[A-Za-z]$/.test(name))
             return null;
     }
-    return BY_CODE.get(code) ?? null;
+    return typeof char === 'string' && /\p{L}/u.test(char) ? BY_CODE.get(code) ?? null : null;
 }
 
 // What a key does in the card: a letter or digit, 'leave' for Escape, null for anything else (the card ignores it)
-export function pressed(name, code = 0) {
+export function pressed(name, code = 0, char = '') {
     if (name === 'Escape')
         return 'leave';
-    return keyLetter(name, code);
+    return keyLetter(name, code, char);
+}
+
+// Whether a press is the key that opened the card, as the layout in use has it (`accelerator`: '<Super>semicolon', '<Super>j'): the same
+// modifiers and the same key, a letter read as the card reads one. A second press of it closes the card
+export function isLeader(accelerator, name, code, char, superHeld) {
+    if (typeof accelerator !== 'string')
+        return false;
+    const match = /^((?:<[A-Za-z0-9]+>)*)([A-Za-z0-9_]+)$/.exec(accelerator);
+    if (!match)
+        return false;
+    if (/<(Super|Mod4)>/i.test(match[1]) && !superHeld)
+        return false;
+    const key = match[2];
+    return key.length === 1 ? keyLetter(name, code, char) === key.toLowerCase() : name === key;
 }

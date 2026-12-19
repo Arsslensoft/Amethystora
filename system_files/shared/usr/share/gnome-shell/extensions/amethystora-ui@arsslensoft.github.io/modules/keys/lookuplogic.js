@@ -6,6 +6,8 @@ export const SHOWN_SENSES = 3;
 export const SHOWN_ALSO = 4;
 // A word or a short phrase: more is not looked up, and the selection is never sent anywhere bigger
 const MAX_CHARS = 40;
+// A selection longer than this is no word, and is not scanned at all
+const SCANNED = 4 * MAX_CHARS;
 const MAX_WORDS = 3;
 // What the helper may answer at most, in bytes: a longer line is not read
 export const MAX_ANSWER = 32 * 1024;
@@ -14,8 +16,12 @@ export const MAX_ANSWER = 32 * 1024;
 export function asked(selection) {
     if (typeof selection !== 'string')
         return null;
+    // The length first: a selection of megabytes is not normalised to be refused
+    if (selection.length > SCANNED)
+        return null;
     const text = selection.replace(/\s+/gu, ' ').trim();
-    if (text === '' || text.length > MAX_CHARS || text.split(' ').length > MAX_WORDS || /\p{Cc}/u.test(text))
+    // No control character, and none of the format characters that turn text around (a right-to-left override) or hide in it (a zero-width one)
+    if (text === '' || text.length > MAX_CHARS || text.split(' ').length > MAX_WORDS || /[\p{Cc}\p{Cf}]/u.test(text))
         return null;
     return text;
 }

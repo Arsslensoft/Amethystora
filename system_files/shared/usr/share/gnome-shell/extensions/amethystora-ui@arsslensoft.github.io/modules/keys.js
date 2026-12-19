@@ -132,7 +132,7 @@ export class Keys {
             this._letters.close();
             return;
         }
-        const letters = new Letters(this._settings, () => {
+        const letters = new Letters(this._settings, () => this.leaderAccelerator(), () => {
             if (this._letters === letters)
                 this._letters = null;
         });
