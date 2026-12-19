@@ -18,13 +18,17 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const MAX_REQUEST: usize = 8192;
 const MAX_BODY: usize = 1024;
 const MOST_BAD: u32 = 20;
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
+/// A connection that has sent nothing in this long is let go: browsers open sockets they do not use
+const FIRST_BYTE: Duration = Duration::from_millis(500);
+/// Connections read at once: an idle one costs a quarter of the page's time, not all of it
+const WORKERS: usize = 4;
 
 /// What the phone chose, each only when this computer has it
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -214,8 +218,9 @@ impl State {
 }
 
 /// One read, within what is left of the connection's time
-fn read_within(stream: &mut TcpStream, end: Instant, chunk: &mut [u8]) -> Option<usize> {
+fn read_within(stream: &mut TcpStream, end: Instant, first: bool, chunk: &mut [u8]) -> Option<usize> {
     let left = end.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
+    let left = if first { left.min(FIRST_BYTE) } else { left };
     stream.set_read_timeout(Some(left)).ok()?;
     match stream.read(chunk).ok()? {
         0 => None,
@@ -235,7 +240,7 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         if buffer.len() >= MAX_REQUEST {
             return None;
         }
-        let count = read_within(stream, end, &mut chunk)?;
+        let count = read_within(stream, end, buffer.is_empty(), &mut chunk)?;
         buffer.extend_from_slice(&chunk[..count]);
     };
     let head = std::str::from_utf8(&buffer[..found]).ok()?;
@@ -248,7 +253,7 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
     }
     let mut body = buffer[found + 4..].to_vec();
     while body.len() < length {
-        let count = read_within(stream, end, &mut chunk)?;
+        let count = read_within(stream, end, false, &mut chunk)?;
         body.extend_from_slice(&chunk[..count]);
         if body.len() > MAX_BODY {
             return None;
@@ -262,66 +267,101 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
 pub struct Server {
     stop: Arc<AtomicBool>,
     at: SocketAddr,
-    /// The connection being read, so that dropping the server can cut it short
-    current: Arc<Mutex<Option<TcpStream>>>,
+    /// The connections being read, so that dropping the server can cut them short
+    current: Vec<Arc<Mutex<Option<TcpStream>>>>,
+}
+
+/// One connection to the server's own address for each worker waiting in `accept`: each sees the stop flag
+fn wake(at: SocketAddr) {
+    for _ in 0..WORKERS {
+        let _ = TcpStream::connect_timeout(&at, Duration::from_millis(200));
+    }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Ok(current) = self.current.lock() {
-            if let Some(stream) = current.as_ref() {
-                let _ = stream.shutdown(std::net::Shutdown::Both);
+        for current in &self.current {
+            if let Ok(current) = current.lock() {
+                if let Some(stream) = current.as_ref() {
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                }
             }
         }
-        // The thread waits in `accept`: one connection wakes it, and it sees the flag
-        let _ = TcpStream::connect_timeout(&self.at, Duration::from_millis(500));
+        wake(self.at);
     }
 }
 
-/// Serves on `listener` until the answer is taken, too many wrong guesses come, or the server is dropped (which frees the port). `on_chosen`
-/// runs on the server's thread once; `on_end` runs there when it ends, whichever way.
-pub fn serve(listener: TcpListener, mut state: State, on_chosen: impl FnOnce(Chosen) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<Server> {
+type Callback<T> = Arc<Mutex<Option<Box<dyn FnOnce(T) + Send>>>>;
+
+/// Serves on `listener` until the answer is taken, too many wrong guesses come, or the server is dropped (which frees the port). Four
+/// workers read connections at once, and the one state behind a lock answers them. `on_chosen` runs once, on a worker's thread; `on_end`
+/// runs when the last worker has ended, whichever way.
+pub fn serve(listener: TcpListener, state: State, on_chosen: impl FnOnce(Chosen) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<Server> {
     let at = listener.local_addr().ok()?;
     let stop = Arc::new(AtomicBool::new(false));
-    let current: Arc<Mutex<Option<TcpStream>>> = Arc::default();
-    let (flag, held) = (stop.clone(), current.clone());
-    std::thread::spawn(move || {
-        let mut on_chosen = Some(on_chosen);
-        for stream in listener.incoming() {
-            if flag.load(Ordering::SeqCst) {
-                break;
-            }
-            let Ok(mut stream) = stream else { continue };
-            let Ok(from) = stream.peer_addr().map(|peer| peer.ip()) else { continue };
-            let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
-            if let Ok(mut current) = held.lock() {
-                *current = stream.try_clone().ok();
-            }
-            // Dropped between accepting and being kept: nothing to wait for
-            if flag.load(Ordering::SeqCst) {
-                break;
-            }
-            let (out, chosen) = match read_request(&mut stream) {
-                Some(request) => state.answer(&request, from),
-                None => (reply("400 Bad Request", "<!doctype html><title>Bad request</title>", None), None),
-            };
-            let _ = stream.write_all(&out);
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            if let Ok(mut current) = held.lock() {
-                *current = None;
-            }
-            if let Some(chosen) = chosen {
-                if let Some(callback) = on_chosen.take() {
-                    callback(chosen);
+    let state = Arc::new(Mutex::new(state));
+    let chosen_to: Callback<Chosen> = Arc::new(Mutex::new(Some(Box::new(on_chosen))));
+    let ended_to: Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>> = Arc::new(Mutex::new(Some(Box::new(on_end))));
+    let alive = Arc::new(AtomicUsize::new(WORKERS));
+    let mut current = Vec::new();
+    for _ in 0..WORKERS {
+        let held: Arc<Mutex<Option<TcpStream>>> = Arc::default();
+        current.push(held.clone());
+        let (listener, flag, state, chosen_to, ended_to, alive) = (listener.try_clone().ok()?, stop.clone(), state.clone(), chosen_to.clone(), ended_to.clone(), alive.clone());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                let Ok(mut stream) = stream else { continue };
+                let Ok(from) = stream.peer_addr().map(|peer| peer.ip()) else { continue };
+                let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+                if let Ok(mut current) = held.lock() {
+                    *current = stream.try_clone().ok();
+                }
+                // Dropped between accepting and being kept: nothing to wait for
+                if flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                let (out, chosen, finished) = match read_request(&mut stream) {
+                    Some(request) => match state.lock() {
+                        Ok(mut state) => {
+                            let (out, chosen) = state.answer(&request, from);
+                            (out, chosen, state.finished())
+                        }
+                        Err(_) => break,
+                    },
+                    None => (reply("400 Bad Request", "<!doctype html><title>Bad request</title>", None), None, false),
+                };
+                let _ = stream.write_all(&out);
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+                if let Ok(mut current) = held.lock() {
+                    *current = None;
+                }
+                if let Some(chosen) = chosen {
+                    let callback = chosen_to.lock().ok().and_then(|mut c| c.take());
+                    if let Some(callback) = callback {
+                        callback(chosen);
+                    }
+                }
+                if finished {
+                    // The others are waiting in accept: let them see that it is over
+                    flag.store(true, Ordering::SeqCst);
+                    if let Ok(at) = listener.local_addr() {
+                        wake(at);
+                    }
+                    break;
                 }
             }
-            if state.finished() {
-                break;
+            if alive.fetch_sub(1, Ordering::SeqCst) == 1 {
+                let callback = ended_to.lock().ok().and_then(|mut c| c.take());
+                if let Some(callback) = callback {
+                    callback();
+                }
             }
-        }
-        on_end();
-    });
+        });
+    }
     Some(Server { stop, at, current })
 }
 
@@ -533,6 +573,20 @@ mod tests {
         ended.recv_timeout(Duration::from_secs(2)).unwrap();
         TcpListener::bind(at).unwrap();
         let _ = holding.write_all(b"E");
+    }
+
+    #[test]
+    fn idle_connections_do_not_queue_the_phone() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let token = token().unwrap();
+        let _server = serve(listener, State::new(token.clone(), lists()), |_| {}, || {}).unwrap();
+        // Ten sockets a browser opened and did not use, then the phone
+        let idle: Vec<TcpStream> = (0..10).map(|_| TcpStream::connect(at).unwrap()).collect();
+        let began = Instant::now();
+        assert!(ask(at, &format!("GET /{token}/ HTTP/1.1\r\n\r\n")).starts_with("HTTP/1.1 200"));
+        assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+        drop(idle);
     }
 
     #[test]

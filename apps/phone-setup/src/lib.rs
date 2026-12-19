@@ -273,7 +273,11 @@ impl Setup {
         self.say(&t!("Joining “{name}”…", name = code.ssid.as_str()), false);
         self.buttons(Vec::new());
         let me = self.me.clone();
+        // The program stays until the join is over, even if its window is closed: a profile made for a network that did not connect is
+        // deleted by the join itself, which must be let finish
+        let hold = self.shell.app.hold();
         glib::spawn_future_local(async move {
+            let _hold = hold;
             let result = gio::spawn_blocking(move || network::join(&code)).await.unwrap_or(Err(network::JoinError::Failed));
             let Some(this) = me.upgrade() else { return };
             match result {
@@ -396,7 +400,7 @@ impl Setup {
         let address_label = ui::label(&url, &["big"]);
         address_label.set_selectable(true);
         self.language_page(vec![
-            ui::label(&t!("On the phone, scan this with the camera: a page on this computer takes the phone's language and time zone, over your own network, and closes by itself."), &["lead"]).upcast(),
+            ui::label(&t!("On the phone, scan this with the camera: a page on this computer takes the phone's language and time zone, over your own network, and closes by itself. Use it on a network you trust: the page's address travels unencrypted."), &["lead"]).upcast(),
             area.clone().upcast(),
             ui::label(&t!("Or type this into the phone's browser:"), &["note"]).upcast(),
             address_label.upcast(),
@@ -425,7 +429,7 @@ impl Setup {
                 // The page is done: nothing else is let in
                 self.server.take();
                 self.hold.take();
-                let mut said = Vec::new();
+                let mut said = vec![t!("From {address}", address = chosen.from.to_string())];
                 if let Some(locale) = &chosen.locale {
                     said.push(t!("Language: {language}", language = locale.as_str()));
                 }

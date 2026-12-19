@@ -146,11 +146,13 @@ MAGIC = re.compile(r"[*?\[]")
 
 
 def glob_inside_home(target):
-    """Whether a pattern can only reach the home folder: the part before its first wildcard is a folder inside it. Checked before anything
-    is walked, so that a pattern for the whole disk costs nothing."""
-    found = MAGIC.search(target)
-    fixed = os.path.dirname(target[:found.start()]) if found else target
-    return inside_home(fixed or "/")
+    """Whether a pattern can only reach the home folder cheaply: every folder before the last part of the path is a plain name (no wildcard),
+    and the folder they name is inside the home, so that only the one folder is looked into for names that fit. Checked before anything is
+    walked: a pattern with a wildcard in a folder (`~/*/*/x`) would walk the whole tree, and one for the whole disk would walk that."""
+    folder = os.path.dirname(target)
+    if MAGIC.search(folder):
+        return False
+    return inside_home(folder or "/")
 
 
 def with_includes(path, state, depth=0):

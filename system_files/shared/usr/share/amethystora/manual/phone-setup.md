@@ -17,8 +17,8 @@ or Control, System, **Set up with your phone**. It is offered once in the first 
 
 The password goes from the code to the system's network settings and nowhere else: it is not shown, not written to a file by
 this program and not sent anywhere. The system keeps it, as it does for any network joined in Settings, for this network on this
-computer, so every account here connects to it. If the computer already knows the network, its profile is updated and used
-instead of a second one being added. A network that needs a login of its own, or uses an old kind of protection (WEP), is not joined this way.
+computer, so every account here connects to it. If the computer already knows the network, its own profile is tried first, exactly as it is (nothing in it is changed); only if that
+does not connect is a profile of this program's added, and it is deleted again if it does not connect either. A network that needs a login of its own, or uses an old kind of protection (WEP), is not joined this way.
 If it does not connect, the profile it made is removed (and it is made so that it does not connect by itself until it has once worked), so a
 wrong password is not tried again at every start.
 

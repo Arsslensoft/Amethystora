@@ -288,7 +288,11 @@ def hold_port(standard, wake, caught):
 
     def give_up(reason):
         # Before the password is typed pkexec is ours to end; the question goes with it. After, closing its input takes the rules away.
-        process.terminate()
+        try:
+            process.terminate()
+        except PermissionError:
+            # Authenticated already: it is root's now, and closing its input is what ends it
+            pass
         process.stdin.close()
         process.wait()
         raise Problem(reason)
@@ -343,6 +347,24 @@ def answers(address, until=6.0):
     return False
 
 
+def gateway_of(iface):
+    """The default gateway reached through the interface, or None"""
+    out = subprocess.run(["ip", "-j", "-4", "route", "show", "default", "dev", iface], capture_output=True, text=True, check=False)
+    try:
+        for route in json.loads(out.stdout):
+            if route.get("gateway"):
+                return str(ipaddress.ip_address(route["gateway"]))
+    except (ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def identity(iface):
+    """Where this computer is on the network, as far as the share is concerned: its address and the gateway it reaches the rest by. The same
+    address behind another gateway is another network."""
+    return address_of(iface), gateway_of(iface)
+
+
 def links_up():
     """How many of this computer's own network links (Ethernet and Wi-Fi: not a bridge, a tunnel or a loopback) are up"""
     count = 0
@@ -385,7 +407,7 @@ def watch_sleep(me):
         return None
     try:
         return subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"],
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, preexec_fn=parent_dies_with(me))
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, preexec_fn=parent_dies_with(me))
     except OSError:
         return None
 
@@ -567,7 +589,11 @@ def prepare_share(shared):
     info = os.lstat(shared)
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
         raise Problem(_("{folder} is not a folder of yours (it may be a link), so nothing is shared.").format(folder=shared))
-    descriptor = os.open(shared, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        descriptor = os.open(shared, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        # Swapped for a link between the look and the opening, or not a folder after all
+        raise Problem(_("{folder} is not a folder of yours (it may be a link), so nothing is shared.").format(folder=shared))
     try:
         os.fchmod(descriptor, 0o700)
     finally:
@@ -586,6 +612,7 @@ def tidy(shared):
         source = os.path.join(root, mac_name)
         if is_plain_dir(source):
             target = user_dir(xdg, fallback)
+            say(_("Putting {folder} in place…").format(folder=fallback))
             # A folder that is, or is inside, the one dropped into is not moved into itself
             if os.path.realpath(target) == inside or os.path.realpath(target).startswith(inside + os.sep):
                 counts["left"] += 1
@@ -593,6 +620,7 @@ def tidy(shared):
             move_tree(source, target, counts, tag)
     fonts = [p for p in (os.path.join(root, "Library", "Fonts"), os.path.join(root, "Fonts")) if is_plain_dir(p)]
     if fonts:
+        say(_("Installing the fonts…"))
         target = os.path.join(os.path.expanduser("~"), ".local", "share", "fonts", _("Moved in"))
         os.makedirs(target, exist_ok=True)
         before = counts["moved"]
@@ -708,6 +736,7 @@ def serve(standard, hours):
             except OSError:
                 pass
             raise Problem(_("The share did not start.") + (" " + tail if tail else ""))
+        where = identity(iface)
         stopped(caught)
         # Avahi has no way to say on which link: with another link up the name would be announced there too, so it is not announced and the
         # address is what is typed
@@ -730,7 +759,7 @@ def serve(standard, hours):
         say(_("The share is open to this network only and is encrypted. The code is used once and kept nowhere."))
         say(_("It closes when you press Enter here, when this computer sleeps or changes network, or in {hours} hours at the latest. Close it only when the copying on the old computer is done.").format(hours=hours))
         say()
-        reason = wait_for_end(smbd, holder, wake_read, hours, caught, netlink, sleeping, lambda: address_of(iface) == address)
+        reason = wait_for_end(smbd, holder, wake_read, hours, caught, netlink, sleeping, lambda: identity(iface) == where)
         say(reason or _("Closing the share…"))
         say(_("The code no longer works."))
     finally:
@@ -795,7 +824,7 @@ def wait_for_end(smbd, holder, wake, hours, caught, netlink=None, sleeping=None,
             selector.register(descriptor, selectors.EVENT_READ, name)
         os.timerfd_settime(timer, initial=hours * 3600)
         selector.register(timer, selectors.EVENT_READ, "time")
-        settle = None
+        settle, seen_lines = None, b""
         while not caught:
             wait = None if settle is None else max(0.0, settle - time.monotonic())
             events = selector.select(timeout=wait)
@@ -818,12 +847,16 @@ def wait_for_end(smbd, holder, wake, hours, caught, netlink=None, sleeping=None,
                             pass
                     except (BlockingIOError, OSError):
                         pass
-                    settle = time.monotonic() + 2.0
+                    if settle is None:
+                        settle = time.monotonic() + 2.0
                 if key.data == "sleep":
-                    line = sleeping.stdout.readline()
-                    if not line:
-                        selector.unregister(sleeping.stdout)
-                    elif "PrepareForSleep" in line:
+                    # Read as it comes, whatever is in the pipe: a line that came with another is not held back in a buffer
+                    chunk = os.read(sleeping.stdout.fileno(), 65536)
+                    if not chunk:
+                        # Nothing now says when the computer sleeps: the share closes rather than go on without that
+                        return _("The watch for sleep ended, so the share was closed.")
+                    seen_lines = (seen_lines + chunk)[-4096:]
+                    if b"PrepareForSleep" in seen_lines:
                         return _("This computer slept, so the share was closed.")
         return ""
     finally:

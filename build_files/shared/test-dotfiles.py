@@ -180,8 +180,8 @@ import time
 
 # Variables of variables of variables: 2000 x 2000 x 2000 copies if each were expanded where it is used. In a child with a memory limit, which
 # must come back within seconds with the limit unbroken.
-bomb = "set $a " + "$b" * 1000 + "\nset $b " + "$c" * 1000 + "\nset $c " + "$d" * 1000 + "\nset $d xy\nbindsym Mod4+h exec $a\n" \
-    + "$a = " + "$b" * 1000 + "\n$b = " + "$c" * 1000 + "\n$c = " + "$d" * 1000 + "\n$d = xy\nbind = SUPER, h, exec, $a\n"
+bomb = "set $d xy\nset $c " + "$d" * 1000 + "\nset $b " + "$c" * 1000 + "\nset $a " + "$b" * 1000 + "\nbindsym Mod4+h exec $a\n" \
+    + "$d = xy\n$c = " + "$d" * 1000 + "\n$b = " + "$c" * 1000 + "\n$a = " + "$b" * 1000 + "\nbind = SUPER, h, exec, $a\n"
 pid = os.fork()
 if pid == 0:
     resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
@@ -219,6 +219,19 @@ if time.monotonic() - began > 1 or state["count"] != 1 or state["unread"] < 50:
     fail(f"include patterns outside the home were walked: {state}")
 if mod.glob_inside_home("/etc/*") or mod.glob_inside_home("/*/x") or mod.glob_inside_home(HOME + "/../*") or not mod.glob_inside_home(HOME + "/.config/*.conf"):
     fail("the home check of a pattern is wrong")
+# Wildcards in a folder would walk the whole tree: only the last part of a path may have one, and a pattern that matches nothing costs a listing
+many_dirs = os.path.join(HOME, "tree")
+for first in range(8):
+    for second in range(8):
+        os.makedirs(os.path.join(many_dirs, f"a{first}", f"b{second}", "c"), exist_ok=True)
+write(os.path.join(HOME, "deep.conf"), "include ~/tree/*/*/*/nomatch*\n" * 50 + "include ~/tree/a1/*/*\n" + f"include {many_dirs}/a1/b1/c/*.conf\n")
+began = time.monotonic()
+state = {"seen": set(), "count": 0, "unread": 0}
+mod.with_includes(os.path.join(HOME, "deep.conf"), state)
+if time.monotonic() - began > 0.5 or state["unread"] < 51:
+    fail(f"a wildcard in a folder was walked: {state}, {time.monotonic() - began:.2f}s")
+if mod.glob_inside_home("~/*/*/x") or mod.glob_inside_home(HOME + "/*/x.conf") or not mod.glob_inside_home(HOME + "/tree/a1/*.conf"):
+    fail("the folders of a pattern must be plain names")
 # Digits that are not digits, and escapes in what is shown
 for odd in ("bind = SUPER, 1, workspace, \u00b2\n", "gaps inner \u00b2\ngaps outer \u0663\nbindsym Mod4+h focus left\n", "bindsym Mod4+2 workspace number \u0662\nbindsym Mod4+h focus left\n"):
     try:

@@ -93,105 +93,156 @@ fn uuid() -> String {
     format!("{}-{}-{}-{}-{}", h[0..4].concat(), h[4..6].concat(), h[6..8].concat(), h[8..10].concat(), h[10..16].concat())
 }
 
-/// The profile this computer already has for a network, if any: (its path, its identifier, its name). The person's own, which is kept
-/// whatever comes of the join.
-fn known_profile(bus: &gio::DBusConnection, ssid: &str) -> Option<(String, String, String)> {
-    let listed = call(bus, NM, "/org/freedesktop/NetworkManager/Settings", "org.freedesktop.NetworkManager.Settings", "ListConnections", None).ok()?.child_value(0);
-    for path in listed.iter().filter_map(|path| path.str().map(str::to_string)).take(100) {
-        let Ok(found) = call(bus, NM, &path, NM_SETTINGS_CONNECTION, "GetSettings", None) else { continue };
-        // `a{sa{sv}}`: each section by its name, its settings a dictionary of their own
-        let section = |name: &str| found.child_value(0).iter().find(|entry| entry.child_value(0).str() == Some(name)).map(|entry| glib::VariantDict::new(Some(&entry.child_value(1))));
-        let named = section("802-11-wireless").and_then(|w| w.lookup_value("ssid", None)).is_some_and(|bytes| bytes.fixed_array::<u8>().is_ok_and(|b| b == ssid.as_bytes()));
-        if named {
-            let connection = section("connection")?;
-            let text = |name: &str| connection.lookup_value(name, None).and_then(|v| v.str().map(str::to_string));
-            return Some((path, text("uuid")?, text("id").unwrap_or_default()));
-        }
-    }
-    None
+/// What the join asks of NetworkManager, so that the order of its steps can be tried against a stand-in that records them: the real one is
+/// `System`, over D-Bus.
+trait Nm {
+    fn first_wifi(&mut self) -> Option<String>;
+    /// The path of the profile this computer already has for the network, if any
+    fn known_profile(&mut self, ssid: &str) -> Option<String>;
+    /// Starts a profile as it is; the path of the active connection
+    fn activate(&mut self, profile: &str, device: &str) -> Option<String>;
+    /// Adds a profile and starts it: (the profile's path, the active connection's)
+    fn add_and_activate(&mut self, settings: glib::Variant, device: &str) -> Option<(String, String)>;
+    /// The state a connection came to within `seconds` (ACTIVATED or DEACTIVATED), or None if it did neither
+    fn wait(&mut self, active: &str, seconds: u32) -> Option<u32>;
+    /// Replaces the settings of a profile that this program added, and no other
+    fn update_ours(&mut self, profile: &str, settings: glib::Variant);
+    /// Deletes a profile that this program added, and no other
+    fn delete_ours(&mut self, profile: &str);
 }
 
-/// Joins the network of a code, and returns when it is joined or has failed. Blocks for up to forty seconds, on its own main context.
-pub fn join(code: &WifiCode) -> Result<(), JoinError> {
-    let context = glib::MainContext::new();
-    context.with_thread_default(|| join_here(code, &context)).map_err(|_| JoinError::Refused)?
-}
+/// How long a profile the computer already had is given to connect: it may ask for its password through the desktop's own agent
+const KNOWN_PATIENCE: u32 = 20;
+const NEW_PATIENCE: u32 = 40;
 
-fn join_here(code: &WifiCode, context: &glib::MainContext) -> Result<(), JoinError> {
-    let bus = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).map_err(|_| JoinError::NoWifi)?;
-    let device = first_wifi(&bus).ok_or(JoinError::NoWifi)?;
-    let main_loop = glib::MainLoop::new(Some(context), false);
-    let outcome: std::rc::Rc<std::cell::Cell<Option<u32>>> = Default::default();
-    let watched: std::rc::Rc<std::cell::RefCell<String>> = Default::default();
-    let (quit, seen, which) = (main_loop.clone(), outcome.clone(), watched.clone());
-    // Before the call, so that no change is missed; each is checked against the connection that was made
-    let _subscription = bus.subscribe_to_signal(Some(NM), Some(NM_ACTIVE), Some("StateChanged"), None, None, gio::DBusSignalFlags::NONE, move |signal| {
-        if signal.object_path != which.borrow().as_str() {
-            return;
-        }
-        if let Some(state) = signal.parameters.child_value(0).get::<u32>() {
-            if state == ACTIVATED || state == DEACTIVATED {
-                seen.set(Some(state));
-                quit.quit();
+/// The order of the steps, which is the whole of what keeps a person's own profile safe:
+/// 1. A profile the computer already has for the network is started **as it is**, never changed, whatever the phone says: an update would
+///    replace everything it holds (who may use it, where its password is kept, its firewall zone, addresses, DNS, MAC privacy).
+/// 2. If that does not connect (no password kept, or a wrong one), a profile of this program's own is added, with autoconnect off.
+/// 3. Joined: only then does the added profile connect by itself. Not joined: it is deleted. No other profile is ever written or deleted.
+fn join_with(nm: &mut impl Nm, code: &WifiCode) -> Result<(), JoinError> {
+    let device = nm.first_wifi().ok_or(JoinError::NoWifi)?;
+    if let Some(known) = nm.known_profile(&code.ssid) {
+        if let Some(active) = nm.activate(&known, &device) {
+            if nm.wait(&active, KNOWN_PATIENCE) == Some(ACTIVATED) {
+                return Ok(());
             }
         }
-    });
-    let object = |path: &str| ObjectPath::try_from(path.to_string()).map(|p| p.to_variant()).map_err(|_| JoinError::Refused);
-    // A network this computer already knows keeps its profile, which is updated with what the phone says and started; a new one is added
-    // with autoconnect off. Only a profile made here is ever deleted.
-    let known = known_profile(&bus, &code.ssid);
-    let ours = known.is_none();
-    let (profile, id) = match &known {
-        Some((profile, uuid, id)) => {
-            let update = glib::Variant::tuple_from_iter([settings(code, id, uuid, true)]);
-            call(&bus, NM, profile, NM_SETTINGS_CONNECTION, "Update", Some(&update)).map_err(|_| JoinError::Refused)?;
-            (profile.clone(), uuid.clone())
+    }
+    let id = uuid();
+    let (profile, active) = nm.add_and_activate(settings(code, &code.ssid, &id, false), &device).ok_or(JoinError::Refused)?;
+    if nm.wait(&active, NEW_PATIENCE) == Some(ACTIVATED) {
+        // Joined: from now on it connects by itself, as a network that was joined does
+        nm.update_ours(&profile, settings(code, &code.ssid, &id, true));
+        return Ok(());
+    }
+    // A profile that did not connect is not kept: a wrong password would be tried again at every start
+    nm.delete_ours(&profile);
+    Err(JoinError::Failed)
+}
+
+/// NetworkManager over D-Bus, on a main context of its own
+struct System {
+    bus: gio::DBusConnection,
+    context: glib::MainContext,
+    outcome: std::rc::Rc<std::cell::Cell<Option<u32>>>,
+    watched: std::rc::Rc<std::cell::RefCell<String>>,
+    quit: glib::MainLoop,
+    _subscription: gio::SignalSubscription,
+}
+
+impl System {
+    fn new(context: &glib::MainContext) -> Option<System> {
+        let bus = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE).ok()?;
+        let quit = glib::MainLoop::new(Some(context), false);
+        let outcome: std::rc::Rc<std::cell::Cell<Option<u32>>> = Default::default();
+        let watched: std::rc::Rc<std::cell::RefCell<String>> = Default::default();
+        let (stop, seen, which) = (quit.clone(), outcome.clone(), watched.clone());
+        // Before any call, so that no change is missed; each is checked against the connection that is being waited for
+        let subscription = bus.subscribe_to_signal(Some(NM), Some(NM_ACTIVE), Some("StateChanged"), None, None, gio::DBusSignalFlags::NONE, move |signal| {
+            if signal.object_path != which.borrow().as_str() {
+                return;
+            }
+            if let Some(state) = signal.parameters.child_value(0).get::<u32>() {
+                if state == ACTIVATED || state == DEACTIVATED {
+                    seen.set(Some(state));
+                    stop.quit();
+                }
+            }
+        });
+        Some(System { bus, context: context.clone(), outcome, watched, quit, _subscription: subscription })
+    }
+}
+
+fn object(path: &str) -> Option<glib::Variant> {
+    ObjectPath::try_from(path.to_string()).ok().map(|p| p.to_variant())
+}
+
+impl Nm for System {
+    fn first_wifi(&mut self) -> Option<String> {
+        first_wifi(&self.bus)
+    }
+
+    fn known_profile(&mut self, ssid: &str) -> Option<String> {
+        let listed = call(&self.bus, NM, "/org/freedesktop/NetworkManager/Settings", "org.freedesktop.NetworkManager.Settings", "ListConnections", None).ok()?.child_value(0);
+        for path in listed.iter().filter_map(|path| path.str().map(str::to_string)).take(100) {
+            let Ok(found) = call(&self.bus, NM, &path, NM_SETTINGS_CONNECTION, "GetSettings", None) else { continue };
+            // `a{sa{sv}}`: each section by its name, its settings a dictionary of their own
+            let wireless = found.child_value(0).iter().find(|entry| entry.child_value(0).str() == Some("802-11-wireless")).map(|entry| glib::VariantDict::new(Some(&entry.child_value(1))));
+            if wireless.and_then(|w| w.lookup_value("ssid", None)).is_some_and(|bytes| bytes.fixed_array::<u8>().is_ok_and(|b| b == ssid.as_bytes())) {
+                return Some(path);
+            }
         }
-        None => (String::new(), uuid()),
-    };
-    let profile_path = std::cell::RefCell::new(profile.clone());
-    let give_up = |error: JoinError| {
-        let path = profile_path.borrow();
-        // A profile that did not connect is not kept: a wrong password would be tried again at every start
-        if ours && !path.is_empty() {
-            let _ = call(&bus, NM, &path, NM_SETTINGS_CONNECTION, "Delete", None);
+        None
+    }
+
+    fn activate(&mut self, profile: &str, device: &str) -> Option<String> {
+        let parameters = glib::Variant::tuple_from_iter([object(profile)?, object(device)?, object("/")?]);
+        call(&self.bus, NM, NM_PATH, NM, "ActivateConnection", Some(&parameters)).ok()?.child_value(0).str().map(str::to_string)
+    }
+
+    fn add_and_activate(&mut self, settings: glib::Variant, device: &str) -> Option<(String, String)> {
+        let parameters = glib::Variant::tuple_from_iter([settings, object(device)?, object("/")?]);
+        let made = call(&self.bus, NM, NM_PATH, NM, "AddAndActivateConnection", Some(&parameters)).ok()?;
+        Some((made.child_value(0).str()?.to_string(), made.child_value(1).str()?.to_string()))
+    }
+
+    fn wait(&mut self, active: &str, seconds: u32) -> Option<u32> {
+        *self.watched.borrow_mut() = active.to_string();
+        self.outcome.set(None);
+        // It may have connected before the signal was listened for
+        if property(&self.bus, active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>()) == Some(ACTIVATED) {
+            return Some(ACTIVATED);
         }
-        error
-    };
-    let active = if known.is_some() {
-        let parameters = glib::Variant::tuple_from_iter([object(&profile)?, object(&device)?, object("/")?]);
-        call(&bus, NM, NM_PATH, NM, "ActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?.child_value(0).str().map(str::to_string)
-    } else {
-        let parameters = glib::Variant::tuple_from_iter([settings(code, &code.ssid, &id, false), object(&device)?, object("/")?]);
-        let made = call(&bus, NM, NM_PATH, NM, "AddAndActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?;
-        *profile_path.borrow_mut() = made.child_value(0).str().map(str::to_string).unwrap_or_default();
-        made.child_value(1).str().map(str::to_string)
-    };
-    let active = active.ok_or_else(|| give_up(JoinError::Refused))?;
-    *watched.borrow_mut() = active.clone();
-    // It may have connected before the signal was listened for
-    let mut state = property(&bus, &active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>());
-    if state != Some(ACTIVATED) {
-        let quit = main_loop.clone();
-        let timeout = glib::timeout_source_new_seconds(40, None, glib::Priority::DEFAULT, move || {
-            quit.quit();
+        let stop = self.quit.clone();
+        let timeout = glib::timeout_source_new_seconds(seconds, None, glib::Priority::DEFAULT, move || {
+            stop.quit();
             glib::ControlFlow::Break
         });
-        timeout.attach(Some(context));
-        main_loop.run();
+        timeout.attach(Some(&self.context));
+        self.quit.run();
         timeout.destroy();
-        state = outcome.get();
+        self.outcome.get()
     }
-    if state != Some(ACTIVATED) {
-        return Err(give_up(JoinError::Failed));
+
+    fn update_ours(&mut self, profile: &str, settings: glib::Variant) {
+        let _ = call(&self.bus, NM, profile, NM_SETTINGS_CONNECTION, "Update", Some(&glib::Variant::tuple_from_iter([settings])));
     }
-    if ours {
-        // Joined: from now on it connects by itself, as a network that was joined does
-        let path = profile_path.borrow().clone();
-        let update = glib::Variant::tuple_from_iter([settings(code, &code.ssid, &id, true)]);
-        let _ = call(&bus, NM, &path, NM_SETTINGS_CONNECTION, "Update", Some(&update));
+
+    fn delete_ours(&mut self, profile: &str) {
+        let _ = call(&self.bus, NM, profile, NM_SETTINGS_CONNECTION, "Delete", None);
     }
-    Ok(())
+}
+
+/// Joins the network of a code, and returns when it is joined or has failed. Blocks for up to a minute, on its own main context.
+pub fn join(code: &WifiCode) -> Result<(), JoinError> {
+    let context = glib::MainContext::new();
+    context
+        .with_thread_default(|| {
+            let mut system = System::new(&context).ok_or(JoinError::NoWifi)?;
+            join_with(&mut system, code)
+        })
+        .map_err(|_| JoinError::Refused)?
 }
 
 // --- The page's port ---------------------------------------------------------------------------------------------------------------
@@ -284,6 +335,95 @@ pub const PAGE_OPEN: Duration = Duration::from_secs(600);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stand-in NetworkManager that records what it is asked, with profiles that are the person's own
+    #[derive(Default)]
+    struct Fake {
+        known: Option<String>,
+        /// How each connection ends: the known profile's, then ours
+        ends: Vec<Option<u32>>,
+        calls: Vec<String>,
+    }
+
+    impl Nm for Fake {
+        fn first_wifi(&mut self) -> Option<String> {
+            self.calls.push("first_wifi".into());
+            Some("/dev/wifi".into())
+        }
+        fn known_profile(&mut self, _ssid: &str) -> Option<String> {
+            self.calls.push("known_profile".into());
+            self.known.clone()
+        }
+        fn activate(&mut self, profile: &str, _device: &str) -> Option<String> {
+            self.calls.push(format!("activate {profile}"));
+            Some(format!("/active{profile}"))
+        }
+        fn add_and_activate(&mut self, _settings: glib::Variant, _device: &str) -> Option<(String, String)> {
+            self.calls.push("add_and_activate".into());
+            Some(("/ours".into(), "/active/ours".into()))
+        }
+        fn wait(&mut self, active: &str, _seconds: u32) -> Option<u32> {
+            self.calls.push(format!("wait {active}"));
+            self.ends.remove(0)
+        }
+        fn update_ours(&mut self, profile: &str, _settings: glib::Variant) {
+            self.calls.push(format!("update {profile}"));
+        }
+        fn delete_ours(&mut self, profile: &str) {
+            self.calls.push(format!("delete {profile}"));
+        }
+    }
+
+    fn code() -> WifiCode {
+        amethystora_qr::wifi::parse("WIFI:T:WPA;S:Home;P:phone's password;;").unwrap()
+    }
+
+    /// The person's own profile is never written or deleted, whatever comes of the join
+    fn touches_theirs(calls: &[String]) -> bool {
+        calls.iter().any(|c| c.starts_with("update /known") || c.starts_with("delete /known"))
+    }
+
+    #[test]
+    fn a_known_profile_is_started_as_it_is() {
+        let mut nm = Fake { known: Some("/known".into()), ends: vec![Some(ACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Ok(()));
+        assert_eq!(nm.calls, ["first_wifi", "known_profile", "activate /known", "wait /active/known"]);
+    }
+
+    #[test]
+    fn a_known_profile_that_does_not_connect_is_left_alone_and_one_of_ours_is_added() {
+        let mut nm = Fake { known: Some("/known".into()), ends: vec![Some(DEACTIVATED), Some(ACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Ok(()));
+        assert!(!touches_theirs(&nm.calls), "{:?}", nm.calls);
+        assert_eq!(&nm.calls[4..], ["add_and_activate", "wait /active/ours", "update /ours"]);
+        // And when ours does not connect either, ours is deleted and theirs still untouched
+        let mut nm = Fake { known: Some("/known".into()), ends: vec![None, Some(DEACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Err(JoinError::Failed));
+        assert!(!touches_theirs(&nm.calls), "{:?}", nm.calls);
+        assert_eq!(nm.calls.last().unwrap(), "delete /ours");
+    }
+
+    #[test]
+    fn a_new_network_is_added_off_and_turned_on_when_joined_and_deleted_when_not() {
+        let mut nm = Fake { ends: vec![Some(ACTIVATED)], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Ok(()));
+        assert_eq!(nm.calls, ["first_wifi", "known_profile", "add_and_activate", "wait /active/ours", "update /ours"]);
+        let mut nm = Fake { ends: vec![None], ..Default::default() };
+        assert_eq!(join_with(&mut nm, &code()), Err(JoinError::Failed));
+        assert_eq!(nm.calls.last().unwrap(), "delete /ours");
+        assert!(!nm.calls.iter().any(|c| c.starts_with("update")));
+    }
+
+    #[test]
+    fn the_added_profile_connects_by_itself_only_once_joined() {
+        // The settings that are added have autoconnect off, the ones that follow a join have it on
+        let (off, on) = (settings(&code(), "Home", "u", false), settings(&code(), "Home", "u", true));
+        let autoconnect = |all: &glib::Variant| {
+            let connection = all.iter().find(|e| e.child_value(0).str() == Some("connection")).unwrap();
+            glib::VariantDict::new(Some(&connection.child_value(1))).lookup_value("autoconnect", None).unwrap().get::<bool>().unwrap()
+        };
+        assert!(!autoconnect(&off) && autoconnect(&on));
+    }
 
     #[test]
     fn identifiers_are_well_formed() {

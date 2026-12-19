@@ -152,12 +152,19 @@ began = time.monotonic()
 said = share.wait_for_end(a, b, wake_read, 0.0012, [], kernel, None, lambda: asked.append(1) or True)
 if said != "The time is up." or len(asked) != 1:
     fail(f"the same address was taken for a change: {said!r} {asked}")
-asleep = subprocess.Popen(["bash", "-c", "echo 'x: org.freedesktop.login1.Manager.PrepareForSleep (false,)'; sleep 30"], stdout=subprocess.PIPE, text=True)
+# Two lines in one write: the one that matters is the second
+asleep = subprocess.Popen(["bash", "-c", "printf '%s\\n%s\\n' 'x: org.freedesktop.login1.Manager.SessionNew' 'x: org.freedesktop.login1.Manager.PrepareForSleep (false,)'; sleep 30"], stdout=subprocess.PIPE)
 said = share.wait_for_end(a, b, wake_read, 1, [], None, asleep, None)
 if "slept" not in said:
     fail(f"a computer that slept did not end the wait: {said!r}")
 asleep.kill()
 asleep.wait()
+# The watch for sleep ending is not silence: the share closes
+gone_watch = subprocess.Popen(["true"], stdout=subprocess.PIPE)
+gone_watch.wait()
+said = share.wait_for_end(a, b, wake_read, 1, [], None, gone_watch, None)
+if "watch for sleep ended" not in said:
+    fail(f"a sleep watch that ended did not close the share: {said!r}")
 a.kill()
 b.kill()
 a.wait()

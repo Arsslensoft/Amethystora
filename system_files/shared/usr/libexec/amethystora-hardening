@@ -1223,7 +1223,7 @@ hold_port() {
     # network is somebody else's. The default route may be through one: then nothing is opened.
     local sys="${ROOT}/sys/class/net/${iface}"
     if [[ "$(cat "${sys}/type" 2>/dev/null)" != 1 || ( ! -e "${sys}/device" && ! -d "${sys}/wireless" ) || -e "${sys}/tun_flags" || -d "${sys}/bridge" ]]; then
-        echo "The way out of this computer is ${iface}, which is not an Ethernet or Wi-Fi link (a VPN, a tunnel or a virtual link). Disconnect it, or connect with Ethernet or Wi-Fi, and try again." >&2
+        echo "The way out of this computer is ${iface}, which is not an Ethernet or Wi-Fi link (it may be a VPN or tunnel, or a bridge, bond or VLAN that this cannot see through). Use Ethernet or Wi-Fi directly, or disconnect the VPN, and try again." >&2
         return 1
     fi
     # The network's own addresses: the kernel's routes of that interface. Nothing wider than a /16 (or a /48) is opened to, and not the link-local
