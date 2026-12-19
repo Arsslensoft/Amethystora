@@ -36,17 +36,29 @@ export function readOpens(text, since = '') {
     const opens = [];
     let latest = since;
     for (const [block] of String(text ?? '').matchAll(/<bookmark\s[^>]*>[\s\S]*?<\/bookmark>/g)) {
-        const mime = /<mime:mime-type\s+type="([^"]*)"/.exec(block)?.[1] ?? '';
+        let mime = null;
         for (const [, attributes] of block.matchAll(/<bookmark:application\s([^>]*?)\/?>/g)) {
-            const attribute = name => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1] ?? '';
-            const at = attribute('modified');
+            // The three attributes wanted, in one pass over the tag (it can have more, in any order)
+            let at = '', name = '', exec = '';
+            for (const [, key, value] of attributes.matchAll(/\b(modified|name|exec)="([^"]*)"/g)) {
+                if (key === 'modified')
+                    at = value;
+                else if (key === 'name')
+                    name = value;
+                else
+                    exec = value;
+            }
             if (!TIME.test(at))
                 continue;
             if (at > latest)
                 latest = at;
-            if (!FILES.includes(attribute('name')) || at <= since || !MIME.test(mime))
+            // Most of the list is older than the last read: nothing more is looked at for it
+            if (at <= since || !FILES.includes(name))
                 continue;
-            const command = commandOf(attribute('exec'));
+            mime ??= /<mime:mime-type\s+type="([^"]*)"/.exec(block)?.[1] ?? '';
+            if (!MIME.test(mime))
+                continue;
+            const command = commandOf(exec);
             if (command)
                 opens.push({mime: mime.toLowerCase(), command, at});
         }

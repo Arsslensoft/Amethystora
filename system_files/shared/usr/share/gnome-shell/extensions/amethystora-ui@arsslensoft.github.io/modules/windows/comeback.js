@@ -275,7 +275,7 @@ export class ComeBack {
 
     // Everything due comes back, and the one timeout is armed for the next
     _tick() {
-        this._disarm();
+        this._disarm(false);
         const now = Date.now();
         const due = waiting.filter(each => each.at <= now);
         if (due.length > 0) {
@@ -291,17 +291,21 @@ export class ComeBack {
             if (due.some(each => each.kept))
                 save();
         }
-        if (waiting.length === 0)
+        if (waiting.length === 0) {
+            this._disarm();
             return;
-        const next = Math.min(...waiting.map(each => each.at));
+        }
+        let next = Infinity;
+        for (const each of waiting)
+            next = Math.min(next, each.at);
         const seconds = Math.min(QUARTER_S, Math.max(1, Math.ceil((next - now) / 1000)));
         this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
             this._timer = 0;
             this._tick();
             return GLib.SOURCE_REMOVE;
         });
-        // A sleep stops GLib's clock: the times are looked at again on waking
-        this._sleep = Gio.DBus.system.signal_subscribe('org.freedesktop.login1', 'org.freedesktop.login1.Manager',
+        // A sleep stops GLib's clock: the times are looked at again on waking. One subscription while anything waits
+        this._sleep ||= Gio.DBus.system.signal_subscribe('org.freedesktop.login1', 'org.freedesktop.login1.Manager',
             'PrepareForSleep', '/org/freedesktop/login1', null, Gio.DBusSignalFlags.NONE,
             (connection, sender, path, iface, signal, params) => {
                 if (!params.deepUnpack()[0])
@@ -309,13 +313,15 @@ export class ComeBack {
             });
     }
 
-    _disarm() {
+    // The timeout, and (unless it is kept for the next arm) the signal on the bus
+    _disarm(all = true) {
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;
-        if (this._sleep)
+        if (all && this._sleep)
             Gio.DBus.system.signal_unsubscribe(this._sleep);
-        this._sleep = 0;
+        if (all)
+            this._sleep = 0;
     }
 
     // Whether the person typed or moved just now

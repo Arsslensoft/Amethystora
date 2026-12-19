@@ -26,6 +26,8 @@ const KEY = 'open-with-ask';
 // The list changes in bursts (an app writes it two or three times for one file): read this long after the last (ms)
 const SETTLE_MS = 1500;
 
+const DECODER = new TextDecoder();
+
 // The newest time read, kept across the lock (which stops the module): what came before it was counted, or was before
 let seen = null;
 
@@ -101,7 +103,7 @@ export class OpenWith {
             this._file.load_contents_async(cancellable, (file, result) => {
                 try {
                     const [, bytes] = file.load_contents_finish(result);
-                    resolve(new TextDecoder().decode(bytes));
+                    resolve(DECODER.decode(bytes));
                 } catch (e) {
                     // No list yet: everything in the one to come is new
                     resolve(e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null);

@@ -5,7 +5,7 @@
 // stays there.
 //
 // The shell's mixer says when an app's stream (not an event sound) or an output comes; only then is pactl asked, once,
-// what the streams and the outputs are, and a call not on a headset is moved there with `pactl move-sink-input`. A stream
+// what the streams are (and, when a call is among them, the outputs), and a call not on a headset is moved there with `pactl move-sink-input`. A stream
 // moved once is never moved again, through a lock too: a person who sends it back to the speakers keeps it there.
 // Nothing is kept but those streams' numbers, in memory, until the key is turned off.
 //
@@ -16,7 +16,8 @@
 // takes away what WirePlumber kept for their apps. What it kept for an app whose call ended before that stays until that
 // app's Default is pressed in quick settings: WirePlumber offers no way to let go of a stream that is not there.
 //
-// Cost: two handlers on the mixer's signals while on; a pactl run when a stream or an output comes.
+// Cost: two handlers on the mixer's signals while on; a pactl run when a stream or an output comes, and a second one for
+// the outputs only when a call that was not moved is playing.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -121,18 +122,20 @@ export class CallsToHeadset {
         const cancellable = this._cancellable;
         if (!cancellable)
             return [];
-        const [streams, sinks] = await Promise.all([
-            pactl(['-f', 'json', 'list', 'sink-inputs'], cancellable),
-            pactl(['-f', 'json', 'list', 'sinks'], cancellable),
-        ]);
+        const said = parseSinkInputs(await pactl(['-f', 'json', 'list', 'sink-inputs'], cancellable));
         if (cancellable.is_cancelled() || !this._on)
             return [];
-        const said = parseSinkInputs(streams);
         // Streams that ended are forgotten, so the set stays as small as the calls going on
         for (const index of [...moved.keys()]) {
             if (!said.has(index))
                 moved.delete(index);
         }
+        // No call that was not moved already: the outputs are not even asked (most streams that start are music)
+        if (![...said].some(([index, one]) => one.call && !moved.has(index)))
+            return [];
+        const sinks = await pactl(['-f', 'json', 'list', 'sinks'], cancellable);
+        if (cancellable.is_cancelled() || !this._on)
+            return [];
         const list = parseSinks(sinks);
         const moves = callsToMove(said, list, this._mixer?.get_default_sink()?.get_name() ?? null)
             .filter(move => !moved.has(move.stream));

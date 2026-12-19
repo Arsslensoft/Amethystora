@@ -11,7 +11,7 @@
 // paused stream from a playing one, so pactl is asked, while quick settings is open and never otherwise (quick/sounding.js).
 //
 // Each app its own speaker (R8-10, the key app-outputs, on): with more than one output, a row's output button shows the
-// outputs in place of its slider; picking one sends that app's streams there (`pactl move-sink-input`), and WirePlumber's
+// outputs on a line of their own under it; picking one sends that app's streams there (`pactl move-sink-input`), and WirePlumber's
 // own stream restore remembers it for the app; Default lets go of it (`pw-metadata -d`), so the app follows the system's
 // output again. The output each stream plays through is what pactl says, asked as for sounding-apps, only while open.
 
@@ -331,9 +331,11 @@ export class VolumeBlock {
         this.block.visible = apps.length > 0;
         if (!this.block.visible)
             return;
-        this._updatePicker();
+        // The outputs are listed once for the picker and every row
+        const outputs = this._outputs() ?? [];
+        this._updatePicker(outputs);
         for (const row of this._rows.values())
-            this._syncRowOutput(row);
+            this._syncRowOutput(row, outputs);
         // A stream pactl has not been asked about yet: asked once, so that its row says where it plays
         if (this._appOutputs()) {
             this._askedFor ??= new Set();
@@ -490,10 +492,9 @@ export class VolumeBlock {
         return outputs.find(device => this._mixer.get_stream_from_device(device)?.index === sink) ?? null;
     }
 
-    _syncRowOutput(row) {
+    _syncRowOutput(row, outputs = this._outputs() ?? []) {
         if (!row.output)
             return;
-        const outputs = this._outputs() ?? [];
         const {button, icon, choices} = row.output;
         button.visible = outputs.length >= 2;
         if (!button.visible) {
@@ -597,8 +598,7 @@ export class VolumeBlock {
     }
 
     // The buttons are made again only when the outputs or the one in use changed
-    _updatePicker() {
-        const outputs = this._outputs() ?? [];
+    _updatePicker(outputs = this._outputs() ?? []) {
         const currentId = this._currentOutput()?.get_id();
         const pickerKey = JSON.stringify([outputs.map(device => [device.get_id(), outputName(device)]), currentId]);
         if (pickerKey === this._pickerKey)
