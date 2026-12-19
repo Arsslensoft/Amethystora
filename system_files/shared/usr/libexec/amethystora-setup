@@ -1330,6 +1330,7 @@ live_base() {
 live() {
     local file="${1:-${DEFAULT_FILE}}" norm last="null" diff delta here now can todo layout="" theme="" themes="[]"
     local -a cannot=()
+    local cannotrows="[]" saidnow="[]"
     load "${file}"
     norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}")" || die "${file} could not be read."
     [[ ! -r "${LIVE_LAST}" ]] || last="$(jq -c 'if type == "object" then . else null end' "${LIVE_LAST}" 2>/dev/null)" || last=null
@@ -1353,15 +1354,29 @@ live() {
         now="$(current "${delta}")"
         todo="$(jq -nc --argjson file "${delta}" --argjson here "${here}" --argjson now "${now}" --argjson can "${can}" "${CHANGES}")" ||
             exit 1
-        # What this machine cannot take (a theme it has not, a key it lacks) is said, and the file is not kept as the base, so that
-        # saving again tries it once more
-        mapfile -t cannot < <(jq -r '.[] | select((.ok | not) and .action == "set") | "\(.area) \(.key // .to // "")" | rtrimstr(" ")' <<<"${todo}")
-        FAILED+=("${cannot[@]}")
+        # What this machine cannot take (a theme it has not, a key it lacks): said once, then kept out of the base, so that every
+        # save tries it again (it may be installed by then) and says nothing more while it is the same
+        cannotrows="$(jq -c '[.[] | select((.ok | not) and .action == "set")]' <<<"${todo}")"
+        mapfile -t cannot < <(jq -r '.[] | "\(.area) \(.key // .to // "")" | rtrimstr(" ")' <<<"${cannotrows}")
+        saidnow="$(jq -nc '$ARGS.positional' --args "${cannot[@]}")"
         todo="$(jq -c '[.[] | select(.ok and .action == "set")]' <<<"${todo}")"
     fi
     [[ "${todo}" == "[]" ]] || add_all "${todo}" >&2 </dev/null
-    # Kept for the next save once all of it went in; a part that failed is tried again (the file before it stays the base)
-    [[ ${#FAILED[@]} -gt 0 ]] || live_keep "${norm}"
+    # Kept for the next save once all of it went in (a setting that failed is tried again: the file before it stays the base),
+    # less what the machine cannot take, which is noted in it as said
+    if [[ ${#FAILED[@]} -eq 0 ]]; then
+        live_keep "$(jq -c --argjson rows "${cannotrows}" --argjson said "${saidnow}" '
+            reduce $rows[] as $r (.;
+                delpaths([if $r.area == "theme" then ["theme"]
+                          elif $r.area == "layout" or $r.area == "favorites" then ["settings", $r.area]
+                          elif $r.area == "keybinding" then ["settings", "keybindings", $r.schema, $r.key]
+                          else ["settings", $r.area, $r.key] end]))
+            | if ($said | length) > 0 then . + {said: $said} else . end' <<<"${norm}")"
+    fi
+    # What could not be taken is told when it is new, not at every save
+    mapfile -t cannot < <(jq -nr --argjson now "${saidnow}" --argjson before "$(jq -c '.said // []' <<<"${last:-null}" 2>/dev/null || echo '[]')" \
+        '$now - $before | .[]')
+    FAILED+=("${cannot[@]}")
     jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "$(jq .waiting <<<"${diff}")" \
         '{$set, $waiting, failed: $ARGS.positional}' --args "${FAILED[@]}"
     [[ ${#FAILED[@]} -eq 0 ]]

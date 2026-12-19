@@ -873,13 +873,28 @@ jq 'del(.settings.dock.folders)' "${T}/live-folders3.json" >"${T}/live-folders4.
 : >"${LOG}"
 out="$("${SETUP}" apply --live "${T}/live-folders4.json" </dev/null 2>/dev/null)"
 jq -e '.set == 0 and .failed == []' <<<"${out}" >/dev/null && [[ ! -s "${LOG}" ]] || { echo "a key taken out of the file changed something: ${out} $(cat "${LOG}")"; false; }
-# A setting this machine cannot take (a theme it has not) is said, and tried again by the next save, not forgotten
+# A setting this machine cannot take (a theme it has not) is said once, kept out of the base, and tried again by each save without a
+# word more; with it in the file the base is still kept, so the other keys are not read again
 printf '{"version": 1, "theme": "no-such-theme"}\n' >"${T}/live-theme.json"
 rm -f "${LIVE_LAST}"
 : >"${LOG}"
 out="$("${SETUP}" apply --live "${T}/live-theme.json" </dev/null 2>/dev/null)" && { echo "a theme the machine has not was taken: ${out}"; false; }
-jq -e '.failed | length == 1' <<<"${out}" >/dev/null || { echo "a theme the machine has not was not said: ${out}"; false; }
-[[ ! -e "${LIVE_LAST}" ]] || { echo "a file with a part the machine cannot take was kept as the base"; false; }
+jq -e '.failed == ["theme no-such-theme"]' <<<"${out}" >/dev/null || { echo "a theme the machine has not was not said: ${out}"; false; }
+jq -e 'has("theme") | not' "${LIVE_LAST}" >/dev/null || { echo "the theme the machine has not is in the base"; false; }
+out="$("${SETUP}" apply --live "${T}/live-theme.json" </dev/null 2>/dev/null)" || { echo "the same theme said again: ${out}"; false; }
+jq -e '.failed == [] and .set == 0' <<<"${out}" >/dev/null || { echo "the same theme said again: ${out}"; false; }
+# A whole file with a key this machine lacks (more.json's tiling workspace-colors): three saves in a row, one word, then quiet
+rm -f "${LIVE_LAST}"
+"${SETUP}" live-base "${T}/more.json"
+out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)" && { echo "a key the machine lacks was not said: ${out}"; false; }
+jq -e '.failed == ["tiling workspace-colors"] and .set > 0' <<<"${out}" >/dev/null || { echo "first save: ${out}"; false; }
+for again in 2 3; do
+    : >"${LOG}"
+    out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)" || { echo "save ${again} said it again: ${out}"; false; }
+    jq -e '.failed == [] and .set == 0' <<<"${out}" >/dev/null || { echo "save ${again}: ${out}"; false; }
+    # only the one key it keeps trying is read
+    [[ "$(grep -c "^gsettings get" "${LOG}")" -le 2 ]] || { echo "save ${again} read the whole file again: $(grep -c '^gsettings get' "${LOG}")"; false; }
+done
 # Turning it on records the file's software as the base: the first save counts only what it adds, and still reads every key
 rm -f "${LIVE_LAST}"
 "${SETUP}" live-base "${T}/live-base.json"
