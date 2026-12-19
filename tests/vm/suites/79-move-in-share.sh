@@ -10,7 +10,10 @@
 #      account's runtime folder, and the firewall has rules for 44599 (runtime ones).
 #   2. Enter closes it. 3. The helper killed (kill -9) while it is open. 4. The session ended (loginctl terminate-user) while it is open.
 #   After each: smbd and Samba's own helpers are gone, port 44599 is closed, the configuration is deleted, the firewall's rules for it are
-#   gone, and the listeners are the ones written down. The session is brought back after the last.
+#   gone, and no listener is new since before. The session is brought back after the last, and the login keyring unlocked again as the
+#   lab does at its first login (lib.sh), so that the suites after this one start clean.
+# In the third case logind does part of the work (terminate-user ends every process of the account and removes /run/user/UID), so there smbd's
+#   and the folder's going say little; what only the helper's own end can do is the firewall's rules, which are the case's point.
 # A machine whose firewall is not running is said and the firewall left out; one without smbd or the helper skips the suite.
 # vmlab-paths: @sf/usr/libexec/amethystora-move-in-share @sf/usr/libexec/amethystora-hardening @sf/usr/share/polkit-1/actions/org.amethystora.hardening.policy @sf/usr/share/amethystora/allow.d/listeners @sf/*just/system.just
 source "$(dirname "$0")/lib.sh"
@@ -36,15 +39,42 @@ firewall-cmd --state >/dev/null 2>&1 && FIREWALL=true
 $FIREWALL || skip "the firewall is not running in this VM: the rules are left out of every check"
 
 install -d -m 0755 "${WORK}"
+ENDED=false
+# The account's session back, and the login keyring unlocked as the lab does it once a boot (lib.sh): a session that ended leaves the marker
+# of the unlocking behind with a new, locked keyring, and the first Flatpak of a later suite would bring up GNOME's unlock dialog
+restore_session() {
+    has_session || systemctl restart gdm
+    wait_for 120 has_session || { systemctl restart gdm; wait_for 120 has_session; } || { not_ok "the session did not come back"; return 1; }
+    rm -f /run/vmlab-keyring
+    if rpm -q oo7-daemon gnome-keyring 2>/dev/null | grep -qv 'not installed'; then
+        unlock_login_keyring && touch /run/vmlab-keyring
+    fi
+    ENDED=false
+}
+# A rule for the share's own port left by a case that failed is taken away: firewalld would keep it for four hours
+drop_rules() {
+    local zone rule
+    ${FIREWALL} || return 0
+    for zone in $(firewall-cmd --get-zones 2>/dev/null); do
+        while IFS= read -r rule; do
+            [[ "${rule}" == *"port=\"${PORT}\""* ]] && firewall-cmd --zone="${zone}" --remove-rich-rule="${rule}" >/dev/null 2>&1
+        done < <(firewall-cmd --zone="${zone}" --list-rich-rules 2>/dev/null)
+    done
+}
 cleanup() {
     rm -f "${POLKIT}"
     user_systemctl stop 'vmlab-79-share-*.service' >/dev/null 2>&1
+    drop_rules
+    ! ${ENDED} || restore_session
     rm -rf "${WORK}"
 }
 trap cleanup EXIT
+# The account is let through for hold-port alone, and for the next hour only (the rule says so itself, so that a suite killed before its trap
+# runs leaves nothing that lets anyone through later). Rules an earlier run left are taken away
+rm -f /etc/polkit-1/rules.d/00-vmlab-79-share*.rules
 cat >"${POLKIT}" <<EOF
 polkit.addRule(function (action, subject) {
-    if (subject.user == "${TEST_USER}" && action.id == "org.amethystora.hardening.hold-port") { return polkit.Result.YES; }
+    if (subject.user == "${TEST_USER}" && action.id == "org.amethystora.hardening.hold-port" && Date.now() < $((($(date +%s) + 3600) * 1000))) { return polkit.Result.YES; }
 });
 EOF
 # The helper on a terminal of its own, as a window gives it; Enter on SIGUSR1, its pid and its end written down
@@ -80,7 +110,7 @@ EOF
 chmod 0755 "${WORK}/driver.py"
 
 # What is there of the share
-smbd_running() { pgrep -u "${TEST_USER}" -x smbd >/dev/null || pgrep -u "${TEST_USER}" -f 'move-in-share/smb\.conf' >/dev/null; }
+smbd_running() { pgrep -u "${TEST_USER}" -x 'smbd|samba-dcerpcd|rpcd_.*' >/dev/null || pgrep -u "${TEST_USER}" -f 'move-in-share/smb\.conf' >/dev/null; }
 no_smbd() { ! smbd_running; }
 port_open() { [[ -n "$(ss -Htln "sport = :${PORT}")" ]]; }
 port_closed() { ! port_open; }
@@ -89,6 +119,8 @@ rules_open() { firewall-cmd --list-all-zones 2>/dev/null | grep -q "port=\"${POR
 no_rules() { ! rules_open; }
 listeners() { ss -Htln | awk '{ print $4 }' | sort -u; }
 BEFORE="$(listeners)"
+# What listens now that did not before: other programs' listeners coming and going are not the share's
+new_listeners() { comm -13 <(echo "${BEFORE}") <(listeners); }
 
 # --- 0. Before ---------------------------------------------------------------------------------------------------------
 no_smbd && ok "before: no smbd runs for the account" || not_ok "before: smbd runs" "$(pgrep -a -u "${TEST_USER}" smbd)"
@@ -116,8 +148,8 @@ closed() {
         wait_for 20 no_rules && ok "${how}: the firewall's rules for ${PORT} are removed" || not_ok "${how}: a rule of the firewall still names ${PORT}" "$(firewall-cmd --list-all-zones 2>/dev/null | grep "port=\"${PORT}\"" | head -n 4)"
     fi
     local now
-    now="$(listeners)"
-    [[ "${now}" == "${BEFORE}" ]] && ok "${how}: the machine listens where it did before" || not_ok "${how}: the listeners changed" "$(diff <(echo "${BEFORE}") <(echo "${now}"))"
+    now="$(new_listeners)"
+    [[ -z "${now}" ]] && ok "${how}: nothing listens that did not before" || not_ok "${how}: something listens that did not before" "${now}"
 }
 # Open, and what is true while it is
 while_open() {
@@ -154,10 +186,10 @@ fi
 
 # --- 4. The session ended ----------------------------------------------------------------------------------------------
 if while_open session; then
+    ENDED=true
     loginctl terminate-user "${TEST_USER}"
     closed session 120
-    # The session back for the suites after this one
-    systemctl restart gdm
-    wait_for 120 has_session || { systemctl restart gdm; wait_for 120 has_session; } || not_ok "the session did not come back"
+    # The session back for the suites after this one, the keyring unlocked again
+    restore_session
 fi
 finish
