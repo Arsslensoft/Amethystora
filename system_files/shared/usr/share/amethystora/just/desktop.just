@@ -1126,6 +1126,59 @@ measure STATE="":
             ;;
     esac
 
+# Screens of different heights line up (R8-08): a pointer pushed into an edge with no screen beside it is put at the nearest
+# point that has one (STATE: on or off; without it, it flips)
+[positional-arguments]
+pointer-edges STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" edges)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" edges true
+            echo "$(gettext "A pointer pushed into an edge with no screen beside it goes to the nearest point that has one.")"
+            ;;
+        off)
+            gsettings set "${schema}" edges false
+            echo "$(gettext "The pointer stops at an edge with no screen beside it, as GNOME does.")"
+            ;;
+        *)
+            echo "usage: ame desktop pointer-edges on|off"
+            exit 64
+            ;;
+    esac
+
+# How the pointer crosses between screens whose edges differ: nearest or proportion
+[positional-arguments]
+pointer-edges-mode MODE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    current="$(gsettings get "${schema}" edges-mode | tr -d "'")"
+    mode="${1:-}"
+    if [[ -z "${mode}" ]]; then
+        echo "nearest     $(gettext "Only a pointer pushed into an edge with no screen beside it is moved")"
+        echo "proportion  $(gettext "A pointer crossing between screens of different heights lands at the same proportion of the other edge")"
+        mode="$(gum choose --header "$(eval_gettext "How the pointer crosses (current: \${current})")" --selected "${current}" \
+            nearest proportion)" || exit 0
+    fi
+    case "${mode}" in
+        nearest | proportion) gsettings set "${schema}" edges-mode "${mode}" ;;
+        *)
+            echo "usage: ame desktop pointer-edges-mode nearest|proportion"
+            exit 64
+            ;;
+    esac
+    echo "$(eval_gettext "How the pointer crosses: \${mode}.")"
+
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
 layout STYLE="":

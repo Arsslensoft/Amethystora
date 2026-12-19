@@ -230,6 +230,27 @@ keeps it on the screen.
 Only the kind of device you used last is known, a keyboard or something else, and only when that changes: never
 which key, and nothing at all while you go on typing.
 
+### Screens of different heights line up
+
+A laptop beside a taller monitor leaves a stretch of the monitor's edge with no screen beside it. GNOME stops the pointer
+there, so pushing towards the laptop from the top of the monitor gets you nowhere, and with the strip following the
+pointer, it can leave the keyboard on the wrong screen. Lean into that stretch for about half a second and the pointer
+goes along the edge to the nearest point that has a screen beside it; push once more and it crosses. A flick, or resting
+the pointer on the edge to aim at something there (a scrollbar), does nothing. On by default.
+
+```bash
+ame desktop pointer-edges off              # the pointer stops at such an edge, as in GNOME
+ame desktop pointer-edges-mode proportion  # every crossing lands at the same proportion of the other screen's edge
+```
+
+With one screen, or screens whose edges meet exactly, nothing is made and nothing runs. It leaves alone the corners of
+a screen (the top bar's ends, hot corners), a screen with a fullscreen window, a button held (a drag), a hidden pointer,
+and the strip while it carries a window. A drawing tablet in relative mode or a game that holds the pointer is skipped
+when the pointer is not where the push was, which is how it tells; if a game still has trouble, turn this off.
+
+Something else that uses the same stretch of edge (sharing a keyboard and mouse with another computer through the
+desktop's input-capture portal, for example) can compete for it: turn this off while you use it that way.
+
 ## Rounded screen corners
 
 A small black curve in each corner of the laptop's own screen, over everything, so the screen reads as one rounded

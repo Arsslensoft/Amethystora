@@ -1985,6 +1985,18 @@ for file in "${UI_EXTENSION}/modules/pointer/typing.js" "${UI_EXTENSION}/modules
     test -s "${file}"
     [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController')" ]]
 done
+# Edges that line up (R8-08), on, nearest: the maths for stand-in layouts (test-edges.mjs); the maths file imports nothing; no
+# polling (no timer but the one settle after a monitor change), no key reader, no actor and no file call in its two files
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-edges.mjs "${UI_EXTENSION}"
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer edges)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer edges-mode)" == "'nearest'" ]]
+grep -q '^pointer-edges STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^pointer-edges-mode MODE="":' /usr/share/amethystora/just/desktop.just
+[[ -z "$(grep -nE '^import|gi://' "${UI_EXTENSION}/modules/pointer/edges.js")" ]]
+for file in "${UI_EXTENSION}/modules/pointer/edges.js" "${UI_EXTENSION}/modules/pointer/crossing.js"; do
+    [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'timeout_add_seconds|setInterval|[a-z]_sync\(|file_get_contents|add_filter|XInput|libinput|/dev/input|key-press|key-release|St\.|Clutter\.Actor|captured-event|motion-event|position-invalidated')" ]]
+done
+[[ "$(grep -c 'GLib.timeout_add' "${UI_EXTENSION}/modules/pointer/crossing.js")" == 1 ]]
 # Search results you can act on (R8-24), on: Tab in the search box
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search actions)" == true ]]
 grep -q '^search-actions STATE="":' /usr/share/amethystora/just/desktop.just

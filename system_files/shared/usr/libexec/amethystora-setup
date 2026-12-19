@@ -139,7 +139,7 @@ TILING_KEYS='{
 }'
 # The pointer module's keys, checked the same way (a string key with the choices its schema gives it)
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
-POINTER_KEYS='{"shake": ["s", ["grow", "beacon", "off"]], "dense": ["b"], "hide-typing": ["b"]}'
+POINTER_KEYS='{"shake": ["s", ["grow", "beacon", "off"]], "dense": ["b"], "hide-typing": ["b"], "edges": ["b"], "edges-mode": ["s", ["nearest", "proportion"]]}'
 # The glass's keys: which glass, Reduce transparency, and each glass's blur and tint (R6-28)
 GLASS=org.gnome.shell.extensions.amethystora-ui.glass
 GLASS_KEYS='{"material": ["s", ["frost", "prism", "clear"]], "solid": ["b"], "blur-frost": ["d", 0.5, 1.5], "blur-prism": ["d", 0.5, 1.5], "blur-clear": ["d", 0.5, 1.5], "tint-frost": ["d", 0.5, 1.5], "tint-prism": ["d", 0.5, 1.5], "tint-clear": ["d", 0.5, 1.5]}'
