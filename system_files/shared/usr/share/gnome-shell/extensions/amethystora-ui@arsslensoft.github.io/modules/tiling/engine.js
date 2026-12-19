@@ -1251,6 +1251,10 @@ export class Engine {
             }
             this.arrivals?.release(window, arriving, {focus: false});
         }
+        // The window the keyboard was in, whatever it was (a floating one is no window the strip showed)
+        const from = this._focused;
+        if (window)
+            this._focused = window;
         if (this.session || !window) {
             this._syncBoxes();
             return;
@@ -1260,8 +1264,7 @@ export class Engine {
             const strip = info.strip;
             const previous = strip.selected ? strip.find(strip.selected)?.[0] ?? -1 : -1;
             // Wholly off the screen, it makes the strip jump: the way back is offered
-            this.back.focusing(window, strip, this._focused, info.hidden);
-            this._focused = window;
+            this.back.focusing(window, strip, from, info.hidden);
             strip.selected = window;
             this.folds.used(window, info);
             this._fullscreenAbove(strip, window);

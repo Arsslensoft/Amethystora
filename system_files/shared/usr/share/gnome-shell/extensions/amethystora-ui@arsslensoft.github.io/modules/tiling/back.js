@@ -48,7 +48,8 @@ export class Back {
         if (!fromInfo?.strip)
             return;
         this._last = {window: from, strip: fromInfo.strip, scroll: fromInfo.strip.scroll, until: GLib.get_monotonic_time() + KEEP_S * 1e6};
-        const pill = this._engine.tiling._ext.modules?.get('pill');
+        // A line saying a window waits (arrivals.js) is not replaced: the key still goes back
+        const pill = this._engine.arrivals?.anyTold() ? null : this._engine.tiling._ext.modules?.get('pill');
         const name = Shell.WindowTracker.get_default().get_window_app(from)?.get_name() || _('the window you were in');
         this._notice = pill?.notice?.(_('Back to %s').format(name), 'go-previous-symbolic', KEEP_S, '', () => this.back()) ?? null;
     }

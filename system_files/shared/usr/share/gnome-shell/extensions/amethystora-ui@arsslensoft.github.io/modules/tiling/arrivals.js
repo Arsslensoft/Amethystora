@@ -153,6 +153,15 @@ export class Arrivals {
         });
     }
 
+    // Whether a window waits and the pill has said so (the pill holds one line at a time: others leave it be)
+    anyTold() {
+        for (const info of this._engine._info?.values() ?? []) {
+            if (info.arrival?.held && info.arrival.told)
+                return true;
+        }
+        return false;
+    }
+
     // Whether Mutter's give of the keyboard to this window, as it maps, is still to be judged or undone: it waits, or it
     // is new and nothing has judged it yet
     waiting(info) {
