@@ -121,6 +121,17 @@ same('Reply to ..., Answer, Respond', ['Reply to Sam', 'Answer', 'Respond'].map(
 same('not a reply', ['Open', 'Replying later', 'Mark as read', '', '   ', null, 5].map(w => logic.isReply(w)), [false, false, false, false, false, false, false]);
 same('our own words count', [logic.isReply('Antworten', ['Antworten']), logic.isReply('Antworten', [])], [true, false]);
 
+// --- R9-12: the order of the list, the steps, the keys --------------------------------------------------------------------
+same('urgent first, then the newest, then the later one of two at the same time', logic.ordered([{at: 5}, {at: 9}, {critical: true, at: 1}, {at: 9}, {}]), [2, 3, 1, 0, 4]);
+same('no notifications', logic.ordered([]), []);
+same('steps stay inside the list', [logic.stepIndex(0, 3, -1), logic.stepIndex(0, 3, 1), logic.stepIndex(2, 3, 1), logic.stepIndex(0, 0, 1)], [0, 1, 2, 0]);
+same('after one goes the next takes its place, the last steps back', [logic.afterRemove(0, 3), logic.afterRemove(1, 3), logic.afterRemove(2, 3), logic.afterRemove(0, 1)], [0, 1, 1, 0]);
+same('the keys', [['Return', false], ['KP_Enter', false], ['Delete', false], ['Delete', true], ['KP_Delete', true], ['Up', false], ['Down', false], ['Escape', false], ['r', false], ['R', true], ['x', false]]
+    .map(([name, shift]) => logic.modeAction(name, shift)),
+    ['open', 'open', 'dismiss', 'dismiss-all', 'dismiss-all', 'previous', 'next', 'leave', 'reply', 'reply', null]);
+same('R by its place on a layout where it is another letter', [logic.modeAction('Cyrillic_ka', false, 27), logic.modeAction('Cyrillic_ka', false, 28)], ['reply', null]);
+same('the reply button among the others', [logic.replyIndex(['Open', 'Reply']), logic.replyIndex(['Mark as read']), logic.replyIndex([])], [1, -1, -1]);
+
 // --- R8-15: the recent-files list ----------------------------------------------------------------------------------------
 const xbel = `<?xml version="1.0" encoding="UTF-8"?>
 <xbel version="1.0">

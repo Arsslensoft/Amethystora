@@ -12,7 +12,7 @@
 #   - Super+Alt+V typing the clipboard's text into the window in use (9);
 #   - hold a key for accents: the strip, a pick, off repeating as before (10);
 #   - ten disables and enables leave no wrapper of ours (11); the setup file (12).
-# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
+# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/pill/keyboard.js @ui/modules/pill/notifylogic.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -88,7 +88,7 @@ EOF
 chown -R "${TEST_USER}:" "${HOME_DIR}/.local/share/gnome-shell" "${WORK}"
 enabled="$(user_bus gsettings get org.gnome.shell enabled-extensions)"
 [[ ${enabled} == *vmlab-eval@lab* ]] || user_bus gsettings set org.gnome.shell enabled-extensions "${enabled%]*}, 'vmlab-eval@lab']"
-for key in plain-paste super-alone; do gs reset "${KEYS}" "${key}"; done
+for key in plain-paste notification-mode super-alone; do gs reset "${KEYS}" "${key}"; done
 gs reset "${TYPING}" accents
 loginctl unlock-sessions
 systemctl restart gdm
@@ -104,6 +104,7 @@ press click:0.5,0.5 esc
 
 # --- 1: the module and its keys --------------------------------------------------------------------------------------
 same "1 Super+Alt+V pastes as plain text" "$(gs get "${KEYS}" plain-paste)" "['<Super><Alt>v']"
+same "1 Super+' opens the notification mode (R9-12)" "$(gs get "${KEYS}" notification-mode)" "['<Super>apostrophe']"
 same "1 Super alone opens the overview" "$(gs get "${KEYS}" super-alone)" "'overview'"
 same "1 holding a key for accents is off" "$(gs get "${TYPING}" accents)" "false"
 same "1 the key is bound, nothing wrapped" "$(keys_st '| [.bound, .wrapped] | join(" ")')" "true false"

@@ -127,3 +127,56 @@ export function canonicalId(id) {
 export function appSettingsPath(id) {
     return `/org/gnome/desktop/notifications/application/${canonicalId(id)}/`;
 }
+
+// R9-12: the notification mode. The list the card walks: the urgent first, then the newest (GNOME's own order), each
+// {critical, at} with at in ms (0 when it names no time); the indexes of the input in that order. Two with the same
+// time (GNOME lists sources as they came) go the later one first.
+export function ordered(items) {
+    return items.map((item, index) => ({index, critical: item.critical ? 1 : 0, at: item.at || 0}))
+        .sort((a, b) => (b.critical - a.critical) || (b.at - a.at) || (b.index - a.index))
+        .map(entry => entry.index);
+}
+
+// The place after a step of DELTA (up is -1) among COUNT, kept inside the list
+export function stepIndex(index, count, delta) {
+    return Math.max(0, Math.min(count - 1, index + delta));
+}
+
+// The place that follows when the one at INDEX goes from COUNT: the next one takes it, the last one steps back
+export function afterRemove(index, count) {
+    return Math.max(0, Math.min(index, count - 2));
+}
+
+// What a key does in the notification mode: by its name (Clutter.keyval_name), whether Shift is held, and its hardware
+// code (the key that is R on a US keyboard is 27 on every layout, so R still replies on a layout where it makes another letter)
+export const R_KEY = 27;
+
+export function modeAction(name, shift, code = 0) {
+    switch (name) {
+    case 'Return':
+    case 'KP_Enter':
+    case 'ISO_Enter':
+        return 'open';
+    case 'Delete':
+    case 'KP_Delete':
+        return shift ? 'dismiss-all' : 'dismiss';
+    case 'Up':
+    case 'KP_Up':
+        return 'previous';
+    case 'Down':
+    case 'KP_Down':
+        return 'next';
+    case 'Escape':
+        return 'leave';
+    case 'r':
+    case 'R':
+        return 'reply';
+    default:
+        return code === R_KEY ? 'reply' : null;
+    }
+}
+
+// The index of a notification's own reply button among its buttons' labels, or -1
+export function replyIndex(labels, ours = []) {
+    return labels.findIndex(label => isReply(label, ours));
+}

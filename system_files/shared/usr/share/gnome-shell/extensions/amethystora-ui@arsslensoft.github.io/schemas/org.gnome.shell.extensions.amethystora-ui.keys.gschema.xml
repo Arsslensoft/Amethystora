@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Keys (modules/keys.js): paste as plain text, and what Super pressed on its own opens. Control's Keyboard page and
-     `ame desktop shortcut` write plain-paste (a keybinding: the setup file carries it with the others), `ame desktop
-     keyboard super` and Control write super-alone, which the setup file keeps under keys. -->
+<!-- Keys (modules/keys.js): paste as plain text, notifications from the keyboard, and what Super pressed on its own opens.
+     Control's Keyboard page and `ame desktop shortcut` write plain-paste and notification-mode (keybindings: the setup file
+     carries them with the others), `ame desktop keyboard super` and Control write super-alone, which the setup file keeps
+     under keys. -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.amethystora-ui.keys" path="/org/gnome/shell/extensions/amethystora-ui/keys/">
     <key name="plain-paste" type="as">
       <default><![CDATA[['<Super><Alt>v']]]></default>
       <summary>Paste as plain text</summary>
       <description>Types what is copied into the window in use without its fonts, colours and links. Ctrl+V still pastes as the app does. An empty list turns it off.</description>
+    </key>
+    <key name="notification-mode" type="as">
+      <default><![CDATA[['<Super>apostrophe']]]></default>
+      <summary>Notifications from the keyboard</summary>
+      <description>Opens a card on the newest notification: Enter opens it, R replies (the app's own Reply button, else it opens the notification), Delete dismisses it, Shift+Delete dismisses them all, Up and Down move between them, Escape leaves. An empty list turns it off.</description>
     </key>
     <key name="super-alone" type="s">
       <choices>

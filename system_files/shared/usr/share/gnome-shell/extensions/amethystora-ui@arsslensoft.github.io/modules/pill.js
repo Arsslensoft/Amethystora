@@ -29,6 +29,7 @@ import {Glow} from './pill/glow.js';
 import {Hello} from './pill/hello.js';
 import {Hold} from './pill/hold.js';
 import {JustDismissed, forgetDismissed} from './pill/justdismissed.js';
+import {NotificationMode} from './pill/keyboard.js';
 import {Media} from './pill/media.js';
 import {Meetings} from './pill/meeting.js';
 import {FirstApps} from './pill/apps.js';
@@ -143,6 +144,8 @@ export class Pill {
     disable() {
         this._settings?.disconnectObject(this);
         this._stopPart('_saving');
+        this._notificationMode?.close();
+        this._notificationMode = null;
         this._stopPart('_dismissed');
         this._stopPart('_ignored');
         this._stopPart('_banners');
@@ -295,6 +298,18 @@ export class Pill {
         const connect = this._ext.modules?.get('connect');
         this._toggle('_code', !!this._clock && connect?.codesOn === true,
             () => new Code(this._activities, {connect, capture: this._capture}));
+    }
+
+    // The notifications from the keyboard (R9-12): the keys module's notification-mode key opens the card, made by that press
+    // and gone when it closes
+    openNotificationMode() {
+        if (!this._settings)
+            return false;
+        this._notificationMode ??= new NotificationMode(() => (this._notificationMode = null));
+        const mode = this._notificationMode;
+        if (!mode.show() && !mode.open)
+            this._notificationMode = null;
+        return mode.open;
     }
 
     // Whether a glance must keep quiet now: a call, a recording, Present, Focus, quiet hours, or a bar not to be seen
@@ -751,6 +766,7 @@ export class Pill {
             digest: {held: this._hold?.digestHeld ?? 0, shown: this._hold?.digestShown ?? false},
             later: this._hold?.later?.state() ?? null,
             dismissed: this._dismissed?.state() ?? null,
+            keyboard: this._notificationMode?.state() ?? null,
             news: this._news?.shown ? this._news.news : null,
             resume: this._resume?.shown ?? false,
             saving: this._saving?.shown ?? false,

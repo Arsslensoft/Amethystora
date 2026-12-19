@@ -868,8 +868,10 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "notification-mode plain-paste super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
+# Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -878,6 +880,8 @@ KEYBINDINGS_JSON="$(GSETTINGS_BACKEND=memory /usr/libexec/amethystora-keybinding
 jq -e '[.bindings[] | select(.owner == "tiling")] | length == 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "notification-mode")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -983,7 +987,7 @@ done
 # none of their files blocks the shell or writes anything (the counts go through lib/tally.js), and none logs what a notification
 # said: Memory means never written
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-notify-logic.mjs
-PILL_NOTIFY=(dismisshub dismissed justdismissed listrow notifylogic quietignored)
+PILL_NOTIFY=(dismisshub dismissed justdismissed keyboard listrow notifylogic quietignored)
 for file in "${PILL_NOTIFY[@]}"; do
     test -s "${UI_EXTENSION}/modules/pill/${file}.js"
     if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then

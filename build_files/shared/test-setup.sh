@@ -534,6 +534,7 @@ org.gnome.desktop.peripherals.keyboard remember-numlock-state true
 org.gnome.desktop.peripherals.keyboard delay uint32 500
 org.gnome.desktop.interface gtk-enable-primary-paste true
 org.gnome.shell.extensions.amethystora-ui.keys plain-paste ['<Super><Alt>v']
+org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']

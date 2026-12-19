@@ -1978,6 +1978,10 @@ The modules, and what each replaced:
   **Quiet what you always ignore** (`pill/quietignored.js`, `quiet-ignored`, offered/off): a person's dismissals count in `tally('pill')` as `unopened-WEEK` per policy app id
   (never a title; earlier weeks forgotten), and at twenty in a week, once per app ever (`quiet-asked`), a notification of ours asks; **List only** sets GNOME's own
   per-app `show-banners` and `enable-sound-alerts` false and nothing else.
+  **Notifications from the keyboard** (`pill/keyboard.js`, the keys schema's `notification-mode`, `Super+'`, bound by `keys.js` only while it names a key): a modal card made by the
+  press (nothing exists while it is closed, no timer) on GNOME's newest notification; Enter activates, R presses the notification's own Reply button else activates it (GNOME 51
+  has no inline reply, so typed words never pass through the shell), Delete and Shift+Delete dismiss as a person (they reach Just dismissed), Up/Down/Esc. R9-01's preset gives Super+K
+  on fr, be and ara.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
   `gst-vosk`; nothing in its pipeline writes or sends the sound, which `20-tests.sh` greps for). `ame desktop captions on`
   asks, then downloads Vosk's small English model once, pinned by SHA-256, into `~/.local/share/amethystora/captions`

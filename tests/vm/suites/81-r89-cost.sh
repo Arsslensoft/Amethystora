@@ -29,6 +29,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.windows come-back true'   # R8-03
     'org.gnome.shell.extensions.amethystora-ui.pill just-dismissed true'   # R8-23
     'org.gnome.shell.extensions.amethystora-ui.pill quiet-ignored true'   # R8-14
+    "org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe'] []"   # R9-12
 )
 # ---------------------------------------------------------------------------------------------------------------------------------
 

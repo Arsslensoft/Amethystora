@@ -447,6 +447,35 @@
   border-radius: 8px;
 }
 
+/* Notifications from the keyboard (modules/pill/keyboard.js): the card under the top bar, its head, its words and the keys' row */
+.amethystora-pill-mode {
+  width: 440px;
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(10, 6, 18, 0.9);
+  color: #efe4ff;
+  spacing: 6px;
+}
+.amethystora-pill-mode-head { spacing: 8px; }
+.amethystora-pill-mode-app { font-size: 12px; font-weight: 700; }
+.amethystora-pill-mode-place { font-size: 11.5px; font-weight: 600; }
+.amethystora-pill-mode-title { font-size: 14px; font-weight: 700; }
+.amethystora-pill-mode-body { font-size: 12.5px; }
+.amethystora-pill-mode-keys { padding-top: 8px; }
+.amethystora-pill-mode-hint {
+  spacing: 5px;
+  font-size: 11.5px;
+}
+.amethystora-pill-mode-cap {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.25);
+  font-weight: 700;
+}
+
 /* What's new (modules/pill/whatsnew.js): the card's head, three rows and the foot */
 .amethystora-pill-news-card { spacing: 10px; }
 .amethystora-pill-news-head { spacing: 12px; }

@@ -102,33 +102,6 @@ ame desktop notifications later on|off
 ame desktop notifications later-times 19:00 08:00    # other evening and morning times; Control offers three pairs
 ```
 
-## Just dismissed
-
-A notification you closed by mistake is not lost. The last five you closed, with the close button, `Delete` or Clear (not
-the ones you opened or answered, and not ones that went by themselves), wait ten minutes under **Just dismissed** in the
-calendar's list, each with how long is left and **Open**, which does what a click on it would have done: the app's own
-action where it has one, else the app opens.
-
-- They are kept in memory only, never written to disk or to a log: logging out, turning the key off or the ten minutes
-  end them. The lock screen keeps them, as it keeps Later.
-
-```bash
-ame desktop notifications just-dismissed on|off
-```
-
-## Quiet what you always ignore
-
-Offered, and off as the image ships. With it on, an app whose notifications you close twenty times in one week without
-ever opening one is asked about once: **Show its notifications in the list only?** **List only** turns off that app's
-banner and sound in Settings > Notifications, so its notifications still wait in the list and count on the dot;
-**Keep banners** leaves it as it is. You can turn the banners back on in Settings at any time.
-
-- Only the app and the count are kept (a number a week for each, in the one counter file); what a notification said is not.
-
-```bash
-ame desktop notifications quiet-ignored on|off
-```
-
 ## Volume and brightness
 
 The volume, the brightness and the other signs GNOME shows for a key (Caps Lock, flight mode) appear as a slim pill

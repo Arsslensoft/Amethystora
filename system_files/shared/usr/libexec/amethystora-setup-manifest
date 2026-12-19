@@ -374,7 +374,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
             elif .schema == $search then .key == "open" elif .schema == $emoji then .key == "emoji-picker"
             elif .schema == $quit then .key == "force-quit"
             elif .schema == $tools then (.key | IN("convert-in-files", "network-reach") | not)
-            elif .schema == $keys then .key == "plain-paste"
+            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode"))
             else .schema | IN("org.gnome.shell", $tiling, $pointer, $glass, $motion, $workspaces, $dock, $pill, $quick, $bars,
                 $today, $breaks, $bezel, $audio, $sound, $wm, $mutter, $transitions, $hints, $appgrid, $focus, $power,
                 $access, $touch, $present, $screenshot,
@@ -428,7 +428,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     + ([$all[] | select(.schema == $input)] | if length > 0 then {input: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $keyboard)] | if length > 0 then {keyboard: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $paste and (.key | IN($pastekeys | split(" ")[])))] | if length > 0 then {paste: (map({(.key): .value}) | add)} else {} end)
-    + ([$all[] | select(.schema == $keys and .key != "plain-paste")]
+    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode") | not))]
         | if length > 0 then {keys: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $rest)] | if length > 0 then {rest: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $hello)] | if length > 0 then {hello: (map({(.key): .value}) | add)} else {} end)
