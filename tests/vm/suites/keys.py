@@ -43,7 +43,6 @@ KEYS["apostrophe"] = 40
 KEYS["delete"] = 111
 for i, c in enumerate("1234567890"):
     KEYS[c] = 2 + i
-KEYS["apostrophe"] = 40
 KEYS["slash"] = 53
 for row, start in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
     for i, c in enumerate(row):
@@ -224,8 +223,8 @@ def main(steps):
     fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
     # Every key a keyboard has: udev calls a device a keyboard (ID_INPUT_KEYBOARD), which is what the
     # compositor reads keys from, only when it has all of the first 31
-    for code in range(1, 256):
-        fcntl.ioctl(fd, UI_SET_KEYBIT, code)
+    for number in range(1, 256):
+        fcntl.ioctl(fd, UI_SET_KEYBIT, number)
     # And a pointer's buttons and axes, for click
     fcntl.ioctl(fd, UI_SET_KEYBIT, BTN_LEFT)
     fcntl.ioctl(fd, UI_SET_KEYBIT, BTN_MIDDLE)
