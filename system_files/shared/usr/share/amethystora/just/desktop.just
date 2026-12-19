@@ -860,7 +860,10 @@ letters WAY="":
     if [[ "${way}" == print ]]; then
         echo "$(gettext "Letters: like print. It is complete after you log in again: apps opened from the dock or the app grid take it from the desktop, which reads it at login.")"
     else
-        echo "$(eval_gettext "Letters: \${way}.")"
+        case "${way}" in
+            sharp) echo "$(gettext "Letters: sharp.")" ;;
+            *) echo "$(gettext "Letters: balanced.")" ;;
+        esac
     fi
 
 # Pick the monospace font of the terminal, code and Text Editor, or go back to the theme's

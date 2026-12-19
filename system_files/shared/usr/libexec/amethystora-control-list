@@ -1961,7 +1961,8 @@ item desktop hello switch "${ gettext "A greeting for a new account"; }" \
     "${ gettext "Its first login says hello in every language Amethystora speaks, once, and then goes on to Pick a look. Any key goes straight on."; }" \
     "${ [[ "${ said hello; }" == true ]] && echo on || echo off; }" login#the-first-login
 hello_reason
-[[ "${ said hello; }" == true ]] || REASON="${REASON:-${ gettext "The greeting is off."; }}" FIX=entry:hello
+# Its own reason, with the step that turns it on; "not installed" has no step
+if [[ "${ said hello; }" != true && -z "${REASON}" ]]; then REASON="${ gettext "The greeting is off."; }" FIX=entry:hello; fi
 TERMINAL=false
 COMMAND=(ame desktop hello show)
 BUTTON="${ gettext "Show it"; }"

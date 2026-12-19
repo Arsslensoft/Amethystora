@@ -11,6 +11,7 @@ Walk on a real machine running the image with round 9, as a person would. The sp
 - [ ] R9-SETTINGS-04 Apps wait. How: add `{"app": "org.gnome.Maps", "origin": "flathub"}` to `flatpaks.system` and change one setting, save. Expect: the setting changes; a notification says one app waits, **Apply in a terminal** opens `ame setup apply`, which lists Maps and asks first. Nothing was installed before that.
 - [ ] R9-SETTINGS-05 Canary. How: with it on, put `"CANARY-R9-11"` as a dock magnify value, save, read the notification, dismiss it. Expect: `grep -r CANARY-R9-11 ~/.local/state ~/.cache /tmp /var/tmp 2>/dev/null; journalctl --user -b | grep CANARY-R9-11` find nothing (the file itself aside).
 - [ ] R9-SETTINGS-06 Off is off. How: turn it off; save a change. Expect: nothing applied; `ls -l /proc/$(pgrep -x gnome-shell)/fd | grep -c inotify` is as before it was on.
+- [ ] R9-SETTINGS-07 A save is cheap, and an extension waits. How: with it on, save the file twice unchanged (`time` is not needed: watch `top` or `systemd-cgtop` for a burst), then add an installed but disabled extension's id under `extensions` and save. Expect: the first save sets what the file names, the second does nothing, the third says "1 waiting" with **Apply in a terminal** and `gnome-extensions list --enabled` does not show the extension; `ps` shows no `flatpak`, `brew`, `podman` or `rpm-ostree` started by a save.
 
 ## R9-03 Type that looks right
 
