@@ -165,7 +165,7 @@ WINDOWS_KEYS='{
     "corner-bottom-right": ["s", ["none", "overview", "desktop", "lock", "note", "notifications"]],
     "show-desktop": ["b"], "gesture-pinch": ["b"], "gesture-spread": ["b"], "gesture-down": ["b"],
     "gesture-today": ["b"], "places": ["b"], "dim": ["b"],
-    "drop-down": ["b"], "scratchpad": ["b"], "keep-on-top": ["b"], "see-through": ["b"], "see-through-apps": ["opacity"],
+    "drop-down": ["b"], "drop-down-app": ["as", "launchers"], "scratchpad": ["b"], "keep-on-top": ["b"], "see-through": ["b"], "see-through-apps": ["opacity"],
     "frame": ["b"], "recording-sizes": ["b"], "reopen": ["b"], "come-back": ["b"], "hand-over": ["b"],
     "simple-desktop": ["b"], "simple-tiles": ["as", "launchers"]
 }'

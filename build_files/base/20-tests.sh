@@ -921,6 +921,15 @@ grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control
 test -x /usr/libexec/amethystora-menu-index
 bash /ctx/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
 grep -q 'commands_menu' /usr/bin/amethystora-menu
+# Any app as a drop-down (R9-10): one key of the windows schema, empty as the image ships it (the terminal); the recipe takes an installed launcher
+# and nothing else; the part reads the key as a list of one and looks the launcher up, never runs a command
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.windows drop-down-app)" == "@as []" ]]
+bash /ctx/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
+grep -q 'item desktop windows-drop-down-app action' /usr/libexec/amethystora-control-list
+if grep -nE "[a-z]_sync\(|file_get_contents|\.spawn_sync|wait_check\(|add_filter|libinput|/dev/input|eval\(" "${UI_EXTENSION}/modules/windows/scratch.js"; then
+    echo "windows/scratch.js blocks the shell, reads keys or runs a string"
+    exit 1
+fi
 grep -q 'item keyboard keyboard-preset choice' /usr/libexec/amethystora-control-list
 # The emoji data, made by 09-emoji.sh from Unicode's pinned files: every tab, every character named in English, the sizes
 # the picker reads in one go when it opens, and the licence

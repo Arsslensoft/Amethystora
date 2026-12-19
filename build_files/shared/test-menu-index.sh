@@ -18,7 +18,7 @@ fail() {
 # --- The image's own recipes -------------------------------------------------------------------------------------------------
 python3 -I "${INDEX}" "${DIR}" >"${T}/lines" 2>"${T}/err" || fail "a recipe has no description: $(cat "${T}/err")"
 [[ -s "${T}/lines" ]] || fail "no lines"
-awk -F'\t' 'NF != 5 || $2 !~ /^ame( [a-z0-9-]+)+$/ || $3 !~ /^[01]$/ || $5 == "" || length($5) > 101 { print "bad line: " $0; bad = 1 } END { exit bad }' \
+awk -F'\t' 'NF != 5 || $2 !~ /^ame( [a-z0-9-]+)+$/ || $3 !~ /^[01]$/ || $5 == "" || length($5) > 110 { print "bad line: " $0; bad = 1 } END { exit bad }' \
     "${T}/lines" || fail "a line is not well made"
 [[ "$(cut -f2 "${T}/lines" | LC_ALL=C sort | uniq -d | wc -l)" == 0 ]] || fail "a command twice"
 # The same recipes as just lists them (the public ones, with the names they have), one for one

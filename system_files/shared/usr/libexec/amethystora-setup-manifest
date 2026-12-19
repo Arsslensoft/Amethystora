@@ -84,7 +84,7 @@ WORKSPACES_KEYS=(auto-names sets resume put-away)
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 WINDOWS_KEYS=(snap switcher hold-super hold-super-delay corner-top-left corner-top-right corner-bottom-left
     corner-bottom-right show-desktop gesture-pinch gesture-spread gesture-down gesture-today places dim
-    drop-down scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen come-back hand-over simple-desktop simple-tiles)
+    drop-down drop-down-app scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen come-back hand-over simple-desktop simple-tiles)
 # The dock's keys amethystora-setup's DOCK_KEYS takes; a stack outside the home folder names this machine and is
 # left out (test-setup.sh holds the list to the schema)
 DOCK=org.gnome.shell.extensions.amethystora-ui.dock

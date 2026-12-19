@@ -2214,6 +2214,10 @@ Every rule above holds for each, and each part is off unless its spec says other
   the first sentence of the comment above it; a recipe with no comment is refused by name, so the menu never shows a bare name (`test-menu-index.sh` runs it on the image's own files, checks
   the set against `just --dump` and each command with `just --show`). The menu runs `ame` with the chosen command's words and the typed arguments as separate words, never through `eval`.
   The groups are `ame`'s own, not the board's Install/Look/Windows/Quiet/System/Setup (the recipes carry no such tag); typing finds anything.
+  **Any app as a drop-down** (R9-10, the windows schema's `drop-down-app`, a list of one launcher, empty = the kitty terminal; `ame desktop windows drop-down-app LAUNCHER|terminal`, Control's Windows page,
+  the setup file's launcher list kind): `windows/scratch.js` holds the app's window in the terminal's place (sticky, above, a share of the work area centred at the top, the same slide) on the same
+  `Super+Alt+Return`; an open window of the app is taken, else `Shell.App.open_new_window` and the window is taken at its first drawing (`shown`: its application id is known then) within 10 s;
+  changing the key gives the held window back as an ordinary one (the tiling puts it back on the strip). Only a launcher looked up in `Shell.AppSystem` is ever started.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

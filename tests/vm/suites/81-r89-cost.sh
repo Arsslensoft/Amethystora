@@ -33,6 +33,7 @@ R89_KEYS=(
     'org.gnome.shell.extensions.amethystora-ui.pill saved-where true'   # R8-15
     "org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe'] []"   # R9-12
     "org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon'] []"   # R9-07 (one key bound; the card exists only while open)
+    "org.gnome.shell.extensions.amethystora-ui.windows drop-down-app ['org.gnome.Calculator.desktop'] []"   # R9-10 (offered: nothing is open until the key is pressed)
     "org.gnome.desktop.input-sources xkb-options ['ctrl:swap_lalt_lctl_lwin'] []"   # R9-01 (one xkb option: nothing of ours runs, the keys are read by Mutter)
     'org.gnome.shell.extensions.amethystora-ui.setup history true'   # R8-17 (read by ame, not the shell: on costs the shell nothing)
     'org.gnome.shell.extensions.amethystora-ui.setup live true'      # R9-11 (one file monitor while on)

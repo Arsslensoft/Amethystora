@@ -1392,6 +1392,15 @@ win_item windows-dim dim "${ gettext "Dim the windows not in use"; }" \
 win_item windows-drop-down drop-down "${ gettext "Drop-down terminal"; }" \
     "${ gettext "Super+Alt+Return slides a terminal down from the top of the screen, and hides it again, still running."; }" \
     windows#drop-down-terminal false
+# Any app on the key (R9-10; offered, off: the terminal): asked in a terminal, a launcher or none
+COMMAND=(ame desktop windows drop-down-app)
+TERMINAL=true
+BUTTON="${ gettext "Choose…"; }"
+USAGE="ame desktop windows drop-down-app [LAUNCHER.desktop|terminal]"
+DROP_APP="$(grep -oE "[A-Za-z0-9_][A-Za-z0-9._+-]*[.]desktop" <<<"${ win drop-down-app; }" | head -n1 || true)"
+item desktop windows-drop-down-app action "${ gettext "An app on the drop-down key"; }" \
+    "${ gettext "Any app in the terminal's place: it drops down over the strip without taking a place on it, and goes back up on the same key. Empty is the terminal."; }" \
+    "${DROP_APP}" windows#any-app-as-a-drop-down
 win_item windows-scratchpad scratchpad "${ gettext "The scratchpad"; }" \
     "${ gettext "A window's menu can move it out of sight, to come back with the drop-down terminal."; }" \
     windows#drop-down-terminal true

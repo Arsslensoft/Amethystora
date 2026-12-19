@@ -1,4 +1,4 @@
-// The drop-down terminal and the scratchpad. One key (Super+Alt+Return) slides a terminal down from the top of the
+// The drop-down terminal and the scratchpad (R9-10: any app in the terminal's place, from the key `drop-down-app`). One key (Super+Alt+Return) slides a terminal down from the top of the
 // screen over whatever is open, on any workspace, and slides it away again, still running: kitty, started once by the
 // key and kept. In the classic layout any window can join it from its menu (Move to the scratchpad): the key then shows
 // and hides the terminal and those windows together, each where it was left. It is the tiling's floating layer,
@@ -7,6 +7,11 @@
 // Hidden is minimized, with GNOME's effect and the motion module's skipped (the slide is the effect). The shell keeps
 // each of these windows on every workspace and above the rest, and gives a window back as it found it when it leaves.
 // Nothing is connected while nothing was started or sent there.
+//
+// With an app on the key (drop-down-app, a launcher's id; empty is the terminal as it always was) the key drops that app in the
+// terminal's place and puts it away on the same key, where it was left: a window the app has open is taken, and an app that is
+// not open is opened and taken as its window shows (within ADOPT, by its app id). It drops at the top, centred, over the strip
+// without taking a place on it, and is given back as an ordinary window when the key is changed or turned off.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -28,6 +33,12 @@ const INSET = 14;
 const SHARE = 0.5;
 const SLIDE = 250;
 const FADE = 180;
+// The app's drop-down: its size is a share of the work area, centred (a window that cannot be resized keeps its own)
+const APP_WIDTH = 0.56;
+const APP_HEIGHT = 0.48;
+const APP_KEY = 'drop-down-app';
+// A launcher's id, as the recipe and the setup file allow one: nothing else is looked up
+const LAUNCHER = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,200}\.desktop$/;
 
 // Across a screen lock the extension stops and starts again: what it held waits here, by the windows' ids
 let waiting = null;
@@ -46,6 +57,7 @@ export class Scratch {
         // Each scratchpad window and how it was before it went there
         this._pad = new Map();
         this._launch = null;
+        this._heldFor = '';
         this._waiting = new Set();
         Main.wm.addKeybinding('drop-down-key', this._module.settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this.toggle());
@@ -95,7 +107,8 @@ export class Scratch {
     sync() {
         if (!this._pad)
             return;
-        if (!this._module.settings.get_boolean('drop-down') && this._terminal) {
+        // The drop-down turned off, or another app put on the key: the one held is an ordinary window again
+        if (this._terminal && (!this._module.settings.get_boolean('drop-down') || this._heldFor !== this._appId())) {
             this._release(this._terminal, true);
             this._terminal = null;
         }
@@ -108,6 +121,12 @@ export class Scratch {
     // The scratchpad is the classic layout's
     get padOn() {
         return this._module.classic && this._module.settings.get_boolean('scratchpad');
+    }
+
+    // The launcher on the key, or '' for the terminal: a list of one (the setup file's list kind), whose first is read and checked
+    _appId() {
+        const [id] = this._module.settings.get_strv(APP_KEY);
+        return typeof id === 'string' && LAUNCHER.test(id) ? id : '';
     }
 
     get terminal() {
@@ -170,6 +189,11 @@ export class Scratch {
     _start() {
         if (this._launch)
             return;
+        const id = this._appId();
+        if (id) {
+            this._startApp(id);
+            return;
+        }
         const argv = ['kitty', '--class', DROP_DOWN_CLASS, '-o', 'hide_window_decorations=yes'];
         let process;
         try {
@@ -197,6 +221,44 @@ export class Scratch {
         });
     }
 
+    // An app other than the terminal: its open window comes down, or it opens and its window is taken as it shows
+    _startApp(id) {
+        const app = Shell.AppSystem.get_default().lookup_app(id);
+        if (!app) {
+            Main.notify(_('The app on the drop-down key is not installed'), id);
+            return;
+        }
+        const open = app.get_windows().find(w => w.get_window_type() === Meta.WindowType.NORMAL && !w.get_transient_for() && !this.holds(w));
+        if (open) {
+            this._dropOpen(open);
+            return;
+        }
+        this._launch = {pid: 0, at: GLib.get_monotonic_time(), app: id};
+        global.display.connectObject('window-created', (d, window) => this._created(window), this);
+        this._launchTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, ADOPT / GLib.USEC_PER_SEC, () => {
+            this._launchTimer = 0;
+            this._endLaunch();
+            return GLib.SOURCE_REMOVE;
+        });
+        try {
+            app.open_new_window(-1);
+        } catch (e) {
+            console.warn(`Amethystora UI: the drop-down app did not start: ${e.message}`);
+            this._endLaunch();
+        }
+    }
+
+    // A window the app already has, taken and brought down at the drop-down's place
+    _dropOpen(window) {
+        this._adopt(window, false);
+        const place = this._place();
+        window.move_resize_frame(true, place.x, place.y, place.width, place.height);
+        if (window.minimized)
+            window.unminimize();
+        this._slideIn(window);
+        Main.activateWindow(window);
+    }
+
     _endLaunch() {
         if (this._launchTimer)
             GLib.source_remove(this._launchTimer);
@@ -209,12 +271,33 @@ export class Scratch {
         const launch = this._launch;
         if (!launch || window.get_window_type() !== Meta.WindowType.NORMAL)
             return false;
+        if (launch.app) {
+            // The app of the window, by what Mutter knows of it as it opens (its application id) and the shell's own tracker
+            const id = launch.app;
+            const known = Shell.WindowTracker.get_default().get_window_app(window)?.get_id();
+            return GLib.get_monotonic_time() - launch.at < ADOPT && !window.get_transient_for() &&
+                (known === id || `${window.get_gtk_application_id()}.desktop` === id || `${window.get_wm_class()}.desktop` === id);
+        }
         if (launch.pid && window.get_pid() === launch.pid)
             return true;
         return window.get_wm_class() === DROP_DOWN_CLASS && GLib.get_monotonic_time() - launch.at < ADOPT;
     }
 
     _created(window) {
+        if (this._launch?.app) {
+            // Its application id arrives with its first drawing: the window is asked then, and not before
+            if (this._terminal || window.get_window_type() !== Meta.WindowType.NORMAL)
+                return;
+            const owner = {};
+            window.connectObject('shown', () => {
+                window.disconnectObject(owner);
+                if (this._launch?.app && !this._terminal && this._isLaunched(window)) {
+                    this._endLaunch();
+                    this._dropOpen(window);
+                }
+            }, 'unmanaging', () => window.disconnectObject(owner), owner);
+            return;
+        }
         if (!this._isLaunched(window) || this._terminal)
             return;
         this._endLaunch();
@@ -224,6 +307,7 @@ export class Scratch {
     // The terminal's window, taken in: on every workspace, above, at the top of the screen with the pointer
     _adopt(window, fresh) {
         this._terminal = window;
+        this._heldFor = this._appId();
         window.stick();
         window.make_above();
         window.connectObject('unmanaging', () => {
@@ -256,11 +340,15 @@ export class Scratch {
         }, 'unmanaging', () => window.disconnectObject(owner), owner);
     }
 
-    // Where the terminal goes: the work area of the screen with the pointer
+    // Where the terminal goes: the work area of the screen with the pointer; an app, a share of it, centred at the top
     _place() {
         const monitor = global.display.get_current_monitor();
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
         const inset = Math.round(INSET * scale());
+        if (this._appId()) {
+            const width = Math.max(1, Math.round(area.width * APP_WIDTH));
+            return {x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height: Math.max(1, Math.round(area.height * APP_HEIGHT))};
+        }
         return {
             x: area.x + inset, y: area.y,
             width: Math.max(1, area.width - 2 * inset), height: Math.max(1, Math.round(area.height * SHARE)),

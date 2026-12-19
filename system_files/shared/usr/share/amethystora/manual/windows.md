@@ -44,6 +44,15 @@ It is kitty, started at the first press, with no title bar; type `exit` to close
 another. `ame desktop windows drop-down off` turns it off, and a terminal that was down stays open as an ordinary
 window.
 
+### Any app as a drop-down
+
+Put any app on the key in the terminal's place: a calculator, a notes app, a music player. `ame desktop windows drop-down-app
+org.gnome.Calculator.desktop` (or **An app on the drop-down key**, **Choose…**, on Control's Windows page). `Super+Alt+Return` then drops that
+app down from the top of the screen, centred, over the strip without taking a place on it, and puts it away on the same key, where you left it.
+An app that is open already comes down as its window is; one that is not open is opened by the key. Closing the app is like `exit` in the
+terminal: the next press opens it again. `ame desktop windows drop-down-app terminal` brings the terminal back, and so does an empty answer.
+It is off until you choose an app, and the app is given back to the strip as an ordinary window when you change or turn it off.
+
 ### The scratchpad
 
 In the classic layout any window can join the terminal: **Move to the scratchpad** in the window's menu puts it out

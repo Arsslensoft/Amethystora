@@ -20,7 +20,7 @@ const T = 'org.gnome.shell.extensions.amethystora-ui';
 const MINE = [
     `${T}.keys:notification-mode`, `${T}.keys:notification-mode-alt`, `${T}.keys:leader`, `${T}.keys:leader-alt`,
     `${T}.tiling.keybindings:whole-strip`, `${T}.tiling.keybindings:jump-back`,
-    `${T}.search:look-up`, `${T}.windows:drop-down-app-key`,
+    `${T}.search:look-up`,
 ];
 // Collisions found on 2026-12-19 and left: LAYOUT:KEY. The Latvian ergonomic variant puts V and W on one key
 const KNOWN = ['lv+ergonomic:whole-strip'];

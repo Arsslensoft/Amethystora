@@ -1662,7 +1662,7 @@ strip WHAT="" STATE="":
 # windows, the frame, sizes for recording and reopening the app just closed:
 # ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS]
 # [corner top-left|top-right|bottom-left|bottom-right ACTION] [gesture pinch|spread|down|today on|off] [places forget]
-# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
+# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
 [positional-arguments]
 windows *ARGS:
     #!/usr/bin/bash
@@ -1671,7 +1671,7 @@ windows *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.windows
     usage() {
-        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
+        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
         exit 64
     }
     # The words a person types back, so left as they are
@@ -1693,6 +1693,7 @@ windows *ARGS:
         for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen come-back hand-over simple-desktop; do
             echo "${key} $(word "${key}")"
         done
+        echo "drop-down-app $(gsettings get "${schema}" drop-down-app)"
         echo "see-through-apps $(gsettings get "${schema}" see-through-apps)"
         exit 0
     fi
@@ -1723,6 +1724,36 @@ windows *ARGS:
                 simple-desktop:on) echo "$(gettext "A simple desktop: big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back.")" ;;
                 simple-desktop:off) echo "$(gettext "The full desktop again, with the settings as they were.")" ;;
             esac
+            ;;
+        drop-down-app)
+            # Any app on the drop-down key (R9-10): its launcher, or terminal for the terminal as it was. In a terminal with none
+            # given, it is asked for; an empty answer is the terminal
+            shift
+            if [[ $# -eq 0 && -t 0 && -t 1 ]]; then
+                answer="$(gum input --header "$(gettext "The launcher of the app on the drop-down key (empty: the terminal)")" \
+                    --placeholder "org.gnome.Calculator.desktop" || true)"
+                read -ra chosen <<<"${answer:-terminal}"
+                set -- "${chosen[@]}"
+            fi
+            [[ $# -eq 1 ]] || usage
+            app="$1"
+            if [[ "${app}" == terminal ]]; then
+                gsettings reset "${schema}" drop-down-app
+                echo "$(gettext "The drop-down key drops the terminal, as before.")"
+            else
+                [[ "${app}" =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]{0,200}\.desktop$ ]] || usage
+                found=false
+                for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+                    $(tr ':' ' ' <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"); do
+                    [[ -f "${dir}/applications/${app}" ]] && found=true && break
+                done
+                if ! ${found}; then
+                    echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                    exit 1
+                fi
+                gsettings set "${schema}" drop-down-app "['${app}']"
+                echo "$(eval_gettext "The drop-down key drops \${app} now. The terminal's drop-down must be on: ame desktop windows drop-down on")"
+            fi
             ;;
         simple-tiles)
             # The simple desktop's tiles by their launchers, six at most; none: the four it picks itself
