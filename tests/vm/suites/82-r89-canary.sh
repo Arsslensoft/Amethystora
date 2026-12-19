@@ -310,6 +310,8 @@ if wants r9-04; then
     # open a lookup that shows it (what the shell's accessibility tree says: it asserts nothing of the card but that it is there; tighten it to the
     # card's state() when the dictionary has one), so that the line below is not an unconditional ok
     ev "imports.gi.St.Clipboard.get_default().set_text(imports.gi.St.ClipboardType.PRIMARY, 'dictionary'); 'selected'" >/dev/null
+    # Nothing of the shell says "dictionary" before the key (else the line below would pass on that)
+    if shell has dictionary >/dev/null 2>&1; then not_ok "R9-04: the shell already shows the word before the key is pressed"; fi
     keys super+alt+u
     if shell wait 10 dictionary >/dev/null 2>&1; then
         ok "R9-04: the key, with a word selected, opens a lookup that shows the word"

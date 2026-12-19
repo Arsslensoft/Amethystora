@@ -49,7 +49,7 @@
     "79-move-in-share.sh": 4,
     "80-control.sh": 20.9,
     "81-r89-cost.sh": 25,
-    "82-r89-canary.sh": 6,
+    "82-r89-canary.sh": 8,
     "83-r89-off.sh": 7,
     "83-logins.sh": 6.2,
     "84-duress.sh": 7.7,

@@ -244,7 +244,7 @@ for peer in sorted(set(open(sys.argv[4]).read().split())):
         continue
     # An IPv4 address a dual-stack socket shows as ::ffff:a.b.c.d is that address
     ip = ip.ipv4_mapped or ip if ip.version == 6 else ip
-    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or (ip.version == 6 and ip.is_site_local):
         continue
     outside.add(str(ip))
     if peer in before:
@@ -265,18 +265,20 @@ if python3 "${OWN}/explain.py" "${ALLOWED}" "${OWN}/empty" "${OWN}/empty" "${OWN
 else
     not_ok "the check of connections cannot see a connection to an address no name was asked for"
 fi
+# The log is of the test account's connections only: the ideas all run as it (the shell, the share, the recorder, the window), and the machine's own
+# (the clock's polls, the resolver) and the VM's own network (QEMU's fec0::/64) are not theirs
 # Every connection the machine has, by its peer (the last column, with or without the State column); and every new outbound connection to a
 # public address, logged by a table of its own, which catches what lasts less than the poll's second and what is not TCP
 peers_now() { ss -Htn state connected 2>/dev/null | awk '{ print $NF }'; }
 peers_now | sort -u >"${OWN}/peers-before"
 : >"${OWN}/peers"
 : >"${OWN}/monitor"
-if command -v nft >/dev/null && nft -f - <<'NFT' 2>/dev/null; then
+if command -v nft >/dev/null && nft -f - <<NFT 2>/dev/null; then
 table inet vmlab44 {
     chain out {
         type filter hook output priority 0; policy accept;
-        ct state new ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255 } log prefix "vmlab44 "
-        ct state new ip6 daddr != { ::/128, ::1/128, fe80::/10, fc00::/7, ff00::/8 } log prefix "vmlab44 "
+        meta skuid ${TEST_USER} ct state new ip daddr != { 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 255.255.255.255 } log prefix "vmlab44 "
+        meta skuid ${TEST_USER} ct state new ip6 daddr != { ::/128, ::1/128, fe80::/10, fec0::/10, fc00::/7, ff00::/8 } log prefix "vmlab44 "
     }
 }
 NFT
@@ -295,6 +297,8 @@ sleep 2
 if used R9-04; then
     user_bus systemd-run --user --quiet --collect --unit=vmlab-44-primary --description=vmlab-44 wl-copy --foreground --primary dictionary >/dev/null 2>&1
     sleep 2
+    # Nothing of the shell says "dictionary" before the key (else the line below would pass on that)
+    if shell has dictionary >/dev/null 2>&1; then not_ok "R9-04: the shell already shows the word before the key is pressed"; fi
     keys super+alt+u
     if shell wait 10 dictionary >/dev/null 2>&1; then ok "R9-04: the key, with a word selected, opened a lookup that shows the word"; else not_ok "R9-04: the key, with a word selected, opened nothing that shows the word"; fi
     keys esc
@@ -319,7 +323,7 @@ REC
     recorded="$(as_tester bash "${OWN}/record.sh")"
     if grep -q '^stopped ' <<<"${recorded}"; then
         ok "R9-06: a recording was made and finished"
-    elif grep -qiE '^error .*(screen ?cast|no (screen|stream|monitor)|portal|permission)' <<<"${recorded}"; then
+    elif grep -qiE '^error .*(screen ?cast|no (screen|stream|monitor)|portal)' <<<"${recorded}"; then
         # Only the one thing a VM may lack: a screen to cast
         skip "R9-06: this VM has no screen cast to record (it said: $(tr '\n' ' ' <<<"${recorded}" | head -c 200))"
     else
