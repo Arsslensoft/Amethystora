@@ -476,6 +476,19 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         assert.equal(world.timers.size, 0);
     }
 
+    // R2: a mode chosen in the middle of a burst waits for the settle; no barrier is made meanwhile
+    {
+        setLayout(big);
+        const c = fresh('nearest');
+        layoutManager.emit('monitors-changed');
+        c.setMode('proportion');
+        assert.equal(live().length, 0);
+        fire();
+        assert.equal(live().length, 2, 'both edges of the pair, for the mode chosen');
+        assert.ok(live().every(x => x.y1 > 0));
+        c.stop();
+    }
+
     // S5: a push is 100 px held 400 ms; leaning, flicking, pushing back and letting go do not make one
     {
         setLayout(big);
@@ -545,11 +558,30 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         const c = fresh('nearest');
         const b = live()[0];
         assert.equal(b.x1, 0);
+        world.pointer = {x: 0, y: 380};
         hit(b, ev(0, 380, -30, 0, 7000));
         assert.deepEqual(world.warps, [[-1, 380]]);
         world.warps = [];
         hit(b, ev(0, 200, -30, 0, 7010));
         assert.equal(world.warps.length, 0, 'a motion to the dead stretch is a push, not a crossing');
+        // R5: a warp of GNOME's or the strip's (time 0) that ends level with the screen beside it is put across too, and counts for no push
+        hit(b, ev(0, 400, -30, 0, 0));
+        assert.deepEqual(world.warps, [[-1, 400]]);
+        world.warps = [];
+        for (let i = 0; i < 100; i++)
+            hit(b, ev(0, 200, -30, 0, 0));
+        assert.equal(world.warps.length, 0, 'a time 0 hit at the dead stretch is nobody\'s push');
+        // R1: not for a hit that is not where the core pointer is (a relative tablet), but where along the edge it is does not matter much
+        world.pointer = {x: 900, y: 380};
+        hit(b, ev(0, 380, -30, 0, 7100));
+        assert.equal(world.warps.length, 0);
+        world.pointer = {x: 1, y: 380 + 40};
+        hit(b, ev(0, 380, -30, 0, 7200));
+        assert.deepEqual(world.warps, [[-1, 380]], 'R4: 40 px along the edge is still the pointer');
+        world.warps = [];
+        world.pointer = {x: 1, y: 380 + 200};
+        hit(b, ev(0, 380, -30, 0, 7300));
+        assert.equal(world.warps.length, 0);
         c.stop();
         setLayout(big);
         const d = fresh('nearest');
@@ -567,6 +599,10 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         hit(b, ev(2560, 720, 30, 0, 9000));
         assert.deepEqual(world.warps, [[2562, 900]]);
         assert.equal(b.released.length, 1);
+        // R3: real hits of motions clamped before the warp (stale, their release too) in the window only release, and use nothing up
+        for (let i = 0; i < 5; i++)
+            hit(b, ev(2560, 720, 30, 0, 9001 + i));
+        assert.equal(world.warps.length, 1, 'stale real hits repeat nothing');
         // The warp's own hits (time 0) release with their own, newer event, and repeat it
         hit(b, ev(2560, 720, 30, 0, 0));
         hit(b, ev(2560, 720, 30, 0, 0));
@@ -575,7 +611,7 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         for (let i = 0; i < 50; i++)
             hit(b, ev(2560, 720, 30, 0, 0));
         assert.equal(world.warps.length, 3);
-        assert.equal(b.released.length, 53, 'every hit released');
+        assert.equal(b.released.length, 58, 'every hit released');
         // After the window, a warp's late hit does not start anything; a real motion does
         world.now += 100000;
         hit(b, ev(2560, 720, 30, 0, 0));
@@ -587,7 +623,7 @@ const summary = descs => descs.map(d => [d.monitor, d.side, d.kind, d.x1, d.y1, 
         world.pointer = {x: 10, y: 10};
         hit(b, ev(2560, 720, 30, 0, 13000));
         assert.equal(world.warps.length, 4);
-        assert.equal(b.released.length, 56);
+        assert.equal(b.released.length, 61);
         // A warp that would land off every screen is not made, and the barrier is released
         setLayout([m(0, 0, 100, 100)]);
         world.pointer = {x: 2560, y: 720};

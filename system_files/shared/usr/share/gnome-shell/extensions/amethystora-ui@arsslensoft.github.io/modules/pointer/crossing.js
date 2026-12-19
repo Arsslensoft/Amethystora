@@ -51,8 +51,10 @@ const GUARD = 64;
 // How long after a crossing was decided its warp is repeated if the barrier clamped it back (µs), and how many times
 const RETRY = 60000;
 const RETRIES = 2;
-// How far the core pointer may be from where a barrier was hit (px) for the hit to be the pointer's
+// How far the core pointer may be from where a barrier was hit for the hit to be the pointer's (px): across the edge, where
+// it is clamped to the line, and along it, where it may have moved on while the hit waited for the main loop
 const NEAR = 4;
+const ALONG = 64;
 
 export class EdgeCrossing {
     // ext: the extension (its modules, for the tiling); tracker: Mutter's cursor tracker
@@ -97,7 +99,9 @@ export class EdgeCrossing {
         if (mode === this._mode || !this._seat)
             return;
         this._mode = mode;
-        this._build();
+        // In a burst of screen changes there are no barriers, and the settle makes them, for this mode
+        if (!this._settling)
+            this._build();
     }
 
     // The screens changed, or may have: from the first event of a burst there is no barrier, since Mutter goes on holding the
@@ -173,14 +177,17 @@ export class EdgeCrossing {
             this._cross(record, event);
             return;
         }
-        // A warp's own motion (time 0: ours, the strip's, a screen cast's) is nobody's push
-        if (event.time === 0)
-            return;
-        // A motion that ends level with a screen beside the edge was headed there, and Mutter would have let it through
+        // A motion that ends level with a screen beside the edge was headed there, and Mutter would have let it through: a
+        // person's, a remote desktop's, and a warp of GNOME's or the strip's (time 0) alike. The warp that puts it across
+        // never crosses a barrier (it is outside every barrier's span, and ours never go through a slide barrier), so what
+        // it makes is no hit and nothing can come back from it.
         if (isLive(desc.live, desc.vertical ? event.y : event.x)) {
             this._across(desc, event);
             return;
         }
+        // A warp's own motion (time 0: ours, the strip's, a screen cast's) is nobody's push
+        if (event.time === 0)
+            return;
         // Only what pushes into the barrier counts, not what moves along it or back
         const into = desc.sign * (desc.vertical ? event.dx : event.dy);
         if (!push(record, event.time, into > 0 ? into : 0))
@@ -206,7 +213,9 @@ export class EdgeCrossing {
             // Always let the held pointer go first, with this event, whose serial is the barrier's latest
             record.barrier.release(event);
             if (mine) {
-                if (record.tries > 0 && now < record.until) {
+                // Only the warp's own hit repeats it: a hit of a real motion, clamped before the warp, is stale and its release
+                // too, and would use the repeats up before the warp's own hit comes
+                if (event.time === 0 && record.tries > 0 && now < record.until) {
                     record.tries--;
                     this.stats.retried++;
                     this._point.x = record.px;
@@ -239,6 +248,8 @@ export class EdgeCrossing {
         if (desc.across === null)
             return;
         try {
+            if (!this._atPointer(desc, event))
+                return;
             this._point.x = desc.vertical ? desc.across : Math.floor(event.x);
             this._point.y = desc.vertical ? Math.floor(event.y) : desc.across;
             this._warp();
@@ -271,8 +282,18 @@ export class EdgeCrossing {
         const [at, mods] = this._tracker.get_pointer();
         if ((mods & BUTTONS) !== 0)
             return false;
-        // A hit that is not where the pointer is belongs to a device that moves something else (a tablet in relative mode,
-        // a client holding the pointer locked): the pointer must not be moved for it
-        return Math.abs(at.x - event.x) <= NEAR && Math.abs(at.y - event.y) <= NEAR;
+        return this._near(desc, event, at);
+    }
+
+    // A hit that is not where the core pointer is belongs to a device that moves something else (a tablet in relative mode, a
+    // client holding the pointer locked): the pointer must not be moved for it
+    _atPointer(desc, event) {
+        return this._near(desc, event, this._tracker.get_pointer()[0]);
+    }
+
+    _near(desc, event, at) {
+        const across = desc.vertical ? Math.abs(at.x - event.x) : Math.abs(at.y - event.y);
+        const along = desc.vertical ? Math.abs(at.y - event.y) : Math.abs(at.x - event.x);
+        return across <= NEAR && along <= ALONG;
     }
 }
