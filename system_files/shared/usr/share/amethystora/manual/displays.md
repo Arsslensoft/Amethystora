@@ -21,6 +21,29 @@ When the driver cannot load, a notification says so as the dock arrives, once fo
 - **Secure Boot off:** enrolling cannot help, since kernel lockdown refuses the driver, so it offers
   `ame security lockdown off`. Turning Secure Boot on and enrolling is the choice that keeps lockdown.
 
+## The right size on every screen
+
+The first time a screen is connected, the size of its text is picked from what the screen really is: its physical size
+and its kind (a laptop's own panel, a desk monitor, a TV across the room). One card appears on that screen:
+**Text this size?** with **Smaller**, **Keep** and **Larger**. Smaller and Larger show the next size at once, so you
+see it before you keep it. Keep remembers it for that screen; leave the card alone for a minute and it goes, keeping
+the size shown. Plug the same screen in again, on this computer or at another desk, and it comes back at the size you
+kept, with no question.
+
+- A screen that is already the right size gets no card, and is simply remembered.
+- Screens that are connected when you log in are remembered as they are and never asked about, so nothing changes for a
+  computer you already set up. If you change a screen's size in Settings, that is what is remembered.
+- A TV that does not say its size (many say only a ratio) takes the size GNOME itself would pick, and the same card.
+- The change is temporary as far as GNOME is concerned, so GNOME's own "keep these display settings" countdown does
+  not appear, and nothing is written into GNOME's own display file. If the screens are arranged so that another size
+  cannot be fitted in (a grid of four, say), the card says so and nothing changes; Settings still can.
+- Only a short hash of each screen, its size and the day it was last seen are kept, in
+  `~/.local/state/amethystora/screens.json`, for the 64 screens seen last. Turning it off forgets them.
+
+```bash
+ame desktop screen-sizes on|off
+```
+
 ## Thunderbolt docks and devices
 
 They read and write memory by themselves unless the IOMMU keeps each to what it was given. The

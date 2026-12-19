@@ -25,15 +25,18 @@ const ATTRIBUTES = 'standard::type,standard::size';
 // files, and another reader of the same path must not wait behind an open that is merely running)
 const stuck = new Set();
 
-function fit(info) {
-    return info.get_file_type() === Gio.FileType.REGULAR && info.get_size() <= MAX_BYTES;
+function fit(info, limit) {
+    return info.get_file_type() === Gio.FileType.REGULAR && info.get_size() <= limit;
 }
 
 export class RecentList {
-    // file: the list's Gio.File; unfit(): told when the list is not read for being no plain file, or over the limit
-    constructor(file, unfit = null) {
+    // file: the list's Gio.File; unfit(): told when the list is not read for being no plain file, or over the limit; limit: the
+    // most bytes read (a small file of our own, that another process of the account could still write, is read with a
+    // small one: R8-07's)
+    constructor(file, unfit = null, limit = MAX_BYTES) {
         this._file = file;
         this._unfit = unfit;
+        this._limit = Math.min(limit, MAX_BYTES);
     }
 
     // The list's text (see above); one load runs at a time, and a call while it runs marks it to run again and gets the answer
@@ -77,7 +80,7 @@ export class RecentList {
                         reject(e);
                     }
                 }));
-            if (!fit(info)) {
+            if (!fit(info, this._limit)) {
                 this._unfit?.();
                 return null;
             }
@@ -90,7 +93,7 @@ export class RecentList {
                         reject(e);
                     }
                 }));
-            if (!fit(opened)) {
+            if (!fit(opened, this._limit)) {
                 this._unfit?.();
                 return null;
             }
@@ -102,7 +105,7 @@ export class RecentList {
                     } catch (e) {
                         reject(e);
                     }
-                })));
+                })), this._limit);
             if (bytes === null) {
                 this._unfit?.();
                 return null;

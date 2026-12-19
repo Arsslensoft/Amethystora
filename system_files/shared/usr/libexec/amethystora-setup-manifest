@@ -206,7 +206,7 @@ TOUCH_KEYS=(touch-mode pen-ring pen-ring-tools)
 SHELF=org.gnome.shell.extensions.amethystora-ui.shelf
 SHELF_KEYS=(shelf)
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-DESKS_KEYS=(desks desks-learn desk-windows)
+DESKS_KEYS=(desks desks-learn desk-windows screen-sizes)
 
 # The tiling, while it runs, takes a combination out of four GNOME keys that it cannot wrap in memory, and
 # writes down what it took in its state file, to put back when it is turned off: the account's own value is the

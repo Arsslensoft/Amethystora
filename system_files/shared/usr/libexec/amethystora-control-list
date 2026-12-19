@@ -2733,6 +2733,12 @@ USAGE="ame desktop desks windows on|off"
 item desktop desk-windows switch "${ gettext "Screens come back as you left them"; }" \
     "${ gettext "When a set of screens comes back, every window goes back to its screen, place and size. It needs no desk set up."; }" \
     "${ desks_onoff desk-windows; }" desks#screens-come-back-as-you-left-them
+desks_reason
+switch_choices false ame desktop screen-sizes
+USAGE="ame desktop screen-sizes on|off"
+item desktop screen-sizes switch "${ gettext "The right size on every screen"; }" \
+    "${ gettext "The first time a screen is connected, the size of its text is picked from its real size and kind, and a card on it asks: Text this size? What you keep comes back with that screen."; }" \
+    "${ desks_onoff screen-sizes; }" displays#the-right-size-on-every-screen
 if [[ "${ desks_onoff desks; }" == on ]]; then
     desks_reason
     switch_choices false ame desktop desks learn

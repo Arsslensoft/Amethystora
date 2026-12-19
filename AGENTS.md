@@ -2101,6 +2101,16 @@ image: the translator is compiled on the person's machine when they ask (see the
   *Screens come back as you left them* (R7-46, `desk-windows`) keeps in `desks.json` `layouts` app IDs and numbers only, never a title (`20-tests.sh`
   greps `get_title`); `seen` is a counter of visits, not a time, so no habit is on disk; writes go through one queue guarded by the file's etag, and
   the key off by any route deletes the layouts. The update that does not start is R7-52, under The Updates app.
+- **Screens** (`desks/sizes.js` with `desks/sizeslogic.js` and `desks/sizesdbus.js`; round 8). *The right size on every
+  screen* (R8-07, `desks screen-sizes`, on, a part of Desks like R7-46) offers a scale to a screen connected for the first time, on one card on that screen (Smaller, Keep,
+  Larger), from its real size (`GetResources`, never `GetCurrentState`, which has none on GNOME 51: `width-mm`, `height-mm`, `connector-type`, the EDID's CEA block) and kind,
+  and brings a kept scale back with the screen. **A dock sends bursts of `monitors-changed`**: the signal only restarts a 400 ms timer, an identical layout (each real
+  screen's key and scale) is skipped, Mutter is asked only when a screen needs a card or its kept scale, and the one actor is the card. The only write to Mutter is
+  `ApplyMonitorsConfig` as the *temporary* method (no GNOME countdown, nothing in monitors.xml), built from the state as it is with the other logical monitors moved by the
+  change of this one's size and the whole checked as Mutter checks it (`planScales`; if it cannot be made valid nothing is sent), at most three unasked in a minute;
+  `20-tests.sh` greps that no other DisplayConfig method is called. A screen is its connector, maker, model and serial together (two LG monitors here share a serial), kept
+  as a 12-hex hash with its scale and the day, in `~/.local/state/amethystora/screens.json` (Plain, 0600, 64 screens, read through `lib/recentlist.js` with a 64 KiB
+  limit); screens there at the start are learned as they are, never asked about, and a scale the person sets in Settings is the one kept. Off forgets the file.
 - **Truth** (`tools/reach.js`, `pill/stick.js`, `power/slept.js`, `/usr/libexec/amethystora-sleep-report`): **say less where the machine cannot know**.
   *Is it me or the internet?* (R7-37, `network-reach`) runs only while a Wi-Fi or Wired menu is open: one ping to the router, and the name lookup is
   NetworkManager's own connectivity-check address, read from it and only while that check is on (`20-tests.sh` fails on a host written into

@@ -115,6 +115,12 @@ const results = {};
     const cancelled = new Gio.Cancellable();
     cancelled.cancel();
     results.cancelled = await new RecentList(Gio.File.new_for_path(path('plain.xbel'))).load(cancelled);
+    // A list asked for with a smaller limit (R8-07's own small file) is refused over it, read under it, and never given a larger one than the module's
+    let small = 0;
+    results.overSmall = await new RecentList(Gio.File.new_for_path(path('plain.xbel')), () => small++, 10).load(new Gio.Cancellable());
+    results.underSmall = await new RecentList(Gio.File.new_for_path(path('plain.xbel')), null, 4096).load(new Gio.Cancellable());
+    results.hugeLimit = await new RecentList(Gio.File.new_for_path(path('big.xbel')), null, 1e12).load(new Gio.Cancellable());
+    results.smallTold = small;
     await swaps();
 })().catch(e => failures.push(`a read threw: ${e.message}`)).finally(() => loop.quit());
 GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 20, () => { failures.push('the reads did not end in 20 s'); loop.quit(); return GLib.SOURCE_REMOVE; });
@@ -122,6 +128,10 @@ loop.run();
 
 same('a plain list is read', results['plain.xbel'], '<xbel><bookmark href="file:///a"/></xbel>');
 same('a list over the limit is not read', results['big.xbel'], null);
+same('a list over a smaller limit is not read', results.overSmall, null);
+same('and the one who asked is told', results.smallTold, 1);
+same('a list under a smaller limit is read', results.underSmall, '<xbel><bookmark href="file:///a"/></xbel>');
+same('no limit asked for goes past the module\'s own', results.hugeLimit, null);
 same('a directory is not read', results['folder.xbel'], null);
 same('a link to /dev/zero is not read', results['zero.xbel'], null);
 same('a pipe is not read (and nothing blocks)', results['pipe.xbel'], null);

@@ -3818,12 +3818,13 @@ GSETTINGS_BACKEND=memory ame desktop shelf edge >/dev/null
 # Desks (R4-09; manual: desks.md): off for a new account and learning once on; the module, its files and recipe;
 # it starts nothing, shows nothing as markup, and keeps its desks in the account's own folder
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn screen-sizes" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks-learn)" == true ]]
 grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
-    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js stylesheets/desks.css; do
+    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
+    modules/desks/sizeslogic.js modules/desks/sizesdbus.js stylesheets/desks.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 # Screens come back as you left them (R7-46; manual: desks.md#screens-come-back-as-you-left-them): on; what it keeps has
@@ -3839,6 +3840,21 @@ grep -qF "layouts?.leaving();" "${UI_EXTENSION}/modules/windows/places.js"
 # wrote it meanwhile
 grep -qF 'forgetLayouts();' "${UI_EXTENSION}/modules/desks.js"
 grep -qF 'WRONG_ETAG' "${UI_EXTENSION}/modules/desks/layouts.js"
+# The right size on every screen (R8-07; manual: displays.md#the-right-size-on-every-screen): on. What decides has no GNOME in it, so node
+# checks it (test-screen-sizes.mjs) and gjs the talk with Mutter against a stand-in (test-screen-sizes-dbus.mjs); nothing in
+# the three files blocks the shell or starts a process, Mutter is asked only for its state and its outputs and told only
+# a configuration that is temporary (no countdown, nothing in monitors.xml), and what is remembered goes when it is turned off
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" screen-sizes)" == true ]]
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizeslogic.js" && false
+[[ -z "$(grep -nE '_sync\(|file_get_contents|load_contents\(|file_test|query_exists|\.spawn_sync|wait_check\(|communicate_utf8\(|Subprocess|spawn|get_title|use_markup = true' \
+    "${UI_EXTENSION}/modules/desks/sizes.js" "${UI_EXTENSION}/modules/desks/sizesdbus.js" "${UI_EXTENSION}/modules/desks/sizeslogic.js")" ]]
+grep -qF 'const TEMPORARY = 1;' "${UI_EXTENSION}/modules/desks/sizesdbus.js"
+[[ "$(grep -ohE "call\('[A-Za-z]+'" "${UI_EXTENSION}/modules/desks/sizesdbus.js" | sort -u | paste -sd ' ')" == \
+    "call('ApplyMonitorsConfig' call('GetCurrentState' call('GetResources'" ]]
+grep -qF 'forgetSizes();' "${UI_EXTENSION}/modules/desks.js"
+grep -q '^screen-sizes STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop screen-sizes maybe >/dev/null 2>&1 && false
+GSETTINGS_BACKEND=memory ame desktop screen-sizes off >/dev/null
 # The flat battery's Not yet has a key of its own, bound only while its card shows; the card is after a call and a
 # recording in the pill, whose controls are only there
 grep -qF "Main.wm.addKeybinding(HOLD_KEY" "${UI_EXTENSION}/modules/power/flat.js"
@@ -4042,6 +4058,8 @@ grep -qF "get('workspaces')?.arriving?.(window)" "${UI_EXTENSION}/modules/motion
 "${NODE[@]}" /ctx/build_files/shared/test-sets.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-flat-battery.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-desk-layouts.mjs
+"${NODE[@]}" /ctx/build_files/shared/test-screen-sizes.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-screen-sizes-dbus.mjs
 # The Super card's section of the app in front (windows/appkeys.js): every file of shortcuts the image ships is one the card
 # takes, and kitty's keys are those the image's kitty.conf sets (appkeysdata.js, which has no GNOME in it, under node);
 # the files are read asynchronously, never in the shell's main loop

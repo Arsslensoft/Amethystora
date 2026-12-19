@@ -30,8 +30,10 @@ export function fadeIn(actor) {
 }
 
 // title, has: words; text: words under the title, or nothing; rows: [[name, value]]; buttons: [[words, primary, callback]];
-// note: words or null. setTitle() says something else (a flat battery's countdown, power/flat.js).
-export function makeCard({title, has, text = null, rows, buttons, note}) {
+// note: words or null ('' makes the note's place, for setNote() to fill). setTitle() says something else (a flat battery's
+// countdown, power/flat.js), setValue(row, words) a row's value (the size of the text, sizes.js), setNote(words) the note.
+// monitor: the screen it is shown on (an index of the layout manager's), the main screen when it is not there.
+export function makeCard({title, has, text = null, rows, buttons, note, monitor: index = null}) {
     const card = new St.BoxLayout({
         style_class: 'amethystora-desks-card',
         orientation: Clutter.Orientation.VERTICAL,
@@ -56,14 +58,20 @@ export function makeCard({title, has, text = null, rows, buttons, note}) {
         words.clutter_text.line_wrap = true;
         card.add_child(words);
     }
+    const values = [];
     for (const [key, value] of rows) {
         const row = new St.BoxLayout({style_class: 'amethystora-desks-row', x_expand: true});
         const left = label(key, 'amethystora-desks-row-name');
         left.x_expand = true;
         row.add_child(left);
-        row.add_child(label(value, 'amethystora-desks-value'));
+        values.push(label(value, 'amethystora-desks-value'));
+        row.add_child(values[values.length - 1]);
         card.add_child(row);
     }
+    card.setValue = (row, words) => {
+        if (values[row])
+            values[row].text = words;
+    };
     const line = new St.BoxLayout({style_class: 'amethystora-desks-buttons'});
     card.buttons = [];
     for (const [words, primary, callback] of buttons) {
@@ -77,17 +85,28 @@ export function makeCard({title, has, text = null, rows, buttons, note}) {
         card.buttons.push(button);
     }
     card.add_child(line);
-    if (note) {
+    if (note !== null && note !== undefined) {
         const words = label(note, 'amethystora-desks-note');
         words.clutter_text.line_wrap = true;
+        words.visible = !!note;
         card.add_child(words);
+        card.setNote = text_ => {
+            words.text = text_;
+            words.visible = !!text_;
+        };
     }
     Main.layoutManager.addTopChrome(card);
-    const monitor = Main.layoutManager.primaryMonitor;
-    const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
-    const [, width] = card.get_preferred_width(-1);
-    card.set_position(Math.round(monitor.x + monitor.width - width - CARD_RIGHT * scale()),
-        Math.round(area.y + CARD_GAP * scale()));
+    // Where it sits: 16 px in from its screen's right edge and 10 px under the top of its work area. A card on a screen
+    // whose size changes is put again (sizes.js)
+    card.place = () => {
+        const at = index !== null && Main.layoutManager.monitors[index] ? index : Main.layoutManager.primaryIndex;
+        const monitor = Main.layoutManager.monitors[at];
+        const area = Main.layoutManager.getWorkAreaForMonitor(at);
+        const [, width] = card.get_preferred_width(-1);
+        card.set_position(Math.round(monitor.x + monitor.width - width - CARD_RIGHT * scale()),
+            Math.round(area.y + CARD_GAP * scale()));
+    };
+    card.place();
     fadeIn(card);
     return card;
 }

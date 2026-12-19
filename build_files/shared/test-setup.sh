@@ -560,6 +560,7 @@ org.gnome.shell.extensions.amethystora-ui.focus trigger-sleep false
 org.gnome.shell.extensions.amethystora-ui.focus work-apps ['org.gnome.Calendar.desktop']
 org.gnome.shell.extensions.amethystora-ui.shelf shelf 'off'
 org.gnome.shell.extensions.amethystora-ui.desks desks false
+org.gnome.shell.extensions.amethystora-ui.desks screen-sizes true
 org.gnome.shell.extensions.amethystora-ui.dock magnify 'lift'
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD', '~/Projects', '/srv/share']
 org.gnome.shell.extensions.amethystora-ui.dock folders {\"Jeux d'enfants\": ['org.gnome.Nautilus.desktop', 'firefox.desktop']}"
@@ -680,7 +681,7 @@ jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew
     | .settings.touch = {"touch-mode": "follow", "pen-ring-tools": ["area", "back"]}
     | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false, "measure": false}
     | .settings.deskwidgets = {"enabled": true}
-    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true}
+    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true, "screen-sizes": false}
     | .settings.quit = {"frozen-dialog": false, "frozen-gentle": false}
     | .settings.privacy = {"shield": "attention", "network-apps": true}
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
@@ -732,6 +733,7 @@ grep -qxF "  ~ the screenshot's measure: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the desktop widgets' enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ the shelf'"'"'s shelf: "edge", in place of "off"' <<<"${out}"
 grep -qxF "  ~ the desks' desks: true, in place of false" <<<"${out}"
+grep -qxF "  ~ the desks' screen-sizes: false, in place of true" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-dialog: false, in place of true" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-gentle: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the privacy settings'"'"' shield: "attention", in place of "tile"' <<<"${out}"
@@ -757,6 +759,7 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio pause-on
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.shelf shelf "edge"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks true" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks screen-sizes false" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-transitions reveal false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints enabled false" "${LOG}"

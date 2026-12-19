@@ -12,7 +12,8 @@
 // timeout of 2 s after the screens change, none otherwise.
 //
 // Apart from that, and on by default: every window goes back when a set of screens comes back (`desk-windows`,
-// desks/layouts.js), kept in the same file.
+// desks/layouts.js), kept in the same file; and a screen connected for the first time is offered the text size its real size
+// and kind call for, on one card (`screen-sizes`, desks/sizes.js, R8-07), kept in ~/.local/state/amethystora/screens.json.
 //
 // For the suites and the harness: state(), evaluate(), card, toast, layouts.
 
@@ -28,6 +29,7 @@ import {Applier} from './desks/apply.js';
 import {makeCard, makeToast} from './desks/card.js';
 import {defaultName, hasWords, readDesk} from './desks/identity.js';
 import {Layouts, forgetLayouts} from './desks/layouts.js';
+import {ScreenSizes, forgetSizes} from './desks/sizes.js';
 import {DesksState, FILE} from './desks/state.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.desks';
@@ -58,13 +60,16 @@ export class Desks {
         this._settings.connectObject(
             'changed::desks', () => this._sync(),
             'changed::desks-learn', () => this._syncLearning(),
-            'changed::desk-windows', () => this._syncWindows(), this);
+            'changed::desk-windows', () => this._syncWindows(),
+            'changed::screen-sizes', () => this._syncSizes(), this);
         this._on = false;
         this._sync();
         this._syncWindows();
+        this._syncSizes();
     }
 
     disable() {
+        this._stopSizes();
         this._stopWindows();
         this._stop({turnedOff: false});
         this._settings?.disconnectObject(this);
@@ -89,6 +94,34 @@ export class Desks {
             // However it was turned off (the recipe, the setup file, a setting by hand, or before this GNOME Shell started),
             // what was kept goes: a read of the file, and a write only when it holds layouts
             forgetLayouts();
+        }
+    }
+
+    // The size of the text on each screen, offered when a screen is connected for the first time (R8-07)
+    _syncSizes() {
+        const on = this._settings.get_boolean('screen-sizes');
+        if (on && !this.sizes) {
+            this.sizes = new ScreenSizes(this._ext);
+            try {
+                this.sizes.enable();
+            } catch (e) {
+                console.error(`Amethystora UI: the screens' sizes did not start: ${e.message}\n${e.stack}`);
+                this._stopSizes();
+            }
+        } else if (!on) {
+            this._stopSizes();
+            // However it was turned off, what was remembered goes
+            forgetSizes();
+        }
+    }
+
+    _stopSizes() {
+        const sizes = this.sizes;
+        this.sizes = null;
+        try {
+            sizes?.disable();
+        } catch (e) {
+            console.error(`Amethystora UI: the screens' sizes did not stop cleanly: ${e.message}`);
         }
     }
 
@@ -519,6 +552,7 @@ export class Desks {
         if (this._toast)
             surfaces.push({actor: this._toast, material: 'glass', radius: null});
         surfaces.push(...this.layouts?.glassSurfaces() ?? []);
+        surfaces.push(...this.sizes?.glassSurfaces() ?? []);
         return surfaces;
     }
 
@@ -547,6 +581,7 @@ export class Desks {
             toast: this._toast ? this._toast.accessible_name : null,
             question: !!this._question,
             learnQuestion: !!this._learnQuestion,
+            sizes: this.sizes?.state() ?? null,
         };
     }
 }
