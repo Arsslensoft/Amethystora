@@ -841,6 +841,10 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 : >"${LOG}"
 "${SETUP}" apply --yes --remove "${T}/more.json" </dev/null >/dev/null 2>&1 && false
 grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
+# The terminal's two lines that go with a keys preset (R9-01) follow the input sources' options both when apply sets them (asserted above, once) and when
+# --remove resets them. The stand-in machine holds the options as the image's own, so nothing of theirs can be taken away here: the second place is held to its text
+[[ "$(grep -c 'ame desktop keyboard preset sync' "${SETUP}")" == 2 ]] || { echo "preset sync is not run after both apply and --remove"; false; }
+awk '/^remove_all\(\)/ { in_remove = 1 } in_remove && /preset sync/ { found = 1 } /^}/ { in_remove = 0 } END { exit !found }' "${SETUP}" || { echo "--remove does not run preset sync"; false; }
 # --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
 # line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
 LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"

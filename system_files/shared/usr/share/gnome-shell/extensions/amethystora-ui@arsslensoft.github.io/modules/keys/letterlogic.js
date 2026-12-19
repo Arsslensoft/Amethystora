@@ -86,8 +86,8 @@ export function assign(chosen, preferred, others) {
 }
 
 // The letter a key press means: its name when that is a Latin letter or digit (or the keypad's digit); else, only where the key makes a
-// letter of another alphabet or an accented one (Cyrillic, Arabic, Greek, and the AZERTY digit row's é and è), its place on a US
-// keyboard; else null. `name` is Clutter.keyval_name, `code` the hardware code, `char` the character the key makes (Clutter.keysym_to_unicode,
+// letter of another alphabet or an accented one (Cyrillic, Arabic, Greek), or any character on the digit row (AZERTY's & é " ' ( - è _ ç à), its
+// place on a US keyboard; else null. `name` is Clutter.keyval_name, `code` the hardware code, `char` the character the key makes (Clutter.keysym_to_unicode,
 // '' for none). A key that makes punctuation (AZERTY's comma, which sits where US has M) is no letter: it is not read by its place
 export function keyLetter(name, code = 0, char = '') {
     if (typeof name === 'string') {
@@ -100,7 +100,11 @@ export function keyLetter(name, code = 0, char = '') {
         if (/^[A-Za-z]$/.test(name))
             return null;
     }
-    return typeof char === 'string' && /\p{L}/u.test(char) ? BY_CODE.get(code) ?? null : null;
+    if (typeof char !== 'string' || char === '')
+        return null;
+    // A letter of another alphabet or an accented one, or, on the digit row (codes 10 to 19), whatever the key makes there unshifted: AZERTY's
+    // & é " ' ( - è _ ç à are 1 to 0, and typing them needs no Shift
+    return /\p{L}/u.test(char) || (code >= 10 && code <= 19 && !/\s/u.test(char)) ? BY_CODE.get(code) ?? null : null;
 }
 
 // What a key does in the card: a letter or digit, 'leave' for Escape, null for anything else (the card ignores it)

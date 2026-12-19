@@ -338,20 +338,30 @@ export class Scratch {
             // Another app's window, known as such already, is not ours
             if (this._isApp(window, this._launch.app) === false)
                 return;
-            // Held back from the strip from the start (as the terminal's is, which is stuck when it is made): the tiling would
-            // insert it at its first drawing and take it out again at its first look. Its app is asked at that drawing; one that is
-            // not ours is let go of, and the strip takes it then
+            // Held back from the strip from the start (as the terminal's is, which is stuck when it is made): the tiling would insert it at its
+            // first drawing and take it out again at its first look. Only a window that cannot be told from the app's yet is held (its app id,
+            // class and tracker app are all still unknown, which is how every Wayland window begins): it is decided as soon as any of them
+            // arrives, and at its first drawing at the latest, and one that is not the app's is put back (the tiling takes it into the strip
+            // then: its first drawing found it stuck, and remembered)
             window.stick();
             this._asking.set(window, true);
-            window.connectObject('shown', () => {
-                const ours = this._launch?.app && !this._terminal && this._isLaunched(window);
+            const decide = last => {
+                if (!this._asking?.has(window))
+                    return;
                 const id = this._launch?.app;
+                const known = id ? this._isApp(window, id) : false;
+                // Not known yet: wait. The app's own: it comes down once it is drawn (at its first drawing), not before
+                if ((known === null || known === true) && !last)
+                    return;
+                const ours = known === true && !this._terminal && this._isLaunched(window);
                 this._unask(window, !ours);
                 if (ours) {
                     this._endLaunch();
                     this._dropOpen(window, true, id);
                 }
-            }, 'unmanaging', () => this._unask(window, false), this._askOwner);
+            };
+            window.connectObject('notify::gtk-application-id', () => decide(false), 'notify::wm-class', () => decide(false),
+                'shown', () => decide(true), 'unmanaging', () => this._unask(window, false), this._askOwner);
             return;
         }
         if (!this._isLaunched(window) || this._terminal)
@@ -429,6 +439,10 @@ export class Scratch {
             actor.opacity = 255;
         const was = this._was;
         this._was = null;
+        // Visible first: a window put back on one workspace is taken into the strip only while it is not minimized (and one hidden when it
+        // was given back would stay outside it)
+        if (show && window.minimized)
+            window.unminimize();
         if (was) {
             // A window that was open when the key took it is as it was: above or not, on every workspace or on its own, maximized or
             // fullscreen, or where it was and as large
@@ -445,14 +459,13 @@ export class Scratch {
                 window.make_fullscreen();
             else if (was.maximized)
                 window.maximize();
-            else
+            else if (!this._ext.modules?.get('tiling')?.engine?.isTiled?.(window))
+                // Where it was, unless the strip has taken it in: then the strip lays it out, and a frame put on it would only be fought
                 window.move_resize_frame(true, was.frame.x, was.frame.y, was.frame.width, was.frame.height);
         } else {
             window.unmake_above();
             window.unstick();
         }
-        if (show && window.minimized)
-            window.unminimize();
         this._module.heldChanged(window);
     }
 

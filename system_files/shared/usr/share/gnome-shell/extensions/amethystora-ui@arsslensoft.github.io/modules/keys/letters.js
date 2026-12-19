@@ -125,7 +125,10 @@ export class Letters {
         this._card = null;
         this._apps = null;
         this._opener = null;
-        this._closed?.();
+        // Once: popping the grab announces its revoking, which comes back here
+        const closed = this._closed;
+        this._closed = null;
+        closed?.();
     }
 
     _build(entries) {
@@ -151,18 +154,19 @@ export class Letters {
     }
 
     _pressed(event) {
-        // A modifier on its own, or with Ctrl or Alt held, is not a letter
         const state = event.get_state();
-        if (state & (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK))
-            return Clutter.EVENT_STOP;
         const name = Clutter.keyval_name(event.get_key_symbol());
         const code = event.get_key_code();
         const char = String.fromCodePoint(Clutter.keysym_to_unicode(event.get_key_symbol()) || 0x20).trim();
-        // The key that opened the card, pressed again, closes it (the binding itself is not heard while the card holds the keyboard)
+        // The key that opened the card, pressed again, closes it (the binding itself is not heard while the card holds the keyboard): with
+        // whatever modifiers it has, Ctrl and Alt too
         if (isLeader(this._opener, name, code, char, (state & (Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK)) !== 0)) {
             this.close();
             return Clutter.EVENT_STOP;
         }
+        // A letter with Ctrl or Alt held is not a letter
+        if (state & (Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK))
+            return Clutter.EVENT_STOP;
         const key = pressed(name, code, char);
         if (key === null)
             return Clutter.EVENT_STOP;

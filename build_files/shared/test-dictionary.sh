@@ -129,8 +129,9 @@ struct.pack_into('<I', out, 12, 100000)
 open(sys.argv[2], 'wb').write(out)
 PY
 start="${EPOCHREALTIME/./}"
-ask a "${T}/many.bin" >"${T}/many.out" 2>&1 || true
+ask a "${T}/many.bin" >"${T}/many.out" 2>&1 || fail "a table of exceptions that lists one word 100000 times was refused: $(cat "${T}/many.out")"
 end="${EPOCHREALTIME/./}"
+[[ "$(field "$(cat "${T}/many.out")" .word)" == a ]] || fail "the answer for it: $(cat "${T}/many.out")"
 ((end - start < 1500000)) || fail "a table of 100000 exceptions took $(((end - start) / 1000)) ms"
 [[ "$(ask mouse "${T}/missing.bin" 2>&1 || true)" != *mouse* ]] || fail "said the word of a failure"
 if [[ -n "${REAL}" ]]; then

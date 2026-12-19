@@ -58,8 +58,11 @@ same('a key that makes punctuation is no letter, though it sits at a US letter\'
 same('a key that is another Latin letter here is not read by its place (Dvorak)', pressed('x', 28), 'x');
 same('a Latin name that is no letter we take', pressed('Q', 0), 'q');
 same('no place, no name', pressed('Cyrillic_ie', 200, 'е'), null);
+same('AZERTY\'s digit row unshifted, 1 to 6: & é " \' ( -', [['ampersand', 10, '&'], ['eacute', 11, 'é'], ['quotedbl', 12, '"'], ['apostrophe', 13, "'"], ['parenleft', 14, '('], ['minus', 15, '-']]
+    .map(([n, c, ch]) => pressed(n, c, ch)), ['1', '2', '3', '4', '5', '6']);
 same('a key with no character is not read by its place', pressed('Shift_L', 28, ''), null);
 // The key that opened the card, pressed again (isLeader)
+same('a leader with Ctrl or Alt in it', [isLeader('<Alt>l', 'l', 46, 'l', false), isLeader('<Control><Alt>l', 'l', 46, 'l', false)], [true, true]);
 same('Super+; again, on a layout where it is the semicolon', [isLeader('<Super>semicolon', 'semicolon', 47, ';', true), isLeader('<Super>semicolon', 'semicolon', 47, ';', false), isLeader('<Super>semicolon', 'comma', 51, ',', true)], [true, false, false]);
 same('Super+J again, by its name or by its place on a layout with no Latin letters', [isLeader('<Super>j', 'j', 44, 'j', true), isLeader('<Super>j', 'Cyrillic_o', 44, 'о', true), isLeader('<Super>j', 't', 28, 't', true)], [true, true, false]);
 same('not an accelerator', [isLeader(null, 'j', 1, 'j', true), isLeader('', 'j', 1, 'j', true), isLeader('<Super>', 'j', 1, 'j', true)], [false, false, false]);

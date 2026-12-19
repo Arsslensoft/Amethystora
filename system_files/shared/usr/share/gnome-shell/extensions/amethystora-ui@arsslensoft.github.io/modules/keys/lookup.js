@@ -155,7 +155,9 @@ export class LookUp {
         this._root?.destroy();
         this._root = null;
         this._card = null;
-        this._closed?.();
+        const closed = this._closed;
+        this._closed = null;
+        closed?.();
     }
 
     _build(answer) {
