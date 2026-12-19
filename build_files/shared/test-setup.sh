@@ -492,6 +492,8 @@ org.gnome.shell.extensions.amethystora-ui.tiling pairs false
 org.gnome.shell.extensions.amethystora-ui.pointer shake 'off'
 org.gnome.shell.extensions.amethystora-ui.pointer dense true
 org.gnome.shell.extensions.amethystora-ui.pointer hide-typing true
+org.gnome.shell.extensions.amethystora-ui.pointer edges true
+org.gnome.shell.extensions.amethystora-ui.pointer edges-mode 'nearest'
 org.gnome.shell.extensions.amethystora-ui.search actions true
 org.gnome.shell.extensions.amethystora-ui.glass material 'prism'
 org.gnome.shell.extensions.amethystora-ui.glass solid false
@@ -663,7 +665,7 @@ echo '{"version": 1}' >"${T}/empty.json"
 jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew.formulae = ["fd", "someone/tools/lint"]
     | .settings.keybindings["org.gnome.desktop.wm.keybindings"].close = ["<Super>c"]
     | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"], "rest-apps": ["org.gnome.Nautilus.desktop"], "pairs": true}
-    | .settings.pointer = {"shake": "off", "dense": false, "hide-typing": false}
+    | .settings.pointer = {"shake": "off", "dense": false, "hide-typing": false, "edges": false, "edges-mode": "proportion"}
     | .settings.search = {"actions": false}
     | .settings.glass = {"material": "frost", "solid": true}
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
@@ -697,6 +699,8 @@ grep -qxF '  ~ the dock'"'"'s folders: {"Writing":["org.gnome.Nautilus.desktop",
 grep -qxF '  ~ the pointer'"'"'s shake: "off", in place of "beacon"' <<<"${out}"
 grep -qxF "  ~ the pointer's dense: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the pointer's hide-typing: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the pointer's edges: false, in place of true" <<<"${out}"
+grep -qxF '  ~ the pointer'"'"'s edges-mode: "proportion", in place of "nearest"' <<<"${out}"
 grep -qxF "  ~ the search's actions: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the glass'"'"'s material: "frost", in place of "clear"' <<<"${out}"
 grep -qxF "  ~ the glass's solid: true, in place of false" <<<"${out}"
@@ -792,6 +796,8 @@ grep -qx "gsettings set ${TILING} animation-time 0.5" "${LOG}"
 grep -qxF "gsettings set ${POINTER} shake \"off\"" "${LOG}"
 grep -qx "gsettings set ${POINTER} dense false" "${LOG}"
 grep -qx "gsettings set ${POINTER} hide-typing false" "${LOG}"
+grep -qx "gsettings set ${POINTER} edges false" "${LOG}"
+grep -qxF "gsettings set ${POINTER} edges-mode \"proportion\"" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.search actions false" "${LOG}"
 grep -qxF "gsettings set ${GLASS} material \"frost\"" "${LOG}"
 grep -qx "gsettings set ${GLASS} solid true" "${LOG}"

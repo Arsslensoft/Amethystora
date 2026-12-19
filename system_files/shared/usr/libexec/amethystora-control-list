@@ -436,6 +436,9 @@ gsettings_read app-grid org.gnome.shell.extensions.amethystora-ui.appgrid recent
 # Rounds 8 and 9, the look group: icon plates (R8-20)
 gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid plates
 gsettings_read hide-typing org.gnome.shell.extensions.amethystora-ui.pointer hide-typing
+# Rounds 8 and 9, the later group: edges that line up (R8-08)
+gsettings_read pointer-edges org.gnome.shell.extensions.amethystora-ui.pointer edges
+gsettings_read pointer-edges-mode org.gnome.shell.extensions.amethystora-ui.pointer edges-mode
 gsettings_read search-actions org.gnome.shell.extensions.amethystora-ui.search actions
 gsettings_read short-way org.gnome.shell.extensions.amethystora-ui.hints short-way
 gsettings_read measure org.gnome.shell.extensions.amethystora-ui.screenshot measure
@@ -1705,6 +1708,22 @@ USAGE="ame desktop pointer-hide-typing on|off"
 item appearance pointer-hide-typing switch "${ gettext "The pointer steps aside"; }" \
     "${ gettext "It hides when you start typing and is back as soon as you move the mouse."; }" \
     "${HIDE_TYPING}" styles#the-pointer-steps-aside
+# ...the pointer finds its way between screens that do not line up (R8-08)
+if [[ "${ said pointer-edges; }" == false ]]; then EDGES=off; else EDGES=on; fi
+[[ "${ ended pointer-edges; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop pointer-edges
+USAGE="ame desktop pointer-edges on|off"
+item appearance pointer-edges switch "${ gettext "Screens of different heights line up"; }" \
+    "${ gettext "Pushing the pointer into an edge with no screen beside it puts it at the nearest point that has one."; }" \
+    "${EDGES}" styles#screens-of-different-heights-line-up
+EDGES_MODE="${ said pointer-edges-mode; }"
+EDGES_MODE="${EDGES_MODE//\'/}"
+[[ "${ ended pointer-edges-mode; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+choice nearest "${ gettext "Nearest"; }" "${ gettext "Only a pointer pushed into an edge with no screen beside it is moved"; }" false ame desktop pointer-edges-mode nearest
+choice proportion "${ gettext "Same proportion"; }" "${ gettext "A pointer crossing between screens of different heights lands at the same proportion of the other edge"; }" false ame desktop pointer-edges-mode proportion
+USAGE="ame desktop pointer-edges-mode MODE"
+item appearance pointer-edges-mode choice "${ gettext "How the pointer crosses"; }" \
+    "${ gettext "Where the screens' edges do not line up, how the pointer finds its way across."; }" "${EDGES_MODE}" styles#screens-of-different-heights-line-up
 # ...search results you can act on (R8-24)
 if [[ "${ said search-actions; }" == false ]]; then SEARCH_ACTIONS=off; else SEARCH_ACTIONS=on; fi
 [[ "${ ended search-actions; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
