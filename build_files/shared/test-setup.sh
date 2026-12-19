@@ -59,6 +59,9 @@ while read -r key; do
         | $type == $t and if $min == "" then ($a | type) != "number" else [($a, $b) + 0] == [($min, $max) | tonumber + 0] end' \
         <<<"${TABLE}" >/dev/null || { echo "TILING_KEYS has ${key} as $(jq -c --arg k "${key}" '.[$k]' <<<"${TABLE}"), the schema as ${type} ${min:-} ${max:-}"; false; }
 done <<<"${listed}"
+# A list's kind must be one the checker knows ("as" alone is refused as no kind: rest-apps was once left so)
+jq -e 'to_entries | all(.[]; .value[0] != "as" or (.value[1] | IN("colours", "stacks", "times", "ids", "breaks", "accents", "launchers", "pen-tools", "xkb")))' \
+    <<<"${TABLE}" >/dev/null || { echo "TILING_KEYS has a list with no kind the checker reads"; false; }
 # The pointer's two keys likewise: shake with the schema's three choices, dense a switch, and the manifest saves both
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
 POINTER_TABLE="$(sed -n "s/^POINTER_KEYS='\(.*\)'\$/\1/p" "${SETUP}")"
@@ -646,7 +649,7 @@ echo '{"version": 1}' >"${T}/empty.json"
 # not have is listed and left out.
 jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew.formulae = ["fd", "someone/tools/lint"]
     | .settings.keybindings["org.gnome.desktop.wm.keybindings"].close = ["<Super>c"]
-    | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"]}
+    | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"], "rest-apps": ["org.gnome.Nautilus.desktop"], "pairs": true}
     | .settings.pointer = {"shake": "off", "dense": false}
     | .settings.glass = {"material": "frost", "solid": true}
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
@@ -682,6 +685,9 @@ grep -qxF '  ~ the glass'"'"'s material: "frost", in place of "clear"' <<<"${out
 grep -qxF "  ~ the glass's solid: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the tiling's window-gap: 20, in place of 12" <<<"${out}"
 grep -qxF "  ~ the tiling's animation-time: 0.5, in place of 0.25" <<<"${out}"
+# A list of apps resting (a list of launchers by ID) is read, not refused as a list of colours
+grep -qxF "  ~ the tiling's rest-apps: [\"org.gnome.Nautilus.desktop\"], in place of []" <<<"${out}"
+grep -qxF "  ~ the tiling's pairs: true, in place of false" <<<"${out}"
 grep -qxF "  ! the tiling's workspace-colors: [\"\",\"#314e6c\"]: this machine's tiling has no such setting" <<<"${out}"
 grep -qxF "  ~ the screen's round-corners: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the audio module's pause-on-unplug: false, in place of true" <<<"${out}"
