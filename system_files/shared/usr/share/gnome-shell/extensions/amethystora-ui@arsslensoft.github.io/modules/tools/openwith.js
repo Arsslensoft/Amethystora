@@ -19,16 +19,13 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {tally} from '../lib/tally.js';
-import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, newest, readLimited, readOpens} from './openwithrules.js';
+import {RecentList} from '../lib/recentlist.js';
+import {ASK_AFTER, MAX_BYTES, NEVER, appKey, appOfCommand, kindKey, newest, readOpens} from './openwithrules.js';
 import {run} from './run.js';
 
 const KEY = 'open-with-ask';
 // The list changes in bursts (an app writes it two or three times for one file): read this long after the last (ms)
 const SETTLE_MS = 1500;
-
-const DECODER = new TextDecoder();
-// The list is read this many bytes at a time
-const CHUNK = 64 * 1024;
 
 // The newest time read, kept across the lock (which stops the module): what came before it was counted, or was before
 let seen = null;
@@ -66,6 +63,8 @@ export class OpenWith {
             return;
         this._file = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
         this._cancellable = new Gio.Cancellable();
+        // Read by the shared reader (lib/recentlist.js): no plain file, or over the limit, is not read
+        this._list = new RecentList(this._file, () => this._tell('is not a plain file, or is over'));
         try {
             this._monitor = this._file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, this._cancellable);
         } catch (e) {
@@ -105,81 +104,6 @@ export class OpenWith {
         });
     }
 
-    // The list's text; '' when there is none yet, null when it cannot be read or is not fit to read on the main thread: not a
-    // plain file (a link, a device, a pipe), or more than MAX_BYTES. The bytes are read through a stream that stops at the
-    // limit, whatever the file has become since it was looked at
-    async _load() {
-        const cancellable = this._cancellable;
-        let stream = null;
-        try {
-            const info = await new Promise((resolve, reject) => this._file.query_info_async('standard::type,standard::size',
-                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_LOW, cancellable, (file, result) => {
-                    try {
-                        resolve(file.query_info_finish(result));
-                    } catch (e) {
-                        reject(e);
-                    }
-                }));
-            if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > MAX_BYTES) {
-                this._tell('is not a plain file, or is over');
-                return null;
-            }
-            stream = await this._open(cancellable);
-            const bytes = await readLimited(() => new Promise((resolve, reject) => stream.read_bytes_async(CHUNK, GLib.PRIORITY_LOW,
-                cancellable, (source, result) => {
-                    try {
-                        const chunk = source.read_bytes_finish(result);
-                        resolve(chunk.get_size() === 0 ? null : chunk.toArray());
-                    } catch (e) {
-                        reject(e);
-                    }
-                })));
-            if (bytes === null) {
-                this._tell('is not a plain file, or is over');
-                return null;
-            }
-            return DECODER.decode(bytes);
-        } catch (e) {
-            // No list yet: everything in the one to come is new
-            return e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND) ? '' : null;
-        } finally {
-            stream?.close_async(GLib.PRIORITY_LOW, null, (s, result) => {
-                try {
-                    s.close_finish(result);
-                } catch {}
-            });
-        }
-    }
-
-    // The file's stream. An open that blocks (a pipe put in the file's place after it was looked at) does not answer a
-    // cancel: the promise ends with it all the same, so that no read waits behind it, and a stream that comes later is closed
-    _open(cancellable) {
-        return new Promise((resolve, reject) => {
-            let over = false;
-            const id = cancellable.connect(() => {
-                over = true;
-                reject(new Error('cancelled'));
-            });
-            this._file.read_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
-                if (!over)
-                    cancellable.disconnect(id);
-                try {
-                    const stream = file.read_finish(result);
-                    if (over)
-                        stream.close_async(GLib.PRIORITY_LOW, null, null);
-                    else
-                        resolve(stream);
-                } catch (e) {
-                    if (!over)
-                        reject(e);
-                }
-            });
-            // Cancelled already: the handler has run
-            if (cancellable.is_cancelled() && !over)
-                reject(new Error('cancelled'));
-        });
-    }
-
     // Said once a session: the list was not read (no path, no content)
     _tell(why) {
         if (toldBig)
@@ -193,7 +117,7 @@ export class OpenWith {
         const cancellable = this._cancellable;
         if (!cancellable)
             return [];
-        const text = await this._load();
+        const text = await this._list.load(cancellable);
         if (text === null || cancellable.is_cancelled())
             return [];
         const first = seen === null;

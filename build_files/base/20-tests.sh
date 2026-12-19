@@ -987,6 +987,16 @@ done
 # none of their files blocks the shell or writes anything (the counts go through lib/tally.js), and none logs what a notification
 # said: Memory means never written
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-notify-logic.mjs
+# The recent-files list both R8-13 and R8-15 read (modules/lib/recentlist.js): a scan linear in the text, its entities, a bounded read, and
+# under gjs a link to /dev/zero, a pipe, a directory and a big file refused unread; nothing in either file waits for the disk
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recentlist.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-recentlist-gio.mjs
+for file in recentlist recentscan; do
+    if grep -nE "[a-z]_sync\(|file_get_contents|load_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/lib/${file}.js"; then
+        echo "lib/${file}.js blocks the shell"
+        exit 1
+    fi
+done
 PILL_NOTIFY=(dismisshub dismissed justdismissed keyboard listrow notifylogic quietignored saved)
 for file in "${PILL_NOTIFY[@]}"; do
     test -s "${UI_EXTENSION}/modules/pill/${file}.js"

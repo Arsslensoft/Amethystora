@@ -3,6 +3,8 @@
 // save and how its folder is named (R8-15). No gi import, so that build_files/shared/test-notify-logic.mjs runs them
 // under node.
 
+import {attributeOf, nextBookmark} from '../lib/recentscan.js';
+
 // R8-23: the last few a person dismissed, each for ten minutes
 export const KEEP = 5;
 export const KEEP_MS = 10 * 60 * 1000;
@@ -60,17 +62,21 @@ export function isReply(label, ours = []) {
     return [...REPLY_WORDS, ...ours.map(w => w.toLocaleLowerCase())].some(w => word === w || word.startsWith(`${w} `));
 }
 
-// R8-15: the bookmarks of a recent-files list (XBEL, as GLib's GBookmarkFile writes it): [{href, added}], added in ms
+// R8-15: the bookmarks of a recent-files list (XBEL, as GLib's GBookmarkFile writes it): [{href, added}], added in ms. The scan is
+// lib/recentscan.js's, linear in the text however the list is made; an address comes with its XML entities decoded (a name with
+// & or ' is written &amp; and &apos;)
 export function bookmarksOf(text) {
     const found = [];
     if (typeof text !== 'string')
         return found;
-    const tag = /<bookmark\s([^>]*)>/g;
-    let match;
-    while ((match = tag.exec(text)) !== null) {
-        const attrs = match[1];
-        const href = /\bhref="([^"]*)"/.exec(attrs)?.[1];
-        const added = Date.parse(/\badded="([^"]*)"/.exec(attrs)?.[1] ?? '');
+    let at = 0;
+    for (;;) {
+        const tag = nextBookmark(text, at);
+        if (!tag)
+            break;
+        at = tag.end + 1;
+        const href = attributeOf(tag.attributes, 'href');
+        const added = Date.parse(attributeOf(tag.attributes, 'added'));
         if (href && Number.isFinite(added))
             found.push({href, added});
     }

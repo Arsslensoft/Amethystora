@@ -16,6 +16,7 @@ import GLib from 'gi://GLib';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {RecentList} from '../lib/recentlist.js';
 import {addedSince, bookmarksOf, folderOf, nameOf, newestAdded, savedPath} from './notifylogic.js';
 import {plain} from './text.js';
 
@@ -23,8 +24,6 @@ import {plain} from './text.js';
 // list is read at most this often (ms), however often it is written
 const SETTLE = 600;
 const EVERY = 5000;
-// A list longer than this is not read (the lists keep a few hundred entries, some tens of kilobytes)
-const MOST = 4 * 1024 * 1024;
 // A file counts as just saved for this long after its birth (or last change), and the pill says so this long (s)
 const WITHIN = 120 * 1000;
 const SAID = 8;
@@ -98,10 +97,12 @@ export class Saved {
             for (const info of infos) {
                 const list = Gio.File.new_for_path(GLib.build_filenamev([this._home, '.var', 'app', info.get_name(), 'data',
                     'recently-used.xbel']));
-                list.query_info_async('standard::type', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable,
+                // Not through a link: an app owns its own folder, and a link in it is not a list
+                list.query_info_async('standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_LOW, cancellable,
                     (file, answer) => {
                         try {
-                            file.query_info_finish(answer);
+                            if (file.query_info_finish(answer).get_file_type() !== Gio.FileType.REGULAR)
+                                return;
                         } catch {
                             return;
                         }
@@ -122,7 +123,7 @@ export class Saved {
         } catch {
             return;
         }
-        this._lists.set(path, {monitor, newest: Date.now(), timer: 0, last: 0});
+        this._lists.set(path, {monitor, newest: Date.now(), timer: 0, last: 0, reader: new RecentList(Gio.File.new_for_path(path))});
         monitor.connectObject('changed', (m, file, other, event) => {
             if (CHANGES.includes(event))
                 this._changed(path);
@@ -139,33 +140,28 @@ export class Saved {
         list.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, wait, () => {
             list.timer = 0;
             list.last = GLib.get_monotonic_time() / 1000;
-            this._read(path);
+            this._read(path).catch(e => console.warn(`Amethystora UI: a list of recent files could not be read: ${e.message}`));
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    _read(path) {
+    // The list's text through the shared reader (lib/recentlist.js: a plain file of a limited size, taken in a limited number
+    // of bytes, never a link, a pipe or a device); '' or null says nothing to look at
+    async _read(path) {
         const cancellable = this._cancellable;
-        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
-            // The module stopped, or stopped and started again (a lock), while this was reading: it is not this one's list
-            if (this._cancellable !== cancellable)
-                return;
-            let bytes;
-            try {
-                [, bytes] = file.load_contents_finish(result);
-            } catch {
-                return;
-            }
-            const list = this._lists?.get(path);
-            if (!list || bytes.length > MOST)
-                return;
-            const marks = bookmarksOf(new TextDecoder().decode(bytes));
-            const since = list.newest;
-            list.newest = Math.max(list.newest, newestAdded(marks));
-            const fresh = addedSince(marks, since, Date.now()).slice(0, LOOKED);
-            if (fresh.length > 0 && !this._quiet())
-                this._look(fresh.map(mark => savedPath(mark.href, this._home)).filter(Boolean), cancellable);
-        });
+        const list = this._lists?.get(path);
+        if (!list)
+            return;
+        const text = await list.reader.load(cancellable);
+        // The module stopped, or stopped and started again (a lock), while this was reading: it is not this one's list
+        if (!text || this._cancellable !== cancellable || this._lists?.get(path) !== list)
+            return;
+        const marks = bookmarksOf(text);
+        const since = list.newest;
+        list.newest = Math.max(list.newest, newestAdded(marks));
+        const fresh = addedSince(marks, since, Date.now()).slice(0, LOOKED);
+        if (fresh.length > 0 && !this._quiet())
+            this._look(fresh.map(mark => savedPath(mark.href, this._home)).filter(Boolean), cancellable);
     }
 
     // The first of PATHS (newest first) that is a file made or changed in the last two minutes: the pill says so
@@ -222,6 +218,6 @@ export class Saved {
 
     // For the suites: reads the list at PATH now, as a change would
     readForTest(path) {
-        this._read(path);
+        return this._read(path);
     }
 }

@@ -184,6 +184,27 @@ same('not in a hidden folder, not outside the home, not an odd address',
 same('the folder\'s name, Home for the home', [logic.folderOf('/home/p/Documents/a.pdf', '/home/p', 'Home'), logic.folderOf('/home/p/a.pdf', '/home/p', 'Home'),
     logic.folderOf('/home/p/a/b/c.pdf', '/home/p/', 'Home'), logic.nameOf('/home/p/a/b.pdf')], ['Documents', 'Home', 'b', 'b.pdf']);
 
+// --- The list is a file anyone can write: a name with & or ', and text made to cost time ----------------------------------------
+const listed = `<xbel><bookmark href="file:///home/p/Documents/Tom%20&amp;%20Jerry&apos;s.odt" added="2026-12-19T10:00:00Z"/>
+<bookmark href="file:///home/p/a&amp;amp;b.txt" added="2026-12-19T10:00:00Z"/><bookmark href="file:///home/p/%26&#38;&#x26;.txt" added="2026-12-19T10:00:00Z"/></xbel>`;
+same('the entities of an address are decoded, once', logic.bookmarksOf(listed).map(m => logic.savedPath(m.href, '/home/p')),
+    ["/home/p/Documents/Tom & Jerry's.odt", '/home/p/a&amp;b.txt', '/home/p/&&&.txt']);
+for (const [what, text] of [['tags never closed', '<bookmark '.repeat(100000)], ['an attribute never closed', `<bookmark href="${'x'.repeat(1 << 20)}`],
+    ['bookmarks of one open quote', '<bookmark href="'.repeat(60000)], ['tags and no ends', '<bookmark a="1" '.repeat(60000)]]) {
+    const began = Date.now();
+    const found = logic.bookmarksOf(text);
+    const took = Date.now() - began;
+    same(`${what}: about 1 MiB is read in well under a second (${took} ms)`, [took < 300, found.length], [true, 0]);
+}
+{
+    // A well-formed list at the cap: some 31,000 bookmarks
+    const line = '<bookmark href="file:///home/p/Documents/file-0000.odt" added="2026-12-19T10:00:00Z" modified="2026-12-19T10:00:00Z" visited="2026-12-19T10:00:00Z"><info/></bookmark>\n';
+    const big = line.repeat(Math.floor(4 * 1024 * 1024 / line.length));
+    const began = Date.now();
+    const found = logic.bookmarksOf(big);
+    same(`a list at the cap is read in well under a second (${Date.now() - began} ms)`, [Date.now() - began < 500, found.length > 20000], [true, true]);
+}
+
 if (failures.length > 0)
     throw new Error(`test-notify-logic: ${failures.length} of ${count} failed:\n${failures.join('\n')}`);
 say(`test-notify-logic: ${count} checks ok`);
