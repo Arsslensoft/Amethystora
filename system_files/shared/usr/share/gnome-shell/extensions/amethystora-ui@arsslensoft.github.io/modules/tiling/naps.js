@@ -27,6 +27,7 @@ import GLib from 'gi://GLib';
 import Gvc from 'gi://Gvc';
 import Shell from 'gi://Shell';
 
+import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
@@ -238,6 +239,8 @@ const lines = new Map();
 export const frozen = new Set();
 let listed = Promise.resolve();
 let recovered = false;
+// The shell is going away: nothing freezes from then on
+let closing = false;
 
 function queued(scope, job) {
     const run = (lines.get(scope) ?? Promise.resolve()).then(job);
@@ -286,6 +289,8 @@ function writeList() {
 // Freeze a scope, after it is on the list; false (and off the list) when the list could not be written or the kernel refused
 export function freeze(scope) {
     return queued(scope, async () => {
+        if (closing)
+            return false;
         frozen.add(scope);
         if (!await writeList()) {
             // Nothing frozen is left unrecorded: a crash could not thaw it
@@ -317,6 +322,7 @@ export function thaw(scope) {
 // kernel's own files; the only blocking write here, and only at the end). systemd thaws a unit it froze itself before
 // stopping it; whether it does for a scope frozen by a write to cgroup.freeze is not known, so this does not rely on it
 export function thawNow() {
+    closing = true;
     for (const scope of [...frozen]) {
         try {
             const stream = Gio.File.new_for_path(`/sys/fs/cgroup${scope}/cgroup.freeze`).append_to(Gio.FileCreateFlags.NONE, null);
@@ -364,6 +370,7 @@ export class Naps {
         this._pending = new Map();
         // For a test: the battery as it would be
         this.battery = null;
+        this._injections = null;
         this._listening = false;
         this._unlisten = null;
         this._listened = null;
@@ -392,9 +399,12 @@ export class Naps {
                 this._wake(app.get_id());
         }, 'startup-sequence-changed', (t, sequence) => {
             // Something is starting that app (the dock's New Window, a link, a file): it must answer
+            // One that names no app (a link from an app that makes no launch of its own) may be for any of them
             const launch = sequence.get_application_id();
             if (launch)
                 this._wake(launch.split('/').pop());
+            else
+                this._wakeResting();
         }, this);
         global.display.connectObject('window-created', (d, window) => {
             const app = tracker.get_window_app(window);
@@ -402,7 +412,14 @@ export class Naps {
                 this._wake(app.get_id());
         }, this);
         // The overview shows every window: none is off the screen, and a close from it must be answered
-        Main.overview.connectObject('showing', () => this.wakeAll(), this);
+        Main.overview.connectObject('showing', () => this._wakeResting(), this);
+        // The dock's and the overview's Quit asks every window of the app to close: it must answer
+        const naps = this;
+        this._injections = new InjectionManager();
+        this._injections.overrideMethod(Shell.App.prototype, 'request_quit', original => function (...args) {
+            naps._wake(this.get_id());
+            return original.apply(this, args);
+        });
         global.connectObject('shutdown', () => thawNow(), this);
         Main.panel.statusArea.dateMenu?.menu?.connectObject('open-state-changed', (menu, open) => {
             if (open)
@@ -422,6 +439,8 @@ export class Naps {
         Shell.WindowTracker.get_default().disconnectObject(this);
         global.display.disconnectObject(this);
         global.disconnectObject(this);
+        this._injections?.clear();
+        this._injections = null;
         Main.overview.disconnectObject(this);
         Main.panel.statusArea.dateMenu?.menu?.disconnectObject(this);
         Main.overview.searchController?.disconnectObject(this);
@@ -567,7 +586,7 @@ export class Naps {
 
     // Still wanted: not woken, not disabled, the switch still on
     _wanted(id, ticket) {
-        return !this._disabled && this._pending.get(id) === ticket && this._on;
+        return !closing && !this._disabled && this._pending.get(id) === ticket && this._on;
     }
 
     // Every window of the app is still off the screen, and the app is not the one in front
@@ -594,6 +613,8 @@ export class Naps {
     }
 
     async _restWith(id, app, ticket) {
+        if (closing)
+            return;
         this._shellScope ??= (await readLater('/proc/self/cgroup') ?? '').split('\n').find(l => l.startsWith('0::'))?.slice(3).trim() ?? '';
         const pids = [...new Set(app.get_windows().map(w => w.get_pid()).filter(pid => pid > 0))];
         const scopes = new Set(), sessions = new Set();
@@ -696,6 +717,12 @@ export class Naps {
             if (!ids || ids.has(id))
                 this._wake(id);
         }
+    }
+
+    // Those frozen or about to be (not the ones still counting down: their time is not lost)
+    _wakeResting() {
+        for (const id of [...this._resting.keys(), ...this._pending.keys()])
+            this._wake(id);
     }
 
     wakeAll() {

@@ -9,7 +9,7 @@
 // all: the display's accelerator-activated says the person pressed one; the first window to open in five seconds takes
 // it), a window of the focused window's app or one transient for it (Ctrl+N, a dialog), a
 // window started from the focused window (a command typed in a terminal): its process descends from the focused
-// one's, a window a rule of the person's gives the keyboard, and a prompt (a keyring, a password, a portal's dialog:
+// one's, a window a rule of the person's gives the keyboard, and a prompt (a keyring, a password, an askpass:
 // isPrompt) which a person waits for. A window with a parent from another app, and a dialog, are held like any other.
 //
 // An activation token of Wayland (id <uuid>_TIME<n>) says nothing: every gtk_window_present() makes one, and Mutter
@@ -75,9 +75,9 @@ export function launched(sequences, startupId, appId, now, lastInput = null) {
     return false;
 }
 
-// Whether a window is a prompt a person waits for (a keyring or a password asked for, a portal's dialog, an askpass),
-// by its class and its sandboxed app id: it comes forward whoever asked
-const PROMPTS = /^(?:gcr-prompter|gcr-viewer|org\.gnome\.keyring\.[a-z.]*|gnome-keyring[a-z-]*|xdg-desktop-portal[a-z-]*|org\.freedesktop\.impl\.portal\.[A-Za-z.]*|org\.freedesktop\.portal\.[A-Za-z.]*|pinentry[a-z0-9-]*|[a-z0-9-]*ssh-askpass[a-z0-9-]*|polkit[a-z0-9-]*|org\.freedesktop\.policykit1[a-z.0-9-]*|org\.kde\.polkit[a-z.0-9-]*|org\.gnome\.seahorse[a-z.]*)$/i;
+// Whether a window is a prompt a person waits for (a keyring or a password asked for, an askpass), by its class and its
+// sandboxed app id: it comes forward whoever asked. A portal's dialog (a file chooser) is not: it is held like the app's own
+const PROMPTS = /^(?:gcr-prompter|gcr-viewer|org\.gnome\.keyring\.[a-z.]*|gnome-keyring[a-z-]*|pinentry[a-z0-9-]*|[a-z0-9-]*ssh-askpass[a-z0-9-]*|polkit[a-z0-9-]*|org\.freedesktop\.policykit1[a-z.0-9-]*|org\.kde\.polkit[a-z.0-9-]*|org\.gnome\.seahorse[a-z.]*)$/i;
 export function isPrompt(wmClass, appId) {
     return [wmClass, appId].some(name => !!name && PROMPTS.test(name.replace(/\.desktop$/, '')));
 }
@@ -180,6 +180,15 @@ export class Arrivals {
         });
     }
 
+    // A window the strip took for one to tile turned out to be a dialog (it has its parent now): judged when Mutter
+    // gives it the keyboard
+    lazily(info) {
+        if (info.arrival && !info.arrival.decided) {
+            info.arrival.lazy = true;
+            info.arrival.at = now();
+        }
+    }
+
     // Whether a window waits and the pill has said so (the pill holds one line at a time: others leave it be)
     anyTold() {
         for (const info of this._engine._info?.values() ?? []) {
@@ -209,7 +218,12 @@ export class Arrivals {
         arrival.held = !!arrival.from && this._typing() && !this._asked(window, arrival);
         if (arrival.held) {
             // Mutter activating it through a valid token moves its user time: then the person asked after all
+            // Mutter's activation by a token sets the window's user time to the token's own time; a key or a button on the
+            // window, or an X11 app writing its time, moves it too, and is not that
             window.connectObject('notify::user-time', () => {
+                const time = window.get_user_time();
+                if (!this._launches.some(launch => launch.timestamp === time))
+                    return;
                 arrival.activated = true;
                 this.release(window, info, {focus: false});
             }, arrival);

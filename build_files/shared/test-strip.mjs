@@ -83,8 +83,9 @@ const config = {config: {keepTyping: true}};
     check(A.launched([token(9600, '/a/org.mozilla.firefox.desktop')], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a token that names the window\'s app is that app\'s');
     check(A.launched([token(9600)], token(9600).id, null, 10000, 9500), 'a token that is the window\'s startup id');
     // Prompts come forward whoever asked
-    check(A.isPrompt('Gcr-prompter', null) && A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome') && A.isPrompt('Xdg-desktop-portal-gtk', null) &&
-        A.isPrompt('pinentry-gnome3', null) && A.isPrompt('ssh-askpass', null) && A.isPrompt('x11-ssh-askpass', null), 'keyring, portal, pinentry and askpass prompts');
+    check(A.isPrompt('Gcr-prompter', null) && A.isPrompt('Polkit-gnome-authentication-agent-1', null) &&
+        A.isPrompt('pinentry-gnome3', null) && A.isPrompt('ssh-askpass', null) && A.isPrompt('x11-ssh-askpass', null), 'keyring, polkit, pinentry and askpass prompts');
+    check(!A.isPrompt('Xdg-desktop-portal-gtk', null) && !A.isPrompt(null, 'org.freedesktop.impl.portal.desktop.gnome'), 'a portal\'s dialog is held like any');
     check(!A.isPrompt('firefox', 'org.mozilla.firefox') && !A.isPrompt('kitty', null) && !A.isPrompt(null, null), 'an ordinary window is no prompt');
     check(A.SHORTCUT_MS === 5000, 'a shortcut of the person\'s asks for five seconds, of one window');
     // The parent in /proc/PID/stat, whatever the program's name holds
@@ -316,7 +317,7 @@ const config = {config: {keepTyping: true}};
             build_filenamev: parts => parts.join('/'), get_user_runtime_dir: () => '/run/user/1000', PRIORITY_DEFAULT: 0, PRIORITY_LOW: 1,
             Bytes: class { constructor(data) { this.data = data; } },
         },
-        'gi://Gvc': {}, 'gi://Shell': {},
+        'gi://Gvc': {}, 'gi://Shell': {}, 'resource:///org/gnome/shell/extensions/extension.js': {InjectionManager: class {}},
         'resource:///org/gnome/shell/ui/main.js': {}, 'resource:///org/gnome/shell/ui/status/volume.js': {},
         './config.js': {config: {restHidden: false, restApps: []}},
     });
@@ -370,12 +371,6 @@ const config = {config: {keepTyping: true}};
     writes.length = 0;
     check(await N.freeze(scope) === false && !writes.some(w => w[0] === file) && N.frozen.size === 0, 'no list, no freeze');
     failList = false;
-    // The shell is going away: all that is frozen is thawed before it returns
-    await N.freeze(scope);
-    writes.length = 0;
-    N.thawNow();
-    check(writes.length === 1 && writes[0][0] === file && writes[0][1] === '0' && N.frozen.size === 0 && !files.has('/run/user/1000/amethystora/resting'), 'thawed at once at the end');
-    await N.freeze(scope);
     // A shell that died with the scope frozen: the next one thaws what the list names, and only app scopes, then removes the list
     const D = await load('naps.js', stands());
     files.set('/run/user/1000/amethystora/resting', `${scope}\n/sys/../etc/passwd\n${slice}/../x.scope\nnot a path\n`);
@@ -388,6 +383,14 @@ const config = {config: {keepTyping: true}};
     writes.length = 0;
     await D.recover();
     check(writes.length === 0, 'looked for once a run');
+    // The shell is going away: all that is frozen is thawed before it returns, and nothing freezes after
+    const T = await load('naps.js', stands());
+    await T.freeze(scope);
+    writes.length = 0;
+    T.thawNow();
+    check(writes.length === 1 && writes[0][0] === file && writes[0][1] === '0' && T.frozen.size === 0 && !files.has('/run/user/1000/amethystora/resting'), 'thawed at once at the end');
+    writes.length = 0;
+    check(await T.freeze(scope) === false && writes.length === 0, 'nothing freezes once the shell is going');
     // The code never blocks and reads the freezer only through Gio
     const code = fs.readFileSync(new URL('naps.js', TILING), 'utf8');
     check(!/get_property|_cameraMonitor\?\.cameras_in_use \?\? false/.test(code) && /camera: cameraUse \?\? true/.test(code), 'unknown camera or screen counts as in use');

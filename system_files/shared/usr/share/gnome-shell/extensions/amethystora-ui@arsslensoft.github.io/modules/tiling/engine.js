@@ -362,9 +362,12 @@ export class Engine {
             if (!info.fresh || !this._info?.has(window))
                 return;
             info.fresh = false;
-            // A dialog says whose it is after it is made: it floats, as GNOME has it
-            if (!this.tileable(window))
+            // A dialog says whose it is after it is made: it floats, as GNOME has it, and is judged for the keyboard when
+            // Mutter gives it
+            if (!this.tileable(window)) {
+                this.arrivals?.lazily(info);
                 return;
+            }
             // A window a saved set is opening goes to the set's workspace and its place there (workspaces/sets.js)
             const claim = this.tiling._ext.modules?.get('workspaces')?.claim?.(window);
             if (claim && this.placeClaimed(window, claim, {drawn})) {

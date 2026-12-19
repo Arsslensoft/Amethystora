@@ -145,11 +145,14 @@ export class Whole {
             const source = window.get_compositor_private();
             if (!rect || !source)
                 return null;
+            // The frame is the same size on the screen however far the strip is zoomed out, and it is drawn outside the
+            // window: the card is larger by the frame on every side, so the window inside it is whole
+            const frameWidth = Math.ceil(FRAME / place.scale);
             const card = new St.Button({
                 style_class: 'amethystora-tiling-whole-card', reactive: true, can_focus: false,
-                x: rect.x - left, y: rect.y - monitor.y, width: rect.width, height: rect.height,
-                // The frame is the same size on the screen however far the strip is zoomed out
-                style: `border-width: ${Math.ceil(FRAME / place.scale)}px; border-radius: ${Math.ceil(CORNER / place.scale)}px;`,
+                x: rect.x - left - frameWidth, y: rect.y - monitor.y - frameWidth,
+                width: rect.width + 2 * frameWidth, height: rect.height + 2 * frameWidth,
+                style: `border-width: ${frameWidth}px; border-radius: ${Math.ceil(CORNER / place.scale)}px;`,
             });
             const inner = new St.Widget({clip_to_allocation: true, width: rect.width, height: rect.height});
             card.set_child(inner);
@@ -178,6 +181,7 @@ export class Whole {
                     this._rest(entry);
             });
             board.add_child(card);
+            entry.board = board;
             return entry;
         }).filter(Boolean);
 
@@ -195,7 +199,7 @@ export class Whole {
         const grab = Main.pushModal(actor, {actionMode: Shell.ActionMode.POPUP});
         engine.boxHidden++;
         engine.updateBox(strip);
-        const view = {strip, actor, board, background, cards, find, grab, chosen: cards.findIndex(c => c.window === strip.selected), scale: place.scale};
+        const view = {strip, actor, board, background, cards, find, grab, opened: false, chosen: cards.findIndex(c => c.window === strip.selected), scale: place.scale};
         this._view = view;
         // A window that closes loses its card
         for (const entry of cards)
@@ -226,7 +230,10 @@ export class Whole {
         board.ease({
             x: place.x, y: place.y, scale_x: place.scale, scale_y: place.scale,
             duration: OPEN_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this._stills(view),
+            onComplete: () => {
+                view.opened = true;
+                this._stills(view);
+            },
         });
         return true;
     }
@@ -245,11 +252,16 @@ export class Whole {
                 return GLib.SOURCE_REMOVE;
             }
             try {
-                if (current && !current.gone && !current.live) {
-                    // A clone is photographed once it has been laid out: before that it paints nothing
-                    if (!(current.drawing.has_allocation() && current.inner.has_allocation()) && ++tries < ALLOCATION_TRIES)
-                        return GLib.SOURCE_CONTINUE;
-                    this._photograph(current);
+                if (current && !current.gone && !current.live && !current.done) {
+                    // A clone is photographed once it has been laid out: before that it paints nothing; one that is
+                    // not after ALLOCATION_TRIES steps is left live
+                    if (!(current.drawing.has_allocation() && current.inner.has_allocation())) {
+                        if (++tries < ALLOCATION_TRIES)
+                            return GLib.SOURCE_CONTINUE;
+                        current.live = true;
+                    } else {
+                        this._photograph(current);
+                    }
                 }
                 current = null;
                 tries = 0;
@@ -295,8 +307,16 @@ export class Whole {
 
     // A far card the pointer has left: its clone is photographed again, and goes
     _rest(entry) {
-        if (!this._view || entry.gone || !entry.drawing?.has_allocation())
+        const view = this._view;
+        if (!view || entry.gone || !entry.drawing?.has_allocation())
             return;
+        if (!view.opened) {
+            // The view is still fading in: no picture of it now; the card goes back to waiting for its turn
+            entry.drawing.destroy();
+            entry.drawing = null;
+            entry.live = false;
+            return;
+        }
         this._photograph(entry);
     }
 
@@ -394,10 +414,13 @@ export class Whole {
     _mark() {
         const view = this._view;
         view.cards.forEach((card, i) => {
-            if (i === view.chosen)
+            if (i === view.chosen) {
                 card.card.add_style_pseudo_class('checked');
-            else
+                // Its frame is over the neighbours', which it reaches into when the strip is far zoomed out
+                card.board?.set_child_above_sibling(card.card, null);
+            } else {
                 card.card.remove_style_pseudo_class('checked');
+            }
         });
     }
 
