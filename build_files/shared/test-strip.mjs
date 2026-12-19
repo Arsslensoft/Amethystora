@@ -53,7 +53,7 @@ const config = {config: {keepTyping: true}};
         'gi://Gio': {}, 'gi://GLib': {get_monotonic_time: () => 0}, 'gi://Shell': {},
         'resource:///org/gnome/shell/extensions/extension.js': gettext,
         'resource:///org/gnome/shell/ui/main.js': {},
-        './config.js': config,
+        './config.js': {...config, ruleFor: () => null},
     });
     // Mutter's times are 32-bit milliseconds, and wrap
     check(A.since(1000, 400) === 600, 'since: a plain difference');
@@ -69,7 +69,16 @@ const config = {config: {keepTyping: true}};
     check(!A.launched(seqs, null, 'org.gnome.TextEditor.desktop', 20000), 'a launch older than 15 s');
     check(!A.launched(seqs, null, 'org.gnome.Software.desktop', 10000), 'another app\'s launch');
     check(!A.launched([], 'x', 'y', 10), 'no launch at all');
-    check(!A.launched([{id: 'x', app: null, timestamp: 0}], null, null, 10), 'nothing to match');
+    check(!A.launched([{id: 'x', app: '/a/b.desktop', timestamp: 0}], null, null, 10, 5), 'nothing to match');
+    // A token's launch often names no app: it asks for whatever opens soon after
+    check(A.launched([{id: 'x', app: null, timestamp: 9000}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a launch that names no app');
+    check(!A.launched([{id: 'x', app: null, timestamp: 100}], null, 'org.mozilla.firefox.desktop', 20000, 9500), 'a nameless launch older than 15 s');
+    // Mutter's own rule: a launch that began at or after the last input, whatever its app
+    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9000}], null, 'c.desktop', 10000, 9000), 'a launch at the last input');
+    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9100}], null, 'c.desktop', 10000, 9000), 'a launch after the last input');
+    check(!A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 8000}], null, 'c.desktop', 10000, 9000), 'another app\'s launch before the last input');
+    check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 3}], null, 'c.desktop', 10, 0xfffffff0), 'a launch after the last input, across the wrap');
+    check(A.SHORTCUT_MS === 10000, 'a shortcut of the person\'s asks for ten seconds');
     // The parent in /proc/PID/stat, whatever the program's name holds
     check(A.parentOf('4242 (bash) S 4100 4242 4242 0 -1') === 4100, 'stat: plain');
     check(A.parentOf('77 (my prog) (x) R 12 77 77') === 12, 'stat: a name with spaces and brackets');

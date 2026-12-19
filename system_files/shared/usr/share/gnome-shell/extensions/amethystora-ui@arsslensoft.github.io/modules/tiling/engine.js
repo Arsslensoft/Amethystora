@@ -180,6 +180,8 @@ export class Engine {
         this.screens = null;
         this.backgrounds?.disable();
         this.backgrounds = null;
+        this.arrivals?.disable();
+        this.arrivals = null;
         this.widths?.disable();
         this.widths = null;
         this.whole?.destroy();
@@ -321,17 +323,24 @@ export class Engine {
         if (window.get_window_type() !== Meta.WindowType.NORMAL)
             return;
         const info = this._track(window);
-        if (!this.tileable(window))
+        if (!this.tileable(window)) {
+            // A sticky window takes the keyboard as GNOME has it, unless it opened unasked while the person typed. One with
+            // a parent, and a previewer, are left to Mutter
+            if (!window.get_transient_for() && !isPreviewer(window)) {
+                this.arrivals?.noted(window, info);
+                this.arrivals?.held(window, info);
+            }
             return;
+        }
         info.fresh = true;
-        this.arrivals.noted(window, info);
+        this.arrivals?.noted(window, info);
         // Every new tiled window gets the keyboard once it is drawn, whatever GNOME thought of its asking, unless
         // a rule opened it on another workspace without going there, or it opened unasked while the person typed
         let drawn = false;
         window.get_compositor_private()?.connectObject('first-frame', () => {
             drawn = true;
             if (!info.fresh && !info.elsewhere && (this.isTiled(window) || this.floating.has(window)) &&
-                !this.arrivals.held(window, info))
+                !this.arrivals?.held(window, info))
                 activate(window);
             if (info.refullscreen)
                 this._refullscreen(window, info);
@@ -356,7 +365,7 @@ export class Engine {
             if (rule.scratch_layer) {
                 this.float(window, {glide: false});
                 this._centreFloated(window, info, drawn);
-                if (drawn)
+                if (drawn && !this.arrivals?.held(window, info))
                     activate(window);
                 return;
             }
@@ -378,12 +387,12 @@ export class Engine {
             const near = strip.selected;
             const stacked = near && (position === Open.DOWN || position === Open.UP);
             // Unasked while the person types: in its place, with the strip and the keyboard left where they are
-            const held = this.arrivals.held(window, info);
+            const held = this.arrivals?.held(window, info);
             this.insert(window, strip, stacked ? {appear: true, position: Open.RIGHT, keep: held} : {appear: true, keep: held});
             if (stacked) {
                 this._after(window, info, PULL_IN, () => {
                     if (this.stripOf(window) === strip && this.stripOf(near) === strip && !window.is_fullscreen())
-                        this.insert(window, strip, {position, near, keep: this.arrivals.held(window, info)});
+                        this.insert(window, strip, {position, near, keep: this.arrivals?.held(window, info)});
                 });
             }
             // A window that opens fullscreen (a game) has been put in the strip as a normal window: it leaves
@@ -1235,12 +1244,12 @@ export class Engine {
         // A window that waits (R8-01) was given the keyboard by Mutter as it mapped: it goes back, and the strip stays.
         // Given it again after that, it is the person's doing: an ordinary window from then on
         const arriving = window ? this._info.get(window) : null;
-        if (arriving?.arrival?.held || (arriving?.fresh && arriving.arrival && !arriving.arrival.decided)) {
-            if (this.arrivals.refocus(window, arriving)) {
+        if (this.arrivals?.waiting(arriving)) {
+            if (this.arrivals?.refocus(window, arriving)) {
                 this._syncBoxes();
                 return;
             }
-            this.arrivals.release(window, arriving, {focus: false});
+            this.arrivals?.release(window, arriving, {focus: false});
         }
         if (this.session || !window) {
             this._syncBoxes();
