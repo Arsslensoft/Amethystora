@@ -10,8 +10,8 @@
   <!-- A port opened in the firewall for one window's session (amethystora-hardening hold-port): Move in from another
        computer (R9-02) and setting up with a phone (R9-14). pkexec picks the action by the helper's path and its first
        argument, so nothing else of the helper is reachable through this action. The rules are runtime-only, for the
-       connected network alone, and gone when the window ends, so each time asks for an administrator's password, kept for
-       a few minutes. Nobody away from the machine, and no rule lets anyone through without it (20-tests.sh). -->
+       connected network alone, and gone when the window ends, so each time asks for an administrator's password, and is not kept: a kept
+       authorisation would let any program of the session open the firewall again without being asked. Nobody away from the machine, and no rule lets anyone through without it (20-tests.sh). -->
   <action id="org.amethystora.hardening.hold-port">
     <description>Open one port of the firewall for a share you start</description>
     <message>Opening the firewall for a share that lasts until you close it requires authentication</message>
@@ -19,7 +19,7 @@
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-hardening</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">hold-port</annotate>

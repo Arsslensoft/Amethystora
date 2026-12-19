@@ -1195,6 +1195,9 @@ status() {
 # the share's port, for an old computer that cannot name a port; it is refused when something listens on 445.
 # Prints one line, "open INTERFACE SUBNET...", when the rules are in; a refusal says why on standard error and exits 1.
 declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598)
+# How long firewalld keeps the rules if this helper is killed where it cannot clean up (a session's own limit, and a little over): four hours
+# and five minutes for the share, fifteen minutes for the phone's page, which lives for ten
+declare -A HOLD_LIMITS=([move-in-share]=14700 [phone-setup]=900)
 HOLD_MAX=14700
 HOLD_ZONE=""
 HOLD_RULES=()
@@ -1212,12 +1215,22 @@ hold_port() {
     local -a cidrs=()
     port="${HOLD_PORTS[${name}]:-}"
     [[ -n "${port}" ]] || usage
+    HOLD_MAX="${HOLD_LIMITS[${name}]}"
     [[ -z "${standard}" || ( "${standard}" == standard && "${name}" == move-in-share ) ]] || usage
     iface="$(ip -o route show default 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')"
     [[ "${iface}" =~ ^[A-Za-z0-9_.:-]{1,15}$ ]] || { echo "This computer is not on a network, so there is nothing to open the firewall for." >&2; return 1; }
-    # The network's own addresses: the kernel's routes of that interface. Nothing wider than a /16 (or a /48) is opened to.
+    # Only a link of this computer's own: Ethernet or Wi-Fi (a device, and type 1), never a tunnel, a bridge, a VPN or a virtual link, whose
+    # network is somebody else's. The default route may be through one: then nothing is opened.
+    local sys="${ROOT}/sys/class/net/${iface}"
+    if [[ "$(cat "${sys}/type" 2>/dev/null)" != 1 || ( ! -e "${sys}/device" && ! -d "${sys}/wireless" ) || -e "${sys}/tun_flags" || -d "${sys}/bridge" ]]; then
+        echo "The way out of this computer is ${iface}, which is not an Ethernet or Wi-Fi link (a VPN, a tunnel or a virtual link). Disconnect it, or connect with Ethernet or Wi-Fi, and try again." >&2
+        return 1
+    fi
+    # The network's own addresses: the kernel's routes of that interface. Nothing wider than a /16 (or a /48) is opened to, and not the link-local
+    # network, which the share is not bound to.
     while read -r cidr; do
         [[ "${cidr}" =~ ^[0-9a-fA-F:.]+/([0-9]{1,3})$ ]] || continue
+        [[ "${cidr,,}" == fe[89ab]*:* ]] && continue
         prefix="${BASH_REMATCH[1]}"
         if [[ "${cidr}" == *:* ]]; then ((prefix >= 48 && prefix <= 128)) || continue; else ((prefix >= 16 && prefix <= 32)) || continue; fi
         cidrs+=("${cidr}")

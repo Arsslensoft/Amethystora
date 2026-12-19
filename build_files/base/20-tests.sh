@@ -1874,7 +1874,7 @@ test -x /usr/libexec/amethystora-move-in-share
 bash /ctx/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 grep -q 'exec.argv1">hold-port<' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
 grep -q '<allow_any>no</allow_any>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
-grep -q '<allow_active>auth_admin_keep</allow_active>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
+grep -q '<allow_active>auth_admin</allow_active>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
 grep -q '<allow_active>yes</allow_active>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy && false
 grep -qx '/usr/bin/smbd 44599' /usr/share/amethystora/allow.d/listeners
 test -x /usr/bin/smbd && test -x /usr/bin/pdbedit && test -x /usr/bin/avahi-publish

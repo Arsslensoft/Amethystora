@@ -79,8 +79,10 @@ when the copying there is done.
 
 - **It lasts as long as the window, and four hours at most.** Pressing Enter, closing the window, or a crash closes the
   share and takes the firewall's rule away, and a guard process makes sure nothing is left running.
-- **Only this network.** The firewall opens for this one port and for your network's own addresses, until the window
-  closes, and not past a restart. The connection is encrypted, and nobody without the code gets in.
+- **Only this network, and only Ethernet or Wi-Fi.** If your way out is a VPN or a tunnel, it refuses and says so: disconnect it first. If the network
+  changes, or the computer sleeps, the share closes too. The firewall opens for this one port and for your network's own addresses, until the window
+  closes, and not past a restart. The connection is encrypted, and nobody without the code gets in. The code is twenty characters in five groups because
+  what is recorded on the network could be tried against offline; it works once and is dead when the share closes.
 - **Only one folder is shared**, `Moved in` in your home. Nothing else on this computer can be seen through it.
 - **What was dropped is put in its folders** (Documents, Pictures, Music, Movies as Videos, Desktop and Downloads), and
   never replaces a file you have: the new one lands beside it as `report (from your old computer).docx`. Whatever it

@@ -79,7 +79,7 @@ def stray():
 conf = share.make_conf("/run/user/1/amethystora/move-in-share", "sam", "eno1", ["192.168.1.0/24", "fe80::/64"], "/home/sam/Moved in")
 for wanted in ("server min protocol = SMB3", "server smb encrypt = required", "map to guest = Never", "interfaces = eno1", "bind interfaces only = yes",
                "hosts allow = 192.168.1.0/24 fe80::/64", "hosts deny = ALL", "follow symlinks = no", "wide links = no", "smb ports = 44599",
-               "valid users = sam", "guest ok = no", "registry shares = no", "usershare max shares = 0", "disable netbios = yes",
+               "smb1 unix extensions = no", "smb3 unix extensions = no", "valid users = sam", "guest ok = no", "registry shares = no", "usershare max shares = 0", "disable netbios = yes",
                "path = /home/sam/Moved in", "passdb backend = tdbsam:/run/user/1/amethystora/move-in-share/passdb.tdb"):
     if wanted not in conf.splitlines():
         fail(f"the configuration lacks {wanted!r}")
@@ -119,8 +119,8 @@ if share.guard("/tmp") != 64 or share.guard(HOME) != 64:
 
 # --- The code ---------------------------------------------------------------------------------------------------------------------------
 codes = {share.new_code() for _ignored in range(200)}
-if len(codes) != 200 or not all(re.fullmatch(r"[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}", c) for c in codes):
-    fail("the codes are not twelve random characters in threes")
+if len(codes) != 200 or not all(re.fullmatch(r"[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){4}", c) for c in codes):
+    fail("the codes are not twenty random characters in five groups of four")
 
 # --- The time limit and the share ending by itself ----------------------------------------------------------------------------------------
 # (standard input here is /dev/null, which cannot be waited on: a pipe of our own is put in its place)
@@ -136,6 +136,44 @@ if share.wait_for_end(a, b, wake_read, 1, []) != "The share stopped by itself.":
     fail("a stopped smbd did not end the wait")
 b.kill()
 b.wait()
+# A change of network ends it, but only when the address really is not the same one a moment later; a computer that sleeps ends it
+a, b = subprocess.Popen(["sleep", "30"]), subprocess.Popen(["sleep", "30"])
+kernel, other = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+kernel.setblocking(False)
+other.send(b"x")
+asked = []
+began = time.monotonic()
+said = share.wait_for_end(a, b, wake_read, 1, [], kernel, None, lambda: asked.append(1) or False)
+if said != "The network changed, so the share was closed." or not 1.5 < time.monotonic() - began < 4 or len(asked) != 1:
+    fail(f"a changed network did not end the wait: {said!r} {asked}")
+other.send(b"x")
+asked.clear()
+began = time.monotonic()
+said = share.wait_for_end(a, b, wake_read, 0.0012, [], kernel, None, lambda: asked.append(1) or True)
+if said != "The time is up." or len(asked) != 1:
+    fail(f"the same address was taken for a change: {said!r} {asked}")
+asleep = subprocess.Popen(["bash", "-c", "echo 'x: org.freedesktop.login1.Manager.PrepareForSleep (false,)'; sleep 30"], stdout=subprocess.PIPE, text=True)
+said = share.wait_for_end(a, b, wake_read, 1, [], None, asleep, None)
+if "slept" not in said:
+    fail(f"a computer that slept did not end the wait: {said!r}")
+asleep.kill()
+asleep.wait()
+a.kill()
+b.kill()
+a.wait()
+b.wait()
+# Processes found by their configuration are ended through pidfds
+conf = os.path.join(T, "x", "smb.conf")
+sleepers = [subprocess.Popen(["python3", "-c", "import time; time.sleep(100)", conf]), subprocess.Popen(["python3", "-c", "import time; time.sleep(100)", "--configfile=" + conf])]
+time.sleep(0.3)
+found = share.with_config(conf)
+if len(found) != 2:
+    fail(f"with_config found {len(found)} of two")
+share.kill_all(found)
+if not all(wait_until(lambda p=p: p.poll() is not None, 5) for p in sleepers):
+    fail("kill_all left a process")
+if share.links_up() < 0:
+    fail("unreachable")
 
 # --- What was dropped ---------------------------------------------------------------------------------------------------------------------
 os.environ["HOME"] = home2 = os.path.join(T, "home2")
@@ -160,6 +198,8 @@ put(os.path.join(dropped, "sam/Documents/.DS_Store"))
 put(os.path.join(dropped, "sam/Documents/._report.txt"))
 put(os.path.join(home2, "Pictures", "same.jpg"), "same bytes", 1_700_000_000)
 put(os.path.join(dropped, "sam/Pictures/same.jpg"), "same bytes", 1_700_000_001)
+put(os.path.join(home2, "Pictures", "alike.jpg"), "AAAA", 1_700_000_000)
+put(os.path.join(dropped, "sam/Pictures/alike.jpg"), "BBBB", 1_700_000_000)
 put(os.path.join(dropped, "sam/Movies/film.mov"), "a film")
 put(os.path.join(dropped, "sam/Desktop/todo.txt"), "todo")
 put(os.path.join(dropped, "sam/Library/Fonts/Fine.ttf"), "font")
@@ -170,6 +210,7 @@ os.symlink("/etc/hostname", os.path.join(dropped, "sam/Documents/link-out"))
 os.environ.pop("XDG_CONFIG_HOME", None)
 counts = share.tidy(dropped)
 read = lambda *parts: open(os.path.join(home2, *parts)).read()
+read_text = lambda path: open(path).read()
 if read("Documents", "report.txt") != "mine":
     fail("a file that was here was replaced")
 if read("Documents", "report (from your old computer).txt") != "theirs, different":
@@ -178,6 +219,8 @@ if read("Documents", "letters", "a.txt") != "a letter" or read("Videos", "film.m
     fail("a folder's files were not put in this computer's folder of the kind")
 if os.path.exists(os.path.join(home2, "Pictures", "same (from your old computer).jpg")) or counts["same"] != 1:
     fail("a copy of the same file was kept")
+if read("Pictures", "alike.jpg") != "AAAA" or read("Pictures", "alike (from your old computer).jpg") != "BBBB":
+    fail("a different file with the same name, size and time was thrown away")
 fonts = os.path.join(home2, ".local", "share", "fonts", "Moved in")
 if sorted(os.listdir(fonts)) != ["Big.OTF", "Fine.ttf"] or counts["fonts"] != 2:
     fail(f"the fonts were not installed, and only the fonts: {os.listdir(fonts)}")
@@ -187,6 +230,35 @@ if not os.path.islink(os.path.join(dropped, "sam/Documents/link-out")) or os.pat
     fail("a link was followed or moved")
 if not os.path.exists(os.path.join(dropped, "sam/Applications/notes.txt")) or not os.path.exists(os.path.join(dropped, "sam/Library/Fonts/readme.txt")):
     fail("what is not known was not left where it was")
+# The share's folder is a link to the home: nothing is shared, and nothing is deleted
+home5 = os.path.join(T, "home5")
+os.makedirs(os.path.join(home5, "Documents"))
+precious = os.path.join(home5, "Documents", "precious.txt")
+put(precious, "the only copy")
+os.symlink(home5, os.path.join(home5, "Moved in"))
+try:
+    share.prepare_share(os.path.join(home5, "Moved in"))
+    fail("a link to the home was taken for the share's folder")
+except share.Problem:
+    pass
+os.environ["HOME"] = home5
+counts = share.tidy(os.path.join(home5, "Moved in"))
+if read_text(precious) != "the only copy" or sum(counts.values()):
+    fail("sorting a link to the home touched files")
+os.unlink(os.path.join(home5, "Moved in"))
+# And a file that is its own destination keeps its only name
+info = os.lstat(precious)
+counts = {"moved": 0, "same": 0, "failed": 0, "clash": 0, "left": 0, "fonts": 0}
+share.put_in(precious, info, os.path.dirname(precious), "precious.txt", counts, "from your old computer")
+if read_text(precious) != "the only copy" or counts["same"] or counts["moved"]:
+    fail("a file that is its own destination was unlinked")
+# A folder of the account's that is inside the share is not moved into itself
+os.environ["HOME"] = home5
+os.makedirs(os.path.join(home5, "Moved in", "Documents"))
+put(os.path.join(home5, "Moved in", "Documents", "inside.txt"))
+share.tidy(os.path.join(home5, "Moved in"))
+if not os.path.exists(os.path.join(home5, "Documents", "inside.txt")):
+    fail("the dropped folder was not moved")
 # Dropped at the top: the folders themselves, no home folder around them
 os.environ["HOME"] = home3 = os.path.join(T, "home3")
 top = os.path.join(home3, "Moved in")
@@ -258,7 +330,33 @@ if stray() or os.path.exists(os.path.join(LOG, "smbd.pid")):
     fail("something ran before it was asked for")
 os.environ["HOME"] = HOME
 
-for scenario in ("enter", "hangup", "killed"):
+# The share's folder is a link to the home: it ends at once, shares nothing, starts nothing, and loses nothing
+clear_log()
+keep = os.path.join(HOME, "Documents", "keep.txt")
+put(keep, "keep") if os.makedirs(os.path.dirname(keep), exist_ok=True) is None else None
+os.symlink(HOME, os.path.join(HOME, "Moved in"))
+pid, master = start()
+output, status = finish(pid, master)
+os.unlink(os.path.join(HOME, "Moved in"))
+if status != 1 or "not a folder of yours" not in output or logged("smbd.pid") is not None or logged("pkexec.argv") is not None or read_text(keep) != "keep":
+    fail(f"a link as the share's folder was not refused cleanly: {status} {output!r}")
+if os.path.exists(FOLDER) or stray():
+    fail("a refused share left something behind")
+
+# A signal while the password is being asked ends it, and the question with it
+clear_log()
+os.environ["STUB_PKEXEC_HANG"] = "1"
+pid, master = start()
+wait_until(lambda: logged("pkexec.argv") is not None, 10)
+os.kill(pid, signal.SIGTERM)
+output, status = finish(pid, master)
+del os.environ["STUB_PKEXEC_HANG"]
+if status != 1 or "Stopped before the share was opened" not in output:
+    fail(f"a signal during the password question did not end it: {status} {output!r}")
+if not wait_until(lambda: not stray() and not os.path.exists(FOLDER)) or any(c for c in os.listdir("/proc") if c.isdigit() and b"sleep\x00100" in open(f"/proc/{c}/cmdline", "rb").read()):
+    fail("the password question was left running")
+
+for scenario in ("enter", "hangup", "suspend", "killed"):
     clear_log()
     for sub in ("sam/Documents", "sam/Library/Fonts"):
         os.makedirs(os.path.join(HOME, "Moved in", sub), exist_ok=True)
@@ -268,8 +366,8 @@ for scenario in ("enter", "hangup", "killed"):
     if not code:
         fail(f"no code was shown ({scenario}): {shown!r}")
     code = code.group(1)
-    if not re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", code):
-        fail("the code is not in threes")
+    if not re.fullmatch(r"[a-z0-9]{4}(-[a-z0-9]{4}){4}", code):
+        fail("the code is not in groups of four")
     if shown.count(code) != 1:
         fail("the code was shown more than once")
     smbd, helper = int(logged("smbd.pid")), int(logged("helper.pid"))
@@ -329,6 +427,13 @@ for scenario in ("enter", "hangup", "killed"):
     if scenario == "enter":
         os.write(master, b"\n")
         output, status = finish(pid, master)
+        if "The code no longer works." not in output:
+            fail("the end did not say the code is dead")
+    elif scenario == "suspend":
+        open(os.path.join(LOG, "suspend"), "w").close()
+        output, status = finish(pid, master)
+        if "slept" not in output:
+            fail(f"a sleeping computer did not close the share: {output!r}")
     elif scenario == "hangup":
         os.close(master)
         output, status = "", None
