@@ -4,7 +4,11 @@
 # NetworkManager's check really off and on again whoever last set it, the firmware catalogue's timer, the account's
 # location), and then the machine left idle with resolved's monitor listening: every name it looks up is one the
 # list names. That last check is the one that finds the next thing nobody listed.
-# vmlab-paths: @sf/usr/libexec/amethystora-sends @sf/usr/libexec/amethystora-hardening @ui/modules/tools/reach* @ui/*quick/tv.js @sf/usr/libexec/amethystora-send-anyone @sf/usr/libexec/amethystora-camera @sf/usr/libexec/amethystora-photos @sf/usr/libexec/amethystora-translate @sf/usr/libexec/amethystora-move-in-share @sf/usr/share/amethystora/allow.d/listeners @sf/usr/share/polkit-1/actions/org.amethystora.hardening.policy apps/phone-setup/* apps/qr/*
+# Then rounds 8 and 9 used (plans/PLAN-ui-ideas-r8-r9-build.md, Tests of the constraints: Nothing leaves): the dictionary (R9-04), the share sheet
+# (R9-05), a recording (R9-06) and Set up with your phone's page (R9-14), each as a person uses it, with resolved's monitor listening and the
+# connections of the machine polled: every name asked is one the list names, and every address a new connection goes to that is not this network's
+# or the machine's own has a name asked for it that the list names. An idea the image does not have yet is skipped with a line.
+# vmlab-paths: @ui/modules/tools/share* @ui/modules/search/* @ui/modules/screenshot* @sf/usr/bin/amethystora-share @sf/usr/libexec/amethystora-record @sf/usr/libexec/amethystora-sends @sf/usr/libexec/amethystora-hardening @ui/modules/tools/reach* @ui/*quick/tv.js @sf/usr/libexec/amethystora-send-anyone @sf/usr/libexec/amethystora-camera @sf/usr/libexec/amethystora-photos @sf/usr/libexec/amethystora-translate @sf/usr/libexec/amethystora-move-in-share @sf/usr/share/amethystora/allow.d/listeners @sf/usr/share/polkit-1/actions/org.amethystora.hardening.policy apps/phone-setup/* apps/qr/*
 source "$(dirname "$0")/lib.sh"
 
 H=/usr/libexec/amethystora-hardening
@@ -148,5 +152,161 @@ kill "${MONITOR}" 2>/dev/null
 pkill -f 'resolvectl monitor' 2>/dev/null
 grep -q 'mirrors.fedoraproject.org' "${NAMES}" && not_ok "Fedora's mirror list was asked with the count off" || ok "with the count off, Fedora's mirror list is not asked"
 "${H}" set countme on
+
+# --- Rounds 8 and 9, used ------------------------------------------------------------------------------------------------
+
+SCHEMA_UI=org.gnome.shell.extensions.amethystora-ui
+HOME_DIR="/var/home/${TEST_USER}"
+OWN=/run/vmlab-44
+POLKIT=/etc/polkit-1/rules.d/00-vmlab-44-phone.rules
+HERE="$(dirname "$(readlink -f "$0")")"
+install -d -m 0755 "${OWN}"
+install -m 0644 "${HERE}/atspi.py" "${OWN}/"
+cleanup_r89() {
+    rm -f "${POLKIT}"
+    user_systemctl stop vmlab-44-primary.service vmlab-44-phone.service >/dev/null 2>&1
+    rm -f "${HOME_DIR}/Documents/vmlab-44-share.txt" "${HOME_DIR}"/Videos/vmlab-44-how-to*
+    rm -rf "${OWN}"
+}
+trap cleanup_r89 EXIT
+as_tester() { user_bus env HOME="${HOME_DIR}" USER="${TEST_USER}" LOGNAME="${TEST_USER}" "$@"; }
+keys() { python3 "${HERE}/keys.py" "$@" >/dev/null 2>&1; }
+# R9-04's key, wherever the keys group bound Super+Alt+U
+DICT="$(user_bus gsettings list-recursively 2>/dev/null | awk -v p="${SCHEMA_UI}" 'index($1, p ".") == 1 && tolower($0) ~ /<super><alt>u/ { print $1 " " $2; exit }')"
+SHARE_SHEET=false
+if [[ -x /usr/bin/amethystora-share ]] && user_bus gsettings list-keys "${SCHEMA_UI}.tools" 2>/dev/null | grep -qxF share-sheet &&
+    [[ "$(user_bus gsettings get "${SCHEMA_UI}.tools" share-sheet)" == true ]]; then
+    SHARE_SHEET=true
+fi
+USED=()
+if [[ -n "${DICT}" ]]; then USED+=(R9-04); else skip "R9-04 Look it up: no key of Amethystora UI is bound to Super+Alt+U in this image yet"; fi
+if ${SHARE_SHEET}; then USED+=(R9-05); else skip "R9-05 Share: no amethystora-share, or its share-sheet switch is off, in this image yet"; fi
+if [[ -x /usr/libexec/amethystora-record ]]; then USED+=(R9-06); else skip "R9-06 Record a how-to: no amethystora-record in this image yet"; fi
+if [[ -x /usr/bin/amethystora-phone-setup ]]; then USED+=(R9-14); else skip "R9-14 Set up with your phone: no amethystora-phone-setup in this image yet"; fi
+if ((${#USED[@]} == 0)); then
+    skip "none of R9-04, R9-05, R9-06 and R9-14 is in this image yet: nothing to use"
+    finish
+fi
+used() { [[ " ${USED[*]} " == *" $1 "* ]]; }
+# Set up with your phone asks the firewall for its port through polkit: the account is let through for that action alone while this runs
+cat >"${POLKIT}" <<EOF
+polkit.addRule(function (action, subject) {
+    if (subject.user == "${TEST_USER}" && action.id == "org.amethystora.hardening.hold-port") { return polkit.Result.YES; }
+});
+EOF
+# What the monitor heard and the connections seen, against the list's own hosts (the idle check's ALLOWED)
+cat >"${OWN}/explain.py" <<'PY'
+import ipaddress
+import json
+import re
+import sys
+
+allowed = re.compile(sys.argv[1])
+names, asked = {}, set()
+for line in open(sys.argv[2], encoding="utf-8", errors="replace"):
+    try:
+        event = json.loads(line)
+    except ValueError:
+        continue
+    if not isinstance(event, dict):
+        continue
+    for question in event.get("question") or []:
+        name = (question.get("name") or "").rstrip(".")
+        if name:
+            asked.add(name)
+    for answer in event.get("answer") or []:
+        record = answer.get("rr") or {}
+        address, name = record.get("address"), (record.get("key") or {}).get("name")
+        if address and name:
+            try:
+                names.setdefault(str(ipaddress.ip_address(bytes(address))), set()).add(name.rstrip("."))
+            except ValueError:
+                pass
+for name in sorted(asked):
+    if not allowed.search(name):
+        print(f"name {name}")
+before = set(open(sys.argv[3]).read().split())
+for peer in sorted(set(open(sys.argv[4]).read().split()) - before):
+    host = peer.rsplit(":", 1)[0].strip("[]").split("%")[0]
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        continue
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+        continue
+    found = names.get(str(ip), set())
+    if not found:
+        print(f"peer {ip}: no name was asked for it")
+    elif not all(allowed.search(name) for name in found):
+        print(f"peer {ip}: {', '.join(sorted(found))}")
+PY
+ss -Htn state connected 2>/dev/null | awk '{ print $4 }' | sort -u >"${OWN}/peers-before"
+: >"${OWN}/peers"
+: >"${OWN}/monitor"
+resolvectl monitor --json=short --no-pager >>"${OWN}/monitor" 2>/dev/null &
+MONITOR=$!
+(while :; do ss -Htn state connected 2>/dev/null | awk '{ print $4 }' >>"${OWN}/peers"; sleep 1; done) &
+POLLER=$!
+sleep 2
+
+# R9-04: a word selected (the primary selection, as an app's selection is), then the key
+if used R9-04; then
+    user_bus systemd-run --user --quiet --collect --unit=vmlab-44-primary --description=vmlab-44 wl-copy --foreground --primary dictionary >/dev/null 2>&1
+    sleep 2
+    keys super+alt+u
+    sleep 4
+    keys esc
+    user_systemctl stop vmlab-44-primary.service >/dev/null 2>&1
+    ok "R9-04: the key was pressed with a word selected"
+fi
+# R9-05: the sheet opened on a file, looked at and put away: each way is a click of the person's, and none is clicked
+if used R9-05; then
+    as_tester bash -c 'mkdir -p ~/Documents && printf "vmlab\n" >~/Documents/vmlab-44-share.txt'
+    if as_tester amethystora-share "${HOME_DIR}/Documents/vmlab-44-share.txt"; then ok "R9-05: the share sheet opened on a file"; else not_ok "R9-05: amethystora-share could not open the sheet"; fi
+    sleep 4
+    keys esc
+fi
+# R9-06: the recorder for a few seconds, with a click and a zoom, as the screenshot tool's How-to button runs it
+if used R9-06; then
+    cat >"${OWN}/record.sh" <<'REC'
+#!/usr/bin/bash
+mkdir -p "${HOME}/Videos"
+{ sleep 3; echo "click 100 100"; echo "zoom on 200 200"; sleep 2; echo "zoom off"; echo stop; } |
+    timeout 60 /usr/libexec/amethystora-record --rect 0,0,640,480 --output "${HOME}/Videos/vmlab-44-how-to" --fps 10 --cursor 2>&1
+REC
+    chmod 0644 "${OWN}/record.sh"
+    recorded="$(as_tester bash "${OWN}/record.sh")"
+    if grep -q '^stopped ' <<<"${recorded}"; then
+        ok "R9-06: a recording was made and finished"
+    else
+        skip "R9-06: the recorder could not record in this VM (it said: $(tr '\n' ' ' <<<"${recorded}" | head -c 200))"
+    fi
+fi
+# R9-14: the window, Skip (this computer is on a network), and the page it serves on this network, fetched once
+if used R9-14; then
+    user_bus systemd-run --user --quiet --collect --unit=vmlab-44-phone --description=vmlab-44 --setenv=WAYLAND_DISPLAY=wayland-0 --setenv=DISPLAY=:0 \
+        /usr/bin/amethystora-phone-setup >/dev/null 2>&1
+    atspi() { user_bus python3 "${OWN}/atspi.py" amethystora-phone-setup "$@"; }
+    if atspi wait 40 Skip >/dev/null 2>&1 && atspi click Skip >/dev/null 2>&1; then
+        page() { atspi text 2>/dev/null | grep -oE 'https?://[^ ]+:44598/[A-Za-z0-9_/-]+' | head -n 1; }
+        have_page() { [[ -n "$(page)" ]]; }
+        if wait_for 40 have_page; then
+            if [[ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' "$(page)")" == 200 ]]; then ok "R9-14: the page is served on this network and answers"; else not_ok "R9-14: the page did not answer"; fi
+        else
+            skip "R9-14: the window did not show the page's address in this VM"
+        fi
+    else
+        skip "R9-14: the window could not be driven here (no Skip button was found)"
+    fi
+    user_systemctl stop vmlab-44-phone.service >/dev/null 2>&1
+fi
+sleep 5
+kill "${MONITOR}" "${POLLER}" 2>/dev/null
+unexplained="$(python3 "${OWN}/explain.py" "${ALLOWED}" "${OWN}/monitor" "${OWN}/peers-before" "${OWN}/peers")"
+if [[ -z "${unexplained}" ]]; then
+    ok "rounds 8 and 9 used (${USED[*]}): no host is contacted that the list does not name"
+else
+    not_ok "rounds 8 and 9 used (${USED[*]}): something is contacted that the list does not name" "${unexplained}"
+fi
 
 finish

@@ -31,7 +31,7 @@
     "40-setup.sh": 2,
     "41-image-setup.sh": 4.5,
     "42-translations.sh": 0.3,
-    "44-what-leaves.sh": 11,
+    "44-what-leaves.sh": 13,
     "45-network.sh": 5.1,
     "46-trust.sh": 5.9,
     "47-app-integrity.sh": 9.2,
