@@ -29,7 +29,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
-import {SINK_NAME, parseSinkInputs, sorted} from './sounding.js';
+import {parseSinkInputs, sorted} from './sounding.js';
 
 // The most rows; with more apps a line says how many more there are and opens Sound Settings
 const MOST_ROWS = 6;
@@ -553,12 +553,12 @@ export class VolumeBlock {
     // Each stream of the app to that output; the sound server's stream restore remembers it for the app
     async _sendApp(row, id) {
         const device = this._mixer?.lookup_output_id(id);
-        const sink = device ? this._mixer.get_stream_from_device(device)?.get_name() : null;
-        // A name pactl could take for an option is no output's (pactl takes no "--")
-        if (!sink || !SINK_NAME.test(sink))
+        // By the output's number: pactl is never given a name, which it could read as an option or as a number
+        const sink = device ? this._mixer.get_stream_from_device(device)?.index : null;
+        if (!Number.isInteger(sink) || sink < 0)
             return false;
         const done = await Promise.all(row.streams.map(stream =>
-            this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), sink])));
+            this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), String(sink)])));
         // The row may have gone meanwhile (the app stopped, the menu closed)
         if (row.output && [...(this._rows?.values() ?? [])].includes(row))
             row.output.button.checked = false;
@@ -569,6 +569,12 @@ export class VolumeBlock {
     // The app's own output let go of: its streams follow the system's output again
     async _freeApp(row) {
         const nodes = row.streams.map(stream => this._said.get(stream.index)?.node).filter(node => node !== null && node !== undefined);
+        // Pressed before pactl has said what the streams are (a moment after the menu opens): ask now, and keep the choices
+        // open, so that the second press does what this one could not
+        if (nodes.length === 0 && !row.streams.some(stream => this._said.has(stream.index))) {
+            this._askSoon(0);
+            return false;
+        }
         const done = await Promise.all(nodes.flatMap(node => ['target.object', 'target.node'].map(key =>
             this._run([PW_METADATA, '-d', String(node), key]))));
         if (row.output && [...(this._rows?.values() ?? [])].includes(row))

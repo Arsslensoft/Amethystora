@@ -6,7 +6,7 @@
 
 import {MAX_JOBS, OVER, admit, askArgv, byPrinter, parseState, parseStates, retryCommand, trouble, validJob} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printwords.js';
-import {SINK_NAME, callsToMove, parseSinkInputs, parseSinks, sorted} from
+import {SINK_NAME, callsToMove, parseCards, parseSinkInputs, parseSinks, sorted} from
     '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/sounding.js';
 
 const failures = [];
@@ -151,6 +151,19 @@ same('not pactl\'s list', parseSinkInputs('Connection failure').size, 0);
 same('not a list', parseSinkInputs('{}').size, 0);
 
 // Each app its own speaker (R8-10): which outputs are headsets, and which calls move to one (and nothing else does)
+// The cards the sound server's own device monitors made: only an output of one of them is a real device
+const cards = parseCards(JSON.stringify([
+    {index: 1001, name: 'alsa_card.pci-0000_06_00.6', properties: {'object.id': '50', 'device.api': 'alsa'}},
+    {index: 1002, name: 'bluez_card.00_11_22_33_44_55', properties: {'object.id': '60', 'device.api': 'bluez5'}},
+    {index: 1003, name: 'alsa_card.usb-Headset-00', properties: {'object.id': '61', 'device.api': 'alsa'}},
+    {index: 1004, name: 'a card of a kind no output is a headset of', properties: {'object.id': '64', 'device.api': 'jack'}},
+    {index: 1005, name: 'alsa_card.fake', properties: {'object.id': '62', 'device.api': 'alsa'}},
+    {index: 1006, name: 'no id', properties: {'device.api': 'alsa'}},
+    {index: 1007, name: 'a bad id', properties: {'object.id': '1 OR 1', 'device.api': 'alsa'}},
+    null,
+]));
+same('cards', [...cards], [['50', 'alsa'], ['60', 'bluez5'], ['61', 'alsa'], ['62', 'alsa']]);
+same('not pactl\'s cards', parseCards('Connection failure').size, 0);
 const sinks = parseSinks(JSON.stringify([
     {index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo',
         properties: {'device.api': 'alsa', 'device.id': '50', 'device.bus': 'pci', 'device.description': CANARY}},
@@ -163,21 +176,32 @@ const sinks = parseSinks(JSON.stringify([
     {index: 92, name: 'a name; rm -rf ~', properties: {}},
     {index: 95, name: '--help', properties: {'device.api': 'alsa', 'device.id': '63', 'device.form_factor': 'headset'}},
     {name: 'no-index'},
-]));
+    // Properties of its own, and no card: an app's loopback or adapter node
+    {index: 96, name: 'spoofed-headset', properties: {'device.api': 'alsa', 'device.id': '1', 'device.form_factor': 'headset'}},
+    // A card of another API than the node says
+    {index: 97, name: 'wrong-api', properties: {'device.api': 'bluez5', 'device.id': '61', 'device.form_factor': 'headset'}},
+    {index: 98, name: 'jack-headset', properties: {'device.api': 'jack', 'device.id': '64', 'device.form_factor': 'headset'}},
+]), cards);
 same('sinks', sinks, [{index: 57, name: 'alsa_output.pci-0000_06_00.6.analog-stereo', headset: 0},
     {index: 90, name: 'bluez_output.00_11_22_33_44_55.1', headset: 1},
     {index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo', headset: 2},
     {index: 93, name: 'grab-calls', headset: 0},
-    {index: 94, name: 'virtual-headset', headset: 0}]);
+    {index: 94, name: 'virtual-headset', headset: 0},
+    {index: 96, name: 'spoofed-headset', headset: 0},
+    {index: 97, name: 'wrong-api', headset: 0},
+    {index: 98, name: 'jack-headset', headset: 0}]);
+same('with no cards nothing is a headset', parseSinks(JSON.stringify([{index: 91, name: 'alsa_output.usb-Headset-00.analog-stereo',
+    properties: {'device.api': 'alsa', 'device.id': '61', 'device.form_factor': 'headset'}}])).map(sink => sink.headset), [0]);
 same('not pactl\'s sinks', parseSinks('Connection failure'), []);
 same('the call moves to a headset that says so before another Bluetooth output, the music stays', callsToMove(said, sinks),
-    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo'}]);
+    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo', index: 91}]);
 same('the system\'s output first when it is a headset', callsToMove(said, sinks, 'bluez_output.00_11_22_33_44_55.1'),
-    [{stream: 58, sink: 'bluez_output.00_11_22_33_44_55.1'}]);
+    [{stream: 58, sink: 'bluez_output.00_11_22_33_44_55.1', index: 90}]);
 same('the system\'s output when it is no headset', callsToMove(said, sinks, 'alsa_output.pci-0000_06_00.6.analog-stereo'),
-    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo'}]);
+    [{stream: 58, sink: 'alsa_output.usb-Headset-00.analog-stereo', index: 91}]);
 same('no headset: nothing moves', callsToMove(said, sinks.filter(sink => !sink.headset)), []);
 same('a call already on a headset stays, the other one too', callsToMove(new Map([[5, {call: true, sink: 90}]]), sinks), []);
+same('an output that only says it is a headset gets no call', callsToMove(said, sinks.filter(sink => [57, 96, 97, 98].includes(sink.index))), []);
 same('no name pactl takes for an option', SINK_NAME.test('-x') || SINK_NAME.test('--help'), false);
 
 const apps = [{name: 'Zed', key: 'z', paused: false}, {name: 'Alpha', key: 'a', paused: true}, {name: 'Mid', key: 'm', paused: false}];

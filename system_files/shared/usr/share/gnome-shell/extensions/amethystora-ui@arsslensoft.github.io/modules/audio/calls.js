@@ -26,7 +26,7 @@ import Gvc from 'gi://Gvc';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Volume from 'resource:///org/gnome/shell/ui/status/volume.js';
 
-import {callsToMove, parseSinkInputs, parseSinks} from '../quick/sounding.js';
+import {callsToMove, parseCards, parseSinkInputs, parseSinks} from '../quick/sounding.js';
 
 const PACTL = '/usr/bin/pactl';
 const PW_METADATA = '/usr/bin/pw-metadata';
@@ -43,6 +43,8 @@ function pactl(argv, cancellable) {
             resolve('');
             return;
         }
+        // Cancelled, the pactl that is running goes with it: it would otherwise still move a call
+        cancellable?.connect(() => process.force_exit());
         process.communicate_utf8_async(null, cancellable, (p, result) => {
             try {
                 resolve(p.communicate_utf8_finish(result)[1] ?? '');
@@ -58,7 +60,9 @@ function pactl(argv, cancellable) {
 let moved = new Map();
 
 // Lets go of the calls moved that are still where they were sent: they follow the system's output again
-async function letGo(streams) {
+async function letGo(streams, pending) {
+    // A check still in its moves ends first (it was cancelled: it stops at its next move), so that what it moved is seen
+    await pending;
     const said = parseSinkInputs(await pactl(['-f', 'json', 'list', 'sink-inputs'], null));
     for (const [index, {node, sink}] of streams) {
         const now = said.get(index);
@@ -103,7 +107,7 @@ export class CallsToHeadset {
         if (!Main.sessionMode.isLocked && moved.size > 0) {
             const streams = moved;
             moved = new Map();
-            letGo(streams).catch(e => console.warn(`Amethystora UI: calls to the headset: ${e.message}`));
+            letGo(streams, this._running).catch(e => console.warn(`Amethystora UI: calls to the headset: ${e.message}`));
         }
     }
 
@@ -112,7 +116,7 @@ export class CallsToHeadset {
             GLib.source_remove(this._settleId);
         this._settleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_MS, () => {
             this._settleId = 0;
-            this.check().catch(e => console.warn(`Amethystora UI: calls to the headset: ${e.message}`));
+            this._running = this.check().catch(e => console.warn(`Amethystora UI: calls to the headset: ${e.message}`));
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -122,28 +126,40 @@ export class CallsToHeadset {
         const cancellable = this._cancellable;
         if (!cancellable)
             return [];
+        // What the part keeps is this one map, even if the key goes off meanwhile (that map is then the one let go of)
+        const into = moved;
         const said = parseSinkInputs(await pactl(['-f', 'json', 'list', 'sink-inputs'], cancellable));
         if (cancellable.is_cancelled() || !this._on)
             return [];
         // Streams that ended are forgotten, so the set stays as small as the calls going on
-        for (const index of [...moved.keys()]) {
+        for (const index of [...into.keys()]) {
             if (!said.has(index))
-                moved.delete(index);
+                into.delete(index);
         }
         // No call that was not moved already: the outputs are not even asked (most streams that start are music)
-        if (![...said].some(([index, one]) => one.call && !moved.has(index)))
+        if (![...said].some(([index, one]) => one.call && !into.has(index)))
             return [];
-        const sinks = await pactl(['-f', 'json', 'list', 'sinks'], cancellable);
+        const [sinks, cards] = await Promise.all([
+            pactl(['-f', 'json', 'list', 'sinks'], cancellable),
+            pactl(['-f', 'json', 'list', 'cards'], cancellable),
+        ]);
         if (cancellable.is_cancelled() || !this._on)
             return [];
-        const list = parseSinks(sinks);
+        const list = parseSinks(sinks, parseCards(cards));
         const moves = callsToMove(said, list, this._mixer?.get_default_sink()?.get_name() ?? null)
-            .filter(move => !moved.has(move.stream));
+            .filter(move => !into.has(move.stream));
+        const done = [];
         for (const move of moves) {
-            moved.set(move.stream, {node: said.get(move.stream).node, sink: list.find(sink => sink.name === move.sink).index});
-            await pactl(['move-sink-input', String(move.stream), move.sink], cancellable);
+            // Turned off meanwhile: no move is begun
+            if (cancellable.is_cancelled() || !this._on)
+                break;
+            into.set(move.stream, {node: said.get(move.stream).node, sink: move.index});
+            // By the output's number, never by a name
+            await pactl(['move-sink-input', String(move.stream), String(move.index)], cancellable);
+            if (!cancellable.is_cancelled())
+                done.push(move);
         }
-        return moves;
+        return done;
     }
 
     state() {
