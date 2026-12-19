@@ -943,8 +943,8 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-night removable-writes saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
-for key in live privacy-dots glow quiet later whats-new meetings printing get-through; do
+    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-night removable-writes saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
 for key in quiet-night digest; do
@@ -976,6 +976,22 @@ for file in "${PILL_R7[@]}"; do
     test -s "${UI_EXTENSION}/modules/pill/${file}.js"
     if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
         echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+done
+# Notifications (R8-23 Just dismissed, R8-14, R9-12, R8-15): who dismissed, what is kept and for how long, the week, a reply;
+# none of their files blocks the shell or writes anything (the counts go through lib/tally.js), and none logs what a notification
+# said: Memory means never written
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-notify-logic.mjs
+PILL_NOTIFY=(dismisshub dismissed justdismissed listrow notifylogic)
+for file in "${PILL_NOTIFY[@]}"; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+    if grep -nE "replace_contents|file_set_contents|create_readwrite|\.replace\(null|filesink|\.append_to|console\.[a-z]+\(.*(title|body|text|label|name)" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js writes or logs what a notification said"
         exit 1
     fi
 done

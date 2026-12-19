@@ -28,6 +28,7 @@ import {DropTargets} from './pill/drop.js';
 import {Glow} from './pill/glow.js';
 import {Hello} from './pill/hello.js';
 import {Hold} from './pill/hold.js';
+import {JustDismissed, forgetDismissed} from './pill/justdismissed.js';
 import {Media} from './pill/media.js';
 import {Meetings} from './pill/meeting.js';
 import {FirstApps} from './pill/apps.js';
@@ -132,6 +133,7 @@ export class Pill {
             'changed::removable-writes', () => this._sync(),
             'changed::printing', () => this._sync(),
             'changed::get-through', () => this._sync(),
+            'changed::just-dismissed', () => this._sync(),
             this);
         this._sync();
     }
@@ -139,6 +141,7 @@ export class Pill {
     disable() {
         this._settings?.disconnectObject(this);
         this._stopPart('_saving');
+        this._stopPart('_dismissed');
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
@@ -216,6 +219,10 @@ export class Pill {
         // Banners that grow out of the pill; while the pill says it has weight, and only then is GNOME's motion touched
         this._toggle('_banners', !!this._clock && on('weight'),
             () => new Banners(() => on('weight') && !this._reduce() && !this._comfort?.lighter && !!this._clock?.actor?.mapped));
+        // The last few notifications a person closed, kept ten minutes in memory (R8-23); off, they are forgotten
+        this._toggle('_dismissed', on('just-dismissed'), () => new JustDismissed());
+        if (!this._dismissed)
+            forgetDismissed();
         // Everything moving, one place: reads what the dock and the phone link say, and stays awake for it
         this._toggle('_moving', !!this._clock && on('moving'), () => new Moving(this._activities, {
             capture: this._capture,
@@ -738,6 +745,7 @@ export class Pill {
             quiet: {on: !!this._hold?.reason, reason: this._hold?.reason ?? null, held: this._hold?.quietHeld ?? 0},
             digest: {held: this._hold?.digestHeld ?? 0, shown: this._hold?.digestShown ?? false},
             later: this._hold?.later?.state() ?? null,
+            dismissed: this._dismissed?.state() ?? null,
             news: this._news?.shown ? this._news.news : null,
             resume: this._resume?.shown ?? false,
             saving: this._saving?.shown ?? false,

@@ -117,3 +117,13 @@ export function folderOf(path, home, homeName) {
 export function nameOf(path) {
     return path.slice(path.lastIndexOf('/') + 1);
 }
+
+// R8-14: GNOME's own folder name for an app's notification settings (messageTray.js NotificationApplicationPolicy:
+// lowercase letters, digits and dashes, no two dashes in succession), and the path of its settings
+export function canonicalId(id) {
+    return id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/--+/g, '-');
+}
+
+export function appSettingsPath(id) {
+    return `/org/gnome/desktop/notifications/application/${canonicalId(id)}/`;
+}

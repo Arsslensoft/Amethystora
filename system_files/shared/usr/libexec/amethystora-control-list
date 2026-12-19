@@ -2352,6 +2352,9 @@ USAGE="ame desktop notifications later-times HH:MM HH:MM"
 item desktop later-times choice "${ gettext "This evening and tomorrow morning"; }" \
     "${ gettext "When Later's This evening and Tomorrow morning bring a banner back."; }" "${LATER_TIMES}" \
     notifications#later-and-mute
+PILLKEY=just-dismissed pill_item just-dismissed "${ gettext "Just dismissed"; }" \
+    "${ gettext "A notification you closed by mistake waits ten minutes in the calendar's list, with Open. Nothing is written to disk."; }" \
+    notifications#just-dismissed ame desktop notifications just-dismissed
 PILLKEY=whats-new pill_item whats-new "${ gettext "What's new after an update"; }" \
     "${ gettext "The first session after an update, the pill says Updated once and shows what it brought."; }" \
     updates#whats-new ame desktop whats-new

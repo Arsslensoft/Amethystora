@@ -185,7 +185,8 @@ PILL_KEYS='{
     "two-at-once": ["b"], "weight": ["b"], "timer-feel": ["b"], "moving": ["b"], "stay-awake": ["b"], "hello": ["b"], "drop-targets": ["b"], "music-see": ["b"], "music-bars": ["b"],
     "removable-writes": ["b"],
     "printing": ["b"], "get-through": ["b"],
-    "second-zone": ["s-zone"]
+    "second-zone": ["s-zone"],
+    "just-dismissed": ["b"]
 }'
 # Quick settings' tiles: the order they come first in and the ones put away, each a tile's short name
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick

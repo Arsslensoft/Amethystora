@@ -1968,6 +1968,13 @@ The modules, and what each replaced:
   (`pill/whatsnew.js`, `whats-new`, see The manual) says an update once, from the version an account saw in
   `~/.local/state/amethystora/whats-new.json`; a new account or a rollback says nothing. **Getting set** (`today/getting.js`,
   `getting-set`) ticks a young account's first steps by what the machine says, never by a click.
+- The notification list's round 8 and 9 parts (group notify, held by `test-notify-logic.mjs`): **who dismissed** (`pill/dismisshub.js`, `pill/dismissed.js`)
+  wraps `Notification.prototype.destroy` only while a listener wants it, and a person's dismissal is the one that names `DISMISSED` itself (the message
+  list's close, Delete, Clear): an activation, an action button, an expiry and a source going away end with the default reason or their own, so nothing
+  is counted for them; with no listener GNOME's own method is back. **Just dismissed** (`pill/justdismissed.js`, `just-dismissed`, on): the last five a person
+  closed, ten minutes, title/body/app in memory at module scope only (the lock keeps them, any other disable forgets them, never written or logged),
+  under the list's scroll with Open (a GTK app's `app.` default action, else the app); one timeout while something is kept. `pill/listrow.js` is the one look of Later's,
+  Muted's and its rows.
 - `captions` (off): live captions of what apps play, made on the machine by `/usr/libexec/amethystora-captions` (Fedora's
   `gst-vosk`; nothing in its pipeline writes or sends the sound, which `20-tests.sh` greps for). `ame desktop captions on`
   asks, then downloads Vosk's small English model once, pinned by SHA-256, into `~/.local/share/amethystora/captions`

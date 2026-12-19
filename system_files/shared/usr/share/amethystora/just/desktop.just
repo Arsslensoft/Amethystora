@@ -2939,7 +2939,9 @@ digest *ARGS:
 
 # Later and mute on banners: Later brings a notification back in an hour, this evening, tomorrow morning or at the next
 # unlock, and Mute holds an app's banners for an hour (ame desktop notifications later [on|off]); this evening's and
-# tomorrow morning's times (ame desktop notifications later-times EVENING MORNING). Without on or off, it asks
+# tomorrow morning's times (ame desktop notifications later-times EVENING MORNING). Just dismissed keeps the last five
+# notifications you closed for ten minutes, in memory (ame desktop notifications just-dismissed [on|off]). Without on or
+# off, it asks
 [positional-arguments]
 notifications *ARGS:
     #!/usr/bin/bash
@@ -2948,10 +2950,29 @@ notifications *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM"
+        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM | just-dismissed [on|off]"
         exit 64
     }
     case "${1:-}" in
+        just-dismissed)
+            [[ $# -le 2 ]] || usage
+            state="${2:-}"
+            if [[ -z "${state}" ]]; then
+                if [[ "$(gsettings get "${schema}" just-dismissed)" == true ]]; then current=on; else current=off; fi
+                state="$(gum choose --header "$(eval_gettext "Just dismissed (current: \${current})")" --selected "${current}" on off)" || exit 0
+            fi
+            case "${state}" in
+                on)
+                    gsettings set "${schema}" just-dismissed true
+                    echo "$(gettext "Just dismissed is on: the last five notifications you closed wait in the calendar's list for ten minutes, with Open. Nothing of them is written to disk.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" just-dismissed false
+                    echo "$(gettext "Just dismissed is off: a notification you close is gone, and what was kept is forgotten.")"
+                    ;;
+                *) usage ;;
+            esac
+            ;;
         later-times)
             [[ $# -eq 3 ]] || usage
             for t in "$2" "$3"; do
