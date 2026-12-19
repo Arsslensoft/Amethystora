@@ -227,7 +227,7 @@ EMOJI_KEYS='{"skin-tone": ["s", ["none", "light", "medium-light", "medium", "med
 # The not-responding question in the image's look, and its half minute only greyed first. Never force-quit, its key,
 # which the keybindings part keeps.
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"]}'
+QUIT_KEYS='{"frozen-dialog": ["b"], "frozen-gentle": ["b"], "unsaved-shutdown": ["b"]}'
 # Rounded corners on a laptop's own screen
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS='{"round-corners": ["b"]}'

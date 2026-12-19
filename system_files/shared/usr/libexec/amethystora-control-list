@@ -1500,6 +1500,13 @@ if [[ "${ value_of "${QUIT}" frozen-gentle "(.*)\$"; }" == false ]]; then GENTLE
 item desktop frozen-gentle switch "${ gettext "Wait before asking"; }" \
     "${ gettext "For half a minute an app that stops responding only greys a little, with a chip to quit it; then the question."; }" \
     "${GENTLE}" windows#when-an-app-stops-responding
+[[ "${ ended quit; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop unsaved-shutdown
+USAGE="ame desktop unsaved-shutdown on|off"
+if [[ "${ value_of "${QUIT}" unsaved-shutdown "(.*)\$"; }" == false ]]; then UNSAVED=off; else UNSAVED=on; fi
+item desktop unsaved-shutdown switch "${ gettext "Nothing unsaved at shutdown"; }" \
+    "${ gettext "Power off, Restart and Log out show the windows of the apps that are holding things up, with a Show for each, so you can save first."; }" \
+    "${UNSAVED}" windows#nothing-unsaved-at-shutdown
 
 # The quick note is offered once the Notes command takes it
 NOTE_CAPTURE=false

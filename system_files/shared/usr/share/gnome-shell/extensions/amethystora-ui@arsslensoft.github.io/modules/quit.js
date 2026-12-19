@@ -4,7 +4,9 @@
 // half minute that question waits: the window only greys a little under a chip that counts and offers Quit (quit/gentle.js).
 //
 // Keys of org.gnome.shell.extensions.amethystora-ui.quit, read live: force-quit (the list's key; an empty list turns it
-// off), frozen-dialog (GNOME's dialog as it was when false) and frozen-gentle (the question at once when false). Closed, the list holds nothing and reads nothing: the
+// off), frozen-dialog (GNOME's dialog as it was when false), frozen-gentle (the question at once when false) and
+// unsaved-shutdown (R8-21: the windows of the apps that hold the session, in GNOME's Power off, Restart and Log out
+// dialog; quit/unsaved.js; GNOME's dialog as it was when false). Closed, the list holds nothing and reads nothing: the
 // processes are read only while it is open.
 
 import Meta from 'gi://Meta';
@@ -15,6 +17,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {FrozenDialog} from './quit/frozen.js';
 import {GentleWait} from './quit/gentle.js';
 import {ForceQuitList, keyLabel} from './quit/list.js';
+import {UnsavedSheet} from './quit/unsaved.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.quit';
 const KEY = 'force-quit';
@@ -30,10 +33,12 @@ export class Quit {
             `changed::${KEY}`, () => this._bind(),
             'changed::frozen-dialog', () => this._syncFrozen(),
             'changed::frozen-gentle', () => this._syncGentle(),
+            'changed::unsaved-shutdown', () => this._syncUnsaved(),
             this);
         this._bind();
         this._syncFrozen();
         this._syncGentle();
+        this._syncUnsaved();
     }
 
     disable() {
@@ -47,6 +52,8 @@ export class Quit {
         this._frozen = null;
         this._gentle?.disable();
         this._gentle = null;
+        this._unsaved?.disable();
+        this._unsaved = null;
         // Disposed now rather than by the collector (dock.js says why)
         this._settings?.run_dispose();
         this._settings = null;
@@ -100,6 +107,17 @@ export class Quit {
         }
     }
 
+    _syncUnsaved() {
+        const wanted = this._settings.get_boolean('unsaved-shutdown');
+        if (wanted && !this._unsaved) {
+            this._unsaved = new UnsavedSheet();
+            this._unsaved.enable();
+        } else if (!wanted && this._unsaved) {
+            this._unsaved.disable();
+            this._unsaved = null;
+        }
+    }
+
     // Opens the list, or closes it
     toggle() {
         if (this._list) {
@@ -119,6 +137,7 @@ export class Quit {
 
     // For the suites
     state() {
-        return {bound: !!this._bound, frozen: !!this._frozen, gentle: this._gentle?.state() ?? null, list: this._list?.state ?? null};
+        return {bound: !!this._bound, frozen: !!this._frozen, gentle: this._gentle?.state() ?? null, list: this._list?.state ?? null,
+            unsaved: this._unsaved?.state() ?? null};
     }
 }

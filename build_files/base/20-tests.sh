@@ -1434,12 +1434,14 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle unsaved-shutdown" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-dialog)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-gentle)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" unsaved-shutdown)" == true ]]
 for file in modules/agent.js modules/agent/status.js modules/agent/selection.js modules/agent/changes.js stylesheets/agent.css \
-    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js stylesheets/quit.css; do
+    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js modules/quit/unsaved.js modules/quit/unsavedlogic.js \
+    modules/quit/unsaveddbus.js stylesheets/quit.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-agent.css.tpl
@@ -1464,6 +1466,20 @@ grep -q '^stop:' /usr/share/amethystora/just/agent.just
 grep -q '^force-quit STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-dialog STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-gentle STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^unsaved-shutdown STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop unsaved-shutdown maybe >/dev/null 2>&1 && false
+# Nothing unsaved at shutdown (R8-21; manual: windows.md#nothing-unsaved-at-shutdown): on, and a part of GNOME's own end-session dialog, not a
+# second one. What decides has no GNOME in it (node: test-unsaved.mjs, which also reads the three files for a write, a blocking call, a
+# title or an answer given for the person), and the read of the session's inhibitors runs under gjs against a stand-in
+# (test-unsaved-dbus.mjs): four read-only questions, each with a time limit, and nothing that can shut anything down. Show only cancels
+# the dialog (`cancel()`), as its own Cancel does; nothing here confirms it
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/quit/unsavedlogic.js" && false
+grep -qF "Main.endSessionDialog" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qF "dialog.cancel()" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qE "_confirm|ConfirmedShutdown|ConfirmedReboot|ConfirmedLogout|emit_signal" "${UI_EXTENSION}/modules/quit/unsaved.js" && false
+grep -qF "this._unsaved?.disable();" "${UI_EXTENSION}/modules/quit.js"
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-unsaved.mjs
+timeout 90 gjs -m /ctx/build_files/shared/test-unsaved-dbus.mjs
 # The quoted ask: the selected text after --, each line behind a bar, at most 4000 characters, never a question of its own
 grep -q 'ask_quoted "${question}" "$2"' /usr/bin/amethystora-agent
 grep -q 'sed '"'"'s/^/│ /'"'"'' /usr/bin/amethystora-agent

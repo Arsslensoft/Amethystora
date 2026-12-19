@@ -142,6 +142,26 @@ chip over its top counts, **Waiting for Image Editor · 6 s**, with **Quit** bes
 the other windows on the strip work as usual. After 30 seconds the question shows. `ame desktop frozen-gentle off`
 asks at once.
 
+## Nothing unsaved at shutdown
+
+Power off, Restart and Log out ask first when an app is holding things up, and GNOME's question lists them by name.
+On a long strip, "Text Editor" does not say which window, and it may be off the screen. Under that list the question
+now shows, for each such app, the reason it gave in its own words (**Download in progress**), its windows as small
+pictures, even one far along the strip, and **Show**. Show cancels the question, as **Cancel** would, so nothing is
+closed and nothing is lost, and the strip glides to the app's most recently used window; press **Show** the next time
+and it goes to the next window. Pressing a picture goes to that window.
+
+- It is by app, never by window: an app tells GNOME that it holds the session, not which window does, so the sheet
+  says "Text Editor", not "this letter". The reason is the app's, so it may be "Playing audio" as well as an unsaved
+  file.
+- It shows up to four apps with four windows each. An app with no window is only in GNOME's list.
+- Nothing is kept, and nothing waits: the question's own countdown and buttons are not touched, so a logout is never
+  later because of it.
+
+```bash
+ame desktop unsaved-shutdown on|off
+```
+
 ## Motion
 
 Minimise a window and it gathers into a drop of glass that arcs down into its icon in the dock, where a ring ripples

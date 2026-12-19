@@ -4673,6 +4673,34 @@ screen-sizes STATE="":
             ;;
     esac
 
+# Nothing unsaved at shutdown: Power off, Restart and Log out show the windows of the apps that hold the session, as pictures
+# you can press Show on (STATE: on or off; without it, it flips)
+[positional-arguments]
+unsaved-shutdown STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" unsaved-shutdown)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" unsaved-shutdown true
+            echo "$(gettext "Nothing unsaved at shutdown: on. Power off, Restart and Log out show the windows of the apps that are holding things up.")"
+            ;;
+        off)
+            gsettings set "${schema}" unsaved-shutdown false
+            echo "$(gettext "Nothing unsaved at shutdown: off. GNOME's own list of app names, as it was.")"
+            ;;
+        *)
+            echo "usage: ame desktop unsaved-shutdown on|off"
+            exit 64
+            ;;
+    esac
+
 # Text shortcuts: a shortcut you type, then a space, becomes its text in apps that use GNOME's input method (STATE: on or
 # off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]

@@ -18,6 +18,8 @@ unit	$NODE $CTX/build_files/shared/test-clipboard-pictures.mjs
 unit	$NODE $CTX/build_files/shared/test-desk-layouts.mjs
 unit	$NODE $CTX/build_files/shared/test-screen-sizes.mjs
 unit	timeout 60 gjs -m $CTX/build_files/shared/test-screen-sizes-dbus.mjs
+unit	$NODE $CTX/build_files/shared/test-unsaved.mjs
+unit	timeout 90 gjs -m $CTX/build_files/shared/test-unsaved-dbus.mjs
 unit	$NODE $CTX/build_files/shared/test-devices.mjs
 unit	$NODE $CTX/build_files/shared/test-flat-battery.mjs
 unit	$NODE $CTX/build_files/shared/test-hello.mjs "$UI" $CTX/po
