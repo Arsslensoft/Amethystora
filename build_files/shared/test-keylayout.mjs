@@ -29,6 +29,13 @@ same('the default in other letters is still the default', keyFor(MODE, ['<Super>
 same('turned off, off on every layout', ['us', 'fr'].map(id => keyFor(MODE, [], ALT, id)), [null, null]);
 same('an empty string is an empty list', keyFor(MODE, [''], ALT, 'us'), null);
 same('the second key emptied: no key on a layout that needs it, the first elsewhere', [keyFor(MODE, DEFAULT, [], 'fr'), keyFor(MODE, DEFAULT, [], 'us')], [null, MODE]);
+// The leader (R9-07): Super+; is Super+. on French, Super+4 on Russian, Super++ on Japanese
+const LEADER = ['<Super>semicolon'];
+same('the leader on the layouts that lack Super+;', ['fr', 'be', 'ru', 'jp', 'ua', 'bg', 'lt+std', 'fr+oss'].map(id => keyFor('leader', LEADER, ['<Super>j'], id)),
+    Array(8).fill('leader-alt'));
+same('the leader where Super+; is free', ['us', 'us+dvorak', 'de', 'gb', 'ara', 'it', 'es', 'ch'].map(id => keyFor('leader', LEADER, ['<Super>j'], id)), Array(8).fill('leader'));
+same('the two keys are told apart: Arabic needs the notification key\'s second only', [keyFor(MODE, DEFAULT, ALT, 'ara'), keyFor('leader', LEADER, ['<Super>j'], 'ara')],
+    ['notification-mode-alt', 'leader']);
 same('a key without a second one is itself', keyFor('plain-paste', ['<Super><Alt>v'], [], 'fr'), 'plain-paste');
 same('listed', [listed(MODE, 'fr'), listed(MODE, 'fr+bepo'), listed(MODE, 'us'), listed(MODE, ''), listed(MODE, null), listed('nothing', 'fr')],
     [true, true, false, false, false, false]);

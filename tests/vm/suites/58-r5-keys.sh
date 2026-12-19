@@ -11,11 +11,12 @@
 #   - Super alone opening the search box, nothing, or the overview (8);
 #   - Super+Alt+V typing the clipboard's text into the window in use (9);
 #   - hold a key for accents: the strip, a pick, off repeating as before (10);
-#   - ten disables and enables leave no wrapper of ours (11); the setup file (12);
+#   - ten disables and enables leave no wrapper of ours (11); the setup file (12); a letter for every app (R9-07): the leader key
+#     opens the card, Escape gives the keyboard back, off binds nothing (14);
 #   - the keys of where you came from (R9-01): one xkb option and the terminal's lines, and what a person means by Super, Ctrl
 #     and Alt (Super+Alt+V, Ctrl+A, Ctrl+V, Super alone) still working from the physical keys that make them, which keys.py's
 #     preset: step presses (13).
-# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/lib/keylayout.js @ui/modules/lib/layoutkeys.js @ui/modules/pill/keyboard.js @ui/modules/pill/notifylogic.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
+# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/keys/* @ui/modules/lib/keylayout.js @ui/modules/lib/layoutkeys.js @ui/modules/pill/keyboard.js @ui/modules/pill/notifylogic.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -91,7 +92,7 @@ EOF
 chown -R "${TEST_USER}:" "${HOME_DIR}/.local/share/gnome-shell" "${WORK}"
 enabled="$(user_bus gsettings get org.gnome.shell enabled-extensions)"
 [[ ${enabled} == *vmlab-eval@lab* ]] || user_bus gsettings set org.gnome.shell enabled-extensions "${enabled%]*}, 'vmlab-eval@lab']"
-for key in plain-paste notification-mode super-alone; do gs reset "${KEYS}" "${key}"; done
+for key in plain-paste notification-mode leader letters super-alone; do gs reset "${KEYS}" "${key}"; done
 gs reset "${TYPING}" accents
 loginctl unlock-sessions
 systemctl restart gdm
@@ -352,6 +353,42 @@ in_session "ame desktop keyboard super overview" >/dev/null 2>&1
 in_session "ame desktop keyboard preset off" >/dev/null 2>&1
 same "13 off puts the options back" "$(gs get "${INPUT}" xkb-options)" "@as []"
 check "13 ...and takes the terminal's lines away" test ! -e "${KITTY_CONF}"
+
+# --- 14: a letter for every app (R9-07) -------------------------------------------------------------------------------
+same "14 Super+; is the leader, as the image ships it" "$(gs get "${KEYS}" leader)" "['<Super>semicolon']"
+same "14 ...and it is bound, nothing chosen" "$(keys_st '.leaderKey') $(gs get "${KEYS}" letters)" "leader @as []"
+leader_open() { [[ "$(keys_st '.letters.open')" == true ]]; }
+leader_shut() { [[ "$(keys_st '.letters.open')" == false ]]; }
+press super+semicolon
+if wait_for 6 leader_open; then
+    ok "14 Super+; opens the card of letters"
+    LETTERS_SHOWN="$(keys_st '.letters.letters | map(split("=")[0]) | join(" ")')"
+    [[ " ${LETTERS_SHOWN} " == *" t "* && " ${LETTERS_SHOWN} " == *" f "* ]] && ok "14 T and F have an app: ${LETTERS_SHOWN}" ||
+        not_ok "14 the card has no T or no F" "${LETTERS_SHOWN}"
+    same "14 the card holds the keyboard" "$(ev "String(Main.modalCount)")" "1"
+    press esc
+    wait_for 6 leader_shut
+    same "14 Escape closes it and gives the keyboard back" "$(keys_st '.letters.open') $(ev "String(Main.modalCount)")" "false 0"
+else
+    not_ok "14 Super+; did not open the card" "$(keys_st '')"
+fi
+in_session "ame desktop app-letters off" >/dev/null 2>&1
+sleep 1
+same "14 off, nothing is bound" "$(keys_st '.leaderKey')" "null"
+press super+semicolon
+sleep 1
+same "14 off, Super+; does nothing" "$(keys_st '.letters.open')" "false"
+in_session "ame desktop app-letters on" >/dev/null 2>&1
+sleep 1
+same "14 on again, it is bound" "$(keys_st '.leaderKey')" "leader"
+# Ten disables and enables leave no card and no grab
+press super+semicolon
+wait_for 6 leader_open
+ev "Main.extensionManager.disableExtension('${UUID}'); 1" >/dev/null
+sleep 1
+same "14 disabled with the card up: the grab is given back" "$(ev "String(Main.modalCount)")" "0"
+ev "Main.extensionManager.enableExtension('${UUID}'); 1" >/dev/null
+wait_for 30 keys_ready
 
 # --- 12: the setup file -----------------------------------------------------------------------------------------------
 gs set "${INPUT}" xkb-options "\"['caps:escape']\""

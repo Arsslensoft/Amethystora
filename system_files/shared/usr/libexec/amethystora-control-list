@@ -523,6 +523,7 @@ gsettings_read kb-input org.gnome.desktop.input-sources
 gsettings_read kb-keyboard org.gnome.desktop.peripherals.keyboard
 gsettings_read kb-paste org.gnome.desktop.interface gtk-enable-primary-paste
 gsettings_read kb-super org.gnome.shell.extensions.amethystora-ui.keys super-alone
+gsettings_read kb-leader org.gnome.shell.extensions.amethystora-ui.keys leader
 gsettings_read kb-accents org.gnome.shell.extensions.amethystora-ui.typing accents
 # The resting screen and the living wallpaper (R6-06, R6-07)
 gsettings_read rest org.gnome.shell.extensions.amethystora-ui.rest
@@ -4199,6 +4200,13 @@ USAGE="ame desktop keyboard super overview|search|nothing"
 item keyboard keyboard-super choice "${ gettext "Super on its own opens"; }" \
     "${ gettext "Pressing and letting go of Super, with no other key. Super's shortcuts work either way."; }" \
     "${SUPER_ALONE:-overview}" keyboard#keyboard-settings
+# A letter for every app (R9-07): the leader key's list, empty when it is off
+[[ "${ ended kb-leader; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop app-letters
+USAGE="ame desktop app-letters on|off"
+item keyboard keyboard-letters switch "${ gettext "An app by its letter"; }" \
+    "${ gettext "Super+; and then a letter opens an app, or glides to it when it is open: T the terminal, B the browser, F Files, and the other apps a letter of their name. Choose your own letters in a terminal with ame desktop app-letters set T org.gnome.Ptyxis.desktop."; }" \
+    "${ [[ "${ said kb-leader; }" == "@as []" ]] && echo off || echo on; }" keyboard#an-app-by-its-letter
 switch_choices false ame desktop keyboard middle-paste
 USAGE="ame desktop keyboard middle-paste on|off"
 item keyboard keyboard-middle-paste switch "${ gettext "Middle click pastes"; }" \

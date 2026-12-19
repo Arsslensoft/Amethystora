@@ -868,11 +868,15 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "notification-mode notification-mode-alt plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters notification-mode notification-mode-alt plain-paste super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
 # Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode-alt)" == "['<Super>k']" ]]
+# A letter for every app (R9-07): Super+; and Super+J as the image ships them, no letters chosen
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader)" == "['<Super>semicolon']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader-alt)" == "['<Super>j']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -882,7 +886,7 @@ jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBIND
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
-jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode")))] | length == 2' \
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader")))] | length == 4' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -901,13 +905,17 @@ done
 bash /ctx/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keylayout.mjs
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-key-collisions.mjs
-for file in keylayout layoutkeys; do
-    test -s "${UI_EXTENSION}/modules/lib/${file}.js"
-    if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|add_filter|XInput|libinput|/dev/input" "${UI_EXTENSION}/modules/lib/${file}.js"; then
-        echo "lib/${file}.js blocks the shell or reads keys"
+for file in lib/keylayout lib/layoutkeys keys/letters keys/letterlogic; do
+    test -s "${UI_EXTENSION}/modules/${file}.js"
+    if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|add_filter|XInput|libinput|/dev/input|\.spawn\(|launch_uris|GLib\.spawn" "${UI_EXTENSION}/modules/${file}.js"; then
+        echo "${file}.js blocks the shell, reads keys or starts a command"
         exit 1
     fi
 done
+# A letter for every app (R9-07): the letters, the recipe; a choice names a launcher and is never a command
+bash /ctx/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-letters.mjs
+grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control-list
 grep -q 'item keyboard keyboard-preset choice' /usr/libexec/amethystora-control-list
 # The emoji data, made by 09-emoji.sh from Unicode's pinned files: every tab, every character named in English, the sizes
 # the picker reads in one go when it opens, and the licence

@@ -15,9 +15,11 @@ import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keybo
 import {ALTERNATES, keyFor} from './keylayout.js';
 
 export class LayoutKeys {
-    // `keys`: [{name, action, warning}], each name a key of `settings` (an `as` of accelerators); `action` is run when it is pressed
-    constructor(settings, keys) {
+    // `keys`: [{name, action, warning}], each name a key of `settings` (an `as` of accelerators); `action` is run when it is pressed.
+    // `changed()`, if given, is called after a key's binding changed (another key of the pair now stands for it)
+    constructor(settings, keys, changed = null) {
         this._settings = settings;
+        this._changed = changed;
         this._keys = keys.map(({name, action, warning}) => ({name, action, warning, bound: null}));
         this._layout = null;
         this._manager = null;
@@ -66,15 +68,23 @@ export class LayoutKeys {
         this._sync();
     }
 
+    // The accelerator a name is bound to now (its second key's where that stands in), or null
+    accelerator(name) {
+        const bound = this.bound(name);
+        return bound ? this._settings?.get_strv(bound).find(accelerator => accelerator !== '') ?? null : null;
+    }
+
     _sync() {
         if (!this._settings)
             return;
+        let changed = false;
         for (const key of this._keys) {
             const entry = ALTERNATES[key.name];
             const wanted = keyFor(key.name, this._settings.get_strv(key.name),
                 entry ? this._settings.get_strv(entry.alt) : [], this._layout);
             if (wanted === key.bound)
                 continue;
+            changed = true;
             if (key.bound)
                 Main.wm.removeKeybinding(key.bound);
             key.bound = null;
@@ -87,5 +97,7 @@ export class LayoutKeys {
             // Counted as bound even then: the key may be taken by another, and a next change tries again
             key.bound = wanted;
         }
+        if (changed)
+            this._changed?.();
     }
 }

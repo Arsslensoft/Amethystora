@@ -5037,6 +5037,98 @@ keyboard WHAT="" VALUE="":
         *) usage ;;
     esac
 
+# A letter for every app (R9-07): Super+; and then a letter opens that app, or glides to it when it is open (T the terminal, B the
+# browser, F Files, the other pinned and open apps a letter of their name). `on` and `off` turn the key on and off; `set LETTER APP`
+# gives an app the letter (APP is its launcher's file, such as org.gnome.Ptyxis.desktop, and has to be installed), `clear LETTER`
+# takes the choice away, `reset` all of them; `list` says what you chose. Without arguments, it lists
+[positional-arguments]
+app-letters *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    # Written out, since a range of letters may take accented ones in some locales
+    alnum='abcdefghijklmnopqrstuvwxyz0123456789'
+    idchars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    usage() {
+        echo "usage: ame desktop app-letters on|off | list | set LETTER APP | clear LETTER | reset"
+        exit 64
+    }
+    # What was chosen, one letter=app a line
+    chosen() {
+        local raw
+        raw="$(gsettings get "${keys}" letters)"
+        raw="${raw#@as }"
+        raw="${raw#[}"
+        raw="${raw%]}"
+        tr ',' '\n' <<<"${raw}" | sed -E "s/^ *'//; s/' *$//" | grep -E "^[${alnum}]=[${idchars}._+-]+\$" || true
+    }
+    write() {
+        local out="[" first=true line
+        while IFS= read -r line; do
+            [[ -n "${line}" ]] || continue
+            ${first} || out+=", "
+            out+="'${line}'"
+            first=false
+        done
+        gsettings set "${keys}" letters "${out}]"
+    }
+    # Whether a launcher file of that id is installed, as the apps GNOME lists: the account's, the system's and Flatpak's
+    installed() {
+        local dir
+        for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+            $(tr ':' ' ' <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"); do
+            [[ -f "${dir}/applications/$1" ]] && return 0
+        done
+        return 1
+    }
+    case "${1:-}:$#" in
+        :0 | list:1)
+            if [[ "$(gsettings get "${keys}" leader)" == "@as []" ]]; then
+                echo "$(gettext "The key for an app by its letter is off.")"
+            fi
+            list="$(chosen)"
+            if [[ -n "${list}" ]]; then
+                echo "${list}"
+            else
+                echo "$(gettext "No letters chosen: T is the terminal, B the browser and F Files, and the other apps take a letter of their name.")"
+            fi
+            ;;
+        on:1)
+            gsettings reset "${keys}" leader
+            echo "$(gettext "An app by its letter is on: Super+; and then a letter.")"
+            ;;
+        off:1)
+            gsettings set "${keys}" leader "@as []"
+            echo "$(gettext "An app by its letter is off.")"
+            ;;
+        set:3)
+            letter="${2,,}"
+            app="$3"
+            [[ "${app}" == *.desktop ]] || app+=".desktop"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || { echo "$(gettext "A letter is one letter or digit, a to z or 0 to 9.")" >&2; exit 64; }
+            [[ "${app}" =~ ^[${idchars}][${idchars}._+-]{0,200}\.desktop$ ]] || { echo "$(gettext "An app is its launcher's file, such as org.gnome.Ptyxis.desktop.")" >&2; exit 64; }
+            if ! installed "${app}"; then
+                echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                exit 1
+            fi
+            { chosen | grep -v "^${letter}=" || true; echo "${letter}=${app}"; } | write
+            echo "$(eval_gettext "\${letter} opens \${app}.")"
+            ;;
+        clear:2)
+            letter="${2,,}"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || usage
+            { chosen | grep -v "^${letter}=" || true; } | write
+            echo "$(eval_gettext "\${letter} is the app Amethystora gives it, if any.")"
+            ;;
+        reset:1)
+            gsettings reset "${keys}" letters
+            echo "$(gettext "The letters are as Amethystora gives them.")"
+            ;;
+        *) usage ;;
+    esac
+
 # Hold a key for accents: a letter held shows its accented forms over the text cursor, and a number picks one (STATE: on
 # or off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]

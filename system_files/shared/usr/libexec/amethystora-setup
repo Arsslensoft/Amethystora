@@ -346,7 +346,7 @@ KEYBOARD_KEYS='{"remember-numlock-state": ["b"], "numlock-state": ["b"], "delay"
 PASTE=org.gnome.desktop.interface
 PASTE_KEYS='{"gtk-enable-primary-paste": ["b"]}'
 KEYS=org.gnome.shell.extensions.amethystora-ui.keys
-KEYS_KEYS='{"super-alone": ["s", ["overview", "search", "nothing"]]}'
+KEYS_KEYS='{"super-alone": ["s", ["overview", "search", "nothing"]], "letters": ["as", "letters"]}'
 # The resting screen (R6-06) and when it comes, and the living wallpaper (R6-07)
 REST=org.gnome.shell.extensions.amethystora-ui.rest
 REST_KEYS='{"enabled": ["b"], "after": ["i", 60, 1800]}'
@@ -388,6 +388,9 @@ def valid($spec): $spec as [$t, $a, $b] |
         and all(.[]; type == "string" and test("^[A-Za-z0-9._+-]+[.]desktop\\z"))
     elif $t == "as" and $a == "pen-tools" then type == "array" and length >= 1 and length <= 6 and (unique | length) == length
         and all(.[]; type == "string" and IN("scribble", "area", "note", "text", "right-click", "back"))
+    elif $t == "as" and $a == "letters" then type == "array" and length <= 36 and (unique | length) == length
+        and (map(.[0:1]) | unique | length) == length
+        and all(.[]; type == "string" and test("^[a-z0-9]=[A-Za-z0-9][A-Za-z0-9._+-]{0,200}[.]desktop\\z"))
     elif $t == "as" and $a == "xkb" then type == "array" and length <= 32 and (unique | length) == length
         and all(.[]; type == "string" and test("^[a-z0-9_]{1,32}:[a-z0-9_]{1,32}\\z"))
     elif $t == "s" then type == "string" and IN($a[])
@@ -413,6 +416,7 @@ def wanted($spec): $spec as [$t, $a, $b] |
     elif $a == "launchers" then "a list of 32 different launcher IDs at most, each NAME.desktop"
     elif $a == "pen-tools" then "a list of one to six of scribble, area, note, text, right-click and back, each once"
     elif $a == "xkb" then "a list of 32 different keyboard options at most, each such as caps:escape"
+    elif $a == "letters" then "a list of 36 letters at most, each a letter or digit once, an equals sign and a launcher ID, such as t=kitty.desktop"
     elif $a == "accents" then "a list of one to 36 accents, each theme or one of the twelve accents' names"
     elif $t == "folders" then "folders by name (1 to 40 characters), each with two launcher IDs or more"
     elif $t == "opacity" then "32 launcher IDs at most, each NAME.desktop with a percentage from 40 to 100"
@@ -531,7 +535,7 @@ if type != "object" then "it is not a JSON object" else
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.tools"
                                 or .key == "colour-picker" or .key == "mute-microphone")
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.keys" or .key == "plain-paste" or .key == "notification-mode"
-                                or .key == "notification-mode-alt") then empty
+                                or .key == "notification-mode-alt" or .key == "leader" or .key == "leader-alt") then empty
                         else "settings.keybindings.\($s).\(.key) is not a keybinding set to a list of keys" end
                     end else empty end)),
             at("tiling"; only($tiling | keys; "settings.tiling."),

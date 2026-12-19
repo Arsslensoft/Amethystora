@@ -37,6 +37,7 @@ ame desktop shortcut set custom custom20 '<Super>t'    # a custom shortcut: cust
 | **Super on its own opens** | The overview, the [search box](search.md), or nothing; Super's shortcuts work either way | `ame desktop keyboard super search` |
 | **Middle click pastes** | The middle button pastes the last text selected, anywhere | `ame desktop keyboard middle-paste off` |
 | **Keys from where you came from** | The key beside the space bar copies, pastes, undoes and saves, and the corner key takes over the windows' shortcuts; see [below](#keys-from-where-you-came-from) | `ame desktop keyboard preset alt` |
+| **An app by its letter** | `Super+;` and then a letter opens an app; see [below](#an-app-by-its-letter) | `ame desktop app-letters on` |
 | **Num Lock on at start** | On at every start, rather than as it was left | `ame desktop keyboard numlock on` |
 | **Repeat after** | How long a key is held before it repeats, 150 to 1000 ms | `ame desktop keyboard repeat-delay 400` |
 | **Each window keeps its keyboard layout** | See [below](#a-layout-for-each-window) | `ame desktop keyboard per-window on` |
@@ -66,9 +67,31 @@ after you applied one.
 
 ### A second key where a key is missing
 
-`Super+'` (for [notifications from the keyboard](notification-list.md)) is not the same key on every layout: on a French or Belgian layout it is workspace 4, on an Arabic one the message tray's, and about fifty more
-layouts and variants have a clash of their own. On those layouts `Super+K` takes its place, for as long as the layout is in use,
-and only while the first key is the one Amethystora ships: a key you chose yourself stays yours. The Shortcuts card lists both.
+`Super+'` (for [notifications from the keyboard](notification-list.md)) and `Super+;` (for [an app by its letter](#an-app-by-its-letter))
+are not the same key on every layout: on a French or Belgian layout `Super+'` is workspace 4 and `Super+;` is the emoji picker's, on an
+Arabic one `Super+'` is the message tray's, and about fifty more layouts and variants have a clash of their own. On those layouts `Super+K`
+and `Super+J` take their place, for as long as the layout is in use, and only while the first key is the one Amethystora ships: a
+key you chose yourself stays yours. The Shortcuts card lists both, and the Hold Super card shows the one in use.
+
+## An app by its letter
+
+`Super+;`, then a letter: **T** is the terminal, **B** the browser and **F** Files. The other apps pinned to the dock, and the ones that are
+open, take the first letter of their name that is free (`Thunderbird` is **H** when **T** is the terminal). A card at the bottom of the screen lists
+them, with a dot after those that are open. If the app is open, the strip glides to its window; if it is not, it opens beside the window you are
+in. `Esc`, a click elsewhere, or a letter nothing has, closes the card, and the keys you press while it is up go to the card alone.
+
+Choose your own letters in a terminal; yours come first:
+
+```bash
+ame desktop app-letters set T org.gnome.Ptyxis.desktop   # an app's launcher file, which has to be installed
+ame desktop app-letters clear T                          # back to what Amethystora gives it
+ame desktop app-letters list
+ame desktop app-letters off                              # the key does nothing; `on` puts it back
+```
+
+On a keyboard with no Latin letters (Russian, Arabic, Greek), a letter is the key where it is on an American keyboard. Change the key on
+the Shortcuts card. Nothing runs until the key is pressed, and the card keeps nothing of what you press. Your [setup file](setup.md) keeps
+your letters and the key.
 
 ## A layout for each window
 

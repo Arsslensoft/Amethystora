@@ -13,6 +13,10 @@
 // shortcut (French: Super+4; Arabic: Super+M) its second key, notification-mode-alt (Super+K), is bound in its place
 // (lib/layoutkeys.js, lib/keylayout.js).
 //
+// A letter for every app (leader, Super+; as the image ships it, Super+J in its place where Super+; is another shortcut; an empty
+// list turns it off): the key opens a card of the apps that have a letter, and the next key, a letter, opens that app
+// (keys/letters.js, made by the press and gone when it closes).
+//
 // What Super alone opens (super-alone): GNOME's overview, the search box, or nothing. GNOME opens the overview when
 // Super is let go with no other key (its overlay-key handler calls Main.overview.toggle()); with search or nothing, the
 // overview's toggle answers that one caller differently, told by the event being handled, the release of Super, and
@@ -32,10 +36,12 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 
 import {cancelPastes, paste} from './emoji/paste.js';
 import {LayoutKeys} from './lib/layoutkeys.js';
+import {Letters} from './keys/letters.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.keys';
 const KEY = 'plain-paste';
 const MODE_KEY = 'notification-mode';
+const LEADER_KEY = 'leader';
 // What a password manager offers beside a password it marks secret, as the clipboard's history reads it
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 // Super and Alt are waited for this long at most, looked at this often meanwhile
@@ -62,7 +68,10 @@ export class Keys {
         this._layoutKeys = new LayoutKeys(this._settings, [{
             name: MODE_KEY, action: () => this._ext.modules?.get('pill')?.openNotificationMode?.(),
             warning: 'Amethystora UI: the key for notifications from the keyboard could not be set',
-        }]);
+        }, {
+            name: LEADER_KEY, action: () => this._leader(),
+            warning: 'Amethystora UI: the key for an app by its letter could not be set',
+        }], () => this._ext.modules?.get('windows')?.hold?._stale?.());
         this._syncSuper();
     }
 
@@ -71,6 +80,8 @@ export class Keys {
         if (this._bound)
             Main.wm.removeKeybinding(KEY);
         this._bound = false;
+        this._letters?.close();
+        this._letters = null;
         this._layoutKeys?.destroy();
         this._layoutKeys = null;
         this._stopWaiting();
@@ -98,6 +109,26 @@ export class Keys {
         if (action === Meta.KeyBindingAction.NONE)
             console.warn('Amethystora UI: the key to paste as plain text could not be set');
         this._bound = true;
+    }
+
+    // The key that opens the card of letters, as the layout in use has it (the Hold Super card shows it), or null when it is off
+    leaderAccelerator() {
+        return this._layoutKeys?.accelerator(LEADER_KEY) ?? null;
+    }
+
+    // A letter for every app (R9-07): the card of letters opens, or closes if it is open
+    _leader() {
+        if (this._letters) {
+            this._letters.close();
+            return;
+        }
+        const letters = new Letters(this._settings, () => {
+            if (this._letters === letters)
+                this._letters = null;
+        });
+        this._letters = letters;
+        if (!letters.show())
+            this._letters = null;
     }
 
     pastePlain() {
@@ -229,7 +260,8 @@ export class Keys {
     // For the tests: counts and state only
     snapshot() {
         return JSON.stringify({
-            bound: !!this._bound, modeBound: !!this._layoutKeys?.bound(MODE_KEY), modeKey: this._layoutKeys?.bound(MODE_KEY) ?? null, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
+            bound: !!this._bound, modeBound: !!this._layoutKeys?.bound(MODE_KEY), modeKey: this._layoutKeys?.bound(MODE_KEY) ?? null,
+            leaderKey: this._layoutKeys?.bound(LEADER_KEY) ?? null, letters: this._letters?.state() ?? {open: false}, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
             toggleIsOurs: !!this._toggle && Main.overview.toggle === this._toggle,
             pastes: this.pastes, superAlone: this.superAlone, waiting: !!this._wait,
         });

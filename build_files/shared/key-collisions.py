@@ -180,7 +180,6 @@ def main():
     mine = set(opts.mine.split(","))
     known = {item for item in opts.known.split(",") if item}
     bindings = read_dump(opts.bindings, opts.custom)
-    by_primary = {entry["primary"].lower(): (name, entry) for name, entry in alternates.items()}
     alt_keys = {entry["alt"]: name for name, entry in alternates.items()}
     problems = []
     clashing = {name: set() for name in alternates}
@@ -192,28 +191,35 @@ def main():
         checked += 1
         base = layout_name
         label = layout_name + ("+" + variant if variant else "")
+        # What is bound on this layout: a second key only where it is listed, and the first key not there, since the second stands in
+        def is_primary(key, accel):
+            entry = alternates.get(key)
+            return bool(entry) and accel.lower() == entry["primary"].lower()
+
+        def bound(key, accel):
+            if key in alt_keys:
+                return listed(alternates[alt_keys[key]]["layouts"], base, label)
+            return not (is_primary(key, accel) and listed(alternates[key]["layouts"], base, label))
+
         index = {}
+        steady = {}  # what is bound whichever of a key and its second key is: neither of them
         for schema, key, accel in bindings:
             for place in resolve(layout, accel):
-                index.setdefault(place, []).append((schema, key, accel))
+                if bound(key, accel):
+                    index.setdefault(place, []).append((schema, key, accel))
+                if key not in alt_keys and not is_primary(key, accel):
+                    steady.setdefault(place, []).append((schema, key, accel))
         for schema, key, accel in bindings:
             if f"{schema}:{key}" not in mine and key not in mine:
                 continue
-            # The primary key of a key with a second one is what the second takes the place of, on the layouts it lists
-            name = by_primary.get(accel.lower(), (None, None))[0]
-            wants_alt = name is not None and listed(alternates[name]["layouts"], base, label)
-            if key in alt_keys and not listed(alternates[alt_keys[key]]["layouts"], base, label):
-                continue  # the second key is bound only where it is listed
+            # Where a key with a second key would collide were it the one bound: the layouts its second key has to list
+            if is_primary(key, accel) and any(steady.get(place) for place in resolve(layout, accel)):
+                clashing[key].add(label)
+            if not bound(key, accel):
+                continue
             for place in resolve(layout, accel):
-                others = [o for o in index[place] if (o[0], o[1]) != (schema, key)
-                          and not (name and (o[1] == alternates[name]["alt"]))]
-                if not others:
-                    continue
-                if name is not None:
-                    clashing[name].add(label)
-                    if wants_alt:
-                        continue  # not bound here: its second key stands in, and is checked as itself
-                if f"{label}:{key}" in known:
+                others = [o for o in index[place] if (o[0], o[1]) != (schema, key)]
+                if not others or f"{label}:{key}" in known:
                     continue
                 problems.append(f"{label}: {schema.rsplit('.', 1)[-1]} {key} {accel} shares a key with " +
                                 "; ".join(f"{o[0].rsplit('.', 1)[-1]} {o[1]} {o[2]}" for o in others))

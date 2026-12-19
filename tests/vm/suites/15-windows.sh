@@ -19,7 +19,7 @@
 #   15.9  dimming: the strengths, the pixels at two thirds, nothing in the overview;
 #   15.10 the cost: nothing runs while nothing happens, ten disables leave nothing behind, frames under 1 ms;
 #   and nothing of Amethystora UI throws meanwhile.
-# vmlab-paths: @ui/extension.js @ui/*windows* @sf/*themed/shell-windows* @sf/*just/desktop.just @ui/*desks* @ui/*quit/gentle* @ui/modules/tiling/arrivals.js @ui/*quit/unsaved*
+# vmlab-paths: @ui/extension.js @ui/*windows* @sf/*themed/shell-windows* @sf/*just/desktop.just @ui/*desks* @ui/*quit/gentle* @ui/modules/tiling/arrivals.js @ui/*quit/unsaved* @ui/modules/keys.js @ui/modules/keys/*
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -327,7 +327,7 @@ same "Super+E typed during a hold shows nothing" "$(shown_count)" "${n}"
 ev "Main.overview.hide(); global.get_window_actors().map(a => a.meta_window).filter(w => w.get_wm_class() === 'org.gnome.Nautilus').slice(1).forEach(w => w.delete(0)); 'h'" >/dev/null
 same "the card's rows are this machine's shortcuts" \
     "$(ev "${W}.hold.rows().map(([n, k]) => n + '=' + k.join('+')).join(';')")" \
-    "Search=Super+Space;Terminal=Super+Return;Manual=Super+F1;Emoji=Super+.;Clipboard=Super+Shift+V;Window layouts=Super+Z;Screenshot=Print;Lock the screen=Super+L;Control=Super+Ctrl+Shift+C"
+    "Search=Super+Space;Terminal=Super+Return;An app by its letter=Super+;;Manual=Super+F1;Emoji=Super+.;Clipboard=Super+Shift+V;Window layouts=Super+Z;Screenshot=Print;Lock the screen=Super+L;Control=Super+Ctrl+Shift+C"
 check "its footer names Ctrl+Alt" test "$(ev "${W}.hold.footerText")" == "Ctrl+Alt+1 … 9"
 # Quoted once more for the shell in_session runs it in
 gs set org.gnome.shell.extensions.amethystora-clipboard toggle-menu "\"['<Super><Shift>c']\""

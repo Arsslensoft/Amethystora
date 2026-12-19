@@ -26,6 +26,7 @@ unit	$NODE $CTX/build_files/shared/test-flat-battery.mjs
 unit	$NODE $CTX/build_files/shared/test-hello.mjs "$UI" $CTX/po
 unit	$NODE $CTX/build_files/shared/test-key-collisions.mjs
 unit	$NODE $CTX/build_files/shared/test-keylayout.mjs
+unit	$NODE $CTX/build_files/shared/test-keys-letters.mjs
 unit	$NODE $CTX/build_files/shared/test-pill-logic.mjs
 unit	$NODE $CTX/build_files/shared/test-plugins-clamp.mjs $CTX
 unit	$NODE $CTX/build_files/shared/test-put-away.mjs
@@ -72,6 +73,7 @@ integration	bash $CTX/build_files/shared/test-clamav-scan.sh
 integration	bash $CTX/build_files/shared/test-clipboard.sh
 integration	bash $CTX/build_files/shared/test-control-list-separators.sh
 integration	bash $CTX/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
+integration	bash $CTX/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
 integration	bash $CTX/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
 integration	bash $CTX/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh

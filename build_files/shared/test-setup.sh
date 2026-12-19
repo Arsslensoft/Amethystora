@@ -278,7 +278,7 @@ done
 for part in "INPUT org.gnome.desktop.input-sources per-window:b xkb-options:as" \
     "KEYBOARD org.gnome.desktop.peripherals.keyboard remember-numlock-state:b numlock-state:b delay:u" \
     "PASTE org.gnome.desktop.interface gtk-enable-primary-paste:b" \
-    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s"; do
+    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s letters:as"; do
     read -r name schema_id pairs <<<"${part}"
     TABLE="$(sed -n "s/^${name}_KEYS='\(.*\)'\$/\1/p" "${SETUP}")"
     listed="$(jq -r 'keys[]' <<<"${TABLE}" | sort | paste -sd ' ')"
@@ -547,6 +547,9 @@ org.gnome.desktop.interface gtk-enable-primary-paste true
 org.gnome.shell.extensions.amethystora-ui.keys plain-paste ['<Super><Alt>v']
 org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe']
 org.gnome.shell.extensions.amethystora-ui.keys notification-mode-alt ['<Super>k']
+org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon']
+org.gnome.shell.extensions.amethystora-ui.keys leader-alt ['<Super>j']
+org.gnome.shell.extensions.amethystora-ui.keys letters @as []
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']

@@ -2203,6 +2203,12 @@ Every rule above holds for each, and each part is off unless its spec says other
   image's; one signal of the input sources' manager, one string comparison per layout change. `build_files/shared/key-collisions.py` resolves every shortcut on every layout and
   variant of xkeyboard-config with libxkbcommon as Mutter does, and `test-key-collisions.mjs` fails when a key of the round (its `MINE` list: add a key there when a round adds
   one) collides on a layout its second key does not list.
+  **A letter for every app** (R9-07, `keys/letters.js` + `keys/letterlogic.js`, the keys schema's `leader` Super+; / `leader-alt` Super+J / `letters`, bound by `keys.js` through `lib/layoutkeys.js`,
+  `ame desktop app-letters on|off|set|clear|reset|list`, a Control switch): a modal card made by the press (nothing exists while it is closed, no timer) lists the apps with a letter; the
+  next key is read once, by its name or, for a layout with no Latin letters, by its place on a US keyboard (`letterlogic.keyLetter`), and `Shell.App.activate()` opens or glides to the
+  app. Letters: the person's `letters` (`t=app.desktop`, validated, only ever looked up with `AppSystem.lookup_app`, never a command), then T/B/F for the terminal, the default browser and
+  Files, then the pinned and running apps by the first free letter of their name. The Hold Super card has a row for the key as the layout has it (`keys.leaderAccelerator()`); the setup
+  file carries `letters`, `leader` and `leader-alt`.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

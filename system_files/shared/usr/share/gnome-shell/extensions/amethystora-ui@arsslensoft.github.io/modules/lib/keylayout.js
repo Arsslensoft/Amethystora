@@ -25,6 +25,16 @@ export const ALTERNATES = Object.freeze({
             'pl+ru_phonetic_dvorak', 'ru+phonetic_azerty', 'ru+phonetic_dvorak', 'ru+ruchey_en', 'ru+ruchey_ru', 'ua+crh',
             'ua+homophonic', 'ua+macOS', 'vn+fr']),
     }),
+    // R9-07 a letter for every app
+    leader: Object.freeze({
+        alt: 'leader-alt',
+        primary: '<Super>semicolon',
+        layouts: Object.freeze(['az', 'be', 'bg', 'by', 'cd', 'dz', 'fr', 'jp', 'kg', 'kz', 'la', 'ml', 'ru', 'sn', 'tg', 'tj',
+            'ua', 'uz', 'br+rus', 'cm+azerty', 'cm+french', 'ge+ergonomic', 'ge+ru', 'it+mac', 'lt+ibm', 'lt+std',
+            'lv+modern-cyr', 'ma+french', 'ma+tifinagh', 'ma+tifinagh-alt', 'ma+tifinagh-alt-phonetic',
+            'ma+tifinagh-extended', 'ma+tifinagh-extended-phonetic', 'ma+tifinagh-phonetic', 'md+gag',
+            'pl+ru_phonetic_dvorak', 'se+svdvorak', 'vn+fr']),
+    }),
 });
 
 // The sets, made once when first asked
