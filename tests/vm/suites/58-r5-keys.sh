@@ -92,7 +92,7 @@ EOF
 chown -R "${TEST_USER}:" "${HOME_DIR}/.local/share/gnome-shell" "${WORK}"
 enabled="$(user_bus gsettings get org.gnome.shell enabled-extensions)"
 [[ ${enabled} == *vmlab-eval@lab* ]] || user_bus gsettings set org.gnome.shell enabled-extensions "${enabled%]*}, 'vmlab-eval@lab']"
-for key in plain-paste notification-mode leader letters super-alone; do gs reset "${KEYS}" "${key}"; done
+for key in plain-paste notification-mode leader letters look-up super-alone; do gs reset "${KEYS}" "${key}"; done
 gs reset "${TYPING}" accents
 loginctl unlock-sessions
 systemctl restart gdm
@@ -109,6 +109,7 @@ press click:0.5,0.5 esc
 # --- 1: the module and its keys --------------------------------------------------------------------------------------
 same "1 Super+Alt+V pastes as plain text" "$(gs get "${KEYS}" plain-paste)" "['<Super><Alt>v']"
 same "1 Super+' opens the notification mode (R9-12)" "$(gs get "${KEYS}" notification-mode)" "['<Super>apostrophe']"
+same "1 Super+Alt+U looks a word up (R9-04), bound" "$(gs get "${KEYS}" look-up) $(keys_st '.lookUpKey')" "['<Super><Alt>u'] look-up"
 same "1 Super alone opens the overview" "$(gs get "${KEYS}" super-alone)" "'overview'"
 same "1 holding a key for accents is off" "$(gs get "${TYPING}" accents)" "false"
 same "1 the key is bound, nothing wrapped" "$(keys_st '| [.bound, .wrapped] | join(" ")')" "true false"

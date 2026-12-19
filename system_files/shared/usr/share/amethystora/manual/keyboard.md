@@ -38,6 +38,7 @@ ame desktop shortcut set custom custom20 '<Super>t'    # a custom shortcut: cust
 | **Middle click pastes** | The middle button pastes the last text selected, anywhere | `ame desktop keyboard middle-paste off` |
 | **Keys from where you came from** | The key beside the space bar copies, pastes, undoes and saves, and the corner key takes over the windows' shortcuts; see [below](#keys-from-where-you-came-from) | `ame desktop keyboard preset alt` |
 | **An app by its letter** | `Super+;` and then a letter opens an app; see [below](#an-app-by-its-letter) | `ame desktop app-letters on` |
+| **Look it up** | `Super+Alt+U` gives the meaning of the selected word; see [below](#look-it-up) | `ame desktop look-up on` |
 | **Num Lock on at start** | On at every start, rather than as it was left | `ame desktop keyboard numlock on` |
 | **Repeat after** | How long a key is held before it repeats, 150 to 1000 ms | `ame desktop keyboard repeat-delay 400` |
 | **Each window keeps its keyboard layout** | See [below](#a-layout-for-each-window) | `ame desktop keyboard per-window on` |
@@ -92,6 +93,17 @@ ame desktop app-letters off                              # the key does nothing;
 On a keyboard with no Latin letters (Russian, Arabic, Greek), a letter is the key where it is on an American keyboard. Change the key on
 the Shortcuts card. Nothing runs until the key is pressed, and the card keeps nothing of what you press. Your [setup file](setup.md) keeps
 your letters and the key.
+
+## Look it up
+
+Select a word anywhere, with the mouse or the keyboard, and press `Super+Alt+U`: a small card by the pointer gives what it means, its kind
+(noun, verb, adjective, adverb), an example and words like it. A plural or an ending is looked up by its base (`mice` is `mouse`, `ran` is
+`go`), and a short phrase such as `ice cream` works too; any key, or a click, closes the card.
+
+The dictionary is [WordNet](https://wordnet.princeton.edu)'s, made at the image's build and kept on this computer: nothing is sent anywhere,
+no page is opened, and the word is held only while the card is up, never written down or logged. It is **English only**: a word of another
+language says so. Select one word, or a few; a paragraph is not looked up. `ame desktop look-up off` turns the key off; change it on the
+Shortcuts card. WordNet is Copyright 2006 by Princeton University, used under its licence (`/usr/share/licenses/wordnet/LICENSE`).
 
 ## A layout for each window
 

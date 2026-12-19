@@ -7,6 +7,8 @@ pull requests are welcome.
 
 Amethystora is based on [Universal Blue](https://universal-blue.org), copyright its contributors and licensed under the Apache License 2.0.
 
+Look it up answers from [WordNet](https://wordnet.princeton.edu) 3.0, Copyright 2006 by Princeton University, used under its licence, which ships in `/usr/share/licenses/wordnet/LICENSE`.
+
 ## This manual
 
 The pages are Markdown files in `/usr/share/amethystora/manual`, and the hotkeys page is

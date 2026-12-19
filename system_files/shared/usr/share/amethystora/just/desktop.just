@@ -5160,6 +5160,33 @@ app-letters *ARGS:
         *) usage ;;
     esac
 
+# Look it up (R9-04): select a word anywhere and press Super+Alt+U for its meaning, from a dictionary that ships with the image
+# (English only; nothing leaves this computer). `on` and `off` turn the key on and off; without them, it says which
+[positional-arguments]
+look-up STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${keys}" look-up)" == "@as []" ]]; then echo off; else echo on; fi
+            ;;
+        on)
+            gsettings reset "${keys}" look-up
+            echo "$(gettext "Look it up is on: select a word and press Super+Alt+U. The dictionary is on this computer and nothing leaves it.")"
+            ;;
+        off)
+            gsettings set "${keys}" look-up "@as []"
+            echo "$(gettext "Look it up is off.")"
+            ;;
+        *)
+            echo "usage: ame desktop look-up [on|off]"
+            exit 64
+            ;;
+    esac
+
 # Hold a key for accents: a letter held shows its accented forms over the text cursor, and a number picks one (STATE: on
 # or off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]

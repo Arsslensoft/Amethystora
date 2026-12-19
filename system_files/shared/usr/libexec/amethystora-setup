@@ -535,7 +535,7 @@ if type != "object" then "it is not a JSON object" else
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.tools"
                                 or .key == "colour-picker" or .key == "mute-microphone")
                             and ($s != "org.gnome.shell.extensions.amethystora-ui.keys" or .key == "plain-paste" or .key == "notification-mode"
-                                or .key == "notification-mode-alt" or .key == "leader" or .key == "leader-alt") then empty
+                                or .key == "notification-mode-alt" or .key == "leader" or .key == "leader-alt" or .key == "look-up") then empty
                         else "settings.keybindings.\($s).\(.key) is not a keybinding set to a list of keys" end
                     end else empty end)),
             at("tiling"; only($tiling | keys; "settings.tiling."),

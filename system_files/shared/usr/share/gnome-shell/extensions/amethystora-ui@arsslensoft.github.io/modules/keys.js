@@ -17,6 +17,9 @@
 // list turns it off): the key opens a card of the apps that have a letter, and the next key, a letter, opens that app
 // (keys/letters.js, made by the press and gone when it closes).
 //
+// Look it up (look-up, Super+Alt+U as the image ships it; an empty list turns it off): the key gives the meaning of the selected word in a
+// card by the pointer, from the dictionary of the image (keys/lookup.js, /usr/libexec/amethystora-dictionary: English only, nothing leaves).
+//
 // What Super alone opens (super-alone): GNOME's overview, the search box, or nothing. GNOME opens the overview when
 // Super is let go with no other key (its overlay-key handler calls Main.overview.toggle()); with search or nothing, the
 // overview's toggle answers that one caller differently, told by the event being handled, the release of Super, and
@@ -37,11 +40,13 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import {cancelPastes, paste} from './emoji/paste.js';
 import {LayoutKeys} from './lib/layoutkeys.js';
 import {Letters} from './keys/letters.js';
+import {LookUp} from './keys/lookup.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.keys';
 const KEY = 'plain-paste';
 const MODE_KEY = 'notification-mode';
 const LEADER_KEY = 'leader';
+const LOOKUP_KEY = 'look-up';
 // What a password manager offers beside a password it marks secret, as the clipboard's history reads it
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 // Super and Alt are waited for this long at most, looked at this often meanwhile
@@ -71,6 +76,9 @@ export class Keys {
         }, {
             name: LEADER_KEY, action: () => this._leader(),
             warning: 'Amethystora UI: the key for an app by its letter could not be set',
+        }, {
+            name: LOOKUP_KEY, action: () => this._lookUp(),
+            warning: 'Amethystora UI: the key to look a word up could not be set',
         }], () => this._ext.modules?.get('windows')?.hold?._stale?.());
         this._syncSuper();
     }
@@ -82,6 +90,8 @@ export class Keys {
         this._bound = false;
         this._letters?.close();
         this._letters = null;
+        this._lookCard?.close();
+        this._lookCard = null;
         this._layoutKeys?.destroy();
         this._layoutKeys = null;
         this._stopWaiting();
@@ -129,6 +139,12 @@ export class Keys {
         this._letters = letters;
         if (!letters.show())
             this._letters = null;
+    }
+
+    // Look it up (R9-04): the word selected, in a card by the pointer; the card and its helper exist only while it is asked for and shown
+    _lookUp() {
+        this._lookCard ??= new LookUp(() => {});
+        this._lookCard.press();
     }
 
     pastePlain() {
@@ -261,7 +277,7 @@ export class Keys {
     snapshot() {
         return JSON.stringify({
             bound: !!this._bound, modeBound: !!this._layoutKeys?.bound(MODE_KEY), modeKey: this._layoutKeys?.bound(MODE_KEY) ?? null,
-            leaderKey: this._layoutKeys?.bound(LEADER_KEY) ?? null, letters: this._letters?.state() ?? {open: false}, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
+            leaderKey: this._layoutKeys?.bound(LEADER_KEY) ?? null, lookUpKey: this._layoutKeys?.bound(LOOKUP_KEY) ?? null, lookUp: this._lookCard?.state() ?? {open: false}, letters: this._letters?.state() ?? {open: false}, mode: this._settings ? this._mode() : null, wrapped: !!this._toggle,
             toggleIsOurs: !!this._toggle && Main.overview.toggle === this._toggle,
             pastes: this.pastes, superAlone: this.superAlone, waiting: !!this._wait,
         });

@@ -550,6 +550,7 @@ org.gnome.shell.extensions.amethystora-ui.keys notification-mode-alt ['<Super>k'
 org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon']
 org.gnome.shell.extensions.amethystora-ui.keys leader-alt ['<Super>j']
 org.gnome.shell.extensions.amethystora-ui.keys letters @as []
+org.gnome.shell.extensions.amethystora-ui.keys look-up ['<Super><Alt>u']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']

@@ -20,10 +20,11 @@ const T = 'org.gnome.shell.extensions.amethystora-ui';
 const MINE = [
     `${T}.keys:notification-mode`, `${T}.keys:notification-mode-alt`, `${T}.keys:leader`, `${T}.keys:leader-alt`,
     `${T}.tiling.keybindings:whole-strip`, `${T}.tiling.keybindings:jump-back`,
-    `${T}.search:look-up`,
+    `${T}.keys:look-up`,
 ];
-// Collisions found on 2026-12-19 and left: LAYOUT:KEY. The Latvian ergonomic variant puts V and W on one key
-const KNOWN = ['lv+ergonomic:whole-strip'];
+// Collisions found on 2026-12-19 and left: LAYOUT:KEY. The Latvian ergonomic variant puts V and W on one key (the strip's Super+Alt+W
+// and plain paste's Super+Alt+V); the Indian IIPA variant puts T and U on one (reopen's Super+Alt+T and Look it up's Super+Alt+U)
+const KNOWN = ['lv+ergonomic:whole-strip', 'in+iipa:look-up'];
 
 // The schemas as the checkout has them (the compiled ones of the machine this runs on may be older), beside GNOME's own
 const dir = mkdtempSync(join(tmpdir(), 'key-collisions-'));

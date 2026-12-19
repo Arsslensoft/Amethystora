@@ -2218,6 +2218,12 @@ Every rule above holds for each, and each part is off unless its spec says other
   the setup file's launcher list kind): `windows/scratch.js` holds the app's window in the terminal's place (sticky, above, a share of the work area centred at the top, the same slide) on the same
   `Super+Alt+Return`; an open window of the app is taken, else `Shell.App.open_new_window` and the window is taken at its first drawing (`shown`: its application id is known then) within 10 s;
   changing the key gives the held window back as an ordinary one (the tiling puts it back on the strip). Only a launcher looked up in `Shell.AppSystem` is ever started.
+  **Look it up** (R9-04, the keys schema's `look-up` Super+Alt+U, `ame desktop look-up on|off`, a Control switch, `keys/lookup.js` + `keys/lookuplogic.js`): the primary selection is asked for only on the press
+  (`St.Clipboard`), checked (one to three words, 40 characters, no control character) and sent on the standard input of `/usr/libexec/amethystora-dictionary` (Python, `-IS`, ~20 ms with its start), a
+  short asynchronous `Gio.Subprocess` that answers one line of JSON and is gone; the card (the notification mode's look, under the pointer, a modal grab, any key or a click closes it) holds the words in
+  its labels only. The data is `/usr/share/amethystora/dictionary/wordnet-en.bin`, WordNet 3.0 made at the image build by `build_files/shared/build-dictionary.sh` (pinned download, `build-dictionary.py`:
+  14.7 MB, 147,306 words, 117,659 senses, 5,950 irregular forms), opened with `O_NOFOLLOW`, a plain file under 64 MiB, mapped and bisected with every offset checked against the file's size; English only;
+  the licence ships in `/usr/share/licenses/wordnet`, in the NOTICE and in About. Nothing is written or logged (`20-tests.sh` greps the two files); a canary test searches the home, /tmp and the journal.
 - **Tools** (59): the colour picker (`colour:` in search), `Super+Alt+M` (the microphone), What is using this?
   (`/usr/libexec/amethystora-what-uses`, Files' menu at version 4, the bus `/org/amethystora/Tools`), conversions in Files
   (`/usr/libexec/amethystora-convert`, GdkPixbuf's glycin), clipboard text actions and QR codes (`qrencode`), hidden while

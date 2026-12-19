@@ -524,6 +524,7 @@ gsettings_read kb-keyboard org.gnome.desktop.peripherals.keyboard
 gsettings_read kb-paste org.gnome.desktop.interface gtk-enable-primary-paste
 gsettings_read kb-super org.gnome.shell.extensions.amethystora-ui.keys super-alone
 gsettings_read kb-leader org.gnome.shell.extensions.amethystora-ui.keys leader
+gsettings_read kb-lookup org.gnome.shell.extensions.amethystora-ui.keys look-up
 gsettings_read kb-accents org.gnome.shell.extensions.amethystora-ui.typing accents
 # The resting screen and the living wallpaper (R6-06, R6-07)
 gsettings_read rest org.gnome.shell.extensions.amethystora-ui.rest
@@ -4216,6 +4217,13 @@ USAGE="ame desktop app-letters on|off"
 item keyboard keyboard-letters switch "${ gettext "An app by its letter"; }" \
     "${ gettext "Super+; and then a letter opens an app, or glides to it when it is open: T the terminal, B the browser, F Files, and the other apps a letter of their name. Choose your own letters in a terminal with ame desktop app-letters set T org.gnome.Ptyxis.desktop."; }" \
     "${ [[ "${ said kb-leader; }" == "@as []" ]] && echo off || echo on; }" keyboard#an-app-by-its-letter
+# Look it up (R9-04): the key's list, empty when it is off
+[[ "${ ended kb-lookup; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop look-up
+USAGE="ame desktop look-up on|off"
+item keyboard keyboard-look-up switch "${ gettext "Look it up"; }" \
+    "${ gettext "Select a word and press Super+Alt+U: a card by the pointer gives its meaning and words like it, from a dictionary that ships with the image. English only; nothing leaves this computer."; }" \
+    "${ [[ "${ said kb-lookup; }" == "@as []" ]] && echo off || echo on; }" keyboard#look-it-up
 switch_choices false ame desktop keyboard middle-paste
 USAGE="ame desktop keyboard middle-paste on|off"
 item keyboard keyboard-middle-paste switch "${ gettext "Middle click pastes"; }" \

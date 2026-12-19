@@ -868,7 +868,7 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters notification-mode notification-mode-alt plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
 # Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
@@ -877,6 +877,8 @@ KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader)" == "['<Super>semicolon']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader-alt)" == "['<Super>j']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
+# Look it up (R9-04): Super+Alt+U as the image ships it
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" look-up)" == "['<Super><Alt>u']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
@@ -886,7 +888,7 @@ jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBIND
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
-jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader")))] | length == 4' \
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and (.key | startswith("notification-mode") or startswith("leader") or .key == "look-up"))] | length == 5' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -905,7 +907,7 @@ done
 bash /ctx/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keylayout.mjs
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-key-collisions.mjs
-for file in lib/keylayout lib/layoutkeys keys/letters keys/letterlogic; do
+for file in lib/keylayout lib/layoutkeys keys/letters keys/letterlogic keys/lookup keys/lookuplogic; do
     test -s "${UI_EXTENSION}/modules/${file}.js"
     if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|add_filter|XInput|libinput|/dev/input|\.spawn\(|launch_uris|GLib\.spawn" "${UI_EXTENSION}/modules/${file}.js"; then
         echo "${file}.js blocks the shell, reads keys or starts a command"
@@ -921,6 +923,18 @@ grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control
 test -x /usr/libexec/amethystora-menu-index
 bash /ctx/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
 grep -q 'commands_menu' /usr/bin/amethystora-menu
+# Look it up (R9-04): the dictionary WordNet made into one file at the build (build-dictionary.sh, English only), searched by the helper without
+# reading it whole; the word reaches the helper on its standard input, and nothing in the files of the idea writes or logs it
+test -x /usr/libexec/amethystora-dictionary
+test -s /usr/share/amethystora/dictionary/wordnet-en.bin
+test -s /usr/share/licenses/wordnet/LICENSE
+grep -q "WordNet" /usr/share/licenses/amethystora/NOTICE
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-lookup.mjs
+bash /ctx/build_files/shared/test-dictionary.sh /ctx/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
+if grep -nE "console\.[a-z]+\(|log\(|file_set_contents|replace_contents|set_contents|write_all" "${UI_EXTENSION}/modules/keys/lookup.js" "${UI_EXTENSION}/modules/keys/lookuplogic.js"; then
+    echo "Look it up writes or logs what was selected"
+    exit 1
+fi
 # Any app as a drop-down (R9-10): one key of the windows schema, empty as the image ships it (the terminal); the recipe takes an installed launcher
 # and nothing else; the part reads the key as a list of one and looks the launcher up, never runs a command
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.windows drop-down-app)" == "@as []" ]]
