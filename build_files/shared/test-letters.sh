@@ -59,4 +59,26 @@ echo '$(touch /tmp/x)' >"${CHOICE}"
 [[ "$(bash -c "source '${LIB}'; letters_way")" == balanced ]] || fail "letters_way took a wrong word"
 bash -c "source '${LIB}'; letters_environment"
 [[ ! -e "${ENV_FILE}" ]] || fail "letters_environment kept the variable for balanced"
+# Reset settings (and its undo) call letters_environment alone, after the choice file is removed or put back: the session's
+# variable must follow it in the user manager too (stand-in systemctl; never the real manager)
+: >"${T}/log"
+rm -f "${CHOICE}"
+bash -c "source '${LIB}'; letters_environment"
+[[ ! -e "${ENV_FILE}" ]] || fail "reset left the file"
+grep -qx "systemctl --user unset-environment FREETYPE_PROPERTIES" "${T}/log" || fail "reset did not unset the variable: $(cat "${T}/log")"
+! grep -q "user set-environment" "${T}/log" || fail "reset set the variable"
+: >"${T}/log"
+echo print >"${CHOICE}"
+bash -c "source '${LIB}'; letters_environment"
+[[ -e "${ENV_FILE}" ]] || fail "undo did not put the file back"
+grep -q "systemctl --user set-environment FREETYPE_PROPERTIES=autofitter" "${T}/log" || fail "undo did not set the variable"
+# The words said: print's is the one that asks for a login
+letters print
+grep -q "complete after you log in again" "${T}/said" || fail "print says: $(cat "${T}/said")"
+letters sharp
+! grep -q "log in again" "${T}/said" || fail "sharp asks for a login"
+# No user manager (a container): the files are still right and nothing fails
+printf '#!/usr/bin/bash\nexit 1\n' >"${T}/bin/systemctl"
+letters print || fail "print without a user manager"
+[[ -e "${ENV_FILE}" ]] || fail "no file without a user manager"
 echo "letters: ok"

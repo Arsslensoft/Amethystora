@@ -285,4 +285,42 @@ grep -qE "privacy|screensaver|lockdown|remote-desktop|media-handling|session" <<
 
 python3 -I "${HELPER}" forget >/dev/null
 [[ ! -e "${FILE}" ]] || fail "forget left the history"
+
+# --- How letters are drawn: one row for the choice (the three font keys are never rows), put back through the recipe ------
+printf '[org/gnome/desktop/interface]\ncolor-scheme='"'default'"'\n' >"${T}/before"
+printf "[org/gnome/desktop/interface]\ncolor-scheme='default'\nfont-rendering='manual'\nfont-hinting='slight'\nfont-antialiasing='grayscale'\n" >"${T}/after"
+cp "${T}/before" "${T}/now"
+bash "${T}/ame" desktop letters print >/dev/null 2>&1 || fail "ame letters failed"
+rows="$(cat "${FILE}")"
+[[ "$(jq -r 'map(.path + " " + .old + " " + .new) | join("|")' <<<"${rows}")" == "/org/gnome/desktop/interface/letters balanced print" ]] ||
+    fail "letters kept as: ${rows}"
+grep -q "font-" <<<"${rows}" && fail "a font key was kept by itself"
+python3 -I "${HELPER}" list | grep -q "How letters are drawn: Balanced → Like print" || fail "letters in words: $(python3 -I "${HELPER}" list)"
+# a hinting a person set by hand is not a choice there is a word for: no row
+printf "[org/gnome/desktop/interface]\ncolor-scheme='default'\nfont-hinting='full'\n" >"${T}/after"
+cp "${T}/before" "${T}/now"
+bash "${T}/ame" desktop mono-font x >/dev/null 2>&1 || fail "ame failed"
+[[ "$(jq length "${FILE}")" == 1 ]] || fail "a font key set alone was kept: $(cat "${FILE}")"
+# Put back runs `ame desktop letters WORD` and writes no key itself; a planted word that is not a choice is refused
+printf '#!/usr/bin/bash\necho "$*" >"%s/letters-ran"\n' "${T}" >"${T}/fake-ame"
+chmod +x "${T}/fake-ame"
+: >"${T}/written"
+id="$(jq -r '.[0].id' "${FILE}")"
+python3 -I - "${HELPER}" "${T}/fake-ame" "${id}" <<'EOF2' || fail "put back of letters"
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("history", sys.argv[1])
+spec = importlib.util.spec_from_loader("history", loader)
+module = importlib.util.module_from_spec(spec)
+loader.exec_module(module)
+module.AME = sys.argv[2]
+sys.exit(module.put_back(sys.argv[3]))
+EOF2
+[[ "$(cat "${T}/letters-ran")" == "desktop letters balanced" ]] || fail "letters put back ran: $(cat "${T}/letters-ran")"
+[[ ! -s "${T}/written" ]] || fail "letters put back wrote a key: $(cat "${T}/written")"
+jq -c '. + [{"id": "1-12", "time": now | floor, "by": "ame", "path": "/org/gnome/desktop/interface/letters", "old": "bold; touch x", "new": "print"}]' \
+    "${FILE}" >"${T}/planted" && cp "${T}/planted" "${FILE}"
+python3 -I "${HELPER}" put-back 1-12 >/dev/null 2>&1 && fail "put back a letters row with a word that is not a choice"
+
+python3 -I "${HELPER}" forget >/dev/null
+[[ ! -e "${FILE}" ]] || fail "forget left the history"
 echo "settings history: ok"

@@ -555,14 +555,18 @@ letters_way() {
         *) echo balanced ;;
     esac
 }
-# The session's variable as the choice has it: written for print, gone otherwise
+# The session's variable as the choice has it: written for print, gone otherwise, and the same said to the running user
+# manager (apps it starts from now on); the one place that sets or unsets it, so `ame desktop letters` and Reset settings (and
+# its undo) agree. Without a user manager (a container, a test) only the file changes
 letters_environment() {
     if [[ "$(letters_way)" == print ]]; then
         mkdir -p "$(dirname "${LETTERS_ENVIRONMENT}")"
         printf '# How letters are drawn: Like print (ame desktop letters)\nFREETYPE_PROPERTIES="%s"\n' "${LETTERS_DARKENING}" \
             >"${LETTERS_ENVIRONMENT}"
+        systemctl --user set-environment "FREETYPE_PROPERTIES=${LETTERS_DARKENING}" 2>/dev/null || true
     else
         rm -f "${LETTERS_ENVIRONMENT}"
+        systemctl --user unset-environment FREETYPE_PROPERTIES 2>/dev/null || true
     fi
 }
 

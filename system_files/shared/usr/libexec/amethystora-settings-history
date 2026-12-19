@@ -93,7 +93,7 @@ NEVER = (
     "/org/gnome/shell/extensions/amethystora-ui/pill/muted-alerts",
     "/org/gnome/shell/extensions/amethystora-ui/audio/presets",
     # How letters are drawn is one choice (ame desktop letters) with a file and a session variable beside these keys: put
-    # back one by one they would disagree with it
+    # back one by one they would disagree with it, so the history keeps the choice (LETTERS) and puts it back through ame
     "/org/gnome/desktop/interface/font-hinting",
     "/org/gnome/desktop/interface/font-antialiasing",
     "/org/gnome/desktop/interface/font-rendering",
@@ -121,6 +121,28 @@ ACCELERATORS = re.compile(rf"^(@as \[\]|\[('({KEY})'(, )?)*\]|'({KEY})')$")
 BY = ("control", "agent", "setup-file", "ame")
 WORD = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 ID = re.compile(r"^[0-9]{1,12}-[0-9]{1,4}$")
+
+
+# How letters are drawn (R9-03) is not a dconf key: the choice, read from the three font keys it sets, as one row whose values
+# are its words. Put back runs `ame desktop letters WORD`, which writes the file and the session's variable with the keys.
+LETTERS = "/org/gnome/desktop/interface/letters"
+AME = "/usr/bin/ame"
+LETTERS_WAYS = ("sharp", "balanced", "print")
+LETTERS_NAMES = {"sharp": "Sharp", "balanced": "Balanced", "print": "Like print"}
+LETTERS_KEYS = tuple(f"/org/gnome/desktop/interface/font-{key}" for key in ("rendering", "hinting", "antialiasing"))
+
+
+def letters_way(values):
+    """The choice the three font keys of a dump make, as ame desktop letters writes them; None for any other mix (a person's
+    own hinting, say), which is not a choice there is a word to put back to"""
+    rendering, hinting, smoothing = (values.get(key, "").strip("'") for key in LETTERS_KEYS)
+    if not (rendering or hinting or smoothing):
+        return "balanced"
+    if rendering == "manual" and hinting == "full" and smoothing != "grayscale":
+        return "sharp"
+    if rendering == "manual" and hinting == "slight" and smoothing == "grayscale":
+        return "print"
+    return None
 
 
 def kept(path):
@@ -179,6 +201,8 @@ def shape(value, said, accelerators):
 
 def allowed(path, old, new, ranges=None):
     """Whether a change may be written down, or put back: its folder, its key's kind, and both values' shapes"""
+    if path == LETTERS:
+        return old in LETTERS_WAYS and new in LETTERS_WAYS
     if not kept(path) or not plain(old) or not plain(new):
         return False
     if path in NAMES:
@@ -274,6 +298,9 @@ def changes(before, after):
         old, new = before.get(path), after.get(path)
         if old != new and allowed(path, old, new, ranges):
             out.append((path, old, new))
+    was, now = letters_way(before), letters_way(after)
+    if was and now and was != now:
+        out.append((LETTERS, was, now))
     return out
 
 
@@ -313,6 +340,7 @@ def record(by, how, took):
 TITLES = {
     "/org/gnome/desktop/interface/color-scheme": "Dark style",
     "/org/gnome/desktop/interface/accent-color": "Accent",
+    "/org/gnome/desktop/interface/letters": "How letters are drawn",
     "/org/gnome/desktop/interface/font-name": "Font",
     "/org/gnome/desktop/interface/monospace-font-name": "Monospace font",
     "/org/gnome/desktop/interface/text-scaling-factor": "Text size",
@@ -366,6 +394,8 @@ def shown(value):
     """A value as a person reads it: On and Off, a word without its quotes, a number without its type"""
     if value is None:
         return _("as the image ships it")
+    if value in LETTERS_NAMES:
+        return _(LETTERS_NAMES[value])
     if value in ("true", "false"):
         return _("On") if value == "true" else _("Off")
     value = re.sub(r"^(u?int(16|32|64)|byte|double) ", "", value)
@@ -402,7 +432,11 @@ def put_back(row_id):
         print(_("That change is not in the history: ame setup history lists them."), file=sys.stderr)
         return 1
     path, old = row["path"], row.get("old")
-    argv = ["dconf", "reset", path] if old is None else ["dconf", "write", path, old]
+    if path == LETTERS:
+        # Through the recipe, which keeps the file and the session's variable with the keys (a plain value, checked by allowed)
+        argv = [AME, "desktop", "letters", old]
+    else:
+        argv = ["dconf", "reset", path] if old is None else ["dconf", "write", path, old]
     if subprocess.run(argv, timeout=20).returncode != 0:
         print(_("It could not be put back."), file=sys.stderr)
         return 1

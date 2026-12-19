@@ -857,12 +857,9 @@ letters WAY="":
         echo "${way}" >"${CONFIG_DIR}/letters"
     fi
     letters_environment
-    # Apps started from now on take the session's variable at once; those open, and the desktop, at the next login
     if [[ "${way}" == print ]]; then
-        systemctl --user set-environment "FREETYPE_PROPERTIES=${LETTERS_DARKENING}" 2>/dev/null || true
-        echo "$(gettext "Letters: like print. Apps you open now draw them fuller; everything does after you log in again.")"
+        echo "$(gettext "Letters: like print. It is complete after you log in again: apps opened from the dock or the app grid take it from the desktop, which reads it at login.")"
     else
-        systemctl --user unset-environment FREETYPE_PROPERTIES 2>/dev/null || true
         echo "$(eval_gettext "Letters: \${way}.")"
     fi
 
