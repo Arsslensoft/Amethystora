@@ -21,10 +21,8 @@ const DECODER = new TextDecoder();
 // The list is read this many bytes at a time
 const CHUNK = 64 * 1024;
 const ATTRIBUTES = 'standard::type,standard::size';
-// A rerun of a load asked for while it ran, at most this many in a row
-const RERUNS = 2;
-
-// The paths with an open that has not come back (module scope: a lock makes new lists of the same files)
+// The paths with an open that was let go of on a cancel and has not come back (module scope: a lock makes new lists of the same
+// files, and another reader of the same path must not wait behind an open that is merely running)
 const stuck = new Set();
 
 function fit(info) {
@@ -47,7 +45,9 @@ export class RecentList {
         }
         const run = (async () => {
             let text = await this._once(cancellable);
-            for (let again = 0; this._dirty && again < RERUNS; again++) {
+            // A load asked for during a run is run once more after it, so that it never gets an answer older than its request (the
+            // callers are timers that wait seconds between reads, so this ends)
+            while (this._dirty) {
                 this._dirty = false;
                 text = await this._once(cancellable);
             }
@@ -125,12 +125,13 @@ export class RecentList {
     _open(cancellable) {
         return new Promise((resolve, reject) => {
             let over = false;
+            const path = this._file.get_path();
             const id = cancellable.connect(() => {
                 over = true;
+                // From now on this open is let go of and still holds a thread: no other is started on the path until it comes back
+                stuck.add(path);
                 reject(new Error('cancelled'));
             });
-            const path = this._file.get_path();
-            stuck.add(path);
             // No cancellable for the open itself: it cannot interrupt a blocked open, and a stream that comes after a cancel is
             // then delivered, and closed here, and not left open until the collector comes
             this._file.read_async(GLib.PRIORITY_LOW, null, (file, result) => {
@@ -149,8 +150,11 @@ export class RecentList {
                 }
             });
             // Cancelled already: the handler has run
-            if (cancellable.is_cancelled() && !over)
+            if (cancellable.is_cancelled() && !over) {
+                over = true;
+                stuck.add(path);
                 reject(new Error('cancelled'));
+            }
         });
     }
 }

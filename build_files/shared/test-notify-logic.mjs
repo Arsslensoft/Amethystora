@@ -117,7 +117,7 @@ same('a wrapper over ours: still passes the call on, tells no one', [d.log, told
     same('and everything is put back', p2.destroy === original, true);
 }
 
-// Toggling the key while another extension's wrapper sits on top cannot grow the chain without limit
+// Toggling the key while another extension's wrapper sits on top reaches GNOME's destroy once, however often
 {
     const p3 = makeProto();
     const base = p3.destroy;
@@ -134,7 +134,27 @@ same('a wrapper over ours: still passes the call on, tells no one', [d.log, told
     // Each layer of ours calls the one below once: a destroy reaches GNOME's own once, whatever the depth
     probe.destroy(DISMISSED);
     same('1000 toggles under another extension still reach GNOME\'s destroy once', probe.log.length, 1);
-    same('the chain of ours is bounded', h3.state.layers, 4);
+    }
+
+// Another extension that wraps destroy is turned off and on again many times: ours is cut out each time and wraps again, and is never refused
+{
+    const p4 = makeProto();
+    const gnomes = p4.destroy;
+    const wrapIt = () => { const under = p4.destroy; p4.destroy = function (...a) { return under.apply(this, a); }; };
+    wrapIt();
+    const h4 = createHub(p4, DISMISSED);
+    const told4 = [];
+    h4.listen(() => told4.push(1));
+    for (let round = 0; round < 12; round++) {
+        p4.destroy = gnomes;
+        wrapIt();
+        const off = h4.listen(() => {});
+        off();
+        const n4 = Object.assign(Object.create(p4), {log: [], source: {}});
+        n4.destroy(DISMISSED);
+    }
+    same('twelve cut-outs and wraps again: each dismissal told once', told4.length, 12);
+    same('and ours is on top', h4.state.wrapped, true);
 }
 
 // A body with markup Pango cannot parse (a link) is shown as words

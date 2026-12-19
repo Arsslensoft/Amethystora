@@ -76,6 +76,11 @@ async function swaps() {
     }
     results.opens = piped.opens;
     results.grown = threads() - baseline;
+    // Two readers of one path at once (the other feature's, say): neither is refused for the other's open merely running
+    const here = path('plain.xbel');
+    const two = await Promise.all([new RecentList(Gio.File.new_for_path(here)).load(new Gio.Cancellable()),
+        new RecentList(Gio.File.new_for_path(here)).load(new Gio.Cancellable())]);
+    results.twoReaders = two.every(text => text === '<xbel><bookmark href="file:///a"/></xbel>');
     // Loads asked for while one runs are one run and one rerun
     const shared = swapped(path('plain.xbel'), path('plain.xbel'));
     const one = new RecentList(shared);
@@ -128,6 +133,7 @@ same('and told, and nothing of it is left open', [results.zeroedTold, results.ze
 same('a blocked open ends with a cancel, in time', results.blocked === null && results.blockedMs < 1500, true);
 same('twenty loads on a stuck list start no second open', results.opens, 1);
 same('and no thread is added to the pool for them (at most one more)', results.grown <= 2, true);
+same('two readers of the same list both get its text', results.twoReaders, true);
 same('three loads at once give one answer, with one run and one rerun', [results.sharedAnswer, results.sharedOpens], [true, 2]);
 same('the stream that came late is closed', results.pipeOpen, 0);
 same('once the stuck open has come back, the list is opened again', results.reopened, 1);
