@@ -126,6 +126,9 @@ const config = {config: {keepTyping: true}};
     const present = w => w !== 'e';
     const back = F.unfoldColumns([['a'], ['n'], ['d'], ['b', 'c', 'e', 'f', 'g']], plan.runs, present);
     check(names(back) === 'a b c n d f g', `opened out: ${names(back)}`);
+    // A window put into the stack after it folded is left in a column of its own
+    const late = F.unfoldColumns([['a'], ['n'], ['d'], ['b', 'c', 'e', 'f', 'g', 'z']], plan.runs, present);
+    check(late.flat().includes('z') && late.flat().length === 8 && late.some(c => c.length === 1 && c[0] === 'z'), 'a window put into the stack since is not lost');
     // The window left of a run closed: the run goes after the one before it, or first
     const gone = F.unfoldColumns([['d'], plan.folded], plan.runs, w => w !== 'a');
     check(names(gone) === 'b c d ef g', `left neighbour gone: ${names(gone)}`);

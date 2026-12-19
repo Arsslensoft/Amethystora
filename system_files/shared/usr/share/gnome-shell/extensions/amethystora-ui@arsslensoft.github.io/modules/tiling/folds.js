@@ -46,9 +46,17 @@ export function foldPlan(columns, stale, keep) {
 
 // The columns again with the runs put back where they stood: after the window left of them when it is still there, else
 // after the run put back before it (or first); only the windows still in `present` come back. The folded column itself
-// is taken out first.
+// is taken out first, and a window put into it since it folded (a drop on the stack, a consume into its column) stays,
+// in a column of its own where the stack stood.
 export function unfoldColumns(columns, runs, present) {
-    const out = columns.filter(column => !column.some(window => runs.some(r => r.columns.some(c => c.includes(window)))));
+    const folded = new Set(runs.flatMap(r => r.columns.flat()));
+    const out = [];
+    for (const column of columns) {
+        if (!column.some(window => folded.has(window)))
+            out.push(column);
+        else if (column.some(window => !folded.has(window)))
+            out.push(column.filter(window => !folded.has(window)));
+    }
     let last = -1;
     for (const run of runs) {
         let at = -1;
