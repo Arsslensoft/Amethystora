@@ -2,10 +2,12 @@
 //! language and time zone, read by the phone's own browser, sent back with one press.
 //!
 //! It is as small as a server can be and still be safe to leave open on a home network for those minutes:
-//! - one thread, one connection at a time, each read and write limited in time and size (eight kilobytes of request, a body of at most
-//!   a kilobyte), so that nothing a stranger sends costs more than a moment;
-//! - the address holds a random token (128 bits), checked in constant time; any other path is the same plain 404, the page is
-//!   served once and the answer taken once, and twenty wrong requests end the server;
+//! - one thread, one connection at a time, each with one deadline of two seconds for the whole request (not for each read, which a trickle
+//!   would stretch), and a size (eight kilobytes of request, a body of at most a kilobyte), so that nothing a stranger sends costs more than
+//!   a moment; dropping the server shuts the connection it is in and frees the port;
+//! - the address holds a random token (128 bits), checked in constant time; any other path is the same plain 404. The token travels in clear
+//!   text on the network, so the answer is taken only from the address that loaded the page, once, and twenty wrong guesses at the token (a
+//!   path shaped like one that is not it) end the server: a browser's favicon request or an idle connection counts for nothing;
 //! - what comes back is checked against what this computer has (its installed locales, its time zones) and nothing else is kept: it is
 //!   never written to a file, and nothing is echoed into a page;
 //! - the page has a content-security-policy that allows only its own script (by a nonce made for each answer) and sends the form to
@@ -14,9 +16,10 @@
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::Arc;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_REQUEST: usize = 8192;
 const MAX_BODY: usize = 1024;
@@ -28,6 +31,8 @@ const IO_TIMEOUT: Duration = Duration::from_secs(2);
 pub struct Chosen {
     pub locale: Option<String>,
     pub zone: Option<String>,
+    /// The address that loaded the page and sent the answer, for the window to say
+    pub from: IpAddr,
 }
 
 /// What this computer has: its locales (`fr_FR.UTF-8`) and its time zones (`Europe/Paris`)
@@ -154,14 +159,15 @@ Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; {script}
 pub struct State {
     token: String,
     lists: Lists,
-    served: bool,
+    /// The address that loaded the page: the only one whose answer is taken
+    first: Option<IpAddr>,
     taken: bool,
     bad: u32,
 }
 
 impl State {
     pub fn new(token: String, lists: Lists) -> State {
-        State { token, lists, served: false, taken: false, bad: 0 }
+        State { token, lists, first: None, taken: false, bad: 0 }
     }
 
     /// Whether the server has had enough: the answer is taken, or too many wrong requests came
@@ -169,56 +175,70 @@ impl State {
         self.taken || self.bad >= MOST_BAD
     }
 
-    fn not_found(&mut self) -> (Vec<u8>, Option<Chosen>) {
-        self.bad += 1;
+    /// The same plain answer to everything that is not for this page. `guess`: the path had the shape of the token and was not it.
+    fn not_found(&mut self, guess: bool) -> (Vec<u8>, Option<Chosen>) {
+        if guess {
+            self.bad += 1;
+        }
         (reply("404 Not Found", "<!doctype html><title>Not found</title><p>Not found.", None), None)
     }
 
-    fn answer(&mut self, request: &Request) -> (Vec<u8>, Option<Chosen>) {
+    fn answer(&mut self, request: &Request, from: IpAddr) -> (Vec<u8>, Option<Chosen>) {
         let ours = request.path.strip_prefix('/').and_then(|rest| rest.split_once('/'));
-        let Some((given, rest)) = ours else { return self.not_found() };
-        if !same(given, &self.token) || self.taken {
-            return self.not_found();
+        let Some((given, rest)) = ours else { return self.not_found(false) };
+        if !same(given, &self.token) {
+            return self.not_found(given.len() == self.token.len() && given.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        if self.taken {
+            return self.not_found(false);
         }
         match (request.method.as_str(), rest) {
-            // The page is served again to a phone that asks again, until the answer is taken
-            ("GET", "") => {
-                self.served = true;
-                let Some(nonce) = token() else { return self.not_found() };
+            // The page is served again to the phone that asks again, and to no other address
+            ("GET", "") if self.first.is_none_or(|first| first == from) => {
+                self.first = Some(from);
+                let Some(nonce) = token() else { return self.not_found(false) };
                 (reply("200 OK", &page(&nonce, &self.token), Some(&nonce)), None)
             }
-            ("POST", "send") if self.served && request.form && request.body.len() <= MAX_BODY => {
+            ("POST", "send") if self.first == Some(from) && request.form && request.body.len() <= MAX_BODY => {
                 let locale = field(&request.body, "lang").and_then(|tag| locale_for(&tag, &self.lists.locales));
                 let zone = field(&request.body, "tz").filter(|zone| zone_ok(zone, &self.lists.zones));
                 if locale.is_none() && zone.is_none() {
                     return (reply("400 Bad Request", "<!doctype html><title>Not here</title><p>This computer has neither that language nor that time zone.", None), None);
                 }
                 self.taken = true;
-                (reply("200 OK", DONE, None), Some(Chosen { locale, zone }))
+                (reply("200 OK", DONE, None), Some(Chosen { locale, zone, from }))
             }
-            _ => self.not_found(),
+            _ => self.not_found(false),
         }
     }
 }
 
-/// Reads one request: the head up to its blank line (at most 8 KiB), then the body it announces (at most 1 KiB)
+/// One read, within what is left of the connection's time
+fn read_within(stream: &mut TcpStream, end: Instant, chunk: &mut [u8]) -> Option<usize> {
+    let left = end.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
+    stream.set_read_timeout(Some(left)).ok()?;
+    match stream.read(chunk).ok()? {
+        0 => None,
+        count => Some(count),
+    }
+}
+
+/// Reads one request: the head up to its blank line (at most 8 KiB), then the body it announces (at most 1 KiB), all of it within `IO_TIMEOUT`
 fn read_request(stream: &mut TcpStream) -> Option<Request> {
+    let end = Instant::now() + IO_TIMEOUT;
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
-    let end = loop {
+    let found = loop {
         if let Some(at) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
             break at;
         }
         if buffer.len() >= MAX_REQUEST {
             return None;
         }
-        let count = stream.read(&mut chunk).ok()?;
-        if count == 0 {
-            return None;
-        }
+        let count = read_within(stream, end, &mut chunk)?;
         buffer.extend_from_slice(&chunk[..count]);
     };
-    let head = std::str::from_utf8(&buffer[..end]).ok()?;
+    let head = std::str::from_utf8(&buffer[..found]).ok()?;
     let length = head
         .split("\r\n")
         .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().ok()))
@@ -226,12 +246,9 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
     if length > MAX_BODY {
         return None;
     }
-    let mut body = buffer[end + 4..].to_vec();
+    let mut body = buffer[found + 4..].to_vec();
     while body.len() < length {
-        let count = stream.read(&mut chunk).ok()?;
-        if count == 0 {
-            return None;
-        }
+        let count = read_within(stream, end, &mut chunk)?;
         body.extend_from_slice(&chunk[..count]);
         if body.len() > MAX_BODY {
             return None;
@@ -245,22 +262,30 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
 pub struct Server {
     stop: Arc<AtomicBool>,
     at: SocketAddr,
+    /// The connection being read, so that dropping the server can cut it short
+    current: Arc<Mutex<Option<TcpStream>>>,
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Ok(current) = self.current.lock() {
+            if let Some(stream) = current.as_ref() {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        }
         // The thread waits in `accept`: one connection wakes it, and it sees the flag
         let _ = TcpStream::connect_timeout(&self.at, Duration::from_millis(500));
     }
 }
 
-/// Serves on `listener` until the answer is taken, too many wrong requests come, or the server is dropped. `on_chosen` runs on the
-/// server's thread once; `on_end` runs there when it ends, whichever way.
+/// Serves on `listener` until the answer is taken, too many wrong guesses come, or the server is dropped (which frees the port). `on_chosen`
+/// runs on the server's thread once; `on_end` runs there when it ends, whichever way.
 pub fn serve(listener: TcpListener, mut state: State, on_chosen: impl FnOnce(Chosen) + Send + 'static, on_end: impl FnOnce() + Send + 'static) -> Option<Server> {
     let at = listener.local_addr().ok()?;
     let stop = Arc::new(AtomicBool::new(false));
-    let flag = stop.clone();
+    let current: Arc<Mutex<Option<TcpStream>>> = Arc::default();
+    let (flag, held) = (stop.clone(), current.clone());
     std::thread::spawn(move || {
         let mut on_chosen = Some(on_chosen);
         for stream in listener.incoming() {
@@ -268,17 +293,24 @@ pub fn serve(listener: TcpListener, mut state: State, on_chosen: impl FnOnce(Cho
                 break;
             }
             let Ok(mut stream) = stream else { continue };
-            let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+            let Ok(from) = stream.peer_addr().map(|peer| peer.ip()) else { continue };
             let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+            if let Ok(mut current) = held.lock() {
+                *current = stream.try_clone().ok();
+            }
+            // Dropped between accepting and being kept: nothing to wait for
+            if flag.load(Ordering::SeqCst) {
+                break;
+            }
             let (out, chosen) = match read_request(&mut stream) {
-                Some(request) => state.answer(&request),
-                None => {
-                    state.bad += 1;
-                    (reply("400 Bad Request", "<!doctype html><title>Bad request</title>", None), None)
-                }
+                Some(request) => state.answer(&request, from),
+                None => (reply("400 Bad Request", "<!doctype html><title>Bad request</title>", None), None),
             };
             let _ = stream.write_all(&out);
             let _ = stream.shutdown(std::net::Shutdown::Both);
+            if let Ok(mut current) = held.lock() {
+                *current = None;
+            }
             if let Some(chosen) = chosen {
                 if let Some(callback) = on_chosen.take() {
                     callback(chosen);
@@ -290,7 +322,7 @@ pub fn serve(listener: TcpListener, mut state: State, on_chosen: impl FnOnce(Cho
         }
         on_end();
     });
-    Some(Server { stop, at })
+    Some(Server { stop, at, current })
 }
 
 #[cfg(test)]
@@ -390,24 +422,59 @@ mod tests {
         assert!(!ask(at, &format!("POST /{token}/send HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 99999\r\n\r\n")).starts_with("HTTP/1.1 200"));
         // The real answer
         assert!(ask(at, &post(&token, "lang=fr-FR&tz=Europe%2FParis")).starts_with("HTTP/1.1 200"));
-        assert_eq!(chosen.recv_timeout(Duration::from_secs(5)).unwrap(), Chosen { locale: Some("fr_FR.UTF-8".into()), zone: Some("Europe/Paris".into()) });
+        assert_eq!(chosen.recv_timeout(Duration::from_secs(5)).unwrap(), Chosen { locale: Some("fr_FR.UTF-8".into()), zone: Some("Europe/Paris".into()), from: "127.0.0.1".parse().unwrap() });
         ended.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    fn ip(last: u8) -> IpAddr {
+        IpAddr::from([192, 168, 1, last])
+    }
+
+    fn get(token: &str) -> Request {
+        Request { method: "GET".into(), path: format!("/{token}/"), form: false, body: String::new() }
+    }
+
+    fn send(token: &str) -> Request {
+        Request { method: "POST".into(), path: format!("/{token}/send"), form: true, body: "lang=fr-FR&tz=UTC".into() }
     }
 
     #[test]
     fn a_post_before_the_page_is_not_taken() {
-        let mut state = State::new("t".repeat(32), lists());
-        let request = Request { method: "POST".into(), path: format!("/{}/send", "t".repeat(32)), form: true, body: "lang=fr-FR&tz=UTC".into() };
-        assert!(state.answer(&request).1.is_none());
+        let token = "t".repeat(32);
+        let mut state = State::new(token.clone(), lists());
+        assert!(state.answer(&send(&token), ip(5)).1.is_none());
         assert!(!state.finished());
     }
 
     #[test]
-    fn many_wrong_requests_end_it() {
+    fn only_the_address_that_loaded_the_page_answers() {
+        let token = "a".repeat(32);
+        let mut state = State::new(token.clone(), lists());
+        assert!(state.answer(&get(&token), ip(5)).0.starts_with(b"HTTP/1.1 200"));
+        // Someone who saw the token in the air: not served, not answered, and not counted against the page
+        assert!(state.answer(&get(&token), ip(9)).0.starts_with(b"HTTP/1.1 404"));
+        assert!(state.answer(&send(&token), ip(9)).1.is_none());
+        assert_eq!(state.bad, 0);
+        // The phone may load it again, and answers
+        assert!(state.answer(&get(&token), ip(5)).0.starts_with(b"HTTP/1.1 200"));
+        let (_, chosen) = state.answer(&send(&token), ip(5));
+        assert_eq!(chosen.unwrap().from, ip(5));
+        assert!(state.finished());
+    }
+
+    #[test]
+    fn only_guesses_at_the_token_count() {
         let mut state = State::new("a".repeat(32), lists());
+        // What a browser and a stray connection ask for
+        for path in ["/", "/favicon.ico", "/apple-touch-icon.png", "/nope/", "/robots.txt/", &format!("/{}/", "z".repeat(32)), &format!("/{}/", "b".repeat(31))] {
+            for _ in 0..30 {
+                state.answer(&Request { method: "GET".into(), path: path.to_string(), form: false, body: String::new() }, ip(7));
+            }
+        }
+        assert!(!state.finished());
         for _ in 0..MOST_BAD {
             assert!(!state.finished());
-            state.answer(&Request { method: "GET".into(), path: "/nope/".into(), form: false, body: String::new() });
+            state.answer(&get(&"b".repeat(32)), ip(7));
         }
         assert!(state.finished());
     }
@@ -429,5 +496,60 @@ mod tests {
         let server = serve(listener, State::new("t".repeat(32), lists()), |_| {}, move || end_tx.send(()).unwrap()).unwrap();
         drop(server);
         ended.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn a_trickle_is_cut_off_at_the_deadline_and_cannot_hold_the_page() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let token = token().unwrap();
+        let (end_tx, ended) = mpsc::channel();
+        let server = serve(listener, State::new(token.clone(), lists()), |_| {}, move || end_tx.send(()).unwrap()).unwrap();
+        // A byte every 400 ms never finishes a request: the server refuses it two seconds after it began, whatever the pace
+        let mut slow = TcpStream::connect(at).unwrap();
+        let began = Instant::now();
+        let mut cut = None;
+        for _ in 0..12 {
+            if slow.write_all(b"G").is_err() {
+                cut = Some(began.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(400));
+            slow.set_read_timeout(Some(Duration::from_millis(1))).unwrap();
+            let mut byte = [0u8; 1];
+            if matches!(slow.read(&mut byte), Ok(_)) {
+                cut = Some(began.elapsed());
+                break;
+            }
+        }
+        assert!(cut.unwrap() < Duration::from_millis(3500), "{cut:?}");
+        // And the phone, meanwhile or after, is served
+        assert!(ask(at, &format!("GET /{token}/ HTTP/1.1\r\n\r\n")).starts_with("HTTP/1.1 200"));
+        // Dropping the server while a slow client holds the thread ends the thread and frees the port
+        let mut holding = TcpStream::connect(at).unwrap();
+        holding.write_all(b"G").unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        drop(server);
+        ended.recv_timeout(Duration::from_secs(2)).unwrap();
+        TcpListener::bind(at).unwrap();
+        let _ = holding.write_all(b"E");
+    }
+
+    #[test]
+    fn idle_connections_and_icons_do_not_end_the_page() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let token = token().unwrap();
+        let _server = serve(listener, State::new(token.clone(), lists()), |_| {}, || {}).unwrap();
+        for _ in 0..25 {
+            let mut s = TcpStream::connect(at).unwrap();
+            let _ = s.write_all(b"x\r\n\r\n");
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out);
+        }
+        for _ in 0..25 {
+            assert!(ask(at, "GET /favicon.ico HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 404"));
+        }
+        assert!(ask(at, &format!("GET /{token}/ HTTP/1.1\r\n\r\n")).starts_with("HTTP/1.1 200"));
     }
 }

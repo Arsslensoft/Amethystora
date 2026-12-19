@@ -174,6 +174,69 @@ for text in ("{\n" * 5000, "}\n" * 5000, "bindsym " + "a+" * 5000 + "b kill\n", 
     except mod.Problem:
         pass
 
+# --- What a hostile file can cost ----------------------------------------------------------------------------------------------------------------
+import resource
+import time
+
+# Variables of variables of variables: 2000 x 2000 x 2000 copies if each were expanded where it is used. In a child with a memory limit, which
+# must come back within seconds with the limit unbroken.
+bomb = "set $a " + "$b" * 1000 + "\nset $b " + "$c" * 1000 + "\nset $c " + "$d" * 1000 + "\nset $d xy\nbindsym Mod4+h exec $a\n" \
+    + "$a = " + "$b" * 1000 + "\n$b = " + "$c" * 1000 + "\n$c = " + "$d" * 1000 + "\n$d = xy\nbind = SUPER, h, exec, $a\n"
+pid = os.fork()
+if pid == 0:
+    resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
+    began = time.monotonic()
+    try:
+        parsed = mod.parse(mod.lines_of(bomb))
+        mod.plan(parsed, {}, [])
+    except mod.Problem:
+        pass
+    os._exit(0 if time.monotonic() - began < 5 else 3)
+if os.waitpid(pid, 0)[1] != 0:
+    fail("a file of variables of variables was not read within a gigabyte and five seconds")
+# A long chain made one step at a time is the same: each value is expanded once, when it is defined
+chain = "set $v0 x\n" + "".join(f"set $v{i} $v{i - 1}$v{i - 1}\n" for i in range(1, 40)) + "bindsym Mod4+h exec $v39\n"
+began = time.monotonic()
+mod.parse(mod.lines_of(chain))
+if time.monotonic() - began > 2:
+    fail("a doubling chain of variables was slow")
+# Ten thousand variables and as many keys
+many = "".join(f"set $v{i:05d} x\n" for i in range(10000)) + "".join(f"bindsym Mod4+h exec $v{i:05d}\n" for i in range(9999))
+began = time.monotonic()
+mod.parse(mod.lines_of(many))
+if time.monotonic() - began > 3:
+    fail("ten thousand variables and keys were slow")
+# Lines that continue for ever
+began = time.monotonic()
+if len(mod.lines_of("a \\\n" * 20000)) > 1 or time.monotonic() - began > 1:
+    fail("continuation lines were joined slowly")
+# Include patterns that reach for the whole disk are not walked, and cost no more than their lines
+write(os.path.join(HOME, "wide.conf"), "include /usr/*/*/*/*\n" * 200 + "source = /etc/*\n")
+began = time.monotonic()
+state = {"seen": set(), "count": 0, "unread": 0}
+mod.with_includes(os.path.join(HOME, "wide.conf"), state)
+if time.monotonic() - began > 1 or state["count"] != 1 or state["unread"] < 50:
+    fail(f"include patterns outside the home were walked: {state}")
+if mod.glob_inside_home("/etc/*") or mod.glob_inside_home("/*/x") or mod.glob_inside_home(HOME + "/../*") or not mod.glob_inside_home(HOME + "/.config/*.conf"):
+    fail("the home check of a pattern is wrong")
+# Digits that are not digits, and escapes in what is shown
+for odd in ("bind = SUPER, 1, workspace, \u00b2\n", "gaps inner \u00b2\ngaps outer \u0663\nbindsym Mod4+h focus left\n", "bindsym Mod4+2 workspace number \u0662\nbindsym Mod4+h focus left\n"):
+    try:
+        mod.parse(mod.lines_of(odd))
+    except mod.Problem:
+        pass
+hostile = BLOCK + "exec_always foo \x1b]52;c;QUJD\x07 bar\noutput \x1b[2J\x1b]0;owned\x07 HDMI-A-1\nbindsym Mod4+t exec \x1b[8mhidden\nbindsym Mod4+u exec \u202egnp.exe\n"
+parsed = mod.parse(mod.lines_of(hostile))
+written, captured = [], io.StringIO()
+real_out, sys.stdout = sys.stdout, captured
+try:
+    mod.report(parsed, mod.plan(parsed, {}, []), parsed.color)
+finally:
+    sys.stdout = real_out
+shown_text = captured.getvalue()
+if any(bad in shown_text for bad in ("\x1b", "\x07", "\u202e")) or "hidden" not in shown_text:
+    fail(f"what the file holds reached the terminal with its controls: {shown_text!r}")
+
 # --- This machine's keys, from the image's schemas ------------------------------------------------------------------------------------------------
 keys, custom = mod.machine_keys()
 tiling = "org.gnome.shell.extensions.amethystora-ui.tiling.keybindings"
@@ -221,6 +284,21 @@ if new["settings"]["keybindings"]["org.gnome.desktop.wm.keybindings"]["minimize"
 if before["settings"]["keybindings"]["org.gnome.desktop.wm.keybindings"]["minimize"] != ["<Super>h"] or \
         before["settings"]["keybindings"][tiling]["switch-left"] != ["<Super>Left"]:
     fail("the file that puts back does not hold what was replaced")
+new, before, anything = mod.build(old, fake_keys, [], now, {(tiling, "switch-left", "<Super>h"): True}, True, "slate")
+if before["settings"].get("look") != {"accent": "slate"} or new["settings"]["look"] != {"accent": "jade"}:
+    fail(f"the file that puts back does not put the accent back: {before['settings'].get('look')}")
+newer = {"version": 1, "settings": {"keybindings": {tiling: {"switch-left": ["<Super>x"], "switch-right": ["<Super>y"]}}, "tiling": {"window-gap": 9, "horizontal-margin": 3}, "look": {"accent": "sky"}}}
+older = {"version": 1, "settings": {"keybindings": {tiling: {"switch-left": ["<Super>Left"]}}, "tiling": {"window-gap": 8}, "look": {"accent": "theme"}}}
+merged = mod.merge_undo(older, newer)
+if merged["settings"]["keybindings"][tiling] != {"switch-left": ["<Super>Left"], "switch-right": ["<Super>y"]} or merged["settings"]["tiling"] != {"window-gap": 8, "horizontal-margin": 3} \
+        or merged["settings"]["look"] != {"accent": "theme"}:
+    fail(f"a second run's undo did not keep the first run's originals: {merged}")
+if older["settings"]["tiling"] != {"window-gap": 8}:
+    fail("merging changed the earlier file")
+broken = os.path.join(HOME, "broken-undo.json")
+write(broken, "{not json")
+if mod.earlier_undo(broken) is not None or os.path.exists(broken) or not os.path.exists(broken + ".unreadable"):
+    fail("an unreadable undo file was not moved aside")
 if new["settings"]["tiling"] != {"window-gap": 6, "horizontal-margin": 4, "vertical-margin": 4, "vertical-margin-bottom": 4, "selection-border-size": 2}:
     fail(f"the gaps: {new['settings'].get('tiling')}")
 if new["settings"]["look"] != {"accent": "jade"}:

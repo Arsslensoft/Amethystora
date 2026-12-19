@@ -44,9 +44,12 @@ pub enum Refused {
 }
 
 /// The fields of a code, each a letter and its unescaped value, in order. `None` when a backslash ends the text or the code is too long.
-fn fields(body: &str) -> Option<Vec<(char, String)>> {
+/// The values are wiped when they are dropped, and are made at their full size at once so that growing leaves no copy behind: the
+/// password is in memory that is wiped from the picture's text to the end of the join.
+fn fields(body: &str) -> Option<Vec<(char, Zeroizing<String>)>> {
+    let fresh = || Zeroizing::new(String::with_capacity(body.len()));
     let mut out = Vec::new();
-    let (mut key, mut value, mut in_value, mut escaped) = (String::new(), String::new(), false, false);
+    let (mut key, mut value, mut in_value, mut escaped) = (String::new(), fresh(), false, false);
     for c in body.chars() {
         if escaped {
             escaped = false;
@@ -57,7 +60,7 @@ fn fields(body: &str) -> Option<Vec<(char, String)>> {
             if in_value || !key.is_empty() {
                 let mut letters = key.chars();
                 if let (Some(letter), None) = (letters.next(), letters.next()) {
-                    out.push((letter, std::mem::take(&mut value)));
+                    out.push((letter, std::mem::replace(&mut value, fresh())));
                 }
             }
             key.clear();
@@ -95,12 +98,12 @@ pub fn parse(text: &str) -> Result<WifiCode, Refused> {
         return Err(Refused::Malformed);
     }
     let fields = fields(body).ok_or(Refused::Malformed)?;
-    let (mut kind, mut ssid, mut password, mut hidden) = (None, None, None, false);
+    let (mut kind, mut ssid, mut password, mut hidden): (Option<Zeroizing<String>>, Option<String>, Option<Zeroizing<String>>, bool) = (None, None, None, false);
     for (letter, value) in fields {
         match letter {
             'T' => kind = Some(value),
             'S' => ssid = Some(unquoted(&value).to_string()),
-            'P' => password = Some(unquoted(&value).to_string()),
+            'P' => password = Some(Zeroizing::new(unquoted(&value).to_string())),
             'H' => hidden = value.eq_ignore_ascii_case("true"),
             // An enterprise network: an identity, an EAP method
             'E' | 'I' | 'A' => return Err(Refused::Unsupported),
@@ -111,7 +114,7 @@ pub fn parse(text: &str) -> Result<WifiCode, Refused> {
     if ssid.is_empty() || ssid.len() > 32 || ssid.chars().any(char::is_control) {
         return Err(Refused::Malformed);
     }
-    let password = Zeroizing::new(password.unwrap_or_default());
+    let password = password.unwrap_or_default();
     let kind = kind.unwrap_or_default();
     let security = match kind.to_ascii_uppercase().as_str() {
         "WPA" | "WPA2" | "WPA/WPA2" | "WPA-PSK" | "WPA2-PSK" => Security::Wpa,

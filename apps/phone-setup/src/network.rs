@@ -58,11 +58,13 @@ fn first_wifi(bus: &gio::DBusConnection) -> Option<String> {
     devices.iter().filter_map(|path| path.str().map(str::to_string)).find(|path| property(bus, path, NM_DEVICE, "DeviceType").and_then(|v| v.get::<u32>()) == Some(WIFI_DEVICE))
 }
 
-/// The settings NetworkManager takes for the network a code names: a profile of the whole system's, started at once and again whenever
-/// the network is in range. The password is in this one value and goes in one call.
-fn settings(code: &WifiCode, id: &str) -> glib::Variant {
+/// The settings NetworkManager takes for the network a code names: a profile of the whole system's (NetworkManager keeps the password in its
+/// own store, for every account on this computer), which is started at once and again whenever the network is in range only when
+/// `autoconnect`: it is not until the network has been joined, so that a profile that never connected is never tried again. The password is in
+/// this one value and goes in one call.
+fn settings(code: &WifiCode, id: &str, uuid: &str, autoconnect: bool) -> glib::Variant {
     let mut sections: Vec<(&str, glib::Variant)> = vec![
-        ("connection", dict(vec![("id", id.to_variant()), ("type", "802-11-wireless".to_variant()), ("uuid", uuid().to_variant()), ("autoconnect", true.to_variant())])),
+        ("connection", dict(vec![("id", id.to_variant()), ("type", "802-11-wireless".to_variant()), ("uuid", uuid.to_variant()), ("autoconnect", autoconnect.to_variant())])),
         ("802-11-wireless", dict(vec![("ssid", code.ssid.as_bytes().to_variant()), ("mode", "infrastructure".to_variant()), ("hidden", code.hidden.to_variant())])),
         ("ipv4", dict(vec![("method", "auto".to_variant())])),
         ("ipv6", dict(vec![("method", "auto".to_variant())])),
@@ -91,6 +93,24 @@ fn uuid() -> String {
     format!("{}-{}-{}-{}-{}", h[0..4].concat(), h[4..6].concat(), h[6..8].concat(), h[8..10].concat(), h[10..16].concat())
 }
 
+/// The profile this computer already has for a network, if any: (its path, its identifier, its name). The person's own, which is kept
+/// whatever comes of the join.
+fn known_profile(bus: &gio::DBusConnection, ssid: &str) -> Option<(String, String, String)> {
+    let listed = call(bus, NM, "/org/freedesktop/NetworkManager/Settings", "org.freedesktop.NetworkManager.Settings", "ListConnections", None).ok()?.child_value(0);
+    for path in listed.iter().filter_map(|path| path.str().map(str::to_string)).take(100) {
+        let Ok(found) = call(bus, NM, &path, NM_SETTINGS_CONNECTION, "GetSettings", None) else { continue };
+        // `a{sa{sv}}`: each section by its name, its settings a dictionary of their own
+        let section = |name: &str| found.child_value(0).iter().find(|entry| entry.child_value(0).str() == Some(name)).map(|entry| glib::VariantDict::new(Some(&entry.child_value(1))));
+        let named = section("802-11-wireless").and_then(|w| w.lookup_value("ssid", None)).is_some_and(|bytes| bytes.fixed_array::<u8>().is_ok_and(|b| b == ssid.as_bytes()));
+        if named {
+            let connection = section("connection")?;
+            let text = |name: &str| connection.lookup_value(name, None).and_then(|v| v.str().map(str::to_string));
+            return Some((path, text("uuid")?, text("id").unwrap_or_default()));
+        }
+    }
+    None
+}
+
 /// Joins the network of a code, and returns when it is joined or has failed. Blocks for up to forty seconds, on its own main context.
 pub fn join(code: &WifiCode) -> Result<(), JoinError> {
     let context = glib::MainContext::new();
@@ -116,35 +136,62 @@ fn join_here(code: &WifiCode, context: &glib::MainContext) -> Result<(), JoinErr
             }
         }
     });
-    let parameters = glib::Variant::tuple_from_iter([
-        settings(code, &code.ssid),
-        ObjectPath::try_from(device).map_err(|_| JoinError::Refused)?.to_variant(),
-        ObjectPath::try_from("/".to_string()).map_err(|_| JoinError::Refused)?.to_variant(),
-    ]);
-    let made = call(&bus, NM, NM_PATH, NM, "AddAndActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?;
-    let profile = made.child_value(0).str().map(str::to_string).unwrap_or_default();
-    let active = made.child_value(1).str().map(str::to_string).ok_or(JoinError::Refused)?;
+    let object = |path: &str| ObjectPath::try_from(path.to_string()).map(|p| p.to_variant()).map_err(|_| JoinError::Refused);
+    // A network this computer already knows keeps its profile, which is updated with what the phone says and started; a new one is added
+    // with autoconnect off. Only a profile made here is ever deleted.
+    let known = known_profile(&bus, &code.ssid);
+    let ours = known.is_none();
+    let (profile, id) = match &known {
+        Some((profile, uuid, id)) => {
+            let update = glib::Variant::tuple_from_iter([settings(code, id, uuid, true)]);
+            call(&bus, NM, profile, NM_SETTINGS_CONNECTION, "Update", Some(&update)).map_err(|_| JoinError::Refused)?;
+            (profile.clone(), uuid.clone())
+        }
+        None => (String::new(), uuid()),
+    };
+    let profile_path = std::cell::RefCell::new(profile.clone());
+    let give_up = |error: JoinError| {
+        let path = profile_path.borrow();
+        // A profile that did not connect is not kept: a wrong password would be tried again at every start
+        if ours && !path.is_empty() {
+            let _ = call(&bus, NM, &path, NM_SETTINGS_CONNECTION, "Delete", None);
+        }
+        error
+    };
+    let active = if known.is_some() {
+        let parameters = glib::Variant::tuple_from_iter([object(&profile)?, object(&device)?, object("/")?]);
+        call(&bus, NM, NM_PATH, NM, "ActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?.child_value(0).str().map(str::to_string)
+    } else {
+        let parameters = glib::Variant::tuple_from_iter([settings(code, &code.ssid, &id, false), object(&device)?, object("/")?]);
+        let made = call(&bus, NM, NM_PATH, NM, "AddAndActivateConnection", Some(&parameters)).map_err(|_| JoinError::Refused)?;
+        *profile_path.borrow_mut() = made.child_value(0).str().map(str::to_string).unwrap_or_default();
+        made.child_value(1).str().map(str::to_string)
+    };
+    let active = active.ok_or_else(|| give_up(JoinError::Refused))?;
     *watched.borrow_mut() = active.clone();
     // It may have connected before the signal was listened for
-    if property(&bus, &active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>()) == Some(ACTIVATED) {
-        return Ok(());
+    let mut state = property(&bus, &active, NM_ACTIVE, "State").and_then(|v| v.get::<u32>());
+    if state != Some(ACTIVATED) {
+        let quit = main_loop.clone();
+        let timeout = glib::timeout_source_new_seconds(40, None, glib::Priority::DEFAULT, move || {
+            quit.quit();
+            glib::ControlFlow::Break
+        });
+        timeout.attach(Some(context));
+        main_loop.run();
+        timeout.destroy();
+        state = outcome.get();
     }
-    let quit = main_loop.clone();
-    let timeout = glib::timeout_source_new_seconds(40, None, glib::Priority::DEFAULT, move || {
-        quit.quit();
-        glib::ControlFlow::Break
-    });
-    timeout.attach(Some(context));
-    main_loop.run();
-    timeout.destroy();
-    if outcome.get() == Some(ACTIVATED) {
-        return Ok(());
+    if state != Some(ACTIVATED) {
+        return Err(give_up(JoinError::Failed));
     }
-    // A profile that did not connect is not kept: a wrong password would be tried again at every start
-    if !profile.is_empty() {
-        let _ = call(&bus, NM, &profile, NM_SETTINGS_CONNECTION, "Delete", None);
+    if ours {
+        // Joined: from now on it connects by itself, as a network that was joined does
+        let path = profile_path.borrow().clone();
+        let update = glib::Variant::tuple_from_iter([settings(code, &code.ssid, &id, true)]);
+        let _ = call(&bus, NM, &path, NM_SETTINGS_CONNECTION, "Update", Some(&update));
     }
-    Err(JoinError::Failed)
+    Ok(())
 }
 
 // --- The page's port ---------------------------------------------------------------------------------------------------------------
