@@ -1880,6 +1880,11 @@ grep -qx '/usr/bin/smbd 44599' /usr/share/amethystora/allow.d/listeners
 test -x /usr/bin/smbd && test -x /usr/bin/pdbedit && test -x /usr/bin/avahi-publish
 grep -q 'move-in-share' /usr/libexec/amethystora-control-list
 grep -nE '_sync|file_get_contents' /usr/libexec/amethystora-move-in-share && false
+# Bring your dotfiles (R9-09): two formats read from their public descriptions, nothing written without Apply, a key that is taken asked and never
+# overwritten, no command of the old file in what is written, a setup file the setup tool accepts and a second that puts back what it replaced
+test -x /usr/libexec/amethystora-dotfiles
+grep -q '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just
+bash /ctx/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
 # Send to anyone (R7-66): offered and off; Warp only after a yes, from Flathub, by the one helper that installs; the relay said first
 test -x /usr/libexec/amethystora-send-anyone
 grep -q '^send-anyone ACTION="":' /usr/share/amethystora/just/desktop.just

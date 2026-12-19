@@ -3678,6 +3678,14 @@ USAGE="ame system move-in share"
 item system move-in-share action "${ gettext "Move in from a Mac, over the network"; }" \
     "${ gettext "Opens one share on this network for as long as the window stays open, with a code that is new each time (it asks for an administrator's password to open the firewall for it). On the old computer you connect to it and drop your folders in; they are put in the right folders here, fonts installed, and nothing already here is replaced."; }" \
     "" move-in#from-another-computer-over-the-network
+# Bring your old window manager's setup (R9-09): in a terminal, which asks for the file and shows what each part becomes
+COMMAND=(ame setup dotfiles)
+TERMINAL=true
+BUTTON="${ gettext "Bring it…"; }"
+USAGE="ame setup dotfiles"
+item system dotfiles action "${ gettext "Bring your old window manager's setup"; }" \
+    "${ gettext "Point it at the configuration file of the tiling setup you used before: it reads the keys, gaps, frame colour and screens, shows what each becomes here, asks only where a key clashes, and changes nothing until you apply. What it writes is a setup file, and a second one puts back what it replaced."; }" \
+    "" dotfiles
 GROUP=""
 
 # The pools of disks, as `amethystora-raid status --json` has them, and the system's disks when it spans

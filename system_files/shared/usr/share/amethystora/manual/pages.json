@@ -1,7 +1,7 @@
 [
   {
     "section": "Start here",
-    "pages": ["welcome.md", "getting-started.md", "installing.md", "choosing.md", "moving.md", "move-in.md"]
+    "pages": ["welcome.md", "getting-started.md", "installing.md", "choosing.md", "moving.md", "move-in.md", "dotfiles.md"]
   },
   {
     "section": "The desktop",
