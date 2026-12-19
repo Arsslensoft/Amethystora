@@ -18,7 +18,7 @@ it. Now, while you have used the keyboard or the mouse in the last second and a 
 on the strip as any new window does, right of yours, but the strip stays still and the keyboard stays with you. The
 pill says **Software update is waiting**, with **Show**, which takes you there; so does moving along the strip.
 
-Windows you asked for come forward as before: one opened from the dock, search, the app grid or a launch of yours,
+Windows you asked for come forward as before: one opened from the dock, search, the app grid, a shortcut of your own or a launch of yours,
 one from a link you clicked in another app, a new window or a dialog of the app you are in, and a window started from
 the window you are in, such as a program you ran in the terminal.
 
@@ -140,12 +140,14 @@ A chat app far along the strip keeps working all afternoon, and on battery that 
 that may rest: open the window menu (**Alt+Space**) on one of their windows and tick **Rest this app while off the
 screen**. On battery, once every window of a chosen app has been off the screen for five minutes (scrolled away,
 minimized, or on another workspace), the app is paused: it uses no processor at all. It carries on the moment you come
-back to it: the strip gliding towards one of its windows, a click in the dock, Alt+Tab, the overview, or opening the
-notifications. On mains, nothing rests.
+back to it: the strip gliding towards one of its windows, a click in the dock, Alt+Tab, the overview, a search (for an app
+that answers searches), or opening the notifications. On mains, nothing rests.
 
 **A paused app shows no new messages or notifications until you go back to it**: choose only apps you can miss for a
-while. An app never rests while it plays sound, nor while the microphone or the camera is in use or the screen is shared
-or recorded.
+while. An app never rests while it plays sound or its media player says it is playing, nor while it holds back a log-out or a
+sleep (a download, a backup), nor while the microphone or the camera is in use or the screen is shared or recorded, nor
+when it shares its place with another app's window (an app another app started). If the desktop crashes while an app
+rests, it is resumed when the desktop starts again.
 
 ```bash
 ame desktop strip rest on         # offered, off as shipped

@@ -2,16 +2,25 @@
 // for it (the window menu's "Rest this app while off the screen") is paused once every window of it has been off the
 // screen for AFTER_S: scrolled wholly off the visible part of the strip, minimized, or on a workspace no screen shows.
 // It is resumed the moment the strip glides towards one of its windows, one of them is focused (the dock, the overview,
-// Alt+Tab, a notification's window), the calendar's notifications open, the computer goes on mains, or the switch goes off.
+// Alt+Tab, a notification's window), the calendar's notifications open, a search starts (for an app that answers
+// searches), the computer goes on mains, or the switch goes off.
 //
 // A paused app is its own scope's processes frozen by the kernel (cgroup.freeze of the app-….scope systemd gave it,
-// which the account owns): it uses no processor and sends nothing, notifications included, until it is resumed. Never
-// an app that may be making or taking sound, a picture or the screen: while the microphone or the camera is in use or the
-// screen is shared or recorded, nothing rests; an app playing sound does not, and when a sound playing cannot be told
-// to be another app's, nothing rests either. Never a scope that is not an app's own, nor the shell's.
+// which the account owns, and the sibling scopes of the same Flatpak): it uses no processor and sends nothing,
+// notifications included, until it is resumed. Never an app that may be making or taking sound, a picture or the screen:
+// while the microphone or the camera is in use or the screen is shared or recorded, nothing rests (and when the shell
+// cannot tell, nothing rests); an app playing sound does not, nor one a media player of its own says is playing, nor
+// one that holds an inhibitor (a download, a backup); when a sound playing cannot be told to be another app's, nothing
+// rests either. Never a scope that is not an app's own, nor the shell's, nor one that holds a window of another app
+// (an app another app started shares its scope), nor one that holds a window on the screen.
 //
-// Nothing runs while the switch is off or the computer is on mains: one check when the strip comes to rest, one timer
-// per app waiting to rest, and the files written are the kernel's own. Nothing is stored.
+// A scope frozen is written to $XDG_RUNTIME_DIR/amethystora/resting first, and that list is thawed at the next start of
+// the shell: a frozen process ignores SIGTERM, and a single-instance app could not be started again after a crash. The
+// writes of one scope are made one after the other, so a thaw never lands before the freeze it follows.
+//
+// Nothing runs while the switch is off or the computer is on mains: on, three signals that only look at what is resting;
+// one check when the strip comes to rest, one timer per app waiting to rest, and the files written are the kernel's own
+// and the list above. Nothing else is stored.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -30,6 +39,9 @@ const NOT_APPS = ['org.gnome.Shell', 'org.gnome.VolumeControl', 'org.PulseAudio.
 const LEVEL_METERS = ['org.gnome.VolumeControl', 'org.PulseAudio.pavucontrol'];
 
 const decoder = new TextDecoder();
+const encoder = new TextEncoder();
+// Where the scopes frozen are written, for the next start of the shell
+const RESTING = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'amethystora', 'resting']);
 
 // The scope a /proc/PID/cgroup names, when it is an app's own (…/app.slice/app-….scope), else null
 export function scopeOf(cgroup) {
@@ -65,6 +77,35 @@ export function awake(sounds, apps, {recording = false, camera = false, screen =
     return {all: false, apps: kept};
 }
 
+// The pids a cgroup.procs holds
+export function pidsOf(text) {
+    return new Set((text ?? '').split('\n').map(n => Number.parseInt(n, 10)).filter(n => Number.isInteger(n) && n > 0));
+}
+
+// The scopes of the same Flatpak as this one (app-flatpak-ID-N.scope), from the names in its slice; none for any other scope
+export function siblingsOf(scope, names) {
+    const dir = scope.slice(0, scope.lastIndexOf('/'));
+    const match = /^app-flatpak-(.+)-\d+\.scope$/.exec(scope.slice(scope.lastIndexOf('/') + 1));
+    if (!match)
+        return [];
+    const own = new RegExp(`^app-flatpak-${match[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d+\\.scope$`);
+    return names.filter(n => own.test(n) && `${dir}/${n}` !== scope && scopeOf(`0::${dir}/${n}`)).map(n => `${dir}/${n}`);
+}
+
+// Whether a media player (its bus name and process) is this app's, or cannot be told not to be: its process is one of
+// the scope's, its name names the app, or its process is unknown
+export function playerOwns(player, app, procs) {
+    if (!player.pid || procs.has(player.pid))
+        return true;
+    const tail = player.name.replace(/^org\.mpris\.MediaPlayer2\./, '').replace(/\.instance.*$/, '');
+    return soundOf({id: tail, name: tail}, app);
+}
+
+// Whether an inhibitor's app id (a desktop file id or a Flatpak's) is this app's
+export function inhibitorOwns(appId, app) {
+    return !!appId && soundOf({id: appId.replace(/\.desktop$/, ''), name: null}, app);
+}
+
 function readLater(path) {
     return new Promise(resolve => {
         Gio.File.new_for_path(path).load_contents_async(null, (file, result) => {
@@ -77,48 +118,236 @@ function readLater(path) {
     });
 }
 
-// Writes "1" or "0" into a scope's cgroup.freeze, without waiting; done(ok) when the kernel has it
-function freezeFile(scope, on, done = () => {}) {
-    const file = Gio.File.new_for_path(`/sys/fs/cgroup${scope}/cgroup.freeze`);
-    file.append_to_async(Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT, null, (f, result) => {
-        let stream;
+// The names in a folder, none when it cannot be read
+function namesIn(path) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).enumerate_children_async('standard::name', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, null, (dir, result) => {
+            let children;
+            try {
+                children = dir.enumerate_children_finish(result);
+            } catch {
+                resolve([]);
+                return;
+            }
+            children.next_files_async(1000, GLib.PRIORITY_LOW, null, (list, done) => {
+                let infos = [];
+                try {
+                    infos = list.next_files_finish(done);
+                } catch {}
+                children.close_async(GLib.PRIORITY_LOW, null, () => {});
+                resolve(infos.map(i => i.get_name()));
+            });
+        });
+    });
+}
+
+// A D-Bus call on the session bus, without waiting: the reply's value, or a rejection (a timeout is 2 s)
+function ask(name, path, iface, method, args, type) {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.session.call(name, path, iface, method, args, GLib.VariantType.new(type), Gio.DBusCallFlags.NONE, 2000, null, (bus, result) => {
+            try {
+                resolve(bus.call_finish(result).deepUnpack());
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
+}
+
+// The media players saying they are playing now, each with its bus name and process (0 when it cannot be told)
+async function playersPlaying() {
+    const [names] = await ask('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames', null, '(as)');
+    const playing = [];
+    await Promise.all(names.filter(n => n.startsWith('org.mpris.MediaPlayer2.')).map(async name => {
         try {
-            stream = f.append_to_finish(result);
-        } catch (e) {
-            done(false, e);
+            const [status] = await ask(name, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
+                new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'PlaybackStatus']), '(v)');
+            if (status?.deepUnpack?.() !== 'Playing')
+                return;
+        } catch {
+            // One that does not answer is not making sound
             return;
         }
-        stream.write_bytes_async(new GLib.Bytes(new TextEncoder().encode(on ? '1\n' : '0\n')), GLib.PRIORITY_DEFAULT,
-            null, (s, written) => {
-                let ok = true, error = null;
+        let pid = 0;
+        try {
+            [pid] = await ask('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                new GLib.Variant('(s)', [name]), '(u)');
+        } catch {}
+        playing.push({name, pid});
+    }));
+    return playing;
+}
+
+// The app ids that hold an inhibitor (a download, a backup, a video's wake lock)
+async function inhibiting() {
+    const [paths] = await ask('org.gnome.SessionManager', '/org/gnome/SessionManager', 'org.gnome.SessionManager', 'GetInhibitors', null, '(ao)');
+    const ids = [];
+    await Promise.all(paths.map(async path => {
+        try {
+            const [id] = await ask('org.gnome.SessionManager', path, 'org.gnome.SessionManager.Inhibitor', 'GetAppId', null, '(s)');
+            ids.push(id);
+        } catch {}
+    }));
+    return ids;
+}
+
+// What the scopes are frozen for: writes "1" or "0" into a scope's cgroup.freeze; true when the kernel has it
+function writeFreeze(scope, on) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(`/sys/fs/cgroup${scope}/cgroup.freeze`).append_to_async(Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT, null, (f, result) => {
+            let stream;
+            try {
+                stream = f.append_to_finish(result);
+            } catch (e) {
+                resolve(e);
+                return;
+            }
+            stream.write_bytes_async(new GLib.Bytes(encoder.encode(on ? '1\n' : '0\n')), GLib.PRIORITY_DEFAULT, null, (s, written) => {
+                let error = true;
                 try {
                     s.write_bytes_finish(written);
+                    error = null;
                 } catch (e) {
-                    ok = false;
                     error = e;
                 }
                 s.close_async(GLib.PRIORITY_DEFAULT, null, (c, closed) => {
                     try {
                         c.close_finish(closed);
                     } catch {}
-                    done(ok, error);
+                    resolve(error);
                 });
             });
+        });
     });
+}
+
+// ---- The freezer, kept outside the class: a lock stops the extension, and its thaws must still land in order ----
+
+// scope -> the end of the writes made to it so far
+const lines = new Map();
+// The scopes frozen now, and the end of the writes of the list of them
+export const frozen = new Set();
+let listed = Promise.resolve();
+let recovered = false;
+
+function queued(scope, job) {
+    const run = (lines.get(scope) ?? Promise.resolve()).then(job);
+    const end = run.catch(() => {});
+    lines.set(scope, end);
+    end.then(() => {
+        if (lines.get(scope) === end)
+            lines.delete(scope);
+    });
+    return run;
+}
+
+// The list of scopes frozen: written whole, or removed when empty
+function writeList() {
+    listed = listed.then(() => new Promise(resolve => {
+        const file = Gio.File.new_for_path(RESTING);
+        const done = () => resolve();
+        if (!frozen.size) {
+            file.delete_async(GLib.PRIORITY_DEFAULT, null, (f, result) => {
+                try {
+                    f.delete_finish(result);
+                } catch {}
+                done();
+            });
+            return;
+        }
+        const write = () => file.replace_contents_bytes_async(new GLib.Bytes(encoder.encode(`${[...frozen].join('\n')}\n`)), null, false,
+            Gio.FileCreateFlags.PRIVATE, null, (f, result) => {
+                try {
+                    f.replace_contents_finish(result);
+                } catch {}
+                done();
+            });
+        file.get_parent().make_directory_async(GLib.PRIORITY_DEFAULT, null, (dir, result) => {
+            try {
+                dir.make_directory_finish(result);
+            } catch {}
+            write();
+        });
+    }));
+    return listed;
+}
+
+// Freeze a scope, after it is on the list; false (and off the list) when the kernel refused
+export function freeze(scope) {
+    return queued(scope, async () => {
+        frozen.add(scope);
+        await writeList();
+        const error = await writeFreeze(scope, true);
+        if (error) {
+            frozen.delete(scope);
+            await writeList();
+            console.warn(`Amethystora UI: a scope could not rest: ${error?.message ?? 'refused'}`);
+        }
+        return !error;
+    });
+}
+
+// Thaw a scope, then take it off the list (a scope that is gone has nothing to thaw)
+export function thaw(scope) {
+    return queued(scope, async () => {
+        await writeFreeze(scope, false);
+        if (frozen.delete(scope))
+            await writeList();
+    });
+}
+
+// The start of the shell: scopes an earlier shell left frozen (it was killed or crashed while they rested) are thawed, once
+export async function recover() {
+    if (recovered)
+        return;
+    recovered = true;
+    const text = await readLater(RESTING);
+    if (text === null)
+        return;
+    const thaws = [];
+    for (const line of text.split('\n')) {
+        const scope = scopeOf(`0::${line.trim()}`);
+        if (scope && !frozen.has(scope)) {
+            console.warn('Amethystora UI: an app left resting by an earlier shell is resumed');
+            thaws.push(thaw(scope));
+        }
+    }
+    // The list goes once what it names is thawed
+    await Promise.all(thaws);
+    if (!frozen.size)
+        await writeList();
 }
 
 export class Naps {
     constructor(engine) {
         this._engine = engine;
+        this._disabled = false;
         // app id -> timeout, for the apps waiting to rest
         this._waiting = new Map();
         // app id -> the scopes frozen
         this._resting = new Map();
+        // app id -> what a rest being prepared is: gone when the app is woken or this is disabled
+        this._pending = new Map();
         // For a test: the battery as it would be
         this.battery = null;
-        const comfort = engine.tiling._ext.modules?.get('comfort');
-        this._comfort = comfort ?? null;
-        this._unlisten = comfort?.listen?.(() => this.check()) ?? null;
+        this._listening = false;
+        this._unlisten = null;
+        this._listened = null;
+        this._shellScope = null;
+        recover().catch(e => console.warn(`Amethystora UI: resting apps were not looked for: ${e.message}`));
+        this._sync();
+    }
+
+    // Only while the switch is on and apps are chosen is anything listened to
+    _sync() {
+        const wanted = !this._disabled && config.restHidden && config.restApps.length > 0;
+        if (wanted === this._listening)
+            return;
+        this._listening = wanted;
+        if (!wanted) {
+            this._unlistenAll();
+            return;
+        }
         Shell.WindowTracker.get_default().connectObject('notify::focus-app', () => {
             const app = Shell.WindowTracker.get_default().focus_app;
             if (app)
@@ -128,11 +357,34 @@ export class Naps {
             if (open)
                 this.wakeAll();
         }, this);
-        this._shellScope = null;
-        readLater('/proc/self/cgroup').then(text => {
-            const line = (text ?? '').split('\n').find(l => l.startsWith('0::')) ?? '';
-            this._shellScope = line.slice(3).trim() || null;
-        });
+        Main.overview.searchController?.connectObject('notify::search-active', () => {
+            if (Main.overview.searchController.searchActive)
+                this._wakeSearched();
+        }, this);
+        this._listen();
+    }
+
+    _unlistenAll() {
+        this._unlisten?.();
+        this._unlisten = null;
+        this._listened = null;
+        Shell.WindowTracker.get_default().disconnectObject(this);
+        Main.panel.statusArea.dateMenu?.menu?.disconnectObject(this);
+        Main.overview.searchController?.disconnectObject(this);
+    }
+
+    // The battery as Comfort has it, looked up each time: Comfort may be stopped and started on its own
+    get _comfort() {
+        return this._engine.tiling._ext.modules?.get('comfort') ?? null;
+    }
+
+    _listen() {
+        const comfort = this._comfort;
+        if (this._listened === comfort)
+            return;
+        this._unlisten?.();
+        this._listened = comfort;
+        this._unlisten = comfort?.listen?.(() => this.check()) ?? null;
     }
 
     get _on() {
@@ -164,10 +416,14 @@ export class Naps {
 
     // The strip came to rest, the battery or the settings changed: which apps wait to rest, which wake
     check() {
+        if (this._disabled)
+            return;
+        this._sync();
         if (!this._on) {
             this.wakeAll();
             return;
         }
+        this._listen();
         const system = Shell.AppSystem.get_default();
         for (const id of config.restApps) {
             const app = system.lookup_app(id);
@@ -177,15 +433,15 @@ export class Naps {
                 this._wake(id);
                 continue;
             }
-            if (this._resting.has(id) || this._waiting.has(id))
+            if (this._resting.has(id) || this._waiting.has(id) || this._pending.has(id))
                 continue;
             this._waiting.set(id, GLib.timeout_add_seconds(GLib.PRIORITY_LOW, AFTER_S, () => {
                 this._waiting.delete(id);
-                this._rest(id);
+                this._rest(id).catch(e => console.warn(`Amethystora UI: ${id} did not rest: ${e.message}`));
                 return GLib.SOURCE_REMOVE;
             }));
         }
-        for (const id of [...this._resting.keys(), ...this._waiting.keys()]) {
+        for (const id of [...this._resting.keys(), ...this._waiting.keys(), ...this._pending.keys()]) {
             if (!config.restApps.includes(id))
                 this._wake(id);
         }
@@ -193,7 +449,7 @@ export class Naps {
 
     // A glide begins: an app with a window that will be on the screen wakes now, before the window is
     glide(strip, geo) {
-        if (!this._resting.size && !this._waiting.size)
+        if (!this._resting.size && !this._waiting.size && !this._pending.size)
             return;
         const area = geo.area;
         for (const [window, rect] of geo.rects) {
@@ -217,6 +473,23 @@ export class Naps {
         return !!info?.strip && !!info.hidden;
     }
 
+    // Whether the shell can say, and says, that the camera or the screen is in use now: true or false, or null when it
+    // cannot tell (GNOME moved the indicators it is read from), which counts as in use
+    _seen() {
+        const quick = Main.panel.statusArea.quickSettings;
+        const areas = Main.panel.statusArea;
+        const camera = quick?._camera;
+        const remote = quick?._remoteAccess;
+        let cameraUse = null, screenUse = null;
+        if (camera && (camera._cameraMonitor || camera._indicator))
+            cameraUse = !!camera._cameraMonitor?.cameras_in_use || !!camera._indicator?.visible;
+        if (remote || areas.screenRecording || areas.screenSharing) {
+            screenUse = !!Main.screenshotUI?.screencast_in_progress || !!remote?.visible || (remote?._handles?.size ?? 0) > 0 ||
+                !!areas.screenRecording?.visible || !!areas.screenSharing?.visible;
+        }
+        return {camera: cameraUse ?? true, screen: screenUse ?? true};
+    }
+
     // Whether anything keeps this app (or every app) awake now
     _keptAwake(id) {
         const mixer = Volume.getMixerControl();
@@ -227,42 +500,89 @@ export class Naps {
             .map(s => ({id: s.get_application_id(), name: s.get_name()}));
         const recording = (mixer?.get_source_outputs?.() ?? [])
             .some(o => !LEVEL_METERS.includes(o.get_application_id() ?? ''));
-        const quick = Main.panel.statusArea.quickSettings;
-        const camera = !!quick?._camera?._cameraMonitor?.cameras_in_use;
-        const screen = !!Main.screenshotUI?.screencast_in_progress ||
-            (quick?._remoteAccess?._handles?.size ?? quick?._remoteAccess?._handles?.length ?? 0) > 0 ||
-            (Main.panel.statusArea.screenSharing?._handles?.size ?? 0) > 0;
         const system = Shell.AppSystem.get_default();
         const apps = config.restApps.map(a => system.lookup_app(a)).filter(Boolean)
             .map(app => ({id: app.get_id(), name: app.get_name()}));
-        const state = awake(sounds, apps, {recording, camera, screen});
+        const state = awake(sounds, apps, {recording, ...this._seen()});
         return state.all || state.apps.has(id);
     }
 
+    // Still wanted: not woken, not disabled, the switch still on
+    _wanted(id, ticket) {
+        return !this._disabled && this._pending.get(id) === ticket && this._on;
+    }
+
+    // Every window of the app is still off the screen, and the app is not the one in front
+    _away(app) {
+        const windows = app.get_windows();
+        return windows.length > 0 && Shell.WindowTracker.get_default().focus_app !== app && windows.every(w => this._offScreen(w));
+    }
+
     async _rest(id) {
-        if (!this._on || this._resting.has(id) || this._keptAwake(id))
+        if (!this._on || this._resting.has(id) || this._pending.has(id) || this._keptAwake(id))
             return;
-        const app = Shell.AppSystem.get_default().lookup_app(id);
-        const windows = app?.get_windows() ?? [];
-        if (!windows.length || !windows.every(w => this._offScreen(w)))
+        const system = Shell.AppSystem.get_default();
+        const app = system.lookup_app(id);
+        if (!app || !this._away(app))
             return;
-        const pids = [...new Set(windows.map(w => w.get_pid()).filter(pid => pid > 0))];
+        const ticket = {};
+        this._pending.set(id, ticket);
+        try {
+            await this._restWith(id, app, ticket);
+        } finally {
+            if (this._pending.get(id) === ticket)
+                this._pending.delete(id);
+        }
+    }
+
+    async _restWith(id, app, ticket) {
+        this._shellScope ??= (await readLater('/proc/self/cgroup') ?? '').split('\n').find(l => l.startsWith('0::'))?.slice(3).trim() ?? '';
+        const pids = [...new Set(app.get_windows().map(w => w.get_pid()).filter(pid => pid > 0))];
         const scopes = new Set();
         for (const pid of pids) {
             const scope = scopeOf(await readLater(`/proc/${pid}/cgroup`));
             if (scope && scope !== this._shellScope)
                 scopes.add(scope);
         }
-        // Woken, or the battery or the switch changed, while the scopes were being read
-        if (!scopes.size || !this._on || this._resting.has(id) || !windows.every(w => this._offScreen(w)))
+        if (!scopes.size || !this._wanted(id, ticket))
             return;
-        this._resting.set(id, scopes);
-        for (const scope of scopes) {
-            freezeFile(scope, true, (ok, error) => {
-                if (!ok)
-                    console.warn(`Amethystora UI: ${id} could not rest: ${error?.message ?? 'refused'}`);
-            });
+        // The sibling scopes of a Flatpak
+        for (const scope of [...scopes]) {
+            const dir = scope.slice(0, scope.lastIndexOf('/'));
+            if (/\/app-flatpak-/.test(scope)) {
+                for (const sibling of siblingsOf(scope, await namesIn(`/sys/fs/cgroup${dir}`)))
+                    scopes.add(sibling);
+            }
         }
+        // Each scope: only this app's windows in it, none on the screen, nothing playing from it, nothing inhibiting
+        const procs = new Map();
+        for (const scope of scopes)
+            procs.set(scope, pidsOf(await readLater(`/sys/fs/cgroup${scope}/cgroup.procs`)));
+        const players = await playersPlaying();
+        const inhibited = await inhibiting();
+        if (!this._wanted(id, ticket) || !this._away(app))
+            return;
+        const appInfo = {id: app.get_id(), name: app.get_name()};
+        if (inhibited.some(a => inhibitorOwns(a, appInfo)))
+            return;
+        const owned = new Set(app.get_windows());
+        const windows = global.display.list_all_windows();
+        const own = [];
+        for (const [scope, pidSet] of procs) {
+            if (players.some(p => playerOwns(p, appInfo, pidSet)))
+                return;
+            // Another app's window in the scope, or a window of this app that is shown: the scope is left alone
+            if (windows.some(w => pidSet.has(w.get_pid()) && !owned.has(w)))
+                continue;
+            own.push(scope);
+        }
+        // The scope of the window's own process must be among them, or nothing rests
+        const mains = [...scopes].filter(scope => pids.some(pid => procs.get(scope)?.has(pid)));
+        if (!own.length || (mains.length && !mains.some(scope => own.includes(scope))))
+            return;
+        this._resting.set(id, new Set(own));
+        for (const scope of own)
+            freeze(scope);
     }
 
     _wake(id) {
@@ -270,24 +590,36 @@ export class Naps {
         if (timer)
             GLib.source_remove(timer);
         this._waiting.delete(id);
+        this._pending.delete(id);
         const scopes = this._resting.get(id);
         if (!scopes)
             return;
         this._resting.delete(id);
         for (const scope of scopes)
-            freezeFile(scope, false);
+            thaw(scope);
+    }
+
+    // A search began: the apps that answer searches wake, as a frozen one would hold the search up
+    _wakeSearched() {
+        if (!this._resting.size && !this._waiting.size && !this._pending.size)
+            return;
+        const providers = Main.overview.searchController?._searchResults?._providers;
+        const ids = Array.isArray(providers) ? new Set(providers.map(p => p.appInfo?.get_id?.()).filter(Boolean)) : null;
+        for (const id of [...this._resting.keys(), ...this._waiting.keys(), ...this._pending.keys()]) {
+            if (!ids || ids.has(id))
+                this._wake(id);
+        }
     }
 
     wakeAll() {
-        for (const id of [...this._waiting.keys(), ...this._resting.keys()])
+        for (const id of [...this._waiting.keys(), ...this._resting.keys(), ...this._pending.keys()])
             this._wake(id);
     }
 
     disable() {
-        this._unlisten?.();
-        this._unlisten = null;
-        Shell.WindowTracker.get_default().disconnectObject(this);
-        Main.panel.statusArea.dateMenu?.menu?.disconnectObject(this);
+        this._disabled = true;
+        this._listening = false;
+        this._unlistenAll();
         this.wakeAll();
     }
 }

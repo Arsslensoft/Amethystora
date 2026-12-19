@@ -4,8 +4,8 @@
 //
 // Asked for, and come forward as before: a window whose launch the shell saw in the last 15 seconds (a startup sequence
 // with its startup id, or for its app: the dock, search, a launch, a link opened with an activation token, which Mutter
-// turns into a sequence too; one that began at or after the last input whatever its app, as Mutter's own rule has it,
-// and one that names no app, as a token often does), a window that opens soon after a shortcut of the person's
+// turns into a sequence too; one that began at or after the last input whatever its app, as Mutter's own rule has it:
+// a token's launch often names no app), a window that opens soon after a shortcut of the person's
 // (gsd-media-keys starts what a custom shortcut runs as a child of its own service, with no startup sequence at all:
 // the display's accelerator-activated says the person pressed it), a window of the focused window's app or one
 // transient for it (Ctrl+N, a dialog), a window started from the focused window (a command typed in a terminal): its
@@ -52,15 +52,16 @@ export function since(now, then) {
 const notBefore = (a, b) => since(a, b) < 0x80000000;
 
 // Whether a launch the shell saw asks for this window, within LAUNCH_MS: it names it (by its startup id, or by its app,
-// the launch's desktop file, whose basename is the app's id), it names no app (a link opened with an activation token
-// often has none), or it began at or after the last input, whatever its app (Mutter's own rule)
+// the launch's desktop file, whose basename is the app's id), or it began at or after the last input, whatever its app
+// (Mutter's own rule for a token: a link opened from a chat app has a launch with no app, and is newer than the click;
+// one the person typed past is not asked for, as Mutter itself does not give it the keyboard either)
 export function launched(sequences, startupId, appId, now, lastInput = null) {
     for (const seq of sequences) {
         if (since(now, seq.timestamp) > LAUNCH_MS)
             continue;
         if (startupId && seq.id === startupId)
             return true;
-        if (!seq.app || (appId && seq.app.split('/').pop() === appId))
+        if (appId && seq.app && seq.app.split('/').pop() === appId)
             return true;
         if (lastInput !== null && notBefore(seq.timestamp, lastInput))
             return true;

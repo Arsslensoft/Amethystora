@@ -70,9 +70,10 @@ const config = {config: {keepTyping: true}};
     check(!A.launched(seqs, null, 'org.gnome.Software.desktop', 10000), 'another app\'s launch');
     check(!A.launched([], 'x', 'y', 10), 'no launch at all');
     check(!A.launched([{id: 'x', app: '/a/b.desktop', timestamp: 0}], null, null, 10, 5), 'nothing to match');
-    // A token's launch often names no app: it asks for whatever opens soon after
-    check(A.launched([{id: 'x', app: null, timestamp: 9000}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a launch that names no app');
-    check(!A.launched([{id: 'x', app: null, timestamp: 100}], null, 'org.mozilla.firefox.desktop', 20000, 9500), 'a nameless launch older than 15 s');
+    // A token's launch often names no app: it asks for what opens before the person's next input, as Mutter has it
+    check(A.launched([{id: 'x', app: null, timestamp: 9600}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a launch that names no app, newer than the input');
+    check(!A.launched([{id: 'x', app: null, timestamp: 9000}], null, 'org.mozilla.firefox.desktop', 10000, 9500), 'a nameless launch the person typed past');
+    check(!A.launched([{id: 'x', app: null, timestamp: 100}], null, 'org.mozilla.firefox.desktop', 20000, 50), 'a nameless launch older than 15 s');
     // Mutter's own rule: a launch that began at or after the last input, whatever its app
     check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9000}], null, 'c.desktop', 10000, 9000), 'a launch at the last input');
     check(A.launched([{id: 'y', app: '/a/b.desktop', timestamp: 9100}], null, 'c.desktop', 10000, 9000), 'a launch after the last input');
@@ -217,15 +218,59 @@ const config = {config: {keepTyping: true}};
 
 // ---- R8-19 Rest what you're not looking at (naps.js) ----
 {
-    const N = await load('naps.js', {
-        'gi://Gio': {}, 'gi://GLib': {}, 'gi://Gvc': {}, 'gi://Shell': {},
+    // A stand-in for the files the freezer writes: each write takes the time it is given, in the order asked
+    const files = new Map(), writes = [], slow = [];
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    class File {
+        constructor(path) { this.path = path; }
+        get_parent() { return new File(this.path.slice(0, this.path.lastIndexOf('/'))); }
+        make_directory_async(p, c, cb) { setTimeout(() => cb(this, {}), 1); }
+        make_directory_finish() {}
+        append_to_async(f, p, c, cb) { setTimeout(() => cb(this, {path: this.path}), 1); }
+        append_to_finish(r) {
+            const path = r.path;
+            const stream = {
+                write_bytes_async: (bytes, p, c, cb) => setTimeout(() => {
+                    const text = new TextDecoder().decode(bytes.data);
+                    writes.push([path, text.trim()]);
+                    files.set(path, text);
+                    cb(stream, {});
+                }, slow.shift() ?? 1),
+                write_bytes_finish() {},
+                close_async: (p, c, cb) => cb(stream, {}),
+                close_finish() {},
+            };
+            return stream;
+        }
+        load_contents_async(c, cb) { setTimeout(() => cb(this, {path: this.path}), 1); }
+        load_contents_finish(r) {
+            if (!files.has(r.path))
+                throw new Error('missing');
+            return [true, new TextEncoder().encode(files.get(r.path))];
+        }
+        replace_contents_bytes_async(bytes, e, b, f, c, cb) {
+            setTimeout(() => { files.set(this.path, new TextDecoder().decode(bytes.data)); cb(this, {}); }, 1);
+        }
+        replace_contents_finish() {}
+        delete_async(p, c, cb) { setTimeout(() => { files.delete(this.path); cb(this, {}); }, 1); }
+        delete_finish() {}
+    }
+    const stands = () => ({
+        'gi://Gio': {File: {new_for_path: path => new File(path)}, FileCreateFlags: {NONE: 0, PRIVATE: 1}},
+        'gi://GLib': {
+            build_filenamev: parts => parts.join('/'), get_user_runtime_dir: () => '/run/user/1000', PRIORITY_DEFAULT: 0, PRIORITY_LOW: 1,
+            Bytes: class { constructor(data) { this.data = data; } },
+        },
+        'gi://Gvc': {}, 'gi://Shell': {},
         'resource:///org/gnome/shell/ui/main.js': {}, 'resource:///org/gnome/shell/ui/status/volume.js': {},
         './config.js': {config: {restHidden: false, restApps: []}},
     });
-    const app = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-im.riot.Riot-4242.scope\n';
-    check(N.scopeOf(app) === '/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-im.riot.Riot-4242.scope', 'an app\'s scope');
+    const N = await load('naps.js', stands());
+    const slice = '/user.slice/user-1000.slice/user@1000.service/app.slice';
+    const app = `0::${slice}/app-flatpak-im.riot.Riot-4242.scope\n`;
+    check(N.scopeOf(app) === `${slice}/app-flatpak-im.riot.Riot-4242.scope`, 'an app\'s scope');
     check(N.scopeOf('0::/user.slice/user-1000.slice/user@1000.service/session.slice/org.gnome.Shell@wayland.service') === null, 'never the shell\'s');
-    check(N.scopeOf('0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-kitty-99.scope/sub') === null, 'not inside a scope');
+    check(N.scopeOf(`0::${slice}/app-gnome-kitty-99.scope/sub`) === null, 'not inside a scope');
     check(N.scopeOf('0::/user.slice/user-1000.slice/session-2.scope') === null && N.scopeOf(null) === null, 'not a session');
     const element = {id: 'im.riot.Riot.desktop', name: 'Element'}, music = {id: 'org.gnome.Music.desktop', name: 'Music'};
     check(N.soundOf({id: 'im.riot.Riot', name: null}, element) && N.soundOf({id: null, name: 'element'}, element) &&
@@ -237,6 +282,47 @@ const config = {config: {keepTyping: true}};
     check(N.awake([], [element], {camera: true}).all && N.awake([], [element], {recording: true}).all &&
         N.awake([], [element], {screen: true}).all, 'microphone, camera, screen: nothing rests');
     check(N.AFTER_S === 300, 'five minutes');
+    // What a scope holds, and which scopes are one Flatpak's
+    check([...N.pidsOf('12\n300\nx\n0\n')].join() === '12,300', 'cgroup.procs');
+    const names = ['app-flatpak-im.riot.Riot-4242.scope', 'app-flatpak-im.riot.Riot-4243.scope', 'app-flatpak-im.riotX.Riot-1.scope',
+        'app-flatpak-org.gnome.Boxes-9.scope', 'app-gnome-kitty-99.scope', 'x.service'];
+    check(N.siblingsOf(`${slice}/${names[0]}`, names).join() === `${slice}/${names[1]}`, 'a Flatpak\'s sibling scopes, and no other app\'s');
+    check(N.siblingsOf(`${slice}/app-gnome-kitty-99.scope`, names).length === 0, 'a scope that is not a Flatpak\'s has none');
+    // A media player playing: by process, by name, or when it cannot be told
+    check(N.playerOwns({name: 'org.mpris.MediaPlayer2.firefox.instance_1_5', pid: 7}, element, new Set([7])), 'a player in the scope');
+    check(N.playerOwns({name: 'org.mpris.MediaPlayer2.riot', pid: 8}, element, new Set([7])), 'a player named for the app');
+    check(!N.playerOwns({name: 'org.mpris.MediaPlayer2.spotify', pid: 8}, element, new Set([7])), 'another app\'s player');
+    check(N.playerOwns({name: 'org.mpris.MediaPlayer2.spotify', pid: 0}, element, new Set([7])), 'a player nobody can place holds it back');
+    check(N.inhibitorOwns('im.riot.Riot.desktop', element) && !N.inhibitorOwns('org.gnome.Music', element) && !N.inhibitorOwns('', element), 'an inhibitor\'s app');
+
+    // The freezer: a thaw never lands before the freeze it follows, and the list of scopes frozen is written first
+    const scope = `${slice}/app-gnome-kitty-99.scope`, file = `/sys/fs/cgroup${scope}/cgroup.freeze`;
+    slow.push(30, 1);
+    const frozenOk = N.freeze(scope);
+    const thawed = N.thaw(scope);
+    await Promise.all([frozenOk, thawed]);
+    check(writes.filter(w => w[0] === file).map(w => w[1]).join() === '1,0', `freeze then thaw, in that order (${JSON.stringify(writes)})`);
+    check(files.get(file) === '0\n' && !files.has('/run/user/1000/amethystora/resting') && N.frozen.size === 0, 'thawed: the list is gone');
+    writes.length = 0;
+    // The list is on disk before the freeze is written, and holds the scope until the thaw
+    await N.freeze(scope);
+    check(files.get('/run/user/1000/amethystora/resting') === `${scope}\n`, 'the list names the scope frozen');
+    check(files.get(file) === '1\n', 'frozen');
+    // A shell that died with the scope frozen: the next one thaws what the list names, and only app scopes, then removes the list
+    const D = await load('naps.js', stands());
+    files.set('/run/user/1000/amethystora/resting', `${scope}\n/sys/../etc/passwd\n${slice}/../x.scope\nnot a path\n`);
+    writes.length = 0;
+    await D.recover();
+    check(writes.length === 1 && writes[0][0] === file && writes[0][1] === '0', `a crashed shell's frozen scope is thawed, and nothing else (${JSON.stringify(writes)})`);
+    check(files.get(file) === '0\n' && !files.has('/run/user/1000/amethystora/resting'), 'thawed at start, the list removed');
+    // Looked for once
+    files.set('/run/user/1000/amethystora/resting', `${scope}\n`);
+    writes.length = 0;
+    await D.recover();
+    check(writes.length === 0, 'looked for once a run');
+    // The code never blocks and reads the freezer only through Gio
+    const code = fs.readFileSync(new URL('naps.js', TILING), 'utf8');
+    check(!/get_property|_cameraMonitor\?\.cameras_in_use \?\? false/.test(code) && /camera: cameraUse \?\? true/.test(code), 'unknown camera or screen counts as in use');
 }
 
 console.log('test-strip: ok');
