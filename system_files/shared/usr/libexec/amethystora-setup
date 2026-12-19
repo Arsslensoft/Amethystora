@@ -1271,13 +1271,22 @@ diff_setup() {
 LIVE_LAST="${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/setup-live.json"
 LIVE_JQ="$(
     cat <<'EOF'
-# What differs from the old value: null where nothing does, else the new one (an object only down to its differing keys)
-def changed($old):
-    . as $new
-    | if ($new | type) == "object" and ($old | type) == "object" then
-        (reduce ($new | keys[]) as $k ({}; ($new[$k] | changed($old[$k])) as $c | if $c == null then . else .[$k] = $c end))
-        | if length == 0 then null else . end
-      elif $new == $old then null else $new end;
+# What differs from the old file, null where nothing does: a setting is compared whole (a value that is an object, a dock folder
+# among others, is written whole or not at all, never cut down to the part that changed), at the level of its area and key, and
+# one level deeper for the keybindings (schema, then key)
+def obj: if type == "object" then . else {} end;
+def nonempty: if length == 0 then null else . end;
+def keys_changed($new; $old):
+    reduce ($new | keys[]) as $k ({}; if $new[$k] == ($old | obj)[$k] then . else .[$k] = $new[$k] end);
+def settings_changed($new; $old):
+    reduce ($new | keys[]) as $a ({};
+        (if $a == "keybindings" and ($new[$a] | type) == "object" then
+            (reduce ($new[$a] | keys[]) as $s ({}; keys_changed($new[$a][$s]; (($old | obj)[$a] | obj)[$s]) as $c
+                | if $c == {} then . else .[$s] = $c end) | nonempty)
+         elif ($new[$a] | type) == "object" then (keys_changed($new[$a]; ($old | obj)[$a]) | nonempty)
+         elif $new[$a] == ($old | obj)[$a] then null
+         else $new[$a] end) as $c
+        | if $c == null then . else .[$a] = $c end) | nonempty;
 def entries($f):
     [($f.flatpaks // {} | to_entries[] | .key as $i | .value[]? | "flatpak \($i) \(.app)"),
      ($f.brew // {} | to_entries[] | .key as $k | .value[]? | "brew \($k) \(.)"),
@@ -1285,15 +1294,36 @@ def entries($f):
      ($f.extensions // [] | .[] | "extension \(.)"),
      ($f.image // empty | "image \(.name):\(.stream)")];
 {
-    settings: (($file.settings // {}) | changed($last.settings)),
+    settings: settings_changed($file.settings // {}; $last.settings),
     theme: (if $file.theme == null or $file.theme == $last.theme then null else $file.theme end),
-    waiting: (if $last == null then (entries($file) | length) else ((entries($file) - entries($last)) | length) end)
+    waiting: (if $last == null then 0 else ((entries($file) - entries($last)) | length) end)
 }
 EOF
 )"
 
+# The file kept as the base of the next save: written in the account's state folder, readable by it alone, through a new file
+# that is not there beforehand (never over a link or a file somebody left)
+live_keep() {
+    local new="${LIVE_LAST}.new"
+    mkdir -p "$(dirname "${LIVE_LAST}")" 2>/dev/null || return 0
+    rm -f "${new}"
+    (umask 077 && set -C && jq -c . <<<"$1" >"${new}" && mv -f "${new}" "${LIVE_LAST}") 2>/dev/null || rm -f "${new}"
+}
+
+# The base when saving applied as it is saved is turned on (ame setup live on): the file's software, as it names it now, so that
+# the first save counts only what it adds, and no setting, so that the first save reads and sets every key the file names. Nothing
+# if there is no file or it is wrong (that is said by the first save)
+live_base() {
+    local file="${1:-${DEFAULT_FILE}}" norm
+    [[ -f "${file}" ]] || return 0
+    (load "${file}") >/dev/null 2>&1 || return 0
+    norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}" | jq -c 'del(.settings, .theme)')" || return 0
+    live_keep "${norm}"
+}
+
 live() {
     local file="${1:-${DEFAULT_FILE}}" norm last="null" diff delta here now can todo layout="" theme="" themes="[]"
+    local -a cannot=()
     load "${file}"
     norm="$(jq -c --argjson tiling "${TILING_KEYS}" "${TILING_JQ} from_paperwm" "${file}")" || die "${file} could not be read."
     [[ ! -r "${LIVE_LAST}" ]] || last="$(jq -c 'if type == "object" then . else null end' "${LIVE_LAST}" 2>/dev/null)" || last=null
@@ -1315,14 +1345,17 @@ live() {
         can="$(jq -nc --argjson themes "${themes:-[]}" \
             '{remotes: {system: [], user: []}, templates: [], aur_templates: [], themes: $themes, extensions: [], brew: false}')"
         now="$(current "${delta}")"
-        todo="$(jq -nc --argjson file "${delta}" --argjson here "${here}" --argjson now "${now}" --argjson can "${can}" "${CHANGES}" |
-            jq -c '[.[] | select(.ok and .action == "set")]')" || exit 1
+        todo="$(jq -nc --argjson file "${delta}" --argjson here "${here}" --argjson now "${now}" --argjson can "${can}" "${CHANGES}")" ||
+            exit 1
+        # What this machine cannot take (a theme it has not, a key it lacks) is said, and the file is not kept as the base, so that
+        # saving again tries it once more
+        mapfile -t cannot < <(jq -r '.[] | select((.ok | not) and .action == "set") | "\(.area) \(.key // .to // "")" | rtrimstr(" ")' <<<"${todo}")
+        FAILED+=("${cannot[@]}")
+        todo="$(jq -c '[.[] | select(.ok and .action == "set")]' <<<"${todo}")"
     fi
     [[ "${todo}" == "[]" ]] || add_all "${todo}" >&2 </dev/null
     # Kept for the next save once all of it went in; a part that failed is tried again (the file before it stays the base)
-    if [[ ${#FAILED[@]} -eq 0 ]]; then
-        { mkdir -p "$(dirname "${LIVE_LAST}")" && (umask 077 && jq -c . <<<"${norm}" >"${LIVE_LAST}.new" && mv "${LIVE_LAST}.new" "${LIVE_LAST}"); } 2>/dev/null || true
-    fi
+    [[ ${#FAILED[@]} -gt 0 ]] || live_keep "${norm}"
     jq -nc --argjson set "$(jq length <<<"${todo}")" --argjson waiting "$(jq .waiting <<<"${diff}")" \
         '{$set, $waiting, failed: $ARGS.positional}' --args "${FAILED[@]}"
     [[ ${#FAILED[@]} -eq 0 ]]
@@ -1894,6 +1927,7 @@ case "${1:-}" in
     bake) shift; bake "$@" ;;
     diff) shift; diff_setup "$@" ;;
     apply) shift; apply "$@" ;;
+    live-base) shift; live_base "$@" ;;
     -h | --help | help) usage ;;
     *) usage >&2; exit 1 ;;
 esac

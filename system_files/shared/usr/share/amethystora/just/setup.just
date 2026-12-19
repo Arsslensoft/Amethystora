@@ -68,6 +68,8 @@ live ACTION="":
     case "${action}" in
         on)
             gsettings set "${schema}" live true
+            # What the file names of software now is the base of the first save, which then says only what it adds
+            /usr/libexec/amethystora-setup live-base || true
             echo "$(gettext "The setup file is applied as you save it.")"
             ;;
         off)

@@ -38,7 +38,7 @@ EOF
 cat >"${T}/bin/just" <<EOF
 #!/usr/bin/bash
 # JUST_NEST: this recipe runs another ame (as a recipe that calls ame does), which must not record on its own
-if [[ -n "\${JUST_NEST:-}" && -z "\${NEST_INNER:-}" ]]; then NEST_INNER=1 bash "\${JUST_NEST}" desktop inner; exit; fi
+if [[ -n "\${JUST_NEST:-}" && -z "\${NEST_INNER:-}" ]]; then NEST_INNER=1 bash -c 'cd "\${JUST_NEST_CD:-.}" && bash "\$1" desktop inner' _ "\${JUST_NEST}"; exit; fi
 [[ -e "${T}/after" ]] && cp "${T}/after" "${T}/now" && [[ -z "\${JUST_QUIET_DB:-}" ]] && touch "${T}/cfg/dconf/user"
 echo "just \$*" >>"${T}/ran"
 if [[ -n "\${JUST_WAIT:-}" ]]; then
@@ -235,6 +235,12 @@ cp "${T}/before" "${T}/now"
 n="$(jq length "${FILE}")"
 JUST_NEST="${T}/ame" bash "${T}/ame-link" desktop accent teal >/dev/null 2>&1 || fail "nested ame failed"
 [[ "$(( $(jq length "${FILE}") - n ))" == "${each}" ]] || fail "an ame inside ame, started under another name, recorded again"
+
+# ...and started by a path relative to where it was, while the inner one runs somewhere else
+cp "${T}/before" "${T}/now"
+n="$(jq length "${FILE}")"
+( cd "${T}" && JUST_NEST="${T}/ame" JUST_NEST_CD=/ bash ./ame desktop accent teal >/dev/null 2>&1 ) || fail "nested ame failed"
+[[ "$(( $(jq length "${FILE}") - n ))" == "${each}" ]] || fail "an ame started by a relative path was not seen as the outer one"
 
 # A top-level recipe is recorded by its name only, never its argument; no dump for the list of commands or an option
 cp "${T}/before" "${T}/now"

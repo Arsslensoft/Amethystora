@@ -794,11 +794,13 @@ grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
 # --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
 # line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
 LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
+# (less the one tiling key this stand-in machine does not have, which a save says it could not set)
+jq 'del(.settings.tiling["workspace-colors"])' "${T}/more.json" >"${T}/live-base.json"
 rm -f "${LIVE_LAST}"
 : >"${LOG}"
-out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)"
-# The first save after turning it on: every key the file names is read and set; waiting is what the file names of software
-jq -e '.set > 0 and .waiting > 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+# With no base (after an upgrade): every key the file names is read and set, and nothing is said to wait
+jq -e '.set > 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
 grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
 grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
 [[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the last file applied is not 0600"; false; }
@@ -806,23 +808,68 @@ grep -qE "flatpak install|brew install|uninstall|untap|reset|rm " "${LOG}" && { 
 grep -qE "^(flatpak|brew|amethystora-pkg|amethystora-deployments)" "${LOG}" && { echo "apply --live read the machine's software: $(grep -E '^(flatpak|brew|amethystora-pkg)' "${LOG}")"; false; }
 # Saved again as it was: nothing is read or set, nothing waits
 : >"${LOG}"
-out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
 jq -e '.set == 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live again said ${out}"; false; }
 [[ ! -s "${LOG}" ]] || { echo "apply --live again touched: $(cat "${LOG}")"; false; }
 # One key changed, an app and an extension added: that one key is set, the app and the extension wait (the extension is never
 # switched on by a save, or by a pull of the file)
 jq '.settings.tiling["window-gap"] = 22 | .flatpaks.user += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .extensions += ["live-test@example.org"]' \
-    "${T}/more.json" >"${T}/live-more.json"
+    "${T}/live-base.json" >"${T}/live-more.json"
 : >"${LOG}"
 out="$("${SETUP}" apply --live "${T}/live-more.json" </dev/null 2>/dev/null)"
 jq -e '.set == 1 and .waiting == 2 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live (one change) said ${out}"; false; }
 grep -qx "gsettings set ${TILING} window-gap 22" "${LOG}"
 [[ "$(grep -c "^gsettings set" "${LOG}")" == 1 ]] || { echo "apply --live set more than the changed key: $(cat "${LOG}")"; false; }
 grep -qE "gnome-extensions enable|flatpak install" "${LOG}" && { echo "apply --live switched an extension on or installed"; false; }
-# Forgetting the base (ame setup live on|off) makes the next save read the whole file again
+# An object-valued setting (the dock's folders) is written whole: one folder changed, the others stay, and one taken out of the file goes
+cat >"${T}/live-folders.json" <<'JSON'
+{"version": 1, "settings": {"dock": {"folders": {"Office": ["a.desktop", "b.desktop"], "Games": ["x.desktop", "y.desktop"]}}}}
+JSON
+jq '.settings.dock.folders.Office += ["c.desktop"]' "${T}/live-folders.json" >"${T}/live-folders2.json"
+jq 'del(.settings.dock.folders.Games)' "${T}/live-folders2.json" >"${T}/live-folders3.json"
+rm -f "${LIVE_LAST}"
+"${SETUP}" apply --live "${T}/live-folders.json" </dev/null >/dev/null 2>&1
+: >"${LOG}"
+"${SETUP}" apply --live "${T}/live-folders2.json" </dev/null >/dev/null 2>&1
+grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Office"' && grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Games"' ||
+    { echo "a changed folder left the others out: $(cat "${LOG}")"; false; }
+: >"${LOG}"
+"${SETUP}" apply --live "${T}/live-folders3.json" </dev/null >/dev/null 2>&1
+grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Office"' && ! grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Games"' ||
+    { echo "a folder taken out of the file was not taken out: $(cat "${LOG}")"; false; }
+# A key taken out of the file altogether is left as it is (nothing is taken away), and the base follows the file
+jq 'del(.settings.dock.folders)' "${T}/live-folders3.json" >"${T}/live-folders4.json"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-folders4.json" </dev/null 2>/dev/null)"
+jq -e '.set == 0 and .failed == []' <<<"${out}" >/dev/null && [[ ! -s "${LOG}" ]] || { echo "a key taken out of the file changed something: ${out} $(cat "${LOG}")"; false; }
+# A setting this machine cannot take (a theme it has not) is said, and tried again by the next save, not forgotten
+printf '{"version": 1, "theme": "no-such-theme"}\n' >"${T}/live-theme.json"
 rm -f "${LIVE_LAST}"
 : >"${LOG}"
-jq '.settings.tiling["window-gap"] = 21 | .settings.dock.magnify = "huge"' "${T}/more.json" >"${T}/live-bad.json"
+out="$("${SETUP}" apply --live "${T}/live-theme.json" </dev/null 2>/dev/null)" && { echo "a theme the machine has not was taken: ${out}"; false; }
+jq -e '.failed | length == 1' <<<"${out}" >/dev/null || { echo "a theme the machine has not was not said: ${out}"; false; }
+[[ ! -e "${LIVE_LAST}" ]] || { echo "a file with a part the machine cannot take was kept as the base"; false; }
+# Turning it on records the file's software as the base: the first save counts only what it adds, and still reads every key
+rm -f "${LIVE_LAST}"
+"${SETUP}" live-base "${T}/live-base.json"
+[[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the base is not 0600"; false; }
+jq -e 'has("settings") | not' "${LIVE_LAST}" >/dev/null || { echo "the base holds settings"; false; }
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+jq -e '.set > 0 and .waiting == 0' <<<"${out}" >/dev/null || { echo "the first save after turning it on said ${out}"; false; }
+# With no base at all (after an upgrade) nothing is said to wait, and the file becomes the base
+rm -f "${LIVE_LAST}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+jq -e '.waiting == 0' <<<"${out}" >/dev/null && [[ -e "${LIVE_LAST}" ]] || { echo "no base: ${out}"; false; }
+# The base is made anew, not through a link or over a file somebody left
+ln -sf /nonexistent/x "${LIVE_LAST}.new"
+rm -f "${LIVE_LAST}"
+"${SETUP}" apply --live "${T}/live-base.json" </dev/null >/dev/null 2>&1
+[[ -f "${LIVE_LAST}" && ! -L "${LIVE_LAST}" && "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the base was not made as a plain 0600 file"; false; }
+rm -f "${LIVE_LAST}.new"
+rm -f "${LIVE_LAST}"
+: >"${LOG}"
+jq '.settings.tiling["window-gap"] = 21 | .settings.dock.magnify = "huge"' "${T}/live-base.json" >"${T}/live-bad.json"
 "${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && { echo "apply --live took a wrong file"; false; }
 grep -q "magnify" "${T}/live.err"
 [[ ! -s "${LOG}" ]] || { echo "apply --live half-applied a wrong file"; cat "${LOG}"; false; }

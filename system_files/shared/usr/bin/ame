@@ -22,7 +22,9 @@ nested() {
     [[ "${pid}" =~ ^[0-9]{1,9}$ && -r "/proc/${pid}/cmdline" ]] || return 1
     mapfile -d '' -t args <"/proc/${pid}/cmdline" 2>/dev/null || return 1
     # The same file by any name it was started under (/bin/ame, a PATH with /bin first): a builtin test of device and inode
-    [[ "${args[1]:-}" -ef "${SELF}" ]]
+    # (a path it was started with that is relative is the outer ame's own, not this one's)
+    [[ "${args[1]:-}" == /* ]] || args[1]="/proc/${pid}/cwd/${args[1]:-}"
+    [[ "${args[1]}" -ef "${SELF}" ]]
 }
 # (and not for the list of commands, or an option: nothing there changes a setting)
 if [[ "${EUID}" -eq 0 || $# -eq 0 || "$1" == -* || ! -x "${HISTORY}" ]] || nested || ! command -v dconf >/dev/null; then
