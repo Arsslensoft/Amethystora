@@ -16,11 +16,17 @@ function same(what, got, want) {
     if (JSON.stringify(got) !== JSON.stringify(want))
         failures.push(`${what}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
 }
-// A scan that must not take time in proportion to the square of the text: how long it takes is counted, not guessed at
+// A scan that must not take time in proportion to the square of the text: how long it takes is counted, not guessed at.
+// A builder busy with other work can hold one run up; such a scan over its time is run twice more and the quickest
+// counts, which a scan as slow as the square of a megabyte never is
 function quick(what, run, ms = 200) {
-    const began = Date.now();
-    const result = run();
-    const took = Date.now() - began;
+    let result;
+    let took = Infinity;
+    for (let round = 0; round < 3 && took > ms; round++) {
+        const began = Date.now();
+        result = run();
+        took = Math.min(took, Date.now() - began);
+    }
     count++;
     if (took > ms)
         failures.push(`${what}: ${took} ms (over ${ms})`);

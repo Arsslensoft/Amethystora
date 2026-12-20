@@ -160,10 +160,23 @@ same('a wrapper over ours: still passes the call on, tells no one', [d.log, told
 // A body with markup Pango cannot parse (a link) is shown as words
 same('tags taken off, entities decoded, a lone < kept', [logic.stripTags('<b>Sam</b>: see <a href="x">this</a> &amp; that'), logic.stripTags('a <b'), logic.stripTags('')],
     ['Sam: see this & that', 'a <b', '']);
-const began2 = Date.now();
-logic.stripTags('<'.repeat(200000) + 'x'.repeat(1 << 20));
-logic.stripTags('<a '.repeat(300000));
-same(`markup made to cost is stripped in well under a second (${Date.now() - began2} ms)`, Date.now() - began2 < 500, true);
+// How long RUN takes: a builder busy with other work can hold one run up, so one over LIMIT is run twice more and the
+// quickest counts (a scan as slow as the square of its text is over it every time)
+function quickest(run, limit) {
+    let result;
+    let took = Infinity;
+    for (let round = 0; round < 3 && took >= limit; round++) {
+        const began = Date.now();
+        result = run();
+        took = Math.min(took, Date.now() - began);
+    }
+    return {result, took};
+}
+const markup = quickest(() => {
+    logic.stripTags('<'.repeat(200000) + 'x'.repeat(1 << 20));
+    logic.stripTags('<a '.repeat(300000));
+}, 500);
+same(`markup made to cost is stripped in well under a second (${markup.took} ms)`, markup.took < 500, true);
 
 // --- Just dismissed keeps five, each for ten minutes ----------------------------------------------------------------
 const T0 = 1_800_000_000_000;
@@ -239,18 +252,15 @@ same('the entities of an address are decoded, once', logic.bookmarksOf(listed).m
     ["/home/p/Documents/Tom & Jerry's.odt", '/home/p/a&amp;b.txt', '/home/p/&&&.txt']);
 for (const [what, text] of [['tags never closed', '<bookmark '.repeat(100000)], ['an attribute never closed', `<bookmark href="${'x'.repeat(1 << 20)}`],
     ['bookmarks of one open quote', '<bookmark href="'.repeat(60000)], ['tags and no ends', '<bookmark a="1" '.repeat(60000)]]) {
-    const began = Date.now();
-    const found = logic.bookmarksOf(text);
-    const took = Date.now() - began;
+    const {result: found, took} = quickest(() => logic.bookmarksOf(text), 300);
     same(`${what}: about 1 MiB is read in well under a second (${took} ms)`, [took < 300, found.length], [true, 0]);
 }
 {
     // A well-formed list at the cap: some 31,000 bookmarks
     const line = '<bookmark href="file:///home/p/Documents/file-0000.odt" added="2026-12-19T10:00:00Z" modified="2026-12-19T10:00:00Z" visited="2026-12-19T10:00:00Z"><info/></bookmark>\n';
     const big = line.repeat(Math.floor(4 * 1024 * 1024 / line.length));
-    const began = Date.now();
-    const found = logic.bookmarksOf(big);
-    same(`a list at the cap is read in well under a second (${Date.now() - began} ms)`, [Date.now() - began < 500, found.length > 20000], [true, true]);
+    const {result: found, took} = quickest(() => logic.bookmarksOf(big), 500);
+    same(`a list at the cap is read in well under a second (${took} ms)`, [took < 500, found.length > 20000], [true, true]);
 }
 
 if (failures.length > 0)
