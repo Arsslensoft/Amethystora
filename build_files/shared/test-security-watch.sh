@@ -1305,6 +1305,7 @@ PIDS+=($!)
 # runtime's started it
 python3 -I -c 'import os; fd = os.memfd_create("runc_cloned:/proc/self/exe", 0); os.write(fd, open("/usr/bin/sleep", "rb").read()); os.execv("/proc/self/fd/%d" % fd, ["sleep", "309"])' &
 PIDS+=($!)
+MEMFD_PID=$!
 # ...and a session whose own environment has every program it starts load code: a library from a home, a
 # Java agent, and one the owner allowed; GStreamer's own plugins, under /usr, are not said
 printf '%s\n' "HOME=/var/home/alice" "LD_PRELOAD=/var/home/alice/.cache/x.so" "GST_PLUGIN_SYSTEM_PATH=/usr/lib64/gstreamer-1.0" \
@@ -1312,6 +1313,11 @@ printf '%s\n' "HOME=/var/home/alice" "LD_PRELOAD=/var/home/alice/.cache/x.so" "G
 mkdir -p "${R}/etc/amethystora/allow.d"
 printf '%s\n' "${P}/allowed/*" "LD_AUDIT ~/allowed.so" >"${R}/etc/amethystora/allow.d/processes"
 sleep 1
+# Python has to start before it runs from memory, which a busy builder can make longer than the second above
+for _ in {1..90}; do
+    [[ "$(readlink "/proc/${MEMFD_PID}/exe" 2>/dev/null)" == /memfd:* ]] && break
+    sleep 0.1
+done
 before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run reading processes failed"
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "processes")')"
