@@ -141,7 +141,19 @@ command -v gst-launch-1.0 >/dev/null || fail "GStreamer is not here"
 for element in cairooverlay compositor vp8enc webmmux aspectratiocrop videoflip videoscale videoconvert pipewiresrc; do
     gst-inspect-1.0 "${element}" >/dev/null 2>&1 || fail "the GStreamer element ${element} is not here"
 done
-record() { # CAMERA: what is said, a click and a zoom at known times, then stop
+record() { # CAMERA: what is said, a click and a zoom at known times from when it started, then stop
+    local said="" line pipes to from pid
+    pipes="$(mktemp -d)"
+    mkfifo "${pipes}/to" "${pipes}/from"
+    timeout 60 python3 -I -W ignore "${HELPER}" --source test --test-size 1280x720 --rect 0,0,1280,720 \
+        --output "${T}/How-to" --camera-source test "$@" <"${pipes}/to" >"${pipes}/from" &
+    pid=$!
+    exec {to}>"${pipes}/to" {from}<"${pipes}/from"
+    # The times count from its start, not from the command's: a busy builder can take seconds to get it going
+    while IFS= read -r -t 30 line <&"${from}"; do
+        said+="${line}"$'\n'
+        [[ "${line}" == started* || "${line}" == error* ]] && break
+    done
     {
         sleep 2
         printf 'click 300 200\n'
@@ -151,9 +163,18 @@ record() { # CAMERA: what is said, a click and a zoom at known times, then stop
         printf 'zoom off\n'
         sleep 1
         printf 'stop\n'
-        sleep 3
-    } | timeout 60 python3 -I -W ignore "${HELPER}" --source test --test-size 1280x720 --rect 0,0,1280,720 --output "${T}/How-to" \
-        --camera-source test "$@"
+    } >&"${to}"
+    while IFS= read -r -t 30 line <&"${from}"; do
+        said+="${line}"$'\n'
+        [[ "${line}" == stopped* || "${line}" == error* ]] && break
+    done
+    # The end of its input, after the stop, changes nothing; what it says after that is read to its end
+    exec {to}>&-
+    while IFS= read -r -t 30 line <&"${from}"; do said+="${line}"$'\n'; done
+    exec {from}<&-
+    wait "${pid}" || true
+    rm -r "${pipes}"
+    printf '%s' "${said}"
 }
 SAID="$(record --camera top-left)"
 [[ "$(sed -n 1p <<<"${SAID}")" == ready ]] || fail "it did not say ready: ${SAID}"
