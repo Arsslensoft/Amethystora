@@ -110,8 +110,9 @@ export class Quick {
         this._syncTv();
         this._layout();
         // At any height: the grid scrolls, the row of buttons stays in sight
+        // (only where GNOME's grid is where GNOME puts it, straight in the menu's box)
         const system = this._system?.item ?? this._byClass(SYSTEM);
-        if (system)
+        if (system && this.grid.get_parent() === this.menu.box)
             this._fit = new Fit(this.menu, system);
         if (this.menu.isOpen)
             this._openChanged(true);
@@ -121,7 +122,13 @@ export class Quick {
         this._arrange?.leave();
         this._arrange = null;
         // The grid and the row of buttons back where GNOME had them, before GNOME's order is put back
-        this._fit?.destroy();
+        // (the row going back into the grid is not a tile that came later)
+        this._inserting = true;
+        try {
+            this._fit?.destroy();
+        } finally {
+            this._inserting = false;
+        }
         this._fit = null;
         if (this._later) {
             global.compositor.get_laters().remove(this._later);

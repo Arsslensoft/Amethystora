@@ -9,7 +9,10 @@
 #     before power mode stay so across a new session, and a drag let go outside the tiles changes nothing; reset puts
 #     them back;
 #   - the theme block is put away at first, comes with `ame desktop quick-settings theme on` (and the menu, longer,
-#     still ends in the work area with the row of buttons in it), lists the image's themes, marks the current one,
+#     still ends in the work area with the row of buttons in it; held to a short screen's height, the grid scrolls and
+#     fades, the scroll bar is beside the tiles, Power's menu opens over the row in sight, a tile's menu brings its tile
+#     into sight and stops the wheel, and a stop while scrolled gives GNOME's menu back whole), lists the image's
+#     themes, marks the current one,
 #     switches with `ame desktop theme`, refuses a name it did not list, and goes with `theme off`;
 #   - an app playing a tone has its own slider and mute (pactl reads them back), and the output picker sends it to
 #     another output; an event sound makes no row;
@@ -128,7 +131,7 @@ LAST="(() => { const g = ${QS}.menu._grid; const shown = g.get_children().filter
 same "2 under the tiles: the volume and the hint (the theme block is put away at first)" "$(ev "${LAST}")" \
     "OutputStreamSlider,hint"
 same "2 the grid scrolls, and the row of buttons is under it, outside" \
-    "$(ev "${QS}.menu.box.get_children().map(c => c.constructor.name === 'SystemItem' ? 'SystemItem' : c.get_first_child()?.get_first_child() === ${QS}.menu._grid ? 'scroll' : c.constructor.name).join(',')")" \
+    "$(ev "${QS}.menu.box.get_children().map(c => c.constructor.name === 'SystemItem' ? 'SystemItem' : c === ${QS}.menu._grid.get_parent()?.get_parent() ? 'scroll' : c.constructor.name).join(',')")" \
     "scroll,SystemItem"
 ACTIONS="(() => { const item = ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem');
     return item.child.get_children().filter(c => c.visible).map(b => b.get_child().get_children().at(-1).text).join(','); })()"
@@ -226,6 +229,48 @@ IN_AREA="(() => { const box = ${QS}.menu.box; const row = box.get_children().fin
     const [, rowY] = row.get_transformed_position(); const [, boxY] = box.get_transformed_position();
     return rowY + row.height <= area.y + area.height && boxY + box.height <= area.y + area.height + 1; })()"
 same "8 the menu ends in the work area, the row of buttons in it" "$(ev "${IN_AREA}")" true
+# A screen too short for it, which the lab's is not: the grid's view held to 300 px (the menu's next open measures again)
+FIT="${Q}._fit"
+SV="${FIT}.scroll"
+ev "${SV}.style = 'max-height: 300px;'; 'short'" >/dev/null
+sleep 1
+same "8 short: the grid scrolls, its edges fade" \
+    "$(ev "${FIT}.overflowing && ${SV}.has_style_class_name('amethystora-quick-overflow')")" true
+same "8 short: the scroll bar is beside the tiles, not over them" \
+    "$(ev "(() => { const sv = ${SV}; const bar = sv.get_children().find(c => c !== sv.child && c.width > 0);
+        return !!bar && bar.x >= ${QS}.menu._grid.width; })()")" true
+# Power's menu, its button out of the grid now: over the row of buttons, in what the view shows
+ev "(() => { ${SV}.vadjustment.value = 40; ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.open(); return 'power'; })()" >/dev/null
+sleep 1.5
+same "8 short: Power's menu is over the row of buttons, in sight" \
+    "$(ev "(() => { const row = ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem');
+        const menu = row.menu.actor; const [, y] = menu.get_transformed_position(); const [, top] = ${SV}.get_transformed_position();
+        const [, rowY] = row.get_transformed_position(); return y >= top - 1 && y + menu.height <= rowY + 1; })()")" true
+ev "${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.close(); 'closed'" >/dev/null
+sleep 1.5
+same "8 short: closed, Power's menu is back where GNOME puts it" \
+    "$(ev "${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.actor.translation_y")" 0
+# A tile's menu, opened with the grid scrolled to its end: the tile comes into sight, and the wheel leaves the grid be
+TILE="${QS}.menu._grid.get_children().find(c => c.menu && c.visible)"
+ev "(() => { const a = ${SV}.vadjustment; a.value = a.upper; ${TILE}.menu.open(); return 'open'; })()" >/dev/null
+sleep 1.5
+same "8 short: a tile's menu opened down the grid brings its tile into sight; no wheel while it is open" \
+    "$(ev "(() => { const a = ${SV}.vadjustment; const t = ${TILE}; return t.y >= a.value - 1 && t.y + t.height <= a.value + a.page_size + 1
+        && !${SV}.enable_mouse_scrolling; })()")" true
+# The module stops with the grid scrolled and that menu open: GNOME's menu as it was
+ev "(() => { Main.extensionManager.disableExtension('${UUID}'); return 'off'; })()" >/dev/null
+sleep 2
+same "8 short: stopped while scrolled, GNOME's menu is whole again" \
+    "$(ev "(() => { const m = ${QS}.menu; const sys = m._grid.get_children().find(c => c.constructor.name === 'SystemItem');
+        return m.box.get_n_children() === 1 && m._grid.get_parent() === m.box && !!sys && sys.menu.actor.translation_y === 0
+        && !m.box.has_style_class_name('amethystora-quick-fit'); })()")" true
+ev "(() => { Main.extensionManager.enableExtension('${UUID}'); return 'on'; })()" >/dev/null
+wait_for 30 quick_ready
+sleep 2
+ev "${QS}.menu.close(); 'closed'" >/dev/null
+open_menu
+same "8 started again: the grid's view as high as the work area leaves room for" \
+    "$(ev "(() => { const s = ${SV}.style ?? ''; return s.startsWith('max-height: ') && s !== 'max-height: 300px;'; })()")" true
 swatches() { ev "${Q}.themeSwatches().map(s => s.slug).join(' ')"; }
 has_swatches() { [[ -n "$(swatches)" ]]; }
 wait_for 5 has_swatches
