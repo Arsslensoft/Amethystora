@@ -307,17 +307,33 @@
 
 /* Its scroll bar runs down the menu's right edge, in the menu's padding, not over the tiles: 3px of the 14px of padding
    stay on the menu, the other 11px go to the grid's view (under the bar, 8px wide) and to the row of buttons, which
-   keep their width. A negative margin would do it in one rule, but St lays out a box with one at no width at all */
+   keep their width. A negative margin would do it in one rule, but St lays out a box with one at no width at all.
+   Right to left, the bar is on the left edge, and so are the 11px */
 .quick-settings.amethystora-quick.amethystora-quick-fit {
   padding-right: 3px;
 }
 
-.quick-settings.amethystora-quick-fit .amethystora-quick-view {
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-view {
   padding-right: 11px;
 }
 
-.quick-settings.amethystora-quick-fit .amethystora-quick-footer {
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-footer {
   margin-right: 11px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit:rtl {
+  padding-right: 14px;
+  padding-left: 3px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-view:rtl {
+  padding-right: 0;
+  padding-left: 11px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-footer:rtl {
+  margin-right: 0;
+  margin-left: 11px;
 }
 
 .quick-settings.amethystora-quick .amethystora-quick-actions > StBoxLayout {

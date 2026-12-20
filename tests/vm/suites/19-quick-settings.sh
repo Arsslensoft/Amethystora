@@ -229,16 +229,17 @@ IN_AREA="(() => { const box = ${QS}.menu.box; const row = box.get_children().fin
     const [, rowY] = row.get_transformed_position(); const [, boxY] = box.get_transformed_position();
     return rowY + row.height <= area.y + area.height && boxY + box.height <= area.y + area.height + 1; })()"
 same "8 the menu ends in the work area, the row of buttons in it" "$(ev "${IN_AREA}")" true
-# A screen too short for it, which the lab's is not: the grid's view held to 300 px (the menu's next open measures again)
+# A screen too short for it, which the lab's is not: the grid's view held to 360 px (the menu's next open measures again)
 FIT="${Q}._fit"
 SV="${FIT}.scroll"
-ev "${SV}.style = 'max-height: 300px;'; 'short'" >/dev/null
+ev "${SV}.style = 'max-height: 360px;'; 'short'" >/dev/null
 sleep 1
 same "8 short: the grid scrolls, its edges fade" \
     "$(ev "${FIT}.overflowing && ${SV}.has_style_class_name('amethystora-quick-overflow')")" true
 same "8 short: the scroll bar is beside the tiles, not over them" \
     "$(ev "(() => { const sv = ${SV}; const bar = sv.get_children().find(c => c !== sv.child && c.width > 0);
-        return !!bar && bar.x >= ${QS}.menu._grid.width; })()")" true
+        const grid = ${QS}.menu._grid; const [gx] = grid.get_transformed_position(); const [bx] = bar?.get_transformed_position() ?? [];
+        return !!bar && (sv.text_direction === imports.gi.Clutter.TextDirection.RTL ? bx + bar.width <= gx : bx >= gx + grid.width); })()")" true
 # Power's menu, its button out of the grid now: over the row of buttons, in what the view shows
 ev "(() => { ${SV}.vadjustment.value = 40; ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.open(); return 'power'; })()" >/dev/null
 sleep 1.5
@@ -270,7 +271,7 @@ sleep 2
 ev "${QS}.menu.close(); 'closed'" >/dev/null
 open_menu
 same "8 started again: the grid's view as high as the work area leaves room for" \
-    "$(ev "(() => { const s = ${SV}.style ?? ''; return s.startsWith('max-height: ') && s !== 'max-height: 300px;'; })()")" true
+    "$(ev "(() => { const s = ${SV}.style ?? ''; return s.startsWith('max-height: ') && s !== 'max-height: 360px;'; })()")" true
 swatches() { ev "${Q}.themeSwatches().map(s => s.slug).join(' ')"; }
 has_swatches() { [[ -n "$(swatches)" ]]; }
 wait_for 5 has_swatches

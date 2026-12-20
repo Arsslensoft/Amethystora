@@ -16,6 +16,7 @@
 // keyboard's focus is kept in sight. Everything goes back where GNOME had it when the module stops.
 
 import Clutter from 'gi://Clutter';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
@@ -36,11 +37,14 @@ export class Fit {
         this._clipped = new Set();
         this._watched = new Set();
         this._overflowing = false;
-        // The open menu that is followed, and what its handlers are connected with
-        this._following = null;
-        this._owner = {};
-        // What the open menu that is followed does when what may be scrolled to changes
-        this._onUpper = null;
+        // The open tile's menu and Power's that are followed, what their handlers are connected with, and what each
+        // does when what may be scrolled to changes
+        this._tile = null;
+        this._tileOwner = {};
+        this._tileUpper = null;
+        this._power = null;
+        this._powerOwner = {};
+        this._powerUpper = null;
         this._later = 0;
         const box = menu.box;
         this._gridIndex = box.get_children().indexOf(this._grid);
@@ -78,7 +82,8 @@ export class Fit {
             adjustment.connect('notify::value', () => this._scrolled()),
             adjustment.connect('notify::upper', () => {
                 this._resized();
-                this._onUpper?.();
+                this._tileUpper?.();
+                this._powerUpper?.();
             }),
             adjustment.connect('notify::page-size', () => this._resized()),
         ];
@@ -110,6 +115,7 @@ export class Fit {
             });
             global.stage.connectObject('notify::key-focus', () => this._focusMoved(), this);
             global.display.connectObject('workareas-changed', () => this._limit(), this);
+            this._scroll.enable_mouse_scrolling = !this._anyOpen();
         } else {
             this._dropLater();
             global.stage.disconnectObject(this);
@@ -132,56 +138,85 @@ export class Fit {
         this._watched.add(menu);
         menu.connectObject(
             'open-state-changed', (m, isOpen) => this._tileMenu(actor, menu, isOpen),
-            'destroy', () => this._watched.delete(menu),
+            'destroy', () => {
+                menu.disconnectObject(this);
+                this._watched.delete(menu);
+            },
             this);
     }
 
-    // A wheel over the dimmed grid would carry an open menu off: the grid stays put while one is open
+    _anyOpen() {
+        for (const menu of this._watched) {
+            if (menu.isOpen)
+                return true;
+        }
+        return false;
+    }
+
+    // A wheel over the dimmed grid would carry an open menu off: the grid stays put while any is open
     _tileMenu(actor, menu, isOpen) {
-        this._scroll.enable_mouse_scrolling = !isOpen;
-        if (isOpen)
-            this._follow(actor, menu);
-        else if (menu !== this._system.menu && this._following === menu.actor)
-            this._unfollow();
+        this._scroll.enable_mouse_scrolling = !this._anyOpen();
+        if (menu === this._system.menu) {
+            if (isOpen)
+                this._followPower(menu);
+        } else if (isOpen) {
+            this._followTile(actor, menu);
+        } else if (this._tile === menu.actor) {
+            this._unfollowTile();
+        }
     }
 
     // As a tile's menu opens under it, the grid scrolls as much as it takes for the tile and the menu to show (as far
-    // as they fit; the tile first). Power's menu sits at the grid's end, over the row of buttons, until it is hidden (it
-    // closes shrinking back into the row)
-    _follow(actor, menu) {
-        this._unfollow();
+    // as they fit; the tile first)
+    _followTile(actor, menu) {
+        this._unfollowTile();
         const shown = menu.actor;
-        const owner = this._owner;
-        this._following = shown;
-        if (menu === this._system.menu) {
-            const place = () => this._rise(menu);
-            shown.connectObject(
-                'notify::height', place,
-                'notify::visible', () => {
-                    if (!shown.visible)
-                        this._unfollow();
-                },
-                owner);
-            this._grid.connectObject('notify::height', place, owner);
-            this._onUpper = place;
-            place();
-            return;
-        }
+        this._tile = shown;
         const follow = () => this._reveal(actor, shown);
-        shown.connectObject('notify::height', follow, owner);
+        shown.connectObject('notify::height', follow, this._tileOwner);
         // The grid's height, so what may be scrolled to, catches up with the menu's a layout later
-        this._onUpper = follow;
+        this._tileUpper = follow;
         follow();
     }
 
-    _unfollow() {
-        const shown = this._following;
+    _unfollowTile() {
+        const shown = this._tile;
         if (!shown)
             return;
-        this._following = null;
-        shown.disconnectObject(this._owner);
-        this._grid?.disconnectObject(this._owner);
-        this._onUpper = null;
+        this._tile = null;
+        this._tileUpper = null;
+        shown.disconnectObject(this._tileOwner);
+    }
+
+    // Power's menu sits at the grid's end, over the row of buttons, until it is hidden (it closes shrinking back into
+    // the row); a tile's menu opened meanwhile leaves it where it is
+    _followPower(menu) {
+        const shown = menu.actor;
+        if (this._power === shown)
+            return;
+        this._unfollowPower();
+        this._power = shown;
+        const place = () => this._rise(menu);
+        shown.connectObject(
+            'notify::height', place,
+            'notify::visible', () => {
+                if (!shown.visible)
+                    this._unfollowPower();
+            },
+            this._powerOwner);
+        this._grid.connectObject('notify::height', place, this._powerOwner);
+        this._powerUpper = place;
+        place();
+    }
+
+    _unfollowPower() {
+        const shown = this._power;
+        if (!shown)
+            return;
+        this._power = null;
+        this._powerUpper = null;
+        shown.disconnectObject(this._powerOwner);
+        this._grid?.disconnectObject(this._powerOwner);
         if (shown.translation_y !== 0)
             shown.translation_y = 0;
     }
@@ -202,7 +237,8 @@ export class Fit {
     }
 
     // Power's menu at the end of the grid, in the room GNOME's grid makes for an open menu (its height counts the
-    // menus' layer), and that end scrolled into sight
+    // menus' layer), and that end scrolled into sight while it is open (not as it closes: the menu may close after
+    // quick settings did, and the next open starts at the top). A menu taller than the view keeps its top in sight
     _rise(menu) {
         const a = this._adjustment;
         if (!a)
@@ -212,11 +248,11 @@ export class Fit {
         const source = menu.sourceActor;
         const under = source ? source.y + source.height : shown.y;
         const end = this._grid.height;
-        const translation = Math.round(end - shown.height - under);
+        if (menu.isOpen && end > a.value + a.page_size)
+            a.value = end - a.page_size;
+        const translation = Math.round(Math.max(end - shown.height, a.value) - under);
         if (shown.translation_y !== translation)
             shown.translation_y = translation;
-        if (end > a.value + a.page_size)
-            a.value = end - a.page_size;
     }
 
     // ACTOR, which follows the grid, shows only what the scroll view does (ON false: all of it again)
@@ -241,10 +277,11 @@ export class Fit {
         return this._scroll;
     }
 
-    // As high as the screen leaves room for, from the menu's top (the bottom of the top bar it hangs from, which may
-    // be over the work area when the bar hides by itself) to the work area's end, on the top bar's monitor: all of it,
-    // less what is around the grid (the menu's padding and border, the row of buttons), which the menu's height less
-    // the scroll view's own is. Sizes are in the stage's pixels, the max-height in logical ones
+    // As high as the screen leaves room for, between the bar the menu hangs from and the work area's other end, on the
+    // bar's monitor: under a top bar from its bottom (which may be over the work area when the bar hides by itself) to
+    // the work area's end; over a bottom bar from the work area's top to the bar's top. All of that, less what is
+    // around the grid (the menu's padding and border, the row of buttons), which the menu's height less the scroll
+    // view's own is. Sizes are in the stage's pixels, the max-height in logical ones
     _limit() {
         if (!this._scroll)
             return;
@@ -252,18 +289,23 @@ export class Fit {
         const source = this._menu.sourceActor;
         const index = source ? layout.findIndexForActor(source) : -1;
         const area = layout.getWorkAreaForMonitor(index >= 0 ? index : layout.primaryIndex);
-        let top = area.y;
+        let start = area.y;
+        let end = area.y + area.height;
         if (source?.mapped) {
             const [, y] = source.get_transformed_position();
             const [, height] = source.get_transformed_size();
-            if (Number.isFinite(y) && Number.isFinite(height))
-                top = Math.max(top, y + height);
+            if (Number.isFinite(y) && Number.isFinite(height)) {
+                if (this._menu._boxPointer?.arrowSide === St.Side.BOTTOM)
+                    end = Math.min(end, y);
+                else
+                    start = Math.max(start, y + height);
+            }
         }
         const holder = this._menu._boxPointer ?? this._menu.box;
         const [, whole] = holder.get_preferred_height(-1);
         const [, scrolled] = this._scroll.get_preferred_height(-1);
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
-        const free = area.y + area.height - top - (whole - scrolled);
+        const free = end - start - (whole - scrolled);
         const room = Math.max(LEAST, Math.floor(free / scale) - MARGIN);
         const style = `max-height: ${room}px;`;
         if (this._scroll.style !== style)
@@ -307,9 +349,12 @@ export class Fit {
         this._dropLater();
         global.stage.disconnectObject(this);
         global.display.disconnectObject(this);
-        this._unfollow();
-        for (const id of this._adjustmentIds)
-            this._adjustment.disconnect(id);
+        this._unfollowTile();
+        this._unfollowPower();
+        for (const id of this._adjustmentIds) {
+            if (GObject.signal_handler_is_connected(this._adjustment, id))
+                this._adjustment.disconnect(id);
+        }
         this._adjustmentIds = [];
         this._adjustment = null;
         this._scroll.disconnectObject(this);
