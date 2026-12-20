@@ -11,9 +11,9 @@
       <description>The ids of the tiles that come first in quick settings, in this order; every other tile follows in its usual place. An id of a tile that is not there now keeps its place for when it comes back.</description>
     </key>
     <key name="tile-hidden" type="as">
-      <default>[]</default>
+      <default>['theme']</default>
       <summary>Tiles put away</summary>
-      <description>The ids of the tiles taken out of quick settings; theme puts away the theme block.</description>
+      <description>The ids of the tiles taken out of quick settings; theme puts away the theme block, which is put away at first (the themes are in Control and ame desktop theme).</description>
     </key>
     <key name="sounding-apps" type="b">
       <default>true</default>

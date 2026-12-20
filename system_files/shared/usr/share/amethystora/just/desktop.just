@@ -2921,7 +2921,7 @@ quick-settings ACTION="" VALUE="":
     if [[ -z "${action}" ]]; then
         [[ -t 0 && -t 1 ]] || usage
         current="$(theme_state)"
-        echo "reset  $(gettext "Every tile back in its first order, and every tile shown")"
+        echo "reset  $(gettext "Every tile back in its first order and shown, and the theme block put away")"
         echo "theme  $(eval_gettext "Show or hide the theme block (now \${current})")"
         action="$(gum choose reset theme)" || exit 0
     fi
@@ -2930,7 +2930,7 @@ quick-settings ACTION="" VALUE="":
             [[ -z "${2:-}" ]] || usage
             gsettings reset "${schema}" tile-order
             gsettings reset "${schema}" tile-hidden
-            echo "$(gettext "Quick settings have every tile again, in their first order.")"
+            echo "$(gettext "Quick settings have every tile again, in their first order, and the theme block is put away.")"
             ;;
         outputs)
             case "${2:-}" in

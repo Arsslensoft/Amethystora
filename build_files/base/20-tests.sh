@@ -1183,10 +1183,10 @@ QUICK=org.gnome.shell.extensions.amethystora-ui.quick
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" app-outputs)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" sounding-apps)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" send-to-tv)" == false ]]
-for key in tile-order tile-hidden; do
-    [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" "${key}")" == "@as []" ]]
-done
-for file in quick.js quick/tiles.js quick/battery.js quick/theme.js quick/volume.js quick/arrange.js; do
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" tile-order)" == "@as []" ]]
+# The theme block is put away at first: the menu fits a screen 768 high with the row of buttons in sight
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" tile-hidden)" == "['theme']" ]]
+for file in quick.js quick/tiles.js quick/battery.js quick/theme.js quick/volume.js quick/arrange.js quick/fit.js; do
     test -s "${UI_EXTENSION}/modules/${file}"
 done
 test -s "${UI_EXTENSION}/stylesheets/quick.css"

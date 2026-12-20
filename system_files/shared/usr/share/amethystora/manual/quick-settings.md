@@ -3,7 +3,10 @@
 The menu at the right end of the top bar opens on tiles, two to a row, each saying what it knows: the Wi-Fi network
 and its strength, the earbuds and their battery, the power mode and, while a paired phone is connected, the phone and
 its battery (click it for the Phone app). Click a tile to switch it, and its arrow for its menu. Under the tiles are the
-sliders, the apps playing sound, a swatch for every theme, and Screenshot, Lock, Settings and Power.
+sliders and the apps playing sound, and at the bottom Screenshot, Lock, Settings and Power.
+
+On a screen too short for all of it (a laptop 768 pixels high, with many tiles), the tiles and sliders scroll and their
+edges fade, while the row of Screenshot, Lock, Settings and Power stays at the bottom, always in sight.
 
 ![Quick settings](media/quick-settings-tiles.webm)
 
@@ -15,7 +18,7 @@ Done, `Esc` or closing the menu ends it.
 
 - Keyboard: `Ctrl` and an arrow moves the tile you are on, `Delete` hides it, `Enter` brings a hidden one back.
 - `ame desktop quick-settings reset`, or **Quick settings tiles** in [Control](control.md), puts every tile back in
-  its first place and shows them all.
+  its first place and shows them all, with the theme swatches put away as at first.
 
 ## Keep the battery at 80%
 
@@ -41,9 +44,11 @@ each app** in Control, takes the buttons away.
 
 ## Theme swatches
 
-A tap on a swatch switches to that theme, as `ame desktop theme` does: the desktop and Amethystora's apps change at
-once, other apps the next time they start. `ame desktop quick-settings theme off` hides the swatches (`on` brings them
-back), or hide them as you hide a tile.
+Quick settings can show a swatch for every theme: `ame desktop quick-settings theme on`, or **Theme in quick settings** in
+[Control](control.md), adds them under the sliders (they are put away at first, which keeps the menu short; themes are
+always in Control and `ame desktop theme`). A tap on a swatch switches to that theme, as `ame desktop theme` does: the
+desktop and Amethystora's apps change at once, other apps the next time they start. `ame desktop quick-settings theme
+off` puts them away again, or hide them as you hide a tile.
 
 ## Send your screen to a TV
 

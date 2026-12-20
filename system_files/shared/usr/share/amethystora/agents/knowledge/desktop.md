@@ -28,7 +28,9 @@ these commands in the agent's own shell, as the user. Read before writing, chang
 - Quick settings' tiles are moved and hidden by holding one (arrange mode), kept in
   `org.gnome.shell.extensions.amethystora-ui.quick` `tile-order` and `tile-hidden` (ids such as `wifi`, `dnd`,
   `battery`, `theme`): `ame desktop quick-settings reset` puts every tile back, `ame desktop quick-settings theme
-  on|off` shows or hides the theme swatches. The battery's 80% switch is UPower's charge limit, nothing else.
+  on|off` shows or hides the theme swatches (hidden at first: `tile-hidden` defaults to `['theme']`). On a short screen
+  the tiles scroll and the row of Screenshot, Lock, Settings and Power stays in sight. The battery's 80% switch is
+  UPower's charge limit, nothing else.
 
 ## Accent, wallpaper, icons and style
 

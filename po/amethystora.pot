@@ -13961,7 +13961,7 @@ msgid "A meeting's card does not offer How do I look and sound?"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
-msgid "Every tile back in its first order, and every tile shown"
+msgid "Every tile back in its first order and shown, and the theme block put away"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -13970,7 +13970,7 @@ msgid "Show or hide the theme block (now ${current})"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
-msgid "Quick settings have every tile again, in their first order."
+msgid "Quick settings have every tile again, in their first order, and the theme block is put away."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just

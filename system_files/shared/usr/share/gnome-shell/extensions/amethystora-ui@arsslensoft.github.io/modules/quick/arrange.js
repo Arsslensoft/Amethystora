@@ -58,6 +58,8 @@ export class Arrange {
         this._layer.add_constraint(new Clutter.BindConstraint({source: quick.grid,
             coordinate: Clutter.BindCoordinate.SIZE}));
         quick.menu.actor.add_child(this._layer);
+        // Only over what the grid's scroll view shows, on a short screen
+        quick._fit?.clip(this._layer, true);
         quick.menu.box.add_style_class_name('amethystora-quick-arranging');
         // Esc ends arranging, not the menu: GNOME's menu manager closes the menu on Esc before any actor of it hears the
         // key, so the menu's close is wrapped on this menu, while arranging, to tell Esc from a click elsewhere
@@ -90,6 +92,7 @@ export class Arrange {
         for (const {actor} of this._handles.values())
             this._unwatch(actor);
         this._handles.clear();
+        this._quick._fit?.clip(this._layer, false);
         this._layer.destroy();
         this._layer = null;
         const quick = this._quick;

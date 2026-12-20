@@ -293,7 +293,17 @@
   font-weight: 700;
 }
 
-/* Screenshot, Lock, Settings and Power */
+/* Screenshot, Lock, Settings and Power: under the tiles' scroll view (modules/quick/fit.js), as far from them as a row
+   of the grid is from the next */
+
+.quick-settings.amethystora-quick .amethystora-quick-footer {
+  margin-top: 10px;
+}
+
+/* The tiles' scroll view, on a screen too short for all of quick settings: its edges fade where more is above or below */
+.quick-settings.amethystora-quick .amethystora-quick-scroll {
+  -st-vfade-offset: 32px;
+}
 
 .quick-settings.amethystora-quick .amethystora-quick-actions > StBoxLayout {
   spacing: 8px;
