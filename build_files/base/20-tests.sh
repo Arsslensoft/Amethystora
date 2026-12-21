@@ -6447,7 +6447,7 @@ jq -e '.dims == 256 and .kinds.manual > 100 and .kinds.skill > 10 and .kinds.com
     and .kinds.unit > 20 and .kinds.setting > 30 and .kinds.control > 20' "${KNOWLEDGE}/meta.json" >/dev/null
 [[ "$(stat -c %s "${KNOWLEDGE}/vectors.f16")" == "$(($(jq .passages "${KNOWLEDGE}/meta.json") * 256 * 2))" ]]
 # The model is the one the apps stage pinned, unchanged, and its licences and those of what it was made from ship
-sed -n 's/^    \[\([a-z.]*\)\]=\([0-9a-f]\{64\}\)$/\2  \1/p' /ctx/build_files/shared/build-apps.sh >/tmp/model.sha256
+sed -n 's/^    \[\([a-z.]*\)\]=\([0-9a-f]\{64\}\)$/\2  \1/p' /ctx/build_files/shared/model.sh >/tmp/model.sha256
 [[ "$(wc -l </tmp/model.sha256)" == 3 ]]
 (cd "${KNOWLEDGE}/model" && sha256sum -c --quiet /tmp/model.sha256)
 rm -f /tmp/model.sha256

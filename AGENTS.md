@@ -2869,7 +2869,7 @@ This function:
 - Every third-party repository's signing key is pinned by fingerprint: `pin_repo_key` (`copr-helpers.sh`, with the Copr projects' fingerprints in its table) fetches the key a repository file names, refuses any other, keeps it in `/etc/pki/rpm-gpg` and points the file at that copy, so that dnf never takes a key from the server; `20-tests.sh` fails on a pinned repository that still names one. A new repository or Copr project gets its fingerprint there
 - RPM Fusion's release packages come from volunteer mirrors, and dnf checks no signature on a package given as a file or URL: `rpmfusion_release_install` takes RPM Fusion's keys from Fedora's signed `distribution-gpg-keys` and installs the release packages only with a valid signature
 - Downloads outside a package manager are pinned by SHA-256 in the script that fetches them (Starship, Sweet, the
-  themes' fonts from Google Fonts at one commit in `09-fonts.sh`), the apps' crates by `apps/Cargo.lock`'s checksums, the agent's embedding model by its revision and SHA-256 in `build-apps.sh` (its licences in `usr/share/licenses/potion-base-8M`, named in `NOTICE`), and Flathub is added from the base image's own `flathub.flatpakrepo` after its key is checked
+  themes' fonts from Google Fonts at one commit in `09-fonts.sh`), the apps' crates by `apps/Cargo.lock`'s checksums, the agent's embedding model by its revision and SHA-256 in `model.sh` (fetched once into the `amethystora-model` layer on GHCR) (its licences in `usr/share/licenses/potion-base-8M`, named in `NOTICE`), and Flathub is added from the base image's own `flathub.flatpakrepo` after its key is checked
 
 ### Licences and trademarks
 

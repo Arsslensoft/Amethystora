@@ -38,6 +38,8 @@ jobs:
           - { packages: "amethystora-kernel,amethystora-packages,amethystora-packages-dx", older-than: "2 days", keep: 0 }
           - { packages: "amethystora-apps,amethystora-assets", older-than: "30 days", keep: 5 }
           - { packages: "amethystora-cargo", older-than: "14 days", keep: 0 }
+          # amethystora-model is left out on purpose: a model revision's layer is built once and kept, so that
+          # the apps layer's builds never download from Hugging Face again (layers/model.Containerfile)
           # The fprintd layer is no longer built (the duress finger is gone): its last tags age out here
           - { packages: "amethystora-fprintd", older-than: "90 days", keep: 0 }
     steps:
