@@ -1,7 +1,7 @@
 {
     "name": "opensuse-leap",
     "description": "openSUSE Leap 16.0",
-    "base": "registry.opensuse.org/opensuse/leap:16.0@sha256:a9273058652f1f7d39f7c8439079662bd387be74013c6b40c9dfc42b228a972c",
+    "base": "registry.opensuse.org/opensuse/leap:16.0@sha256:806f9456d038485d28541a415790f383b201b1510eb98f0bb7078f5820a66f86",
     "manager": "zypper",
     "packages": []
 }
