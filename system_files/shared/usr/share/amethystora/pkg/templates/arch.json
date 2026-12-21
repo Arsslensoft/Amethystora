@@ -1,7 +1,7 @@
 {
     "name": "arch",
     "description": "Arch Linux, rolling",
-    "base": "quay.io/toolbx/arch-toolbox:latest@sha256:70057f7e835987bb3ca0da7a056cf5f2b80ea0812d1d7d88e19abf99b1f0e3eb",
+    "base": "quay.io/toolbx/arch-toolbox:latest@sha256:756de100ebfe16794f356d0dc167c86925564c6115a2837ed8222b74c0479af3",
     "manager": "pacman",
     "packages": []
 }
