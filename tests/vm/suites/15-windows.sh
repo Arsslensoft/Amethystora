@@ -364,6 +364,14 @@ n="$(shown_count)"
 keys down:super sleep:1300 up:super sleep:800
 same "with the overview open, a hold shows no card" "$(shown_count)" "${n}"
 ev "Main.overview.hide(); 'h'" >/dev/null
+# Back on the first workspace, where every window is, once it stays: Super+2 above went to the second, and the
+# overview's own scroll, still gliding when a workspace is chosen under it, can take it back there a moment later
+first_workspace() {
+    ev "global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 'w'" >/dev/null
+    sleep 1
+    [[ "$(ev "global.workspace_manager.get_active_workspace_index()")" == 0 ]]
+}
+wait_for 15 first_workspace
 sleep 1
 
 # --- 15.4 Hot corners -----------------------------------------------------------------------------------------------
@@ -404,19 +412,26 @@ loginctl unlock-session "${SESSION}"
 wait_for 60 sh -c "[ \"\$(loginctl show-session ${SESSION} -p LockedHint --value)\" = no ]"
 # The unlock turns the extension on again, which a slow machine takes longer over: the corner is set once it is back
 if ! wait_for 60 is_true "!!${W}.corners"; then
-    # Seen twice on a loaded lab and never by itself: what GNOME says of the extension then
+    # What GNOME says of the extension, if it is not back
     echo "# not back after the unlock: $(ev "(() => { const e = Main.extensionManager.lookup('${UUID}'); return JSON.stringify({state: e?.state, error: String(e?.error ?? ''), modules: !!e?.stateObj?.modules, mode: Main.sessionMode.currentMode}); })()")"
     journalctl -b --since "${since}" --no-pager -o cat _COMM=gnome-shell 2>/dev/null | grep -iE 'amethystora ui|extension' | tail -20 | sed 's/^/#   /'
 fi
 sleep 10
+# The pointer is still in the corner that locked: the corner made again at the unlock waits for it to leave, so a push
+# there now does nothing (it locked the screen again before)
+nudge=()
+for i in $(seq 10); do nudge+=("rel:20,20"); done
+keys "${nudge[@]}" sleep:1500
+check "unlocked with the pointer still in the lock corner, the screen stays unlocked" sh -c "[ \"\$(loginctl show-session ${SESSION} -p LockedHint --value)\" = no ]"
 ame_ desktop windows corner top-left desktop >/dev/null
 sleep 1
 push=()
 for i in $(seq 10); do push+=("rel:-20,-20"); done
 keys move:0.5,0.5 sleep:300 move:0.01,0.01 "${push[@]}" sleep:800
 if wait_for 12 is_true "${W}.desktop.out"; then ok "a push into the top left corner shows the desktop"; else
+    echo "# extension at the push: $(ev "(() => { const e = Main.extensionManager.lookup('${UUID}'); return JSON.stringify({state: e?.state, error: String(e?.error ?? ''), modules: !!e?.stateObj?.modules, mode: Main.sessionMode.currentMode}); })()")"
     not_ok "a push into the top left corner shows the desktop" \
-        "$(ev "JSON.stringify({classic: ${W}.classic, running: [...${W}._running], barriers: ${W}.corners.barrierCount, overview: Main.overview.visible, pointer: global.get_pointer().slice(0, 2)})")"
+        "$(ev "JSON.stringify({classic: ${W}.classic, running: [...${W}._running], barriers: ${W}.corners.barrierCount, overview: Main.overview.visible, pointer: global.get_pointer().slice(0, 2), active: global.workspace_manager.get_active_workspace_index(), fired: ${W}.counters.cornerFired, windows: ${WIN}.map(w => [w.get_wm_class(), w.minimized, w.get_workspace()?.index(), w.located_on_workspace(global.workspace_manager.get_active_workspace()), ${W}.isKept(w)])})")"
 fi
 fired="$(ev "${W}.counters.cornerFired ?? 0")"
 keys move:0.3,0.3 sleep:500 move:0.01,0.01 sleep:300 "${push[@]}" sleep:800
@@ -430,11 +445,11 @@ same "every corner back at none, no barrier is left" "$(barriers)" 0
 ame_ desktop windows show-desktop on >/dev/null
 sleep 1
 # A point of wallpaper no window covers, near a corner of the work area
-# Every window against the right edge first, and no wider than half the work area (Files can open nearly as wide as
-# the lab's screen), so that the lab's small screen keeps some wallpaper free. The Manual is
+# Files against the left edge, every other window against the right, none wider than a third of the work area (Files
+# can open nearly as wide as the lab's screen): the middle stays free, and Files' sliver is apart from the others'. The Manual is
 # put away for this part: it is never narrower than 1264 px, nearly the whole of the lab's screen
 ev "${WIN}.filter(w => w.get_wm_class() === 'org.amethystora.Manual').forEach(w => w.minimize()); 'min'" >/dev/null
-ev "global.get_window_actors().map(a => a.meta_window).filter(w => !w.minimized).forEach(w => { const a = ${AREA}; const f = w.get_frame_rect(); const width = Math.min(f.width, Math.floor(a.width / 2)); w.move_resize_frame(true, a.x + a.width - width, a.y, width, f.height); }); 'moved'" >/dev/null
+ev "global.get_window_actors().map(a => a.meta_window).filter(w => !w.minimized).forEach(w => { const a = ${AREA}; const f = w.get_frame_rect(); const width = Math.min(f.width, Math.floor(a.width / 3)); const left = w.get_wm_class() === 'org.gnome.Nautilus'; w.move_resize_frame(true, left ? a.x : a.x + a.width - width, a.y, width, f.height); }); 'moved'" >/dev/null
 sleep 1
 empty="$(ev "(() => { const a = ${AREA}; const pts = []; for (let y = a.y + 20; y < a.y + a.height - 10; y += 40) for (let x = a.x + 20; x < a.x + a.width - 10; x += 40) pts.push([x, y]); const free = pts.find(([x, y]) => !global.get_window_actors().some(w => { const r = w.meta_window.get_frame_rect(); return !w.meta_window.minimized && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height; })); return free ? (free[0] / global.screen_width).toFixed(5) + ',' + (free[1] / global.screen_height).toFixed(5) : 'none'; })()")"
 out() { is_true "${W}.desktop.out"; }
