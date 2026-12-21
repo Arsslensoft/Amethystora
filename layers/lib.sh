@@ -99,6 +99,20 @@ layer_use() {
 
 # --- The shared layers, built once for all six images ----------------------------------------------------------
 
+# The agent's embedding model, which only the apps layer's build reads. Keyed by model.sh and its Containerfile
+# alone, so that it is downloaded from Hugging Face once a revision and found on GHCR after that
+MODEL_REF=""
+layers_model() {
+    local tag
+    tag="potion-$(layer_key layers/model.Containerfile)" || return 1
+    if ! layer_find amethystora-model "${tag}"; then
+        layer_build amethystora-model "${tag}" layers/model.Containerfile model || return 1
+        ${PODMAN} image prune -f >&2
+    fi
+    layer_use amethystora-model "${tag}"
+    MODEL_REF="${LAYER_REF}"
+}
+
 APPS_REF=""
 layers_apps() {
     local tag cargo_tag cargo_image=scratch
@@ -115,12 +129,13 @@ layers_apps() {
             cargo_image="localhost/amethystora-cargo:${cargo_tag}"
             layer_use amethystora-cargo "${cargo_tag}"
         fi
+        layers_model || return 1
         # With the layer cache, so that the cargo target below takes the same build stage instead of a second one
-        layer_build amethystora-apps "${tag}" layers/apps.Containerfile apps --build-arg "CARGO_IMAGE=${cargo_image}" ||
-            return 1
+        layer_build amethystora-apps "${tag}" layers/apps.Containerfile apps --build-arg "CARGO_IMAGE=${cargo_image}" \
+            --build-arg "MODEL_IMAGE=${MODEL_REF}" || return 1
         if [[ "${cargo_image}" == scratch ]]; then
             layer_build amethystora-cargo "${cargo_tag}" layers/apps.Containerfile cargo-out \
-                --build-arg "CARGO_IMAGE=${cargo_image}" || return 1
+                --build-arg "CARGO_IMAGE=${cargo_image}" --build-arg "MODEL_IMAGE=${MODEL_REF}" || return 1
             layer_use amethystora-cargo "${cargo_tag}"
         fi
         # The build stage, which only the cache held

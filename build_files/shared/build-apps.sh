@@ -49,21 +49,15 @@ if [[ -d /cargo-cache/cargo/target ]]; then
 fi
 cargo fetch --locked
 
-# The AI agent's search ranks passages by meaning with potion-base-8M (MIT): its files at one revision of
-# the model's repository, each checked against its SHA-256 (usr/share/licenses/potion-base-8M/SOURCE).
-# The agent tools' tests compare their tokenizer and vectors with it, and their golden questions are asked
-# of an index of the source tree's pages (AMETHYSTORA_ROOT).
-MODEL_REVISION=bf8b056651a2c21b8d2565580b8569da283cab23
-declare -A MODEL=(
-    [config.json]=2a6ac0e9aaa356a68a5688070db78fc3a464fefe85d2f06a1905ce3718687553
-    [model.safetensors]=f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2
-    [tokenizer.json]=e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50
-)
+# The AI agent's search ranks passages by meaning with potion-base-8M (MIT), pinned in model.sh: its files come
+# from the model layer (layers/model.Containerfile, mounted at /model), never from Hugging Face here, and are
+# checked against their SHA-256 again. The agent tools' tests compare their tokenizer and vectors with it, and
+# their golden questions are asked of an index of the source tree's pages (AMETHYSTORA_ROOT).
+# shellcheck source=build_files/shared/model.sh
+source /ctx/build_files/shared/model.sh
 mkdir -p /out/model
-for file in "${!MODEL[@]}"; do
-    curl -fsSL --retry 3 --retry-all-errors -o "/out/model/${file}" "https://huggingface.co/minishlab/potion-base-8M/resolve/${MODEL_REVISION}/${file}"
-    echo "${MODEL[${file}]}  /out/model/${file}" | sha256sum -c -
-done
+cp /model/* /out/model/
+model_check /out/model
 # The few files of system_files the tests compare the apps with (the layer's COPY lines). The golden questions skip
 # here, without the manual: 20-tests.sh asks every one of them of the image's own index
 export AMETHYSTORA_MODEL=/out/model AMETHYSTORA_ROOT=/ctx/system_files/shared
