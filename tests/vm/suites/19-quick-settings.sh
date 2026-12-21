@@ -290,7 +290,9 @@ check "8 the theme is Nord within 30 s" wait_for 30 is_nord
 same "8 Nord is dark" "$(gs get org.gnome.desktop.interface color-scheme)" "'prefer-dark'"
 nord_marked() { [[ "$(ev "${Q}.themeSwatches().filter(s => s.marked).map(s => s.slug).join()")" == nord ]]; }
 check "8 Nord is marked" wait_for 10 nord_marked
-ev "${Q}.pickTheme('${current}')" >/dev/null
+# A tap is refused while the last switch's ame is still running (it writes theme.name before it ends): tapped until taken
+pick_back() { [[ "$(ev "${Q}.pickTheme('${current}')")" == true ]]; }
+wait_for 60 pick_back
 back() { [[ "$(cat "${HOME_DIR}/.config/amethystora/current/theme.name")" == "${current}" ]]; }
 check "8 and back to ${current}" wait_for 30 back
 if journalctl -b --since "${since}" --no-pager -o cat 2>/dev/null | grep -q "desktop theme \.\./x"; then
