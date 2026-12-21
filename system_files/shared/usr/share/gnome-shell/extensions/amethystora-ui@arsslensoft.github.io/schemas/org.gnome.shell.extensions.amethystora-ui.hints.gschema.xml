@@ -7,5 +7,10 @@
       <summary>Tips</summary>
       <description>A tip the first time a feature can help, never in the first hour, never two at once and each only once. ame desktop hints reset brings back the ones seen.</description>
     </key>
+    <key name="short-way" type="b">
+      <default>true</default>
+      <summary>The short way, shown once</summary>
+      <description>Do the same thing the long way three times in a day (resize a window by dragging its edge, find a window through the overview) and a tip shows its key, once for each. The day's counts are kept in memory; only how many days each long way reached three is kept. Tips must be on too.</description>
+    </key>
   </schema>
 </schemalist>

@@ -15,17 +15,38 @@ unit	$NODE $CTX/build_files/shared/test-app-shortcuts.mjs /usr/share/amethystora
 unit	$NODE $CTX/build_files/shared/test-bars-edge.mjs
 unit	$NODE $CTX/build_files/shared/test-screens-settle.mjs
 unit	$NODE $CTX/build_files/shared/test-charge-by.mjs
+unit	$NODE $CTX/build_files/shared/test-edges.mjs "$UI"
 unit	$NODE $CTX/build_files/shared/test-clipboard-pictures.mjs
 unit	$NODE $CTX/build_files/shared/test-desk-layouts.mjs
+unit	$NODE $CTX/build_files/shared/test-screen-sizes.mjs
+unit	timeout 60 gjs -m $CTX/build_files/shared/test-screen-sizes-dbus.mjs
+unit	$NODE $CTX/build_files/shared/test-unsaved.mjs
+unit	timeout 90 gjs -m $CTX/build_files/shared/test-unsaved-dbus.mjs
 unit	$NODE $CTX/build_files/shared/test-devices.mjs
 unit	$NODE $CTX/build_files/shared/test-flat-battery.mjs
 unit	$NODE $CTX/build_files/shared/test-hello.mjs "$UI" $CTX/po
+unit	$NODE $CTX/build_files/shared/test-key-collisions.mjs
+unit	$NODE $CTX/build_files/shared/test-keylayout.mjs
+unit	$NODE $CTX/build_files/shared/test-keys-letters.mjs
+unit	$NODE $CTX/build_files/shared/test-keys-lookup.mjs
 unit	$NODE $CTX/build_files/shared/test-pill-logic.mjs
 unit	$NODE $CTX/build_files/shared/test-plugins-clamp.mjs $CTX
 unit	$NODE $CTX/build_files/shared/test-put-away.mjs
 unit	$NODE $CTX/build_files/shared/test-search-calc.mjs
 unit	$NODE $CTX/build_files/shared/test-search-words.mjs
 unit	$NODE $CTX/build_files/shared/test-sets.mjs
+unit	$NODE $CTX/build_files/shared/test-strip.mjs
+unit	$NODE $CTX/build_files/shared/test-tally.mjs
+unit	$NODE $CTX/build_files/shared/test-r89-look.mjs
+unit	$NODE $CTX/build_files/shared/test-r8-apps.mjs
+unit	$NODE $CTX/build_files/shared/test-notify-logic.mjs
+unit	$NODE $CTX/build_files/shared/test-share.mjs
+unit	$NODE $CTX/build_files/shared/test-howto.mjs
+unit	$NODE $CTX/build_files/shared/test-recwrap.mjs
+unit	$NODE $CTX/build_files/shared/test-plugged.mjs
+unit	$NODE $CTX/build_files/shared/test-recentlist.mjs
+unit	timeout 60 gjs -m $CTX/build_files/shared/test-recentlist-gio.mjs
+unit	$NODE $CTX/build_files/shared/test-setuplive.mjs
 unit	$NODE $CTX/build_files/shared/test-settings-disposed.mjs /usr/share/gnome-shell/extensions/amethystora-*@arsslensoft.github.io
 unit	$NODE $CTX/build_files/shared/test-text-shortcuts.mjs /usr/libexec/amethystora-text-shortcuts
 unit	$NODE $CTX/build_files/shared/test-tiling-state.mjs
@@ -35,6 +56,7 @@ unit	$NODE $CTX/build_files/shared/test-your-year.mjs
 unit	$NODE $CTX/build_files/shared/check-guides.mjs "$UI" /usr/share/amethystora/manual /usr/lib /usr/share/applications
 integration	HELPER=/usr/libexec/amethystora-charge-limit bash $CTX/build_files/shared/test-charge-limit.sh
 integration	bash $CTX/build_files/shared/test-agent-ask-here.sh
+integration	bash $CTX/build_files/shared/test-record.sh
 integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
 integration	bash $CTX/build_files/shared/test-agent-profiles-hook.sh
 integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
@@ -57,11 +79,20 @@ integration	bash $CTX/build_files/shared/test-changes.sh
 integration	bash $CTX/build_files/shared/test-clamav-scan.sh
 integration	bash $CTX/build_files/shared/test-clipboard.sh
 integration	bash $CTX/build_files/shared/test-control-list-separators.sh
+integration	bash $CTX/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
+integration	bash $CTX/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-menu-run.sh /usr/bin/amethystora-menu /usr/libexec/amethystora-menu-index
+integration	bash $CTX/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
+integration	bash $CTX/build_files/shared/test-dictionary.sh $CTX/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary
+integration	bash $CTX/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
+integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
 integration	bash $CTX/build_files/shared/test-driver-status.sh
 integration	bash $CTX/build_files/shared/test-early-units.sh
 integration	bash $CTX/build_files/shared/test-file-find.sh
@@ -79,6 +110,7 @@ integration	bash $CTX/build_files/shared/test-levels.sh "$UI/modules/pill/levels
 integration	bash $CTX/build_files/shared/test-locked-poweroff.sh
 integration	bash $CTX/build_files/shared/test-mirror.sh
 integration	bash $CTX/build_files/shared/test-move-in.sh /usr/libexec/amethystora-move-in
+integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 integration	bash $CTX/build_files/shared/test-notify-users.sh
 integration	bash $CTX/build_files/shared/test-pdf-sign.sh
 integration	bash $CTX/build_files/shared/test-photos.sh

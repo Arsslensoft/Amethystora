@@ -27,7 +27,10 @@ import {Zone} from './pill/zone.js';
 import {DropTargets} from './pill/drop.js';
 import {Glow} from './pill/glow.js';
 import {Hello} from './pill/hello.js';
+import {Plugged} from './pill/plugged.js';
 import {Hold} from './pill/hold.js';
+import {JustDismissed, forgetDismissed} from './pill/justdismissed.js';
+import {NotificationMode} from './pill/keyboard.js';
 import {Media} from './pill/media.js';
 import {Meetings} from './pill/meeting.js';
 import {FirstApps} from './pill/apps.js';
@@ -36,9 +39,11 @@ import {Osd} from './pill/osd.js';
 import {Phone} from './pill/phone.js';
 import {Printing} from './pill/printing.js';
 import {Privacy} from './pill/privacy.js';
+import {QuietIgnored} from './pill/quietignored.js';
 import {ResumeCard} from './pill/resume.js';
 import {PutAwayCards} from './pill/putaway.js';
 import {ChargeCards} from './pill/chargeby.js';
+import {Saved} from './pill/saved.js';
 import {Saving} from './pill/saving.js';
 import {Stacks} from './pill/stacks.js';
 import {Stick} from './pill/stick.js';
@@ -121,6 +126,7 @@ export class Pill {
             'changed::music-see', () => this._media?.seeChanged(),
             'changed::music-bars', () => this._media?.seeChanged(),
             'changed::hello', () => this._sync(),
+            'changed::plugged', () => this._sync(),
             'changed::drop-targets', () => this._sync(),
             'changed::stay-awake', () => this._awakeChanged(),
             'changed::weight', () => this._sync(),
@@ -132,6 +138,9 @@ export class Pill {
             'changed::removable-writes', () => this._sync(),
             'changed::printing', () => this._sync(),
             'changed::get-through', () => this._sync(),
+            'changed::just-dismissed', () => this._sync(),
+            'changed::quiet-ignored', () => this._sync(),
+            'changed::saved-where', () => this._sync(),
             this);
         this._sync();
     }
@@ -139,9 +148,15 @@ export class Pill {
     disable() {
         this._settings?.disconnectObject(this);
         this._stopPart('_saving');
+        this._notificationMode?.close();
+        this._notificationMode = null;
+        this._stopPart('_dismissed');
+        this._stopPart('_ignored');
+        this._stopPart('_saved');
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
+        this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
         this._stopPart('_timer2');
@@ -216,6 +231,12 @@ export class Pill {
         // Banners that grow out of the pill; while the pill says it has weight, and only then is GNOME's motion touched
         this._toggle('_banners', !!this._clock && on('weight'),
             () => new Banners(() => on('weight') && !this._reduce() && !this._comfort?.lighter && !!this._clock?.actor?.mapped));
+        // The last few notifications a person closed, kept ten minutes in memory (R8-23); off, they are forgotten
+        this._toggle('_dismissed', on('just-dismissed'), () => new JustDismissed());
+        if (!this._dismissed)
+            forgetDismissed();
+        // An app whose notifications are always closed unopened is asked about once (R8-14, offered, off)
+        this._toggle('_ignored', on('quiet-ignored'), () => new QuietIgnored());
         // Everything moving, one place: reads what the dock and the phone link say, and stays awake for it
         this._toggle('_moving', !!this._clock && on('moving'), () => new Moving(this._activities, {
             capture: this._capture,
@@ -232,6 +253,8 @@ export class Pill {
             connect: this._ext.modules?.get('connect') ?? null,
             quiet: () => this._glanceQuiet(),
         }));
+        // The first time a tablet, a controller or a camera is plugged in, one card (R8-18)
+        this._toggle('_plugged', !!this._clock && on('plugged'), () => new Plugged({quiet: () => this._glanceQuiet()}));
         // What a dragged file can be dropped on
         this._toggle('_drop', !!this._clock && on('drop-targets'), () => new DropTargets(this._activities, {
             ext: this._ext,
@@ -243,6 +266,8 @@ export class Pill {
         this.codesChanged();
         // The second timer's place, while timer-feel is on or one still runs in it
         this._toggle('_timer2', !!this._clock && (on('timer-feel') || secondRuns()), () => this._newTimer(1));
+        // A file just saved is named in the pill, with Show (R8-15): a part of the live pill, as its own key says
+        this._toggle('_saved', !!this._clock && on('saved-where'), () => new Saved((...a) => this.notice(...a), () => this._glanceQuiet()));
         // A removable disk still being written to: a part of the live pill, as its own key says
         this._toggle('_stick', !!this._clock && on('removable-writes'), () => new Stick(this._activities, (...a) => this.notice(...a)));
         // Print jobs in the pill, and the battery's offer to get through: parts of the live pill, each by its own key
@@ -283,6 +308,18 @@ export class Pill {
         const connect = this._ext.modules?.get('connect');
         this._toggle('_code', !!this._clock && connect?.codesOn === true,
             () => new Code(this._activities, {connect, capture: this._capture}));
+    }
+
+    // The notifications from the keyboard (R9-12): the keys module's notification-mode key opens the card, made by that press
+    // and gone when it closes
+    openNotificationMode() {
+        if (!this._settings)
+            return false;
+        this._notificationMode ??= new NotificationMode(() => (this._notificationMode = null));
+        const mode = this._notificationMode;
+        if (!mode.show() && !mode.open)
+            this._notificationMode = null;
+        return mode.open;
     }
 
     // Whether a glance must keep quiet now: a call, a recording, Present, Focus, quiet hours, or a bar not to be seen
@@ -530,9 +567,11 @@ export class Pill {
         this._stopPart('_banners');
         this._stopPart('_moving');
         this._stopPart('_hello');
+        this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
         this._stopPart('_timer2');
+        this._stopPart('_saved');
         Main.panel.statusArea.dateMenu?.disconnectObject(this);
         // The clock lets the activities' contents go first, so that each part takes its own away
         if (this._clock) {
@@ -589,6 +628,13 @@ export class Pill {
             this._endNotice();
             return GLib.SOURCE_REMOVE;
         });
+        return notice;
+    }
+
+    // A notice whose moment has passed before its time (the strip's way back, taken by its key): gone, if it is still shown
+    endNotice(notice) {
+        if (notice && this._notice === notice)
+            this._endNotice();
     }
 
     _endNotice() {
@@ -687,6 +733,10 @@ export class Pill {
         return this._hello ?? null;
     }
 
+    get plugged() {
+        return this._plugged ?? null;
+    }
+
     get code() {
         return this._code ?? null;
     }
@@ -738,6 +788,9 @@ export class Pill {
             quiet: {on: !!this._hold?.reason, reason: this._hold?.reason ?? null, held: this._hold?.quietHeld ?? 0},
             digest: {held: this._hold?.digestHeld ?? 0, shown: this._hold?.digestShown ?? false},
             later: this._hold?.later?.state() ?? null,
+            dismissed: this._dismissed?.state() ?? null,
+            keyboard: this._notificationMode?.state() ?? null,
+            saved: this._saved?.state() ?? null,
             news: this._news?.shown ? this._news.news : null,
             resume: this._resume?.shown ?? false,
             saving: this._saving?.shown ?? false,

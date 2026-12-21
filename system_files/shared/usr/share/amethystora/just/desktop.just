@@ -810,6 +810,62 @@ font FAMILY="":
     family="$(ui_font)"
     echo "$(eval_gettext "Font: \${family}.")"
 
+# How letters are drawn on every screen (R9-03): sharp (snapped to the pixels), balanced (the image's) or print (fuller
+# strokes, as some other systems draw them: complete after the next login)
+[positional-arguments]
+letters WAY="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    # shellcheck source=/dev/null
+    source /usr/lib/amethystora/theme/lib.sh
+    way="${1:-}"
+    if [[ -z "${way}" ]]; then
+        current="$(letters_way)"
+        echo "sharp     $(gettext "Thin strokes snapped to the pixels: crisp on a dense screen")"
+        echo "balanced  $(gettext "As the image draws them")"
+        echo "print     $(gettext "Fuller strokes, no sideways snapping: easier for long reading")"
+        way="$(gum choose --header "$(gettext "How letters are drawn")" --selected "${current}" sharp balanced print)" || exit 0
+    fi
+    schema=org.gnome.desktop.interface
+    case "${way}" in
+        sharp)
+            gsettings set "${schema}" font-rendering manual
+            gsettings set "${schema}" font-hinting full
+            gsettings reset "${schema}" font-antialiasing
+            ;;
+        balanced)
+            gsettings reset "${schema}" font-rendering
+            gsettings reset "${schema}" font-hinting
+            gsettings reset "${schema}" font-antialiasing
+            ;;
+        print)
+            gsettings set "${schema}" font-rendering manual
+            gsettings set "${schema}" font-hinting slight
+            gsettings set "${schema}" font-antialiasing grayscale
+            ;;
+        *)
+            echo "usage: ame desktop letters sharp|balanced|print"
+            exit 64
+            ;;
+    esac
+    if [[ "${way}" == balanced ]]; then
+        rm -f "${CONFIG_DIR}/letters"
+    else
+        mkdir -p "${CONFIG_DIR}"
+        echo "${way}" >"${CONFIG_DIR}/letters"
+    fi
+    letters_environment
+    if [[ "${way}" == print ]]; then
+        echo "$(gettext "Letters: like print. It is complete after you log in again: apps opened from the dock or the app grid take it from the desktop, which reads it at login.")"
+    else
+        case "${way}" in
+            sharp) echo "$(gettext "Letters: sharp.")" ;;
+            *) echo "$(gettext "Letters: balanced.")" ;;
+        esac
+    fi
+
 # Pick the monospace font of the terminal, code and Text Editor, or go back to the theme's
 [positional-arguments]
 mono-font FAMILY="":
@@ -929,6 +985,199 @@ pointer-dense STATE="":
             exit 64
             ;;
     esac
+
+# Every icon the same shape (R8-20, offered): an icon that breaks the row (a square picture, a wide logo, a small drawing)
+# sits on a soft plate in the accent's colour; icons you chose are left as they are (STATE: on or off; without it, it flips)
+[positional-arguments]
+icon-plates STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.appgrid
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" plates)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" plates true
+            echo "$(gettext "Every icon the same shape: on. Icons that break the row sit on a plate in the accent's colour.")"
+            ;;
+        off)
+            gsettings set "${schema}" plates false
+            echo "$(gettext "Every icon the same shape: off. Each icon is shown as its app draws it.")"
+            ;;
+        *)
+            echo "usage: ame desktop icon-plates on|off"
+            exit 64
+            ;;
+    esac
+
+# The pointer steps aside (R8-22): it hides when you start typing and is back when the mouse or touchpad is used; only
+# the kind of device used last is known, never a key (STATE: on or off; without it, it flips)
+[positional-arguments]
+pointer-hide-typing STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" hide-typing)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" hide-typing true
+            echo "$(gettext "The pointer steps aside while you type, and is back when you move the mouse.")"
+            ;;
+        off)
+            gsettings set "${schema}" hide-typing false
+            echo "$(gettext "The pointer stays where it is while you type.")"
+            ;;
+        *)
+            echo "usage: ame desktop pointer-hide-typing on|off"
+            exit 64
+            ;;
+    esac
+
+# Search results you can act on (R8-24): Tab on a result in the search box shows what it can do (STATE: on or off;
+# without it, it flips). Off, Tab moves between the results.
+[positional-arguments]
+search-actions STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.search
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" actions)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" actions true
+            echo "$(gettext "In the search box, Tab on a result shows what it can do.")"
+            ;;
+        off)
+            gsettings set "${schema}" actions false
+            echo "$(gettext "In the search box, Tab moves between the results.")"
+            ;;
+        *)
+            echo "usage: ame desktop search-actions on|off"
+            exit 64
+            ;;
+    esac
+
+# The short way, shown once (R8-12): the third time in a day something is done the long way (a window resized by its
+# edge, one found through the overview), a tip shows its key, once ever (STATE: on or off; without it, it flips)
+[positional-arguments]
+hints-short-way STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.hints
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" short-way)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" short-way true
+            echo "$(gettext "The short way: a tip shows a key the third time in a day you do its work the long way.")"
+            ;;
+        off)
+            gsettings set "${schema}" short-way false
+            echo "$(gettext "The short way: off. Nothing is counted.")"
+            ;;
+        *)
+            echo "usage: ame desktop hints-short-way on|off"
+            exit 64
+            ;;
+    esac
+
+# Measure anything on the screen (R9-13): Measure in the screenshot tool and in search turns the pointer into a ruler;
+# no key of its own (STATE: on or off; without it, it flips)
+[positional-arguments]
+measure STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.screenshot
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" measure)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" measure true
+            echo "$(gettext "Measure: in the screenshot tool (Print) and in search.")"
+            ;;
+        off)
+            gsettings set "${schema}" measure false
+            echo "$(gettext "Measure: off.")"
+            ;;
+        *)
+            echo "usage: ame desktop measure on|off"
+            exit 64
+            ;;
+    esac
+
+# Screens of different heights line up (R8-08): a pointer pushed into an edge with no screen beside it is put at the nearest
+# point that has one (STATE: on or off; without it, it flips)
+[positional-arguments]
+pointer-edges STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" edges)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" edges true
+            echo "$(gettext "A pointer pushed into an edge with no screen beside it goes to the nearest point that has one.")"
+            ;;
+        off)
+            gsettings set "${schema}" edges false
+            echo "$(gettext "The pointer stops at an edge with no screen beside it, as GNOME does.")"
+            ;;
+        *)
+            echo "usage: ame desktop pointer-edges on|off"
+            exit 64
+            ;;
+    esac
+
+# How the pointer crosses between screens whose edges differ: nearest or proportion
+[positional-arguments]
+pointer-edges-mode MODE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.pointer
+    current="$(gsettings get "${schema}" edges-mode | tr -d "'")"
+    mode="${1:-}"
+    if [[ -z "${mode}" ]]; then
+        echo "nearest     $(gettext "Only a pointer pushed into an edge with no screen beside it is moved")"
+        echo "proportion  $(gettext "A pointer crossing between screens of different heights lands at the same proportion of the other edge")"
+        mode="$(gum choose --header "$(eval_gettext "How the pointer crosses (current: \${current})")" --selected "${current}" \
+            nearest proportion)" || exit 0
+    fi
+    case "${mode}" in
+        nearest | proportion) gsettings set "${schema}" edges-mode "${mode}" ;;
+        *)
+            echo "usage: ame desktop pointer-edges-mode nearest|proportion"
+            exit 64
+            ;;
+    esac
+    echo "$(eval_gettext "How the pointer crosses: \${mode}.")"
 
 # Pick how windows are arranged: tiling, side by side on a strip, or classic, floating as on most desktops
 [positional-arguments]
@@ -1336,12 +1585,84 @@ tiling-settings:
     set -euo pipefail
     gnome-extensions prefs amethystora-ui@arsslensoft.github.io
 
+# The strip's ways of rounds 8 and 9, each a switch of the tiling (the manual's page "strip"). WHAT: typing (no window takes
+# the keyboard while you type), widths (each app asked once to open at the width you give it twice), fold (the windows
+# unused for hours fold at the far end; offered, off), back (the way back after another app made the strip jump), pairs
+# (two neighbours paired from the window menu stay in view together; offered, off), whole (the whole strip at once on
+# Super+Alt+W and a four-finger pinch), drift (the wallpaper moves a little with the strip; offered, off), carry (a file
+# dragged to a side of the screen makes the strip drift) or rest (on battery, the apps chosen in the window menu pause
+# while off the screen; offered, off). STATE: on or off. Without STATE it says what WHAT is; without WHAT, all of them
+[positional-arguments]
+strip WHAT="" STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tiling
+    parts=(typing widths fold back pairs whole drift carry rest)
+    usage() {
+        echo "usage: ame desktop strip [typing|widths|fold|back|pairs|whole|drift|carry|rest] [on|off]"
+        exit 64
+    }
+    # Each part's key, and its name as Control gives it
+    key_of() {
+        case "$1" in
+            typing) echo keep-typing-focus ;;
+            widths) echo learn-widths ;;
+            fold) echo fold-idle ;;
+            back) echo back-after-jump ;;
+            pairs) echo pairs ;;
+            whole) echo whole-strip ;;
+            drift) echo wallpaper-drift ;;
+            carry) echo carry-drift ;;
+            rest) echo rest-hidden ;;
+            *) return 1 ;;
+        esac
+    }
+    title_of() {
+        case "$1" in
+            typing) gettext "No window steals your typing" ;;
+            widths) gettext "Each app opens at its own width" ;;
+            fold) gettext "The far end folds away" ;;
+            back) gettext "Back to where you were" ;;
+            pairs) gettext "Pairs stay together" ;;
+            whole) gettext "The whole strip at once" ;;
+            drift) gettext "The wallpaper follows the strip" ;;
+            carry) gettext "Carry it along the strip" ;;
+            rest) gettext "Rest what you're not looking at" ;;
+        esac
+    }
+    state_of() {
+        if [[ "$(gsettings get "${schema}" "$(key_of "$1")")" == true ]]; then echo on; else echo off; fi
+    }
+    what="${1:-}"
+    state="${2:-}"
+    if [[ -z "${what}" ]]; then
+        for part in "${parts[@]}"; do
+            printf '%-8s %s\n' "${part}" "$(state_of "${part}")"
+        done
+        exit 0
+    fi
+    key="$(key_of "${what}")" || usage
+    case "${state}" in
+        "") state_of "${what}" ;;
+        on)
+            gsettings set "${schema}" "${key}" true
+            echo "$(title_of "${what}"): $(gettext "On")"
+            ;;
+        off)
+            gsettings set "${schema}" "${key}" false
+            echo "$(title_of "${what}"): $(gettext "Off")"
+            ;;
+        *) usage ;;
+    esac
+
 # Windows in the classic layout: snap layouts, the switcher, the Super card, hot corners, show desktop, gestures,
 # places and dimming, and for every layout the drop-down terminal and the scratchpad, keep on top, see-through
 # windows, the frame, sizes for recording and reopening the app just closed:
 # ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS]
 # [corner top-left|top-right|bottom-left|bottom-right ACTION] [gesture pinch|spread|down|today on|off] [places forget]
-# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
+# [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP PERCENT|off]
 [positional-arguments]
 windows *ARGS:
     #!/usr/bin/bash
@@ -1350,7 +1671,7 @@ windows *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.windows
     usage() {
-        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|hand-over|simple-desktop on|off] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
+        echo "usage: ame desktop windows [snap|switcher|show-desktop|places|dim on|off] [hold-super on|off|MS] [corner top-left|top-right|bottom-left|bottom-right none|overview|desktop|lock|note|notifications] [gesture pinch|spread|down|today on|off] [places forget] [drop-down|scratchpad|keep-on-top|see-through|frame|recording-sizes|reopen|come-back|hand-over|simple-desktop on|off] [drop-down-app LAUNCHER.desktop|terminal] [simple-tiles LAUNCHER.desktop...] [see-through-app APP.desktop 40-100|off]"
         exit 64
     }
     # The words a person types back, so left as they are
@@ -1369,14 +1690,15 @@ windows *ARGS:
         for name in pinch spread down today; do
             echo "gesture ${name} $(word "gesture-${name}")"
         done
-        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen hand-over simple-desktop; do
+        for key in drop-down scratchpad keep-on-top see-through frame recording-sizes reopen come-back hand-over simple-desktop; do
             echo "${key} $(word "${key}")"
         done
+        echo "drop-down-app $(gsettings get "${schema}" drop-down-app)"
         echo "see-through-apps $(gsettings get "${schema}" see-through-apps)"
         exit 0
     fi
     case "$1" in
-        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | hand-over | simple-desktop)
+        drop-down | scratchpad | keep-on-top | see-through | frame | recording-sizes | reopen | come-back | hand-over | simple-desktop)
             [[ $# -eq 2 ]] || usage
             onoff "$2"
             gsettings set "${schema}" "$1" "$(bool "$2")"
@@ -1395,11 +1717,47 @@ windows *ARGS:
                 recording-sizes:off) echo "$(gettext "A window's menu offers no sizes for recording.")" ;;
                 reopen:on) echo "$(gettext "Super+Alt+T opens again the app you just closed, at its place; five back. Nothing is written down.")" ;;
                 reopen:off) echo "$(gettext "Super+Alt+T does nothing, and what had closed is forgotten.")" ;;
+                come-back:on) echo "$(gettext "A window's menu offers Remind me: the window comes back in an hour, tonight or tomorrow morning.")" ;;
+                come-back:off) echo "$(gettext "A window's menu does not offer Remind me, and what was waiting is forgotten.")" ;;
                 hand-over:on) echo "$(gettext "A window's menu offers Hand this over: that window alone until the screen is locked. A courtesy, not a security boundary.")" ;;
                 hand-over:off) echo "$(gettext "A window's menu does not offer Hand this over.")" ;;
                 simple-desktop:on) echo "$(gettext "A simple desktop: big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back.")" ;;
                 simple-desktop:off) echo "$(gettext "The full desktop again, with the settings as they were.")" ;;
             esac
+            ;;
+        drop-down-app)
+            # Any app on the drop-down key (R9-10): its launcher, or terminal for the terminal as it was. In a terminal with none
+            # given, it is asked for; an empty answer is the terminal
+            shift
+            if [[ $# -eq 0 && -t 0 && -t 1 ]]; then
+                answer="$(gum input --header "$(gettext "The launcher of the app on the drop-down key (empty: the terminal)")" \
+                    --placeholder "org.gnome.Calculator.desktop" || true)"
+                read -ra chosen <<<"${answer:-terminal}"
+                set -- "${chosen[@]}"
+            fi
+            [[ $# -eq 1 ]] || usage
+            app="$1"
+            if [[ "${app}" == terminal ]]; then
+                gsettings reset "${schema}" drop-down-app
+                echo "$(gettext "The drop-down key drops the terminal, as before.")"
+            else
+                [[ "${app}" =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]{0,200}\.desktop$ ]] || usage
+                found=false
+                IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+                for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+                    "${data_dirs[@]}"; do
+                    [[ -f "${dir}/applications/${app}" ]] && found=true && break
+                done
+                if ! ${found}; then
+                    echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                    exit 1
+                fi
+                gsettings set "${schema}" drop-down-app "['${app}']"
+                echo "$(eval_gettext "The drop-down key drops \${app} now.")"
+                if [[ "$(gsettings get "${schema}" drop-down)" != true ]]; then
+                    echo "$(gettext "The drop-down is off, so the key does nothing yet: ame desktop windows drop-down on")"
+                fi
+            fi
             ;;
         simple-tiles)
             # The simple desktop's tiles by their launchers, six at most; none: the four it picks itself
@@ -2470,7 +2828,7 @@ pill *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|drop|music|music-bars] [on|off]"
+        echo "usage: ame desktop pill [dots|glow|meetings|mirror|two-at-once|weight|timer|moving|stay-awake|hello|plugged|drop|music|music-bars] [on|off] | plugged forget"
         exit 64
     }
     what=live
@@ -2484,6 +2842,7 @@ pill *ARGS:
         moving) what=moving; shift ;;
         stay-awake) what=stay-awake; shift ;;
         hello) what=hello; shift ;;
+        plugged) what=plugged; shift ;;
         drop) what=drop-targets; shift ;;
         music) what=music-see; shift ;;
         music-bars) what=music-bars; shift ;;
@@ -2491,6 +2850,14 @@ pill *ARGS:
     esac
     [[ $# -le 1 ]] || usage
     state="${1:-}"
+    # Hello, anything you plug in forgets what it has seen: the shell that holds the counts does it (the file alone would be written over)
+    if [[ "${what}:${state}" == plugged:forget ]]; then
+        gdbus call --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Plugged \
+            --method org.amethystora.UI.Plugged.Forget >/dev/null 2>&1 ||
+            { echo "$(gettext "It cannot forget: Hello, anything you plug in is off (ame desktop pill plugged on), or Amethystora UI is not running.")" >&2; exit 1; }
+        echo "$(gettext "The tablets, controllers and cameras seen before are forgotten: each gets its card again the next time it is plugged in.")"
+        exit 0
+    fi
     if [[ -z "${state}" ]]; then
         if [[ "$(gsettings get "${schema}" "${what}")" == true ]]; then current=on; else current=off; fi
         state="$(gum choose --header "$(eval_gettext "\${what} (current: \${current})")" --selected "${current}" on off)" || exit 0
@@ -2516,6 +2883,8 @@ pill *ARGS:
         stay-awake:off) echo "$(gettext "The computer sleeps as usual, also with something moving.")" ;;
         hello:on) echo "$(gettext "A device arriving now shows in the pill for two seconds.")" ;;
         hello:off) echo "$(gettext "The pill says nothing of a device arriving.")" ;;
+        plugged:on) echo "$(gettext "The first time a drawing tablet, a game controller or a camera is plugged in, a card offers the one setting it needs.")" ;;
+        plugged:off) echo "$(gettext "Plugging in a tablet, a controller or a camera shows no card.")" ;;
         drop-targets:on) echo "$(gettext "Drag a file up to the pill and it opens into what the file can be dropped on.")" ;;
         drop-targets:off) echo "$(gettext "The pill is no place to drop a file.")" ;;
         music-see:on) echo "$(gettext "The pill takes the album's colour, and the position in its card can be dragged.")" ;;
@@ -2529,7 +2898,8 @@ pill *ARGS:
     if [[ "${state}" == on ]]; then gsettings set "${schema}" "${what}" true; else gsettings set "${schema}" "${what}" false; fi
 
 # Quick settings: put every tile back where it was and show them all (reset), show or hide the theme block (theme on|off),
-# or say which app really makes sound under Playing now (sounding on|off)
+# say which app really makes sound under Playing now (sounding on|off), or give each app there an output of its own
+# (outputs on|off)
 [positional-arguments]
 quick-settings ACTION="" VALUE="":
     #!/usr/bin/bash
@@ -2538,7 +2908,7 @@ quick-settings ACTION="" VALUE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.quick
     usage() {
-        echo "usage: ame desktop quick-settings reset|theme|sounding [on|off]"
+        echo "usage: ame desktop quick-settings reset|theme|sounding|outputs [on|off]"
         exit 64
     }
     # The tiles put away, one id a line (an id is lower-case letters, digits and hyphens)
@@ -2551,7 +2921,7 @@ quick-settings ACTION="" VALUE="":
     if [[ -z "${action}" ]]; then
         [[ -t 0 && -t 1 ]] || usage
         current="$(theme_state)"
-        echo "reset  $(gettext "Every tile back in its first order, and every tile shown")"
+        echo "reset  $(gettext "Every tile back in its first order and shown, and the theme block put away")"
         echo "theme  $(eval_gettext "Show or hide the theme block (now \${current})")"
         action="$(gum choose reset theme)" || exit 0
     fi
@@ -2560,7 +2930,20 @@ quick-settings ACTION="" VALUE="":
             [[ -z "${2:-}" ]] || usage
             gsettings reset "${schema}" tile-order
             gsettings reset "${schema}" tile-hidden
-            echo "$(gettext "Quick settings have every tile again, in their first order.")"
+            echo "$(gettext "Quick settings have every tile again, in their first order, and the theme block is put away.")"
+            ;;
+        outputs)
+            case "${2:-}" in
+                on)
+                    gsettings set "${schema}" app-outputs true
+                    echo "$(gettext "Each app under Playing now has an output button, with more than one output.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" app-outputs false
+                    echo "$(gettext "Every app plays through the output in use.")"
+                    ;;
+                *) usage ;;
+            esac
             ;;
         sounding)
             case "${2:-}" in
@@ -2783,7 +3166,11 @@ digest *ARGS:
 
 # Later and mute on banners: Later brings a notification back in an hour, this evening, tomorrow morning or at the next
 # unlock, and Mute holds an app's banners for an hour (ame desktop notifications later [on|off]); this evening's and
-# tomorrow morning's times (ame desktop notifications later-times EVENING MORNING). Without on or off, it asks
+# tomorrow morning's times (ame desktop notifications later-times EVENING MORNING). Just dismissed keeps the last five
+# notifications you closed for ten minutes, in memory (ame desktop notifications just-dismissed [on|off]); Quiet what you
+# always ignore asks once about an app whose banners you close unopened twenty times in a week (ame desktop notifications
+# quiet-ignored [on|off]); Saved, and where names a file you just saved, with Show (ame desktop notifications saved-where
+# [on|off]). Without on or off, it asks
 [positional-arguments]
 notifications *ARGS:
     #!/usr/bin/bash
@@ -2792,10 +3179,67 @@ notifications *ARGS:
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.pill
     usage() {
-        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM"
+        echo "usage: ame desktop notifications later [on|off] | later-times HH:MM HH:MM | just-dismissed [on|off] | quiet-ignored [on|off] | saved-where [on|off]"
         exit 64
     }
     case "${1:-}" in
+        just-dismissed)
+            [[ $# -le 2 ]] || usage
+            state="${2:-}"
+            if [[ -z "${state}" ]]; then
+                if [[ "$(gsettings get "${schema}" just-dismissed)" == true ]]; then current=on; else current=off; fi
+                state="$(gum choose --header "$(eval_gettext "Just dismissed (current: \${current})")" --selected "${current}" on off)" || exit 0
+            fi
+            case "${state}" in
+                on)
+                    gsettings set "${schema}" just-dismissed true
+                    echo "$(gettext "Just dismissed is on: the last five notifications you closed wait in the calendar's list for ten minutes, with Open. Nothing of them is written to disk.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" just-dismissed false
+                    echo "$(gettext "Just dismissed is off: a notification you close is gone, and what was kept is forgotten.")"
+                    ;;
+                *) usage ;;
+            esac
+            ;;
+        saved-where)
+            [[ $# -le 2 ]] || usage
+            state="${2:-}"
+            if [[ -z "${state}" ]]; then
+                if [[ "$(gsettings get "${schema}" saved-where)" == true ]]; then current=on; else current=off; fi
+                state="$(gum choose --header "$(eval_gettext "Saved, and where (current: \${current})")" --selected "${current}" on off)" || exit 0
+            fi
+            case "${state}" in
+                on)
+                    gsettings set "${schema}" saved-where true
+                    echo "$(gettext "Saved, and where is on: when you save a file in your home folder, the pill says where, with Show. No name is kept.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" saved-where false
+                    echo "$(gettext "Saved, and where is off: the pill says nothing of a save, and nothing is watched.")"
+                    ;;
+                *) usage ;;
+            esac
+            ;;
+        quiet-ignored)
+            [[ $# -le 2 ]] || usage
+            state="${2:-}"
+            if [[ -z "${state}" ]]; then
+                if [[ "$(gsettings get "${schema}" quiet-ignored)" == true ]]; then current=on; else current=off; fi
+                state="$(gum choose --header "$(eval_gettext "Quiet what you always ignore (current: \${current})")" --selected "${current}" on off)" || exit 0
+            fi
+            case "${state}" in
+                on)
+                    gsettings set "${schema}" quiet-ignored true
+                    echo "$(gettext "Quiet what you always ignore is on: an app whose banners you close unopened twenty times in a week is asked about once. Only the app and the count are kept.")"
+                    ;;
+                off)
+                    gsettings set "${schema}" quiet-ignored false
+                    echo "$(gettext "Quiet what you always ignore is off: nothing is counted or asked. What you chose for an app stays, in Settings > Notifications.")"
+                    ;;
+                *) usage ;;
+            esac
+            ;;
         later-times)
             [[ $# -eq 3 ]] || usage
             for t in "$2" "$3"; do
@@ -2916,6 +3360,37 @@ network-check STATE="":
             ;;
         *)
             echo "usage: ame desktop network-check on|off"
+            exit 64
+            ;;
+    esac
+
+# Share, one sheet (R9-05): Files' Share, a screenshot's, a recording's and the clipboard's open one sheet of the ways to send
+# (STATE: on or off; without it, it says which). The sheet sends nothing by itself
+[positional-arguments]
+share STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" share-sheet)" == true ]]; then
+                echo "$(gettext "The share sheet: on.")"
+            else
+                echo "$(gettext "The share sheet: off.")"
+            fi
+            ;;
+        on)
+            gsettings set "${schema}" share-sheet true
+            echo "$(gettext "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. Nothing is sent until you pick one.")"
+            ;;
+        off)
+            gsettings set "${schema}" share-sheet false
+            echo "$(gettext "There is no share sheet: Share in Files, in a screenshot's card and in the clipboard's menu does nothing, and amethystora-share says so.")"
+            ;;
+        *)
+            echo "usage: ame desktop share on|off"
             exit 64
             ;;
     esac
@@ -4271,6 +4746,91 @@ frozen-dialog STATE="":
             ;;
     esac
 
+# When an app stops responding, its first half minute: the window only greys a little under a chip that counts and
+# offers Quit, and takes no focus; then the question. Off, the question at once (STATE: on or off; without it, it flips)
+[positional-arguments]
+frozen-gentle STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" frozen-gentle)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" frozen-gentle true
+            echo "$(gettext "An app that stops responding: greyed for half a minute, then the question.")"
+            ;;
+        off)
+            gsettings set "${schema}" frozen-gentle false
+            echo "$(gettext "An app that stops responding: the question at once.")"
+            ;;
+        *)
+            echo "usage: ame desktop frozen-gentle on|off"
+            exit 64
+            ;;
+    esac
+
+# The right size on every screen: the first time a screen is connected, the size of the text is picked from its real size and
+# kind and shown on one card on that screen (Smaller, Keep, Larger); what you keep comes back with it. Off forgets them (STATE:
+# on or off; without it, it flips)
+[positional-arguments]
+screen-sizes STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.desks
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" screen-sizes)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" screen-sizes true
+            echo "$(gettext "The right size on every screen: on. A screen connected for the first time asks whether its text is the right size.")"
+            ;;
+        off)
+            gsettings set "${schema}" screen-sizes false
+            echo "$(gettext "The right size on every screen: off. Screens keep the size they have, and what was remembered is forgotten.")"
+            ;;
+        *)
+            echo "usage: ame desktop screen-sizes on|off"
+            exit 64
+            ;;
+    esac
+
+# Nothing unsaved at shutdown: Power off, Restart and Log out show the windows of the apps that hold the session, as pictures
+# you can press Show on (STATE: on or off; without it, it flips)
+[positional-arguments]
+unsaved-shutdown STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.quit
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" unsaved-shutdown)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" unsaved-shutdown true
+            echo "$(gettext "Nothing unsaved at shutdown: on. Power off, Restart and Log out show the windows of the apps that are holding things up.")"
+            ;;
+        off)
+            gsettings set "${schema}" unsaved-shutdown false
+            echo "$(gettext "Nothing unsaved at shutdown: off. GNOME's own list of app names, as it was.")"
+            ;;
+        *)
+            echo "usage: ame desktop unsaved-shutdown on|off"
+            exit 64
+            ;;
+    esac
+
 # Text shortcuts: a shortcut you type, then a space, becomes its text in apps that use GNOME's input method (STATE: on or
 # off; without it, it flips). Off until you turn it on, since it looks at what you type
 [positional-arguments]
@@ -4374,8 +4934,11 @@ shortcut *ARGS:
 # The keyboard settings GNOME keeps out of sight (Control's Keyboard page): what Caps Lock does (caps normal, escape, ctrl,
 # backspace or none), the Compose key (compose off, ralt, rctrl, menu, rwin or caps), what Super on its own opens (super
 # overview, search or nothing), middle-click paste (middle-paste on|off), Num Lock on at start (numlock on|off), how long a
-# key is held before it repeats (repeat-delay 150 to 1000 ms) and whether each window keeps its keyboard layout
-# (per-window on|off). Without WHAT, how each is set now
+# key is held before it repeats (repeat-delay 150 to 1000 ms), whether each window keeps its keyboard layout
+# (per-window on|off) and the keys of where you came from (preset alt, super or off: the key beside the space bar copies,
+# pastes, undoes and saves in every app, as Ctrl does, and the corner key opens the windows' shortcuts, as Super does; alt for
+# a keyboard whose key beside the space bar says Alt, super for one whose says Super or ⌘; sync writes the terminal's two
+# lines again after the options changed some other way). Without WHAT, how each is set now
 [positional-arguments]
 keyboard WHAT="" VALUE="":
     #!/usr/bin/bash
@@ -4390,6 +4953,7 @@ keyboard WHAT="" VALUE="":
     usage() {
         echo "usage: ame desktop keyboard caps normal|escape|ctrl|backspace|none | compose off|ralt|rctrl|menu|rwin|caps"
         echo "       | super overview|search|nothing | middle-paste on|off | numlock on|off | repeat-delay MS | per-window on|off"
+        echo "       | preset alt|super|off|sync"
         exit 64
     }
     # xkb-options, one option a line: names such as caps:escape, which hold no quote or comma
@@ -4418,8 +4982,58 @@ keyboard WHAT="" VALUE="":
     onoff() {
         [[ "${value}" == on || "${value}" == off ]] || usage
     }
+    # The preset the options hold now: alt, super or off
+    preset_now() {
+        local option
+        while IFS= read -r option; do
+            case "${option}" in
+                ctrl:swap_lalt_lctl_lwin) echo alt; return ;;
+                ctrl:swap_lwin_lctl) echo super; return ;;
+            esac
+        done < <(options)
+        echo off
+    }
+    # The terminal copies and pastes on the key beside the space bar too while a preset is on: kitty's copy_or_interrupt copies
+    # a selection and otherwise is Ctrl+C as before, in ~/.config/amethystora/kitty.conf (which the image's kitty.conf reads last,
+    # and `ame desktop command-done` writes beside). Its other lines stay; the file goes when nothing else is in it
+    kitty_preset() {
+        local file="${XDG_CONFIG_HOME:-$HOME/.config}/amethystora/kitty.conf" kept="" text current="" target
+        local mark='# Keys from where you came from (ame desktop keyboard preset)'
+        local comment='# Written by `ame desktop command-done`. Your own settings go in ~/.config/kitty/kitty.conf.'
+        # A link is written through, never replaced by a file
+        target="${file}"
+        [[ -L "${file}" ]] && target="$(readlink -f "${file}")"
+        [[ -f "${target}" ]] && current="$(<"${target}")"
+        [[ -f "${target}" ]] && kept="$(grep -vxF -e "${mark}" -e 'map ctrl+c copy_or_interrupt' -e 'map ctrl+v paste_from_clipboard' "${target}" || true)"
+        text="${kept}"
+        if [[ "$1" == on ]]; then
+            [[ -n "${text}" ]] && text+=$'\n'
+            text+="${mark}"$'\n'"map ctrl+c copy_or_interrupt"$'\n'"map ctrl+v paste_from_clipboard"
+        elif [[ ! -f "${target}" ]]; then
+            return 0
+        elif [[ -z "${text//[[:space:]]/}" ]]; then
+            # Never taken away: the file the account's first login made says nothing, so that kitty finds what the image includes
+            text="${comment}"
+        fi
+        # Nothing changed: nothing written, and no kitty told
+        [[ "${text}" == "${current}" ]] && return 0
+        mkdir -p "$(dirname "${target}")"
+        rm -f "${target}.new"
+        printf '%s\n' "${text}" >"${target}.new"
+        mv "${target}.new" "${target}"
+        # The account's open kitty windows read their settings again, as a theme switch has them do
+        pkill -USR1 -U "$(id -u)" -x kitty 2>/dev/null || true
+    }
+    # A preset moves Super to the key Caps Lock-as-Ctrl-swap would also take (ctrl:swapcaps claims the left Ctrl key): the two cannot both stand, so
+    # Caps Lock stays Ctrl (ctrl:nocaps), which is what is left of that swap, and it is said. Prints whether it changed anything
+    settle_caps() {
+        options | grep -qx 'ctrl:swapcaps' || return 1
+        replace '^(ctrl:swapcaps|ctrl:nocaps)$' ctrl:nocaps
+        return 0
+    }
     case "${what}" in
         "")
+            echo "preset: $(preset_now)"
             echo "xkb-options: $(options | paste -sd ' ')"
             echo "super: $(gsettings get "${keys}" super-alone 2>/dev/null | tr -d "'")"
             echo "middle-paste: $(gsettings get org.gnome.desktop.interface gtk-enable-primary-paste)"
@@ -4477,6 +5091,39 @@ keyboard WHAT="" VALUE="":
             ms="$((10#${value}))"
             echo "$(eval_gettext "A held key repeats after \${ms} ms.")"
             ;;
+        preset)
+            case "${value}" in
+                alt) option=ctrl:swap_lalt_lctl_lwin ;;
+                super) option=ctrl:swap_lwin_lctl ;;
+                off) option="" ;;
+                sync) option="" ;;
+                *) usage ;;
+            esac
+            if [[ "${value}" == sync ]]; then
+                if [[ "$(preset_now)" == off ]]; then
+                    kitty_preset off
+                else
+                    settle_caps && echo "$(gettext "Caps Lock acts as Ctrl: swapping it with the key in the corner would have left no Super key.")" || true
+                    kitty_preset on
+                fi
+                exit 0
+            fi
+            replace '^ctrl:swap_(lalt_lctl_lwin|lwin_lctl)$' "${option}"
+            if [[ "${value}" != off ]] && settle_caps; then
+                echo "$(gettext "Caps Lock was swapped with Ctrl, which would have left no Super key: it acts as Ctrl now, and the key in the corner is Super.")"
+            fi
+            if [[ "${value}" == off ]]; then
+                kitty_preset off
+                echo "$(gettext "The keys are as Amethystora has them: Ctrl in the corner, Super and Alt beside the space bar.")"
+            else
+                kitty_preset on
+                if [[ "${value}" == alt ]]; then
+                    echo "$(gettext "The Alt key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                else
+                    echo "$(gettext "The key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected.")"
+                fi
+            fi
+            ;;
         per-window)
             onoff
             gsettings set "${input}" per-window "$([[ "${value}" == on ]] && echo true || echo false)"
@@ -4487,6 +5134,126 @@ keyboard WHAT="" VALUE="":
             fi
             ;;
         *) usage ;;
+    esac
+
+# A letter for every app (R9-07): Super+; and then a letter opens that app, or glides to it when it is open (T the terminal, B the
+# browser, F Files, the other pinned and open apps a letter of their name). `on` and `off` turn the key on and off; `set LETTER APP`
+# gives an app the letter (APP is its launcher's file, such as org.gnome.Ptyxis.desktop, and has to be installed), `clear LETTER`
+# takes the choice away, `reset` all of them; `list` says what you chose. Without arguments, it lists
+[positional-arguments]
+app-letters *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    # Written out, since a range of letters may take accented ones in some locales
+    alnum='abcdefghijklmnopqrstuvwxyz0123456789'
+    idchars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    usage() {
+        echo "usage: ame desktop app-letters on|off | list | set LETTER APP | clear LETTER | reset"
+        exit 64
+    }
+    # What was chosen, one letter=app a line
+    chosen() {
+        local raw
+        raw="$(gsettings get "${keys}" letters)"
+        raw="${raw#@as }"
+        raw="${raw#[}"
+        raw="${raw%]}"
+        tr ',' '\n' <<<"${raw}" | sed -E "s/^ *'//; s/' *$//" | grep -E "^[${alnum}]=[${idchars}._+-]+\$" || true
+    }
+    write() {
+        local out="[" first=true line
+        while IFS= read -r line; do
+            [[ -n "${line}" ]] || continue
+            ${first} || out+=", "
+            out+="'${line}'"
+            first=false
+        done
+        gsettings set "${keys}" letters "${out}]"
+    }
+    # Whether a launcher file of that id is installed, as the apps GNOME lists: the account's, the system's and Flatpak's
+    installed() {
+        local dir data_dirs
+        IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+        for dir in "${XDG_DATA_HOME:-${HOME}/.local/share}" "${HOME}/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share \
+            "${data_dirs[@]}"; do
+            [[ -f "${dir}/applications/$1" ]] && return 0
+        done
+        return 1
+    }
+    case "${1:-}:$#" in
+        :0 | list:1)
+            if [[ "$(gsettings get "${keys}" leader)" == "@as []" ]]; then
+                echo "$(gettext "The key for an app by its letter is off.")"
+            fi
+            list="$(chosen)"
+            if [[ -n "${list}" ]]; then
+                echo "${list}"
+            else
+                echo "$(gettext "No letters chosen: T is the terminal, B the browser and F Files, and the other apps take a letter of their name.")"
+            fi
+            ;;
+        on:1)
+            gsettings reset "${keys}" leader
+            echo "$(gettext "An app by its letter is on: Super+; and then a letter.")"
+            ;;
+        off:1)
+            gsettings set "${keys}" leader "@as []"
+            echo "$(gettext "An app by its letter is off.")"
+            ;;
+        set:3)
+            letter="${2,,}"
+            app="$3"
+            [[ "${app}" == *.desktop ]] || app+=".desktop"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || { echo "$(gettext "A letter is one letter or digit, a to z or 0 to 9.")" >&2; exit 64; }
+            [[ "${app}" =~ ^[${idchars}][${idchars}._+-]{0,200}\.desktop$ ]] || { echo "$(gettext "An app is its launcher's file, such as org.gnome.Ptyxis.desktop.")" >&2; exit 64; }
+            if ! installed "${app}"; then
+                echo "$(eval_gettext "No app \${app} is installed.")" >&2
+                exit 1
+            fi
+            { chosen | grep -v "^${letter}=" || true; echo "${letter}=${app}"; } | write
+            echo "$(eval_gettext "\${letter} opens \${app}.")"
+            ;;
+        clear:2)
+            letter="${2,,}"
+            [[ "${letter}" =~ ^[${alnum}]$ ]] || usage
+            { chosen | grep -v "^${letter}=" || true; } | write
+            echo "$(eval_gettext "\${letter} is the app Amethystora gives it, if any.")"
+            ;;
+        reset:1)
+            gsettings reset "${keys}" letters
+            echo "$(gettext "The letters are as Amethystora gives them.")"
+            ;;
+        *) usage ;;
+    esac
+
+# Look it up (R9-04): select a word anywhere and press Super+Alt+U for its meaning, from a dictionary that ships with the image
+# (English only; nothing leaves this computer). `on` and `off` turn the key on and off; without them, it says which
+[positional-arguments]
+look-up STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    keys=org.gnome.shell.extensions.amethystora-ui.keys
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${keys}" look-up)" == "@as []" ]]; then echo off; else echo on; fi
+            ;;
+        on)
+            gsettings reset "${keys}" look-up
+            echo "$(gettext "Look it up is on: select a word and press Super+Alt+U. The dictionary is on this computer and nothing leaves it.")"
+            ;;
+        off)
+            gsettings set "${keys}" look-up "@as []"
+            echo "$(gettext "Look it up is off.")"
+            ;;
+        *)
+            echo "usage: ame desktop look-up [on|off]"
+            exit 64
+            ;;
     esac
 
 # Hold a key for accents: a letter held shows its accented forms over the text cursor, and a number picks one (STATE: on
@@ -4603,6 +5370,34 @@ pause-on-unplug STATE="":
             ;;
         *)
             echo "usage: ame desktop pause-on-unplug on|off"
+            exit 64
+            ;;
+    esac
+
+# Calls to the headset (the audio module): whenever a headset is connected, a call's sound goes to it while music stays
+# where it is; offered, off (STATE: on or off; without it, it flips)
+[positional-arguments]
+calls-to-headset STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.audio
+    state="${1:-}"
+    if [[ -z "${state}" ]]; then
+        if [[ "$(gsettings get "${schema}" calls-to-headset)" == true ]]; then state=off; else state=on; fi
+    fi
+    case "${state}" in
+        on)
+            gsettings set "${schema}" calls-to-headset true
+            echo "$(gettext "Calls to the headset: on. A call goes to the headset whenever one is connected; music stays where it is.")"
+            ;;
+        off)
+            gsettings set "${schema}" calls-to-headset false
+            echo "$(gettext "Calls to the headset: off.")"
+            ;;
+        *)
+            echo "usage: ame desktop calls-to-headset on|off"
             exit 64
             ;;
     esac
@@ -5266,7 +6061,7 @@ screenshot WHAT="" STATE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.screenshot
     usage() {
-        echo "usage: ame desktop screenshot thumbnail|pin|trim|private on|off"
+        echo "usage: ame desktop screenshot thumbnail|pin|trim|private|howto on|off | camera off|bottom-right|bottom-left|top-left|top-right"
         exit 64
     }
     case "${1:-}/${2:-}" in
@@ -5308,6 +6103,23 @@ screenshot WHAT="" STATE="":
         trim/off)
             gsettings set "${schema}" recording-trim false
             echo "$(gettext "A recording's notice offers no Trim.")"
+            ;;
+        # Record a how-to (R9-06, on): the bar's recording mode offers How-to, which shows clicks and zooms in the recording only
+        howto/on)
+            gsettings set "${schema}" howto true
+            echo "$(gettext "The screenshot bar's recording mode offers How-to: a ring at each click, a zoom on the pointer with Super+Alt+Z, and your camera in a circle, all in the recording only.")"
+            ;;
+        howto/off)
+            gsettings set "${schema}" howto false
+            echo "$(gettext "The screenshot bar records as GNOME's own recorder does.")"
+            ;;
+        camera/off | camera/bottom-right | camera/bottom-left | camera/top-left | camera/top-right)
+            gsettings set "${schema}" howto-camera "${2}"
+            if [[ "${2}" == off ]]; then
+                echo "$(gettext "A how-to has no camera in it.")"
+            else
+                echo "$(gettext "A how-to shows your camera in a circle at that corner, only while it records.")"
+            fi
             ;;
         *) usage ;;
     esac
@@ -5801,6 +6613,37 @@ uninstall-data STATE="":
             ;;
         *)
             echo "usage: ame desktop uninstall-data [on|off]"
+            exit 64
+            ;;
+    esac
+
+# Open with what you chose (R8-13): after the same kind of file is opened with the same other app twice from Files, a
+# notification asks once whether to always open that kind with it (STATE: on or off; without it, it says which)
+[positional-arguments]
+open-with-ask STATE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    schema=org.gnome.shell.extensions.amethystora-ui.tools
+    case "${1:-}" in
+        "")
+            if [[ "$(gsettings get "${schema}" open-with-ask)" == true ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        on | off)
+            gsettings set "${schema}" open-with-ask "$([[ "$1" == on ]] && echo true || echo false)"
+            if [[ "$1" == on ]]; then
+                echo "$(gettext "Offer the app you keep choosing: on.")"
+            else
+                echo "$(gettext "Offer the app you keep choosing: off.")"
+            fi
+            ;;
+        *)
+            echo "usage: ame desktop open-with-ask [on|off]"
             exit 64
             ;;
     esac

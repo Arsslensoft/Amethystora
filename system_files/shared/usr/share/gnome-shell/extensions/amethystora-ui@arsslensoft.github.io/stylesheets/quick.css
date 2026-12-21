@@ -274,6 +274,15 @@
   border-radius: 12px;
 }
 
+/* Each app its own speaker: the outputs on a line under the row, smaller than the header's */
+.amethystora-quick-app-outputs { padding: 2px; spacing: 2px; margin-top: 6px; }
+.amethystora-quick-app-outputs .amethystora-quick-output {
+  height: 28px;
+  max-width: 96px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 .amethystora-quick-footer {
   font-size: 12.5px;
 }
@@ -284,7 +293,48 @@
   font-weight: 700;
 }
 
-/* Screenshot, Lock, Settings and Power */
+/* Screenshot, Lock, Settings and Power: under the tiles' scroll view (modules/quick/fit.js), as far from them as a row
+   of the grid is from the next */
+
+.quick-settings.amethystora-quick .amethystora-quick-footer {
+  margin-top: 10px;
+}
+
+/* The tiles' scroll view, on a screen too short for all of quick settings: its edges fade where more is above or below */
+.quick-settings.amethystora-quick .amethystora-quick-scroll.amethystora-quick-overflow {
+  -st-vfade-offset: 32px;
+}
+
+/* Its scroll bar runs down the menu's right edge, in the menu's padding, not over the tiles: 3px of the 14px of padding
+   stay on the menu, the other 11px go to the grid's view (under the bar, 8px wide) and to the row of buttons, which
+   keep their width. A negative margin would do it in one rule, but St lays out a box with one at no width at all.
+   Right to left, the bar is on the left edge, and so are the 11px */
+.quick-settings.amethystora-quick.amethystora-quick-fit {
+  padding-right: 3px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-view {
+  padding-right: 11px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-footer {
+  margin-right: 11px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit:rtl {
+  padding-right: 14px;
+  padding-left: 3px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-view:rtl {
+  padding-right: 0;
+  padding-left: 11px;
+}
+
+.quick-settings.amethystora-quick.amethystora-quick-fit .amethystora-quick-footer:rtl {
+  margin-right: 0;
+  margin-left: 11px;
+}
 
 .quick-settings.amethystora-quick .amethystora-quick-actions > StBoxLayout {
   spacing: 8px;

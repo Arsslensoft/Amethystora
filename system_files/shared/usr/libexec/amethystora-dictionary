@@ -1,0 +1,206 @@
+#!/usr/bin/python3 -IS
+"""Look it up (R9-04): what a word means, from WordNet's data that ships with the image (English only), on this computer and nowhere
+else. The word arrives on standard input (never on a command line, which every process of the account can read), the answer is one
+line of JSON on standard output, and nothing is written: no file, no log, no cache.
+
+    amethystora-dictionary [--file DICTIONARY]          reads a word or a short phrase from standard input
+
+    {"word": "mice", "found": "mouse", "senses": [{"kind": "noun", "meaning": "...", "example": "...", "also": ["..."]}]}
+    {"word": "xyzzy", "found": null, "senses": []}
+
+The dictionary is /usr/share/amethystora/dictionary/wordnet-en.bin (build-dictionary.py says what is in it). It is opened without following a
+link, must be a plain file and at most 64 MiB, is mapped, and is searched by bisection: nothing is read but a handful of records, in time of
+the order of the word's length times the logarithm of the number of words, and every offset and length in it is checked against the file's size.
+A word the dictionary lacks is tried in its other forms (plurals, -ed, -ing, -er, -est, and WordNet's own list of irregular ones).
+"""
+import json
+import mmap
+import os
+import stat
+import struct
+import sys
+
+DICTIONARY = '/usr/share/amethystora/dictionary/wordnet-en.bin'
+MAX_FILE = 64 << 20
+MAX_WORD = 40
+MAX_SENSES = 5
+MAX_ALSO = 6
+# WordNet lists a few forms for an irregular word: a table that lists more is damaged, and is read no further
+MAX_EXCEPTIONS = 8
+KINDS = ('noun', 'verb', 'adjective', 'adverb')
+EDGES = '.,;:!?"\'`()[]{}<>«»“”‘’…*_/\\|'
+# WordNet's rules of detachment: (ending, replacement) for each kind
+RULES = {
+    0: [('s', ''), ('ses', 's'), ('xes', 'x'), ('zes', 'z'), ('ches', 'ch'), ('shes', 'sh'), ('men', 'man'), ('ies', 'y')],
+    1: [('s', ''), ('ies', 'y'), ('es', 'e'), ('es', ''), ('ed', 'e'), ('ed', ''), ('ing', 'e'), ('ing', '')],
+    2: [('er', ''), ('est', ''), ('er', 'e'), ('est', 'e')],
+}
+
+
+class Bad(Exception):
+    pass
+
+
+class Dictionary:
+    def __init__(self, path):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0) | getattr(os, 'O_NONBLOCK', 0)
+        fd = os.open(path, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_size < 24 or info.st_size > MAX_FILE:
+                raise Bad('not a dictionary')
+            self.map = mmap.mmap(fd, 0, access=mmap.ACCESS_READ)
+        finally:
+            os.close(fd)
+        self.size = len(self.map)
+        if self.map[:8] != b'AMDICT01':
+            raise Bad('not a dictionary')
+        self.words, self.exc, self.words_at, self.exc_at = struct.unpack_from('<4I', self.map, 8)
+        if self.words_at + 4 * self.words > self.size or self.exc_at + 4 * self.exc > self.size:
+            raise Bad('a table is out of the file')
+
+    def _at(self, index, table):
+        (offset,) = struct.unpack_from('<I', self.map, table + 4 * index)
+        if offset + 2 > self.size:
+            raise Bad('a record is out of the file')
+        return offset
+
+    def _key(self, offset):
+        length = self.map[offset]
+        if offset + 1 + length > self.size:
+            raise Bad('a word is out of the file')
+        return self.map[offset + 1:offset + 1 + length], offset + 1 + length
+
+    def _search(self, count, table, key):
+        """The first index whose key is not below `key`"""
+        low, high = 0, count
+        while low < high:
+            middle = (low + high) // 2
+            if self._key(self._at(middle, table))[0] < key:
+                low = middle + 1
+            else:
+                high = middle
+        return low
+
+    def senses(self, word, kind=None, limit=MAX_SENSES):
+        """[(kind, meaning, example, [words])] of a word in WordNet's order, of one kind if asked, the first `limit`: the rest are not read"""
+        key = word.encode('utf-8')
+        index = self._search(self.words, self.words_at, key)
+        if index >= self.words:
+            return []
+        offset = self._at(index, self.words_at)
+        found, at = self._key(offset)
+        if found != key:
+            return []
+        count = self.map[at]
+        if at + 1 + 4 * count > self.size:
+            raise Bad('senses are out of the file')
+        found = []
+        for i in range(count):
+            (offset,) = struct.unpack_from('<I', self.map, at + 1 + 4 * i)
+            if offset >= self.size:
+                raise Bad('a sense is out of the file')
+            if kind is not None and self.map[offset] != kind:
+                continue
+            found.append(self._sense(offset))
+            if len(found) >= limit:
+                break
+        return found
+
+    def _sense(self, offset):
+        if offset + 3 > self.size:
+            raise Bad('a sense is out of the file')
+        kind, length = struct.unpack_from('<BH', self.map, offset)
+        at = offset + 3
+        meaning = self._text(at, length)
+        at += length
+        (length,) = struct.unpack_from('<H', self.map, at)
+        example = self._text(at + 2, length)
+        at += 2 + length
+        names = []
+        for _ in range(self.map[at]):
+            at += 1
+            length = self.map[at]
+            names.append(self._text(at + 1, length))
+            at += length
+        return kind, meaning, example, names
+
+    def _text(self, at, length):
+        if at + length > self.size:
+            raise Bad('a text is out of the file')
+        return self.map[at:at + length].decode('utf-8', 'replace')
+
+    def exceptions(self, word):
+        """[(kind, base)] WordNet lists for an irregular form"""
+        key = word.encode('utf-8')
+        out = []
+        index = self._search(self.exc, self.exc_at, key)
+        while index < self.exc and len(out) < MAX_EXCEPTIONS:
+            found, at = self._key(self._at(index, self.exc_at))
+            if found != key:
+                break
+            kind, length = self.map[at], self.map[at + 1]
+            out.append((kind, self._text(at + 2, length)))
+            index += 1
+        return out
+
+
+def clean(text):
+    """The word as WordNet has them: lower case, edges stripped, one space between words; None when it is no word"""
+    if len(text) > 256:
+        return None
+    text = ' '.join(text.replace('\u00a0', ' ').split()).strip(EDGES).strip()
+    if not text or len(text) > MAX_WORD or any(ord(c) < 32 for c in text):
+        return None
+    return text.lower()
+
+
+def candidates(dictionary, word):
+    """[(form, kind or None)] to try, the word itself first"""
+    out = [(word, None)]
+    out += [(base, kind) for kind, base in dictionary.exceptions(word)]
+    for kind, rules in RULES.items():
+        for ending, replacement in rules:
+            if word.endswith(ending) and len(word) > len(ending) + 1:
+                out.append((word[:-len(ending)] + replacement, kind))
+    # A possessive and an apostrophe: the plain word
+    if word.endswith("'s") and len(word) > 3:
+        out.append((word[:-2], None))
+    return out
+
+
+def answer(dictionary, text):
+    word = clean(text)
+    if word is None:
+        return {'word': '', 'found': None, 'senses': []}
+    for form, kind in candidates(dictionary, word):
+        found = dictionary.senses(form, kind)
+        if found:
+            senses = []
+            for sense_kind, meaning, example, names in found:
+                also = [n for n in names if n != form][:MAX_ALSO]
+                senses.append({'kind': KINDS[sense_kind] if sense_kind < len(KINDS) else '', 'meaning': meaning,
+                               'example': example, 'also': also})
+            return {'word': word, 'found': form, 'senses': senses}
+    return {'word': word, 'found': None, 'senses': []}
+
+
+def main(argv):
+    path = DICTIONARY
+    if argv[:1] == ['--file'] and len(argv) == 2:
+        path = argv[1]
+    elif argv:
+        print('usage: amethystora-dictionary [--file DICTIONARY]', file=sys.stderr)
+        return 64
+    text = sys.stdin.buffer.read(1025).decode('utf-8', 'replace')
+    try:
+        reply = answer(Dictionary(path), text)
+    except (OSError, Bad, struct.error, IndexError, ValueError):
+        # No dictionary, or one that is damaged: nothing is said of what was asked
+        print('amethystora-dictionary: the dictionary cannot be read', file=sys.stderr)
+        return 1
+    sys.stdout.write(json.dumps(reply, ensure_ascii=False) + '\n')
+    return 0
+
+
+sys.exit(main(sys.argv[1:]))

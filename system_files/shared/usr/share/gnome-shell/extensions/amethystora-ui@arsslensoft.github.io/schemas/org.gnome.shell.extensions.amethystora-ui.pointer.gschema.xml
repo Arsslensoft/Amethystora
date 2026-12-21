@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The keys of the pointer module (modules/pointer.js): what shaking the mouse does, and a larger pointer on a dense
-     screen. The pointer's look is GNOME's own key, cursor-theme in org.gnome.desktop.interface, which the theme
-     writes (ame desktop pointer). -->
+<!-- The keys of the pointer module (modules/pointer.js): what shaking the mouse does, a larger pointer on a dense
+     screen, the pointer stepping aside while you type, and the pointer finding its way between screens of different
+     sizes. The pointer's look is GNOME's own key, cursor-theme in org.gnome.desktop.interface, which the theme writes
+     (ame desktop pointer). -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.amethystora-ui.pointer" path="/org/gnome/shell/extensions/amethystora-ui/pointer/">
     <key name="shake" type="s">
@@ -18,6 +19,25 @@
       <default>true</default>
       <summary>A larger pointer on dense screens</summary>
       <description>On a screen with small pixels shown at 100%, the pointer is drawn one size larger (32 in place of 24). A size chosen in Settings is kept.</description>
+    </key>
+    <key name="hide-typing" type="b">
+      <default>true</default>
+      <summary>The pointer steps aside while you type</summary>
+      <description>When you start typing, the pointer hides; it is back as soon as the mouse, the touchpad, a pen or a finger is used. Only the kind of device used last is known, never a key. Hiding is not a move, so nothing that follows the pointer reacts.</description>
+    </key>
+    <key name="edges" type="b">
+      <default>true</default>
+      <summary>Screens of different heights line up</summary>
+      <description>With screens of different sizes side by side, pushing the pointer into an edge that has no screen beside it puts it at the nearest point that has one, so it is not stuck there. Nothing is made, and nothing runs, with one screen or with screens whose edges line up.</description>
+    </key>
+    <key name="edges-mode" type="s">
+      <choices>
+        <choice value="nearest"/>
+        <choice value="proportion"/>
+      </choices>
+      <default>'nearest'</default>
+      <summary>How the pointer crosses between screens that do not line up</summary>
+      <description>nearest puts a pointer that is pushed into an edge with no screen beside it at the nearest point that has one, and leaves a crossing where the screens do meet as it is. proportion carries every crossing between two screens whose edges differ to the same proportion of the other screen's edge.</description>
     </key>
   </schema>
 </schemalist>

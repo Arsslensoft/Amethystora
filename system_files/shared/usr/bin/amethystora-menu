@@ -10,6 +10,7 @@
 #   amethystora-menu keys       the keybinding cheatsheet
 #   amethystora-menu webapps    install or remove a web app
 #   amethystora-menu system     lock, log out, restart, shut down
+#   amethystora-menu commands   everything `ame` does: type to find it, each line shows the command it runs
 #
 # Opened from a keybinding there is no terminal attached, so it reopens itself in one.
 
@@ -121,9 +122,65 @@ system_menu() {
     esac
 }
 
+# Every `ame` command, made from the recipes themselves (amethystora-menu-index) so that it is never out of date. A line is what the
+# command does and the command it runs; typing narrows the list, Enter runs it (asking for the arguments it cannot do without),
+# and what runs is `ame` with those words and nothing else
+commands_menu() {
+    local index line group command needs count many usage desc choice args i found=-1
+    local -a lines shown words run
+    heading "Everything the system does"
+    if ! index="$(/usr/libexec/amethystora-menu-index)"; then
+        echo "The list of commands could not be made."
+        read -rsn1 -p "Press a key to go back" || true
+        back
+        return
+    fi
+    mapfile -t lines <<<"${index}"
+    for line in "${lines[@]}"; do
+        IFS=$'\t' read -r group command needs count many usage desc <<<"${line}"
+        [[ "${usage}" == - ]] && usage=""
+        shown+=("${desc}  ·  ${command}${usage:+ ${usage}}")
+    done
+    choice="$(printf '%s\n' "${shown[@]}" | choose "Type what you want to do; Enter runs the command shown" || true)"
+    # Esc, or nothing that matched: nothing is run. (A menu entered from here that comes back returns to this line, never to a run.)
+    [[ -n ${choice} ]] || { back; return; }
+    for i in "${!shown[@]}"; do
+        if [[ "${shown[i]}" == "${choice}" ]]; then
+            found="${i}"
+            break
+        fi
+    done
+    [[ ${found} -ge 0 ]] || { back; return; }
+    IFS=$'\t' read -r group command needs count many usage desc <<<"${lines[found]}"
+    read -ra run <<<"${command}"
+    words=()
+    if [[ ${needs} == 1 ]]; then
+        args="$(gum input --width 80 --placeholder "${usage}" --header "${command}")" || { back; return; }
+        [[ -n ${args} ]] || { back; return; }
+        if [[ ${many} == 1 ]]; then
+            read -ra words <<<"${args}"
+        elif [[ ${count} == 1 ]]; then
+            # One argument: what is typed, spaces and all, is that one word
+            words=("${args}")
+        else
+            read -ra words <<<"${args}"
+            if ((${#words[@]} > count)); then
+                echo "${command} takes ${count} words: ${usage}"
+                read -rsn1 -p "Press a key to go back" || true
+                back
+                return
+            fi
+        fi
+    fi
+    echo "Runs: ${command}${words[*]:+ ${words[*]}}"
+    "${run[@]}" "${words[@]}" || true
+    read -rsn1 -p "Press a key to go back" || true
+    back
+}
+
 main_menu() {
     local choice problem idea
-    local -a entries=("Theme" "Background" "Keybindings" "Control" "Manual" "Web apps" "Apps and system commands" "System")
+    local -a entries=("Theme" "Background" "Keybindings" "Control" "Manual" "Web apps" "Everything the system does" "System")
     # Only while the agentic features are on (ame agent toggle)
     if amethystora-agent status >/dev/null 2>&1; then
         entries=("Ask an agent" "Diagnose a problem" "Make a widget" "${entries[@]}")
@@ -153,12 +210,7 @@ main_menu() {
         Control) setsid -f amethystora-control >/dev/null 2>&1 ;;
         Manual) setsid -f amethystora-manual >/dev/null 2>&1 ;;
         "Web apps") webapps_menu ;;
-        "Apps and system commands")
-            # Every `ame` command, in its group: the full list, which stays right as commands come
-            # and go with the image
-            ame --list --list-submodules
-            back
-            ;;
+        "Everything the system does") commands_menu ;;
         System) system_menu ;;
         *) exit 0 ;;
     esac
@@ -171,6 +223,7 @@ case "${1:-}" in
     keys | keybindings) DIRECT=true keys_menu ;;
     webapps | webapp) DIRECT=true webapps_menu ;;
     system) DIRECT=true system_menu ;;
-    -h | --help | help) sed -n '3,15p' "$0" | sed 's/^# \?//' ;;
+    commands | everything) DIRECT=true commands_menu ;;
+    -h | --help | help) sed -n '3,16p' "$0" | sed 's/^# \?//' ;;
     *) die "unknown menu: $1" ;;
 esac

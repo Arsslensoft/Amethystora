@@ -9,6 +9,11 @@
 //
 // With the key sounding-apps (on), the rows also say which app is really making sound: GNOME's mixer does not tell a
 // paused stream from a playing one, so pactl is asked, while quick settings is open and never otherwise (quick/sounding.js).
+//
+// Each app its own speaker (R8-10, the key app-outputs, on): with more than one output, a row's output button shows the
+// outputs on a line of their own under it; picking one sends that app's streams there (`pactl move-sink-input`), and WirePlumber's
+// own stream restore remembers it for the app; Default lets go of it (`pw-metadata -d`), so the app follows the system's
+// output again. The output each stream plays through is what pactl says, asked as for sounding-apps, only while open.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -33,6 +38,7 @@ const MOST_SEGMENTS = 3;
 // The shell itself, and the volume controls GNOME's own input slider also leaves out (they show a level, not sound)
 const SKIPPED = ['org.gnome.Shell', 'org.gnome.VolumeControl', 'org.PulseAudio.pavucontrol'];
 const PACTL = ['/usr/bin/pactl', '-f', 'json', 'list', 'sink-inputs'];
+const PW_METADATA = '/usr/bin/pw-metadata';
 // A change of the streams is read this long after the last one (ms): a slider being dragged changes one many times
 const ASK_SETTLE_MS = 400;
 
@@ -127,7 +133,12 @@ export class VolumeBlock {
                 if (this._more.visible || [...this._rows.values()].some(row => row.streams.some(stream => stream.id === id)))
                     this._queue();
             },
-            'active-output-update', () => this._queue(),
+            'active-output-update', () => {
+                this._queue();
+                // The streams that follow the system moved with it
+                if (this._appOutputs())
+                    this._askSoon();
+            },
             'output-added', () => this._queue(),
             'output-removed', () => this._queue(),
             this);
@@ -184,6 +195,7 @@ export class VolumeBlock {
         this._asks?.cancel();
         this._asks = null;
         this._said.clear();
+        this._askedFor = null;
         if (this._later) {
             global.compositor.get_laters().remove(this._later);
             this._later = 0;
@@ -199,10 +211,20 @@ export class VolumeBlock {
         return this._settings?.get_boolean('sounding-apps') ?? false;
     }
 
+    _appOutputs() {
+        return this._settings?.get_boolean('app-outputs') ?? false;
+    }
+
+    // pactl is asked for either: which app sounds, or, while there are apps and outputs to choose between, which output
+    // each app plays through
+    _asking() {
+        return this._sounding() || (this._appOutputs() && this._rows.size > 0 && (this._outputs()?.length ?? 0) >= 2);
+    }
+
     // Asks pactl what each stream is, in a moment, one at a time. It names the streams and says which are paused; the
     // answer is kept in memory only as those three things, and only until quick settings closes.
     _askSoon(delay = ASK_SETTLE_MS) {
-        if (!this._sounding() || !this._mixer)
+        if (!this._asking() || !this._mixer)
             return;
         if (this._askTimer)
             GLib.source_remove(this._askTimer);
@@ -259,7 +281,8 @@ export class VolumeBlock {
         for (const stream of this._mixer.get_sink_inputs()) {
             if (!isAppStream(stream))
                 continue;
-            const said = this._said.get(stream.index) ?? null;
+            // What pactl said names and pauses rows only while sounding-apps asks for it
+            const said = this._sounding() ? this._said.get(stream.index) ?? null : null;
             // The id the portal wrote for a sandboxed app (a program outside a sandbox could write any, as it could set its
             // own id), else the one the stream says, and the launcher of the program that plays when neither is there
             const appId = said?.app || stream.get_application_id() || '';
@@ -298,9 +321,9 @@ export class VolumeBlock {
             else
                 this._rows.set(app.key, this._row(app));
             this._setPaused(this._rows.get(app.key), app.paused);
-            const box = this._rows.get(app.key).box;
-            if (this._rowBox.get_child_at_index(i) !== box)
-                this._rowBox.set_child_at_index(box, i);
+            const outer = this._rows.get(app.key).outer;
+            if (this._rowBox.get_child_at_index(i) !== outer)
+                this._rowBox.set_child_at_index(outer, i);
         });
         this._more.visible = apps.length > MOST_ROWS;
         if (this._more.visible)
@@ -308,7 +331,20 @@ export class VolumeBlock {
         this.block.visible = apps.length > 0;
         if (!this.block.visible)
             return;
-        this._updatePicker();
+        // The outputs are listed once for the picker and every row
+        const outputs = this._outputs() ?? [];
+        this._updatePicker(outputs);
+        for (const row of this._rows.values())
+            this._syncRowOutput(row, outputs);
+        // A stream pactl has not been asked about yet: asked once, so that its row says where it plays
+        if (this._appOutputs()) {
+            this._askedFor ??= new Set();
+            const fresh = apps.flatMap(app => app.streams.map(stream => stream.index)).filter(index => !this._askedFor.has(index));
+            if (fresh.length > 0) {
+                fresh.forEach(index => this._askedFor.add(index));
+                this._askSoon();
+            }
+        }
         const current = this._currentOutput();
         this._footer.visible = Boolean(current);
         if (current)
@@ -358,7 +394,12 @@ export class VolumeBlock {
             y_align: Clutter.ActorAlign.CENTER});
         box.add_child(mute);
 
-        const row = {key: app.key, name: app.name, streams: [], box, slider, mute, muteIcon, setting: false, said};
+        // The row's line, and under it, while its output button is pressed, the outputs
+        const outer = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true});
+        outer.add_child(box);
+        const row = {key: app.key, name: app.name, streams: [], outer, box, slider, mute, muteIcon, setting: false, said};
+        if (this._appOutputs())
+            this._addRowOutput(row);
         const max = () => this._mixer?.get_vol_max_norm() ?? 65536;
         row.sync = () => {
             const [first] = row.streams;
@@ -392,7 +433,7 @@ export class VolumeBlock {
         };
         mute.connect('clicked', () => row.toggleMute());
         this._setStreams(row, app.streams);
-        this._rowBox.add_child(box);
+        this._rowBox.add_child(outer);
         return row;
     }
 
@@ -422,8 +463,124 @@ export class VolumeBlock {
             return;
         for (const stream of row.streams)
             stream.disconnectObject(row);
-        row.box.destroy();
+        row.outer.destroy();
         this._rows.delete(key);
+    }
+
+    // --- Each app its own speaker ----------------------------------------------------------------------------------
+
+    // The output button after the mute button, and the outputs on a line of their own under the row while it is checked
+    _addRowOutput(row) {
+        const icon = new St.Icon({icon_name: 'audio-speakers-symbolic', icon_size: 16});
+        const button = new St.Button({style_class: 'amethystora-quick-mute amethystora-quick-app-output', child: icon,
+            can_focus: true, toggle_mode: true, y_align: Clutter.ActorAlign.CENTER, visible: false});
+        const choices = new St.BoxLayout({style_class: 'amethystora-quick-outputs amethystora-quick-app-outputs',
+            x_expand: true, visible: false});
+        row.outer.add_child(choices);
+        row.box.add_child(button);
+        button.connect('notify::checked', () => {
+            choices.visible = button.checked;
+        });
+        row.output = {button, icon, choices, key: null};
+    }
+
+    // The output an app's first stream plays through now, as pactl said: a device of GNOME's list, or null
+    _rowDevice(row, outputs) {
+        const sink = this._said.get(row.streams[0]?.index)?.sink ?? null;
+        if (sink === null)
+            return null;
+        return outputs.find(device => this._mixer.get_stream_from_device(device)?.index === sink) ?? null;
+    }
+
+    _syncRowOutput(row, outputs = this._outputs() ?? []) {
+        if (!row.output)
+            return;
+        const {button, icon, choices} = row.output;
+        button.visible = outputs.length >= 2;
+        if (!button.visible) {
+            button.checked = false;
+            return;
+        }
+        const device = this._rowDevice(row, outputs);
+        const key = JSON.stringify([outputs.map(each => [each.get_id(), outputName(each)]), device?.get_id() ?? null]);
+        if (key === row.output.key)
+            return;
+        row.output.key = key;
+        // The device's icon in its symbolic form, as the rest of quick settings draws them; a speaker when it has none
+        const names = device?.get_gicon?.()?.get_names?.() ?? [];
+        icon.gicon = new Gio.ThemedIcon({names: [...names.map(name => name.endsWith('-symbolic') ? name : `${name}-symbolic`),
+            'audio-speakers-symbolic']});
+        button.accessible_name = device
+            ? _('Output of %s: %s').format(row.name, outputName(device))
+            : _('Output of %s').format(row.name);
+        choices.destroy_all_children();
+        const labels = outputLabels(outputs.map(outputName));
+        for (const [i, each] of outputs.entries()) {
+            const choice = new St.Button({style_class: 'amethystora-quick-output', label: labels[i],
+                accessible_name: outputName(each), can_focus: true});
+            choice.get_child()?.clutter_text?.set({ellipsize: Pango.EllipsizeMode.END});
+            if (each === device)
+                choice.add_style_pseudo_class('checked');
+            const id = each.get_id();
+            choice.connect('clicked', () => this._sendApp(row, id));
+            choices.add_child(choice);
+        }
+        // Lets go of the app's own output: it follows the system's again
+        const free = new St.Button({style_class: 'amethystora-quick-output', label: _('Default'),
+            accessible_name: _('%s follows the system\'s output').format(row.name), can_focus: true});
+        free.connect('clicked', () => this._freeApp(row));
+        choices.add_child(free);
+    }
+
+    _run(argv) {
+        return new Promise(resolve => {
+            try {
+                const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+                process.wait_async(null, (p, result) => {
+                    try {
+                        resolve(p.wait_finish(result) && p.get_successful());
+                    } catch {
+                        resolve(false);
+                    }
+                });
+            } catch (e) {
+                console.debug(`Amethystora UI: ${argv[0]} did not start: ${e.message}`);
+                resolve(false);
+            }
+        });
+    }
+
+    // Each stream of the app to that output; the sound server's stream restore remembers it for the app
+    async _sendApp(row, id) {
+        const device = this._mixer?.lookup_output_id(id);
+        // By the output's number: pactl is never given a name, which it could read as an option or as a number
+        const sink = device ? this._mixer.get_stream_from_device(device)?.index : null;
+        if (!Number.isInteger(sink) || sink < 0)
+            return false;
+        const done = await Promise.all(row.streams.map(stream =>
+            this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), String(sink)])));
+        // The row may have gone meanwhile (the app stopped, the menu closed)
+        if (row.output && [...(this._rows?.values() ?? [])].includes(row))
+            row.output.button.checked = false;
+        this._askSoon(0);
+        return done.every(Boolean);
+    }
+
+    // The app's own output let go of: its streams follow the system's output again
+    async _freeApp(row) {
+        const nodes = row.streams.map(stream => this._said.get(stream.index)?.node).filter(node => node !== null && node !== undefined);
+        // Pressed before pactl has said what the streams are (a moment after the menu opens): ask now, and keep the choices
+        // open, so that the second press does what this one could not
+        if (nodes.length === 0 && !row.streams.some(stream => this._said.has(stream.index))) {
+            this._askSoon(0);
+            return false;
+        }
+        const done = await Promise.all(nodes.flatMap(node => ['target.object', 'target.node'].map(key =>
+            this._run([PW_METADATA, '-d', String(node), key]))));
+        if (row.output && [...(this._rows?.values() ?? [])].includes(row))
+            row.output.button.checked = false;
+        this._askSoon(0);
+        return nodes.length > 0 && done.some(Boolean);
     }
 
     // GNOME's own outputs, as its volume slider lists them, and the one sound goes to now
@@ -447,8 +604,7 @@ export class VolumeBlock {
     }
 
     // The buttons are made again only when the outputs or the one in use changed
-    _updatePicker() {
-        const outputs = this._outputs() ?? [];
+    _updatePicker(outputs = this._outputs() ?? []) {
         const currentId = this._currentOutput()?.get_id();
         const pickerKey = JSON.stringify([outputs.map(device => [device.get_id(), outputName(device)]), currentId]);
         if (pickerKey === this._pickerKey)
@@ -504,7 +660,7 @@ export class VolumeBlock {
     // The rows as they are shown, in order: {name, paused}
     shownRows() {
         return [...this._rows.values()]
-            .sort((a, b) => this._rowBox.get_children().indexOf(a.box) - this._rowBox.get_children().indexOf(b.box))
+            .sort((a, b) => this._rowBox.get_children().indexOf(a.outer) - this._rowBox.get_children().indexOf(b.outer))
             .map(row => ({name: row.name, paused: !!row.said?.visible}));
     }
 
@@ -531,6 +687,22 @@ export class VolumeBlock {
         if (device)
             this._pick(device.get_id());
         return Boolean(device);
+    }
+
+    // The output an app's row says it plays through, and sending it elsewhere, by the names they show
+    appOutput(name) {
+        const row = this._rowNamed(name);
+        if (!row?.output)
+            return null;
+        const device = this._rowDevice(row, this._outputs() ?? []);
+        return {button: row.output.button.visible, output: device ? outputName(device) : null,
+            choices: row.output.choices.get_children().map(choice => choice.accessible_name)};
+    }
+
+    sendApp(name, output) {
+        const row = this._rowNamed(name);
+        const device = (this._outputs() ?? []).find(each => outputName(each) === output);
+        return row && device ? this._sendApp(row, device.get_id()) : Promise.resolve(false);
     }
 
     footer() {

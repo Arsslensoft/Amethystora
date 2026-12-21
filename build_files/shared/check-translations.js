@@ -32,7 +32,7 @@ const appsDir = appsAt >= 0 ? args[appsAt + 1] : path.join(__dirname, '..', '..'
 const root = args.find((arg, at) => !arg.startsWith('--') && (poAt < 0 || at !== poAt + 1) && (appsAt < 0 || at !== appsAt + 1)) || '/';
 
 const APPS = ['amethystora-manual', 'amethystora-security', 'amethystora-update', 'amethystora-logs', 'amethystora-notes', 'amethystora-control',
-    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help'];
+    'amethystora-backups', 'amethystora-vault', 'amethystora-phone', 'amethystora-shelf', 'amethystora-trim', 'amethystora-help', 'amethystora-phone-setup'];
 
 // --- Messages, as common/src/i18n.rs reads them ------------------------------------------------------
 //
@@ -155,11 +155,12 @@ const DATA = {
     'amethystora-control': () => [...launcher('amethystora-control'), ...launcher('zz-amethystora-open-anything')],
     'amethystora-backups': () => launcher('amethystora-backups'),
     'amethystora-vault': () => launcher('amethystora-vault'),
-    // ...and the launcher of sending files to it from Files, which has no app of its own
-    'amethystora-phone': () => [...launcher('amethystora-phone'), ...launcher('amethystora-phone-send')],
+    // ...and the launchers of sending files to it from Files and of the share sheet, which have no app of their own
+    'amethystora-phone': () => [...launcher('amethystora-phone'), ...launcher('amethystora-phone-send'), ...launcher('amethystora-share')],
     'amethystora-shelf': () => launcher('amethystora-shelf'),
     'amethystora-trim': () => launcher('amethystora-trim'),
     'amethystora-help': () => launcher('amethystora-help'),
+    'amethystora-phone-setup': () => launcher('amethystora-phone-setup'),
 };
 
 // The title of every page of the manual that some language has no manual/<language>/<page>.md of
@@ -328,7 +329,9 @@ const PYTHON = ['usr/libexec/amethystora-text-shortcuts',
     // Bring everything from your old computer (R7-48)
     'usr/libexec/amethystora-bring-over', 'usr/libexec/amethystora-move-in',
     // For developers: a service in one line and which port holds what (ame dev service, ports), and the graphics card in a container (ame dev gpu)
-    'usr/libexec/amethystora-dev-services', 'usr/libexec/amethystora-gpu-compute'];
+    'usr/libexec/amethystora-dev-services', 'usr/libexec/amethystora-gpu-compute',
+    // Settings with a past (R8-17): the History's titles, who and what was there before, in the language of the account
+    'usr/libexec/amethystora-settings-history'];
 const SHELL = ['usr/libexec/amethystora-security-status', 'usr/libexec/amethystora-app-permissions', 'usr/libexec/amethystora-layout-offer',
     'usr/libexec/amethystora-control-list', 'usr/libexec/amethystora-security-config', 'usr/libexec/amethystora-hardening',
     'usr/libexec/amethystora-phone-link-notice', 'usr/libexec/amethystora-deja-dup-notice', 'usr/libexec/amethystora-widgets-moved-notice',

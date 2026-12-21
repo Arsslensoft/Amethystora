@@ -8,7 +8,7 @@
 #   - Glance on a file Files found, the keys turning each part off at once, the overview, ten disables and enables,
 #     and nothing left running once the card is closed.
 # The lab draws without a GPU, where GNOME turns animations off by itself: the motion steps are suite 33's.
-# vmlab-paths: @ui/extension.js @ui/*search* @ui/*fuzzy* @sf/*themed/shell-search* @sf/*just/desktop.just @sf/usr/libexec/amethystora-file-find @sf/usr/share/glib-2.0/schemas/zz1* @ui/modules/search/photos.js @sf/usr/libexec/amethystora-photos @ui/modules/search/putawayProvider.js
+# vmlab-paths: @ui/extension.js @ui/*search* @ui/*fuzzy* @sf/*themed/shell-search* @sf/*just/desktop.just @sf/usr/libexec/amethystora-file-find @sf/usr/share/glib-2.0/schemas/zz1* @ui/modules/search/photos.js @sf/usr/libexec/amethystora-photos @ui/modules/search/putawayProvider.js @ui/modules/tiling/whole.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -190,9 +190,9 @@ gs set org.gnome.desktop.search-providers disabled "['org.mozilla.firefox.deskto
 # --- 1: the providers, in order -------------------------------------------------------------------------------------
 same "1 the search is not degraded" "$(q .degraded)" false
 # Times anywhere and Remind me (the time group) are on as the image ships; bookmarks, notes and meaning are off
-same "1 the overview's controller holds Amethystora's fourteen, in their places" \
+same "1 the overview's controller holds Amethystora's fifteen, in their places" \
     "$(ev "Main.overview.searchController._searchResults._providers.map(p => p.id).filter(id => id.startsWith('amethystora-')).join(' ')")" \
-    "amethystora-clipboard amethystora-answers amethystora-times amethystora-remind amethystora-words amethystora-timer amethystora-put-away amethystora-settings amethystora-windows amethystora-remembered amethystora-plugins amethystora-games amethystora-manual amethystora-agent"
+    "amethystora-clipboard amethystora-answers amethystora-times amethystora-remind amethystora-words amethystora-timer amethystora-put-away amethystora-measure amethystora-settings amethystora-windows amethystora-remembered amethystora-plugins amethystora-games amethystora-manual amethystora-agent"
 
 # --- 2: place and width, at scale 1 and 2 ---------------------------------------------------------------------------
 place_ok() {
@@ -470,7 +470,7 @@ to_first_file() { keys down; for _ in $(seq 12); do on_file && return 0; keys do
 if wait_for 120 files_found; then
     ok "14 Files found both pictures"
     to_first_file
-    same "14 the file's hint" "$(q '[.sections[].rows[] | select(.hint == "Space previews")][0].title' | cut -c1-14)" "vmlab-glance-1"
+    same "14 the file's hint" "$(q '[.sections[].rows[] | select((.hint // "") | startswith("Space previews"))][0].title' | cut -c1-14)" "vmlab-glance-1"
     # The hint goes with its row: a new search destroys the row, and the next file row must get a hint of its own (adding
     # the destroyed one took the shell down, on the real machine)
     search "vmlab-nothing-is-called-this"
@@ -478,7 +478,7 @@ if wait_for 120 files_found; then
     check "14 another search takes the file rows away" soon 10 no_rows
     wait_for 60 files_found
     to_first_file
-    same "14 ...and the file's hint comes back, on a new row" "$(q '[.sections[].rows[] | select(.hint == "Space previews")][0].title' | cut -c1-14)" "vmlab-glance-1"
+    same "14 ...and the file's hint comes back, on a new row" "$(q '[.sections[].rows[] | select((.hint // "") | startswith("Space previews"))][0].title' | cut -c1-14)" "vmlab-glance-1"
     keys space
     check "14 Space opens the previewer" soon 10 previewer
     same "14 the tiling has not taken the previewer" "$(ev "global.display.get_tab_list(0, null).some(w => w.get_sandboxed_app_id() === 'org.gnome.NautilusPreviewer' && ${UI}.get('tiling').engine?.isTiled(w))")" false
@@ -494,7 +494,7 @@ if wait_for 120 files_found; then
     gs set "${SEARCH}" glance false
     files_found
     to_first_file
-    same "15 glance off: no Space previews hint" "$(q '[.sections[].rows[] | select(.hint == "Space previews")] | length')" 0
+    same "15 glance off: no Space previews hint" "$(q '[.sections[].rows[] | select((.hint // "") | startswith("Space previews"))] | length')" 0
     keys space
     if soon 3 previewer; then not_ok "15 glance off: Space opened the previewer"; else ok "15 glance off: Space shows no preview"; fi
     goes_on() { [[ "$(ev "Main.overview.searchEntry.get_text()")" == *' ' ]] && card_open; }

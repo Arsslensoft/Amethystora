@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Force quit (modules/quit.js): the key of the list of running apps, and GNOME's not-responding dialog in the image's
-     look. `ame desktop force-quit on|off`, `ame desktop frozen-dialog on|off` and Control write them; the setup file keeps
-     the key with the other keybindings and frozen-dialog in its quit area. -->
+<!-- Force quit (modules/quit.js): the key of the list of running apps, GNOME's not-responding dialog in the image's
+     look, and its first half minute only greyed. `ame desktop force-quit on|off`, `ame desktop frozen-dialog on|off`,
+     `ame desktop frozen-gentle on|off` and Control write them; the setup file keeps the key with the other keybindings
+     and frozen-dialog and frozen-gentle in its quit area. unsaved-shutdown (R8-21, modules/quit/unsaved.js) is written by
+     `ame desktop unsaved-shutdown on|off`, Control and the setup file as well. -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.amethystora-ui.quit" path="/org/gnome/shell/extensions/amethystora-ui/quit/">
     <key name="force-quit" type="as">
@@ -13,6 +15,16 @@
       <default>true</default>
       <summary>The not-responding dialog in the image's look</summary>
       <description>GNOME's dialog over an app that stopped responding, with Wait first and, while the agentic features are on, Ask the agent why. Off, GNOME's own dialog as it is.</description>
+    </key>
+    <key name="frozen-gentle" type="b">
+      <default>true</default>
+      <summary>Wait half a minute before asking about an app that stopped responding</summary>
+      <description>For its first 30 seconds a window that stopped responding only greys a little, under a chip that counts and offers Quit, and takes no focus; then the not-responding question shows. Off, the question shows at once.</description>
+    </key>
+    <key name="unsaved-shutdown" type="b">
+      <default>true</default>
+      <summary>Nothing unsaved at shutdown</summary>
+      <description>Power off, Restart and Log out show, under GNOME's list of the apps that hold things up, each app's windows as pictures with the reason the app gave, and Show: it cancels the question and takes you to that window, the next one at each press, so you can save first. Nothing is closed or kept. Off, GNOME's own list of names.</description>
     </key>
   </schema>
 </schemalist>

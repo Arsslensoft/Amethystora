@@ -13,7 +13,7 @@
 #
 # Each entry is made by item():
 #
-#   {page, id, kind, group, title, text, state, detail, available, reason, manual, usage, choices, ...}
+#   {page, id, kind, group, title, text, state, detail, available, reason, fix, manual, usage, choices, ...}
 #
 # where kind is switch (its choices are on and off), choice, range, action, link, themes, theme-maker, wallpapers,
 # widgets, webapps, shortcuts, trust-image or setup, each of which the window knows how to draw. A choice is
@@ -124,12 +124,15 @@ CHOICES=()
 # Set before item() and cleared by it: an action's command, whether it opens in a terminal and the words
 # on its button, what else the window needs to draw the entry (a JSON object), why it is not available
 # here, a sentence under its state, and the command to type for the same thing in a terminal. GROUP, the
-# sub-heading on the page, stays until it is set again.
+# sub-heading on the page, stays until it is set again. FIX is the one step that makes an entry available again
+# (R8-16), said beside its reason: entry:ID, the entry of this list that it waits for, or security:PAGE, the page of
+# Security whose switch it needs (the window only opens Security; it never changes a security setting).
 COMMAND=()
 TERMINAL=true
 BUTTON=""
 EXTRA=""
 REASON=""
+FIX=""
 DETAIL=""
 GROUP=""
 USAGE=""
@@ -155,7 +158,7 @@ item() {
     # Neither separator may be in a field or a command word (the choices were cleaned as they were made, and
     # hold the unit separator on purpose)
     local -a own=("${page}" "${id}" "${kind}" "${GROUP}" "${title}" "${text}" "${state}" "${DETAIL}" "${REASON}"
-        "${manual}" "${USAGE}" "${BUTTON}" "${TERMINAL}" "${extra}")
+        "${manual}" "${USAGE}" "${BUTTON}" "${TERMINAL}" "${extra}" "${FIX}")
     local -a words=("${COMMAND[@]}")
     own=("${own[@]//[$'\x1e\x1f']/}")
     words=("${words[@]//[$'\x1e\x1f']/}")
@@ -168,6 +171,7 @@ item() {
     BUTTON=""
     EXTRA=""
     REASON=""
+    FIX=""
     DETAIL=""
     USAGE=""
 }
@@ -414,6 +418,8 @@ gsettings_read animations org.gnome.desktop.interface enable-animations
 # The layout switch, which was read here one process late in the list and took the list over a second with many apps
 gsettings_read tiling org.gnome.shell.extensions.amethystora-ui.tiling enabled
 gsettings_read windows org.gnome.shell.extensions.amethystora-ui.windows
+# The strip's ways of rounds 8 and 9 (ame desktop strip), all keys of the tiling's schema
+gsettings_read strip org.gnome.shell.extensions.amethystora-ui.tiling
 # GNOME's own window settings (ame desktop window-settings)
 gsettings_read wm-prefs org.gnome.desktop.wm.preferences
 read_in_background mutter "${NO_BUS[@]}" gsettings list-recursively org.gnome.mutter
@@ -427,6 +433,15 @@ gsettings_read access org.gnome.shell.extensions.amethystora-ui.access
 gsettings_read touch org.gnome.shell.extensions.amethystora-ui.touch
 gsettings_read hints org.gnome.shell.extensions.amethystora-ui.hints enabled
 gsettings_read app-grid org.gnome.shell.extensions.amethystora-ui.appgrid recent
+# Rounds 8 and 9, the look group: icon plates (R8-20)
+gsettings_read icon-plates org.gnome.shell.extensions.amethystora-ui.appgrid plates
+gsettings_read hide-typing org.gnome.shell.extensions.amethystora-ui.pointer hide-typing
+# Rounds 8 and 9, the later group: edges that line up (R8-08)
+gsettings_read pointer-edges org.gnome.shell.extensions.amethystora-ui.pointer edges
+gsettings_read pointer-edges-mode org.gnome.shell.extensions.amethystora-ui.pointer edges-mode
+gsettings_read search-actions org.gnome.shell.extensions.amethystora-ui.search actions
+gsettings_read short-way org.gnome.shell.extensions.amethystora-ui.hints short-way
+gsettings_read measure org.gnome.shell.extensions.amethystora-ui.screenshot measure
 gsettings_read sound org.gnome.desktop.sound
 gsettings_read audio org.gnome.shell.extensions.amethystora-ui.audio
 read_in_background sink pactl get-default-sink
@@ -508,6 +523,8 @@ gsettings_read kb-input org.gnome.desktop.input-sources
 gsettings_read kb-keyboard org.gnome.desktop.peripherals.keyboard
 gsettings_read kb-paste org.gnome.desktop.interface gtk-enable-primary-paste
 gsettings_read kb-super org.gnome.shell.extensions.amethystora-ui.keys super-alone
+gsettings_read kb-leader org.gnome.shell.extensions.amethystora-ui.keys leader
+gsettings_read kb-lookup org.gnome.shell.extensions.amethystora-ui.keys look-up
 gsettings_read kb-accents org.gnome.shell.extensions.amethystora-ui.typing accents
 # The resting screen and the living wallpaper (R6-06, R6-07)
 gsettings_read rest org.gnome.shell.extensions.amethystora-ui.rest
@@ -521,6 +538,9 @@ read_in_background app-looks /usr/libexec/amethystora-app-look list --json
 read_in_background startup /usr/libexec/amethystora-startup list --json
 read_in_background tidy-downloads systemctl --user is-enabled amethystora-tidy-downloads.timer
 gsettings_read backup-disk org.gnome.shell.extensions.amethystora-ui.backupdisk ask
+# Your settings' history and the setup file applied when saved (R8-17, R9-11)
+gsettings_read setup-keys org.gnome.shell.extensions.amethystora-ui.setup
+read_in_background settings-history /usr/libexec/amethystora-settings-history list --json
 gsettings_in_background
 # Each is waited for where it is first read (need)
 
@@ -874,8 +894,21 @@ USAGE="ame desktop mono-font FAMILY"
 item appearance mono-font choice "${ gettext "Monospace font"; }" \
     "${ gettext "The font of the terminal, of code and of Text Editor."; }" "${MONO_SET}" styles#fonts
 
+# Type that looks right (R9-03): how letters are drawn, one choice for every screen (the account's file, as the theme library reads it)
+LETTERS=balanced
+[[ "$(head -n1 "${CONFIG_DIR}/letters" 2>/dev/null)" == @(sharp|print) ]] && LETTERS="$(head -n1 "${CONFIG_DIR}/letters")"
+choice sharp "${ gettext "Sharp"; }" "${ gettext "Thin strokes snapped to the pixels: crisp on a dense screen, light on a plain one."; }" false \
+    ame desktop letters sharp
+choice balanced "${ gettext "Balanced"; }" "${ gettext "As the image draws them."; }" false ame desktop letters balanced
+choice print "${ gettext "Like print"; }" "${ gettext "Fuller strokes, as some other systems draw them: easier for long reading. Complete after you log in again."; }" false \
+    ame desktop letters print
+USAGE="ame desktop letters sharp|balanced|print"
+item appearance letters choice "${ gettext "How letters are drawn"; }" \
+    "${ gettext "On every screen. This window shows the change as you pick."; }" "${LETTERS}" styles#how-letters-are-drawn
+
 if [[ -z "${THEME}" ]]; then
     REASON="${ gettext "Pick a theme first: each theme has wallpapers of its own."; }"
+    FIX=entry:theme
 fi
 CURRENT_PICTURE="${ readlink "${CURRENT_BACKGROUND}" 2>/dev/null || true; }"
 OPENING="${ first_path "${CURRENT_THEME_DIR}/backgrounds.list"; }"
@@ -965,7 +998,7 @@ item appearance theme-maker theme-maker "${ gettext "Make a theme"; }" \
     "" make-a-theme#make-a-theme
 
 # A look in one file: shared any time; opened only while the account turned that on
-[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first."; }"
+[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first."; }" FIX=entry:theme
 COMMAND=(ame desktop theme share)
 TERMINAL=true
 BUTTON="${ gettext "Share"; }"
@@ -993,7 +1026,7 @@ OWN_PICTURE=""
 [[ -n "${THEME}" ]] && OWN_PICTURE="${ first_path "${ theme_source_dir "${THEME}"; }/backgrounds.list"; }"
 # A theme with no pictures of its own opens on the one drawn from its palette
 [[ -z "${OWN_PICTURE}" && -f "${CURRENT_THEME_DIR}/wallpaper.svg" ]] && OWN_PICTURE="${CURRENT_THEME_DIR}/wallpaper.svg"
-[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first: the drawings are in its colours."; }"
+[[ -n "${THEME}" ]] || REASON="${ gettext "Pick a theme first: the drawings are in its colours."; }" FIX=entry:theme
 need patterns
 mapfile -t -O "${#CHOICES[@]}" CHOICES < <(
     {
@@ -1008,7 +1041,7 @@ USAGE="ame desktop pattern PATTERN|shuffle|off"
 item appearance pattern wallpapers "${ gettext "Drawn wallpapers"; }" \
     "${ gettext "Seven patterns drawn in the theme's colours, drawn again when the theme or the accent changes. Daylight shows them at dawn, day, dusk and night."; }" \
     "${PATTERN_SET:-off}" wallpapers#drawn-wallpapers
-[[ -n "${PATTERN_SET}" ]] || REASON="${ gettext "Choose a drawn wallpaper first."; }"
+[[ -n "${PATTERN_SET}" ]] || REASON="${ gettext "Choose a drawn wallpaper first."; }" FIX=entry:pattern
 COMMAND=(ame desktop pattern shuffle)
 TERMINAL=false
 BUTTON="${ gettext "Shuffle"; }"
@@ -1038,7 +1071,7 @@ item appearance day-night choice "${ gettext "Light by day, dark by night"; }" \
     "${ gettext "A theme with a light and a dark side switches to its light side when the day starts and to its dark side when the night does."; }" \
     "${DAY_NIGHT}" wallpapers#light-by-day-dark-by-night
 for which in day night; do
-    [[ "${DAY_NIGHT}" == hours ]] || REASON="${ gettext "Choose Hours you choose first."; }"
+    [[ "${DAY_NIGHT}" == hours ]] || REASON="${ gettext "Choose Hours you choose first."; }" FIX=entry:day-night
     if [[ "${which}" == day ]]; then
         EXTRA="${| object min 0 max 23 step 1 unit '"h"' terminal false \
             command "${| words ame desktop day-night hours "{value}" "${NIGHT_STARTS}"; }"; }"
@@ -1203,6 +1236,12 @@ item appearance pause-on-unplug switch "${ gettext "Pause when the headphones co
     "${ gettext "Every player pauses when the headphones or a headset in use go away, so nothing plays out loud."; }" \
     "${ audio_onoff pause-on-unplug; }" sound#pause-when-the-headphones-come-off
 audio_reason
+switch_choices false ame desktop calls-to-headset
+USAGE="ame desktop calls-to-headset on|off"
+item appearance calls-to-headset switch "${ gettext "Calls to the headset"; }" \
+    "${ gettext "Whenever a headset is connected, a call's sound goes to it while music stays where it is. The sound server then sends that app's other sounds there too."; }" \
+    "${ audio_onoff calls-to-headset; }" sound#calls-to-the-headset
+audio_reason
 switch_choices false ame desktop clear-voice
 USAGE="ame desktop clear-voice on|off"
 item appearance clear-voice switch "${ gettext "Clear voice"; }" \
@@ -1230,7 +1269,7 @@ else
     REASON="${ gettext "No sound output is in use."; }"
 fi
 audio_reason
-[[ "${ audio_onoff sound-presets; }" == on ]] || REASON="${ gettext "Sound presets are off."; }"
+[[ "${ audio_onoff sound-presets; }" == on ]] || REASON="${ gettext "Sound presets are off."; }" FIX=entry:sound-presets
 choice flat "${ gettext "Flat"; }" "${ gettext "As it comes"; }" false ame desktop sound-preset flat
 choice laptop "${ gettext "Laptop"; }" "${ gettext "Fills out thin speakers"; }" false ame desktop sound-preset laptop
 choice speech "${ gettext "Speech"; }" "${ gettext "Voices and podcasts clearer"; }" false ame desktop sound-preset speech
@@ -1260,6 +1299,48 @@ USAGE="ame desktop tiling-settings"
 item desktop tiling-settings action "${ gettext "Tiling settings"; }" \
     "${ gettext "The gaps, the sizes windows step through, how the strip moves, every shortcut and the window rules."; }" "" \
     tiling#tiling-settings
+
+# The strip's ways of rounds 8 and 9 (ame desktop strip WHAT on|off), each a switch of the tiling's, under a heading of
+# their own; they apply once the layout is tiling again
+STRIP="${ said strip; }"
+strip_item() {
+    local what="$1" key="$2" title="$3" text="$4" anchor="$5"
+    [[ "${ ended strip; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+    [[ "${LAYOUT}" == tiling ]] || DETAIL="${ gettext "They apply once the layout is tiling again."; }"
+    switch_choices false ame desktop strip "${what}"
+    USAGE="ame desktop strip ${what} on|off"
+    item desktop "strip-${what}" switch "${title}" "${text}" \
+        "${ [[ "${ value_of "${STRIP}" "${key}" '(true|false)$'; }" == true ]] && echo on || echo off; }" "strip#${anchor}"
+}
+GROUP="${ gettext "The strip"; }"
+strip_item typing keep-typing-focus "${ gettext "No window steals your typing"; }" \
+    "${ gettext "A window you did not ask for that opens while you type waits on the strip; the pill says so, with Show."; }" \
+    no-window-steals-your-typing
+strip_item widths learn-widths "${ gettext "Each app opens at its own width"; }" \
+    "${ gettext "Give an app the same width twice and it is asked, once, whether to open at it from now on."; }" \
+    each-app-opens-at-its-own-width
+strip_item fold fold-idle "${ gettext "The far end folds away"; }" \
+    "${ gettext "Windows you have not used for hours fold into one stack at the end of a long strip; using one opens them out."; }" \
+    the-far-end-folds-away
+strip_item back back-after-jump "${ gettext "Back to where you were"; }" \
+    "${ gettext "When another app makes the strip jump, the pill offers the way back for a minute, and so does Super+Alt+Backspace."; }" \
+    back-to-where-you-were
+strip_item pairs pairs "${ gettext "Pairs stay together"; }" \
+    "${ gettext "Pair two neighbours from the window menu: focusing either shows both, and Super+R sizes them together."; }" \
+    pairs-stay-together
+strip_item whole whole-strip "${ gettext "The whole strip at once"; }" \
+    "${ gettext "Super+Alt+W, or four fingers pinched together, zoom the strip out until all of it fits: click a window or type to find one."; }" \
+    the-whole-strip-at-once
+strip_item drift wallpaper-drift "${ gettext "The wallpaper follows the strip"; }" \
+    "${ gettext "As the strip glides, the wallpaper moves a little the same way. Not with reduce motion or in the power saver."; }" \
+    the-wallpaper-follows-the-strip
+strip_item carry carry-drift "${ gettext "Carry it along the strip"; }" \
+    "${ gettext "Hold a file you drag out of an app at a side of the screen and the strip drifts that way, to drop it in a window further along."; }" \
+    carry-it-along-the-strip
+strip_item rest rest-hidden "${ gettext "Rest what you're not looking at"; }" \
+    "${ gettext "On battery, apps you choose in the window menu pause after five minutes off the screen. A paused app shows no new messages or notifications until you go back to it."; }" \
+    rest-what-youre-not-looking-at
+GROUP=""
 
 GROUP="${ gettext "Windows"; }"
 EXTRA='{"open": "manual"}'
@@ -1312,6 +1393,15 @@ win_item windows-dim dim "${ gettext "Dim the windows not in use"; }" \
 win_item windows-drop-down drop-down "${ gettext "Drop-down terminal"; }" \
     "${ gettext "Super+Alt+Return slides a terminal down from the top of the screen, and hides it again, still running."; }" \
     windows#drop-down-terminal false
+# Any app on the key (R9-10; offered, off: the terminal): asked in a terminal, a launcher or none
+COMMAND=(ame desktop windows drop-down-app)
+TERMINAL=true
+BUTTON="${ gettext "Choose…"; }"
+USAGE="ame desktop windows drop-down-app [LAUNCHER.desktop|terminal]"
+DROP_APP="$(grep -oE "[A-Za-z0-9_][A-Za-z0-9._+-]*[.]desktop" <<<"${ win drop-down-app; }" | head -n1 || true)"
+item desktop windows-drop-down-app action "${ gettext "An app on the drop-down key"; }" \
+    "${ gettext "Any app in the terminal's place: it drops down over the strip without taking a place on it, and goes back up on the same key. Empty is the terminal."; }" \
+    "${DROP_APP}" windows#any-app-as-a-drop-down
 win_item windows-scratchpad scratchpad "${ gettext "The scratchpad"; }" \
     "${ gettext "A window's menu can move it out of sight, to come back with the drop-down terminal."; }" \
     windows#drop-down-terminal true
@@ -1337,6 +1427,9 @@ win_item windows-recording-sizes recording-sizes "${ gettext "Sizes for recordin
     windows#sizes-for-recording false
 win_item windows-reopen reopen "${ gettext "Reopen the app you just closed"; }" \
     "${ gettext "Super+Alt+T opens it again, at its place; five back. Kept in memory only."; }" windows#reopen false
+win_item windows-come-back come-back "${ gettext "Come back to this"; }" \
+    "${ gettext "A window's menu offers Remind me: in an hour, tonight or tomorrow morning the window comes back, with a note that says why. Kept across a restart as the app and the time."; }" \
+    windows#come-back-to-this false
 win_item windows-hand-over hand-over "${ gettext "Hand a window over"; }"     "${ gettext "A window's menu pins that window alone until the screen is locked. A courtesy, not a security boundary."; }" people#hand-it-over false
 win_item windows-simple-desktop simple-desktop "${ gettext "A simple desktop"; }" \
     "${ gettext "Big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back."; }" people#a-simple-desktop false
@@ -1392,7 +1485,7 @@ item desktop window-settings-resize-right switch "${ gettext "Resize with the ri
     "${ gettext "With the drag key held."; }" "${RESIZE_RIGHT}" windows#window-settings
 switch_choices false ame desktop window-settings attach-dialogs
 USAGE="ame desktop window-settings attach-dialogs on|off"
-[[ "${LAYOUT}" == tiling ]] && REASON="${ gettext "The tiling keeps dialogs apart while it is on."; }"
+[[ "${LAYOUT}" == tiling ]] && REASON="${ gettext "The tiling keeps dialogs apart while it is on."; }" FIX=entry:layout
 if [[ "${ mutter_key attach-modal-dialogs; }" == true ]]; then ATTACH=on; else ATTACH=off; fi
 item desktop window-settings-attach-dialogs switch "${ gettext "Dialogs stay attached"; }" \
     "${ gettext "A dialog moves with its window."; }" "${ATTACH}" windows#window-settings
@@ -1414,6 +1507,20 @@ if [[ "${ value_of "${QUIT}" frozen-dialog "(.*)\$"; }" == false ]]; then FROZEN
 item desktop frozen-dialog switch "${ gettext "When an app stops responding"; }" \
     "${ gettext "The question over the app offers Wait first, and Ask the agent why while the agentic features are on. Off, GNOME's own."; }" \
     "${FROZEN}" windows#force-quit
+[[ "${ ended quit; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop frozen-gentle
+USAGE="ame desktop frozen-gentle on|off"
+if [[ "${ value_of "${QUIT}" frozen-gentle "(.*)\$"; }" == false ]]; then GENTLE=off; else GENTLE=on; fi
+item desktop frozen-gentle switch "${ gettext "Wait before asking"; }" \
+    "${ gettext "For half a minute an app that stops responding only greys a little, with a chip to quit it; then the question."; }" \
+    "${GENTLE}" windows#when-an-app-stops-responding
+[[ "${ ended quit; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop unsaved-shutdown
+USAGE="ame desktop unsaved-shutdown on|off"
+if [[ "${ value_of "${QUIT}" unsaved-shutdown "(.*)\$"; }" == false ]]; then UNSAVED=off; else UNSAVED=on; fi
+item desktop unsaved-shutdown switch "${ gettext "Nothing unsaved at shutdown"; }" \
+    "${ gettext "Power off, Restart and Log out show the windows of the apps that are holding things up, with a Show for each, so you can save first."; }" \
+    "${UNSAVED}" windows#nothing-unsaved-at-shutdown
 
 # The quick note is offered once the Notes command takes it
 NOTE_CAPTURE=false
@@ -1603,6 +1710,62 @@ switch_choices false ame desktop hints
 USAGE="ame desktop hints on|off"
 item desktop hints switch "${ gettext "Tips"; }" \
     "${ gettext "A tip the first time a feature can help, once each."; }" "${HINTS}" desktop#tips
+# Rounds 8 and 9, the look group: every icon the same shape (R8-20, offered)
+if [[ "${ said icon-plates; }" == true ]]; then PLATES=on; else PLATES=off; fi
+[[ "${ ended icon-plates; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop icon-plates
+USAGE="ame desktop icon-plates on|off"
+item desktop icon-plates switch "${ gettext "Every icon the same shape"; }" \
+    "${ gettext "An icon that breaks the row sits on a soft plate in the accent's colour. Icons you chose are left as they are."; }" \
+    "${PLATES}" styles#every-icon-the-same-shape
+# ...the pointer steps aside while you type (R8-22)
+if [[ "${ said hide-typing; }" == false ]]; then HIDE_TYPING=off; else HIDE_TYPING=on; fi
+[[ "${ ended hide-typing; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop pointer-hide-typing
+USAGE="ame desktop pointer-hide-typing on|off"
+item appearance pointer-hide-typing switch "${ gettext "The pointer steps aside"; }" \
+    "${ gettext "It hides when you start typing and is back as soon as you move the mouse."; }" \
+    "${HIDE_TYPING}" styles#the-pointer-steps-aside
+# ...the pointer finds its way between screens that do not line up (R8-08)
+if [[ "${ said pointer-edges; }" == false ]]; then EDGES=off; else EDGES=on; fi
+[[ "${ ended pointer-edges; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop pointer-edges
+USAGE="ame desktop pointer-edges on|off"
+item appearance pointer-edges switch "${ gettext "Screens of different heights line up"; }" \
+    "${ gettext "Pushing the pointer into an edge with no screen beside it puts it at the nearest point that has one."; }" \
+    "${EDGES}" styles#screens-of-different-heights-line-up
+EDGES_MODE="${ said pointer-edges-mode; }"
+EDGES_MODE="${EDGES_MODE//\'/}"
+[[ "${ ended pointer-edges-mode; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+choice nearest "${ gettext "Nearest"; }" "${ gettext "Only a pointer pushed into an edge with no screen beside it is moved"; }" false ame desktop pointer-edges-mode nearest
+choice proportion "${ gettext "Same proportion"; }" "${ gettext "A pointer crossing between screens of different heights lands at the same proportion of the other edge"; }" false ame desktop pointer-edges-mode proportion
+USAGE="ame desktop pointer-edges-mode MODE"
+item appearance pointer-edges-mode choice "${ gettext "How the pointer crosses"; }" \
+    "${ gettext "Where the screens' edges do not line up, how the pointer finds its way across."; }" "${EDGES_MODE}" styles#screens-of-different-heights-line-up
+# ...search results you can act on (R8-24)
+if [[ "${ said search-actions; }" == false ]]; then SEARCH_ACTIONS=off; else SEARCH_ACTIONS=on; fi
+[[ "${ ended search-actions; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop search-actions
+USAGE="ame desktop search-actions on|off"
+item desktop search-actions switch "${ gettext "Search results you can act on"; }" \
+    "${ gettext "In the search box, Tab on a result shows what it can do: open with, show in folder, bring a window here."; }" \
+    "${SEARCH_ACTIONS}" search#results-you-can-act-on
+# ...the short way, shown once (R8-12), a part of the tips
+if [[ "${ said short-way; }" == false ]]; then SHORT_WAY=off; else SHORT_WAY=on; fi
+[[ "${ ended short-way; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop hints-short-way
+USAGE="ame desktop hints-short-way on|off"
+item desktop hints-short-way switch "${ gettext "The short way, shown once"; }" \
+    "${ gettext "The third time in a day you resize a window by its edge or find one through the overview, a tip shows the key."; }" \
+    "${SHORT_WAY}" desktop#the-short-way
+# ...measure anything on the screen (R9-13): no key of its own
+if [[ "${ said measure; }" == false ]]; then MEASURE=off; else MEASURE=on; fi
+[[ "${ ended measure; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop measure
+USAGE="ame desktop measure on|off"
+item desktop measure switch "${ gettext "Measure anything on the screen"; }" \
+    "${ gettext "Measure, in the screenshot tool and in search, turns the pointer into a ruler in screen pixels."; }" \
+    "${MEASURE}" screenshots#measure-anything-on-the-screen
 
 # Motion (org.gnome.shell.extensions.amethystora-ui.motion): how a window goes into the dock and comes back, and how
 # workspaces change. Reduce motion is Comfort's, on the Appearance page.
@@ -1941,7 +2104,8 @@ item desktop hello switch "${ gettext "A greeting for a new account"; }" \
     "${ gettext "Its first login says hello in every language Amethystora speaks, once, and then goes on to Pick a look. Any key goes straight on."; }" \
     "${ [[ "${ said hello; }" == true ]] && echo on || echo off; }" login#the-first-login
 hello_reason
-[[ "${ said hello; }" == true ]] || REASON="${REASON:-${ gettext "The greeting is off."; }}"
+# Its own reason, with the step that turns it on; "not installed" has no step
+if [[ "${ said hello; }" != true && -z "${REASON}" ]]; then REASON="${ gettext "The greeting is off."; }" FIX=entry:hello; fi
 TERMINAL=false
 COMMAND=(ame desktop hello show)
 BUTTON="${ gettext "Show it"; }"
@@ -1983,6 +2147,12 @@ USAGE="ame desktop quick-settings sounding on|off"
 item desktop sounding-apps switch "${ gettext "Which app is making sound"; }" \
     "${ gettext "Playing now in quick settings lists first the apps sending sound, and says Paused of the rest. It never listens to them."; }" \
     "${ quick_onoff sounding-apps; }" quick-settings
+[[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop quick-settings outputs
+USAGE="ame desktop quick-settings outputs on|off"
+item desktop app-outputs switch "${ gettext "An output for each app"; }" \
+    "${ gettext "With more than one output, each app under Playing now has its own output button, remembered for the app."; }" \
+    "${ quick_onoff app-outputs; }" quick-settings#each-apps-volume
 [[ "${ ended quick; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
 switch_choices false ame desktop send-to-tv
 USAGE="ame desktop send-to-tv on|off"
@@ -2040,6 +2210,9 @@ PILLKEY=stay-awake pill_item pill-stay-awake "${ gettext "Stay awake for what is
 PILLKEY=hello pill_item pill-hello "${ gettext "Hello, headphones"; }" \
     "${ gettext "A device arriving grows the pill for two seconds, with its name and battery. Quiet during a call, a recording, Focus and quiet hours."; }" \
     pill#hello-headphones ame desktop pill hello
+PILLKEY=plugged pill_item pill-plugged "${ gettext "Hello, anything you plug in"; }" \
+    "${ gettext "The first time a drawing tablet, a game controller or a camera is plugged in, one card offers the one setting it needs: a tablet's screen and pen, a controller's battery and test, a camera's mirror."; }" \
+    devices#hello-anything-you-plug-in ame desktop pill plugged
 PILLKEY=drop-targets pill_item pill-drop "${ gettext "Drop things on the pill"; }" \
     "${ gettext "Drag a file up to the pill and it opens into targets: Send to phone, Shelf, Convert, Copy without hidden data, Ask the agent."; }" \
     pill#drop-things-on-the-pill ame desktop pill drop
@@ -2284,6 +2457,15 @@ USAGE="ame desktop notifications later-times HH:MM HH:MM"
 item desktop later-times choice "${ gettext "This evening and tomorrow morning"; }" \
     "${ gettext "When Later's This evening and Tomorrow morning bring a banner back."; }" "${LATER_TIMES}" \
     notifications#later-and-mute
+PILLKEY=just-dismissed pill_item just-dismissed "${ gettext "Just dismissed"; }" \
+    "${ gettext "A notification you closed by mistake waits ten minutes in the calendar's list, with Open. Nothing is written to disk."; }" \
+    notification-list#just-dismissed ame desktop notifications just-dismissed
+PILLKEY=quiet-ignored pill_item quiet-ignored "${ gettext "Quiet what you always ignore"; }" \
+    "${ gettext "An app whose banners you close unopened twenty times in a week is asked about once: show its notifications in the list only? Only the app and the count are kept."; }" \
+    notification-list#quiet-what-you-always-ignore ame desktop notifications quiet-ignored
+PILLKEY=saved-where pill_item saved-where "${ gettext "Saved, and where"; }" \
+    "${ gettext "When you save a file in your home folder, the pill says where, with Show, which opens Files with the file picked out."; }" \
+    notification-list#saved-and-where ame desktop notifications saved-where
 PILLKEY=whats-new pill_item whats-new "${ gettext "What's new after an update"; }" \
     "${ gettext "The first session after an update, the pill says Updated once and shows what it brought."; }" \
     updates#whats-new ame desktop whats-new
@@ -2538,14 +2720,14 @@ if [[ "${ [[ "$(<"${HARDENING_ON:-/etc/amethystora/hardening-on}")" == *remote-s
 else
     SHARING_REASON="${ gettext "Turn it on in Security first: Network, Let another computer see or extend this screen (ame security remote-screen on)."; }"
 fi
-REASON="${SHARING_REASON}"
+REASON="${SHARING_REASON}" FIX=security:network
 choice on "${ON}" "" true ame desktop second-screen on
 choice off "${OFF}" "" false ame desktop second-screen off
 USAGE="ame desktop second-screen on|off"
 item desktop second-screen switch "${ gettext "Another screen from what you have"; }" \
     "${ gettext "An old laptop or tablet becomes a second screen over your home network, with any remote desktop (RDP) app and a code shown here. Its keyboard and pointer can use this whole computer. It ends when you lock the screen."; }" \
     "${ [[ "$(<"${HOME}/.local/state/amethystora/share-screen/mode")" == second-screen ]] 2>/dev/null && echo on || echo off; }" calls#another-screen-from-what-you-have
-REASON="${SHARING_REASON}"
+REASON="${SHARING_REASON}" FIX=security:network
 choice on "${ON}" "" true ame desktop help-me on
 choice off "${OFF}" "" false ame desktop help-me off
 USAGE="ame desktop help-me on|off"
@@ -2560,6 +2742,23 @@ USAGE="ame desktop screenshot trim on|off"
 item desktop screenshot-trim switch "${ gettext "Trim a recording"; }" \
     "${ gettext "A screen recording's notice offers Trim: drag its two ends, then save that part as WebM or a short GIF. The recording stays as it was."; }" \
     "${ onoff_of "${SCREENSHOT}" recording-trim; }" screenshots#trim-a-recording
+# Record a how-to (R9-06, on) and the corner of its camera
+switch_choices false ame desktop screenshot howto
+USAGE="ame desktop screenshot howto on|off"
+item desktop screenshot-howto switch "${ gettext "Record a how-to"; }" \
+    "${ gettext "In the screenshot bar's recording mode, How-to shows each click as a ring, zooms on the pointer with Super+Alt+Z and can put your camera in a circle. All of it is in the recording only, never on your screen."; }" \
+    "${ onoff_of "${SCREENSHOT}" howto; }" share-and-record#record-a-how-to
+CAMERA="${ key_of "${SCREENSHOT}" howto-camera; }"
+CAMERA="${CAMERA//\'/}"
+choice off "${ gettext "No camera"; }" "" false ame desktop screenshot camera off
+choice bottom-right "${ gettext "Bottom right"; }" "" false ame desktop screenshot camera bottom-right
+choice bottom-left "${ gettext "Bottom left"; }" "" false ame desktop screenshot camera bottom-left
+choice top-left "${ gettext "Top left"; }" "" false ame desktop screenshot camera top-left
+choice top-right "${ gettext "Top right"; }" "" false ame desktop screenshot camera top-right
+USAGE="ame desktop screenshot camera off|bottom-right|bottom-left|top-left|top-right"
+item desktop screenshot-camera choice "${ gettext "The camera in a how-to"; }" \
+    "${ gettext "Where a circle shows your camera in a how-to's recording, or no camera. The camera is opened only while a how-to with a corner records, and its light shows it."; }" \
+    "${CAMERA:-off}" share-and-record#record-a-how-to
 # The shelf (shelf module): where things are put down while moving between apps, offered and off
 SHELF="${ said shelf; }"
 SHELF="${SHELF//\'/}"
@@ -2591,6 +2790,12 @@ USAGE="ame desktop desks windows on|off"
 item desktop desk-windows switch "${ gettext "Screens come back as you left them"; }" \
     "${ gettext "When a set of screens comes back, every window goes back to its screen, place and size. It needs no desk set up."; }" \
     "${ desks_onoff desk-windows; }" desks#screens-come-back-as-you-left-them
+desks_reason
+switch_choices false ame desktop screen-sizes
+USAGE="ame desktop screen-sizes on|off"
+item desktop screen-sizes switch "${ gettext "The right size on every screen"; }" \
+    "${ gettext "The first time a screen is connected, the size of its text is picked from its real size and kind, and a card on it asks: Text this size? What you keep comes back with that screen."; }" \
+    "${ desks_onoff screen-sizes; }" displays#the-right-size-on-every-screen
 if [[ "${ desks_onoff desks; }" == on ]]; then
     desks_reason
     switch_choices false ame desktop desks learn
@@ -2747,6 +2952,15 @@ tools_switch earlier-versions desktop earlier-versions "${ gettext "Earlier vers
 tools_switch open-anything desktop open-anything "${ gettext "A file nothing opens says what it is"; }" \
     "${ gettext "Opening a kind of file nothing here opens says what it is and offers the app on Flathub that does, from the list already on this computer. Off, GNOME says there is no app."; }" \
     files#a-file-nothing-opens ame desktop open-anything
+tools_switch open-with-ask desktop open-with-ask "${ gettext "Offer the app you keep choosing"; }" \
+    "${ gettext "Open the same kind of file with the same other app twice from Files, and it asks once whether to always use that app. It counts kinds of file, never files."; }" \
+    files#open-with-what-you-chose ame desktop open-with-ask
+GROUP=""
+
+# Share, one sheet (R9-05, the tools module)
+tools_switch share-sheet desktop share "${ gettext "One share sheet"; }" \
+    "${ gettext "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. It sends nothing by itself."; }" \
+    share-and-record#share-one-sheet ame desktop share
 GROUP=""
 
 # Where a connection breaks (the tools module)
@@ -2812,7 +3026,7 @@ item desktop phone-computers switch "${ gettext "Pair with other computers"; }" 
 
 # The phone, a little further (plans/ui-ideas/spec-phone.md): ring it, even on silent, while the phone link is on; music
 # from either side and the phone as a slide clicker, each offered and off
-[[ "${PHONE}" == on ]] || REASON="${ gettext "Turn Phone pairing on first."; }"
+[[ "${PHONE}" == on ]] || REASON="${ gettext "Turn Phone pairing on first."; }" FIX=entry:phone
 COMMAND=(ame desktop phone ring)
 TERMINAL=false
 BUTTON="${ gettext "Ring"; }"
@@ -3163,6 +3377,7 @@ item agent agent switch "${ gettext "Agentic features"; }" \
 if [[ "${CHANGES_ON}" == true ]]; then CHANGES=on; else CHANGES=off; fi
 if [[ "${AGENTIC}" != true ]]; then
     REASON="${ gettext "Turn the agentic features on first."; }"
+    FIX=entry:agent
 elif [[ "${CEILING}" != act ]]; then
     REASON="${ gettext "An administrator allows the agent only to know on this machine."; }"
 fi
@@ -3186,7 +3401,7 @@ while IFS=$'\t' read -r agent state title; do
     choice "${agent}" "${title}" "${words}" false ame agent use "${agent}"
     [[ "${agent}" != "${CHOSEN}" || "${state}" == installed ]] || MISSING="${title}"
 done < <(said agents)
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 AGENT_IDS=""
 first=true
 while IFS= read -r line || [[ -n "${line}" ]]; do
@@ -3212,7 +3427,7 @@ COMMAND=(ame agent history)
 TERMINAL=false
 BUTTON="${ gettext "Show"; }"
 USAGE="ame agent history"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 item agent agent-history action "${ gettext "What the agent changed"; }" \
     "${ gettext "Every change the agent's tools made, newest first, each with its id for undoing it."; }" "" agent-control#history-and-undo
 
@@ -3221,14 +3436,14 @@ item agent agent-history action "${ gettext "What the agent changed"; }" \
 AGENT_UI="${ said agent-ui; }"
 if [[ "${ value_of "${AGENT_UI}" ask-selection "(.*)\$"; }" == *"'<"* ]]; then SELECTION=on; else SELECTION=off; fi
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent selection
 USAGE="ame agent selection on|off"
 item agent agent-selection switch "${ gettext "Ask about a selection"; }" \
     "${ gettext "Select text in any window and press Super+Shift+A: the agent gets it, quoted as data, with your question, in a terminal."; }" \
     "${SELECTION}" agent-desktop#asking-about-a-selection
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent pill
 USAGE="ame agent pill on|off"
 item agent agent-pill switch "${ gettext "The agent's changes in the live pill"; }" \
@@ -3239,28 +3454,28 @@ item agent agent-pill switch "${ gettext "The agent's changes in the live pill";
 # the line about what it reads, pictures and files for it, and little routines
 if [[ "${ value_of "${AGENT_UI}" ask-here "(.*)\$"; }" == *"'<"* ]]; then ASK_HERE=on; else ASK_HERE=off; fi
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-here
 USAGE="ame agent ask-here on|off"
 item agent agent-ask-here switch "${ gettext "Ask the agent in the pill"; }" \
     "${ gettext "Super+/ opens a field in the pill's card: the agent answers there, looking at this computer with its tools that only read, and changes nothing. Your words go to its maker."; }" \
     "${ASK_HERE}" agent-desktop#asking-in-the-pill
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-questions
 USAGE="ame agent ask-questions on|off"
 item agent agent-ask-questions switch "${ gettext "The agent's questions in the pill"; }" \
     "${ gettext "When the agent's tools ask to run a command, the question is a card in the pill with the exact command, Allow and Not now. A password for a root command is still asked by sudo. Off, they ask in a terminal."; }" \
     "${ onoff_of "${AGENT_UI}" ask-questions; }" agent-desktop#questions-in-the-pill
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent doing
 USAGE="ame agent doing on|off"
 item agent agent-doing switch "${ gettext "What the agent is reading, in the pill"; }" \
     "${ gettext "While the agent's tools read, the pill says which one in a few words, with a tick when it is done. Only the tool's name, never what it read."; }" \
     "${ onoff_of "${AGENT_UI}" doing; }" agent-desktop#what-it-is-doing
 [[ "${ ended agent-ui; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
-[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }"
+[[ "${AGENTIC}" == true ]] || REASON="${ gettext "The agentic features are off."; }" FIX=entry:agent
 switch_choices false ame agent ask-about
 USAGE="ame agent ask-about on|off"
 item agent agent-ask-about switch "${ gettext "Ask about a picture or a file"; }" \
@@ -3670,6 +3885,34 @@ USAGE="ame system move-in"
 item system move-in action "${ gettext "Move in from Windows"; }" \
     "${ gettext "The Documents, Pictures, Music, Videos and Desktop of a Windows account, from its disk. The disk is only read, never changed; a BitLocker disk asks for its recovery key, which is not kept; a file you already have is never replaced."; }" \
     "" move-in
+# Move in from another computer over the network (R9-02): a share that exists only while the window is open
+COMMAND=(ame system move-in share)
+TERMINAL=true
+BUTTON="${ gettext "Open the share…"; }"
+USAGE="ame system move-in share"
+item system move-in-share action "${ gettext "Move in from a Mac, over the network"; }" \
+    "${ gettext "Opens one share on this network for as long as the window stays open, with a code that is new each time (it asks for an administrator's password to open the firewall for it). On the old computer you connect to it and drop your folders in; they are put in the right folders here, fonts installed, and nothing already here is replaced."; }" \
+    "" move-in#from-another-computer-over-the-network
+# Bring your old window manager's setup (R9-09): in a terminal, which asks for the file and shows what each part becomes
+COMMAND=(ame setup dotfiles)
+TERMINAL=true
+BUTTON="${ gettext "Bring it…"; }"
+USAGE="ame setup dotfiles"
+item system dotfiles action "${ gettext "Bring your old window manager's setup"; }" \
+    "${ gettext "Point it at the configuration file of the tiling setup you used before: it reads the keys, gaps, frame colour and screens, shows what each becomes here, asks only where a key clashes, and changes nothing until you apply. What it writes is a setup file, and a second one puts back what it replaced."; }" \
+    "" dotfiles
+# Set up with your phone (R9-14): a window, not a terminal. Offered only where there is a camera and a Wi-Fi card to use it with (a look at /sys,
+# which starts nothing)
+COMMAND=(ame system phone-setup)
+TERMINAL=false
+BUTTON="${ gettext "Set up…"; }"
+if ! compgen -G "/sys/class/video4linux/video*" >/dev/null || ! compgen -G "/sys/class/net/*/wireless" >/dev/null; then
+    REASON="${ gettext "This computer needs a camera and Wi-Fi."; }"
+fi
+USAGE="ame system phone-setup"
+item system phone-setup action "${ gettext "Set up with your phone"; }" \
+    "${ gettext "Hold your phone's Wi-Fi share code up to the camera to join its network without typing the password, then take the phone's language and time zone from a page this computer serves for a few minutes, only on that network. Nothing goes through a server."; }" \
+    "" phone-setup
 GROUP=""
 
 # The pools of disks, as `amethystora-raid status --json` has them, and the system's disks when it spans
@@ -3944,10 +4187,23 @@ kb_key() {
     value="${value%$'\n'}"
     printf '%s' "${value#uint32 }"
 }
+# Keys from where you came from (R9-01): the key beside the space bar copies, pastes and saves, the corner key takes the windows
+PRESET=off
+case "${XKB}" in
+    *"'ctrl:swap_lalt_lctl_lwin'"*) PRESET=alt ;;
+    *"'ctrl:swap_lwin_lctl'"*) PRESET=super ;;
+esac
+choice off "${ gettext "As they are"; }" "" false ame desktop keyboard preset off
+choice alt "${ gettext "Alt beside the space bar"; }" "" false ame desktop keyboard preset alt
+choice super "${ gettext "⌘ or Super beside the space bar"; }" "" false ame desktop keyboard preset super
+USAGE="ame desktop keyboard preset alt|super|off"
+item keyboard keyboard-preset choice "${ gettext "Keys from where you came from"; }" \
+    "${ gettext "The key beside the space bar copies, pastes, undoes and saves in every app, and the corner key takes over the windows' shortcuts: the keys of the system you came from. The terminal copies on it too, and Ctrl+C still stops a program. Not in virtual machines or remote desktops, which pass on the physical keys."; }" \
+    "${PRESET}" keyboard#keys-from-where-you-came-from
 CAPS=normal
 case "${XKB}" in
     *"'caps:escape'"*) CAPS=escape ;;
-    *"'ctrl:nocaps'"*) CAPS=ctrl ;;
+    *"'ctrl:nocaps'"* | *"'ctrl:swapcaps'"*) CAPS=ctrl ;;
     *"'caps:backspace'"*) CAPS=backspace ;;
     *"'caps:none'"*) CAPS=none ;;
 esac
@@ -3980,6 +4236,20 @@ USAGE="ame desktop keyboard super overview|search|nothing"
 item keyboard keyboard-super choice "${ gettext "Super on its own opens"; }" \
     "${ gettext "Pressing and letting go of Super, with no other key. Super's shortcuts work either way."; }" \
     "${SUPER_ALONE:-overview}" keyboard#keyboard-settings
+# A letter for every app (R9-07): the leader key's list, empty when it is off
+[[ "${ ended kb-leader; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop app-letters
+USAGE="ame desktop app-letters on|off"
+item keyboard keyboard-letters switch "${ gettext "An app by its letter"; }" \
+    "${ gettext "Super+; and then a letter opens an app, or glides to it when it is open: T the terminal, B the browser, F Files, and the other apps a letter of their name. Choose your own letters in a terminal with ame desktop app-letters set T org.gnome.Ptyxis.desktop."; }" \
+    "${ [[ "${ said kb-leader; }" == "@as []" ]] && echo off || echo on; }" keyboard#an-app-by-its-letter
+# Look it up (R9-04): the key's list, empty when it is off
+[[ "${ ended kb-lookup; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame desktop look-up
+USAGE="ame desktop look-up on|off"
+item keyboard keyboard-look-up switch "${ gettext "Look it up"; }" \
+    "${ gettext "Select a word and press Super+Alt+U: a card by the pointer gives its meaning and words like it, from a dictionary that ships with the image. English only; nothing leaves this computer."; }" \
+    "${ [[ "${ said kb-lookup; }" == "@as []" ]] && echo off || echo on; }" keyboard#look-it-up
 switch_choices false ame desktop keyboard middle-paste
 USAGE="ame desktop keyboard middle-paste on|off"
 item keyboard keyboard-middle-paste switch "${ gettext "Middle click pastes"; }" \
@@ -4013,6 +4283,9 @@ GROUP=""
 
 # --- Your setup ------------------------------------------------------------------------------------
 
+# The setup schema's keys: the settings' history (R8-17) and the file applied when saved (R9-11)
+setup_key() { value_of "${ said setup-keys; }" "$1" "(.*)\$"; }
+
 SETUP="${CONFIG_DIR}/setup.json"
 SAVED=""
 [[ -f "${SETUP}" ]] && SAVED="$(stat -c %Y "${SETUP}" 2>/dev/null)"
@@ -4024,6 +4297,14 @@ USAGE="ame setup save|diff|apply"
 item setup setup-file setup "${ gettext "Your setup file"; }" \
     "${ gettext "Your image, apps, containers, extensions, theme and the settings you changed, in one file to keep, compare and apply here or on another machine."; }" \
     "${ [[ -n "${SAVED}" ]] && echo saved; }" setup
+# Edit it as text, see it at once (R9-11; offered, off): Amethystora UI's setuplive module watches the one file while this is on
+if [[ "${ setup_key live; }" == true ]]; then SETUP_LIVE=on; else SETUP_LIVE=off; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+switch_choices false ame setup live
+USAGE="ame setup live on|off"
+item setup setup-live switch "${ gettext "Apply the file as you save it"; }" \
+    "${ gettext "Save setup.json in any editor and the desktop changes at once. A mistake shows in a notification, with nothing changed; apps the file adds still wait for Apply, which asks first."; }" \
+    "${SETUP_LIVE}" setup#edit-it-as-text
 
 if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
     COMMAND=(ame restore-setup)
@@ -4033,6 +4314,50 @@ if [[ -r "${CONFIG_DIR}/backup.env" ]]; then
         "${ gettext "On a new machine: the image, apps, containers and theme of your last backup, each step chosen first."; }" \
         "" backups
 fi
+
+# --- History ---------------------------------------------------------------------------------------
+
+# Settings with a past (R8-17): what Control, ame, the AI agent and the setup file changed, newest first, each with the value
+# before and Put back, which runs the same `ame` command a terminal would. The helper keeps only its allow-list
+# (amethystora-settings-history); the newest fifty are shown here, `ame setup history` lists them all.
+if [[ "${ setup_key history; }" == false ]]; then HISTORY=off; else HISTORY=on; fi
+[[ "${ ended setup-keys; }" == 0 ]] || REASON="${ gettext "Amethystora UI is not installed."; }"
+GROUP=""
+switch_choices false ame setup history
+USAGE="ame setup history on|off"
+item history history switch "${ gettext "Keep a history of your settings"; }" \
+    "${ gettext "What Control, ame, the AI agent and your setup file change in the desktop's settings, with what each was before. Only Amethystora's own settings and the GNOME ones Control changes, never a name, a place or a secret, kept on this computer for 90 days."; }" \
+    "${HISTORY}" control#settings-with-a-past
+HISTORY_ROWS=""
+if [[ "${ ended settings-history; }" == 0 ]]; then
+    HISTORY_ROWS="${ jq -c --arg back "${ gettext "Put back"; }" '
+        {rows: [.rows[:50][] | {id: .id, title: .title,
+            text: ([(.from + " → " + .to), .by, (.time | strflocaltime("%Y-%m-%d %H:%M"))] | join(" · ")),
+            state: "plain",
+            actions: [{id: "put-back", title: $back, terminal: false, command: ["ame", "setup", "history", "put-back", .id]}]}]}
+        | . + {count: (.rows | length)}' <<<"${ said settings-history; }" 2>/dev/null; }"
+else
+    REASON="${ gettext "The history could not be read."; }"
+fi
+if [[ -n "${HISTORY_ROWS}" ]]; then
+    count="${HISTORY_ROWS##*\"count\":}"
+    count="${count%\}}"
+    [[ "${count}" != 0 ]] || DETAIL="${ gettext "Nothing has changed yet."; }"
+    EXTRA="${HISTORY_ROWS}"
+else
+    EXTRA='{"rows": []}'
+fi
+USAGE="ame setup history"
+item history settings-history rows "${ gettext "What changed"; }" \
+    "${ gettext "Newest first. Put back sets the value it had before, and is kept here too."; }" \
+    "" control#settings-with-a-past
+COMMAND=(ame setup history forget)
+TERMINAL=false
+BUTTON="${ gettext "Forget…"; }"
+EXTRA='{"danger": true}'
+USAGE="ame setup history forget"
+item history history-forget action "${ gettext "Forget the history"; }" \
+    "${ gettext "Deletes what was kept. Your settings stay as they are."; }" "" control#settings-with-a-past
 
 # --- Elsewhere -------------------------------------------------------------------------------------
 
@@ -4049,13 +4374,14 @@ BACKUPS=false
 # breaks a character that its reads of standard input cut in two
 ITEM='def text: if . == "" then null else . end;
     def item: split("\u001e") as $f
-        | ($f[14] | tonumber) as $count
-        | ($f[15:$count + 15] | map(if startswith("{") then fromjson else split("\u001f")
+        | ($f[15] | tonumber) as $count
+        | ($f[16:$count + 16] | map(if startswith("{") then fromjson else split("\u001f")
             | {value: .[0], title: .[1], text: (.[2] | text), terminal: (.[3] == "true"), command: .[4:]} end)) as $choices
-        | $f[$count + 15:] as $command
+        | $f[$count + 16:] as $command
         | {page: $f[0], id: $f[1], kind: $f[2], group: ($f[3] | text), title: $f[4], text: ($f[5] | text),
            state: ($f[6] | text), detail: ($f[7] | text), available: ($f[8] == ""), reason: ($f[8] | text),
            manual: ($f[9] | text), usage: ($f[10] | text)}
+        + (if $f[8] != "" and ($f[14] | test("^(entry:[a-z0-9-]+|security:[a-z]+)$")) then {fix: $f[14]} else {} end)
         + (if $count > 0 then {$choices} else {} end)
         + (if ($command | length) > 0 then {terminal: ($f[12] | fromjson), $command, button: ($f[11] | text)} else {} end)
         + ($f[13] | fromjson);'
@@ -4084,8 +4410,9 @@ declare -A HEADINGS=(
     [system]="${ gettext "System"; }"
     [keyboard]="${ gettext "Keyboard"; }"
     [setup]="${ gettext "Your setup"; }"
+    [history]="${ gettext "History"; }"
 )
-for page in appearance desktop keyboard apps agent system setup; do
+for page in appearance desktop keyboard apps agent system setup history; do
     printf '\n  %s\n' "${HEADINGS[${page}]}"
     jq -r --arg page "${page}" \
         'select(.page == $page and .kind != "link")

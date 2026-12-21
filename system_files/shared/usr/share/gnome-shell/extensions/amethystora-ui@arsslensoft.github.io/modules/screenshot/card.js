@@ -20,6 +20,8 @@ import {addUnderLock, blurForShare} from './pins.js';
 // The board's sizes: the card 210 px wide with 10 px round it, the picture 110 px high with corners of 10, the card's
 // own corners of 20, 16 px from the screen's edges
 const WIDTH = 210;
+// One more button in the row (Share, R9-05) needs this much more of it
+const SHARE_WIDTH = 24;
 const PICTURE_HEIGHT = 110;
 const PICTURE_RADIUS = 10;
 const EDGE = 16;
@@ -28,17 +30,18 @@ const SLIDE = 150;
 
 export class Card {
     // A capture's picture, the file it was saved to (or null), whether it only went to the clipboard, and what the
-    // module offers: pin(picture, from) when pinning is on, and the icon of a pin
-    constructor(picture, file, copied, {pin = null, pinIcon = null, shared = false} = {}) {
+    // module offers: pin(picture, from) when pinning is on, and the icon of a pin; share(file) opens the share sheet on the saved file
+    constructor(picture, file, copied, {pin = null, pinIcon = null, shared = false, share = null} = {}) {
         this._picture = picture;
         this._file = file;
+        this._width = WIDTH + (share && file ? SHARE_WIDTH : 0);
         // Mirrored at the bottom left in a right-to-left language
         this._rtl = Clutter.get_default_text_direction() === Clutter.TextDirection.RTL;
 
         this.actor = new St.BoxLayout({
             style_class: 'amethystora-screenshot-thumb',
             orientation: Clutter.Orientation.VERTICAL,
-            width: WIDTH,
+            width: this._width,
             reactive: true,
             track_hover: true,
             opacity: 0,
@@ -83,6 +86,8 @@ export class Card {
         if (file && gradiaInstalled())
             buttons.push(this._button('document-edit-symbolic', _('Edit'), () => this._openInGradia()));
         buttons.push(this._button('edit-copy-symbolic', _('Copy'), () => copyToClipboard(this._picture)));
+        if (share && file)
+            buttons.push(this._button('send-to-symbolic', _('Share'), () => share(this._file)));
         if (pin) {
             const button = this._button(null, _('Pin on top'), () => pin(this._picture, this._pinPlace()), pinIcon);
             button.add_style_class_name('amethystora-screenshot-thumb-pin');
@@ -109,8 +114,8 @@ export class Card {
 
         addUnderLock(this.actor);
         const monitor = Main.layoutManager.primaryMonitor;
-        const [, height] = this.actor.get_preferred_height(WIDTH);
-        this.actor.set_position(this._rtl ? monitor.x + EDGE : monitor.x + monitor.width - EDGE - WIDTH,
+        const [, height] = this.actor.get_preferred_height(this._width);
+        this.actor.set_position(this._rtl ? monitor.x + EDGE : monitor.x + monitor.width - EDGE - this._width,
             monitor.y + monitor.height - EDGE - height);
         this._slide = EDGE + height;
         this.actor.translation_y = this._slide;

@@ -1965,11 +1965,11 @@ msgstr ""
 msgid "New windows open next to each other, arranged for you, and Super+Left and Super+Right move between them. If you would rather have windows that float and overlap, as on Windows and macOS, use classic windows. ame desktop layout changes it any time."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgid "On"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/access/filter.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus/profiles.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/access/filter.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus/profiles.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgid "Off"
 msgstr ""
 
@@ -2044,7 +2044,7 @@ msgstr ""
 msgid "The theme's own: ${own}"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces.js
 msgid "Accent"
 msgstr ""
 
@@ -2157,7 +2157,7 @@ msgstr ""
 msgid "Glass in quieter colours, for themes of low chroma"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Icons"
 msgstr ""
 
@@ -2345,7 +2345,7 @@ msgstr ""
 msgid "How long the desktop's animations take. Off changes everything at once."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Text size"
 msgstr ""
 
@@ -2509,7 +2509,7 @@ msgstr ""
 msgid "Super+Alt+K puts a letter on every button and link of the window in use; type it to click."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Font"
 msgstr ""
 
@@ -2517,12 +2517,44 @@ msgstr ""
 msgid "The font of the desktop and the applications."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Monospace font"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "The font of the terminal, of code and of Text Editor."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
+msgid "Sharp"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Thin strokes snapped to the pixels: crisp on a dense screen, light on a plain one."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
+msgid "Balanced"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "As the image draws them."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
+msgid "Like print"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Fuller strokes, as some other systems draw them: easier for long reading. Complete after you log in again."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/amethystora/just/desktop.just
+msgid "How letters are drawn"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "On every screen. This window shows the change as you pick."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -2617,7 +2649,8 @@ msgstr ""
 msgid "Pick a theme first."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#. Translators: an entry of Files' Scripts menu, which opens the share sheet on the files picked: the phone, a nearby computer,
+#: usr/libexec/amethystora-control-list usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
 msgid "Share"
 msgstr ""
 
@@ -2845,7 +2878,7 @@ msgstr ""
 msgid "Round the corners of a laptop's own square screen."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Pointer"
 msgstr ""
 
@@ -2965,7 +2998,7 @@ msgstr ""
 msgid "The desktop makes no sound of its own; apps still can"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/audio/unplug.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/audio/unplug.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
 msgid "Sound"
 msgstr ""
 
@@ -2983,6 +3016,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "Every player pauses when the headphones or a headset in use go away, so nothing plays out loud."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Calls to the headset"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Whenever a headset is connected, a call's sound goes to it while music stays where it is. The sound server then sends that app's other sounds there too."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/audio/voice.js
@@ -3065,11 +3106,11 @@ msgstr ""
 msgid "Windows float and overlap, and you move and size them, as on most desktops"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Windows"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Window layout"
 msgstr ""
 
@@ -3091,6 +3132,82 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "The gaps, the sizes windows step through, how the strip moves, every shortcut and the window rules."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The strip"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "No window steals your typing"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "A window you did not ask for that opens while you type waits on the strip; the pill says so, with Show."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Each app opens at its own width"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Give an app the same width twice and it is asked, once, whether to open at it from now on."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "The far end folds away"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Windows you have not used for hours fold into one stack at the end of a long strip; using one opens them out."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Back to where you were"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "When another app makes the strip jump, the pill offers the way back for a minute, and so does Super+Alt+Backspace."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Pairs stay together"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Pair two neighbours from the window menu: focusing either shows both, and Super+R sizes them together."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "The whole strip at once"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Super+Alt+W, or four fingers pinched together, zoom the strip out until all of it fits: click a window or type to find one."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "The wallpaper follows the strip"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "As the strip glides, the wallpaper moves a little the same way. Not with reduce motion or in the power saver."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Carry it along the strip"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Hold a file you drag out of an app at a side of the screen and the strip drifts that way, to drop it in a window further along."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Rest what you're not looking at"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "On battery, apps you choose in the window menu pause after five minutes off the screen. A paused app shows no new messages or notifications until you go back to it."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -3177,6 +3294,18 @@ msgstr ""
 msgid "Super+Alt+Return slides a terminal down from the top of the screen, and hides it again, still running."
 msgstr ""
 
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+msgid "Choose…"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "An app on the drop-down key"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Any app in the terminal's place: it drops down over the strip without taking a place on it, and goes back up on the same key. Empty is the terminal."
+msgstr ""
+
 #: usr/libexec/amethystora-control-list
 msgid "The scratchpad"
 msgstr ""
@@ -3238,6 +3367,14 @@ msgid "Super+Alt+T opens it again, at its place; five back. Kept in memory only.
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Come back to this"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "A window's menu offers Remind me: in an hour, tonight or tomorrow morning the window comes back, with a note that says why. Kept across a restart as the app and the time."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Hand a window over"
 msgstr ""
 
@@ -3251,10 +3388,6 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "Big tiles, large text and one window at a time, for this account. Nothing is taken out of the system, and Super+Alt+Home goes back."
-msgstr ""
-
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
-msgid "Choose…"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -3370,6 +3503,22 @@ msgid "The question over the app offers Wait first, and Ask the agent why while 
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Wait before asking"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "For half a minute an app that stops responding only greys a little, with a chip to quit it; then the question."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Nothing unsaved at shutdown"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Power off, Restart and Log out show the windows of the apps that are holding things up, with a Show for each, so you can save first."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Hot corners"
 msgstr ""
 
@@ -3405,7 +3554,7 @@ msgstr ""
 msgid "Quick note"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/libexec/amethystora-security-config
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-security-config usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/quietignored.js
 msgid "Notifications"
 msgstr ""
 
@@ -3759,6 +3908,78 @@ msgid "A tip the first time a feature can help, once each."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Every icon the same shape"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "An icon that breaks the row sits on a soft plate in the accent's colour. Icons you chose are left as they are."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The pointer steps aside"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "It hides when you start typing and is back as soon as you move the mouse."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Screens of different heights line up"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Pushing the pointer into an edge with no screen beside it puts it at the nearest point that has one."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Nearest"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Only a pointer pushed into an edge with no screen beside it is moved"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Same proportion"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "A pointer crossing between screens of different heights lands at the same proportion of the other edge"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "How the pointer crosses"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Where the screens' edges do not line up, how the pointer finds its way across."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Search results you can act on"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "In the search box, Tab on a result shows what it can do: open with, show in folder, bring a window here."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The short way, shown once"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The third time in a day you resize a window by its edge or find one through the overview, a tip shows the key."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Measure anything on the screen"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Measure, in the screenshot tool and in search, turns the pointer into a ruler in screen pixels."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Reduce motion is on: windows and workspaces fade instead."
 msgstr ""
 
@@ -3906,7 +4127,7 @@ msgstr ""
 msgid "Pinned items, and the rest until you log out"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
 msgid "Clipboard"
 msgstr ""
 
@@ -4394,6 +4615,14 @@ msgstr ""
 msgid "Playing now in quick settings lists first the apps sending sound, and says Paused of the rest. It never listens to them."
 msgstr ""
 
+#: usr/libexec/amethystora-control-list
+msgid "An output for each app"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "With more than one output, each app under Playing now has its own output button, remembered for the app."
+msgstr ""
+
 #: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tv.js
 msgid "Send to the TV"
 msgstr ""
@@ -4488,6 +4717,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "A device arriving grows the pill for two seconds, with its name and battery. Quiet during a call, a recording, Focus and quiet hours."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Hello, anything you plug in"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The first time a drawing tablet, a game controller or a camera is plugged in, one card offers the one setting it needs: a tablet's screen and pen, a controller's battery and test, a camera's mirror."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -4658,7 +4895,7 @@ msgstr ""
 msgid "The bar gives its room to the windows; push the pointer against its edge to bring it in."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bars.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bars.js
 msgid "Clock"
 msgstr ""
 
@@ -4846,6 +5083,30 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "When Later's This evening and Tomorrow morning bring a banner back."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Just dismissed"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "A notification you closed by mistake waits ten minutes in the calendar's list, with Open. Nothing is written to disk."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Quiet what you always ignore"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "An app whose banners you close unopened twenty times in a week is asked about once: show its notifications in the list only? Only the app and the count are kept."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Saved, and where"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "When you save a file in your home folder, the pill says where, with Show, which opens Files with the file picked out."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -5052,7 +5313,7 @@ msgstr ""
 msgid "At its warmest"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history
 msgid "Night Light"
 msgstr ""
 
@@ -5184,7 +5445,7 @@ msgstr ""
 msgid "A button in the screenshot bar reads what a box holds and translates it on this computer. Choosing languages downloads their models once, and nothing you translate leaves."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/privacy.js
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/privacy.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
 msgid "Camera"
 msgstr ""
 
@@ -5228,6 +5489,42 @@ msgstr ""
 msgid "A screen recording's notice offers Trim: drag its two ends, then save that part as WebM or a short GIF. The recording stays as it was."
 msgstr ""
 
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Record a how-to"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "In the screenshot bar's recording mode, How-to shows each click as a ring, zooms on the pointer with Super+Alt+Z and can put your camera in a circle. All of it is in the recording only, never on your screen."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "No camera"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Bottom right"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Bottom left"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Top left"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Top right"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The camera in a how-to"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Where a circle shows your camera in a how-to's recording, or no camera. The camera is opened only while a how-to with a corner records, and its light shows it."
+msgstr ""
+
 #: usr/libexec/amethystora-control-list
 msgid "The shelf"
 msgstr ""
@@ -5266,6 +5563,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "When a set of screens comes back, every window goes back to its screen, place and size. It needs no desk set up."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The right size on every screen"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The first time a screen is connected, the size of its text is picked from its real size and kind, and a card on it asks: Text this size? What you keep comes back with that screen."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -5309,10 +5614,6 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "the dock on the right"
-msgstr ""
-
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
-msgid "Balanced"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -5420,7 +5721,7 @@ msgstr ""
 msgid "The first time a network is joined, a notification says which firewall zone it is in, with Open Security. It changes nothing."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/moving.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/simple.js
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/moving.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/simple.js
 msgid "Files"
 msgstr ""
 
@@ -5446,6 +5747,22 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "Opening a kind of file nothing here opens says what it is and offers the app on Flathub that does, from the list already on this computer. Off, GNOME says there is no app."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Offer the app you keep choosing"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Open the same kind of file with the same other app twice from Files, and it asks once whether to always use that app. It counts kinds of file, never files."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "One share sheet"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. It sends nothing by itself."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/meters.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
@@ -5496,7 +5813,7 @@ msgstr ""
 msgid "A command this computer lacks says where it can come from: Homebrew, a container or Flathub. It never installs anything. In new terminals."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/power/devices.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tiles.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js apps/connect/src/notify.rs apps/connect/src/text.rs
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/power/devices.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tiles.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js apps/connect/src/notify.rs apps/connect/src/text.rs
 msgid "Phone"
 msgstr ""
 
@@ -5748,7 +6065,7 @@ msgstr ""
 msgid "Not installed now."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js apps/connect/src/plugins.rs
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/saved.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/unsaved.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/arrivals.js apps/connect/src/plugins.rs
 msgid "Show"
 msgstr ""
 
@@ -6144,7 +6461,7 @@ msgid "Type ame agent profile add NAME in a terminal, with a name of letters, di
 msgstr ""
 
 #. Translators: a choice about the private folder, which is closed: open it.
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/amethystora/shortcuts/org.gnome.TextEditor.json apps/connect/src/plugins.rs apps/connect/src/transfers.rs
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/justdismissed.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/amethystora/shortcuts/org.gnome.TextEditor.json apps/connect/src/plugins.rs apps/connect/src/transfers.rs
 msgid "Open"
 msgstr ""
 
@@ -6642,6 +6959,46 @@ msgid "The Documents, Pictures, Music, Videos and Desktop of a Windows account, 
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Open the share…"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Move in from a Mac, over the network"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Opens one share on this network for as long as the window stays open, with a code that is new each time (it asks for an administrator's password to open the firewall for it). On the old computer you connect to it and drop your folders in; they are put in the right folders here, fonts installed, and nothing already here is replaced."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Bring it…"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Bring your old window manager's setup"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Point it at the configuration file of the tiling setup you used before: it reads the keys, gaps, frame colour and screens, shows what each becomes here, asks only where a key clashes, and changes nothing until you apply. What it writes is a setup file, and a second one puts back what it replaced."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Set up…"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "This computer needs a camera and Wi-Fi."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Set up with your phone"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Hold your phone's Wi-Fi share code up to the camera to join its network without typing the password, then take the phone's language and time zone from a page this computer serves for a few minutes, only on that network. Nothing goes through a server."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Two copies"
 msgstr ""
 
@@ -6933,7 +7290,7 @@ msgstr ""
 msgid "Makes a new installation of this image beside this one, without your accounts, settings or files. Nothing is erased: the old system stays on the disk, and the boot menu can still start it. Experimental. It asks twice."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Shortcuts"
 msgstr ""
 
@@ -6949,8 +7306,28 @@ msgstr ""
 msgid "GNOME's, the desktop's, the tiling's and your own, in one list. Change one by pressing the new keys; a clash is marked with both names."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/power/devices.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-settings-history usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/power/devices.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Keyboard"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "As they are"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Alt beside the space bar"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "⌘ or Super beside the space bar"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Keys from where you came from"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The key beside the space bar copies, pastes, undoes and saves in every app, and the corner key takes over the windows' shortcuts: the keys of the system you came from. The terminal copies on it too, and Ctrl+C still stops a program. Not in virtual machines or remote desktops, which pass on the physical keys."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -7017,6 +7394,22 @@ msgstr ""
 msgid "Pressing and letting go of Super, with no other key. Super's shortcuts work either way."
 msgstr ""
 
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/hold.js
+msgid "An app by its letter"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Super+; and then a letter opens an app, or glides to it when it is open: T the terminal, B the browser, F Files, and the other apps a letter of their name. Choose your own letters in a terminal with ame desktop app-letters set T org.gnome.Ptyxis.desktop."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "Look it up"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Select a word and press Super+Alt+U: a card by the pointer gives its meaning and words like it, from a dictionary that ships with the image. English only; nothing leaves this computer."
+msgstr ""
+
 #: usr/libexec/amethystora-control-list
 msgid "Middle click pastes"
 msgstr ""
@@ -7066,6 +7459,14 @@ msgid "Your image, apps, containers, extensions, theme and the settings you chan
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Apply the file as you save it"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Save setup.json in any editor and the desktop changes at once. A mistake shows in a notification, with nothing changed; apps the file adds still wait for Apply, which asks first."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Restore…"
 msgstr ""
 
@@ -7075,6 +7476,34 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "On a new machine: the image, apps, containers and theme of your last backup, each step chosen first."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Keep a history of your settings"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "What Control, ame, the AI agent and your setup file change in the desktop's settings, with what each was before. Only Amethystora's own settings and the GNOME ones Control changes, never a name, a place or a secret, kept on this computer for 90 days."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The history could not be read."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Nothing has changed yet."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Newest first. Put back sets the value it had before, and is kept here too."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Forget the history"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Deletes what was kept. Your settings stay as they are."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js
@@ -7089,8 +7518,12 @@ msgstr ""
 msgid "System"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive.js
 msgid "Your setup"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/amethystora/shortcuts/org.mozilla.firefox.json
+msgid "History"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -8006,7 +8439,7 @@ msgid "I have the recovery key"
 msgstr ""
 
 #. Translators: choices of a menu that turns automatic updates on or off
-#: usr/libexec/amethystora-private-folder usr/libexec/amethystora-windows-program usr/libexec/amethystora-pdf-sign usr/share/amethystora/just/apps.just usr/share/amethystora/just/backup.just usr/share/amethystora/just/desktop.just usr/share/amethystora/just/security.just usr/share/amethystora/just/system.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/selection.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/dialogs.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bazaar/dialog.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printing.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js apps/connect/src/photo.rs apps/connect/src/service.rs apps/connect/src/transfers.rs
+#: usr/libexec/amethystora-private-folder usr/libexec/amethystora-windows-program usr/libexec/amethystora-pdf-sign usr/share/amethystora/just/apps.just usr/share/amethystora/just/backup.just usr/share/amethystora/just/desktop.just usr/share/amethystora/just/security.just usr/share/amethystora/just/system.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/selection.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/dialogs.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bazaar/dialog.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printing.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js apps/connect/src/photo.rs apps/connect/src/service.rs apps/connect/src/transfers.rs
 msgid "Cancel"
 msgstr ""
 
@@ -10607,7 +11040,7 @@ msgstr ""
 msgid "restored"
 msgstr ""
 
-#: usr/libexec/amethystora-changes
+#: usr/libexec/amethystora-changes usr/libexec/amethystora-settings-history
 msgid "It could not be put back."
 msgstr ""
 
@@ -11441,6 +11874,96 @@ msgstr ""
 msgid "Nothing failed, but the container step has not run: ame dev gpu --pull runs it."
 msgstr ""
 
+#: usr/libexec/amethystora-settings-history
+msgid "Dark style"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Window buttons"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Apps in the dock"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Dock size"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Dock edge"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Desktop style"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Interface"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Devices"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "Transitions"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "by Control"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "by the AI agent"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "from your setup file"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "by a command"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+#, python-brace-format
+msgid "while {command} ran"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "a command"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "as the image ships it"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history usr/share/amethystora/just/desktop.just
+msgid "none"
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "No setting has changed yet: Control, ame, the AI agent and your setup file write here when they change one."
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "That change is not in the history: ame setup history lists them."
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+#, python-brace-format
+msgid "Put back: {title}, {value}."
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "The history could not be forgotten."
+msgstr ""
+
+#: usr/libexec/amethystora-settings-history
+msgid "The history of your settings is forgotten."
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
 msgid "About this computer"
 msgstr ""
@@ -11531,8 +12054,12 @@ msgstr ""
 msgid "Show as QR code"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js
+msgid "Share…"
+msgstr ""
+
 #. Translators: a choice about the private folder, which is open: close it.
-#: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/qr.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/lights.js
+#: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/windows.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/qr.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/lights.js
 msgid "Close"
 msgstr ""
 
@@ -12195,10 +12722,6 @@ msgid "The look ${name} is applied."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
-msgid "none"
-msgstr ""
-
-#: usr/share/amethystora/just/desktop.just
 #, sh-format
 msgid "Theme (current: ${shown})"
 msgstr ""
@@ -12417,6 +12940,30 @@ msgid "Font: ${family}."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "Thin strokes snapped to the pixels: crisp on a dense screen"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "As the image draws them"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Fuller strokes, no sideways snapping: easier for long reading"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Letters: like print. It is complete after you log in again: apps opened from the dock or the app grid take it from the desktop, which reads it at login."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Letters: sharp."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Letters: balanced."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 #, sh-format
 msgid "Monospace font (current: ${current})"
 msgstr ""
@@ -12457,6 +13004,64 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "The pointer keeps its size on every screen."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Every icon the same shape: on. Icons that break the row sit on a plate in the accent's colour."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Every icon the same shape: off. Each icon is shown as its app draws it."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The pointer steps aside while you type, and is back when you move the mouse."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The pointer stays where it is while you type."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "In the search box, Tab on a result shows what it can do."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "In the search box, Tab moves between the results."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The short way: a tip shows a key the third time in a day you do its work the long way."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The short way: off. Nothing is counted."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Measure: in the screenshot tool (Print) and in search."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Measure: off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "A pointer pushed into an edge with no screen beside it goes to the nearest point that has one."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The pointer stops at an edge with no screen beside it, as GNOME does."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "How the pointer crosses (current: ${current})"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "How the pointer crosses: ${mode}."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -12659,6 +13264,14 @@ msgid "Super+Alt+T does nothing, and what had closed is forgotten."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "A window's menu offers Remind me: the window comes back in an hour, tonight or tomorrow morning."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "A window's menu does not offer Remind me, and what was waiting is forgotten."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 msgid "A window's menu offers Hand this over: that window alone until the screen is locked. A courtesy, not a security boundary."
 msgstr ""
 
@@ -12672,6 +13285,28 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "The full desktop again, with the settings as they were."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The launcher of the app on the drop-down key (empty: the terminal)"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The drop-down key drops the terminal, as before."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "No app ${app} is installed."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "The drop-down key drops ${app} now."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The drop-down is off, so the key does nothing yet: ame desktop windows drop-down on"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -13197,6 +13832,14 @@ msgid "Dictation is on. Click into a text field, press Super+Ctrl+Shift+D and sp
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "It cannot forget: Hello, anything you plug in is off (ame desktop pill plugged on), or Amethystora UI is not running."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The tablets, controllers and cameras seen before are forgotten: each gets its card again the next time it is plugged in."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 #, sh-format
 msgid "${what} (current: ${current})"
 msgstr ""
@@ -13282,6 +13925,14 @@ msgid "The pill says nothing of a device arriving."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "The first time a drawing tablet, a game controller or a camera is plugged in, a card offers the one setting it needs."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Plugging in a tablet, a controller or a camera shows no card."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 msgid "Drag a file up to the pill and it opens into what the file can be dropped on."
 msgstr ""
 
@@ -13310,7 +13961,7 @@ msgid "A meeting's card does not offer How do I look and sound?"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
-msgid "Every tile back in its first order, and every tile shown"
+msgid "Every tile back in its first order and shown, and the theme block put away"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -13319,7 +13970,15 @@ msgid "Show or hide the theme block (now ${current})"
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
-msgid "Quick settings have every tile again, in their first order."
+msgid "Quick settings have every tile again, in their first order, and the theme block is put away."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Each app under Playing now has an output button, with more than one output."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Every app plays through the output in use."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -13415,6 +14074,45 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 #, sh-format
+msgid "Just dismissed (current: ${current})"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Just dismissed is on: the last five notifications you closed wait in the calendar's list for ten minutes, with Open. Nothing of them is written to disk."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Just dismissed is off: a notification you close is gone, and what was kept is forgotten."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "Saved, and where (current: ${current})"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Saved, and where is on: when you save a file in your home folder, the pill says where, with Show. No name is kept."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Saved, and where is off: the pill says nothing of a save, and nothing is watched."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "Quiet what you always ignore (current: ${current})"
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Quiet what you always ignore is on: an app whose banners you close unopened twenty times in a week is asked about once. Only the app and the count are kept."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Quiet what you always ignore is off: nothing is counted or asked. What you chose for an app stays, in Settings > Notifications."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
 msgid "Later brings a notification back this evening at ${evening}, and tomorrow morning at ${morning}."
 msgstr ""
 
@@ -13471,6 +14169,22 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "The network menus are GNOME's own again, and nothing is checked."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The share sheet: on."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The share sheet: off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Share opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. Nothing is sent until you pick one."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "There is no share sheet: Share in Files, in a screenshot's card and in the clipboard's menu does nothing, and amethystora-share says so."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -14179,6 +14893,30 @@ msgid "The not-responding question: GNOME's own."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "An app that stops responding: greyed for half a minute, then the question."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "An app that stops responding: the question at once."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The right size on every screen: on. A screen connected for the first time asks whether its text is the right size."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The right size on every screen: off. Screens keep the size they have, and what was remembered is forgotten."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Nothing unsaved at shutdown: on. Power off, Restart and Log out show the windows of the apps that are holding things up."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Nothing unsaved at shutdown: off. GNOME's own list of app names, as it was."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 msgid "Text shortcuts: on. Type a shortcut, then a space, in an app that uses GNOME's input method."
 msgstr ""
 
@@ -14249,11 +14987,77 @@ msgid "A held key repeats after ${ms} ms."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "Caps Lock acts as Ctrl: swapping it with the key in the corner would have left no Super key."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Caps Lock was swapped with Ctrl, which would have left no Super key: it acts as Ctrl now, and the key in the corner is Super."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The keys are as Amethystora has them: Ctrl in the corner, Super and Alt beside the space bar."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The Alt key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The key beside the space bar copies and pastes now, as Ctrl does, and the corner key is Super. The terminal copies on it too, and still stops a program on it when nothing is selected."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 msgid "Each window keeps its own keyboard layout."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "One keyboard layout for every window."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The key for an app by its letter is off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "No letters chosen: T is the terminal, B the browser and F Files, and the other apps take a letter of their name."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "An app by its letter is on: Super+; and then a letter."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "An app by its letter is off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "A letter is one letter or digit, a to z or 0 to 9."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "An app is its launcher's file, such as org.gnome.Ptyxis.desktop."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "${letter} opens ${app}."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+#, sh-format
+msgid "${letter} is the app Amethystora gives it, if any."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The letters are as Amethystora gives them."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Look it up is on: select a word and press Super+Alt+U. The dictionary is on this computer and nothing leaves it."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Look it up is off."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -14290,6 +15094,14 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "Pause when the headphones come off: off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Calls to the headset: on. A call goes to the headset whenever one is connected; music stays where it is."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Calls to the headset: off."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -14668,6 +15480,22 @@ msgid "A recording's notice offers no Trim."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
+msgid "The screenshot bar's recording mode offers How-to: a ring at each click, a zoom on the pointer with Super+Alt+Z, and your camera in a circle, all in the recording only."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "The screenshot bar records as GNOME's own recorder does."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "A how-to has no camera in it."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "A how-to shows your camera in a circle at that corner, only while it records."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
 msgid "Plugins are drawn: in the live pill, the top bar, quick settings, search, the dock and on the desktop."
 msgstr ""
 
@@ -14845,6 +15673,14 @@ msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
 msgid "Uninstall takes an app's data too: off."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Offer the app you keep choosing: on."
+msgstr ""
+
+#: usr/share/amethystora/just/desktop.just
+msgid "Offer the app you keep choosing: off."
 msgstr ""
 
 #: usr/share/amethystora/just/desktop.just
@@ -17007,7 +17843,8 @@ msgstr ""
 msgid "To put only the settings back, and keep the accounts and their files: ame system reset-settings"
 msgstr ""
 
-#: usr/share/amethystora/just/system.just
+#. Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+#: usr/share/amethystora/just/system.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js
 msgid "No"
 msgstr ""
 
@@ -18605,7 +19442,7 @@ msgstr ""
 msgid "Your question left this computer, for the maker of %s."
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/cover.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/translate.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js usr/share/amethystora/shortcuts/kitty.json usr/share/amethystora/shortcuts/org.gnome.Ptyxis.json
 msgid "Copy"
 msgstr ""
 
@@ -18683,10 +19520,6 @@ msgstr ""
 msgid "Stop the agent"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/amethystora/shortcuts/org.mozilla.firefox.json
-msgid "History"
-msgstr ""
-
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js
 msgid "Stop: %s"
 msgstr ""
@@ -18696,7 +19529,7 @@ msgstr ""
 msgid "Now"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/routines.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/guide/walk.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/changes.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/routines.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/guide/walk.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "Done"
 msgstr ""
 
@@ -19254,7 +20087,7 @@ msgstr ""
 msgid "Documents saved outside its own folder stay."
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bazaar/dialog.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/bazaar/dialog.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js
 msgid "Keep"
 msgstr ""
 
@@ -19543,6 +20376,46 @@ msgstr ""
 msgid "Every window is where you left it."
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Text this size?"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Scale"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Smaller"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Larger"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Laptop screen"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "%d-inch TV"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "TV"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "%d-inch monitor"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "Monitor"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks/sizes.js
+msgid "This arrangement of screens cannot take that size from here. Settings can."
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
 msgid "the sound output"
 msgstr ""
@@ -19608,7 +20481,7 @@ msgstr ""
 msgid "The dock: %s"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/widths.js
 msgid "Remember"
 msgstr ""
 
@@ -19814,7 +20687,7 @@ msgstr ""
 msgid "Search: arrow, euro, smile…"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/emoji/picker.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/agent.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/manual.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/plugins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/putawayProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/remindProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/timerProvider.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/emoji/picker.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/agent.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/manual.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/plugins.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/putawayProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/remindProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/timerProvider.js
 msgid "Enter"
 msgstr ""
 
@@ -19822,7 +20695,7 @@ msgstr ""
 msgid "pastes"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/emoji/picker.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/picker.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/emoji/picker.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/picker.js
 msgid "Esc"
 msgstr ""
 
@@ -20132,6 +21005,14 @@ msgstr ""
 msgid "I cannot point at this one here. The manual says it in words."
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hints/longway.js
+msgid "Tip: %s gives a window its next width, without dragging its edge."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hints/longway.js
+msgid "Tip: %s goes straight to a window, and Super+Space finds one by its name."
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hints.js
 msgid "Got it"
 msgstr ""
@@ -20150,6 +21031,46 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/hints.js
 msgid "Tip: right-click a folder, then Scripts, to give it a colour or go back in time."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/letters.js
+msgid "No app has a letter yet"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/letters.js
+msgid "Open an app by its letter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/letters.js
+msgid "• is open · Esc to leave"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/letters.js
+msgid "No app on %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "Select one word to look up"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "Select a word first"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "The dictionary could not be read"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "No meaning found. The dictionary is English only."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "Also: %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys/lookup.js
+msgid "WordNet, Princeton University · any key to close"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/keys.js
@@ -20448,7 +21369,7 @@ msgstr ""
 msgid "Your %s digest"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/digest.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/digest.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
 msgid "%d notification"
 msgid_plural "%d notifications"
 msgstr[0] ""
@@ -20468,7 +21389,7 @@ msgstr[1] ""
 msgid "Show all"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/drop.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/drop.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/actions.js
 msgid "Send to phone"
 msgstr ""
 
@@ -20502,11 +21423,11 @@ msgstr ""
 msgid "1920 px wide"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/flat.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/flat.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
 msgid "Battery %d%%"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/hello.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/hello.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
 msgid "%s connected"
 msgstr ""
 
@@ -20602,7 +21523,77 @@ msgstr ""
 msgid "Show them"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+#. Translators: the heading of the notifications just closed, with how many
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/justdismissed.js
+msgid "Just dismissed · %d"
+msgid_plural "Just dismissed · %d"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: the heading of the notifications just closed, with how many
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/justdismissed.js
+msgid "%s · %d min left"
+msgid_plural "%s · %d min left"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "No notifications"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "open"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "R"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "Del"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "dismiss"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "Shift+Del"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "dismiss all"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "↑ ↓"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "move"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "leave"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "%d of %d"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "reply"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js
+msgid "open to reply"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/keyboard.js apps/connect/src/plugins.rs
+msgid "Reply"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "In an hour"
 msgstr ""
 
@@ -20610,7 +21601,7 @@ msgstr ""
 msgid "This evening"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "Tomorrow morning"
 msgstr ""
 
@@ -20638,7 +21629,7 @@ msgstr ""
 msgid "\"%s\" muted forever"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/meeting.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/later.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/meeting.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "Later"
 msgstr ""
 
@@ -20820,6 +21811,66 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js
 msgid "Open in browser"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Drawing tablet"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Game controller"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Draws on"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "It draws on your screen."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "The pen's buttons are set in Settings."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Pen buttons…"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Looking at its battery…"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Test the buttons"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Its battery is not known."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "The buttons cannot be tested here."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Press a button."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Button %d"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "A look at yourself, before a call."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "It is not offered while the screen is shared."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/plugged.js
+msgid "Mirror"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/printing.js
@@ -21102,6 +22153,22 @@ msgstr ""
 msgid "Sealed in your Vault. Each app opens as it starts; apps that remember their own windows bring them back."
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/quietignored.js
+msgid "Show %s in the list only?"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/quietignored.js
+msgid "You close its banners without opening them. In the list only, they still wait there, without a banner or a sound."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/quietignored.js
+msgid "List only"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/quietignored.js
+msgid "Keep banners"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/resume.js
 msgid "Reopen your apps"
 msgstr ""
@@ -21159,6 +22226,14 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/resume.js
 msgid "Reopen"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/saved.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/rememberProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/simple.js
+msgid "Home"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/saved.js
+msgid "Saved to %s › %s"
 msgstr ""
 
 #. Translators: a day, as GLib.DateTime.format takes it
@@ -21489,7 +22564,7 @@ msgstr ""
 msgid "Restart now"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/update.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/update.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "Tonight"
 msgstr ""
 
@@ -22165,15 +23240,11 @@ msgstr ""
 msgid "Given the default zone"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/rememberProvider.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/simple.js
-msgid "Home"
-msgstr ""
-
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgid "Away"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
 msgid "Default"
 msgstr ""
 
@@ -22546,6 +23617,18 @@ msgid "Mute %s"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
+msgid "Output of %s: %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
+msgid "Output of %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
+msgid "%s follows the system's output"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
 msgid "More…"
 msgstr ""
 
@@ -22585,6 +23668,18 @@ msgstr ""
 msgid "Ask the agent why"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/gentle.js
+msgid "Waiting for %s · %d s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/gentle.js
+msgid "Waiting · %d s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/gentle.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js
+msgid "Quit"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js
 msgid "Quit an app"
 msgstr ""
@@ -22617,6 +23712,18 @@ msgstr ""
 msgid "It ends at once. Anything not saved in it is lost."
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/unsaved.js
+msgid "%d app is holding things up"
+msgid_plural "%d apps are holding things up"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/unsaved.js
+msgid "and %d more window"
+msgid_plural "and %d more windows"
+msgstr[0] ""
+msgstr[1] ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/rest.js
 msgid "Locks at %s, as it would anyway · any key comes back"
 msgstr ""
@@ -22641,7 +23748,7 @@ msgstr ""
 msgid "Open the screenshot"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/card.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
 msgid "Copied"
 msgstr ""
 
@@ -22711,6 +23818,66 @@ msgstr ""
 msgid "Uncover"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "How-to From %s %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The camera is not available"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The how-to goes on without it."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "How-to stopped: the disk is full"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "How-to stopped by itself"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The how-to stopped: the disk is full"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The how-to stopped"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "Nothing was saved."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The how-to could not start"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "Nothing was recorded."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "The how-to could not be saved"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js
+msgid "How-to Recorded"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/howto.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/trim.js
+msgid "Trim"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/measure.js
+msgid "Copied: %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/measure.js
+msgid "%d × %d px"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/pins.js
 msgid "Pinned picture"
 msgstr ""
@@ -22753,6 +23920,34 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
 msgid "Read it in your language"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Record a how-to: clicks shown, zoom, camera"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Camera: off"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Camera: bottom right"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Camera: bottom left"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Camera: top left"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Camera: top right"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/session.js
+msgid "Measure"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/toolbar.js
@@ -22848,11 +24043,19 @@ msgid "Translate more"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/trim.js
-msgid "Trim"
+msgid "The recording could not be opened for trimming"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/screenshot/trim.js
-msgid "The recording could not be opened for trimming"
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/actions.js
+msgid "Open with %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/actions.js apps/connect/src/transfers.rs
+msgid "Show in folder"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/actions.js
+msgid "Copy path"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/agent.js
@@ -22932,6 +24135,22 @@ msgstr ""
 msgid "%s · by meaning"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/measure.js
+msgid "measure"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/measure.js
+msgid "ruler"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/measure.js
+msgid "Measure the screen"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/measure.js
+msgid "Lines to the nearest edges, in screen pixels. Drag for a box; click to copy."
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/notes.js
 msgid "Notes · task · %s"
 msgstr ""
@@ -22964,7 +24183,7 @@ msgstr ""
 msgid "The history Amethystora Clipboard already keeps, in memory. Search stores nothing new."
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
 msgid "Remind me"
 msgstr ""
 
@@ -23211,6 +24430,10 @@ msgstr ""
 msgid "Enter opens a terminal"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/settings.js
+msgid "Open in Control"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/timerProvider.js
 msgid "Start a timer called %s"
 msgstr ""
@@ -23300,6 +24523,10 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/windows.js
 msgid "Enter switches"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/windows.js
+msgid "Bring here"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/words.js
@@ -23509,7 +24736,43 @@ msgid "unzip|zip files|compress files|extract files"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search.js
+msgid "Space previews · Tab for more"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search.js
 msgid "Space previews"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "setup.json applied, except a part"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "These could not be set: %s. Saving the file again tries once more."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "It could not be read."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "setup.json not applied"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "Nothing was changed. Fix it and save again."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "setup.json applied"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive/outcome.js
+msgid "%d app or package waits for you: ame setup apply shows it and asks first."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/setuplive.js
+msgid "Apply in a terminal"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/shelf.js
@@ -23522,6 +24785,22 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/sounds.js
 msgid "Power connected sound"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/arrivals.js
+msgid "A window"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/arrivals.js
+msgid "%s is waiting"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/back.js
+msgid "the window you were in"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/back.js
+msgid "Back to %s"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/backgrounds.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces/sets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
@@ -23544,8 +24823,20 @@ msgstr ""
 msgid "The tiling keeps it, so “%s” does not answer to it until the tiling is turned off."
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/pairs.js
+msgid "Unpair"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/pairs.js
+msgid "Pair with the window on the right"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/patches.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Float above the strip"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/patches.js
+msgid "Rest this app while off the screen"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/screens.js
@@ -23626,6 +24917,14 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/topbar.js
 msgid "The places a click goes through are chosen in the tiling settings"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/whole.js
+msgid "Type to find a window"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tiling/widths.js
+msgid "Open %s this wide?"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js
@@ -23880,6 +25179,26 @@ msgstr ""
 msgid "Try installing it in Bazaar."
 msgstr ""
 
+#. Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js
+msgid "Always open %s with %s?"
+msgstr ""
+
+#. Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js
+msgid "You opened them with %s twice from Files."
+msgstr ""
+
+#. Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js
+msgid "Yes"
+msgstr ""
+
+#. Translators: "Always open Markdown documents with Text Editor?": a kind of file, then an app
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/openwith.js
+msgid "Don't ask"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/picker.js
 msgid "Not while the screen is shared"
 msgstr ""
@@ -23900,7 +25219,7 @@ msgstr ""
 msgid "Hidden while the screen is shared"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/qr.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/qr.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
 msgid "The code could not be made"
 msgstr ""
 
@@ -24058,6 +25377,110 @@ msgstr ""
 msgid "Choose each myself"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Sharing did not work"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/reopen.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces/sets.js
+msgid "%s could not be started"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Nothing to share"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Share takes files, a web address or a note."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "That cannot be sent in this way."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Saved %d file"
+msgid_plural "Saved %d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Not everything was saved"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "%d of %d file was saved"
+msgid_plural "%d of %d files were saved"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Save to…"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Nearby computer"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Mail"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "To anyone"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "QR code"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Not connected"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Set up first"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "No mail app"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Asks first"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Unavailable"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Share %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Share %d file"
+msgid_plural "Share %d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Share this link"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Share this note"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "%d thing could not be shared"
+msgid_plural "%d things could not be shared"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/sharesheet.js
+msgid "Too long for a mail"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js
 msgid "its folder is open here"
 msgstr ""
@@ -24086,10 +25509,6 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js
 msgid "What is using it could not be read."
-msgstr ""
-
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js
-msgid "Quit"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/users.js
@@ -24154,6 +25573,34 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/touch/ring.js
 msgid "Right click"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "Reminder at %s · Cancel"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "You asked to come back to this"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "You asked to come back to %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "Set before the last restart."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "Its window was closed."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "Go there"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+msgid "Open %s"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/desktop.js
@@ -24242,10 +25689,6 @@ msgstr ""
 msgid "Nothing closed to reopen"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/reopen.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/workspaces/sets.js
-msgid "%s could not be started"
-msgstr ""
-
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/reopen.js
 msgid "%s, back in its place"
 msgstr ""
@@ -24260,6 +25703,10 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/scratch.js
 msgid "kitty, the image's terminal, could not be started."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/scratch.js
+msgid "The app on the drop-down key is not installed"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/scratch.js
@@ -24975,6 +26422,14 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Go to the window under the pointer"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+msgid "Back to the window you were in before another app made the strip jump"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
+msgid "Show the whole strip at once"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
@@ -25905,10 +27360,6 @@ msgid "{percent}% left"
 msgstr ""
 
 #: apps/connect/src/plugins.rs
-msgid "Reply"
-msgstr ""
-
-#: apps/connect/src/plugins.rs
 #, python-brace-format
 msgid "Missed call from {caller}"
 msgstr ""
@@ -26085,10 +27536,6 @@ msgstr ""
 #: apps/connect/src/transfers.rs
 #, python-brace-format
 msgid "A file for “{name}” was not sent"
-msgstr ""
-
-#: apps/connect/src/transfers.rs
-msgid "Show in folder"
 msgstr ""
 
 #: apps/connect/src/transfers.rs

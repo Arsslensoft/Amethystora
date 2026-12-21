@@ -15,7 +15,7 @@
 #   - the clipboard's text actions and the QR code, hidden while the screen is shared;
 #   - Share this Wi-Fi: the WIFI: text escaped, and the row only where there is Wi-Fi;
 #   - ten disables and enables leaving nothing behind.
-# vmlab-paths: @ui/extension.js @ui/*tools* @ui/modules/pill/privacy.js @ui/modules/search/clipboard.js @ui/modules/dock/places.js @sf/*themed/shell-tools* @sf/usr/libexec/amethystora-what-uses @sf/usr/libexec/amethystora-convert @sf/*24-files-menu.sh @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/usr/share/gnome-shell/extensions/amethystora-clipboard@* @ui/modules/pill/stick* @sf/usr/libexec/amethystora-pdf-sign
+# vmlab-paths: @ui/extension.js @ui/*tools* @ui/modules/pill/privacy.js @ui/modules/search/clipboard.js @ui/modules/dock/places.js @sf/*themed/shell-tools* @sf/usr/libexec/amethystora-what-uses @sf/usr/libexec/amethystora-convert @sf/*24-files-menu.sh @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/usr/share/gnome-shell/extensions/amethystora-clipboard@* @ui/modules/pill/stick* @sf/usr/libexec/amethystora-pdf-sign @ui/modules/tiling/carry.js @ui/modules/pill/plugged* @ui/modules/pill/meeting.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -121,7 +121,7 @@ trap cleanup EXIT
 # --- 1: the keys, the place -----------------------------------------------------------------------------------------
 same "1 the schema's keys and defaults" \
     "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;uninstall-takes-data true"
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;share-sheet true;uninstall-takes-data true"
 order="$(ev "[...${UI}.keys()].join(' ')")"
 [[ " ${order} " =~ \ privacy\ (.*\ )?tools\ (.*\ )?focus\ $ ]] && ok "1 tools runs after privacy and before focus, focus last" ||
     not_ok "1 the modules' order" "${order}"

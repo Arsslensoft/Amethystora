@@ -31,7 +31,7 @@ use amethystora_control_core as core;
 pub const SETUP: &str = "/usr/libexec/amethystora-setup";
 pub const IMAGE_INFO: &str = "/usr/share/amethystora/image-info.json";
 /// The pages of the sidebar, in its order
-pub const PAGES: [&str; 7] = ["appearance", "desktop", "keyboard", "apps", "agent", "system", "setup"];
+pub const PAGES: [&str; 8] = ["appearance", "desktop", "keyboard", "apps", "agent", "system", "setup", "history"];
 /// Pick a look, the page a new account sees once (`amethystora-control welcome`), which is not in the sidebar
 pub const WELCOME: &str = "welcome";
 /// The pictures a wallpaper can be, by their extension
@@ -42,6 +42,19 @@ const ANSI: &str = r"\x1b\[[0-9;?]*[A-Za-z]";
 fn ansi() -> &'static Regex {
     static CELL: OnceLock<Regex> = OnceLock::new();
     CELL.get_or_init(|| Regex::new(ANSI).expect("a valid expression"))
+}
+
+/// Who asked, for the history of the settings `ame` keeps (R8-17), on what Control runs here and in a terminal (where it goes
+/// as `env`'s argument: a terminal that is already open starts its commands with its own environment, not the launcher's)
+pub const BY: (&str, &str) = ("AMETHYSTORA_BY", "control");
+
+/// A command for a terminal, saying who asked where it is `ame`'s
+pub fn in_terminal_argv(argv: &[String]) -> Vec<String> {
+    if argv.first().map(String::as_str) == Some("ame") {
+        ["env".to_string(), format!("{}={}", BY.0, BY.1)].into_iter().chain(argv.iter().cloned()).collect()
+    } else {
+        argv.to_vec()
+    }
 }
 
 /// The page to open: `amethystora-control system` opens on the system's settings
@@ -126,12 +139,13 @@ pub async fn perform(plan: Result<Run, String>) -> Outcome {
         Err(error) => return Outcome::Error(error),
     };
     if run.terminal {
-        process::launch_owned(process::IN_TERMINAL, &run.argv);
+        process::launch_owned(process::IN_TERMINAL, &in_terminal_argv(&run.argv));
         return Outcome::Terminal;
     }
     let args: Vec<&str> = run.argv[1..].iter().map(String::as_str).collect();
-    // What it reads on stdin (a text shortcut's text) is written there, never put among its arguments
-    let options = Options { timeout: Duration::from_secs(300), stdin: run.stdin.clone(), ..Default::default() };
+    // What it reads on stdin (a text shortcut's text) is written there, never put among its arguments. `ame` keeps what it
+    // changed in the settings' history as Control's (R8-17)
+    let options = Options { timeout: Duration::from_secs(300), stdin: run.stdin.clone(), env: vec![(BY.0.into(), BY.1.into())] };
     let result = process::run_with(&run.argv[0], &args, options).await;
     Outcome::Ran { ok: result.code == 0, output: said(&result) }
 }
@@ -322,6 +336,14 @@ pub fn link_program(link: &str, list: Option<&List>) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_ame_command_in_a_terminal_says_control_asked() {
+        let argv: Vec<String> = ["ame", "desktop", "font"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(in_terminal_argv(&argv), ["env", "AMETHYSTORA_BY=control", "ame", "desktop", "font"]);
+        let other: Vec<String> = ["flatpak", "update"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(in_terminal_argv(&other), other);
+    }
 
     const LIST_JSON: &str = r#"{"version": 1, "sealed": false, "elsewhere": {"automatic_updates": "on", "backups": true}, "items": [
         {"page": "appearance", "id": "transition-length", "kind": "range", "group": null, "title": "Transition length", "text": "How long",

@@ -106,6 +106,9 @@ APP_OBJECT="$(find "${FP}/repo/objects" -samefile "${D}/files/bin/app" | head -n
 SYS="${R}/sysroot/ostree"
 mkdir -p "${SYS}"
 ostree init --repo="${SYS}/repo" --mode=bare
+# Its commit has no extended attributes, and its objects are to read so: where SELinux labels each file written (a
+# Fedora builder), the label would otherwise be read into every object's checksum, and any chmod make it "corrupt"
+ostree config --repo="${SYS}/repo" set core.disable-xattrs true
 mkdir -p "${T}/os/usr/lib/modules/6.0.0-test" "${T}/os/usr/bin"
 head -c 4096 /dev/urandom >"${T}/os/usr/lib/modules/6.0.0-test/vmlinuz"
 head -c 8192 /dev/urandom >"${T}/os/usr/lib/modules/6.0.0-test/initramfs.img"

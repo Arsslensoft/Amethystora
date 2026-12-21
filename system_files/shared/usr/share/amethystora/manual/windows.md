@@ -44,6 +44,15 @@ It is kitty, started at the first press, with no title bar; type `exit` to close
 another. `ame desktop windows drop-down off` turns it off, and a terminal that was down stays open as an ordinary
 window.
 
+### Any app as a drop-down
+
+Put any app on the key in the terminal's place: a calculator, a notes app, a music player. `ame desktop windows drop-down-app
+org.gnome.Calculator.desktop` (or **An app on the drop-down key**, **Choose…**, on Control's Windows page). `Super+Alt+Return` then drops that
+app down from the top of the screen, centred, over the strip without taking a place on it, and puts it away on the same key, where you left it.
+An app that is open already comes down as its window is; one that is not open is opened by the key. Closing the app is like `exit` in the
+terminal: the next press opens it again. `ame desktop windows drop-down-app terminal` brings the terminal back, and so does an empty answer.
+It is off until you choose an app, and the app is given back to the strip as an ordinary window when you change or turn it off.
+
 ### The scratchpad
 
 In the classic layout any window can join the terminal: **Move to the scratchpad** in the window's menu puts it out
@@ -94,6 +103,19 @@ and size its window had. Press it again for the one before, up to five back.
 Only the app is started: what it had open is the app's own to bring back. What closed is kept in memory only and
 forgotten when you log out. `ame desktop windows reopen off` turns it off and forgets.
 
+## Come back to this
+
+A half-finished email five windows back is easy to forget. Open its window menu (right-click the title bar, or
+`Alt+Space`), **Remind me**, and pick **In an hour**, **Tonight** or **Tomorrow morning** (the same times as a
+notification's **Later**). At that time the window comes back, the strip gliding to it, and a notification says why,
+with **Later** (an hour more) and **Done**. While you are typing in another window it does not take the keyboard: the
+notification offers **Go there** instead. If the window was closed meanwhile, it offers to open the app again.
+
+Its menu then shows **Reminder at 15:32 · Cancel**. A reminder is kept across a restart as the app and the time, never
+a title, in `~/.local/state/amethystora/comeback.json` (yours alone to read). After a restart it offers to open the app,
+since the window is gone (a window of that app can cancel it from its menu); one that came due while the computer was off comes when you log in, unless it is more than a
+day and a half old. `ame desktop windows come-back off` takes **Remind me** away and forgets, the file too.
+
 ## Window settings
 
 The window settings GNOME keeps out of sight, in [Control](control.md)'s **Window settings** and with
@@ -123,6 +145,31 @@ The desktop asks over its window whether to **Wait** or **Force quit**. Waiting 
 `Enter` do. While the agentic features are on, **Ask the agent why** opens the agent on that app, to find out what it
 is waiting for without ending it (see [the AI agent](ai-agent.md)). `ame desktop frozen-dialog off` brings back
 GNOME's own question.
+
+The question waits half a minute first, since most apps come back by themselves: the window only greys a little, and a
+chip over its top counts, **Waiting for Image Editor · 6 s**, with **Quit** beside it. Nothing takes the keyboard, so
+the other windows on the strip work as usual. After 30 seconds the question shows. `ame desktop frozen-gentle off`
+asks at once.
+
+## Nothing unsaved at shutdown
+
+Power off, Restart and Log out ask first when an app is holding things up, and GNOME's question lists them by name.
+On a long strip, "Text Editor" does not say which window, and it may be off the screen. Under that list the question
+now shows, for each such app, the reason it gave in its own words (**Download in progress**), its windows as small
+pictures, even one far along the strip, and **Show**. Show cancels the question, as **Cancel** would, so nothing is
+closed and nothing is lost, and the strip glides to the app's most recently used window; press **Show** the next time
+and it goes to the next window. Pressing a picture goes to that window.
+
+- It is by app, never by window: an app tells GNOME that it holds the session, not which window does, so the sheet
+  says "Text Editor", not "this letter". The reason is the app's, so it may be "Playing audio" as well as an unsaved
+  file.
+- It shows up to four apps with four windows each. An app with no window is only in GNOME's list.
+- Nothing is kept, and nothing waits: the question's own countdown and buttons are not touched, so a logout is never
+  later because of it.
+
+```bash
+ame desktop unsaved-shutdown on|off
+```
 
 ## Motion
 

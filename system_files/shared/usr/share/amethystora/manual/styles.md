@@ -120,6 +120,24 @@ ame desktop font "Atkinson Hyperlegible Next"
 ame desktop mono-font "Atkinson Hyperlegible Mono"
 ```
 
+### How letters are drawn
+
+The same font can be drawn three ways, on every screen at once (Control › Appearance › How letters are drawn):
+
+- **Sharp**: thin strokes snapped to the pixels. Crisp on a dense screen, light on a plain one.
+- **Balanced**: as the image draws them, which is the default.
+- **Like print**: fuller strokes, with no sideways snapping, the way some other systems draw them. Easier for long
+  reading. It is complete after you log in again: the desktop, and the apps you open from the dock or the app grid, take
+  it from the session as it starts.
+
+```bash
+ame desktop letters print      # sharp, balanced or print
+```
+
+The choice is GNOME's own font settings and, for Like print, one line in `~/.config/environment.d` that the session reads
+as it starts. Resetting your settings puts Balanced back, and takes the line away from the running session too; the
+History lists the choice as one change (the font settings alone are never listed).
+
 ## Icons
 
 Eight icon packs are drawn for Amethystora, each icon in colours of its own, so every theme has one that reads on its
@@ -150,6 +168,22 @@ as an envelope, a music player as a note.
 An app whose icon is its maker's logo keeps it. Firefox, Thunderbird, Steam, a JetBrains IDE and the like show the icon
 their maker drew, exactly as it ships, with no tile or frame: a logo is a trademark, and how it looks is its owner's to
 decide. That is why the dock can mix the two.
+
+### Every icon the same shape
+
+One square picture or a tiny drawing can spoil a row of icons. Turn this on and every icon the pack does not draw
+itself, and whose drawing breaks the row, sits on a soft plate in the accent's colour, a little smaller, in the dock,
+the app grid, search, the switcher and the windows' icons. Makers' logos are left out, as above: Firefox, Steam,
+VSCodium and the rest get no plate. The drawing itself is left exactly as its maker made it, and an icon you chose
+yourself (right-click › Change icon) is never given a plate either. What is left is mostly older apps and small
+makers' apps whose icon is a plain square or a small picture. Off until you turn it on.
+
+```bash
+ame desktop icon-plates on     # off shows every icon as its app draws it
+```
+
+Each icon is looked at once, when it is first shown, and the answer is kept until you change the icon pack. Control
+has the same switch on its Desktop page.
 
 ## Pointers
 
@@ -185,6 +219,37 @@ way, a press of Ctrl (Settings, Accessibility, Locate Pointer), works as before.
 On a screen with small pixels shown at 100% (a 14-inch 2560×1600 laptop, a 27-inch 4K monitor) the pointer is drawn
 one size larger, 32 in place of 24. A screen scaled to 200% already doubles it, and a size you chose in Settings is
 always kept. `ame desktop pointer-dense off` turns it off.
+
+### The pointer steps aside
+
+When you start typing, the pointer hides, so the arrow never sits on the word you are writing. It is back as soon as
+you move the mouse, touch the touchpad, or use a pen or a finger, right where it was. Hiding it is not a move, so it
+never switches the strip or the screen that follows the pointer. On by default; `ame desktop pointer-hide-typing off`
+keeps it on the screen.
+
+Only the kind of device you used last is known, a keyboard or something else, and only when that changes: never
+which key, and nothing at all while you go on typing.
+
+### Screens of different heights line up
+
+A laptop beside a taller monitor leaves a stretch of the monitor's edge with no screen beside it. GNOME stops the pointer
+there, so pushing towards the laptop from the top of the monitor gets you nowhere, and with the strip following the
+pointer, it can leave the keyboard on the wrong screen. Lean into that stretch for about half a second and the pointer
+goes along the edge to the nearest point that has a screen beside it; push once more and it crosses. A flick, or resting
+the pointer on the edge to aim at something there (a scrollbar), does nothing. On by default.
+
+```bash
+ame desktop pointer-edges off              # the pointer stops at such an edge, as in GNOME
+ame desktop pointer-edges-mode proportion  # every crossing lands at the same proportion of the other screen's edge
+```
+
+With one screen, or screens whose edges meet exactly, nothing is made and nothing runs. It leaves alone the corners of
+a screen (the top bar's ends, hot corners), a screen with a fullscreen window, a button held (a drag), a hidden pointer,
+and the strip while it carries a window. A drawing tablet in relative mode or a game that holds the pointer is skipped
+when the pointer is not where the push was, which is how it tells; if a game still has trouble, turn this off.
+
+Something else that uses the same stretch of edge (sharing a keyboard and mouse with another computer through the
+desktop's input-capture portal, for example) can compete for it: turn this off while you use it that way.
 
 ## Rounded screen corners
 

@@ -22,6 +22,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DRAW} from './icons/glyphs.mjs';
+import {LOGOS} from '../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/appgrid/logos.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ICONS = join(ROOT, 'system_files/shared/usr/share/icons');
@@ -391,10 +392,9 @@ const SET = {
     ],
 };
 
-// Apps whose icon is their maker's mark (a logo, a mascot, a letter of theirs) keep the one they ship: redrawn in the
-// packs' style it would be a changed trademark, and drawn as a pictogram it would no longer say whose app it is. The
-// packs refuse to draw any of these names
-const LOGOS = /^(firefox|org\.mozilla\..*|thunderbird|waydroid|io\.podman_desktop\..*|steam|com\.valvesoftware\..*|codium|vscodium|com\.vscodium\..*|code|com\.visualstudio\..*|google-chrome|com\.google\..*|chromium.*|org\.chromium\..*|brave.*|com\.brave\..*|com\.microsoft\..*|discord|com\.discordapp\..*|spotify.*|com\.spotify\..*|telegram.*|org\.telegram\..*|signal.*|org\.signal\..*|slack|com\.slack\..*|zoom|us\.zoom\..*|obsidian|md\.obsidian\..*|org\.flathub\..*|bottles|com\.usebottles\..*|io\.github\.flattool\.Ignition|libreoffice.*|org\.libreoffice\..*|vlc|org\.videolan\..*|obs|com\.obsproject\..*|blender|org\.blender\..*|gimp|org\.gimp\..*|inkscape|org\.inkscape\..*|krita|org\.kde\.krita|kdenlive|org\.kde\.kdenlive|kate|org\.kde\.kate|audacity|org\.audacityteam\..*|net\.lutris\..*|com\.heroicgameslauncher\..*|kitty|alacritty|org\.wezfurlong\..*|com\.mitchellh\..*|org\.qbittorrent\..*|org\.mozilla|com\.jetbrains\..*|jetbrains-.*|net\.opentabletdriver\..*|solaar|org\.fedoraproject\..*|fedora.*|goa-account-.+|org\.wireshark\..*|wireshark|qemu|com\.anydesk\..*|anydesk|com\.bitwarden\..*|bitwarden|com\.dropbox\..*|dropbox|com\.mojang\..*|minecraft|com\.nextcloud\..*|nextcloud|com\.opera\..*|opera|com\.vivaldi\..*|vivaldi.*|com\.rustdesk\..*|rustdesk|org\.darktable\..*|darktable|org\.filezillaproject\..*|filezilla|fr\.handbrake\..*|org\.keepassxc\..*|keepassxc|org\.onlyoffice\..*|onlyoffice.*|org\.prismlauncher\..*|org\.shotcut\..*|shotcut)$/i;
+// Apps whose icon is their maker's mark keep the one they ship (LOGOS, shared with the shell's icon plates, R8-20):
+// redrawn in the packs' style it would be a changed trademark, and drawn as a pictogram it would no longer say whose
+// app it is. The packs refuse to draw any of these names
 
 const CONTEXTS = {apps: 'Applications', places: 'Places', mimetypes: 'MimeTypes', devices: 'Devices', status: 'Status', categories: 'Categories'};
 

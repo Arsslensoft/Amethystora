@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Set up with your phone
+GenericName=Join Wi-Fi with a phone
+Comment=Join a Wi-Fi network from your phone's share code, and take its language and time zone
+Exec=amethystora-phone-setup
+Icon=network-wireless
+Terminal=false
+NoDisplay=true
+Categories=System;Settings;
+Keywords=phone;wifi;wi-fi;network;language;time zone;first start;
+StartupNotify=true
+StartupWMClass=org.amethystora.PhoneSetup

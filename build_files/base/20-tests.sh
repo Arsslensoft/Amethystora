@@ -528,7 +528,7 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 6 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
@@ -712,7 +712,7 @@ done
     "['<Control><Alt><Super>Left']" ]]
 # The tiling: a switch (the classic layout is it off) and the settings its preferences window changes, under the
 # names scrollable tiling always had them, with the image's values; and its keys, which are the ones ame setup and
-# the manual's keybindings page name, 54 bound and the rest left for whoever wants them. The switch is on as the
+# the manual's keybindings page name, 56 bound and the rest left for whoever wants them. The switch is on as the
 # image ships.
 TILING=org.gnome.shell.extensions.amethystora-ui.tiling
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" enabled)" == true ]]
@@ -721,8 +721,8 @@ for key in window-gap horizontal-margin vertical-margin vertical-margin-bottom; 
 done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" cycle-width-steps)" == "[0.38195"*", 0.5, 0.61804"*"]" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" winprops)" == "@as []" ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${TILING}.keybindings" | wc -l)" == 100 ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 54 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${TILING}.keybindings" | wc -l)" == 102 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 56 ]]
 test -s "${UI_EXTENSION}/prefs.js"
 # The colours that follow the theme render whole for every shipped theme, through the theme switcher's own
 # render_templates: a colour a palette lacks would leave a {{ key }} in the shell's stylesheet. The dock, the glass
@@ -752,7 +752,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -868,16 +868,31 @@ fi
 # typing; every shortcut in one list (Control's Keyboard page), Super+Alt+V in it once and no shortcut of the image
 # clashing with another as the image ships them; a bare letter never taken as a shortcut; the keyboard's recipes
 KEYS_SCHEMA=org.gnome.shell.extensions.amethystora-ui.keys
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "plain-paste super-alone" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${KEYS_SCHEMA}" | sort | paste -sd ' ')" == "leader leader-alt letters look-up notification-mode notification-mode-alt plain-paste recording-zoom super-alone" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" plain-paste)" == "['<Super><Alt>v']" ]]
+# Notifications from the keyboard (R9-12): Super+' as the image ships it, one keybinding of the keys schema
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode)" == "['<Super>apostrophe']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" notification-mode-alt)" == "['<Super>k']" ]]
+# A letter for every app (R9-07): Super+; and Super+J as the image ships them, no letters chosen
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader)" == "['<Super>semicolon']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" leader-alt)" == "['<Super>j']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" letters)" == "@as []" ]]
+# Look it up (R9-04): Super+Alt+U as the image ships it
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" look-up)" == "['<Super><Alt>u']" ]]
+# Zooming a how-to's recording (R9-06): Super+Alt+Z as the image ships it, one key of the keys schema, bound only while a how-to records
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" recording-zoom)" == "['<Super><Alt>z']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${KEYS_SCHEMA}" super-alone)" == "'overview'" ]]
 test -s "${UI_EXTENSION}/modules/keys.js"
 [[ "$(grep -oE "^    \['(typing|keys)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == "    ['typing',     ['keys'," ]]
 test -x /usr/libexec/amethystora-keybindings
 KEYBINDINGS_JSON="$(GSETTINGS_BACKEND=memory /usr/libexec/amethystora-keybindings list --json)"
-jq -e '[.bindings[] | select(.owner == "tiling")] | length == 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.owner == "tiling")] | length == 102' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.owner == "gnome")] | length > 100' <<<"${KEYBINDINGS_JSON}" >/dev/null
 jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "plain-paste")] | length == 1' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and ((.key | startswith("notification-mode") or startswith("leader")) or .key == "look-up"))] | length == 5' \
+    <<<"${KEYBINDINGS_JSON}" >/dev/null
+jq -e '[.bindings[] | select(.schema == "org.gnome.shell.extensions.amethystora-ui.keys" and .key == "recording-zoom")] | length == 1' \
     <<<"${KEYBINDINGS_JSON}" >/dev/null
 SUPER_ALT_V="$(jq -r '[.bindings[] | .value[] | ascii_downcase | select(test("^(<(super|alt)>){2}v$"))
     | select(contains("<super>") and contains("<alt>"))] | length' <<<"${KEYBINDINGS_JSON}")"
@@ -890,6 +905,56 @@ fi
 for recipe in 'shortcut \*ARGS:' 'keyboard WHAT="" VALUE="":'; do
     grep -q "^${recipe}" /usr/share/amethystora/just/desktop.just
 done
+# Keys from where you came from (R9-01): the preset is one xkb option and two terminal lines, taken away with it; a second key stands in
+# for a key that lands on another shortcut on a layout (lib/keylayout.js), and no key of rounds 8 and 9 lands on another on any layout
+# of xkeyboard-config (key-collisions.py: Mutter's own resolution through libxkbcommon). No file of the preset reads which keys are typed
+bash /ctx/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keylayout.mjs
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-key-collisions.mjs
+for file in lib/keylayout lib/layoutkeys keys/letters keys/letterlogic keys/lookup keys/lookuplogic; do
+    test -s "${UI_EXTENSION}/modules/${file}.js"
+    if grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}.js" | grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|add_filter|XInput|libinput|/dev/input|captured-event|\.spawn\(|launch_uris|GLib\.spawn"; then
+        echo "${file}.js blocks the shell, reads keys outside its grab or starts a command"
+        exit 1
+    fi
+done
+# The two cards that hold the keyboard read keys inside their own grab, and only there: one key handler each, on the card's own actor, which asks for
+# the key it is given and keeps nothing of it
+for file in keys/letters keys/lookup; do
+    [[ "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}.js" | grep -cE "key-press-event")" == 1 ]] || { echo "${file}.js reads keys in more than its one handler"; exit 1; }
+done
+# A letter for every app (R9-07): the letters, the recipe; a choice names a launcher and is never a command
+bash /ctx/build_files/shared/test-app-letters.sh /usr/share/amethystora/just/desktop.just
+bash /ctx/build_files/shared/test-menu-run.sh /usr/bin/amethystora-menu /usr/libexec/amethystora-menu-index
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-letters.mjs
+grep -q 'item keyboard keyboard-letters switch' /usr/libexec/amethystora-control-list
+# The whole system from one menu (R9-08): the menu's lines are made from the recipes of ame, every public one has a description and a command
+# just knows, and the menu runs nothing but ame with the words typed
+test -x /usr/libexec/amethystora-menu-index
+bash /ctx/build_files/shared/test-menu-index.sh /usr/libexec/amethystora-menu-index /usr/share/amethystora/just
+grep -q 'commands_menu' /usr/bin/amethystora-menu
+# Look it up (R9-04): the dictionary WordNet made into one file at the build (09-dictionary.sh, in the assets layer, English only), searched by the helper without
+# reading it whole; the word reaches the helper on its standard input, and nothing in the files of the idea writes or logs it
+test -x /usr/libexec/amethystora-dictionary
+test -s /usr/share/amethystora/dictionary/wordnet-en.bin
+test -s /usr/share/licenses/wordnet/LICENSE
+grep -q "WordNet" /usr/share/licenses/amethystora/NOTICE
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-lookup.mjs
+bash /ctx/build_files/shared/test-dictionary.sh /ctx/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
+if grep -nE "console\.[a-z]+\(|log\(|file_set_contents|replace_contents|set_contents|write_all" "${UI_EXTENSION}/modules/keys/lookup.js" "${UI_EXTENSION}/modules/keys/lookuplogic.js"; then
+    echo "Look it up writes or logs what was selected"
+    exit 1
+fi
+# Any app as a drop-down (R9-10): one key of the windows schema, empty as the image ships it (the terminal); the recipe takes an installed launcher
+# and nothing else; the part reads the key as a list of one and looks the launcher up, never runs a command
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.windows drop-down-app)" == "@as []" ]]
+bash /ctx/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
+grep -q 'item desktop windows-drop-down-app action' /usr/libexec/amethystora-control-list
+if grep -nE "[a-z]_sync\(|file_get_contents|\.spawn_sync|wait_check\(|add_filter|libinput|/dev/input|eval\(" "${UI_EXTENSION}/modules/windows/scratch.js"; then
+    echo "windows/scratch.js blocks the shell, reads keys or runs a string"
+    exit 1
+fi
+grep -q 'item keyboard keyboard-preset choice' /usr/libexec/amethystora-control-list
 # The emoji data, made by 09-emoji.sh from Unicode's pinned files: every tab, every character named in English, the sizes
 # the picker reads in one go when it opens, and the licence
 python3 -I - <<'PYEOF'
@@ -943,11 +1008,11 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts printing privacy-dots quiet quiet-night removable-writes saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
-for key in live privacy-dots glow quiet later whats-new meetings printing get-through; do
+    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where plugged; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
-for key in quiet-night digest; do
+for key in quiet-night digest quiet-ignored; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == false ]]
 done
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" digest-times)" == "['12:00', '18:00']" ]]
@@ -976,6 +1041,32 @@ for file in "${PILL_R7[@]}"; do
     test -s "${UI_EXTENSION}/modules/pill/${file}.js"
     if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
         echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+done
+# Notifications (R8-23 Just dismissed, R8-14, R9-12, R8-15): who dismissed, what is kept and for how long, the week, a reply;
+# none of their files blocks the shell or writes anything (the counts go through lib/tally.js), and none logs what a notification
+# said: Memory means never written
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-notify-logic.mjs
+# The recent-files list both R8-13 and R8-15 read (modules/lib/recentlist.js): a scan linear in the text, its entities, a bounded read, and
+# under gjs a link to /dev/zero, a pipe, a directory and a big file refused unread; nothing in either file waits for the disk
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recentlist.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-recentlist-gio.mjs
+for file in recentlist recentscan; do
+    if grep -nE "[a-z]_sync\(|file_get_contents|load_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/lib/${file}.js"; then
+        echo "lib/${file}.js blocks the shell"
+        exit 1
+    fi
+done
+PILL_NOTIFY=(dismisshub dismissed justdismissed keyboard listrow notifylogic quietignored saved)
+for file in "${PILL_NOTIFY[@]}"; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE "[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js blocks the shell"
+        exit 1
+    fi
+    if grep -nE "replace_contents|file_set_contents|create_readwrite|\.replace\(null|filesink|\.append_to|console\.[a-z]+\(.*(title|body|text|label|name)" "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "the pill's ${file}.js writes or logs what a notification said"
         exit 1
     fi
 done
@@ -1010,10 +1101,14 @@ grep -qF 'pictureFits(' "${UI_EXTENSION}/modules/pill/media.js"
 for recipe in pill quiet digest; do
     grep -q "^${recipe} \*ARGS:" /usr/share/amethystora/just/desktop.just
 done
-if grep -rn "show-banners" "${UI_EXTENSION}/modules/pill.js" "${UI_EXTENSION}/modules/pill"; then
+# R8-14's List only sets one app's own switch (GNOME's per-app schema, at that app's path), never the whole desktop's
+if grep -rn "show-banners" "${UI_EXTENSION}/modules/pill.js" "${UI_EXTENSION}/modules/pill" | grep -v '/modules/pill/quietignored.js:'; then
     echo "the pill writes GNOME's Do Not Disturb"
     exit 1
 fi
+grep -q "^const APP_SCHEMA = 'org.gnome.desktop.notifications.application';$" "${UI_EXTENSION}/modules/pill/quietignored.js"
+[[ "$(grep -c 'new Gio.Settings(' "${UI_EXTENSION}/modules/pill/quietignored.js")" == \
+    "$(grep -c 'new Gio.Settings({schema_id: APP_SCHEMA, path: appSettingsPath(id)})' "${UI_EXTENSION}/modules/pill/quietignored.js")" ]]
 # Later and mute, and What's new (plans/beyond/spec-r4-notify.md): the times' default, the recipes, nothing that waits
 # ever written (a notification's text stays in memory), and nothing of either shown as markup. What's new's page is
 # in the Manual and its card's file is the build's, with no item when the build brought nothing
@@ -1084,13 +1179,14 @@ grep -q "request_quit()" "${UI_EXTENSION}/modules/power/busy.js"
 # recipe and Control's two entries. Nothing in it reads text as markup, the theme block runs `ame desktop theme` and
 # nothing else, and the battery's limit is UPower's own method, never a file of the kernel's.
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUICK}" | sort | paste -sd ' ')" == "app-outputs send-to-tv sounding-apps tile-hidden tile-order" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" app-outputs)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" sounding-apps)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" send-to-tv)" == false ]]
-for key in tile-order tile-hidden; do
-    [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" "${key}")" == "@as []" ]]
-done
-for file in quick.js quick/tiles.js quick/battery.js quick/theme.js quick/volume.js quick/arrange.js; do
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" tile-order)" == "@as []" ]]
+# The theme block is put away at first: the menu fits a screen 768 high with the row of buttons in sight
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUICK}" tile-hidden)" == "['theme']" ]]
+for file in quick.js quick/tiles.js quick/battery.js quick/theme.js quick/volume.js quick/arrange.js quick/fit.js; do
     test -s "${UI_EXTENSION}/modules/${file}"
 done
 test -s "${UI_EXTENSION}/stylesheets/quick.css"
@@ -1101,7 +1197,11 @@ grep -q '^quick-settings ACTION="" VALUE="":$' /usr/share/amethystora/just/deskt
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/quick.js" \
     "${UI_EXTENSION}/modules/quick")" ]]
 [[ "$(grep -rnE "Subprocess\.new|Util\.spawn|spawn_command_line|GLib\.spawn" "${UI_EXTENSION}/modules/quick.js" \
-    "${UI_EXTENSION}/modules/quick" | grep -c .)" == 5 ]]
+    "${UI_EXTENSION}/modules/quick" | grep -c .)" == 6 ]]
+# ...the sixth, R8's per-app output: pactl and pw-metadata only, an argv each, never a shell
+[[ "$(grep -c "this._run(\[" "${UI_EXTENSION}/modules/quick/volume.js")" == 2 ]]
+grep -qF "this._run(['/usr/bin/pactl', 'move-sink-input', String(stream.index), String(sink)])" "${UI_EXTENSION}/modules/quick/volume.js"
+grep -qF "this._run([PW_METADATA, '-d', String(node), key])" "${UI_EXTENSION}/modules/quick/volume.js"
 grep -q "Util.spawn(\[PHONE_APP\])" "${UI_EXTENSION}/modules/quick/tiles.js"
 grep -q "Gio.Subprocess.new(\[AME, 'desktop', 'theme', slug\]," "${UI_EXTENSION}/modules/quick/theme.js"
 [[ -z "$(grep -rn "charge_control\|/sys/" "${UI_EXTENSION}/modules/quick.js" "${UI_EXTENSION}/modules/quick")" ]]
@@ -1221,6 +1321,23 @@ PRESENT_SCHEMA=org.gnome.shell.extensions.amethystora-ui.present
     "${UI_EXTENSION}/modules/present.js" "${UI_EXTENSION}/modules/present" "${UI_EXTENSION}/modules/deskwidgets.js" \
     "${UI_EXTENSION}/modules/screenshot" "${UI_EXTENSION}/schemas/${PRESENT_SCHEMA}.gschema.xml" \
     /usr/share/amethystora/themed/shell-present.css.tpl)" ]] || { echo "present names another maker's feature"; exit 1; }
+# Clean room, rounds 8 and 9: the tiling's modules (the ones these rounds added are arrivals, back, carry, depth, folds, naps, pairs, whole and
+# widths; the grep is on the whole tiling, which was clean before them and stays so), its sheet, template and schema name no other tiler's or
+# desktop's product, in what a person sees or in what a thing is called. A format is named by what it is, never by the product that writes it.
+# Two lists: names that no ordinary word contains (anywhere, either case), and names that are ordinary words or short (as whole words, a name
+# of its own only: `slow sway` is the wallpaper's, `Sway` is the compositor's; a lowercase name is found inside camelCase too, `niriStyle`).
+# Run over the whole extension, which names none of them.
+OTHER_MAKERS='paperwm|swayfx|swaywm|hyprland|hyprscroller|i3wm|bspwm|awesomewm|xmonad|pop[ _-]?shell|pop!_os|krohnkite|karousel|bismuth|polonium|wayfire|material[ _-]shell|tiling[ _-]assistant|glazewm|fancyzones|powertoys|yabai|komorebi|aerospace|macos|mac os|tahoe|genie|mission control|stage manager|exposé'
+OTHER_MAKERS_WORDS='(?<![a-z])(?i:niri|kwin|qtile|dwm|gtile)(?![a-z])|(?<![A-Za-z0-9])i3(?![A-Za-z0-9])|(?<![A-Za-z])(Sway|SWAY|River|COSMIC|Cosmic|Forge|Spotlight|Quick Look)(?![a-z])'
+# Lines of the files and folders named (or of the text on standard input) that name one
+makers_in() { grep -rniE -- "${OTHER_MAKERS}" "$@"; grep -rnP -- "${OTHER_MAKERS_WORDS}" "$@"; }
+makers_in_text() { local text; text="$(cat)"; grep -iE -- "${OTHER_MAKERS}" <<<"${text}"; grep -P -- "${OTHER_MAKERS_WORDS}" <<<"${text}"; }
+for module in arrivals back carry depth folds naps pairs whole widths; do
+    test -s "${UI_EXTENSION}/modules/tiling/${module}.js"
+done
+[[ -z "$(makers_in "${UI_EXTENSION}/modules/tiling.js" "${UI_EXTENSION}/modules/tiling" "${UI_EXTENSION}/stylesheets/tiling.css" \
+    "${UI_EXTENSION}/schemas/org.gnome.shell.extensions.amethystora-ui.tiling.gschema.xml" /usr/share/amethystora/themed/shell-tiling.css.tpl)" ]] ||
+    { echo "the tiling names another maker's product"; exit 1; }
 for file in modules/present.js modules/present/mark.js modules/present/scribble.js modules/deskwidgets.js \
     modules/screenshot/pins.js modules/screenshot/picture.js stylesheets/present.css stylesheets/deskwidgets.css; do
     test -s "${UI_EXTENSION}/${file}"
@@ -1403,11 +1520,14 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle unsaved-shutdown" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-dialog)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" frozen-gentle)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" unsaved-shutdown)" == true ]]
 for file in modules/agent.js modules/agent/status.js modules/agent/selection.js modules/agent/changes.js stylesheets/agent.css \
-    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js stylesheets/quit.css; do
+    modules/quit.js modules/quit/list.js modules/quit/usage.js modules/quit/frozen.js modules/quit/gentle.js modules/quit/unsaved.js modules/quit/unsavedlogic.js \
+    modules/quit/unsaveddbus.js stylesheets/quit.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-agent.css.tpl
@@ -1431,6 +1551,21 @@ grep -q '^undo ID:' /usr/share/amethystora/just/agent.just
 grep -q '^stop:' /usr/share/amethystora/just/agent.just
 grep -q '^force-quit STATE="":' /usr/share/amethystora/just/desktop.just
 grep -q '^frozen-dialog STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^frozen-gentle STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^unsaved-shutdown STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop unsaved-shutdown maybe >/dev/null 2>&1 && false
+# Nothing unsaved at shutdown (R8-21; manual: windows.md#nothing-unsaved-at-shutdown): on, and a part of GNOME's own end-session dialog, not a
+# second one. What decides has no GNOME in it (node: test-unsaved.mjs, which also reads the three files for a write, a blocking call, a
+# title or an answer given for the person), and the read of the session's inhibitors runs under gjs against a stand-in
+# (test-unsaved-dbus.mjs): four read-only questions, each with a time limit, and nothing that can shut anything down. Show only cancels
+# the dialog (`cancel()`), as its own Cancel does; nothing here confirms it
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/quit/unsavedlogic.js" && false
+grep -qF "Main.endSessionDialog" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qF "dialog.cancel()" "${UI_EXTENSION}/modules/quit/unsaved.js"
+grep -qE "_confirm|ConfirmedShutdown|ConfirmedReboot|ConfirmedLogout|emit_signal" "${UI_EXTENSION}/modules/quit/unsaved.js" && false
+grep -qF "this._unsaved?.disable();" "${UI_EXTENSION}/modules/quit.js"
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-unsaved.mjs
+timeout 90 gjs -m /ctx/build_files/shared/test-unsaved-dbus.mjs
 # The quoted ask: the selected text after --, each line behind a bar, at most 4000 characters, never a question of its own
 grep -q 'ask_quoted "${question}" "$2"' /usr/bin/amethystora-agent
 grep -q 'sed '"'"'s/^/│ /'"'"'' /usr/bin/amethystora-agent
@@ -1540,7 +1675,7 @@ grep -q -- "'flatpak', 'run', GRADIA, \`--ocr-file=" "${UI_EXTENSION}/modules/sc
 grep -q "^export const GRADIA = 'be.alexandervanhee.gradia';$" "${UI_EXTENSION}/modules/screenshot/capture.js"
 test -s "${UI_EXTENSION}/icons/screenshot/extract-symbolic.svg"
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.screenshot | sort | paste -sd ' ')" == \
-    "capture-pin capture-thumbnail hide-private recording-trim tool-settings translate-to" ]]
+    "capture-pin capture-thumbnail hide-private howto howto-camera measure recording-trim tool-settings translate-to" ]]
 # Pin a capture (R4-17): the thumbnail and pinning on as the image ships, the bar's Pin button and Ctrl+P, the pin's two
 # icons drawn for the extension, at most six pinned, and a pinned picture never saved by itself
 for key in capture-thumbnail capture-pin; do
@@ -1734,13 +1869,14 @@ done
 # the module or the clipboard's text actions; Convert offered and off; What is using this? in Files' Scripts menu
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${TOOLS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;uninstall-takes-data true" ]] ||
+    "colour-picker ['<Super><Alt>c'];convert-in-files false;earlier-versions true;mute-microphone ['<Super><Alt>m'];network-reach true;offer-room true;open-anything true;open-with-ask true;share-sheet true;uninstall-takes-data true" ]] ||
     { echo "the tools module's keys or defaults are not the spec's"; exit 1; }
 TOOLS_ORDER="$(grep -oE "^    \['[a-z]+'," "${UI_EXTENSION}/extension.js" | tr -d " [',")"
 tools_at() { grep -nx "$1" <<<"${TOOLS_ORDER}" | cut -d: -f1; }
 (($(tools_at privacy) < $(tools_at tools) && $(tools_at tools) < $(tools_at focus)))
 for file in modules/tools.js modules/tools/microphone.js modules/tools/picker.js modules/tools/qr.js modules/tools/run.js \
-    modules/tools/users.js modules/tools/wifi.js stylesheets/tools.css; do
+    modules/tools/share.js modules/tools/sharesheet.js modules/tools/shareways.js modules/tools/users.js modules/tools/wifi.js \
+    stylesheets/tools.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 test -s /usr/share/amethystora/themed/shell-tools.css.tpl
@@ -1759,6 +1895,78 @@ grep -qF "run([QRENCODE, '-t', 'ASCII', '-m', '0', '-l', 'M', '-8']," "${UI_EXTE
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(|spawn_command_line|GLib\.spawn_async|Util\.spawn' \
     "${UI_EXTENSION}/modules/tools.js" "${UI_EXTENSION}/modules/tools" \
     /usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js)" ]]
+# Share, one sheet (R9-05): its sums (what is handed over, the ways in order, the argument vectors) run under Node; its three files
+# block nothing and take no markup; the entry is a program that takes argv only and calls the shell's method; the desktop file
+# is a way in for an app that has no other; Files' menu has Share; and the key is on, with its recipe
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-share.mjs
+for file in share sharesheet shareways; do
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true' \
+        "${UI_EXTENSION}/modules/tools/${file}.js"; then
+        echo "modules/tools/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+# What the share sheet does for whoever calls is refused to a sandboxed caller, a sheet already open and a call that came a moment
+# after another; a file is looked at without following a link; the check of who calls is the dock's, now in lib/
+grep -qF "import {Callers} from '../lib/caller.js';" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
+grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
+test -s "${UI_EXTENSION}/modules/lib/caller.js"
+test -s "${UI_EXTENSION}/modules/lib/cgroup.js"
+test -x /usr/bin/amethystora-share
+bash -n /usr/bin/amethystora-share
+[[ "$(/usr/bin/amethystora-share >/dev/null 2>&1; echo $?)" == 64 ]]
+grep -qF 'org.amethystora.UI.Share' /usr/bin/amethystora-share
+grep -q '^Exec=amethystora-share %U$' /usr/share/applications/amethystora-share.desktop
+grep -q '^NoDisplay=true$' /usr/share/applications/amethystora-share.desktop
+grep -q '"Share")" amethystora-share$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TOOLS}" share-sheet)" == true ]]
+# Record a how-to (R9-06): the shell's sums under Node, the recorder against a test picture (rings, the zoom and the camera's circle
+# are in the recording's own pictures); the two shell files block nothing, take no markup and never read a key (the listener is on
+# the pointer's events only, the zoom is an ordinary keybinding); the recorder runs under python -I and takes argv only; the keys
+# are on as the image ships
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
+bash /ctx/build_files/shared/test-record.sh
+for file in howto howtologic recwrap; do
+    test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
+    if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \
+        "${UI_EXTENSION}/modules/screenshot/${file}.js"; then
+        echo "modules/screenshot/${file}.js blocks the shell, takes markup or reads keys"
+        exit 1
+    fi
+done
+grep -qF "global.get_pointer()" "${UI_EXTENSION}/modules/screenshot/howto.js"
+grep -qF "recordingHooks" "${UI_EXTENSION}/modules/screenshot/trim.js"
+[[ -z "$(grep -nE 'defineProperty|delete ui\[' "${UI_EXTENSION}/modules/screenshot/howto.js" "${UI_EXTENSION}/modules/screenshot/trim.js")" ]]
+test -x /usr/libexec/amethystora-record
+[[ "$(head -n 1 /usr/libexec/amethystora-record)" == "#!/usr/bin/python3 -I" ]]
+python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' /usr/libexec/amethystora-record
+grep -vh '^ *#' /usr/libexec/amethystora-record | grep -qE 'shell=True|os\.system|subprocess|eval\(|exec\(' && false
+[[ "$(/usr/libexec/amethystora-record >/dev/null 2>&1; echo $?)" == 64 ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot howto-camera)" == "'off'" ]]
+grep -q '^        howto/on)$' /usr/share/amethystora/just/desktop.just
+# Hello, anything you plug in (R8-18): the sums under Node; its two files block nothing and take no markup; udev wakes it on signals
+# alone (no timer to look for devices), the counts are the shared counter's, and the pill key is on
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-plugged.mjs
+for file in plugged pluggedlogic; do
+    test -s "${UI_EXTENSION}/modules/pill/${file}.js"
+    if grep -nE '_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|Util\.spawn' \
+        "${UI_EXTENSION}/modules/pill/${file}.js"; then
+        echo "modules/pill/${file}.js blocks the shell or takes markup"
+        exit 1
+    fi
+done
+grep -qF "gi://GUdev" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "System.gc()" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "org.amethystora.UI.Plugged" "${UI_EXTENSION}/modules/pill/plugged.js"
+grep -qF "plugged forget" /usr/share/amethystora/just/desktop.just
+grep -qF "tally('plugged')" "${UI_EXTENSION}/modules/pill/plugged.js"
+[[ -z "$(grep -nE 'timeout_add_seconds|setInterval' "${UI_EXTENSION}/modules/pill/plugged.js")" ]]
+grep -q '^        plugged:on)' /usr/share/amethystora/just/desktop.just
 for helper in amethystora-what-uses amethystora-convert; do
     test -x "/usr/libexec/${helper}"
     python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "/usr/libexec/${helper}"
@@ -1771,7 +1979,7 @@ grep -q 'ame desktop files-convert' /usr/libexec/amethystora-control-list
 grep -q '"What is using this?")" /usr/libexec/amethystora-what-uses show$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 
 # Round 7, the files group (plans/ui-ideas/r7/spec-files.md). Every switch has its command and its Control entry
-for recipe in earlier-versions open-anything uninstall-data low-space; do
+for recipe in earlier-versions open-anything uninstall-data low-space open-with-ask; do
     grep -q "^${recipe} STATE=\"\":" /usr/share/amethystora/just/desktop.just
     grep -q "ame desktop ${recipe}" /usr/libexec/amethystora-control-list
 done
@@ -1867,10 +2075,163 @@ test -x /usr/libexec/amethystora-move-in
 grep -q '^move-in \*ARGS:' /usr/share/amethystora/just/system.just
 bash /ctx/build_files/shared/test-move-in.sh /usr/libexec/amethystora-move-in
 grep -qE '^CONFIG_NTFS3_FS=[ym]$' /usr/lib/modules/*/config
+# Move in from another computer (R9-02): a share that exists only while its window is open. The helper and the firewall's hold-port against stand-ins
+# (the code on standard input only, the rules runtime-only and taken away when the pipe closes, a killed helper cleaned up by its guard, what was dropped
+# put away without replacing), the polkit action naming exactly that helper and argument, the one listener the watcher is told about, and Samba there
+test -x /usr/libexec/amethystora-move-in-share
+bash /ctx/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
+grep -q 'exec.argv1">hold-port<' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
+grep -q '<allow_any>no</allow_any>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
+grep -q '<allow_active>auth_admin</allow_active>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy
+grep -q '<allow_active>yes</allow_active>' /usr/share/polkit-1/actions/org.amethystora.hardening.policy && false
+grep -qx '/usr/bin/smbd 44599' /usr/share/amethystora/allow.d/listeners
+test -x /usr/bin/smbd && test -x /usr/bin/pdbedit && test -x /usr/bin/avahi-publish
+grep -q 'move-in-share' /usr/libexec/amethystora-control-list
+grep -nE '_sync|file_get_contents' /usr/libexec/amethystora-move-in-share && false
+# Bring your dotfiles (R9-09): two formats read from their public descriptions, nothing written without Apply, a key that is taken asked and never
+# overwritten, no command of the old file in what is written, a setup file the setup tool accepts and a second that puts back what it replaced
+test -x /usr/libexec/amethystora-dotfiles
+grep -q '^dotfiles \*ARGS:' /usr/share/amethystora/just/setup.just
+bash /ctx/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
+# ...and no product in what a person sees of it. The two parsers read formats (a line of `bindsym`, a section in braces), which they must name to
+# read them and never by the product that writes them: the helper's own words (the strings it passes to _(), say(), print(), die(), Problem() and
+# help=, in either kind of quote), the manual's page and the comment above the recipe in the list, against the names above
+[[ -z "$({ grep -ohE '(_|say|print|die|Problem|error|warn)\(f?("([^"\\]|\\.)*"|'"'"'([^'"'"'\\]|\\.)*'"'"')|help=f?("([^"\\]|\\.)*"|'"'"'([^'"'"'\\]|\\.)*'"'"')' /usr/libexec/amethystora-dotfiles
+    cat /usr/share/amethystora/manual/dotfiles.md
+    awk '/^#/ { block = block $0 "\n"; next } /^\[/ { next } /^dotfiles \*ARGS:/ { printf "%s", block } { block = "" }' /usr/share/amethystora/just/setup.just; } | makers_in_text)" ]] ||
+    { echo "Bring your dotfiles names another maker's product to the person"; exit 1; }
+# Set up with your phone (R9-14): a window of the apps' one program (a hard link), the camera's reading shared with the Vault, the page's one listener
+# told to the watcher, the firewall helper that opens its port for a session, and an entry in Control that is offered only with a camera and Wi-Fi
+test -x /usr/bin/amethystora-phone-setup
+test -x /usr/lib/amethystora-phone-setup/amethystora-phone-setup
+[[ "$(/usr/lib/amethystora-phone-setup/amethystora-phone-setup --version)" == "amethystora-phone-setup "* ]]
+[[ "$(stat -c %i /usr/lib/amethystora-phone-setup/amethystora-phone-setup)" == "$(stat -c %i /usr/lib/amethystora-apps/amethystora-apps)" ]]
+grep -q '^StartupWMClass=org.amethystora.PhoneSetup$' /usr/share/applications/amethystora-phone-setup.desktop
+grep -q '^phone-setup \*ARGS:' /usr/share/amethystora/just/system.just
+grep -qx '/usr/lib/amethystora-phone-setup/amethystora-phone-setup 44598' /usr/share/amethystora/allow.d/listeners
+grep -q 'item system phone-setup action' /usr/libexec/amethystora-control-list
+grep -q 'phone-setup)' /usr/libexec/amethystora-hardening || grep -q '\[phone-setup\]=44598' /usr/libexec/amethystora-hardening
 # Send to anyone (R7-66): offered and off; Warp only after a yes, from Flathub, by the one helper that installs; the relay said first
 test -x /usr/libexec/amethystora-send-anyone
 grep -q '^send-anyone ACTION="":' /usr/share/amethystora/just/desktop.just
 bash /ctx/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-anyone
+# Rounds 8 and 9 (plans/PLAN-ui-ideas-r8-r9-build.md). The shared counter, modules/lib/tally.js: one writer and one file
+# (tally.json, 0600, version 1) for every module's counts, written at most once an hour and at a stop, never synchronously,
+# nothing done before a first count, and only a type, an app id and a count kept (test-tally.mjs, with stand-ins for Gio)
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tally.mjs
+# Round 8's apps group (spec-apps.md): R8-13 reads only what Files opened from the recent files, and keeps a kind and an
+# app, never a file; R8-03's times
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r8-apps.mjs
+# R8-03 keeps its reminders across a restart as the app and the time only (test-r8-apps.mjs reads savedText), in a
+# file of its own, 0600, written and read without blocking the shell
+COMEBACK=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
+grep -q "'comeback.json'" "${COMEBACK}"
+grep -q 'Gio.FileCreateFlags.PRIVATE' "${COMEBACK}"
+grep -q 'replace_contents_bytes_async' "${COMEBACK}"
+grep -q 'load_contents_async' "${COMEBACK}"
+if grep -nE '_sync\(|file_get_contents|replace_contents\(' "${COMEBACK}"; then
+    echo "R8-03 blocks the shell to keep its reminders" >&2
+    exit 1
+fi
+grep -q "map(item => ({app: item.app, at: item.at}))" "${COMEBACK%/*}/comebackrules.js"
+TALLY="${UI_EXTENSION}/modules/lib/tally.js"
+test -s "${TALLY}"
+[[ -z "$(grep -vE '^\s*//' "${TALLY}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|file_set_contents|mkdir_with_parents|\.communicate|Gio\.Settings|Subprocess')" ]]
+# ...and no other file of the shell names the file: a module counts through tally() alone
+[[ -z "$(grep -rlF 'tally.json' "${UI_EXTENSION}" | grep -vxF "${TALLY}")" ]]
+# Rounds 8 and 9, the look group (test-r89-look.mjs, without a screen): which icons get a plate (R8-20); its key offered and off
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-r89-look.mjs
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.appgrid plates)" == false ]]
+grep -q '^icon-plates STATE="":' /usr/share/amethystora/just/desktop.just
+# The pointer steps aside (R8-22), on; no key reader (the plan's test) in its file and R8-12's: they may know that a key went
+# down, never which
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer hide-typing)" == true ]]
+grep -q '^pointer-hide-typing STATE="":' /usr/share/amethystora/just/desktop.just
+for file in "${UI_EXTENSION}/modules/pointer/typing.js" "${UI_EXTENSION}/modules/pointer/keyboards.js" "${UI_EXTENSION}/modules/hints/longway.js"; do
+    test -s "${file}"
+    [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController')" ]]
+done
+# Edges that line up (R8-08), on, nearest: the maths for stand-in layouts (test-edges.mjs); the maths file imports nothing; no
+# polling (no timer but the one settle after a monitor change), no key reader, no actor and no file call in its two files
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-edges.mjs "${UI_EXTENSION}"
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer edges)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer edges-mode)" == "'nearest'" ]]
+grep -q '^pointer-edges STATE="":' /usr/share/amethystora/just/desktop.just
+grep -q '^pointer-edges-mode MODE="":' /usr/share/amethystora/just/desktop.just
+[[ -z "$(grep -nE '^import|gi://' "${UI_EXTENSION}/modules/pointer/edges.js")" ]]
+for file in "${UI_EXTENSION}/modules/pointer/edges.js" "${UI_EXTENSION}/modules/pointer/crossing.js"; do
+    [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'timeout_add_seconds|setInterval|[a-z]_sync\(|file_get_contents|add_filter|XInput|libinput|/dev/input|key-press|key-release|St\.|Clutter\.Actor|captured-event|motion-event|position-invalidated')" ]]
+done
+[[ "$(grep -c 'GLib.timeout_add' "${UI_EXTENSION}/modules/pointer/crossing.js")" == 1 ]]
+# No key reader (the plan's test, one grep): the files of R8-01, R8-12 and R8-22 may know that a key went down, never which, and take no stage-wide
+# hook on the keyboard: no Clutter.Event.add_filter, XInput, libinput or /dev/input, no `captured-event` or key signal, no key's symbol, code or
+# character, no KeyController. R9-15's whole.js is not on this list: it reads the keys of its own find box inside its own grab (checked below, with
+# the hooks that are never allowed). THE FILES OF R9-01 AND R9-07 (the keys branch: lib/keylayout.js, lib/layoutkeys.js, keys/letters.js and
+# keys/letterlogic.js there) ARE ON IT (merged); the two cards that read one key inside their own grab are not, and have their own greps.
+KEY_READER='Clutter\.Event\.add_filter|add_filter|XInput|libinput|/dev/input|captured-event|key-press|key-release|get_key_symbol|get_key_code|get_key_unicode|KeyController'
+NO_KEY_READER=(
+    tiling/arrivals.js                                        # R8-01
+    hints.js hints/longway.js hints/state.js                  # R8-12 (the module that reads its key, the tips and the state)
+    pointer.js pointer/typing.js pointer/keyboards.js         # R8-22
+    pointer/edges.js pointer/crossing.js                      # R8-08
+    lib/keylayout.js lib/layoutkeys.js                        # R9-01
+    keys/letterlogic.js keys/lookuplogic.js                   # R9-07, R9-04 (the sums: they are given a key's name, they never ask for one)
+)
+for file in "${NO_KEY_READER[@]}"; do
+    test -s "${UI_EXTENSION}/modules/${file}"
+    [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/${file}" | grep -nE "${KEY_READER}")" ]] || { echo "${file} reads keys"; exit 1; }
+done
+# Search results you can act on (R8-24), on: Tab in the search box
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search actions)" == true ]]
+grep -q '^search-actions STATE="":' /usr/share/amethystora/just/desktop.just
+test -s "${UI_EXTENSION}/modules/search/actions.js"
+# The short way, shown once (R8-12), on: counts through tally.js alone (the grep above), no key reader (the loop above)
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.hints short-way)" == true ]]
+grep -q '^hints-short-way STATE="":' /usr/share/amethystora/just/desktop.just
+# Measure anything on the screen (R9-13), on, no keybinding: its still is never written (no file call in its files)
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.screenshot measure)" == true ]]
+grep -q '^measure STATE="":' /usr/share/amethystora/just/desktop.just
+for file in "${UI_EXTENSION}/modules/screenshot/measure.js" "${UI_EXTENSION}/modules/screenshot/edges.js"; do
+    [[ -z "$(grep -vE '^\s*//' "${file}" | grep -nE 'replace_contents|file_set_contents|create\(|writeToPNG|save_to|build_filename')" ]]
+done
+# Settings with a past (R8-17): on, kept by `ame` from the dconf it reads before and after a command, the allow-list only
+# (never a name, a place, a command, a path, a secret or a security setting), 0600; off keeps nothing
+test -x /usr/libexec/amethystora-settings-history
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.setup history)" == true ]]
+grep -q '^history ACTION="list" ID="":' /usr/share/amethystora/just/setup.just
+bash /ctx/build_files/shared/test-settings-history.sh /usr/libexec/amethystora-settings-history /usr/bin/ame
+# Edit it as text, see it at once (R9-11): offered and off; one file monitor while on, one run of `ame setup apply --live`
+# after a save, a mistake said and nothing logged (test-setuplive.mjs, with stand-ins); --live itself is test-setup.sh's
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.setup live)" == false ]]
+grep -q '^live ACTION="":' /usr/share/amethystora/just/setup.just
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-setuplive.mjs
+# Type that looks right (R9-03): Balanced (the image's) until chosen; one choice for every screen through GNOME's own keys, and
+# Like print's stem darkening as the session's variable in environment.d, which every other choice takes away
+grep -q '^letters WAY="":' /usr/share/amethystora/just/desktop.just
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface font-rendering)" == "'automatic'" ]]
+bash /ctx/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
+# The strip's ways (the manual's page "strip", ame desktop strip): their logic under node with stand-ins, none of their files
+# waits for the disk or a process or knows which key was pressed (R8-01 knows only the time of the last input), and each
+# has its switch in the tiling's schema, as shipped
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-strip.mjs
+for file in arrivals.js widths.js folds.js back.js pairs.js depth.js carry.js naps.js; do
+    [[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/${file}" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input|get_key_symbol')" ]]
+done
+# The whole strip (R9-15) reads the keys of its own find box, inside its grab, and nothing else
+[[ -z "$(grep -vE '^\s*//' "${UI_EXTENSION}/modules/tiling/whole.js" | grep -nE '[a-z0-9]_sync\(|file_get_contents|\.communicate|add_filter|XInput|libinput|/dev/input')" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" keep-typing-focus)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" learn-widths)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" fold-idle)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" back-after-jump)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" pairs)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" whole-strip)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" wallpaper-drift)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" carry-drift)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" rest-hidden)" == false ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}" rest-apps)" == "@as []" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" whole-strip)" == "['<Super><Alt>w']" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${TILING}.keybindings" jump-back)" == "['<Super><Alt>BackSpace']" ]]
+grep -q '^strip WHAT="" STATE="":' /usr/share/amethystora/just/desktop.just
 # Every Gio.Settings the shell code of our extensions makes is kept and run_dispose()d on the main thread at disable,
 # never left to the collector: GJS sweeping one while dconf's worker dispatches a change to it deadlocks the shell
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-settings-disposed.mjs \
@@ -1921,12 +2282,13 @@ done
 test ! -e /etc/dconf/db/distro.d/05-blur-my-shell-extension
 # The windows module (snap layouts, the switcher, the Super card, hot corners, show desktop, gestures, places, a copy
 # kept in view, dimming, and rounds 5 and 6's drop-down terminal and scratchpad, keep on top, see-through windows, the
-# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md): its twenty-seven keys and their defaults,
+# frame, sizes for recording and reopening, plans/ui-ideas/spec-windows.md; round 8's Remind me, spec-apps.md): its
+# twenty-eight keys and their defaults,
 # after the tiling, whose layout it reads, and ame desktop windows, which refuses what it does not know. Super+Z,
 # Super+Alt+Return, Super+Alt+P and Super+Alt+T are in KEPT_COMBOS above.
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-recursively "${WINDOWS}" | cut -d' ' -f2- | LC_ALL=C sort | paste -sd ';')" == \
-    "corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
+    "come-back true;corner-bottom-left 'none';corner-bottom-right 'none';corner-top-left 'none';corner-top-right 'none';dim false;drop-down true;drop-down-app @as [];drop-down-key ['<Super><Alt>Return'];frame false;gesture-down true;gesture-pinch true;gesture-spread true;gesture-today true;hand-over true;hold-super true;hold-super-delay 1000;keep-on-top true;keep-on-top-key ['<Super><Alt>p'];places true;recording-sizes true;reopen true;reopen-key ['<Super><Alt>t'];scratchpad true;see-through false;see-through-apps @a{si} {};show-desktop false;simple-desktop false;simple-desktop-leave ['<Super><Alt>Home'];simple-tiles @as [];snap true;snap-chooser ['<Super>z'];switcher true" ]] ||
     { echo "the windows module's keys or defaults are not the spec's"; exit 1; }
 [[ " ${MODULE_ORDER} " == *" tiling windows "* ]] || { echo "the windows module does not start right after the tiling"; exit 1; }
 # A simple desktop (R7-65): every key it sets exists, and takes what it is set to; Super+Alt+Home is free. Hand it over
@@ -3287,7 +3649,7 @@ for name in Breeze_Light breeze_cursors amethystora-pointer-halo amethystora-poi
     grep -q "${name}" /usr/bin/amethystora-theme
 done
 # The pointer module: its schema, its defaults, started by the extension, and the pointer handed back however it ends
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense shake " ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense edges edges-mode hide-typing shake " ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer shake)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer dense)" == "true" ]]
 grep -q "\['pointer', Pointer\]" "${UI_EXTENSION}/extension.js"
@@ -3371,7 +3733,8 @@ grep -q 'theme="amethystora-${choice}"' /usr/share/amethystora/just/desktop.just
 # module's one key off (R6-05). Both after quick settings, whose menus and grid they add to.
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${AUDIO}" | sort | paste -sd ' ')" == \
-    "clear-voice pause-on-unplug presets sound-presets" ]]
+    "calls-to-headset clear-voice pause-on-unplug presets sound-presets" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" calls-to-headset)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" pause-on-unplug)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" clear-voice)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${AUDIO}" sound-presets)" == false ]]
@@ -3425,7 +3788,7 @@ SOUND_HOME="$(mktemp -d)"
     grep -q 'label = bq_lowshelf' <<<"${conf}"
 )
 rm -rf "${SOUND_HOME}"
-for recipe in pause-on-unplug clear-voice sound-presets sound-preset screen-brightness; do
+for recipe in pause-on-unplug calls-to-headset clear-voice sound-presets sound-preset screen-brightness; do
     grep -q "^${recipe} [A-Z]*=\"\":" /usr/share/amethystora/just/desktop.just
     grep -qx "desktop::${recipe}" <<<"$(ame --summary | tr ' ' '\n')"
 done
@@ -3670,12 +4033,13 @@ GSETTINGS_BACKEND=memory ame desktop shelf edge >/dev/null
 # Desks (R4-09; manual: desks.md): off for a new account and learning once on; the module, its files and recipe;
 # it starts nothing, shows nothing as markup, and keeps its desks in the account's own folder
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn screen-sizes" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks-learn)" == true ]]
 grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
-    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js stylesheets/desks.css; do
+    modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
+    modules/desks/sizeslogic.js modules/desks/sizesdbus.js modules/desks/sizesapply.js stylesheets/desks.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
 # Screens come back as you left them (R7-46; manual: desks.md#screens-come-back-as-you-left-them): on; what it keeps has
@@ -3691,6 +4055,29 @@ grep -qF "layouts?.leaving();" "${UI_EXTENSION}/modules/windows/places.js"
 # wrote it meanwhile
 grep -qF 'forgetLayouts();' "${UI_EXTENSION}/modules/desks.js"
 grep -qF 'WRONG_ETAG' "${UI_EXTENSION}/modules/desks/layouts.js"
+# The right size on every screen (R8-07; manual: displays.md#the-right-size-on-every-screen): on. What decides has no GNOME in it, so node
+# checks it (test-screen-sizes.mjs) and gjs the talk with Mutter against a stand-in (test-screen-sizes-dbus.mjs); nothing in
+# the three files blocks the shell or starts a process, Mutter is asked only for its state and its outputs and told only
+# a configuration that is temporary (no countdown, nothing in monitors.xml), and what is remembered goes when it is turned off
+[[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" screen-sizes)" == true ]]
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizeslogic.js" && false
+grep -qE "gi://|resource://" "${UI_EXTENSION}/modules/desks/sizesapply.js" && false
+[[ -z "$(grep -nE '_sync\(|file_get_contents|load_contents\(|file_test|query_exists|\.spawn_sync|wait_check\(|communicate_utf8\(|Subprocess|spawn|get_title|use_markup = true' \
+    "${UI_EXTENSION}/modules/desks/sizes.js" "${UI_EXTENSION}/modules/desks/sizesdbus.js" "${UI_EXTENSION}/modules/desks/sizeslogic.js" \
+    "${UI_EXTENSION}/modules/desks/sizesapply.js")" ]]
+# Nothing is sent to Mutter while GNOME's "keep these display settings?" waits (any apply would cancel its countdown): the one place
+# that sends, sizesapply.js, asks the gate first, and sizes.js listens for the shell's confirm-display-change
+grep -qF "changeScales" "${UI_EXTENSION}/modules/desks/sizes.js"
+grep -qF "confirm-display-change" "${UI_EXTENSION}/modules/desks/sizes.js"
+[[ "$(grep -c "await apply(" "${UI_EXTENSION}/modules/desks/sizesapply.js")" == 1 ]]
+[[ -z "$(grep -n "apply(" "${UI_EXTENSION}/modules/desks/sizes.js" | grep -v "changeScales\|_apply\|apply: back\|apply(wanted\|// ")" ]]
+grep -qF 'const TEMPORARY = 1;' "${UI_EXTENSION}/modules/desks/sizesdbus.js"
+[[ "$(grep -ohE "call\('[A-Za-z]+'" "${UI_EXTENSION}/modules/desks/sizesdbus.js" | sort -u | paste -sd ' ')" == \
+    "call('ApplyMonitorsConfig' call('GetCurrentState' call('GetResources'" ]]
+grep -qF 'forgetSizes();' "${UI_EXTENSION}/modules/desks.js"
+grep -q '^screen-sizes STATE="":' /usr/share/amethystora/just/desktop.just
+GSETTINGS_BACKEND=memory ame desktop screen-sizes maybe >/dev/null 2>&1 && false
+GSETTINGS_BACKEND=memory ame desktop screen-sizes off >/dev/null
 # The flat battery's Not yet has a key of its own, bound only while its card shows; the card is after a call and a
 # recording in the pill, whose controls are only there
 grep -qF "Main.wm.addKeybinding(HOLD_KEY" "${UI_EXTENSION}/modules/power/flat.js"
@@ -3722,13 +4109,14 @@ GSETTINGS_BACKEND=memory ame desktop transition reveal off >/dev/null
 # glass, whose contract they use, and the app grid after the dock; the tips' rule table and its seven owners
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${HINTS}" | paste -sd ' ')" == enabled ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${HINTS}" | sort | paste -sd ' ')" == "enabled short-way" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${HINTS}" enabled)" == true ]]
-[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order recent" ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order plates recent" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" recent)" == true ]]
 [[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
-grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch'\];" \
+grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch',$" \
     "${UI_EXTENSION}/modules/hints.js"
+grep -q "^    \.\.\.Object\.values(SHORT_WAY_TIPS)\];$" "${UI_EXTENSION}/modules/hints.js"
 for owner in pointer.js:shake windows/hold.js:hold-super hints.js:search windows/snap.js:snap hints.js:folder-colour \
     connect.js:phone-drop windows/gestures.js:pinch; do
     grep -qE "offer(WhenClosed)?\('${owner#*:}'" "${UI_EXTENSION}/modules/${owner%%:*}"
@@ -3894,6 +4282,8 @@ grep -qF "get('workspaces')?.arriving?.(window)" "${UI_EXTENSION}/modules/motion
 "${NODE[@]}" /ctx/build_files/shared/test-sets.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-flat-battery.mjs
 "${NODE[@]}" /ctx/build_files/shared/test-desk-layouts.mjs
+"${NODE[@]}" /ctx/build_files/shared/test-screen-sizes.mjs
+timeout 60 gjs -m /ctx/build_files/shared/test-screen-sizes-dbus.mjs
 # The Super card's section of the app in front (windows/appkeys.js): every file of shortcuts the image ships is one the card
 # takes, and kitty's keys are those the image's kitty.conf sets (appkeysdata.js, which has no GNOME in it, under node);
 # the files are read asynchronously, never in the shell's main loop

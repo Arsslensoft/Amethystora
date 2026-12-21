@@ -1,8 +1,8 @@
 // Quick settings as live tiles. The menu at the right end of the top bar keeps GNOME's own tiles, sliders and buttons,
 // laid out again: the tiles first, two to a row, each saying what it knows (the Wi-Fi network and its strength, the
 // earbuds and their battery, when the battery runs out, the phone and its battery); then GNOME's sliders, each app's own
-// volume while something plays, a swatch for every theme, and Screenshot, Lock, Settings and Power in a row at the
-// bottom. Holding a tile arranges them: tiles can be moved and put away (modules/quick/arrange.js), which the keys
+// volume while something plays, a swatch for every theme (put away at first), and Screenshot, Lock, Settings and Power
+// in a row at the bottom, which stays in sight on a short screen while the rest scrolls (modules/quick/fit.js). Holding a tile arranges them: tiles can be moved and put away (modules/quick/arrange.js), which the keys
 // tile-order and tile-hidden of org.gnome.shell.extensions.amethystora-ui.quick keep (`ame desktop quick-settings`).
 //
 // GNOME's items stay GNOME's: they are put in another order, given other words beside GNOME's and styled, never made
@@ -27,6 +27,7 @@ import {QuickToggle} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 import {Arrange} from './quick/arrange.js';
 import {BatteryTile} from './quick/battery.js';
+import {Fit} from './quick/fit.js';
 import {ThemeBlock} from './quick/theme.js';
 import {TvTile} from './quick/tv.js';
 import {ID, PhoneTile, Subtitles, isTile, tileId} from './quick/tiles.js';
@@ -108,6 +109,11 @@ export class Quick {
 
         this._syncTv();
         this._layout();
+        // At any height: the grid scrolls, the row of buttons stays in sight
+        // (only where GNOME's grid is where GNOME puts it, straight in the menu's box)
+        const system = this._system?.item ?? this._byClass(SYSTEM);
+        if (system && this.grid.get_parent() === this.menu.box)
+            this._fit = new Fit(this.menu, system);
         if (this.menu.isOpen)
             this._openChanged(true);
     }
@@ -115,6 +121,15 @@ export class Quick {
     disable() {
         this._arrange?.leave();
         this._arrange = null;
+        // The grid and the row of buttons back where GNOME had them, before GNOME's order is put back
+        // (the row going back into the grid is not a tile that came later)
+        this._inserting = true;
+        try {
+            this._fit?.destroy();
+        } finally {
+            this._inserting = false;
+        }
+        this._fit = null;
         if (this._later) {
             global.compositor.get_laters().remove(this._later);
             this._later = 0;
@@ -636,6 +651,7 @@ export class Quick {
     }
 
     _openChanged(open) {
+        this._fit?.opened(open);
         if (open) {
             this._tv?.opened();
             this._subtitles.opened();

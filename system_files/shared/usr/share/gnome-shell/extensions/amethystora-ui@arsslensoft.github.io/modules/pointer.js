@@ -18,9 +18,11 @@ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {EdgeCrossing} from './pointer/crossing.js';
 import {ShakeDetector, STEP} from './pointer/shake.js';
 import {denseSize} from './pointer/dense.js';
 import {State} from './pointer/state.js';
+import {TypingHide} from './pointer/typing.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.pointer';
 
@@ -72,13 +74,22 @@ export class Pointer {
         this._settings.connectObject(
             'changed::shake', () => this._syncShake(),
             'changed::dense', () => this._syncDense(),
+            'changed::hide-typing', () => this._syncTyping(),
+            'changed::edges', () => this._syncEdges(),
+            'changed::edges-mode', () => this._syncEdges(),
             this);
         this._syncShake();
         this._syncDense();
+        this._syncTyping();
+        this._syncEdges();
     }
 
     disable() {
         // The pointer back first, whatever else fails
+        this._typing?.stop();
+        this._typing = null;
+        this._edges?.stop();
+        this._edges = null;
         this._endFlare();
         this.disarmTip();
         this._tracker?.disconnectObject(this);
@@ -91,6 +102,33 @@ export class Pointer {
         this._tracker = null;
         this._seat = null;
         this._sprite0 = null;
+    }
+
+    // The pointer steps aside while you type (R8-22, pointer/typing.js): the kind of device used last, never a key
+    _syncTyping() {
+        const on = this._settings.get_boolean('hide-typing');
+        if (on && !this._typing) {
+            this._typing = new TypingHide(this._tracker);
+            this._typing.start();
+        } else if (!on && this._typing) {
+            this._typing.stop();
+            this._typing = null;
+        }
+    }
+
+    // Edges that line up (R8-08, pointer/crossing.js): barriers on the edges of the screens, while there are several and the
+    // key is on; nothing at all while it is off
+    _syncEdges() {
+        const on = this._settings.get_boolean('edges');
+        if (on && !this._edges) {
+            this._edges = new EdgeCrossing(this._ext, this._tracker);
+            this._edges.start(this._settings.get_string('edges-mode'));
+        } else if (on) {
+            this._edges.setMode(this._settings.get_string('edges-mode'));
+        } else if (this._edges) {
+            this._edges.stop();
+            this._edges = null;
+        }
     }
 
     // ------------------------------------------------------------------ shake --

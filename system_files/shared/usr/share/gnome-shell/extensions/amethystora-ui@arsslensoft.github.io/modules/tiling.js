@@ -20,6 +20,7 @@ import {TopBar} from './tiling/topbar.js';
 import {GnomeSettings} from './tiling/settings.js';
 import {Pointer} from './tiling/pointer.js';
 import {ShellPatches} from './tiling/patches.js';
+import {recover} from './tiling/naps.js';
 
 export class Tiling {
     constructor(ext) {
@@ -41,6 +42,8 @@ export class Tiling {
             this.state.set('openPosition', undefined);
         }
         this._history = [];
+        // Apps an earlier shell left resting are resumed, the tiling on or not
+        recover().catch(e => console.warn(`Amethystora UI: resting apps were not looked for: ${e.message}`));
         this._sync();
     }
 
@@ -92,6 +95,22 @@ export class Tiling {
             this.engine.screens?.queueMirrors();
         } else if (/^(workspace-|default-background)/.test(key)) {
             this.engine.backgrounds?.sync();
+        } else if (key === 'keep-typing-focus') {
+            // What is listened to for it follows the key (R8-01)
+            this.engine.arrivals?.sync();
+        } else if (key === 'fold-idle' && !config.foldIdle) {
+            // Off, what is folded opens out (R8-25)
+            this.engine.folds?.unfoldAll();
+        } else if (key === 'whole-strip' && !config.wholeStrip) {
+            this.engine.whole?.close();
+        } else if (key === 'rest-hidden' || key === 'rest-apps') {
+            // Off, or an app taken off the list, wakes (R8-19)
+            this.engine.naps?.check();
+        } else if (key === 'wallpaper-drift') {
+            // Off, the wallpaper goes back to its place; on, it takes the place of the strip as it is (R9-16)
+            this.engine.depth?.reset();
+            for (const strip of this.engine.strips?.() ?? [])
+                this.engine.depth?.follow(strip, this.engine.geometry(strip));
         }
     }
 

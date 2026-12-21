@@ -33,6 +33,8 @@ layout's; the classic layout (`ame desktop layout classic`) has GNOME's own.
 | `Super+N` | A new window of the app you are in |
 | `Super+Ctrl+B` | Hide or show the top bar on this workspace |
 | `Super+Backspace` | Resize the window with the arrow keys |
+| `Super+Alt+W` | The whole strip at once, to pick a window or type to find one |
+| `Super+Alt+Backspace` | Back to the window and place you were at before another app made the strip jump |
 | `Super+W` | Close the window |
 | `Shift+F11` | Full screen, keeping the title bar |
 | `Super+H` | Minimise the window |
@@ -120,9 +122,13 @@ The same from a terminal: `amethystora-theme list`, `amethystora-theme set <name
 | `Super+V` | Notifications and the calendar |
 | `Super+Shift+V` | The clipboard history |
 | `Super+Alt+V` | Paste what is copied as plain text, without its fonts, colours and links |
+| `Super+Alt+U` | Look it up: the meaning of the selected word, from a dictionary on this computer (English) |
+| `Super+;` | An app by its letter: then `T` is the terminal, `B` the browser, `F` Files, the other apps a letter of their name; where `Super+;` is another shortcut (French, Belgian, Russian and more) the key is `Super+J` |
+| `Super+'` | Notifications from the keyboard: `Enter` opens the newest, `R` replies, `Delete` dismisses, `Up` and `Down` move, `Esc` leaves; where `Super+'` is another shortcut (French, Belgian, Arabic and more) the key is `Super+K` |
 | `Super+L` | Lock the screen |
 | `Super+D` | Show the desktop |
 | `Print` | Take a screenshot or record the screen |
+| `Super+Alt+Z` | While a how-to records: zoom the recording on the pointer, and back (see [Record a how-to](share-and-record.md#record-a-how-to)) |
 | `Ctrl+E`, in the screenshot bar | Copy the text out of the selected area (Gradia) |
 | `1` … `9`, in the screenshot bar | Pick a drawing tool |
 | `Ctrl+Z`, in the screenshot bar | Undo the last mark |

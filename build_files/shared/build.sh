@@ -33,7 +33,7 @@ step copy_files
 # Generate image-info.json
 step /ctx/build_files/base/00-image-info.sh
 
-# What the assets layer made: Sweet recoloured, the fonts and the emoji lists
+# What the assets layer made: Sweet recoloured, the fonts, the emoji lists and the dictionary
 step cp -a /assets/out/. /
 
 # Amethystora Branding
@@ -47,6 +47,9 @@ step /ctx/build_files/base/09-fonts.sh install
 
 # The emoji picker's lists and names, from Unicode's files
 step /ctx/build_files/base/09-emoji.sh install
+
+# Look it up's dictionary, WordNet's data made into one file: the reader answers from it
+step /ctx/build_files/base/09-dictionary.sh install
 
 # The Amethystora icon packs' caches
 step /ctx/build_files/base/10-icons.sh

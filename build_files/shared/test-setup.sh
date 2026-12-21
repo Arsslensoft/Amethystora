@@ -59,6 +59,9 @@ while read -r key; do
         | $type == $t and if $min == "" then ($a | type) != "number" else [($a, $b) + 0] == [($min, $max) | tonumber + 0] end' \
         <<<"${TABLE}" >/dev/null || { echo "TILING_KEYS has ${key} as $(jq -c --arg k "${key}" '.[$k]' <<<"${TABLE}"), the schema as ${type} ${min:-} ${max:-}"; false; }
 done <<<"${listed}"
+# A list's kind must be one the checker knows ("as" alone is refused as no kind: rest-apps was once left so)
+jq -e 'to_entries | all(.[]; .value[0] != "as" or (.value[1] | IN("colours", "stacks", "times", "ids", "breaks", "accents", "launchers", "pen-tools", "xkb")))' \
+    <<<"${TABLE}" >/dev/null || { echo "TILING_KEYS has a list with no kind the checker reads"; false; }
 # The pointer's two keys likewise: shake with the schema's three choices, dense a switch, and the manifest saves both
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
 POINTER_TABLE="$(sed -n "s/^POINTER_KEYS='\(.*\)'\$/\1/p" "${SETUP}")"
@@ -275,7 +278,7 @@ done
 for part in "INPUT org.gnome.desktop.input-sources per-window:b xkb-options:as" \
     "KEYBOARD org.gnome.desktop.peripherals.keyboard remember-numlock-state:b numlock-state:b delay:u" \
     "PASTE org.gnome.desktop.interface gtk-enable-primary-paste:b" \
-    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s"; do
+    "KEYS org.gnome.shell.extensions.amethystora-ui.keys super-alone:s letters:as"; do
     read -r name schema_id pairs <<<"${part}"
     TABLE="$(sed -n "s/^${name}_KEYS='\(.*\)'\$/\1/p" "${SETUP}")"
     listed="$(jq -r 'keys[]' <<<"${TABLE}" | sort | paste -sd ' ')"
@@ -342,7 +345,7 @@ done
 # twelve of the theme library's ACCENTS and theme, and the manifest saves the module's same keys
 LOOK_TABLE="$(bash -c "$(sed -n '/^LOOK_ACCENTS=/p; /^LOOK_KEYS=/,/^}'"'"'$/p' "${SETUP}")"'; printf "%s" "${LOOK_KEYS}"')"
 jq -e '.accent and .daylight and .colours' <<<"${LOOK_TABLE}" >/dev/null || { echo "LOOK_KEYS cannot be read"; false; }
-listed="$(jq -r 'keys[] | select(. != "accent" and . != "daylight" and . != "colours" and . != "pattern")' <<<"${LOOK_TABLE}" | sort)"
+listed="$(jq -r 'keys[] | select(. != "accent" and . != "daylight" and . != "colours" and . != "pattern" and . != "letters")' <<<"${LOOK_TABLE}" | sort)"
 schema="$(GSETTINGS_BACKEND=memory /usr/bin/gsettings list-keys org.gnome.shell.extensions.amethystora-ui.theme | sort)"
 [[ "${listed}" == "${schema}" ]] ||
     { echo "LOOK_KEYS and the theme module's schema differ:"; diff <(echo "${listed}") <(echo "${schema}"); false; }
@@ -386,6 +389,7 @@ for table in 'ACCESS:org.gnome.shell.extensions.amethystora-ui.access:filter-on|
     DESKWIDGETS:org.gnome.shell.extensions.amethystora-ui.deskwidgets:- \
     REST:org.gnome.shell.extensions.amethystora-ui.rest:- \
     HELLO:org.gnome.shell.extensions.amethystora-ui.hello:- \
+    SETUP:org.gnome.shell.extensions.amethystora-ui.setup:- \
     GUIDE:org.gnome.shell.extensions.amethystora-ui.guide:- \
     LIVING:org.gnome.shell.extensions.amethystora-ui.living:-; do
     IFS=: read -r name id left_out <<<"${table}"
@@ -438,7 +442,7 @@ saved="$(sed -n 's/^PRIVACY_KEYS=(\(.*\))$/\1/p' "$(dirname "${SETUP}")/amethyst
     { echo "the manifest saves other privacy keys than amethystora-setup reads:"; diff <(echo "${saved}") <(echo "${listed}"); false; }
 # The tools module: its switches, every key of the schema besides its two keybindings (the keybindings part keeps those),
 # and the manifest saves the same keys
-TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything uninstall-takes-data"
+TOOLS_SWITCHES="convert-in-files earlier-versions network-reach offer-room open-anything open-with-ask share-sheet uninstall-takes-data"
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -r 'keys | join(" ")')" == "${TOOLS_SWITCHES}" ]]
 [[ "$(sed -n "s/^TOOLS_KEYS='\(.*\)'\$/\1/p" "${SETUP}" | jq -c '[.[]] | unique')" == '[["b"]]' ]]
 [[ "$(GSETTINGS_BACKEND=memory /usr/bin/gsettings list-keys org.gnome.shell.extensions.amethystora-ui.tools |
@@ -483,8 +487,14 @@ org.gnome.shell.extensions.amethystora-ui.tiling window-gap 8
 org.gnome.shell.extensions.amethystora-ui.tiling animation-time 0.25
 org.gnome.shell.extensions.amethystora-ui.tiling cycle-width-steps [0.38195000000000001, 0.5, 0.61804000000000003]
 org.gnome.shell.extensions.amethystora-ui.tiling winprops @as []
+org.gnome.shell.extensions.amethystora-ui.tiling rest-apps @as []
+org.gnome.shell.extensions.amethystora-ui.tiling pairs false
 org.gnome.shell.extensions.amethystora-ui.pointer shake 'off'
 org.gnome.shell.extensions.amethystora-ui.pointer dense true
+org.gnome.shell.extensions.amethystora-ui.pointer hide-typing true
+org.gnome.shell.extensions.amethystora-ui.pointer edges true
+org.gnome.shell.extensions.amethystora-ui.pointer edges-mode 'nearest'
+org.gnome.shell.extensions.amethystora-ui.search actions true
 org.gnome.shell.extensions.amethystora-ui.glass material 'prism'
 org.gnome.shell.extensions.amethystora-ui.glass solid false
 org.gnome.shell.extensions.amethystora-ui.windows snap-chooser ['<Super>z']
@@ -496,6 +506,7 @@ org.gnome.shell.extensions.amethystora-ui.dock folders @a{sas} {}
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD']
 org.gnome.shell.extensions.amethystora-ui.bezel round-corners false
 org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug true
+org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset false
 org.gnome.shell.extensions.amethystora-ui.access filter 'none'
 org.gnome.shell.extensions.amethystora-ui.access filter-strength 100
 org.gnome.shell.extensions.amethystora-ui.access read-aloud false
@@ -506,11 +517,16 @@ org.gnome.shell.extensions.amethystora-ui.theme accent-per-workspace false
 org.gnome.shell.extensions.amethystora-ui.theme workspace-accents ['theme', 'sky', 'coral', 'jade', 'amber', 'orchid']
 org.gnome.shell.extensions.amethystora-transitions reveal true
 org.gnome.shell.extensions.amethystora-ui.hints enabled true
+org.gnome.shell.extensions.amethystora-ui.hints short-way true
+org.gnome.shell.extensions.amethystora-ui.screenshot measure true
 org.gnome.shell.extensions.amethystora-ui.appgrid recent true
 org.gnome.shell.extensions.amethystora-ui.appgrid order 'custom'
 org.gnome.shell.extensions.amethystora-ui.appgrid hidden @as []
+org.gnome.shell.extensions.amethystora-ui.appgrid plates false
 org.gnome.shell.extensions.amethystora-ui.appgrid names {'org.gnome.Calculator.desktop': 'Sums'}
 org.gnome.shell.extensions.amethystora-ui.backupdisk ask true
+org.gnome.shell.extensions.amethystora-ui.setup history true
+org.gnome.shell.extensions.amethystora-ui.setup live false
 org.gnome.shell.extensions.amethystora-ui.power busy-app true
 org.gnome.shell.extensions.amethystora-ui.present enabled false
 org.gnome.shell.extensions.amethystora-ui.present pointer-mark 'halo'
@@ -519,6 +535,8 @@ org.gnome.shell.extensions.amethystora-ui.screenshot capture-thumbnail true
 org.gnome.shell.extensions.amethystora-ui.screenshot capture-pin true
 org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled false
 org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog true
+org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle true
+org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown true
 org.gnome.shell.extensions.amethystora-ui.privacy shield 'tile'
 org.gnome.shell.extensions.amethystora-ui.privacy network-apps false
 org.gnome.desktop.input-sources per-window false
@@ -527,6 +545,13 @@ org.gnome.desktop.peripherals.keyboard remember-numlock-state true
 org.gnome.desktop.peripherals.keyboard delay uint32 500
 org.gnome.desktop.interface gtk-enable-primary-paste true
 org.gnome.shell.extensions.amethystora-ui.keys plain-paste ['<Super><Alt>v']
+org.gnome.shell.extensions.amethystora-ui.keys notification-mode ['<Super>apostrophe']
+org.gnome.shell.extensions.amethystora-ui.keys notification-mode-alt ['<Super>k']
+org.gnome.shell.extensions.amethystora-ui.keys leader ['<Super>semicolon']
+org.gnome.shell.extensions.amethystora-ui.keys leader-alt ['<Super>j']
+org.gnome.shell.extensions.amethystora-ui.keys letters @as []
+org.gnome.shell.extensions.amethystora-ui.keys look-up ['<Super><Alt>u']
+org.gnome.shell.extensions.amethystora-ui.keys recording-zoom ['<Super><Alt>z']
 org.gnome.shell.extensions.amethystora-ui.keys super-alone 'overview'"
         values="org.gnome.shell favorite-apps ['org.gnome.Nautilus.desktop', 'firefox.desktop']
 org.gnome.shell enabled-extensions ['clipboard-indicator@tudmotu.com']
@@ -544,6 +569,7 @@ org.gnome.shell.extensions.amethystora-ui.focus trigger-sleep false
 org.gnome.shell.extensions.amethystora-ui.focus work-apps ['org.gnome.Calendar.desktop']
 org.gnome.shell.extensions.amethystora-ui.shelf shelf 'off'
 org.gnome.shell.extensions.amethystora-ui.desks desks false
+org.gnome.shell.extensions.amethystora-ui.desks screen-sizes true
 org.gnome.shell.extensions.amethystora-ui.dock magnify 'lift'
 org.gnome.shell.extensions.amethystora-ui.dock stacks ['xdg:DOWNLOAD', '~/Projects', '/srv/share']
 org.gnome.shell.extensions.amethystora-ui.dock folders {\"Jeux d'enfants\": ['org.gnome.Nautilus.desktop', 'firefox.desktop']}"
@@ -646,51 +672,65 @@ echo '{"version": 1}' >"${T}/empty.json"
 # not have is listed and left out.
 jq '.flatpaks.system += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .brew.formulae = ["fd", "someone/tools/lint"]
     | .settings.keybindings["org.gnome.desktop.wm.keybindings"].close = ["<Super>c"]
-    | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"]}
-    | .settings.pointer = {"shake": "off", "dense": false}
+    | .settings.tiling += {"window-gap": 20, "animation-time": 0.5, "workspace-colors": ["", "#314e6c"], "rest-apps": ["org.gnome.Nautilus.desktop"], "pairs": true}
+    | .settings.pointer = {"shake": "off", "dense": false, "hide-typing": false, "edges": false, "edges-mode": "proportion"}
+    | .settings.search = {"actions": false}
     | .settings.glass = {"material": "frost", "solid": true}
     | .settings.windows = {"dim": false, "corner-top-right": "overview", "hold-super-delay": 1500}
     | .settings.dock += {"magnify": "off", "folders": {"Writing": ["org.gnome.Nautilus.desktop", "firefox.desktop"]}}
     | .settings.bezel = {"round-corners": true} | .settings.sound = {"event-sounds": false}
-    | .settings.audio = {"pause-on-unplug": false}
-    | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false}
-    | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"]}
+    | .settings.audio = {"pause-on-unplug": false, "calls-to-headset": true}
+    | .settings.transitions = {"reveal": false} | .settings.hints = {"enabled": false, "short-way": false}
+    | .settings.appgrid = {"recent": false, "order": "kind", "hidden": ["org.gnome.Calculator.desktop"], "plates": true}
     | .settings.backupdisk = {"ask": false}
+    | .settings.setup = {"history": false, "live": true}
     | .settings.power = {"busy-app": false}
     | .settings.focus = {"games-power": "as-set", "trigger-sleep": true, "work-apps": ["org.gnome.Nautilus.desktop"]}
     | .settings.access = {"filter": "deutan", "filter-strength": 75}
     | .settings.touch = {"touch-mode": "follow", "pen-ring-tools": ["area", "back"]}
-    | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false}
+    | .settings.present = {"enabled": true, "pointer-mark": "torch"} | .settings.screenshot = {"capture-pin": false, "measure": false}
     | .settings.deskwidgets = {"enabled": true}
-    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true}
-    | .settings.quit = {"frozen-dialog": false}
+    | .settings.shelf = {"shelf": "edge"} | .settings.desks = {"desks": true, "screen-sizes": false}
+    | .settings.quit = {"frozen-dialog": false, "frozen-gentle": false, "unsaved-shutdown": false}
     | .settings.privacy = {"shield": "attention", "network-apps": true}
     | .settings.input = {"per-window": true, "xkb-options": ["grp:alt_shift_toggle", "caps:escape"]}
     | .settings.keyboard = {"delay": 300} | .settings.paste = {"gtk-enable-primary-paste": false}
     | .settings.keys = {"super-alone": "search"}
-    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"]}' \
+    | .settings.keybindings["org.gnome.shell.extensions.amethystora-ui.keys"] = {"plain-paste": ["<Super><Shift>v"], "recording-zoom": ["<Super><Shift>z"]}' \
     "${FILE}" >"${T}/more.json"
 out="$("${SETUP}" diff "${T}/more.json")"
 grep -qxF "  ~ the windows' dim: false, in place of true" <<<"${out}"
+# a changed zoom key (R9-06) is a keybinding of the keys schema the file may carry, as plain-paste is: the file is not refused for it
+grep -qF "recording-zoom" <<<"${out}"
 grep -qxF '  ~ the windows'"'"' corner-top-right: "overview", in place of "none"' <<<"${out}"
 grep -qxF "  ~ the windows' hold-super-delay: 1500, in place of 1000" <<<"${out}"
 grep -qxF '  ~ the dock'"'"'s magnify: "off", in place of "lift"' <<<"${out}"
 grep -qxF '  ~ the dock'"'"'s folders: {"Writing":["org.gnome.Nautilus.desktop","firefox.desktop"]}, in place of {"Jeux d'"'"'enfants":["org.gnome.Nautilus.desktop","firefox.desktop"]}' <<<"${out}"
 grep -qxF '  ~ the pointer'"'"'s shake: "off", in place of "beacon"' <<<"${out}"
 grep -qxF "  ~ the pointer's dense: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the pointer's hide-typing: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the pointer's edges: false, in place of true" <<<"${out}"
+grep -qxF '  ~ the pointer'"'"'s edges-mode: "proportion", in place of "nearest"' <<<"${out}"
+grep -qxF "  ~ the search's actions: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the glass'"'"'s material: "frost", in place of "clear"' <<<"${out}"
 grep -qxF "  ~ the glass's solid: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the tiling's window-gap: 20, in place of 12" <<<"${out}"
 grep -qxF "  ~ the tiling's animation-time: 0.5, in place of 0.25" <<<"${out}"
+# A list of apps resting (a list of launchers by ID) is read, not refused as a list of colours
+grep -qxF "  ~ the tiling's rest-apps: [\"org.gnome.Nautilus.desktop\"], in place of []" <<<"${out}"
+grep -qxF "  ~ the tiling's pairs: true, in place of false" <<<"${out}"
 grep -qxF "  ! the tiling's workspace-colors: [\"\",\"#314e6c\"]: this machine's tiling has no such setting" <<<"${out}"
 grep -qxF "  ~ the screen's round-corners: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the audio module's pause-on-unplug: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the audio module's calls-to-headset: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the desktop's event-sounds: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the transitions' reveal: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the tips' enabled: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the tips' short-way: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the app grid's recent: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s order: "kind", in place of "custom"' <<<"${out}"
 grep -qxF '  ~ the app grid'"'"'s hidden: ["org.gnome.Calculator.desktop"], in place of []' <<<"${out}"
+grep -qxF "  ~ the app grid's plates: true, in place of false" <<<"${out}"
 grep -qxF "  ~ the backup disk's ask: false, in place of true" <<<"${out}"
 grep -qF "app grid's names" <<<"${out}" && { echo "the app grid's names of the account's own reached a setup file's diff"; false; }
 grep -qxF "  ~ the power module's busy-app: false, in place of true" <<<"${out}"
@@ -702,10 +742,14 @@ grep -qxF '  ~ touch and pen'"'"'s touch-mode: "follow", in place of "off"' <<<"
 grep -qxF "  ~ Present mode's enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ Present mode'"'"'s pointer-mark: "torch", in place of "halo"' <<<"${out}"
 grep -qxF "  ~ the screenshot's capture-pin: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the screenshot's measure: false, in place of true" <<<"${out}"
 grep -qxF "  ~ the desktop widgets' enabled: true, in place of false" <<<"${out}"
 grep -qxF '  ~ the shelf'"'"'s shelf: "edge", in place of "off"' <<<"${out}"
 grep -qxF "  ~ the desks' desks: true, in place of false" <<<"${out}"
+grep -qxF "  ~ the desks' screen-sizes: false, in place of true" <<<"${out}"
 grep -qxF "  ~ force quit's frozen-dialog: false, in place of true" <<<"${out}"
+grep -qxF "  ~ force quit's frozen-gentle: false, in place of true" <<<"${out}"
+grep -qxF "  ~ force quit's unsaved-shutdown: false, in place of true" <<<"${out}"
 grep -qxF '  ~ the privacy settings'"'"' shield: "attention", in place of "tile"' <<<"${out}"
 grep -qxF "  ~ the privacy settings' network-apps: true, in place of false" <<<"${out}"
 # The keyboard GNOME keeps out of sight (spec-keys): each window's layout, the xkb options, the repeat delay (a uint32,
@@ -714,10 +758,12 @@ grep -qxF "  ~ the input sources' per-window: true, in place of false" <<<"${out
 grep -qxF '  ~ the input sources'"'"' xkb-options: ["grp:alt_shift_toggle","caps:escape"], in place of ["grp:alt_shift_toggle"]' <<<"${out}"
 grep -qxF "  ~ the keyboard's delay: 300, in place of 500" <<<"${out}"
 grep -qxF "  ~ middle-click paste's gtk-enable-primary-paste: false, in place of true" <<<"${out}"
-grep -qxF '  ~ the Super key'"'"'s super-alone: "search", in place of "overview"' <<<"${out}"
+grep -qxF '  ~ the keys'"'"' super-alone: "search", in place of "overview"' <<<"${out}"
 "${SETUP}" apply --yes "${T}/more.json" >/dev/null
 grep -qx "gsettings set org.gnome.desktop.input-sources per-window true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.desktop.input-sources xkb-options ["grp:alt_shift_toggle","caps:escape"]' "${LOG}"
+# ...and the terminal's two lines that go with a keys preset follow the options (R9-01), once
+[[ "$(grep -cx 'ame desktop keyboard preset sync' "${LOG}")" == 1 ]]
 grep -qx "gsettings set org.gnome.desktop.peripherals.keyboard delay 300" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.interface gtk-enable-primary-paste false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.keys super-alone "search"' "${LOG}"
@@ -726,15 +772,24 @@ grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.focus trigger-
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.focus work-apps ["org.gnome.Nautilus.desktop"]' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.bezel round-corners true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio pause-on-unplug false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.audio calls-to-headset true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.shelf shelf "edge"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks desks true" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.desks screen-sizes false" "${LOG}"
 grep -qx "gsettings set org.gnome.desktop.sound event-sounds false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-transitions reveal false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints enabled false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.hints short-way false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid recent false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid order "kind"' "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid hidden ["org.gnome.Calculator.desktop"]' "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.appgrid plates true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.backupdisk ask false" "${LOG}"
+# Settings with a past and the setup file applied when saved (R8-17, R9-11)
+grep -qxF "  ~ the history's and the setup file's history: false, in place of true" <<<"${out}"
+grep -qxF "  ~ the history's and the setup file's live: true, in place of false" <<<"${out}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.setup history false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.setup live true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.power busy-app false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.access filter "deutan"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.access filter-strength 75" "${LOG}"
@@ -742,8 +797,11 @@ grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.touch pen-rin
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.present enabled true" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.present pointer-mark "torch"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot capture-pin false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.screenshot measure false" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.deskwidgets enabled true" "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-dialog false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit frozen-gentle false" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.quit unsaved-shutdown false" "${LOG}"
 grep -qxF 'gsettings set org.gnome.shell.extensions.amethystora-ui.privacy shield "attention"' "${LOG}"
 grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.privacy network-apps true" "${LOG}"
 grep -qx "flatpak install --system --noninteractive flathub org.gnome.Maps" "${LOG}"
@@ -753,6 +811,10 @@ grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
 grep -qx "gsettings set ${TILING} animation-time 0.5" "${LOG}"
 grep -qxF "gsettings set ${POINTER} shake \"off\"" "${LOG}"
 grep -qx "gsettings set ${POINTER} dense false" "${LOG}"
+grep -qx "gsettings set ${POINTER} hide-typing false" "${LOG}"
+grep -qx "gsettings set ${POINTER} edges false" "${LOG}"
+grep -qxF "gsettings set ${POINTER} edges-mode \"proportion\"" "${LOG}"
+grep -qx "gsettings set org.gnome.shell.extensions.amethystora-ui.search actions false" "${LOG}"
 grep -qxF "gsettings set ${GLASS} material \"frost\"" "${LOG}"
 grep -qx "gsettings set ${GLASS} solid true" "${LOG}"
 grep -qx "gsettings set ${WINDOWS} dim false" "${LOG}"
@@ -762,7 +824,7 @@ grep -qxF "gsettings set ${DOCK} magnify \"off\"" "${LOG}"
 grep -qxF "gsettings set ${DOCK} folders {\"Writing\":[\"org.gnome.Nautilus.desktop\",\"firefox.desktop\"]}" "${LOG}"
 grep -q "${DOCK} stacks" "${LOG}" && false
 grep -qE "workspace-colors|cycle-width-steps" "${LOG}" && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
 # A file adds no Homebrew tap, and installs only plain names from Homebrew's own taps: not one from a tap, not a
 # path, not a formula file, with --yes as without
 : >"${LOG}"
@@ -781,7 +843,113 @@ grep -q "^Left as they are" <<<"$(AMETHYSTORA_SETUP_KIT=1 "${SETUP}" apply --yes
 # --remove asks first, which takes a terminal: without one, nothing is taken away
 : >"${LOG}"
 "${SETUP}" apply --yes --remove "${T}/more.json" </dev/null >/dev/null 2>&1 && false
-grep -qE "uninstall|untap|reset|rm " "${LOG}" && false
+grep -qE "uninstall|untap|\breset|rm " "${LOG}" && false
+# The terminal's two lines that go with a keys preset (R9-01) follow the input sources' options both when apply sets them (asserted above, once) and when
+# --remove resets them. The stand-in machine holds the options as the image's own, so nothing of theirs can be taken away here: the second place is held to its text
+[[ "$(grep -c 'ame desktop keyboard preset sync' "${SETUP}")" == 2 ]] || { echo "preset sync is not run after both apply and --remove"; false; }
+awk '/^remove_all\(\)/ { in_remove = 1 } in_remove && /preset sync/ { found = 1 } /^}/ { in_remove = 0 } END { exit !found }' "${SETUP}" || { echo "--remove does not run preset sync"; false; }
+# --live (R9-11, the file applied as it is saved): its settings only, asking nothing, nothing installed or taken away, and one
+# line of JSON; a file with any mistake changes nothing and says why, the place of a JSON mistake included
+LIVE_LAST="${XDG_STATE_HOME:-${HOME}/.local/state}/amethystora/setup-live.json"
+# (less the one tiling key this stand-in machine does not have, which a save says it could not set)
+jq 'del(.settings.tiling["workspace-colors"])' "${T}/more.json" >"${T}/live-base.json"
+rm -f "${LIVE_LAST}"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+# With no base (after an upgrade): every key the file names is read and set, and nothing is said to wait
+jq -e '.set > 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live said ${out}"; false; }
+grep -qx "gsettings set ${TILING} window-gap 20" "${LOG}"
+grep -qE "flatpak install|brew install|uninstall|untap|\breset|rm " "${LOG}" && { echo "apply --live installed or removed"; false; }
+[[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the last file applied is not 0600"; false; }
+# The machine's software is never read (rpm-ostree, Flatpak, Homebrew, containers): a save is cheap
+grep -qE "^(flatpak|brew|amethystora-pkg|amethystora-deployments)" "${LOG}" && { echo "apply --live read the machine's software: $(grep -E '^(flatpak|brew|amethystora-pkg)' "${LOG}")"; false; }
+# Saved again as it was: nothing is read or set, nothing waits
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+jq -e '.set == 0 and .waiting == 0 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live again said ${out}"; false; }
+[[ ! -s "${LOG}" ]] || { echo "apply --live again touched: $(cat "${LOG}")"; false; }
+# One key changed, an app and an extension added: that one key is set, the app and the extension wait (the extension is never
+# switched on by a save, or by a pull of the file)
+jq '.settings.tiling["window-gap"] = 22 | .flatpaks.user += [{"app": "org.gnome.Maps", "origin": "flathub"}] | .extensions += ["live-test@example.org"]' \
+    "${T}/live-base.json" >"${T}/live-more.json"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-more.json" </dev/null 2>/dev/null)"
+jq -e '.set == 1 and .waiting == 2 and .failed == []' <<<"${out}" >/dev/null || { echo "apply --live (one change) said ${out}"; false; }
+grep -qx "gsettings set ${TILING} window-gap 22" "${LOG}"
+[[ "$(grep -c "^gsettings set" "${LOG}")" == 1 ]] || { echo "apply --live set more than the changed key: $(cat "${LOG}")"; false; }
+grep -qE "gnome-extensions enable|flatpak install" "${LOG}" && { echo "apply --live switched an extension on or installed"; false; }
+# An object-valued setting (the dock's folders) is written whole: one folder changed, the others stay, and one taken out of the file goes
+cat >"${T}/live-folders.json" <<'JSON'
+{"version": 1, "settings": {"dock": {"folders": {"Office": ["a.desktop", "b.desktop"], "Games": ["x.desktop", "y.desktop"]}}}}
+JSON
+jq '.settings.dock.folders.Office += ["c.desktop"]' "${T}/live-folders.json" >"${T}/live-folders2.json"
+jq 'del(.settings.dock.folders.Games)' "${T}/live-folders2.json" >"${T}/live-folders3.json"
+rm -f "${LIVE_LAST}"
+"${SETUP}" apply --live "${T}/live-folders.json" </dev/null >/dev/null 2>&1
+: >"${LOG}"
+"${SETUP}" apply --live "${T}/live-folders2.json" </dev/null >/dev/null 2>&1
+grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Office"' && grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Games"' ||
+    { echo "a changed folder left the others out: $(cat "${LOG}")"; false; }
+: >"${LOG}"
+"${SETUP}" apply --live "${T}/live-folders3.json" </dev/null >/dev/null 2>&1
+grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Office"' && ! grep -E "^gsettings set ${DOCK} folders " "${LOG}" | grep -q '"Games"' ||
+    { echo "a folder taken out of the file was not taken out: $(cat "${LOG}")"; false; }
+# A key taken out of the file altogether is left as it is (nothing is taken away), and the base follows the file
+jq 'del(.settings.dock.folders)' "${T}/live-folders3.json" >"${T}/live-folders4.json"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-folders4.json" </dev/null 2>/dev/null)"
+jq -e '.set == 0 and .failed == []' <<<"${out}" >/dev/null && [[ ! -s "${LOG}" ]] || { echo "a key taken out of the file changed something: ${out} $(cat "${LOG}")"; false; }
+# A setting this machine cannot take (a theme it has not) is said once, kept out of the base, and tried again by each save without a
+# word more; with it in the file the base is still kept, so the other keys are not read again
+printf '{"version": 1, "theme": "no-such-theme"}\n' >"${T}/live-theme.json"
+rm -f "${LIVE_LAST}"
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-theme.json" </dev/null 2>/dev/null)" && { echo "a theme the machine has not was taken: ${out}"; false; }
+jq -e '.failed == ["theme no-such-theme"]' <<<"${out}" >/dev/null || { echo "a theme the machine has not was not said: ${out}"; false; }
+jq -e 'has("theme") | not' "${LIVE_LAST}" >/dev/null || { echo "the theme the machine has not is in the base"; false; }
+out="$("${SETUP}" apply --live "${T}/live-theme.json" </dev/null 2>/dev/null)" || { echo "the same theme said again: ${out}"; false; }
+jq -e '.failed == [] and .set == 0' <<<"${out}" >/dev/null || { echo "the same theme said again: ${out}"; false; }
+# A whole file with a key this machine lacks (more.json's tiling workspace-colors): three saves in a row, one word, then quiet
+rm -f "${LIVE_LAST}"
+"${SETUP}" live-base "${T}/more.json"
+out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)" && { echo "a key the machine lacks was not said: ${out}"; false; }
+jq -e '.failed == ["tiling workspace-colors"] and .set > 0' <<<"${out}" >/dev/null || { echo "first save: ${out}"; false; }
+for again in 2 3; do
+    : >"${LOG}"
+    out="$("${SETUP}" apply --live "${T}/more.json" </dev/null 2>/dev/null)" || { echo "save ${again} said it again: ${out}"; false; }
+    jq -e '.failed == [] and .set == 0' <<<"${out}" >/dev/null || { echo "save ${again}: ${out}"; false; }
+    # only the one key it keeps trying is read
+    [[ "$(grep -c "^gsettings get" "${LOG}")" -le 2 ]] || { echo "save ${again} read the whole file again: $(grep -c '^gsettings get' "${LOG}")"; false; }
+done
+# Turning it on records the file's software as the base: the first save counts only what it adds, and still reads every key
+rm -f "${LIVE_LAST}"
+"${SETUP}" live-base "${T}/live-base.json"
+[[ "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the base is not 0600"; false; }
+jq -e 'has("settings") | not' "${LIVE_LAST}" >/dev/null || { echo "the base holds settings"; false; }
+: >"${LOG}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+jq -e '.set > 0 and .waiting == 0' <<<"${out}" >/dev/null || { echo "the first save after turning it on said ${out}"; false; }
+# With no base at all (after an upgrade) nothing is said to wait, and the file becomes the base
+rm -f "${LIVE_LAST}"
+out="$("${SETUP}" apply --live "${T}/live-base.json" </dev/null 2>/dev/null)"
+jq -e '.waiting == 0' <<<"${out}" >/dev/null && [[ -e "${LIVE_LAST}" ]] || { echo "no base: ${out}"; false; }
+# The base is made anew, not through a link or over a file somebody left
+ln -sf /nonexistent/x "${LIVE_LAST}.new"
+rm -f "${LIVE_LAST}"
+"${SETUP}" apply --live "${T}/live-base.json" </dev/null >/dev/null 2>&1
+[[ -f "${LIVE_LAST}" && ! -L "${LIVE_LAST}" && "$(stat -c %a "${LIVE_LAST}")" == 600 ]] || { echo "the base was not made as a plain 0600 file"; false; }
+rm -f "${LIVE_LAST}.new"
+rm -f "${LIVE_LAST}"
+: >"${LOG}"
+jq '.settings.tiling["window-gap"] = 21 | .settings.dock.magnify = "huge"' "${T}/live-base.json" >"${T}/live-bad.json"
+"${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && { echo "apply --live took a wrong file"; false; }
+grep -q "magnify" "${T}/live.err"
+[[ ! -s "${LOG}" ]] || { echo "apply --live half-applied a wrong file"; cat "${LOG}"; false; }
+printf '{"version": 1, "settings": {"tiling": {"window-gap": 21,}}}\n' >"${T}/live-bad.json"
+"${SETUP}" apply --live "${T}/live-bad.json" >/dev/null 2>"${T}/live.err" && false
+grep -q "is not JSON: .*line 1" "${T}/live.err" || { echo "apply --live did not say where: $(cat "${T}/live.err")"; false; }
+"${SETUP}" apply --live --remove "${T}/more.json" >/dev/null 2>&1 && false
+[[ ! -s "${LOG}" ]]
 
 # A file somebody shared must not run anything: a key the format does not know, a custom keybinding's
 # command or the list of them, an app id that would be read as an option, an address for a tap, a formula
@@ -904,6 +1072,7 @@ for bad in '{"version": 1, "token": "x"}' '{"version": 2}' \
     '{"version": 1, "settings": {"look": {"accent": "teal"}}}' \
     '{"version": 1, "settings": {"look": {"accent": "\"; rm -rf ~"}}}' \
     '{"version": 1, "settings": {"look": {"colours": "loud"}}}' \
+    '{"version": 1, "settings": {"look": {"letters": "bold"}}}' \
     '{"version": 1, "settings": {"look": {"daylight": true}}}' \
     '{"version": 1, "settings": {"look": {"accent-per-workspace": "on"}}}' \
     '{"version": 1, "settings": {"look": {"workspace-accents": []}}}' \
@@ -989,6 +1158,15 @@ printf 'dots\n42\n' >"${LOOK_DIR}/pattern"
 rm -f "${LOOK_DIR}/pattern"
 "${SETUP}" apply --yes "${T}/pattern.json" >/dev/null
 grep -qx "ame desktop pattern dots" "${LOG}"
+: >"${LOG}"
+# How letters are drawn (R9-03): saved where it is not the image's, applied through its own command
+echo print >"${LOOK_DIR}/letters"
+[[ "$("${SETUP}" save - | jq -c .settings.look)" == '{"letters":"print"}' ]]
+"${SETUP}" save - >"${T}/letters.json"
+rm -f "${LOOK_DIR}/letters"
+[[ "$("${SETUP}" save - | jq -c '.settings.look // {}')" == '{}' ]]
+"${SETUP}" apply --yes "${T}/letters.json" >/dev/null
+grep -qx "ame desktop letters print" "${LOG}"
 : >"${LOG}"
 
 # bake: the same file as an image's defaults, into a stand-in for the image made of its own schemas, extensions'

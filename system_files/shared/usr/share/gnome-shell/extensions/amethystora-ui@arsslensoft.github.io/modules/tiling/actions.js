@@ -2,6 +2,7 @@
 // and acts inside it; a key for the window itself acts on the window the session is on, or on the focused one, and
 // starts nothing. The screen keys end a session first.
 
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
@@ -54,7 +55,14 @@ export class Actions {
     table() {
         const once = Meta.KeyBindingFlags.IGNORE_AUTOREPEAT;
         const table = new Map();
-        const add = (name, run, flags = Meta.KeyBindingFlags.NONE) => table.set(name, {run, flags});
+        // Each key notes when it acted: what it focuses is no other app's jump (back.js)
+        const add = (name, run, flags = Meta.KeyBindingFlags.NONE) => table.set(name, {
+            run: context => {
+                this.engine.steeredAt = GLib.get_monotonic_time() / 1000;
+                return run(context);
+            },
+            flags,
+        });
         for (const name of Object.keys(SESSION))
             add(name, context => this.tiling.sessions.begin(name, context));
         const perWindow = {
@@ -98,6 +106,8 @@ export class Actions {
         add('toggle-top-bar', () => this.tiling.topBar?.toggle('top'), once);
         add('toggle-position-bar', () => this.tiling.topBar?.toggle('position'), once);
         add('activate-window-under-cursor', () => this.activateUnderPointer(), once);
+        add('jump-back', () => this.engine.back?.back(), once);
+        add('whole-strip', () => this.engine.whole?.toggle(), once);
         for (const [side, direction] of Object.entries(DIRECTIONS)) {
             // Going to a screen, or taking a window there, goes on while held; swapping or moving a workspace acts
             // once, or a held key would flip it back and forth
@@ -326,7 +336,9 @@ export class Actions {
         return window.get_frame_rect().width;
     }
 
-    _setWidth(window, width) {
+    // `temporary`: a width the person has not chosen to keep (filling the screen, and back): never counted as an app's own
+    // `paired`: its partner's width is set next, and the strip laid out once then (pairs.js)
+    _setWidth(window, width, temporary = false, paired = false) {
         const info = this.engine.info(window);
         const strip = info?.strip;
         if (!strip) {
@@ -334,14 +346,23 @@ export class Actions {
             return;
         }
         info.width = Math.min(width, this._area(window).width);
-        this.engine.endAtEdge(strip);
-        this.engine.ensureVisible(strip, window);
+        if (!paired) {
+            this.engine.endAtEdge(strip);
+            this.engine.ensureVisible(strip, window);
+        }
+        if (temporary)
+            this.engine.widths?.forget(window);
+        else
+            this.engine.widths?.given(window);
     }
 
     cycleWidth(window, forward) {
         this._unmaximized(window);
         const now = this._width(window);
-        this._setWidth(window, Layout.nextStep(now, Layout.available(this._area(window)), forward));
+        this._setWidth(window, Layout.nextStep(now, Layout.available(this._area(window)), forward), false,
+            !!this.engine.pairs?.partner(window));
+        // One of a pair: the other takes the rest of the two's share (R8-06)
+        this.engine.pairs?.resized(window);
     }
 
     stepWidth(window, grow) {
@@ -395,14 +416,14 @@ export class Actions {
             const before = info.beforeFill;
             info.beforeFill = null;
             if (info.strip)
-                this._setWidth(window, before.width);
+                this._setWidth(window, before.width, true);
             else
                 this._floatingFrame(window, {x: before.x, width: before.width});
             return;
         }
         info.beforeFill = {x: frame.x, width: this._width(window)};
         if (info.strip)
-            this._setWidth(window, full);
+            this._setWidth(window, full, true);
         else
             this._floatingFrame(window, {x: area.x + Layout.MARGIN, width: full});
     }

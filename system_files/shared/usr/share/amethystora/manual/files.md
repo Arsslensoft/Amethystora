@@ -52,6 +52,17 @@ with **Install and open**.
  `ame desktop open-anything off`, or **A file nothing opens says what it is** in [Control](control.md), brings back
 GNOME's own message for your account.
 
+## Open with what you chose
+
+Pick **Open With** › Text Editor for a Markdown file twice, and a notification asks once: **Always open Markdown
+documents with Text Editor?** **Yes** makes it the app for that kind of file, as Files' Properties would; **No** asks
+again only after two more; **Don't ask** never asks about that kind again. Opening with the app that is already the
+default counts for nothing.
+
+It learns this from the list of recent files that Files keeps, and counts only the kind of file and the app, never a
+file's name, in `~/.local/state/amethystora/tally.json`. `ame desktop open-with-ask off`, or **Offer the app you keep
+choosing** in [Control](control.md), turns it off.
+
 ## Look at a file with Space
 
 Select a file and press `Space` for a preview: pictures, PDFs, text and video. The arrow keys walk the folder, the

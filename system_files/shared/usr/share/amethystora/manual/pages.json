@@ -1,15 +1,15 @@
 [
   {
     "section": "Start here",
-    "pages": ["welcome.md", "getting-started.md", "installing.md", "choosing.md", "moving.md", "move-in.md"]
+    "pages": ["welcome.md", "getting-started.md", "installing.md", "choosing.md", "moving.md", "move-in.md", "dotfiles.md", "phone-setup.md"]
   },
   {
     "section": "The desktop",
-    "pages": ["desktop.md", "top-bar.md", "quick-settings.md", "power.md", "pill.md", "notifications.md", "today.md", "search.md", "login.md", "control.md"]
+    "pages": ["desktop.md", "top-bar.md", "quick-settings.md", "power.md", "pill.md", "notifications.md", "notification-list.md", "today.md", "search.md", "login.md", "control.md"]
   },
   {
     "section": "Windows",
-    "pages": ["tiling.md", "windows.md", "classic-layout.md", "dock.md", "workspaces.md", "desks.md", "focus.md"]
+    "pages": ["tiling.md", "strip.md", "windows.md", "classic-layout.md", "dock.md", "workspaces.md", "desks.md", "focus.md"]
   },
   {
     "section": "Keys and touch",
@@ -17,7 +17,7 @@
   },
   {
     "section": "Everyday tools",
-    "pages": ["files.md", "clipboard.md", "screenshots.md", "sound.md", "calls.md", "people.md", "notes.md", "notes-encryption.md", "web-apps.md"]
+    "pages": ["files.md", "clipboard.md", "screenshots.md", "share-and-record.md", "sound.md", "calls.md", "people.md", "notes.md", "notes-encryption.md", "web-apps.md"]
   },
   {
     "section": "Look and feel",

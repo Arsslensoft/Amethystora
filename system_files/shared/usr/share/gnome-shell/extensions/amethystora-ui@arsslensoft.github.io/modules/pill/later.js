@@ -13,7 +13,6 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -21,6 +20,7 @@ import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/ext
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {onKey} from './clock.js';
+import {listHeading, listRow} from './listrow.js';
 import {plain, timeOfDay} from './text.js';
 
 const HOUR = 3600 * 1000;
@@ -747,34 +747,10 @@ class LaterList {
     }
 
     _heading(text) {
-        // In capitals, as the board's small headings
-        return new St.Label({style_class: 'amethystora-pill-later-heading', text: text.toLocaleUpperCase()});
+        return listHeading(text);
     }
 
     _row(gicon, title, text, action, run) {
-        const row = new St.BoxLayout({style_class: 'amethystora-pill-later-row', x_expand: true});
-        row.add_child(new St.Icon({
-            style_class: 'amethystora-pill-later-icon',
-            icon_size: 26,
-            ...(gicon ? {gicon} : {icon_name: 'application-x-executable-symbolic'}),
-            y_align: Clutter.ActorAlign.CENTER,
-        }));
-        const words = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true,
-            y_align: Clutter.ActorAlign.CENTER});
-        const first = new St.Label({style_class: 'amethystora-pill-later-title', text: title});
-        first.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        words.add_child(first);
-        words.add_child(new St.Label({style_class: 'amethystora-pill-later-text', text}));
-        row.add_child(words);
-        const link = new St.Button({
-            style_class: 'amethystora-pill-later-link',
-            label: action,
-            can_focus: true,
-            y_align: Clutter.ActorAlign.CENTER,
-            accessible_name: `${action}: ${title}`,
-        });
-        link.connect('clicked', () => run());
-        row.add_child(link);
-        return row;
+        return listRow(gicon, title, text, action, run);
     }
 }

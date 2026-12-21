@@ -81,6 +81,7 @@ dependencies = [
  "amethystora-manual",
  "amethystora-notes",
  "amethystora-phone",
+ "amethystora-phone-setup",
  "amethystora-security",
  "amethystora-shelf",
  "amethystora-trim",
@@ -239,6 +240,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-phone-setup"
+version = "1.0.0"
+dependencies = [
+ "amethystora-qr",
+ "amethystora-ui",
+ "getrandom",
+ "libc",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "amethystora-plugin-host"
 version = "1.0.0"
 dependencies = [
@@ -253,6 +266,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "amethystora-qr"
+version = "1.0.0"
+dependencies = [
+ "amethystora-ui",
+ "libc",
+ "rqrr",
+ "zeroize",
 ]
 
 [[package]]
@@ -327,12 +350,12 @@ dependencies = [
 name = "amethystora-vault"
 version = "1.0.0"
 dependencies = [
+ "amethystora-qr",
  "amethystora-ui",
  "amethystora-vault-client",
  "amethystora-vault-core",
  "base64",
  "libc",
- "rqrr",
  "serde",
  "serde_json",
  "zeroize",
@@ -842,9 +865,9 @@ dependencies = [
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der 0.8.3",
  "digest 0.11.3",

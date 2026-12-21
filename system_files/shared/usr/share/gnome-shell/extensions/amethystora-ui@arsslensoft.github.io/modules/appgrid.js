@@ -20,6 +20,7 @@ import * as ParentalControlsManager from 'resource:///org/gnome/shell/misc/paren
 import {InjectionManager, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Looks} from './appgrid/looks.js';
+import {Plates} from './appgrid/plates.js';
 
 const MOST = 8;
 // GNOME's grid fits three rows to a page of any wide shape, so a short screen's icons shrink to make room for the row:
@@ -67,6 +68,9 @@ export class AppGrid {
         try {
             this._looks = new Looks(this._settings, this._appDisplay);
             this._looks.enable();
+            // Every icon the same shape (R8-20): its wrap goes over the looks' one, and comes off first
+            this.plates = new Plates(this._settings, this._looks);
+            this.plates.enable();
         } catch (e) {
             console.error(`Amethystora UI: appgrid: the apps' looks: ${e.message}`);
             this._stopLooks();
@@ -74,6 +78,12 @@ export class AppGrid {
     }
 
     _stopLooks() {
+        try {
+            this.plates?.disable();
+        } catch (e) {
+            console.error(`Amethystora UI: appgrid: the icons' plates: ${e.message}`);
+        }
+        this.plates = null;
         try {
             this._looks?.disable();
         } catch (e) {
@@ -400,7 +410,24 @@ export class AppGrid {
         const layout = display._grid.layout_manager;
         layout.allow_incomplete_pages = false;
         const fill = () => this._fillPages();
+        // GNOME's _loadApps destroys a folder that has gone empty (its apps are all favourites now, which the grid leaves
+        // out) but leaves it in its lists: _redisplay then takes it out of a grid it is no longer in, which throws, and
+        // destroys it again. Such a folder, still alive here, leaves the grid and the lists first, as GNOME's own removal
+        // does; _loadApps then makes a new one for its id, finds it empty and drops it before it is anywhere.
         this._injections.overrideMethod(AppDisplay.AppDisplay.prototype, '_redisplay', original => function (...args) {
+            for (const id of this._folderSettings.get_strv('folder-children')) {
+                const icon = this._items.get(id);
+                if (!(icon instanceof AppDisplay.FolderIcon) || icon.visible)
+                    continue;
+                this._folderIcons = this._folderIcons.filter(folder => folder !== icon);
+                if (this._grid.contains(icon)) {
+                    this._removeItem(icon);
+                } else {
+                    this._items.delete(id);
+                    this._orderedItems = this._orderedItems.filter(item => item !== icon);
+                }
+                icon.destroy();
+            }
             original.apply(this, args);
             fill();
         });

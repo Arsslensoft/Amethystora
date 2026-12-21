@@ -1,14 +1,16 @@
 #!/usr/bin/bash
 # The tiling's settings (modules/tiling/config.js, the extension's prefs.js), as a person's session has them. The lab
 # sees no window's place on Wayland, so it asks what the session can say for sure:
-#   - every setting has the image's value, and the shortcuts are the 100 of the schema, 54 of them bound;
+#   - every setting has the image's value, and the shortcuts are the 102 of the schema, 56 of them bound;
 #   - every setting changed while the tiling runs, and put back, leaves nothing thrown in the shell's log;
 #   - ame desktop tiling-settings opens the settings window, with its five pages, and its switch turns the tiling off
 #     and on again, as ame desktop layout does;
 #   - a shortcut bound while the tiling runs works at once: on a real keyboard (uinput), Super+Left, the new
-#     "previous window" key and the live switcher move the keyboard between Files windows, which Ctrl+W then closes.
+#     "previous window" key and the live switcher move the keyboard between Files windows, which Ctrl+W then closes;
+#   - the same under the keys of where you came from (R9-01, ame desktop keyboard preset alt): the keys a person means, Super+Left
+#     and Ctrl+W, pressed from the physical keys that make them (keys.py's preset: step), act as before.
 # The lab's machine has one screen, so a workspace on each screen (screens.js) is checked in the headless shell only.
-# vmlab-paths: @ui/*tiling* @ui/prefs.js
+# vmlab-paths: @ui/*tiling* @ui/prefs.js @ui/modules/hints.js @ui/modules/hints/longway.js @sf/usr/libexec/amethystora-dotfiles @sf/*just/setup.just @ui/modules/lib/keylayout.js
 source "$(dirname "$0")/lib.sh"
 
 OWN=/run/vmlab-96
@@ -44,9 +46,9 @@ for entry in window-gap=8 horizontal-margin=8 vertical-margin=8 vertical-margin-
     [[ "${got}" == "${want}" ]] || { defaults_ok=false; not_ok "${key} is ${got}, not the image's ${want}"; }
 done
 ${defaults_ok} && ok "the tiling's settings have the image's values"
-check "the schema has the 100 shortcuts" test "$(user_bus gsettings list-keys "${TILING}.keybindings" | wc -l)" == 100
-check "54 of them are bound" \
-    test "$(user_bus gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 54
+check "the schema has the 102 shortcuts" test "$(user_bus gsettings list-keys "${TILING}.keybindings" | wc -l)" == 102
+check "56 of them are bound" \
+    test "$(user_bus gsettings list-recursively "${TILING}.keybindings" | grep -vc '@as \[\]$')" == 56
 
 # --- Every setting changed while the tiling runs ------------------------------------------------------------------------
 # A value other than the image's for each, within its range, as KEY VALUE pairs; the shell has to take each at once
@@ -236,7 +238,30 @@ if frames | grep -qx vmlab-96-b; then
 else
     not_ok "no Files window opened" "Files' windows: $(frames | paste -sd ' ')"
 fi
-for side in a b c d; do
+# --- The same under the keys of where you came from (R9-01) ----------------------------------------------------------
+# The key beside the space bar is Ctrl and the corner key is Super: Super+Left and Ctrl+W, from the physical keys that make them
+in_session "ame desktop keyboard preset alt" >/dev/null 2>&1
+open_files e
+open_files f
+if frames | grep -qx vmlab-96-f; then
+    keys preset:alt super+left >/dev/null 2>&1
+    sleep 2
+    keys preset:alt ctrl+w >/dev/null 2>&1
+    for _ in $(seq 1 10); do
+        frames | grep -qx "vmlab-96-e" || break
+        sleep 1
+    done
+    if ! frames | grep -qx vmlab-96-e && frames | grep -qx vmlab-96-f; then
+        ok "under the preset, Super+Left moves the keyboard to the window on the left and Ctrl+W closes it"
+    else
+        not_ok "under the preset Super+Left and Ctrl+W did not act" "Files' windows: $(frames | paste -sd ' ')"
+    fi
+    frames | grep -qx vmlab-96-f && keys preset:alt ctrl+w >/dev/null 2>&1
+else
+    not_ok "no Files window opened for the preset's run" "Files' windows: $(frames | paste -sd ' ')"
+fi
+in_session "ame desktop keyboard preset off" >/dev/null 2>&1
+for side in a b c d e f; do
     user_bus systemctl --user stop "vmlab-96-${side}" >/dev/null 2>&1 || true
     rm -rf "${HOME_DIR}/vmlab-96-${side}"
 done

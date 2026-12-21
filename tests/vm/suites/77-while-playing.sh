@@ -19,7 +19,7 @@
 #   - ten disables and enables of Amethystora UI leave one hold, one mark and three signals; Control lists the entry, and
 #     the setup file knows the key.
 # It leaves the account as it found it: the key off, no mark, no game, the real UPower back.
-# vmlab-paths: @ui/extension.js @ui/*power* @ui/*pill* @sf/usr/libexec/amethystora-metered @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup @sf/usr/libexec/amethystora-setup-manifest
+# vmlab-paths: @ui/extension.js @ui/*power* @ui/*pill* @sf/usr/libexec/amethystora-metered @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup @sf/usr/libexec/amethystora-setup-manifest @ui/modules/tiling/naps.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io

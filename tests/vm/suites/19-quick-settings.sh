@@ -3,13 +3,17 @@
 # Quick settings as live tiles (plans/beyond/spec-quick.md, section 7, 19-quick-settings items 1 to 12 and 23), in the
 # test account's session, asked of GNOME Shell itself through Eval, which a lab-only extension of the test account
 # opens (never in the image):
-#   - the module runs: tiles first, then the output slider, the theme block, Screenshot, Lock, Settings and Power, and
-#     the hint; tiles 184 wide, the menu 408;
+#   - the module runs: tiles first, then the output slider and the hint, in a scroll view, and Screenshot, Lock,
+#     Settings and Power under it, outside; tiles 184 wide, the menu 408;
 #   - a long press starts arrange mode and toggles nothing; a tile hidden from its corner button and another dragged
 #     before power mode stay so across a new session, and a drag let go outside the tiles changes nothing; reset puts
 #     them back;
-#   - the theme block lists the image's themes, marks the current one, switches with `ame desktop theme`, refuses a
-#     name it did not list, and hides and comes back with `ame desktop quick-settings theme off|on`;
+#   - the theme block is put away at first, comes with `ame desktop quick-settings theme on` (and the menu, longer,
+#     still ends in the work area with the row of buttons in it; held to a short screen's height, the grid scrolls and
+#     fades, the scroll bar is beside the tiles, Power's menu opens over the row in sight, a tile's menu brings its tile
+#     into sight and stops the wheel, and a stop while scrolled gives GNOME's menu back whole), lists the image's
+#     themes, marks the current one,
+#     switches with `ame desktop theme`, refuses a name it did not list, and goes with `theme off`;
 #   - an app playing a tone has its own slider and mute (pactl reads them back), and the output picker sends it to
 #     another output; an event sound makes no row;
 #   - without a battery there is no battery tile; with a stand-in UPower (upower-standin.py) the tile says the charge
@@ -122,11 +126,14 @@ done
 same "2 the grid starts with a tile" "$(ev "(() => { const g = ${QS}.menu._grid; const first = g.get_children().find(c => c.visible); return ${Q}.tiles().includes(first); })()")" true
 LAST="(() => { const g = ${QS}.menu._grid; const shown = g.get_children().filter(c => c.visible && c !== g.layout_manager._overlay
     && c.constructor.name !== 'BackgroundAppsToggle');
-    return shown.slice(-4).map(c => c.style_class?.includes('amethystora-quick-theme') ? 'theme'
+    return shown.slice(-2).map(c => c.style_class?.includes('amethystora-quick-theme') ? 'theme'
         : c.style_class?.includes('amethystora-quick-hint') ? 'hint' : c.constructor.name).join(','); })()"
-same "2 under the tiles: the volume, the theme block, the row of buttons and the hint" "$(ev "${LAST}")" \
-    "OutputStreamSlider,theme,SystemItem,hint"
-ACTIONS="(() => { const item = ${QS}.menu._grid.get_children().find(c => c.constructor.name === 'SystemItem');
+same "2 under the tiles: the volume and the hint (the theme block is put away at first)" "$(ev "${LAST}")" \
+    "OutputStreamSlider,hint"
+same "2 the grid scrolls, and the row of buttons is under it, outside" \
+    "$(ev "${QS}.menu.box.get_children().map(c => c.constructor.name === 'SystemItem' ? 'SystemItem' : c === ${QS}.menu._grid.get_parent()?.get_parent() ? 'scroll' : c.constructor.name).join(',')")" \
+    "scroll,SystemItem"
+ACTIONS="(() => { const item = ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem');
     return item.child.get_children().filter(c => c.visible).map(b => b.get_child().get_children().at(-1).text).join(','); })()"
 same "2 the row of buttons" "$(ev "${ACTIONS}")" "Screenshot,Lock,Settings,Power"
 same "3 every tile is 184 wide and at least 56 high" \
@@ -156,8 +163,8 @@ else
     skip "5 AT-SPI did not reach the corner button: hidden through the module's own path"
     ev "${Q}.hideForTest('dnd')" >/dev/null
 fi
-hidden_dnd() { [[ "$(gs get "${QUICK}" tile-hidden)" == "['dnd']" ]]; }
-check "5 tile-hidden is ['dnd']" wait_for 5 hidden_dnd
+hidden_dnd() { [[ "$(gs get "${QUICK}" tile-hidden)" == "['theme', 'dnd']" ]]; }
+check "5 tile-hidden is ['theme', 'dnd']" wait_for 5 hidden_dnd
 [[ ",$(ids)," != *",dnd,"* ]] && ok "5 Do Not Disturb left the tiles" || not_ok "5 Do Not Disturb left the tiles" "$(ids)"
 same "5 the Hidden row holds it while arranging" "$(ev "${Q}.arrangeable().some(a => ${Q}.hiddenActor(a) && ${Q}.idOf(a) === 'dnd')")" true
 # Tab goes from handle to handle, and so to the tile put away. The menu keeps the keyboard wherever it goes
@@ -204,12 +211,67 @@ open_menu
 # --- 7. Reset -------------------------------------------------------------------------------------------------------------
 check "7 ame desktop quick-settings reset" in_session "ame desktop quick-settings reset"
 same "7 tile-order empty" "$(gs get "${QUICK}" tile-order)" "@as []"
-same "7 tile-hidden empty" "$(gs get "${QUICK}" tile-hidden)" "@as []"
+same "7 tile-hidden as at first" "$(gs get "${QUICK}" tile-hidden)" "['theme']"
 [[ ",$(ids)," == *",dnd,"* ]] && ok "7 Do Not Disturb is back" || not_ok "7 Do Not Disturb is back" "$(ids)"
 [[ ",$(ids)," == *",power-mode,"*"dark-style,dnd,"* ]] && ok "7 in GNOME's order" || not_ok "7 in GNOME's order" "$(ids)"
 
 # --- 8. The theme block -----------------------------------------------------------------------------------------------
 open_menu
+theme_in_grid() { [[ "$(ev "${Q}._theme.block.get_parent() === ${QS}.menu._grid")" == "$1" ]]; }
+check "8 the theme block is put away at first" theme_in_grid false
+check "8 ame desktop quick-settings theme on" in_session "ame desktop quick-settings theme on"
+check "8 the theme block is there" wait_for 3 theme_in_grid true
+ev "${QS}.menu.close(); 'closed'" >/dev/null
+open_menu
+# The menu, longer now, ends in the work area, with the row of buttons in it: what does not fit scrolls
+IN_AREA="(() => { const box = ${QS}.menu.box; const row = box.get_children().find(c => c.constructor.name === 'SystemItem');
+    const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+    const [, rowY] = row.get_transformed_position(); const [, boxY] = box.get_transformed_position();
+    return rowY + row.height <= area.y + area.height && boxY + box.height <= area.y + area.height + 1; })()"
+same "8 the menu ends in the work area, the row of buttons in it" "$(ev "${IN_AREA}")" true
+# A screen too short for it, which the lab's is not: the grid's view held to 360 px (the menu's next open measures again)
+FIT="${Q}._fit"
+SV="${FIT}.scroll"
+ev "${SV}.style = 'max-height: 360px;'; 'short'" >/dev/null
+sleep 1
+same "8 short: the grid scrolls, its edges fade" \
+    "$(ev "${FIT}.overflowing && ${SV}.has_style_class_name('amethystora-quick-overflow')")" true
+same "8 short: the scroll bar is beside the tiles, not over them" \
+    "$(ev "(() => { const sv = ${SV}; const bar = sv.get_children().find(c => c !== sv.child && c.width > 0);
+        const grid = ${QS}.menu._grid; const [gx] = grid.get_transformed_position(); const [bx] = bar?.get_transformed_position() ?? [];
+        return !!bar && (sv.text_direction === imports.gi.Clutter.TextDirection.RTL ? bx + bar.width <= gx : bx >= gx + grid.width); })()")" true
+# Power's menu, its button out of the grid now: over the row of buttons, in what the view shows
+ev "(() => { ${SV}.vadjustment.value = 40; ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.open(); return 'power'; })()" >/dev/null
+sleep 1.5
+same "8 short: Power's menu is over the row of buttons, in sight" \
+    "$(ev "(() => { const row = ${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem');
+        const menu = row.menu.actor; const [, y] = menu.get_transformed_position(); const [, top] = ${SV}.get_transformed_position();
+        const [, rowY] = row.get_transformed_position(); return y >= top - 1 && y + menu.height <= rowY + 1; })()")" true
+ev "${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.close(); 'closed'" >/dev/null
+sleep 1.5
+same "8 short: closed, Power's menu is back where GNOME puts it" \
+    "$(ev "${QS}.menu.box.get_children().find(c => c.constructor.name === 'SystemItem').menu.actor.translation_y")" 0
+# A tile's menu, opened with the grid scrolled to its end: the tile comes into sight, and the wheel leaves the grid be
+TILE="${QS}.menu._grid.get_children().find(c => c.menu && c.visible)"
+ev "(() => { const a = ${SV}.vadjustment; a.value = a.upper; ${TILE}.menu.open(); return 'open'; })()" >/dev/null
+sleep 1.5
+same "8 short: a tile's menu opened down the grid brings its tile into sight; no wheel while it is open" \
+    "$(ev "(() => { const a = ${SV}.vadjustment; const t = ${TILE}; return t.y >= a.value - 1 && t.y + t.height <= a.value + a.page_size + 1
+        && !${SV}.enable_mouse_scrolling; })()")" true
+# The module stops with the grid scrolled and that menu open: GNOME's menu as it was
+ev "(() => { Main.extensionManager.disableExtension('${UUID}'); return 'off'; })()" >/dev/null
+sleep 2
+same "8 short: stopped while scrolled, GNOME's menu is whole again" \
+    "$(ev "(() => { const m = ${QS}.menu; const sys = m._grid.get_children().find(c => c.constructor.name === 'SystemItem');
+        return m.box.get_n_children() === 1 && m._grid.get_parent() === m.box && !!sys && sys.menu.actor.translation_y === 0
+        && !m.box.has_style_class_name('amethystora-quick-fit'); })()")" true
+ev "(() => { Main.extensionManager.enableExtension('${UUID}'); return 'on'; })()" >/dev/null
+wait_for 30 quick_ready
+sleep 2
+ev "${QS}.menu.close(); 'closed'" >/dev/null
+open_menu
+same "8 started again: the grid's view as high as the work area leaves room for" \
+    "$(ev "(() => { const s = ${SV}.style ?? ''; return s.startsWith('max-height: ') && s !== 'max-height: 360px;'; })()")" true
 swatches() { ev "${Q}.themeSwatches().map(s => s.slug).join(' ')"; }
 has_swatches() { [[ -n "$(swatches)" ]]; }
 wait_for 5 has_swatches
@@ -228,7 +290,9 @@ check "8 the theme is Nord within 30 s" wait_for 30 is_nord
 same "8 Nord is dark" "$(gs get org.gnome.desktop.interface color-scheme)" "'prefer-dark'"
 nord_marked() { [[ "$(ev "${Q}.themeSwatches().filter(s => s.marked).map(s => s.slug).join()")" == nord ]]; }
 check "8 Nord is marked" wait_for 10 nord_marked
-ev "${Q}.pickTheme('${current}')" >/dev/null
+# A tap is refused while the last switch's ame is still running (it writes theme.name before it ends): tapped until taken
+pick_back() { [[ "$(ev "${Q}.pickTheme('${current}')")" == true ]]; }
+wait_for 60 pick_back
 back() { [[ "$(cat "${HOME_DIR}/.config/amethystora/current/theme.name")" == "${current}" ]]; }
 check "8 and back to ${current}" wait_for 30 back
 if journalctl -b --since "${since}" --no-pager -o cat 2>/dev/null | grep -q "desktop theme \.\./x"; then
@@ -236,11 +300,8 @@ if journalctl -b --since "${since}" --no-pager -o cat 2>/dev/null | grep -q "des
 else
     ok "8 nothing ran for the refused name"
 fi
-theme_in_grid() { [[ "$(ev "${Q}._theme.block.get_parent() === ${QS}.menu._grid")" == "$1" ]]; }
 check "8 ame desktop quick-settings theme off" in_session "ame desktop quick-settings theme off"
 check "8 the theme block is gone" wait_for 3 theme_in_grid false
-check "8 ame desktop quick-settings theme on" in_session "ame desktop quick-settings theme on"
-check "8 the theme block is back" wait_for 3 theme_in_grid true
 
 # --- 9, 10. Each app's volume and the output -----------------------------------------------------------------------------
 if ! in_session "command -v paplay && command -v pactl" >/dev/null; then
@@ -392,7 +453,9 @@ CYCLE="(async () => { const uuid = '${UUID}'; const wait = ms => new Promise(r =
     const g = ${QS}.menu._grid;
     Main.extensionManager.disableExtension(uuid); await wait(500); ${QS}.menu.close();
     const sys = g.get_children().find(c => c.constructor.name === 'SystemItem');
+    const box = ${QS}.menu.box;
     const gnome = g.get_children()[0] === sys && sys.child.get_children()[0].constructor.name === 'PowerToggle'
+        && g.get_parent() === box && box.get_n_children() === 1
         && !g.get_children().some(c => (c.style_class ?? '').includes('amethystora-quick'))
         && !Object.hasOwn(${QS}.menu, 'close');
     const count = () => Main.uiGroup.get_n_children();
@@ -412,7 +475,7 @@ wait "${HOLD}"
 same "23 disabled: GNOME's own order and battery button; ten cycles leave nothing" "$(ev "globalThis.vmlabCycle")" "true 0 0"
 wait_for 30 quick_ready
 open_menu
-same "23 enabled again: the same layout" "$(ev "${LAST}")" "OutputStreamSlider,theme,SystemItem,hint"
+same "23 enabled again: the same layout" "$(ev "${LAST}")" "OutputStreamSlider,hint"
 same "23 and every tile at its own size, in sight" "$(ev "${Q}.tiles().every(t => t.scale_x === 1 && t.opacity === 255 && t.translation_x === 0)")" true
 ev "${QS}.menu.close(); 'closed'" >/dev/null
 

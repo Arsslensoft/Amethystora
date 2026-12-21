@@ -65,10 +65,12 @@ TILING_KEYS=(window-gap horizontal-margin vertical-margin vertical-margin-bottom
     swipe-sensitivity swipe-friction show-focus-mode-icon show-open-position-icon default-show-top-bar
     topbar-mouse-scroll-enable window-switcher-preview-scale show-workspace-indicator show-window-position-bar
     only-scratch-in-overview disable-scratch-in-overview overview-ensure-viewport-animation use-default-background
-    workspace-colors)
+    workspace-colors keep-typing-focus learn-widths
+    fold-idle fold-after-minutes back-after-jump pairs whole-strip
+    wallpaper-drift carry-drift rest-hidden rest-apps)
 # The pointer module's keys amethystora-setup's POINTER_KEYS takes (test-setup.sh holds the two to the schema)
 POINTER=org.gnome.shell.extensions.amethystora-ui.pointer
-POINTER_KEYS=(shake dense)
+POINTER_KEYS=(shake dense hide-typing edges edges-mode)
 # The glass's keys amethystora-setup's GLASS_KEYS takes: which glass, and Reduce transparency
 GLASS=org.gnome.shell.extensions.amethystora-ui.glass
 GLASS_KEYS=(material solid blur-frost blur-prism blur-clear tint-frost tint-prism tint-clear)
@@ -82,17 +84,17 @@ WORKSPACES_KEYS=(auto-names sets resume put-away)
 WINDOWS=org.gnome.shell.extensions.amethystora-ui.windows
 WINDOWS_KEYS=(snap switcher hold-super hold-super-delay corner-top-left corner-top-right corner-bottom-left
     corner-bottom-right show-desktop gesture-pinch gesture-spread gesture-down gesture-today places dim
-    drop-down scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen hand-over simple-desktop simple-tiles)
+    drop-down drop-down-app scratchpad keep-on-top see-through see-through-apps frame recording-sizes reopen come-back hand-over simple-desktop simple-tiles)
 # The dock's keys amethystora-setup's DOCK_KEYS takes; a stack outside the home folder names this machine and is
 # left out (test-setup.sh holds the list to the schema)
 DOCK=org.gnome.shell.extensions.amethystora-ui.dock
 DOCK_KEYS=(magnify magnify-amount launch indicator recent previews edge screens autohide workspace-apps updating folders stacks icon-size)
 # The live pill's keys amethystora-setup's PILL_KEYS takes (test-setup.sh holds the list to the schema)
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
-PILL_KEYS=(live privacy-dots glow quiet quiet-night digest digest-times later later-times muted-alerts whats-new meetings meeting-mirror digest-through digest-wait saving-data two-at-once weight timer-feel moving stay-awake hello drop-targets music-see music-bars removable-writes printing get-through second-zone)
+PILL_KEYS=(live privacy-dots glow quiet quiet-night digest digest-times later later-times muted-alerts whats-new meetings meeting-mirror digest-through digest-wait saving-data two-at-once weight timer-feel moving stay-awake hello plugged drop-targets music-see music-bars removable-writes printing get-through second-zone just-dismissed quiet-ignored saved-where)
 # Quick settings' keys amethystora-setup's QUICK_KEYS takes: the tiles' order and the ones put away
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
-QUICK_KEYS=(tile-order tile-hidden sounding-apps send-to-tv)
+QUICK_KEYS=(tile-order tile-hidden sounding-apps send-to-tv app-outputs)
 # A top bar on every screen and over fullscreen, today's tasks in the calendar (never the weather, which sends the place
 # chosen in Weather) and GNOME's rest reminders: amethystora-setup's BARS_KEYS, TODAY_KEYS and BREAKS_KEYS
 BARS=org.gnome.shell.extensions.amethystora-ui.bars
@@ -109,21 +111,21 @@ BREAKS_KEYS=(selected-breaks)
 # The search's switches and the emoji picker's skin tone, which amethystora-setup's SEARCH_KEYS and EMOJI_KEYS take;
 # their keybindings (open, emoji-picker) are kept with the other keybindings
 SEARCH=org.gnome.shell.extensions.amethystora-ui.search
-SEARCH_KEYS=(answers settings manual windows clipboard agent glance times reminders timers put-away bookmarks notes old-words remembered plugins game)
+SEARCH_KEYS=(answers settings manual windows clipboard agent glance times reminders timers put-away bookmarks notes old-words remembered plugins game actions)
 EMOJI=org.gnome.shell.extensions.amethystora-ui.emoji
 EMOJI_KEYS=(skin-tone)
 # The not-responding question's look, which amethystora-setup's QUIT_KEYS takes; force quit's key (force-quit) is kept
 # with the other keybindings, and so are the agent's selection key (ask-selection) and its question in the pill (ask-here). Never the agent's pill, the person's view
 # of what the agent changes
 QUIT=org.gnome.shell.extensions.amethystora-ui.quit
-QUIT_KEYS=(frozen-dialog)
+QUIT_KEYS=(frozen-dialog frozen-gentle unsaved-shutdown)
 # Rounded screen corners, and whether the desktop makes its own sounds (never the sound theme's name, which Settings
 # points at a folder of the account's), which amethystora-setup's BEZEL_KEYS and SOUND_KEYS take
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 BEZEL_KEYS=(round-corners)
 # The audio module's switches, which amethystora-setup's AUDIO_KEYS takes (never presets, by this machine's outputs)
 AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
-AUDIO_KEYS=(pause-on-unplug clear-voice sound-presets)
+AUDIO_KEYS=(pause-on-unplug clear-voice sound-presets calls-to-headset)
 SOUND=org.gnome.desktop.sound
 SOUND_KEYS=(event-sounds)
 # GNOME's window settings, which amethystora-setup's WM_KEYS and MUTTER_KEYS take; never attach-modal-dialogs, which
@@ -141,9 +143,9 @@ THEME_UI_KEYS=(accent-per-workspace workspace-accents day-night day-night-times 
 TRANSITIONS=org.gnome.shell.extensions.amethystora-transitions
 TRANSITIONS_KEYS=(reveal)
 HINTS=org.gnome.shell.extensions.amethystora-ui.hints
-HINTS_KEYS=(enabled)
+HINTS_KEYS=(enabled short-way)
 APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
-APPGRID_KEYS=(recent order hidden)
+APPGRID_KEYS=(recent order hidden plates)
 # The backup disk recognized when it is plugged in, which amethystora-setup's BACKUPDISK_KEYS takes
 BACKUPDISK=org.gnome.shell.extensions.amethystora-ui.backupdisk
 BACKUPDISK_KEYS=(ask)
@@ -159,7 +161,7 @@ FOCUS=org.gnome.shell.extensions.amethystora-ui.focus
 PRESENT=org.gnome.shell.extensions.amethystora-ui.present
 PRESENT_KEYS=(enabled pointer-mark ask-on-screen)
 SCREENSHOT=org.gnome.shell.extensions.amethystora-ui.screenshot
-SCREENSHOT_KEYS=(capture-thumbnail capture-pin recording-trim hide-private)
+SCREENSHOT_KEYS=(capture-thumbnail capture-pin recording-trim hide-private measure howto howto-camera)
 DESKWIDGETS=org.gnome.shell.extensions.amethystora-ui.deskwidgets
 DESKWIDGETS_KEYS=(enabled)
 # The privacy module's keys, which amethystora-setup's PRIVACY_KEYS takes: the share guard, the shield, network by app
@@ -167,7 +169,7 @@ PRIVACY=org.gnome.shell.extensions.amethystora-ui.privacy
 PRIVACY_KEYS=(share-guard share-guard-apps share-guard-private shield network-apps zone-notice)
 # The tools module's switches, which amethystora-setup's TOOLS_KEYS takes; its two other keys are keybindings (KEY_SCHEMAS)
 TOOLS=org.gnome.shell.extensions.amethystora-ui.tools
-TOOLS_KEYS=(convert-in-files earlier-versions network-reach offer-room open-anything uninstall-takes-data)
+TOOLS_KEYS=(convert-in-files earlier-versions network-reach offer-room open-anything open-with-ask share-sheet uninstall-takes-data)
 # The keyboard settings GNOME keeps out of sight, which amethystora-setup's INPUT_KEYS, KEYBOARD_KEYS, PASTE_KEYS and
 # KEYS_KEYS take; never the input sources themselves, nor accents. The keys module's plain-paste is kept with the
 # other keybindings
@@ -178,13 +180,16 @@ KEYBOARD_KEYS=(remember-numlock-state numlock-state delay)
 PASTE=org.gnome.desktop.interface
 PASTE_KEYS=(gtk-enable-primary-paste)
 KEYS=org.gnome.shell.extensions.amethystora-ui.keys
-KEYS_KEYS=(super-alone)
+KEYS_KEYS=(super-alone letters)
 # The resting screen and the living wallpaper, which amethystora-setup's REST_KEYS and LIVING_KEYS take
 REST=org.gnome.shell.extensions.amethystora-ui.rest
 REST_KEYS=(enabled after)
 # The greeting at a new account's first login, amethystora-setup's HELLO_KEYS
 HELLO=org.gnome.shell.extensions.amethystora-ui.hello
 HELLO_KEYS=(greet)
+# Settings with a past and the setup file applied when saved (R8-17, R9-11), amethystora-setup's SETUP_KEYS
+SETUP_SCHEMA=org.gnome.shell.extensions.amethystora-ui.setup
+SETUP_KEYS=(history live)
 GUIDE=org.gnome.shell.extensions.amethystora-ui.guide
 GUIDE_KEYS=(show-me)
 LIVING=org.gnome.shell.extensions.amethystora-ui.living
@@ -201,7 +206,7 @@ TOUCH_KEYS=(touch-mode pen-ring pen-ring-tools)
 SHELF=org.gnome.shell.extensions.amethystora-ui.shelf
 SHELF_KEYS=(shelf)
 DESKS=org.gnome.shell.extensions.amethystora-ui.desks
-DESKS_KEYS=(desks desks-learn desk-windows)
+DESKS_KEYS=(desks desks-learn desk-windows screen-sizes)
 
 # The tiling, while it runs, takes a combination out of four GNOME keys that it cannot wrap in memory, and
 # writes down what it took in its state file, to put back when it is turned off: the account's own value is the
@@ -332,6 +337,7 @@ settings() {
         changed "${KEYS}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${KEYS_KEYS[@]}") -
         changed "${REST}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${REST_KEYS[@]}") -
         changed "${HELLO}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${HELLO_KEYS[@]}") -
+        changed "${SETUP_SCHEMA}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${SETUP_KEYS[@]}") -
         changed "${GUIDE}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${GUIDE_KEYS[@]}") -
         changed "${LIVING}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${LIVING_KEYS[@]}") -
         changed "${BACKUPDISK}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${BACKUPDISK_KEYS[@]}") -
@@ -362,7 +368,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     --arg present "${PRESENT}" --arg screenshot "${SCREENSHOT}" --arg deskwidgets "${DESKWIDGETS}" \
     --arg shelf "${SHELF}" --arg desks "${DESKS}" --arg quit "${QUIT}" --arg privacy "${PRIVACY}" --arg tools "${TOOLS}" \
     --arg input "${INPUT}" --arg keyboard "${KEYBOARD}" --arg paste "${PASTE}" --arg keys "${KEYS}" \
-    --arg rest "${REST}" --arg hello "${HELLO}" --arg guide "${GUIDE}" --arg living "${LIVING}" \
+    --arg rest "${REST}" --arg hello "${HELLO}" --arg setup "${SETUP_SCHEMA}" --arg guide "${GUIDE}" --arg living "${LIVING}" \
     --arg backupdisk "${BACKUPDISK}" \
     --arg interface "${INTERFACE}" --arg calendar "${CALENDAR}" \
     --arg pastekeys "${PASTE_KEYS[*]}" --arg interfacekeys "${INTERFACE_KEYS[*]}" '
@@ -374,11 +380,11 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
             elif .schema == $search then .key == "open" elif .schema == $emoji then .key == "emoji-picker"
             elif .schema == $quit then .key == "force-quit"
             elif .schema == $tools then (.key | IN("convert-in-files", "network-reach") | not)
-            elif .schema == $keys then .key == "plain-paste"
+            elif .schema == $keys then (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up", "recording-zoom"))
             else .schema | IN("org.gnome.shell", $tiling, $pointer, $glass, $motion, $workspaces, $dock, $pill, $quick, $bars,
                 $today, $breaks, $bezel, $audio, $sound, $wm, $mutter, $transitions, $hints, $appgrid, $focus, $power,
                 $access, $touch, $present, $screenshot,
-                $deskwidgets, $shelf, $desks, $privacy, $input, $keyboard, $paste, $rest, $hello, $guide, $living, $backupdisk, $interface, $calendar) | not end))
+                $deskwidgets, $shelf, $desks, $privacy, $input, $keyboard, $paste, $rest, $hello, $setup, $guide, $living, $backupdisk, $interface, $calendar) | not end))
         as $e ({}; .[$e.schema][$e.key] = $e.value))}
     + ([$all[] | select(.schema == $windows
             and (.key | IN("snap-chooser", "drop-down-key", "keep-on-top-key", "reopen-key") | not))]
@@ -428,10 +434,11 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
     + ([$all[] | select(.schema == $input)] | if length > 0 then {input: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $keyboard)] | if length > 0 then {keyboard: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $paste and (.key | IN($pastekeys | split(" ")[])))] | if length > 0 then {paste: (map({(.key): .value}) | add)} else {} end)
-    + ([$all[] | select(.schema == $keys and .key != "plain-paste")]
+    + ([$all[] | select(.schema == $keys and (.key | IN("plain-paste", "notification-mode", "notification-mode-alt", "leader", "leader-alt", "look-up", "recording-zoom") | not))]
         | if length > 0 then {keys: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $rest)] | if length > 0 then {rest: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $hello)] | if length > 0 then {hello: (map({(.key): .value}) | add)} else {} end)
+    + ([$all[] | select(.schema == $setup)] | if length > 0 then {setup: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $guide)] | if length > 0 then {guide: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $living)] | if length > 0 then {living: (map({(.key): .value}) | add)} else {} end)
     + ([$all[] | select(.schema == $backupdisk)] | if length > 0 then {backupdisk: (map({(.key): .value}) | add)} else {} end)')"
@@ -439,7 +446,7 @@ SETTINGS="$(settings | jq -sc --arg layout "${LAYOUT}" --arg tiling "${TILING}" 
 # The look, where the account changed it from the image's: its accent, Daylight turned off and colours from the wallpaper
 # (the account's files, each only as one of its values), and an accent per workspace (the theme module's keys)
 look() {
-    local config="${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora" accent colours image_accent image_colours schema key value pattern
+    local config="${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora" accent colours image_accent image_colours schema key value pattern letters
     # What is in force (the account's choice, else its image's), saved where it is not the image's own
     accent="$(source /usr/lib/amethystora/theme/lib.sh && account_accent)"
     colours="$(source /usr/lib/amethystora/theme/lib.sh && colours_way)"
@@ -452,6 +459,9 @@ look() {
         # The drawn wallpaper's pattern, while one is chosen
         pattern="$(source /usr/lib/amethystora/theme/lib.sh && account_pattern)"
         [[ -n "${pattern}" ]] && jq -nc --arg v "${pattern%% *}" '{pattern: $v}'
+        # How letters are drawn (R9-03), where it is not the image's
+        letters="$(source /usr/lib/amethystora/theme/lib.sh && letters_way)"
+        [[ "${letters}" == balanced ]] || jq -nc --arg v "${letters}" '{letters: $v}'
         changed "${THEME_UI}" | awk 'NR == FNR { kept[$1]; next } $2 in kept' <(printf '%s\n' "${THEME_UI_KEYS[@]}") - |
             while read -r schema key value; do
                 value="$(as_json <<<"${value}")" && [[ -n "${value}" ]] || continue

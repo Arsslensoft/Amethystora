@@ -53,6 +53,8 @@
 #      rounds), written only when the theme is applied again.
 #  28  The lights over the terminal's own window buttons, on a strip of the theme's background
 #      (themed/shell-windows.css.tpl), written only when the theme is applied again.
+#  29  Rounds 8 and 9's shell colours (the keyboard card of notifications in themed/shell-pill.css.tpl), written only
+#      when the theme is applied again.
 
 source /usr/lib/amethystora/setup-services/libsetup.sh
 
@@ -61,7 +63,7 @@ source /usr/lib/amethystora/setup-services/libsetup.sh
 # chose in GNOME Settings included: the theme is applied again without picking a new one.
 PREVIOUS="$(jq -r '.version.user.theme // 0' "${SETUP_CHECKER_FILE}" 2>/dev/null || echo 0)"
 
-version-script theme user 28 || exit 0
+version-script theme user 29 || exit 0
 
 [[ "$(cat "${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora/icons" 2>/dev/null)" == candy-icons ]] &&
     rm -f "${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora/icons"

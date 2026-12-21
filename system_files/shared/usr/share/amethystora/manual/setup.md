@@ -113,6 +113,18 @@ with one it refuses.
 }
 ```
 
+### Edit it as text
+
+With **Apply the file as you save it** on (Control › Your setup, or `ame setup live on`; it is off until you turn it
+on), saving the file in any editor changes the desktop at once: the layout, the keys, the tiling, the dock, the look and
+every other setting in it. The whole file is checked first, so a mistake changes nothing: a notification says what is
+wrong and where, and the next save tries again. Apps, Homebrew packages, containers and the system are never installed
+or switched this way: the notification says how many wait, and **Apply in a terminal** runs `ame setup apply`, which
+shows them and asks first, and so does turning on a GNOME extension. Nothing is taken away either. Only what you changed
+since the last save is set (a setting you changed by hand and wrote in the file with the value it had before is brought back
+by `ame setup apply`), so a save costs a fraction of a second. The changes are in Control's
+[History](control.md#settings-with-a-past), as made by your setup file. `ame setup live off` turns it off.
+
 ### Layout and keybindings
 
 `layout` is `tiling` or `classic` ([Classic windows](tiling.md#classic-windows)). A keybinding is the keys

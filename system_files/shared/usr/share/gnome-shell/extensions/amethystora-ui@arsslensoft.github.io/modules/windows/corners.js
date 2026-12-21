@@ -18,6 +18,9 @@ const THRESHOLD = 100;
 const TIMEOUT = 1000;
 const GLOW = 180;
 const GLOW_FADE = 240;
+// How near its corner the pointer counts as resting in it, in pixels: a pointer held by the barriers stops at the edge's
+// last pixel or the one before
+const NEAR = 8;
 
 // A push into a corner: what each hit of either of its two barriers crosses, added up over the last TIMEOUT ms. GNOME's
 // PressureBarrier leaves out a hit that moves along its barrier as far as across it, which a push straight into a
@@ -34,6 +37,9 @@ class CornerPressure {
         this._held = new Set();
         this._events = [];
         this._triggered = false;
+        // The cursor tracker, only while a corner made with the pointer in it waits for it to leave
+        this._tracker = null;
+        this._trackerId = 0;
     }
 
     addBarrier(barrier) {
@@ -48,10 +54,38 @@ class CornerPressure {
     }
 
     destroy() {
+        this._stopWaiting();
         for (const barrier of [...this._barriers])
             this.removeBarrier(barrier);
         this._events = [];
         this._onTrigger = null;
+    }
+
+    // Made with the pointer already in the corner (the corner that locked the screen, when the unlock turns the
+    // extension on again with the pointer still there): it counts as fired, and fires only once the pointer has been
+    // away, which no barrier says when it was never pushed. The pointer is watched only until then.
+    waitUntilAway(x, y) {
+        this._triggered = true;
+        if (this._tracker)
+            return;
+        this._tracker = global.backend.get_cursor_tracker();
+        this._trackerId = this._tracker.connect('position-invalidated', () => {
+            const [px, py] = global.get_pointer();
+            if (Math.abs(px - x) <= NEAR && Math.abs(py - y) <= NEAR)
+                return;
+            this._stopWaiting();
+            if (!this._held.size) {
+                this._triggered = false;
+                this._events = [];
+            }
+        });
+    }
+
+    _stopWaiting() {
+        if (this._tracker)
+            this._tracker.disconnect(this._trackerId);
+        this._tracker = null;
+        this._trackerId = 0;
     }
 
     _hit(barrier, event) {
@@ -77,6 +111,7 @@ class CornerPressure {
         this._held.delete(barrier);
         if (this._held.size)
             return;
+        this._stopWaiting();
         this._triggered = false;
         this._events = [];
     }
@@ -185,6 +220,9 @@ export class Corners {
         });
         pressure.addBarrier(vertical);
         pressure.addBarrier(horizontal);
+        const [px, py] = global.get_pointer();
+        if (Math.abs(px - x) <= NEAR && Math.abs(py - y) <= NEAR)
+            pressure.waitUntilAway(x, y);
         this._built.push({monitor, where, action, pressure, barriers: [vertical, horizontal]});
     }
 

@@ -11,8 +11,12 @@
 #   - Super alone opening the search box, nothing, or the overview (8);
 #   - Super+Alt+V typing the clipboard's text into the window in use (9);
 #   - hold a key for accents: the strip, a pick, off repeating as before (10);
-#   - ten disables and enables leave no wrapper of ours (11); the setup file (12).
-# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
+#   - ten disables and enables leave no wrapper of ours (11); the setup file (12); a letter for every app (R9-07): the leader key
+#     opens the card, Escape gives the keyboard back, off binds nothing (14);
+#   - the keys of where you came from (R9-01): one xkb option and the terminal's lines, and what a person means by Super, Ctrl
+#     and Alt (Super+Alt+V, Ctrl+A, Ctrl+V, Super alone) still working from the physical keys that make them, which keys.py's
+#     preset: step presses (13).
+# vmlab-paths: @ui/extension.js @ui/modules/keys.js @ui/modules/keys/* @ui/modules/lib/keylayout.js @ui/modules/lib/layoutkeys.js @ui/modules/pill/keyboard.js @ui/modules/pill/notifylogic.js @ui/modules/typing.js @ui/modules/typing/* @ui/modules/emoji/paste.js @ui/schemas/*keys* @ui/schemas/*typing* @ui/stylesheets/typing.css @sf/usr/libexec/amethystora-keybindings @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/*just/desktop.just apps/control/* apps/control-core/* apps/agent-tools/src/never.rs
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -88,7 +92,7 @@ EOF
 chown -R "${TEST_USER}:" "${HOME_DIR}/.local/share/gnome-shell" "${WORK}"
 enabled="$(user_bus gsettings get org.gnome.shell enabled-extensions)"
 [[ ${enabled} == *vmlab-eval@lab* ]] || user_bus gsettings set org.gnome.shell enabled-extensions "${enabled%]*}, 'vmlab-eval@lab']"
-for key in plain-paste super-alone; do gs reset "${KEYS}" "${key}"; done
+for key in plain-paste notification-mode leader letters look-up recording-zoom super-alone; do gs reset "${KEYS}" "${key}"; done
 gs reset "${TYPING}" accents
 loginctl unlock-sessions
 systemctl restart gdm
@@ -104,6 +108,9 @@ press click:0.5,0.5 esc
 
 # --- 1: the module and its keys --------------------------------------------------------------------------------------
 same "1 Super+Alt+V pastes as plain text" "$(gs get "${KEYS}" plain-paste)" "['<Super><Alt>v']"
+same "1 Super+' opens the notification mode (R9-12)" "$(gs get "${KEYS}" notification-mode)" "['<Super>apostrophe']"
+same "1 Super+Alt+U looks a word up (R9-04), bound" "$(gs get "${KEYS}" look-up) $(keys_st '.lookUpKey')" "['<Super><Alt>u'] look-up"
+same "1 Super+Alt+Z zooms a how-to's recording (R9-06)" "$(gs get "${KEYS}" recording-zoom)" "['<Super><Alt>z']"
 same "1 Super alone opens the overview" "$(gs get "${KEYS}" super-alone)" "'overview'"
 same "1 holding a key for accents is off" "$(gs get "${TYPING}" accents)" "false"
 same "1 the key is bound, nothing wrapped" "$(keys_st '| [.bound, .wrapped] | join(" ")')" "true false"
@@ -111,10 +118,10 @@ same "1 accents off wraps nothing" "$(typing_st '.accents | [.on, .wrapped] | jo
 
 # --- 2, 3, 4: every shortcut in one list ------------------------------------------------------------------------------
 LIST="$(list_json)"
-[[ "$(jq '[.bindings[] | select(.owner == "tiling")] | length' <<<"${LIST}")" == 100 &&
+[[ "$(jq '[.bindings[] | select(.owner == "tiling")] | length' <<<"${LIST}")" == 102 &&
     "$(jq '[.bindings[] | select(.owner == "gnome")] | length' <<<"${LIST}")" -gt 100 &&
     "$(jq '[.bindings[] | select(.owner == "desktop")] | length' <<<"${LIST}")" -gt 20 ]] &&
-    ok "2 the list holds GNOME's, the desktop's, the tiling's 100 and the custom shortcuts" ||
+    ok "2 the list holds GNOME's, the desktop's, the tiling's 102 and the custom shortcuts" ||
     not_ok "2 the list is short" "$(jq -c '[.bindings[] | .owner] | group_by(.) | map({(.[0]): length}) | add' <<<"${LIST}")"
 same "2 Super+Alt+V is bound once" "$(jq '[.bindings[] | .value[] | ascii_downcase
     | select(. == "<super><alt>v" or . == "<alt><super>v")] | length' <<<"${LIST}")" "1"
@@ -214,7 +221,7 @@ fi
 in_session "ame desktop keyboard per-window on" >/dev/null 2>&1
 same "7 each window keeps its layout" "$(gs get "${INPUT}" per-window)" "true"
 STATES="$(user_bus /usr/libexec/amethystora-control-list --json 2>/dev/null | jq -r '[.items[] | select(.page == "keyboard" and .kind != "keybindings") | "\(.id)=\(.state)"] | join(" ")')"
-same "7 Control says each as set" "${STATES}" "keyboard-caps=normal keyboard-compose=off keyboard-super=overview keyboard-middle-paste=off keyboard-numlock=on keyboard-repeat-delay=400 keyboard-per-window=on keyboard-accents=off"
+same "7 Control says each as set" "${STATES}" "keyboard-preset=off keyboard-caps=normal keyboard-compose=off keyboard-super=overview keyboard-middle-paste=off keyboard-numlock=on keyboard-repeat-delay=400 keyboard-per-window=on keyboard-accents=off"
 for key in remember-numlock-state numlock-state delay; do gs reset "${KEYBOARD}" "${key}"; done
 gs reset "${INPUT}" per-window
 gs reset "${INPUT}" xkb-options
@@ -316,6 +323,74 @@ wait_for 30 keys_ready
 same "11 enabled again, each is back once" "$(keys_st '| [.wrapped, .toggleIsOurs] | map(tostring) | join(" ")') $(typing_st '.accents.wrapped')" \
     "true true true"
 in_session "ame desktop accents off" >/dev/null 2>&1
+
+# --- 13: keys from where you came from (R9-01) ------------------------------------------------------------------------
+# The option is the whole of it, and keys.py's `preset:alt` presses the physical keys that give the keys a step names
+KITTY_CONF="${HOME_DIR}/.config/amethystora/kitty.conf"
+in_session "ame desktop keyboard preset alt" >/dev/null 2>&1
+same "13 the preset is one xkb option" "$(gs get "${INPUT}" xkb-options)" "['ctrl:swap_lalt_lctl_lwin']"
+same "13 Control says it" "$(user_bus /usr/libexec/amethystora-control-list --json 2>/dev/null | jq -r '.items[] | select(.id == "keyboard-preset") | .state')" "alt"
+same "13 the terminal's two lines" "$(grep -c 'copy_or_interrupt\|paste_from_clipboard' "${KITTY_CONF}" 2>/dev/null)" "2"
+if start_lab; then
+    ev "imports.gi.St.Clipboard.get_default().set_text(imports.gi.St.ClipboardType.CLIPBOARD, 'Results for the third quarter'); 1" >/dev/null
+    sleep 1
+    press preset:alt super+alt+v
+    wait_for 8 typed_is "Results for the third quarter"
+    same "13 under the preset Super+Alt+V still pastes as plain text" "$(typed)" "Results for the third quarter"
+    # The key beside the space bar is Ctrl now: it selects everything and pastes over it
+    ev "imports.gi.St.Clipboard.get_default().set_text(imports.gi.St.ClipboardType.CLIPBOARD, 'Second thoughts'); 1" >/dev/null
+    sleep 1
+    press preset:alt ctrl+a ctrl+v
+    wait_for 8 typed_is "Second thoughts"
+    same "13 ...and the key beside the space bar selects everything and pastes over it" "$(typed)" "Second thoughts"
+    ev "global.get_window_actors().map(a => a.meta_window).filter(w => w.title === 'Keys lab').forEach(w => w.delete(global.get_current_time())); 1" >/dev/null
+else
+    not_ok "13 the lab's text window did not open"
+fi
+in_session "ame desktop keyboard super search" >/dev/null 2>&1
+press preset:alt super
+if wait_for 6 search_open; then ok "13 Super alone, the corner key, opens the search box"; else not_ok "13 the corner key did not open the search box"; fi
+press esc
+in_session "ame desktop keyboard super overview" >/dev/null 2>&1
+in_session "ame desktop keyboard preset off" >/dev/null 2>&1
+same "13 off puts the options back" "$(gs get "${INPUT}" xkb-options)" "@as []"
+check "13 ...and takes the terminal's lines away" test ! -e "${KITTY_CONF}"
+
+# --- 14: a letter for every app (R9-07) -------------------------------------------------------------------------------
+same "14 Super+; is the leader, as the image ships it" "$(gs get "${KEYS}" leader)" "['<Super>semicolon']"
+same "14 ...and it is bound, nothing chosen" "$(keys_st '.leaderKey') $(gs get "${KEYS}" letters)" "leader @as []"
+leader_open() { [[ "$(keys_st '.letters.open')" == true ]]; }
+leader_shut() { [[ "$(keys_st '.letters.open')" == false ]]; }
+press super+semicolon
+if wait_for 6 leader_open; then
+    ok "14 Super+; opens the card of letters"
+    LETTERS_SHOWN="$(keys_st '.letters.letters | map(split("=")[0]) | join(" ")')"
+    [[ " ${LETTERS_SHOWN} " == *" t "* && " ${LETTERS_SHOWN} " == *" f "* ]] && ok "14 T and F have an app: ${LETTERS_SHOWN}" ||
+        not_ok "14 the card has no T or no F" "${LETTERS_SHOWN}"
+    same "14 the card holds the keyboard" "$(ev "String(Main.modalCount)")" "1"
+    press esc
+    wait_for 6 leader_shut
+    same "14 Escape closes it and gives the keyboard back" "$(keys_st '.letters.open') $(ev "String(Main.modalCount)")" "false 0"
+else
+    not_ok "14 Super+; did not open the card" "$(keys_st '')"
+fi
+in_session "ame desktop app-letters off" >/dev/null 2>&1
+sleep 1
+same "14 off, nothing is bound" "$(keys_st '.leaderKey')" "null"
+press super+semicolon
+sleep 1
+same "14 off, Super+; does nothing" "$(keys_st '.letters.open')" "false"
+in_session "ame desktop app-letters on" >/dev/null 2>&1
+sleep 1
+same "14 on again, it is bound" "$(keys_st '.leaderKey')" "leader"
+# Ten disables and enables leave no card and no grab
+press super+semicolon
+wait_for 6 leader_open
+ev "Main.extensionManager.disableExtension('${UUID}'); 1" >/dev/null
+sleep 1
+same "14 disabled with the card up: the grab is given back" "$(ev "String(Main.modalCount)")" "0"
+ev "Main.extensionManager.enableExtension('${UUID}'); 1" >/dev/null
+wait_for 30 keys_ready
 
 # --- 12: the setup file -----------------------------------------------------------------------------------------------
 gs set "${INPUT}" xkb-options "\"['caps:escape']\""

@@ -116,6 +116,16 @@ class TextActionsDialog extends ModalDialog.ModalDialog {
             }));
             this.qr = true;
         }
+        // Share… (R9-05): the same sheet as Files' and a screenshot's, for a link or a note, while its key is on
+        const share = tools?.share;
+        if (share && text.trim() !== '') {
+            list.add_child(this._row(_('Share…'), '', () => {
+                this.close();
+                const sent = /^https?:\/\/\S+$/.test(text.trim()) ? share.show([text.trim()]) : share.showText(text);
+                sent.catch(e => console.warn(`Amethystora Clipboard: the share sheet did not open: ${e.message}`));
+            }));
+            this.share = true;
+        }
         this.contentLayout.add_child(list);
         const count = new St.Label({style_class: 'ci-text-actions-count', text: countOf(text)});
         this.contentLayout.add_child(count);

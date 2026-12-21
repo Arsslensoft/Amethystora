@@ -114,3 +114,66 @@
   padding: 2px 6px;
   border-radius: 6px;
 }
+
+/* Not responding, gently (quit/gentle.js): the chip over a window's top for its first half minute, dark under white
+   words as the hand-over chip (windows.css), so that it reads over any window and any theme */
+.amethystora-quit-gentle {
+  margin-top: 18px;
+  padding: 4px 4px 4px 14px;
+  spacing: 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  background-color: rgba(20, 14, 32, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.amethystora-quit-gentle-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+.amethystora-quit-gentle-quit {
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.amethystora-quit-gentle-quit:hover { background-color: rgba(255, 255, 255, 0.24); }
+
+/* Nothing unsaved at shutdown (modules/quit/unsaved.js, R8-21): the apps that hold the session, below GNOME's own list in its
+   dialog, each with the reason it gave, its windows as pictures and Show. Only neutral colours, so that it takes the dialog's
+   own text colour and fits any theme; the reason is dimmed by its opacity. */
+.amethystora-unsaved {
+  spacing: 8px;
+  padding-top: 14px;
+}
+.amethystora-unsaved-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+.amethystora-unsaved-app {
+  spacing: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background-color: rgba(128, 128, 128, 0.14);
+}
+.amethystora-unsaved-head { spacing: 10px; }
+.amethystora-unsaved-name { font-weight: 700; }
+.amethystora-unsaved-reason { font-size: 12px; }
+.amethystora-unsaved-pictures { spacing: 8px; }
+.amethystora-unsaved-frame {
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  background-color: rgba(0, 0, 0, 0.25);
+}
+.amethystora-unsaved-picture {
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+}
+.amethystora-unsaved-picture:hover,
+.amethystora-unsaved-picture:focus { border-color: rgba(128, 128, 128, 0.85); }
+.amethystora-unsaved-show { padding: 4px 16px; }
+.amethystora-unsaved-scroll { padding-right: 2px; }
+.amethystora-unsaved-list { spacing: 8px; }

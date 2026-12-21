@@ -12,6 +12,9 @@
 // Hide what's private (R7-67): a button beside Pin covers addresses, card, phone and account numbers with solid boxes
 // (hide-private; screenshot/cover.js). Any language (R7-47): another reads the box and translates it on this computer, once
 // a language was chosen (translate-to; screenshot/translate.js).
+//
+// Measure anything on the screen (R9-13): the bar's Measure button, and "Measure" in search, turn the pointer into a
+// ruler over a still of the screen kept only while it is open (measure; screenshot/measure.js). No key of its own.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -32,14 +35,16 @@ import {DRAWING, MAX_WIDTH, MIN_WIDTH} from './screenshot/marks.js';
 import {Pins, forgetWaiting} from './screenshot/pins.js';
 import {Capture} from './pill/capture.js';
 import {Session} from './screenshot/session.js';
+import {Howto} from './screenshot/howto.js';
 import {RecordingTrim} from './screenshot/trim.js';
+import {Ruler, takeStill} from './screenshot/measure.js';
 
 // The mode GNOME's screenshot UI opens in for an app's interactive screenshot through the screenshot portal
 const PORTAL_MODE = 2;
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.screenshot';
 // Icons drawn for the toolbar, in icons/screenshot; the rest are the icon theme's
 const OWN_ICONS = new Set(['move', 'pen', 'box', 'fill', 'highlight', 'arrow', 'text', 'marker', 'extract', 'pin',
-    'through', 'cover', 'translate']);
+    'through', 'cover', 'translate', 'measure']);
 // GNOME's own words for a capture, in its own translations, for the notification that stands in for the thumbnail
 const gnome = text => Gettext.dgettext('gnome-shell', text);
 const THEME_ICONS = {area: 'screenshot-ui-area-symbolic', display: 'screenshot-ui-display-symbolic'};
@@ -93,13 +98,32 @@ export class Screenshot {
             'changed::capture-pin', () => this._pinChanged(),
             'changed::hide-private', () => this._session?.syncCover(),
             'changed::translate-to', () => this._session?.syncTranslate(),
+            'changed::measure', () => {
+                if (!this.measureOn)
+                    this._ruler?.close();
+                this._session?.syncMeasure();
+            },
             'changed::capture-thumbnail', () => {
                 if (!this._settings.get_boolean('capture-thumbnail'))
                     this._card?.close(true);
             }, this);
-        // Trim on a recording's notice (R6-19), while recording-trim is on
+        // Record a how-to (R9-06), while howto is on, and Trim on a recording's notice (R6-19), while recording-trim is on: both hook the
+        // UI's recording through one wrapper (screenshot/recwrap.js), which gives GNOME's own back whatever order they go in
+        this.howto = new Howto(ui, this._settings, this._ext);
+        this.howto.enable();
         this.trim = new RecordingTrim(ui, this._settings);
         this.trim.enable();
+    }
+
+    // The share sheet's way in (R9-05) for the card and a recording's notice: a function that opens the sheet on a saved file, or null
+    // while the tools module's share-sheet key is off
+    _shareSheet() {
+        const share = this._ext.modules?.get('tools')?.share;
+        return share ? file => {
+            const path = file.get_path();
+            if (path)
+                share.show([path]).catch(e => console.warn(`Amethystora UI: the share sheet did not open: ${e.message}`));
+        } : null;
     }
 
     // GNOME's screenshot UI on a selection, whose capture copies the text in it (through Gradia), for the pen's Text
@@ -122,8 +146,13 @@ export class Screenshot {
         const ui = this._ui;
         if (!ui)
             return;
+        this._measuring = null;
+        this._ruler?.close();
+        this._ruler = null;
         this.trim?.disable();
         this.trim = null;
+        this.howto?.disable();
+        this.howto = null;
         this._settings?.disconnectObject(this);
         ui.disconnectObject(this);
         this._endSession();
@@ -171,6 +200,42 @@ export class Screenshot {
     // Any language (R7-47, screenshot/translate.js): empty until a language was chosen
     get translateTo() {
         return this._settings?.get_string('translate-to') ?? '';
+    }
+
+    // Measure anything on the screen (R9-13, screenshot/measure.js)
+    get measureOn() {
+        return this._settings?.get_boolean('measure') ?? false;
+    }
+
+    // The ruler, over the still the screenshot tool froze when asked from it (fromUi), else over one taken now. False
+    // when it cannot open (off, already open, the screen locked).
+    measure(fromUi = false) {
+        if (!this.measureOn || this._ruler || this._measuring || Main.sessionMode.isLocked)
+            return false;
+        const ui = this._ui;
+        let texture = null, scale = 0;
+        if (fromUi && ui?.visible) {
+            texture = ui._stageScreenshot?.get_content()?.get_texture() ?? null;
+            scale = ui._scale ?? 0;
+            ui.close();
+        }
+        const measuring = {};
+        this._measuring = measuring;
+        takeStill(texture, scale).then(still => {
+            if (this._measuring !== measuring)
+                return;
+            this._measuring = null;
+            const ruler = new Ruler(still, () => {
+                if (this._ruler === ruler)
+                    this._ruler = null;
+            });
+            this._ruler = ruler.open ? ruler : null;
+        }).catch(e => {
+            if (this._measuring === measuring)
+                this._measuring = null;
+            console.error(`Amethystora UI: Measure: ${e.message}`);
+        });
+        return true;
     }
 
     copyNow() {
@@ -451,6 +516,7 @@ export class Screenshot {
             shared,
             pin: this.pinOn ? (p, place) => this._pins?.pin(p, place) : null,
             pinIcon: this.icon('pin'),
+            share: this._shareSheet(),
         });
         this._card = card;
         card.actor.connect('destroy', () => {
