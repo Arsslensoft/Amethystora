@@ -1,7 +1,7 @@
 {
     "name": "fedora",
     "description": "Fedora 45",
-    "base": "registry.fedoraproject.org/fedora-toolbox:45@sha256:10cd3eb097ffab8f527f9a3ccb2190b4537063856d10b8864644f6b0896bf372",
+    "base": "registry.fedoraproject.org/fedora-toolbox:45@sha256:4b63ac06861205171431d2135f09212ee90b594285f6bde7cc0b71fab2bbf8fa",
     "manager": "dnf",
     "packages": []
 }
