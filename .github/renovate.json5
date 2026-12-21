@@ -314,9 +314,26 @@
     // Fedora's highest number is Rawhide: the Fedora images move to a new
     // release by hand, with the base image
     {
-      "matchDepNames": ["registry.fedoraproject.org/fedora"],
+      "matchDepNames": ["registry.fedoraproject.org/fedora", "fedora"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    // Held on purpose, so never in the one pull request, where a single update
+    // that cannot build holds back every other (#104). Matched by name: a 0.x
+    // crate's breaking release is a "minor" update to Renovate.
+    // sha2-010 is sha2 0.10 under another name, for opaque-ke's Sha512, beside
+    // the workspace's sha2; foreign-types moves with the openssl crate's (0.3),
+    // whose ForeignTypeRef vault-core uses
+    {
+      "matchDepNames": ["sha2-010", "foreign-types"],
+      "enabled": false
+    },
+    // libbpf-rs and libbpf-sys are pinned exactly, to the libbpf Fedora ships
+    // (build-apps.sh checks they agree): a new release is listed on the
+    // Dependency Dashboard, and taken with the sensor's code by hand
+    {
+      "matchDepNames": ["libbpf-rs", "libbpf-sys"],
+      "dependencyDashboardApproval": true
     },
     // The ISO's builder is held at its build of June 2026, the last that
     // reads its definitions from a folder (build-iso.yml): a new one is
