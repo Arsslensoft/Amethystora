@@ -3,7 +3,7 @@ rechunker_image := "ghcr.io/ublue-os/legacy-rechunk:v1.0.1-x86_64@sha256:2627cbf
 brew_image := "ghcr.io/ublue-os/brew:latest"
 # Fedora's own image, for sbverify where the host has none (secureboot). From Fedora's registry, which
 # keeps serving a digest after the tag moves on, as quay.io does not: Fedora moves the tag daily
-fedora_image := "registry.fedoraproject.org/fedora:45@sha256:fd31d2f9dfd835cf7398af9cb6cbbbffbd33ffac2d5204042ea14157455b63a2"
+fedora_image := "registry.fedoraproject.org/fedora:45@sha256:074216df519cc535eb1e659be3c9a3f9286f5d178c87bc28f2e366de364261aa"
 images := '(
     [amethystora]=amethystora
     [amethystora-dx]=amethystora-dx
