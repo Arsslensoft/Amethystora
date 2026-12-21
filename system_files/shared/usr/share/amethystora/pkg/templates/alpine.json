@@ -1,7 +1,7 @@
 {
     "name": "alpine",
     "description": "Alpine Linux 3.22",
-    "base": "quay.io/toolbx-images/alpine-toolbox:3.22@sha256:deff987a572bcbbe3059a644d60d6dd1cfbda9b99f9e5a948ee4e5f0d0206cbe",
+    "base": "quay.io/toolbx-images/alpine-toolbox:3.22@sha256:3872ce6539705d8fe42bf1cb775ee9f7d8629937c679e4a948976064b9352b75",
     "manager": "apk",
     "packages": []
 }

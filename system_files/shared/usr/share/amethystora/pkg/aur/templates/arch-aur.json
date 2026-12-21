@@ -1,7 +1,7 @@
 {
     "name": "arch-aur",
     "description": "Arch Linux with the AUR, through paru, in a home folder of its own",
-    "base": "quay.io/toolbx/arch-toolbox:latest@sha256:d3c6cd56cb210b44dd012cabc50f238d27b5815911c2e14ed5df076ab9b8abef",
+    "base": "quay.io/toolbx/arch-toolbox:latest@sha256:70057f7e835987bb3ca0da7a056cf5f2b80ea0812d1d7d88e19abf99b1f0e3eb",
     "manager": "paru",
     "packages": [],
     "own_home": true
