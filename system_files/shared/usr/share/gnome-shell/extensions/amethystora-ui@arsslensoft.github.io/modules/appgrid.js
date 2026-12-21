@@ -410,7 +410,24 @@ export class AppGrid {
         const layout = display._grid.layout_manager;
         layout.allow_incomplete_pages = false;
         const fill = () => this._fillPages();
+        // GNOME's _loadApps destroys a folder that has gone empty (its apps are all favourites now, which the grid leaves
+        // out) but leaves it in its lists: _redisplay then takes it out of a grid it is no longer in, which throws, and
+        // destroys it again. Such a folder, still alive here, leaves the grid and the lists first, as GNOME's own removal
+        // does; _loadApps then makes a new one for its id, finds it empty and drops it before it is anywhere.
         this._injections.overrideMethod(AppDisplay.AppDisplay.prototype, '_redisplay', original => function (...args) {
+            for (const id of this._folderSettings.get_strv('folder-children')) {
+                const icon = this._items.get(id);
+                if (!(icon instanceof AppDisplay.FolderIcon) || icon.visible)
+                    continue;
+                this._folderIcons = this._folderIcons.filter(folder => folder !== icon);
+                if (this._grid.contains(icon)) {
+                    this._removeItem(icon);
+                } else {
+                    this._items.delete(id);
+                    this._orderedItems = this._orderedItems.filter(item => item !== icon);
+                }
+                icon.destroy();
+            }
             original.apply(this, args);
             fill();
         });
