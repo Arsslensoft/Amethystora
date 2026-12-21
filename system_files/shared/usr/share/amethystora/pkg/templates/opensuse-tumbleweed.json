@@ -1,7 +1,7 @@
 {
     "name": "opensuse-tumbleweed",
     "description": "openSUSE Tumbleweed, rolling",
-    "base": "quay.io/toolbx-images/opensuse-toolbox:tumbleweed@sha256:ccd2188b844f16f14284773bd8558f7bfaf2bc25ef93f54754f2359ef3e07acd",
+    "base": "quay.io/toolbx-images/opensuse-toolbox:tumbleweed@sha256:159370da5c40f32e3a4c4f30efc2c71071ca037b56737403ba1b17a49e64a009",
     "manager": "zypper",
     "packages": []
 }

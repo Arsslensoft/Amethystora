@@ -1,7 +1,7 @@
 {
     "name": "debian",
     "description": "Debian 13 (trixie), the stable release",
-    "base": "quay.io/toolbx-images/debian-toolbox:13@sha256:3d3cc252a30b14f1d94148a8f01aa544beab9d0ad7892a5e93a49e2f60236fc2",
+    "base": "quay.io/toolbx-images/debian-toolbox:13@sha256:7ee8c4ff399fd6cbe3f78854c29a66b581f027411bfd8e8b961bf846c1b8073c",
     "manager": "apt",
     "packages": []
 }
