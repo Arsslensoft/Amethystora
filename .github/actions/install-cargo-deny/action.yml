@@ -10,8 +10,8 @@ runs:
     - name: Install cargo-deny
       shell: bash
       env:
-        CARGO_DENY_VERSION: 0.22.2
-        CARGO_DENY_SHA256: 9f831cfb5d03a5093c0810091a7bd3b5e4724a1288cbe5718d8ce8cef2590adf
+        CARGO_DENY_VERSION: 0.22.3
+        CARGO_DENY_SHA256: 0663e0b464dfd6a1a04dca5d43bf60ab73272fd335761499ba8346faee27c0d0
       run: |
         name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
         archive="${RUNNER_TEMP}/cargo-deny.tar.gz"
