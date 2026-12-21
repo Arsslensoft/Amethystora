@@ -329,11 +329,13 @@
       "enabled": false
     },
     // libbpf-rs and libbpf-sys are pinned exactly, to the libbpf Fedora ships
-    // (build-apps.sh checks they agree): a new release is listed on the
-    // Dependency Dashboard, and taken with the sensor's code by hand
+    // (build-apps.sh checks they agree), and move by hand with the sensor's
+    // code. Not dependencyDashboardApproval: Renovate takes an update already
+    // in an existing branch as approved, and the one pull request's branch
+    // always exists, so only disabling takes them out of it
     {
       "matchDepNames": ["libbpf-rs", "libbpf-sys"],
-      "dependencyDashboardApproval": true
+      "enabled": false
     },
     // The ISO's builder is held at its build of June 2026, the last that
     // reads its definitions from a folder (build-iso.yml): a new one is
