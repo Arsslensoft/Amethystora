@@ -89,11 +89,10 @@
         '/^\\.github/workflows/checks\\.yml$/',
       ],
       matchStrings: [
-        'ACTIONLINT_VERSION: (?<currentValue>\\S+)\\s+ACTIONLINT_SHA256: (?<currentDigest>[a-f0-9]{64})',
+        'ACTIONLINT_TAG: (?<currentValue>v\\S+)\\s+ACTIONLINT_SHA256: (?<currentDigest>[a-f0-9]{64})',
       ],
       depNameTemplate: 'rhysd/actionlint',
       datasourceTemplate: 'github-release-attachments',
-      extractVersionTemplate: '^v(?<version>.*)$',
     },
     // The gitleaks release the Checks workflow's Security job runs, with the SHA-256 of its tarball
     {
@@ -102,11 +101,10 @@
         '/^\\.github/workflows/checks\\.yml$/',
       ],
       matchStrings: [
-        'GITLEAKS_VERSION: (?<currentValue>\\S+)\\s+GITLEAKS_SHA256: (?<currentDigest>[a-f0-9]{64})',
+        'GITLEAKS_TAG: (?<currentValue>v\\S+)\\s+GITLEAKS_SHA256: (?<currentDigest>[a-f0-9]{64})',
       ],
       depNameTemplate: 'gitleaks/gitleaks',
       datasourceTemplate: 'github-release-attachments',
-      extractVersionTemplate: '^v(?<version>.*)$',
     },
     // The cargo-deny release the Checks workflow checks the apps' crates with (.github/actions/install-cargo-deny)
     {
@@ -257,6 +255,13 @@
   // compromised is pulled before it ships: a merge to main is published by
   // the next scheduled stable build.
   "packageRules": [
+    // Containerfile.sealed-uki's FROM oci:sealed_build/oci is the folder the
+    // first sealed build writes, not an image in a registry
+    {
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["/^oci:/"],
+      "enabled": false
+    },
     {
       "automerge": true,
       "minimumReleaseAge": "3 days",
