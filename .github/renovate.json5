@@ -25,6 +25,9 @@
   // instead of hand-merging main into them.
   "rebaseWhen": "behind-base-branch",
 
+  // Major updates join the one pull request too, instead of a second one
+  "separateMajorMinor": false,
+
     customManagers: [
     // The base images in image-versions.yml, each pinned by digest under its
     // tag. bump-base-images.yml proposes the same updates daily, verified
@@ -255,6 +258,18 @@
   // compromised is pulled before it ships: a merge to main is published by
   // the next scheduled stable build.
   "packageRules": [
+    // Every update goes into one pull request, which merges by itself once
+    // every check passes; nothing holds it for a review. gtk-rs and ICU4X,
+    // which must move together, always do, with everything else. Updates
+    // whose build would fail (listed on the Dependency Dashboard below) stay
+    // out of it until approved there.
+    {
+      "matchPackageNames": ["*"],
+      "groupName": "all dependencies",
+      "groupSlug": "all",
+      "automerge": true,
+      "minimumReleaseAge": "3 days"
+    },
     // Containerfile.sealed-uki's FROM oci:sealed_build/oci is the folder the
     // first sealed build writes, not an image in a registry
     {
@@ -272,17 +287,6 @@
       "minimumReleaseAge": "3 days",
       "matchManagers": ["dockerfile"],
       "matchUpdateTypes": ["digest"]
-    },
-    {
-      "matchUpdateTypes": ["pin", "digest", "pinDigest"],
-      "matchPackageNames": ["ghcr.io/jasonn3/build-container-installer"],
-      "automerge": false
-    },
-    // The sealing Containerfiles' and the kernel layer's Fedora is where the Secure Boot or module key is mounted to sign, and nothing
-    // checks its signature: a new digest of it is read before it is merged
-    {
-      "matchFileNames": ["Containerfile.sealed", "Containerfile.sealed-uki", "layers/kernel.Containerfile"],
-      "automerge": false
     },
     {
       "automerge": true,
@@ -351,10 +355,6 @@
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
     },
-    {
-      "matchDepTypes": ["pkg-template"],
-      "groupName": "amethystora-pkg templates"
-    },
     // A service or a check image follows its tag's digest. Moving it to the next
     // major release (PostgreSQL 19) changes the data a volume holds and what the
     // template says, so that is done by hand.
@@ -362,25 +362,6 @@
       "matchDepTypes": ["dev-image"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "enabled": false
-    },
-    {
-      "matchDepTypes": ["dev-image"],
-      "groupName": "amethystora dev images"
-    },
-    // The apps' crates (apps/, cargo). gtk-rs releases gtk4 and libadwaita
-    // together, and ICU4X its crates, which only work at matching versions,
-    // so each moves as one pull request, whose build runs every app's tests
-    // (build-apps.sh). The GTK and libadwaita the bindings may use are held
-    // by the oldest Fedora the image builds on (apps/Cargo.toml's features).
-    {
-      "matchManagers": ["cargo"],
-      "matchPackageNames": ["gtk4", "libadwaita"],
-      "groupName": "gtk-rs"
-    },
-    {
-      "matchManagers": ["cargo"],
-      "matchPackageNames": ["/^icu_/", "fixed_decimal"],
-      "groupName": "ICU4X"
     }
   ]
 }
