@@ -21,7 +21,7 @@ jobs:
   # Every test of build_files/shared is in tests/ci/tests.txt, so that none is written and never run
   listed:
     name: Every test runs
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -34,7 +34,7 @@ jobs:
 
   javascript:
     name: JavaScript
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       # Tried twice: a download from github.com that fails once (an HTTP error) failed whole runs
       - name: Install Cosign
@@ -124,7 +124,7 @@ jobs:
     name: Unit
     needs: [listed, javascript, rust]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: {}
     steps:
       - name: Every job passed
