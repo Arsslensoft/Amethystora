@@ -109,7 +109,9 @@
       depNameTemplate: 'gitleaks/gitleaks',
       datasourceTemplate: 'github-release-attachments',
     },
-    // The cargo-deny release the Checks workflow checks the apps' crates with (.github/actions/install-cargo-deny)
+    // The cargo-deny release the Checks workflow checks the apps' crates with (.github/actions/install-cargo-deny).
+    // Its digest is the SHA-256 of the release's .sha256 file, which holds the tarball's SHA-256 with no file
+    // name: for such a file this datasource digests the file itself, so the action checks the tarball through it.
     {
       customType: 'regex',
       managerFilePatterns: [
@@ -210,8 +212,8 @@
       depTypeTemplate: 'dev-image',
     },
     // The Starship release 05-override-install.sh installs the shell prompt
-    // from, with the SHA-256 of its tarball pinned beside it, which this
-    // datasource works out for the new tag, as for OpenTabletDriver below.
+    // from. Its digest is the SHA-256 of the release's .sha256 file, as for
+    // cargo-deny above: the script checks the tarball through that file.
     {
       customType: 'regex',
       managerFilePatterns: [
