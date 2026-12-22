@@ -88,7 +88,17 @@ awk -v p="${path}" -v f="$2" '
     (p == $1 || index(p, $1 "/") == 1) && length($1) > best { best = length($1); line = $0 }
     END { if (!best) exit 1; split(line, a, " "); print (f == "TARGET" ? a[1] : f == "UUID" ? a[2] : f == "FSTYPE" ? a[3] : a[4]) }' "${dir}/mounts"
 EOF
-chmod 0755 "${T}/bin/btrfs" "${T}/bin/findmnt"
+# The clock stands still: a snapshot is named for its minute, and one that changed during the test would give it another name
+cat >"${T}/bin/date" <<EOF
+#!/usr/bin/bash
+now="@$(date +%s)"
+EOF
+cat >>"${T}/bin/date" <<'EOF'
+if [[ $# -eq 1 ]]; then exec /usr/bin/date -d "${now}" "$1"; fi
+if [[ "$1" == -d && "$2" == *" ago" ]]; then exec /usr/bin/date -d "$(/usr/bin/date -d "${now}" '+%F %T %z') $2" "${@:3}"; fi
+exec /usr/bin/date "$@"
+EOF
+chmod 0755 "${T}/bin/btrfs" "${T}/bin/findmnt" "${T}/bin/date"
 cat >"${T}/mounts" <<EOF
 ${T} home-uuid btrfs rw
 ${T}/drive drive-uuid btrfs rw,nofail
