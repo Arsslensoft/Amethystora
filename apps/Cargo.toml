@@ -36,7 +36,7 @@ zeroize = "1"
 # from their seeds, SHA-3, HKDF, the curves and OPAQUE-3DH (RFC 9807) over ristretto255
 ml-kem = { version = "0.3", features = ["zeroize"] }
 ml-dsa = { version = "0.1", default-features = false, features = ["alloc", "rand_core", "zeroize"] }
-sha3 = { version = "0.11", default-features = false }
+sha3 = { version = "0.12", default-features = false }
 hkdf = "0.13"
 x25519-dalek = "3"
 ed25519-dalek = "3"

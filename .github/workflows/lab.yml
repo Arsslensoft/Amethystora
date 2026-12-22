@@ -76,7 +76,7 @@ jobs:
   plan:
     name: Plan
     if: github.event_name != 'merge_group'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     outputs:
@@ -94,7 +94,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Plan the lanes
         id: plan
@@ -176,7 +176,7 @@ jobs:
     name: Build, install, sign in
     needs: plan
     if: needs.plan.outputs.run == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 240
     permissions:
       contents: read
@@ -281,7 +281,7 @@ jobs:
     name: Lane ${{ matrix.lane }}
     needs: [plan, build]
     if: needs.plan.outputs.run == 'true' && needs.plan.outputs.lanes != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 240
     permissions:
       contents: read
@@ -355,7 +355,7 @@ jobs:
     name: Lab
     needs: [plan, build, lane]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -385,7 +385,7 @@ jobs:
       - if: needs.plan.outputs.run == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       # Each job's files in a folder of its own, named after it; none when a job ended before it had any
       - name: Fetch the runs' files

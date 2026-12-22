@@ -21,7 +21,7 @@ concurrency:
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -69,7 +69,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - name: The translations and the manual
         run: |
@@ -97,7 +97,7 @@ jobs:
   # A merge group's title is the queue's own, and its pull requests were checked already
   title:
     name: Title
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       pull-requests: read
     steps:
@@ -108,7 +108,7 @@ jobs:
 
   dependencies:
     name: Dependencies
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -121,7 +121,7 @@ jobs:
   # (CONTRIBUTING.md). A merge group's commits were its pull requests'
   dco:
     name: DCO
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -142,7 +142,7 @@ jobs:
   # theirs by source-manifest.sh and 20-tests.sh in the image builds
   licences:
     name: Licences
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -159,7 +159,7 @@ jobs:
   # its commits, and a crate with a known advisory. What main has already is a change of its own, and only said here
   security:
     name: Security
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
