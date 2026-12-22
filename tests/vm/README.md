@@ -135,7 +135,9 @@ installer ISO's system starts the interface by itself; the live session starts i
 live account's session, as a click on it in the dash or the welcome window does. A forwarder started there through the
 lab's helper opens cockpit-ws, which serves the interface on the loopback alone, on a port QEMU forwards to the lab (the
 live system's firewall is opened to it for the session), and a headless Chromium (`webui.mjs`, over the DevTools protocol,
-the lab's `chromium-headless`) goes through every page. It opens on the language page with languages listed, chooses
+the lab's `chromium-headless`) goes through every page. The installer's own window, a second copy of the same page, is
+stopped first (SIGSTOP): on the installer ISO it stays on the review, which applies any new partitioning by itself, and the
+two applying one at once left the storage page stuck. It opens on the language page with languages listed, chooses
 English (United Kingdom) and the `gb` keyboard, then the disk, all of it, encrypted with a passphrase given twice, passing
 with Next any other page the ISO shows on the way (the live ISO's network or date and time); the review must show the
 language and the disk, and no page the ISO hides may have appeared (network, date and time and account on the installer
