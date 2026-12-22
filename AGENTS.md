@@ -217,7 +217,7 @@ The repository uses mandatory pre-commit validation:
   as `build-iso.yml` makes them (`iso/build-installer-iso.sh`, which that workflow runs too; `iso/live` with
   `LIVE_COPY_FROM`, the lab's archive, never set by a published build), the live ISO's forensic start, and each ISO
   installed and the installed machine started under Secure Boot (`tests/vm/iso.sh`); the job named ISOs sums them up
-- Renovate (`.github/renovate.json5`) runs as Mend's hosted Renovate app, installed on the organization with this repository selected: its pull requests come from `renovate[bot]`, and like every pull request but Dependabot's (`dependabot-auto-merge.yml`) they wait for the code owner's approval, `automerge` in the configuration included
+- Renovate (`.github/renovate.json5`) runs as Mend's hosted Renovate app, installed on the organization with this repository selected: its pull requests come from `renovate[bot]`, and `renovate-approve.yml` approves those with auto-merge on as the code owner, as `dependabot-auto-merge.yml` does Dependabot's, so they merge once the required checks pass, majors included; one with a commit that is not Renovate's waits for the code owner
 - `validate-renovate.yml` - Validates the Renovate configuration on pull requests
 - `check-windows-programs.yml` - Weekly, and on a change to the map: every Flatpak ID in `windows-programs.json` is still on Flathub (see Windows programs)
 - `scorecard.yml` - OpenSSF Scorecard supply-chain checks (weekly)
