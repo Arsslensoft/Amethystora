@@ -3,7 +3,8 @@
 # pass (the owner's decision of 2026-12-21).
 #
 # The main ruleset wants a code owner's approval, which Mend's hosted Renovate app cannot give. It is given
-# as the maintainer, with BASE_BUMP_TOKEN, whose owner is the code owner (.github/CODEOWNERS). Renovate turns
+# as the maintainer, with DEPENDABOT_APPROVE_TOKEN (dependabot-auto-merge.yml), kept as an Actions secret too:
+# only "Pull requests: read and write", and its owner is the code owner (.github/CODEOWNERS). Renovate turns
 # auto-merge on itself, and the approval is all the queue waits for (#104). Every push dismisses the approval
 # (the ruleset's dismiss_stale_reviews_on_push), so each push of Renovate's is approved again.
 #
@@ -12,9 +13,8 @@
 # signature: a commit someone else pushed to a Renovate branch leaves it to the code owner. The approval names
 # the commit that was checked, so a push made meanwhile is not approved with it.
 #
-# pull_request_target, because BASE_BUMP_TOKEN is the automation environment's, which admits main alone. The
-# workflow is then main's own, never the pull request's, and it checks out nothing and runs no code from the
-# pull request, so the token is never near a dependency's code.
+# pull_request_target, so that the workflow is always main's own, never the pull request's. It checks out
+# nothing and runs no code from the pull request, so the token is never near a dependency's code.
 name: Renovate approval
 
 on:
@@ -37,7 +37,6 @@ jobs:
       github.event.pull_request.auto_merge != null
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: automation
     permissions:
       pull-requests: read # list the commits
     env:
@@ -65,11 +64,11 @@ jobs:
 
       - name: Approve as the code owner
         env:
-          GH_TOKEN: ${{ secrets.BASE_BUMP_TOKEN }}
+          GH_TOKEN: ${{ secrets.DEPENDABOT_APPROVE_TOKEN }}
         run: |
           set -euo pipefail
           if [[ -z "${GH_TOKEN}" ]]; then
-            echo "::error title=Renovate approval::BASE_BUMP_TOKEN is not set in the automation environment; approve this pull request by hand"
+            echo "::error title=Renovate approval::DEPENDABOT_APPROVE_TOKEN is not set as an Actions secret; approve this pull request by hand"
             exit 1
           fi
           gh api --silent "${PULL}/reviews" -f event=APPROVE -f commit_id="${HEAD_SHA}" \
