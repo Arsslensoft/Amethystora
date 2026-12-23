@@ -12,7 +12,7 @@ from _sha1 import sha1
 from _sha2 import sha256
 from binascii import Error as Base64Error, a2b_base64, b2a_base64
 
-from common import TRUST_TACTIC, LIMIT, Skip, env_files, git_config, image_copy, ini, tilde, variables, Report, clean
+from common import TRUST_TACTIC, LIMIT, Skip, env_files, expand, git_config, image_copy, ini, tilde, variables, Report, clean
 
 # The image's roots, and where an image's organisation declares its own (amethystora-image-policy): both under
 # /usr, which nothing changes on a running machine
@@ -339,10 +339,15 @@ class Trust:
     def told(self, store, key, value, date):
         """A tool told to trust a file besides the system's."""
         value = clean(value, 300)
-        if not value or value.startswith("$") or value.startswith(SYSTEM_BUNDLES):
+        if not value:
+            return
+        real, known = expand(value, "" if self.system else self.report.home)
+        if known and all((os.path.normpath(p) + "/").startswith(SYSTEM_BUNDLES) for p in real.split(":") if p):
             return
         shown = tilde(store, self.report.home)
-        self.report.add(f"{store}\0{key}\0{value}", f"{shown} tells a tool to trust the authorities in {value} ({key}, file of {date})",
+        words = f"the authorities in {tilde(real, self.report.home)}" if known else \
+            f"authorities from {value}, which cannot be worked out without running it"
+        self.report.add(f"{store}\0{key}\0{value}", f"{shown} tells a tool to trust {words} ({key}, file of {date})",
                         allow=f"{store} {key} {value}", where=store)
 
     def tools(self):
