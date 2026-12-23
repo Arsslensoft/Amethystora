@@ -1,0 +1,336 @@
+#!/usr/bin/bash
+# The processor's own clock, kept fast where the firmware starts the cores with clocks that disagree. Linux then gives the
+# processor's clock (tsc) up for the board's timer (hpet), microseconds a look and not nanoseconds, in every program. AMD's
+# processors have no register (TSC_ADJUST) the kernel could put it right with, and once Linux runs it is too late: so a small
+# signed program (tscsync, MIT, built and signed with the kernel layer: /usr/lib/amethystora/clock-sync/tscsync.efi) moves
+# the cores that are behind forward from GRUB, before Linux starts. Linux still makes its own check afterwards, so a
+# correction that did not work leaves the slow clock, as before. Off until `ame system clock-sync on`.
+#
+# bootupd's static GRUB configuration reads $prefix/custom.cfg after its entries: this keeps a block of its own there, as
+# amethystora-boot-guard and amethystora-raid do, and shares their lock. In grubenv:
+#   ame_clock          sync (correct), check (measure once, change nothing), off (the block does nothing), hung or failed
+#                      (GRUB turned it off by itself)
+#   ame_clock_pending  1 while the program runs: found at the next start, it never came back, and it is turned off. 2 to 4: it
+#                      came back, and Linux has not said yet that it started; after three such starts it is turned off
+#
+#   set on|check|off   root's
+#   started            amethystora-clock-sync.service, once Linux is up: clears the count, reads what the program said (a
+#                      volatile firmware variable) into /run/amethystora/clock-sync.txt, ends a check, and puts this image's
+#                      copy of the program on the EFI partition when it is a newer one
+#   status [--json]    {mode, can, why, clock, ran, result}
+#
+# A sealed image is left alone, and so is a /boot GRUB cannot write grubenv on: without the count, a program that hangs would
+# hang every start.
+
+set -uo pipefail
+
+R="${AMETHYSTORA_CLOCK_SYNC_ROOT:-}"
+BOOT="${R}/boot"
+CFG="${BOOT}/grub2/custom.cfg"
+PROGRAM="${R}/usr/lib/amethystora/clock-sync/tscsync.efi"
+# On the EFI partition, as GRUB names it
+ESP_PROGRAM="EFI/amethystora/tscsync.efi"
+INSTALLED="${BOOT}/efi/${ESP_PROGRAM}"
+CERT="${R}/etc/pki/akmods/certs/amethystora-modules.der"
+STATE="${R}/var/lib/amethystora/clock-sync"
+# What was asked for (sync or check), or how it ended (checked, hung, failed); the unit runs only while it is there
+WANT="${STATE}/mode"
+RESULT="${R}/run/amethystora/clock-sync.txt"
+VARIABLE="${R}/sys/firmware/efi/efivars/TscSyncResult-950a48f2-b67d-4798-a024-88b7bf386000"
+CLOCK="${R}/sys/devices/system/clocksource/clocksource0/current_clocksource"
+CPUINFO="${R}/proc/cpuinfo"
+LOCK="${R}/run/amethystora/boot-cfg.lock"
+BEGIN='### BEGIN amethystora-clock-sync ###'
+END='### END amethystora-clock-sync ###'
+
+say() { echo "amethystora-clock-sync: $*" >&2; }
+
+# The mount of /boot itself, not the automount systemd may keep over it: "source fstype options"
+boot_mount() {
+    findmnt -rn -o SOURCE,FSTYPE,OPTIONS --mountpoint /boot 2>/dev/null | awk '$2 != "autofs" { print; exit }'
+}
+
+esp_uuid() {
+    findmnt -rn -o UUID,FSTYPE --mountpoint /boot/efi 2>/dev/null | awk '$2 == "vfat" && $1 ~ /^[0-9A-F]+-[0-9A-F]+$/ { print $1; exit }'
+}
+
+# Zen (families 17h, 19h and 1Ah), without the register the kernel corrects by itself
+processor_known() {
+    awk -F': *' '/^vendor_id/ { v = $2 } /^cpu family/ { f = $2 } /^$/ { exit } END { exit !(v == "AuthenticAMD" && (f == 23 || f == 25 || f == 26)) }' \
+        "${CPUINFO}" && ! grep -qw tsc_adjust "${CPUINFO}"
+}
+
+# Why it cannot be used here, or nothing: a word for status
+why_not() {
+    local source fstype options
+    if [[ -e "${R}/usr/share/amethystora/sealed" ]]; then
+        echo sealed
+    elif grep -qw hypervisor "${CPUINFO}"; then
+        echo virtual-machine
+    elif ! processor_known; then
+        echo processor
+    elif [[ ! -e "${PROGRAM}" ]]; then
+        echo no-program
+    elif ! command -v grub2-editenv >/dev/null; then
+        echo no-grub
+    else
+        read -r source fstype options <<<"$(boot_mount)"
+        if [[ ! "${fstype}" =~ ^ext[234]$ || "${source}" == /dev/md* || "${source}" == *\[* ]]; then
+            echo boot-filesystem
+        elif [[ -z "$(esp_uuid)" ]]; then
+            echo no-efi-partition
+        fi
+    fi
+}
+
+# Under Secure Boot GRUB runs only what a key this machine trusts has signed
+key_trusted() {
+    local said
+    said="$(mokutil --sb-state 2>/dev/null)"
+    [[ "${said}" == *enabled* ]] || return 0
+    said="$(mokutil --test-key "${CERT}" 2>&1)"
+    [[ "${said}" == *"already enrolled"* ]]
+}
+
+# Whether this start gave the processor's clock up
+clock_lost() {
+    [[ "$(cat "${CLOCK}" 2>/dev/null)" != tsc ]]
+}
+
+with_boot_rw() {
+    local source fstype options code
+    read -r source fstype options <<<"$(boot_mount)"
+    if [[ ",${options}," == *,ro,* ]]; then
+        mount -o remount,rw /boot || return 1
+        "$@"
+        code=$?
+        mount -o remount,ro /boot
+        return "${code}"
+    fi
+    "$@"
+}
+
+# GRUB reads ext4 without replaying its journal: what was written has to be on the disk itself
+write_and_flush() {
+    local code
+    "$@"
+    code=$?
+    if command -v fsfreeze >/dev/null && fsfreeze -f /boot 2>/dev/null; then
+        fsfreeze -u /boot 2>/dev/null || fsfreeze -u /boot 2>/dev/null
+    fi
+    return "${code}"
+}
+
+# COMMAND... with /boot writable, flushed after, alone with custom.cfg and grubenv
+boot_write() {
+    local fd code
+    mkdir -p "${LOCK%/*}"
+    exec {fd}>>"${LOCK}" || return 1
+    if ! flock -w 60 "${fd}"; then
+        say "the boot menu is being written by another command, so nothing was changed"
+        exec {fd}>&-
+        return 1
+    fi
+    with_boot_rw write_and_flush "$@"
+    code=$?
+    exec {fd}>&-
+    return "${code}"
+}
+
+editenv() { grub2-editenv "${BOOT}/grub2/grubenv" "$@"; }
+
+env_value() {
+    [[ -s "${BOOT}/grub2/grubenv" ]] || return 0
+    editenv list 2>/dev/null | awk -F= -v key="$1" '$1 == key { print $2; exit }'
+}
+
+# custom.cfg with the block given (or none), the rest kept as it is, written whole through a file beside it. Emptied and not
+# removed when nothing is left: GRUB reads an empty file as nothing
+write_block() {
+    local block="$1" current="" new tmp="${CFG}.clock"
+    [[ -f "${CFG}" ]] && current="$(cat "${CFG}")"
+    new="$(awk -v b="${BEGIN}" -v e="${END}" '$0 == b { skip = 1 } !skip { print } $0 == e { skip = 0 }' <<<"${current}")"
+    [[ -n "${block}" ]] && new="${new:+${new}$'\n'}${block}"
+    [[ "${new}" == "${current}" ]] && return 0
+    printf '%s' "${new:+${new}$'\n'}" >"${tmp}" && chmod 0644 "${tmp}" && sync "${tmp}" && mv -f "${tmp}" "${CFG}"
+}
+
+# What GRUB does. The program is run only once grubenv holds the mark that it is running: a disk that cannot be written would
+# otherwise have a program that hangs hang every start. UUID of the EFI partition
+clock_block() {
+    cat <<GRUB
+${BEGIN}
+# amethystora-clock-sync wrote this: ame system clock-sync off takes it away
+if [ "\${ame_clock}" = "sync" -o "\${ame_clock}" = "check" ]; then
+    if [ "\${ame_clock_pending}" = "1" ]; then
+        set ame_clock=hung
+        set ame_clock_pending=0
+        save_env ame_clock ame_clock_pending
+    elif [ "\${ame_clock_pending}" = "4" ]; then
+        set ame_clock=failed
+        set ame_clock_pending=0
+        save_env ame_clock ame_clock_pending
+    else
+        set ame_clock_next=2
+        if [ "\${ame_clock_pending}" = "2" ]; then
+            set ame_clock_next=3
+        elif [ "\${ame_clock_pending}" = "3" ]; then
+            set ame_clock_next=4
+        fi
+        set ame_clock_option=mode=measure
+        if [ "\${ame_clock}" = "sync" ]; then
+            set ame_clock_option=mode=sync
+        fi
+        insmod part_gpt
+        insmod fat
+        insmod chain
+        if search --no-floppy --fs-uuid --set=ame_clock_esp $1; then
+            if [ -f (\${ame_clock_esp})/${ESP_PROGRAM} ]; then
+                set ame_clock_pending=1
+                if save_env ame_clock_pending; then
+                    if chainloader (\${ame_clock_esp})/${ESP_PROGRAM} \${ame_clock_option}; then
+                        boot
+                    fi
+                    set ame_clock_pending=\${ame_clock_next}
+                    save_env ame_clock_pending
+                fi
+            fi
+        fi
+    fi
+fi
+${END}
+GRUB
+}
+
+# The program on the EFI partition is this image's: whole, through a file beside it
+install_program() {
+    cmp -s "${PROGRAM}" "${INSTALLED}" && return 0
+    mkdir -p "${INSTALLED%/*}" && cp "${PROGRAM}" "${INSTALLED}.new" && sync "${INSTALLED}.new" &&
+        mv -f "${INSTALLED}.new" "${INSTALLED}" && sync -f "${INSTALLED}"
+}
+
+turn_on_write() {
+    [[ -s "${BOOT}/grub2/grubenv" ]] || editenv create || return 1
+    # Off while the block changes: a cut half way leaves nothing that runs
+    editenv set ame_clock=off ame_clock_pending=0 && write_block "$2" && editenv set "ame_clock=$1"
+}
+
+turn_off_write() {
+    if [[ -s "${BOOT}/grub2/grubenv" ]]; then
+        editenv unset ame_clock ame_clock_pending || return 1
+    fi
+    write_block ""
+}
+
+cmd_set() {
+    local why mode
+    case "${1:-}" in
+        on) mode=sync ;;
+        check) mode=check ;;
+        off)
+            boot_write turn_off_write || {
+                say "/boot could not be changed, so nothing was turned off"
+                return 1
+            }
+            [[ ! -e "${INSTALLED:?}" ]] || unlink "${INSTALLED:?}"
+            [[ ! -e "${WANT:?}" ]] || unlink "${WANT:?}"
+            return 0
+            ;;
+        *)
+            echo "usage: amethystora-clock-sync set on|check|off" >&2
+            return 64
+            ;;
+    esac
+    why="$(why_not)"
+    if [[ -n "${why}" ]]; then
+        say "it cannot be used on this machine (${why})"
+        return 1
+    fi
+    if ! key_trusted; then
+        say "Secure Boot is on and this machine does not trust the key that signed the program (key-not-enrolled)"
+        return 1
+    fi
+    # Not for a machine that has nothing to put right; one that is on already may have the fast clock because of it
+    if ! clock_lost && [[ ! -e "${WANT}" ]]; then
+        say "this machine's clock is the fast one already (nothing-to-do)"
+        return 1
+    fi
+    install_program || {
+        say "the EFI partition could not be written, so nothing was changed"
+        return 1
+    }
+    # Before /boot: once GRUB runs the program, the unit has to run too, or the count is never cleared
+    mkdir -p "${STATE}" && chmod 0755 "${STATE}" && printf '%s\n' "${mode}" >"${WANT}" || return 1
+    boot_write turn_on_write "${mode}" "$(clock_block "$(esp_uuid)")" || {
+        say "/boot could not be changed, so nothing was turned on"
+        return 1
+    }
+}
+
+# grubenv once Linux is up; a check is once. MODE RAN
+after_start() {
+    if [[ "$1" == check && "$2" == true ]]; then
+        editenv set ame_clock=off ame_clock_pending=0
+    else
+        editenv set ame_clock_pending=0
+    fi
+}
+
+cmd_started() {
+    local mode pending ran=false
+    [[ -e "${WANT}" ]] || return 0
+    mkdir -p "${RESULT%/*}"
+    mode="$(env_value ame_clock)"
+    pending="$(env_value ame_clock_pending)"
+    if [[ -r "${VARIABLE}" ]]; then
+        # Four bytes of attributes, then UTF-16, all of it ASCII
+        ran=true
+        tail -c +5 "${VARIABLE}" | tr -d '\000' >"${RESULT}.new"
+    else
+        : >"${RESULT}.new"
+    fi
+    chmod 0644 "${RESULT}.new" && mv -f "${RESULT}.new" "${RESULT}"
+    if [[ -n "${pending}" && "${pending}" != 0 ]]; then
+        boot_write after_start "${mode}" "${ran}" || say "/boot could not be changed; after three such starts GRUB turns this off"
+    fi
+    case "${mode}" in
+        hung | failed)
+            printf '%s\n' "${mode}" >"${WANT}"
+            say "GRUB turned it off by itself (${mode})"
+            ;;
+        sync | check)
+            [[ -n "$(why_not)" ]] || install_program || say "the program on the EFI partition could not be renewed"
+            [[ "${mode}" != check || "${ran}" != true ]] || printf 'checked\n' >"${WANT}"
+            ;;
+    esac
+    return 0
+}
+
+cmd_status() {
+    local mode=off why clock ran=false result=""
+    [[ -s "${WANT}" ]] && mode="$(cat "${WANT}")"
+    why="$(why_not)"
+    clock="$(cat "${CLOCK}" 2>/dev/null)"
+    if [[ -s "${RESULT}" ]]; then
+        ran=true
+        result="$(sed -n 's/^RESULT: //p' "${RESULT}" | tail -n 1)"
+    fi
+    if [[ "${1:-}" == --json ]]; then
+        jq -cn --arg mode "${mode}" --arg why "${why}" --arg clock "${clock}" --argjson ran "${ran}" --arg result "${result}" \
+            '{mode: $mode, can: ($why == ""), why: $why, clock: $clock, ran: $ran, result: $result}'
+    else
+        printf 'mode: %s\ncan be used here: %s\nclock now: %s\nran at this start: %s\n' "${mode}" \
+            "$([[ -z "${why}" ]] && echo yes || echo "no (${why})")" "${clock}" "$([[ "${ran}" == true ]] && echo yes || echo no)"
+        [[ -z "${result}" ]] || printf 'it said: %s\n' "${result}"
+    fi
+}
+
+case "${1:-}" in
+    set) shift && cmd_set "$@" ;;
+    started) cmd_started ;;
+    status) shift && cmd_status "$@" ;;
+    *)
+        echo "usage: amethystora-clock-sync set on|check|off|started|status [--json]" >&2
+        exit 64
+        ;;
+esac

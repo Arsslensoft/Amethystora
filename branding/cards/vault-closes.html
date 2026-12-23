@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The screen is locked and the vault shuts: its shackle closes and what it holds goes dark */
+.art { --loop: 4s; --poster: 0.62; }
+.safe { position: absolute; box-sizing: border-box; border-radius: 10px; background: #2b2140; border: 2.5px solid #b37df9; }
+.scr { left: 10px; top: 24px; width: 58px; height: 42px; border-radius: 6px; }
+.stand { position: absolute; left: 30px; top: 66px; width: 18px; height: 8px; background: rgba(255, 255, 255, 0.2); border-radius: 0 0 4px 4px; }
+.dark { position: absolute; inset: 0; border-radius: 5px; background: #0d0815; animation-name: dark; }
+@keyframes dark { 0%, 24% { opacity: 0; } 32%, 86% { opacity: 1; } 94%, 100% { opacity: 0; } }
+.sl { position: absolute; left: 19px; top: 8px; width: 18px; }
+.safe { left: 82px; top: 34px; width: 58px; height: 52px; animation-name: edge; }
+@keyframes edge { 0%, 40% { border-color: #7fd99a; } 48%, 86% { border-color: #b37df9; } 94%, 100% { border-color: #7fd99a; } }
+.sh { position: absolute; left: 98px; top: 14px; width: 26px; height: 30px; animation-name: sh; }
+@keyframes sh { 0%, 38% { transform: translate(0, -5px) rotate(-14deg); } 48%, 86% { transform: none; } 94%, 100% { transform: translate(0, -5px) rotate(-14deg); } }
+.it { position: absolute; left: 9px; height: 7px; border-radius: 3px; animation-name: it; }
+@keyframes it { 0%, 38% { opacity: 1; } 48%, 86% { opacity: 0.14; } 94%, 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+<svg class="sh" viewBox="0 0 26 30"><path d="M4 28V12a9 9 0 0 1 18 0V28" fill="none" stroke="#dcbcff" stroke-width="4" stroke-linecap="round"/></svg>
+<div class="win scr"><i class="line" style="left: 8px; top: 14px; width: 36px"></i><i class="line" style="left: 8px; top: 22px; width: 28px"></i><i class="line" style="left: 8px; top: 30px; width: 32px"></i><b class="dark"><svg class="sl" viewBox="0 0 24 28"><path class="sl-s" d="M6 13V8.5a6 6 0 0 1 12 0V13" fill="none" stroke="#dcbcff" stroke-width="3" stroke-linecap="round"/><rect x="3" y="12" width="18" height="14" rx="4" fill="#dcbcff"/><circle cx="12" cy="19" r="2.4" fill="#1a1226"/></svg></b></div><i class="stand"></i>
+<div class="safe"><i class="it" style="top: 10px; width: 34px; background: #e8c06a"></i><i class="it" style="top: 21px; width: 26px; background: #6fd3e0"></i><i class="it" style="top: 32px; width: 32px; background: #b37df9"></i></div>
+</div>
+</body>
+</html>

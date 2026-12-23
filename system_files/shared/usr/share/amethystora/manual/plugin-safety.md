@@ -2,6 +2,8 @@
 
 A plugin reaches only what it asked for and you allowed, and you can see, check and take back each permission at any time.
 
+![One address allowed, the rest shut](media/plugin-sandbox.webm)
+
 ## What a plugin may ask for
 
 | Permission | What it gives |
@@ -18,8 +20,8 @@ A plugin reaches only what it asked for and you allowed, and you can see, check 
 
 Never grantable: root, a raw bus, the whole home, another plugin's data, the keyring, the screen or microphone, and input.
 
-Two permissions together are said aloud: `files` with `network` means the plugin can send those files to those hosts. An allowed host is a
-way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed.
+**Two permissions together are said aloud:** `files` with `network` means the plugin can send those files to those hosts. An
+allowed host is a way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed.
 
 On a network that gives every computer a public address (a campus, some providers), a named host in this computer's own range
 counts as beside it and is refused too. Nothing is let through while this computer cannot read its own addresses.
@@ -43,20 +45,25 @@ ame plugin remove ID         # gone, with what it kept
 ame plugin check FOLDER      # what installing would refuse, for a plugin's author
 ```
 
-If a file of a plugin changes after you approved it, the plugin stops and `ame plugin show` says so: only you decide what to do next.
+If a file of a plugin changes after you approved it, the plugin stops and `ame plugin show` says so: only you decide what
+to do next.
+
+![A file changed, and it stops](media/plugin-changed.webm)
 
 ### In Security
 
-Security's **Apps** page lists your plugins with what each was given, and blocks one's network or takes back what it was given in a click,
-with no password. With [Plugins](app-integrity.md#plugins) on in Security, the security watcher says so too, and the report counts what
-it found.
+Security's **Apps** page lists your plugins with what each was given, and blocks one's network or takes back what it was
+given in a click, with no password. With [Plugins](app-integrity.md#plugins) on in Security, the security watcher says so
+too, and the report counts what it found.
 
 ### For administrators
 
-Plugins are kept in `/var/lib/amethystora/plugins`, which only the system can write. An administrator can turn them all off or cut their
-network in `/etc/amethystora/plugins.conf`. `ame security plugin-approval off` lets an administrator install a plugin without the dialog,
-which also lets any program running as that administrator do it: each plugin installed that way is recorded in `ame plugin history` and
-said in a notification.
+Plugins are kept in `/var/lib/amethystora/plugins`, which only the system can write. An administrator can turn them all off
+or cut their network in `/etc/amethystora/plugins.conf`.
+
+`ame security plugin-approval off` lets an administrator install a plugin without the dialog, **which also lets any program
+running as that administrator do it**: each plugin installed that way is recorded in `ame plugin history` and said in a
+notification.
 
 ## What the sandbox does not promise
 

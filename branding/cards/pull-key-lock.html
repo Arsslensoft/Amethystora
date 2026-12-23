@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Pull the key: the laptop is snatched away, the USB device on your wrist cord comes out, and the screen locks */
+.art { --loop: 4s; --poster: 0.7; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.lp { animation-name: lp; }
+@keyframes lp { 0%, 24% { transform: translate(0px, 0px); } 40%, 90% { transform: translate(22px, 0px); } 98% { transform: translate(0px, 0px); } 100% { transform: translate(0px, 0px); } }
+.st { animation-name: st; }
+@keyframes st { 0%, 28% { transform: translate(0px, 0px); } 40%, 90% { transform: translate(-9px, 14px); } 98% { transform: translate(0px, 0px); } 100% { transform: translate(0px, 0px); } }
+.dk { animation-name: dk; }
+@keyframes dk { 0%, 42% { opacity: 0; } 48%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.lk { animation-name: lk; }
+@keyframes lk { 0%, 44% { opacity: 0; transform: scale(0.5); } 51%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+.c1 { animation-name: c1; }
+@keyframes c1 { 0%, 30% { opacity: 1; } 36%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.c2 { animation-name: c2; }
+@keyframes c2 { 0%, 30% { opacity: 0; } 38%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g class="lp"><g transform="translate(68 26)"><rect x="0" y="0" width="54" height="42" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 43H60L57 48H-3Z" fill="#6c5f86"/></g><rect x="76" y="36" width="26" height="4" rx="2" fill="rgba(239,228,255,.4)"/><rect x="76" y="45" width="36" height="4" rx="2" fill="rgba(239,228,255,.4)"/><rect x="76" y="54" width="20" height="4" rx="2" fill="rgba(239,228,255,.4)"/><rect x="62" y="50" width="5" height="12" rx="1" fill="#6c5f86"/><g class="dk"><rect x="69" y="27" width="52" height="40" rx="3" fill="#120c1c"/></g><g class="lk"><g transform="translate(95 46) scale(1.35)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#b37df9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#b37df9"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g></g></g>
+  <g class="c1"><path d="M40 56C30 58 34 76 24 80" fill="none" stroke="#e8c06a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="c2"><path d="M31 70C28 74 28 80 24 80" fill="none" stroke="#e8c06a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="st"><g transform="translate(0 0)"><rect x="56" y="52" width="9" height="8" rx="1" fill="#c8c8d0"/><rect x="40" y="49.5" width="17" height="13" rx="3" fill="#6fd3e0"/></g></g>
+  <path d="M4 104V94C4 84 12 80 20 82L34 86C40 88 38 95 32 94L26 93V104Z" fill="#efe4ff"/>
+  <rect x="4" y="98" width="24" height="8" rx="3" fill="#b37df9"/>
+  </svg>
+</div>
+</body>
+</html>

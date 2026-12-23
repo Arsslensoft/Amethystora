@@ -31,12 +31,13 @@ machine alone for the few minutes it takes.
 
 ## If it's lost
 
-A laptop left on a train has only a login screen to say whose it is. `ame system if-found`, or **If it's lost, it says
-whose it is** in [Control](control.md)'s System page, writes one line of yours, 120 characters at most, on the login
-screen and at the bottom of the lock screen, for every account: "If found, please call Sam", and a number. It needs an
-administrator's password.
+One line of yours, 120 characters at most, on the login screen and at the bottom of the lock screen, for every
+account: "If found, please call Sam", and a number.
 
 ![A line on the lock screen](media/if-found.webm)
+
+Write it with `ame system if-found`, or **If it's lost, it says whose it is** in [Control](control.md)'s System page.
+It needs an administrator's password.
 
 ### What it shows, and to whom
 

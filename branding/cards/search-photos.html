@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Your photos, by what is in them: a few words are typed, and of all the photos the dog at the beach comes up */
+.art { --loop: 4.6s; --poster: 0.6; }
+.field { position: absolute; left: 17px; top: 9px; width: 116px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.13); }
+.field svg { position: absolute; left: 6px; top: 3px; }
+.t { position: absolute; top: 7px; height: 4px; border-radius: 2px; background: #efe4ff; animation-timing-function: linear; }
+.t1 { left: 24px; animation-name: t1; } .t2 { left: 50px; animation-name: t2; }
+@keyframes t1 { 0%, 8% { width: 0; } 20%, 92% { width: 22px; } 98%, 100% { width: 0; } }
+@keyframes t2 { 0%, 22% { width: 0; } 40%, 90% { width: 44px; } 96%, 100% { width: 0; } }
+.art > svg { position: absolute; border-radius: 5px; }
+.no { animation-name: no; }
+@keyframes no { 0%, 38% { opacity: 1; } 48%, 90% { opacity: 0.12; } 100% { opacity: 1; } }
+.hit { z-index: 2; animation-name: hit; }
+@keyframes hit { 0%, 42% { transform: none; box-shadow: 0 0 0 0 #b37df9; } 56%, 88% { transform: translateY(-16px) scale(2); box-shadow: 0 0 0 1.500px #b37df9; } 98%, 100% { transform: none; box-shadow: 0 0 0 0 #b37df9; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="field"><svg width="13" height="13" fill="none" stroke="#dcbcff" stroke-width="2" stroke-linecap="round"><circle cx="5.500" cy="5.500" r="4"/><path d="M8.500 8.500L11.500 11.500"/></svg><i class="t t1"></i><i class="t t2"></i></div>
+  <svg class="no" style="left: 17px; top: 35px" width="36" height="27"><rect width="36" height="27" fill="#3b6b57"/><path d="M0 27L12 10 22 27Z" fill="#7fd99a"/></svg><svg class="no" style="left: 57px; top: 35px" width="36" height="27"><rect width="36" height="27" fill="#54456f"/><circle cx="18" cy="13" r="7" fill="#dcbcff"/></svg><svg class="no" style="left: 97px; top: 35px" width="36" height="27"><rect width="36" height="27" fill="#2a4a6b"/><path d="M6 27V12H14V27M16 27V6H25V27" fill="#b37df9"/></svg><svg class="no" style="left: 17px; top: 68px" width="36" height="27"><rect width="36" height="27" fill="#8c4a5c"/><path d="M8 20A10 9 0 0 1 28 20Z" fill="#e8c06a"/></svg><svg class="hit" style="left: 57px; top: 68px" width="36" height="27"><rect width="36" height="27" fill="#6fd3e0"/><circle cx="29" cy="6" r="3.500" fill="#fff3c4"/><path d="M0 18H36V27H0Z" fill="#e8c06a"/><path d="M10 23V17H8L7 14 9.500 11 13 10.500 14.500 14.500H23L25.500 11.500V23H23V19H13V23Z" fill="#4a2f1a"/></svg><svg class="no" style="left: 97px; top: 68px" width="36" height="27"><rect width="36" height="27" fill="#2a1a4a"/><path d="M0 22Q9 12 18 20T36 16V27H0Z" fill="#9148f0"/></svg>
+</div>
+</body>
+</html>

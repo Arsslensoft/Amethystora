@@ -5,8 +5,7 @@ The ways to sign in besides your password, the switches that guard a login, and 
 ## Passwords, codes and keys
 
 **Vault** keeps your passwords, authenticator codes, recovery codes, keys and certificates where the programs you run
-cannot read them, and asks you before each use ([Vault](vault.md)). It is a security feature of its own, with its own
-window, and no switch here.
+cannot read them, and asks you before each use ([Vault](vault.md)). It has its own window, and no switch here.
 
 ## Security keys
 
@@ -14,11 +13,14 @@ A FIDO2 security key (YubiKey, Thetis, or a fingerprint model such as the YubiKe
 screen and approve `sudo` and administrator prompts instead of your password. The key or the password, either one alone,
 is enough: the key is never a second step after the password.
 
-At the login and lock screens, type your password as always, and a right one signs you in at once. To use the key
-instead, press Enter with the password box empty: *Touch your security key* appears, and a touch signs you in. The same
-line follows a wrong password while a registered key is plugged in. With no registered key plugged in, nothing waits for
-one. `sudo` and the text consoles ask for the key first: with a registered key plugged in they show *Touch your security
-key* and wait for the touch, or for the key to give up, before the password.
+![Enter, then a touch](media/security-key-touch.webm)
+
+- **At the login and lock screens**, press Enter with the password box empty: *Touch your security key* appears, and a
+  touch signs you in. The same line follows a wrong password while a registered key is plugged in. A right password still
+  signs you in at once.
+- **`sudo` and the text consoles** ask for the key first: they show *Touch your security key* and wait for the touch, or
+  for the key to give up, before the password.
+- **With no registered key plugged in**, nothing waits for one.
 
 ```bash
 ame security key                  # the menu
@@ -27,9 +29,10 @@ ame security key add-fingerprint  # add a fingerprint model
 ame security key remove           # forget every key at once, without asking
 ```
 
-For a fingerprint model choose **Add a fingerprint key**, so that the key checks your finger. The key needs a PIN, and
-a fingerprint model an enrolled finger, first: set them in Firefox at `about:webauthn`, or with
-`ykman fido fingerprints add` on a YubiKey Bio. Register a second key as a spare.
+- **First,** the key needs a PIN, and a fingerprint model an enrolled finger: set them in Firefox at `about:webauthn`, or
+  with `ykman fido fingerprints add` on a YubiKey Bio.
+- **For a fingerprint model** choose **Add a fingerprint key**, so that the key checks your finger.
+- **Register a second key** as a spare.
 
 ## Fingerprint login
 
@@ -43,22 +46,27 @@ ame security fingerprint test     # Test a finger: check that the reader knows i
 ame security fingerprint remove   # Remove all fingers: forget every one
 ```
 
-**Settings › System › Users** does the same under **Fingerprint Login**. Two things still ask for the password: the disk
-passphrase at boot, and the keyring, which a sign-in by finger leaves locked until an app needs it. The readers that
-work are listed at [fprint.freedesktop.org](https://fprint.freedesktop.org/supported-devices.html).
+**Settings › System › Users** does the same under **Fingerprint Login**. The readers that work are listed at
+[fprint.freedesktop.org](https://fprint.freedesktop.org/supported-devices.html).
 
-An administrator prompt (the dialog that asks for your password to change a setting or install something) takes your
-finger, a security key or your password at the same time: use whichever you have, or type the password straight away,
-without waiting for the reader or the key to give up. A key that needs its PIN typed does not work there; type your
-password instead. `sudo` and the text consoles still ask for the finger, then the key, then the password.
+- **Still by typing:** the disk passphrase at boot, and the password of the keyring, which a sign-in by finger leaves
+  locked until an app needs it.
+- **An administrator prompt** (the dialog that asks for your password to change a setting or install something) takes your
+  finger, a security key or your password at the same time: use whichever you have, without waiting. A key that needs its
+  PIN typed does not work there; type your password instead.
+- **`sudo` and the text consoles** ask for the finger, then the key, then the password.
 
 ## A duress password
 
-A duress password is a second way to unlock the machine, for when someone makes you unlock it in front of them. At the
-login screen and the lock screen it unlocks the machine like your usual password, so nothing looks different. At
-`sudo`, administrator prompts, the text consoles and over SSH it is refused, as a password that did not match, so it
-never hands over administrator rights. Either way, an action you chose beforehand runs as root, once until the next
-start.
+A duress password is a second way to unlock the machine, for when someone makes you unlock it in front of them. An action
+you chose beforehand runs as root, once until the next start.
+
+![The screen opens, an alert goes out](media/duress-password.webm)
+
+- **At the login screen and the lock screen** it unlocks the machine like your usual password, so nothing looks
+  different.
+- **At `sudo`, administrator prompts, the text consoles and over SSH** it is refused, as a password that did not match,
+  so it never hands over administrator rights. The action runs there too.
 
 Set it up in the Security app, **Settings**, **Under duress**, whose every step opens in a terminal, or:
 
@@ -70,33 +78,39 @@ ame security duress
 
 - **Set up a duress password** asks for a second password, only yours and different from the one you log in with, and
   asks what its action should be. Change it later with **Change the duress password's action**.
-- An action is one of: an alert sent to an address of yours (an [ntfy.sh](https://ntfy.sh) topic only you know, for
-  example), the disk's key taken out of the TPM so that the next start asks for the passphrase
-  ([Unlock the disk with the TPM](disk-encryption.md#unlock-the-disk-with-the-tpm)), power off ten minutes later, or a
-  script of your own, which it shows you before it keeps it. None of the examples erases anything, but the action is an
-  ordinary root script and yours to write, so it can do whatever root can. An action that holds characters which could hide
-  a part of it on the screen is refused, so that what you read is what runs.
 - **Remove my duress password** forgets yours. **Turn off for everyone** forgets every account's and the action.
+
+| Action | What it does |
+| --- | --- |
+| **An alert** | Sent to an address of yours, for example an [ntfy.sh](https://ntfy.sh) topic only you know |
+| **The disk's key** | Taken out of the TPM, so that the next start asks for the passphrase ([Unlock the disk with the TPM](disk-encryption.md#unlock-the-disk-with-the-tpm)) |
+| **Power off** | Ten minutes later |
+| **A script of your own** | Shown to you before it is kept |
+
+None of the examples erases anything, but a script of your own can do whatever root can. An action that holds
+characters which could hide a part of it on the screen is refused, so that what you read is what runs.
 
 ### What it needs and what it cannot do
 
-A duress password needs no fingerprint reader. Fingerprint login works as before, but a finger is never a duress
-credential: Amethystora no longer has a duress finger, and a machine that had one forgets it after the update, its
-finger kept as an ordinary one.
+- **It is quiet while it works:** nothing about it reaches the journal or the Security report, and the setup lives
+  in a folder only root can read.
+- **A changed action does not run:** when it changes other than through `ame security duress`, it no longer runs. The
+  [security watcher](security-watcher.md), once you turn it on, says so in the report and a notification.
+- **A finger is never a duress credential.** Fingerprint login works as before, and a machine that had a duress finger
+  forgets it after the update, the finger kept as an ordinary one.
+- **It cannot** stop anyone asking for your usual password instead, help against a copy of the disk made before, or hide
+  from someone who already has root on this machine.
 
-Nothing about it reaches the journal or the Security report while it works, and the setup lives in a folder only root
-can read. The security watcher checks it: when the action changes other than through `ame security duress`, it no
-longer runs, and the report and a notification say so.
-
-It cannot stop anyone asking for your usual password instead, help against a copy of the disk made before, or hide from
-someone who already has root on this machine. In many places, destroying data while compelled by the authorities is an
-offence of its own; what the action does is yours to decide.
+**In many places, destroying data while compelled by the authorities is an offence of its own**; what the action does is
+yours to decide.
 
 ## One-time codes for SSH
 
-If you turn the SSH server on and log in to this machine with a password, a stolen password is enough to get in. With
-one-time codes on, a password login over SSH also asks for a six-digit code from an authenticator app on your phone,
-such as Aegis or FreeOTP. A login with an SSH key works as before, and nothing changes at the machine itself.
+With one-time codes on, a password login over SSH also asks for a six-digit code from an authenticator app on your phone,
+such as Aegis or FreeOTP, so a stolen password alone is not enough to get in. A login with an SSH key works as before, and
+nothing changes at the machine itself.
+
+![The password, then the phone's code](media/ssh-code.webm)
 
 Set up your own codes first, then turn them on:
 
@@ -113,27 +127,31 @@ ame security ssh-codes on
   only with a key.
 - `ame security ssh-codes off` turns them off and keeps everyone's codes.
 
-With a FIDO2 security key there is another way that needs nothing on this machine: make an SSH key that lives on it with
+With a FIDO2 security key, nothing is needed on this machine: make an SSH key that lives on it with
 `ssh-keygen -t ed25519-sk` on the computer you connect from, and it asks for a touch of the key at each login.
 
 ## Parental controls
 
-For a child's account, make it a standard account, not an administrator, in **Settings › System › Users**, then open
-**Parental Controls** from the app grid, or from that account's page in Settings. It decides which installed apps the
-account may open, whether it may install apps and up to which age rating, and, from GNOME 50, how long a day it may use
-the computer and from what time in the evening it may not.
+**Parental Controls** decides which installed apps a child's account may open, whether it may install apps and up to which
+age rating, and, from GNOME 50, how long a day it may use the computer and from what time in the evening it may not.
 
-When the time is up, the screen locks, and that account cannot unlock it until its time comes round again. The text
-consoles (`Ctrl+Alt+F3`) and SSH have no lock screen, so there the account cannot log in outside its hours, and a
-session there is closed when its time runs out, with anything unsaved in it. There the daily limit counts each session
-afresh, and no session runs past midnight while a limit is set.
+1. Make it a standard account, not an administrator, in **Settings › System › Users**.
+2. Open **Parental Controls** from the app grid, or from that account's page in Settings.
+
+- **When the time is up**, the screen locks, and that account cannot unlock it until its time comes round again.
+- **The text consoles (`Ctrl+Alt+F3`) and SSH** have no lock screen: the account cannot log in there outside its hours,
+  and a session there is closed when its time runs out, **with anything unsaved in it**. There the daily limit counts each
+  session afresh, and no session runs past midnight while a limit is set.
 
 ## Guest login
 
-For a friend who needs a browser for ten minutes: the login screen lists **Guest**, who logs in without a password, into
-a home folder kept in memory. Everything a guest does is gone when they log out: their files, their browser's history
-and passwords, the apps they installed for themselves. They see none of your files, since every account's home folder
-is closed to the others. It is **off**:
+The login screen lists **Guest**, who logs in without a password, into a home folder kept in memory. Everything a guest
+does is gone when they log out: their files, their browser's history and passwords, the apps they installed for
+themselves. They see none of your files, since every account's home folder is closed to the others.
+
+![Gone when the guest logs out](media/guest-login.webm)
+
+It is **off** until you turn it on:
 
 ```bash
 ame security guest-login on

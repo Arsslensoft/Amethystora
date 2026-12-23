@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Guest login: a guest comes in, leaves files, pages and apps behind, logs out, and all of it is gone */
+.art { --loop: 4.4s; --poster: 0.5; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.gs { animation-name: gs; }
+@keyframes gs { 0%, 4% { transform: translate(-40px, 0px); opacity: 0; } 14%, 58% { transform: translate(0px, 0px); opacity: 1; } 70%, 100% { transform: translate(-40px, 0px); opacity: 0; } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 76% { opacity: 0; transform: scale(0.5); } 82%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.i0 { animation-name: i0; }
+@keyframes i0 { 0%, 16% { opacity: 0; transform: scale(.4); } 22%, 60% { opacity: 1; transform: none; } 68%, 100% { opacity: 0; transform: translateY(-10px) scale(.3); } }
+.i1 { animation-name: i1; }
+@keyframes i1 { 0%, 21% { opacity: 0; transform: scale(.4); } 27%, 60% { opacity: 1; transform: none; } 69%, 100% { opacity: 0; transform: translateY(-10px) scale(.3); } }
+.i2 { animation-name: i2; }
+@keyframes i2 { 0%, 26% { opacity: 0; transform: scale(.4); } 32%, 60% { opacity: 1; transform: none; } 70%, 100% { opacity: 0; transform: translateY(-10px) scale(.3); } }
+.i3 { animation-name: i3; }
+@keyframes i3 { 0%, 31% { opacity: 0; transform: scale(.4); } 37%, 60% { opacity: 1; transform: none; } 71%, 100% { opacity: 0; transform: translateY(-10px) scale(.3); } }
+.i4 { animation-name: i4; }
+@keyframes i4 { 0%, 36% { opacity: 0; transform: scale(.4); } 42%, 60% { opacity: 1; transform: none; } 72%, 100% { opacity: 0; transform: translateY(-10px) scale(.3); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(56 20)"><rect x="0" y="0" width="82" height="66" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 67H88L85 72H-3Z" fill="#6c5f86"/></g>
+  <g class="i0"><g transform="translate(72 40) scale(0.9)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="i1"><g transform="translate(97 40) scale(0.85)"><circle cx="0" cy="0" r="12" fill="none" stroke="#6fd3e0" stroke-width="2.2"/><path d="M-12 0H12M0 -12C-7 -5 -7 5 0 12M0 -12C7 -5 7 5 0 12" fill="none" stroke="#6fd3e0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="i2"><g transform="translate(122 40)"><rect x="-10" y="-10" width="20" height="20" rx="5.2" fill="#b37df9"/></g></g>
+  <g class="i3"><g transform="translate(72 70)"><rect x="-10" y="-10" width="20" height="20" rx="5.2" fill="#e8c06a"/></g></g>
+  <g class="i4"><g transform="translate(97 70) scale(0.9)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#6fd3e0"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="gs"><g transform="translate(26 62) scale(1.35)"><circle cx="0" cy="-6" r="6" fill="#6fd3e0"/><path d="M-11 11A11 10 0 0 1 11 11Z" fill="#6fd3e0"/></g></g>
+  <g class="ok"><g transform="translate(97 54) scale(1.7)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

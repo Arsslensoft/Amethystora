@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A saved set: a click on it in the workspace menu starts its apps, and each window goes back to its place */
+.art { --loop: 4.4s; --poster: 0.85; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.bar { position: absolute; left: 6px; top: 5px; display: flex; gap: 4px; }
+.bar i { width: 16px; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.2); }
+.bar i:first-child { width: 26px; background: #9148f0; }
+.win { top: 22px; height: 80px; }
+.menu { left: 8px; top: 20px; width: 78px; height: 50px; background: #3a2a5c; border-color: #b37df9; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.7); animation-name: menu; }
+@keyframes menu { 0%, 2% { opacity: 0; transform: translateY(-6px); } 9%, 32% { opacity: 1; transform: none; } 39%, 100% { opacity: 0; transform: translateY(-6px); } }
+.set { position: absolute; left: 5px; top: 6px; width: 66px; height: 19px; border-radius: 6px; animation-name: set; }
+@keyframes set { 0%, 21% { background: rgba(145, 72, 240, 0); } 26%, 100% { background: #9148f0; } }
+.set + .set { top: 26px; animation-name: none; }
+.set b { position: absolute; top: 5px; height: 9px; border-radius: 2px; }
+.pointer { left: 58px; top: 32px; animation-name: click; }
+@keyframes click { 0%, 6% { transform: translate(40px, 40px); opacity: 0; } 20%, 25% { transform: none; opacity: 1; } 28% { transform: scale(0.8); opacity: 1; } 32% { transform: none; opacity: 1; } 42%, 100% { transform: translate(10px, 12px); opacity: 0; } }
+.a { animation-name: a; } .b { animation-name: b; } .c { animation-name: c; }
+@keyframes a { 0%, 38% { transform: translate(40px, 14px) scale(0.3); opacity: 0; } 50%, 91% { transform: none; opacity: 1; } 98%, 100% { transform: none; opacity: 0; } }
+@keyframes b { 0%, 46% { transform: translate(0, 14px) scale(0.3); opacity: 0; } 58%, 91% { transform: none; opacity: 1; } 98%, 100% { transform: none; opacity: 0; } }
+@keyframes c { 0%, 54% { transform: translate(-40px, 14px) scale(0.3); opacity: 0; } 66%, 91% { transform: none; opacity: 1; } 98%, 100% { transform: none; opacity: 0; } }
+.top { position: absolute; left: 6px; right: 6px; top: 14px; height: 22px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="bar"><i></i><i></i><i></i></div>
+<div class="win a" style="left: 6px; width: 36px"><i class="top" style="background: #6fd3e0"></i><i class="line" style="left: 6px; top: 44px; width: 22px"></i><i class="line" style="left: 6px; top: 53px; width: 15px"></i><i class="line" style="left: 6px; top: 62px; width: 21px"></i></div><div class="win b" style="left: 47px; width: 58px"><i class="top" style="background: #b37df9"></i><i class="line" style="left: 6px; top: 44px; width: 44px"></i><i class="line" style="left: 6px; top: 53px; width: 37px"></i><i class="line" style="left: 6px; top: 62px; width: 43px"></i></div><div class="win c" style="left: 110px; width: 34px"><i class="top" style="background: #e8c06a"></i><i class="line" style="left: 6px; top: 44px; width: 20px"></i><i class="line" style="left: 6px; top: 53px; width: 13px"></i><i class="line" style="left: 6px; top: 62px; width: 19px"></i></div>
+<div class="pane menu"><span class="set"><b style="left: 6px; width: 11px; background: #6fd3e0"></b><b style="left: 20px; width: 18px; background: #dcbcff"></b><b style="left: 41px; width: 10px; background: #e8c06a"></b></span><span class="set"><b style="left: 6px; width: 20px; background: rgba(239, 228, 255, 0.35)"></b><b style="left: 29px; width: 22px; background: rgba(239, 228, 255, 0.35)"></b></span></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

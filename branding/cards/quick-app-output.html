@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Each app to its own output: the music plays on the speaker, and a press sends the call to the headset instead */
+.art { --loop: 4.4s; --poster: 0.72; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.app { position: absolute; left: 8px; width: 76px; height: 32px; }
+.app .ic { position: absolute; left: 5px; top: 7px; width: 16px; height: 16px; border-radius: 5px; }
+.app .tr { position: absolute; left: 26px; top: 13px; width: 26px; height: 4px; border-radius: 2px; background: #b37df9; }
+.app .bt { position: absolute; right: 5px; top: 8px; width: 14px; height: 14px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.app .hit { animation-name: hit; }
+@keyframes hit { 0%, 36% { background: rgba(255, 255, 255, 0.2); transform: none; } 41% { background: #b37df9; transform: scale(0.85); } 46%, 92% { background: #6fd3e0; transform: none; } 100% { background: rgba(255, 255, 255, 0.2); transform: none; } }
+.box { position: absolute; left: 112px; width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, 0.12); }
+.o { position: absolute; left: 117px; width: 22px; height: 22px; }
+.h { animation-name: h; }
+@keyframes h { 0%, 46% { box-shadow: none; } 54%, 92% { box-shadow: 0 0 0 2px #6fd3e0; } 100% { box-shadow: none; } }
+.wires { position: absolute; left: 0; top: 0; }
+.old { animation-name: old; } .new { animation-name: new; }
+@keyframes old { 0%, 38% { opacity: 1; } 44%, 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes new { 0%, 44% { opacity: 0; } 50%, 90% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.run { stroke-dasharray: 3 5; animation-name: run; animation-timing-function: linear; }
+@keyframes run { 0% { stroke-dashoffset: 48; } 100% { stroke-dashoffset: 0; } }
+@keyframes hand { 0%, 14% { transform: translate(92px, 94px); opacity: 0; } 22% { opacity: 1; } 35% { transform: translate(69px, 77px); } 41% { transform: translate(69px, 77px) scale(0.8); } 47% { transform: translate(69px, 77px); opacity: 1; } 60%, 100% { transform: translate(84px, 94px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg class="wires" width="150" height="112" fill="none" stroke-width="2.5" stroke-linecap="round"><path class="run" d="M86 29H110" stroke="#b37df9"/><g class="old"><path class="run" d="M86 79C102 79 92 36 110 36" stroke="#6fd3e0"/></g><g class="new"><path class="run" d="M86 79H110" stroke="#6fd3e0"/></g></svg>
+  <div class="pane app" style="top: 13px"><i class="ic" style="background: #b37df9"></i><i class="tr"></i><i class="bt"></i></div>
+  <div class="pane app" style="top: 63px"><i class="ic" style="background: #6fd3e0"></i><i class="tr" style="background: #6fd3e0"></i><i class="bt hit"></i></div>
+  <i class="box" style="top: 13px"></i><i class="box h" style="top: 63px"></i>
+  <svg class="o" style="top: 18px" viewBox="0 0 24 24" fill="none" stroke="#efe4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" fill="#efe4ff"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg><svg class="o" style="top: 68px" viewBox="0 0 24 24" fill="none" stroke="#efe4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3.5" y="13" width="4" height="7" rx="1.5" fill="#efe4ff"/><rect x="16.5" y="13" width="4" height="7" rx="1.5" fill="#efe4ff"/></svg>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

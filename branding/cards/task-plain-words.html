@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Adding a task in plain words: parts of the typed line light up and drop into the task as its date, its time and its label */
+.art { --loop: 4.6s; --poster: 0.72; }
+.fld { left: 10px; top: 14px; width: 130px; height: 24px; border-radius: 8px; }
+.x { position: absolute; top: 23px; height: 6px; border-radius: 3px; }
+.x0 { left: 18px; background: #efe4ff; animation-name: x0; }
+@keyframes x0 { 0%, 4% { width: 0; opacity: 1; } 14%, 90% { width: 40px; opacity: 1; } 96% { width: 40px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+.task { left: 10px; top: 52px; width: 130px; height: 48px; border-radius: 9px; animation-name: task; }
+@keyframes task { 0%, 40% { opacity: 0; transform: translateY(8px); } 46%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: translateY(8px); } }
+.box { position: absolute; left: 9px; top: 8px; width: 11px; height: 11px; box-sizing: border-box; border: 2px solid #b37df9; border-radius: 50%; }
+.x1 { left: 65px; background: #6fd3e0; animation-name: x1; }
+@keyframes x1 { 0%, 14% { width: 0; opacity: 1; box-shadow: 0 0 0 0 transparent; } 21% { width: 22px; opacity: 1; box-shadow: 0 0 0 0 transparent; } 42%, 90% { width: 22px; opacity: 1; box-shadow: 0 0 0 3px #6fd3e055; } 96% { width: 22px; opacity: 0; box-shadow: 0 0 0 0 transparent; } 100% { width: 0; opacity: 0; box-shadow: 0 0 0 0 transparent; } }
+.g1 { position: absolute; top: 23px; left: 65px; width: 22px; height: 6px; border-radius: 3px; background: #6fd3e0; animation-name: g1; }
+@keyframes g1 { 0%, 46% { transform: none; opacity: 0; } 48% { transform: none; opacity: 1; } 60% { transform: translate(-41px, 59px); opacity: 1; } 62%, 99% { transform: translate(-41px, 59px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.h1 { position: absolute; left: 9px; top: 26px; width: 32px; height: 14px; border-radius: 7px; background: #6fd3e0; display: flex; align-items: center; justify-content: center; animation-name: h1; }
+@keyframes h1 { 0%, 59% { opacity: 0; transform: scale(0.5); } 64%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: scale(0.5); } }
+.x2 { left: 94px; background: #e8c06a; animation-name: x2; }
+@keyframes x2 { 0%, 22% { width: 0; opacity: 1; box-shadow: 0 0 0 0 transparent; } 29% { width: 14px; opacity: 1; box-shadow: 0 0 0 0 transparent; } 42%, 90% { width: 14px; opacity: 1; box-shadow: 0 0 0 3px #e8c06a55; } 96% { width: 14px; opacity: 0; box-shadow: 0 0 0 0 transparent; } 100% { width: 0; opacity: 0; box-shadow: 0 0 0 0 transparent; } }
+.g2 { position: absolute; top: 23px; left: 94px; width: 14px; height: 6px; border-radius: 3px; background: #e8c06a; animation-name: g2; }
+@keyframes g2 { 0%, 50% { transform: none; opacity: 0; } 52% { transform: none; opacity: 1; } 64% { transform: translate(-28px, 59px); opacity: 1; } 66%, 99% { transform: translate(-28px, 59px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.h2 { position: absolute; left: 48px; top: 26px; width: 32px; height: 14px; border-radius: 7px; background: #e8c06a; display: flex; align-items: center; justify-content: center; animation-name: h2; }
+@keyframes h2 { 0%, 63% { opacity: 0; transform: scale(0.5); } 68%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: scale(0.5); } }
+.x3 { left: 115px; background: #7fd99a; animation-name: x3; }
+@keyframes x3 { 0%, 30% { width: 0; opacity: 1; box-shadow: 0 0 0 0 transparent; } 37% { width: 18px; opacity: 1; box-shadow: 0 0 0 0 transparent; } 42%, 90% { width: 18px; opacity: 1; box-shadow: 0 0 0 3px #7fd99a55; } 96% { width: 18px; opacity: 0; box-shadow: 0 0 0 0 transparent; } 100% { width: 0; opacity: 0; box-shadow: 0 0 0 0 transparent; } }
+.g3 { position: absolute; top: 23px; left: 115px; width: 18px; height: 6px; border-radius: 3px; background: #7fd99a; animation-name: g3; }
+@keyframes g3 { 0%, 54% { transform: none; opacity: 0; } 56% { transform: none; opacity: 1; } 68% { transform: translate(-13px, 59px); opacity: 1; } 70%, 99% { transform: translate(-13px, 59px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.h3 { position: absolute; left: 87px; top: 26px; width: 32px; height: 14px; border-radius: 7px; background: #7fd99a; display: flex; align-items: center; justify-content: center; animation-name: h3; }
+@keyframes h3 { 0%, 67% { opacity: 0; transform: scale(0.5); } 72%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: scale(0.5); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pane fld"></div><i class="x x0"></i><i class="x x1"></i><i class="x x2"></i><i class="x x3"></i>
+<div class="pane task"><i class="box"></i><i class="line" style="left: 27px; top: 12px; width: 56px; background: #efe4ff"></i><b class="h1"><svg class="" style="" width="10" height="10" viewBox="0 0 10 10"><rect y="1" width="10" height="9" rx="2" fill="#1a1226"/><rect x="1.500" y="4" width="7" height="4.500" fill="#6fd3e0"/></svg></b><b class="h2"><svg class="" style="" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" stroke="#1a1226" stroke-width="1.600" fill="none"/><path d="M5 2.800V5L6.600 6" stroke="#1a1226" stroke-width="1.300" fill="none"/></svg></b><b class="h3"><svg class="" style="" width="11" height="10" viewBox="0 0 11 10"><path d="M0 1H6L11 5 6 9H0Z" fill="#1a1226"/><circle cx="3" cy="5" r="1.200" fill="#7fd99a"/></svg></b></div>
+<i class="g1"></i><i class="g2"></i><i class="g3"></i>
+</div>
+</body>
+</html>

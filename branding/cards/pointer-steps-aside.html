@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The pointer steps aside: typing starts and it goes, the mouse moves and it is back */
+.art { --loop: 4.2s; --poster: 0.4; }
+.t1 { animation-name: t1; }
+@keyframes t1 { 0%, 14% { width: 0; } 34%, 90% { width: 82px; } 97%, 100% { width: 0; } }
+.t2 { animation-name: t2; }
+@keyframes t2 { 0%, 34% { width: 0; } 52%, 90% { width: 58px; } 97%, 100% { width: 0; } }
+.car { animation-name: car; }
+@keyframes car { 0%, 14% { transform: none; } 34% { transform: translateX(82px); } 35% { transform: translate(0, 14px); } 52%, 90% { transform: translate(58px, 14px); } 97%, 100% { transform: none; } }
+.hide { animation-name: hide; }
+@keyframes hide { 0%, 14% { opacity: 1; transform: none; } 20%, 64% { opacity: 0; transform: none; } 68% { opacity: 1; transform: none; } 80%, 88% { opacity: 1; transform: translate(26px, 16px); } 98%, 100% { opacity: 1; transform: none; } }
+.k { animation-name: k; }
+@keyframes k { 0%, 12% { background: rgba(255,255,255,0.14); transform: none; } 16% { background: #9148f0; transform: translateY(1px); } 22% { background: rgba(255,255,255,0.14); transform: none; } 28% { background: #9148f0; transform: translateY(1px); } 34% { background: rgba(255,255,255,0.14); transform: none; } 40% { background: #9148f0; transform: translateY(1px); } 46%, 100% { background: rgba(255,255,255,0.14); transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win " style="left: 16px; top: 8px; width: 118px; height: 66px; "></div>
+  <div class="t1" style="position: absolute; left: 28px; top: 28px; width: 0px; height: 5px; border-radius: 3px; background: #efe4ff; box-sizing: border-box; "></div>
+  <div class="t2" style="position: absolute; left: 28px; top: 42px; width: 0px; height: 5px; border-radius: 3px; background: #efe4ff; box-sizing: border-box; "></div>
+  <div class="car" style="position: absolute; left: 30px; top: 24px; width: 2px; height: 13px; border-radius: 1px; background: #b37df9; box-sizing: border-box; "></div>
+  <svg class="hide" style="position: absolute; left: 62px; top: 28px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+  <div class="" style="position: absolute; left: 34px; top: 82px; width: 82px; height: 24px; border-radius: 6px; background: rgba(255,255,255,0.08); box-sizing: border-box; "></div>
+  <div class="k" style="position: absolute; left: 38px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 51px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 64px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="k" style="position: absolute; left: 77px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 90px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 103px; top: 85px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 41px; top: 94px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 54px; top: 94px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="k" style="position: absolute; left: 67px; top: 94px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 80px; top: 94px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 93px; top: 94px; width: 10px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); box-sizing: border-box; "></div>
+</div>
+</body>
+</html>

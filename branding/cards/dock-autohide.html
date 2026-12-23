@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The dock out of the way: a window grows down to the dock, which slides away; the pointer at the edge brings it back */
+.art { --loop: 4.4s; --poster: 0.75; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.w { left: 16px; top: 8px; width: 118px; height: 62px; border-color: #b37df9; animation-name: w; }
+@keyframes w { 0%, 12% { height: 62px; } 28%, 88% { height: 100px; } 100% { height: 62px; } }
+.dock { left: 29px; top: 80px; width: 92px; height: 26px; border-radius: 10px; background: #40325c; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.6); animation-name: dock; }
+.dock .sq { position: absolute; top: 5px; }
+@keyframes dock { 0%, 18% { transform: none; } 32%, 60% { transform: translateY(40px); } 70%, 100% { transform: none; } }
+.edge { position: absolute; left: 34px; bottom: 0; width: 82px; height: 3px; border-radius: 2px; background: #b37df9; animation-name: edge; }
+@keyframes edge { 0%, 54% { opacity: 0; } 58%, 62% { opacity: 1; } 70%, 100% { opacity: 0; } }
+.pointer { left: 72px; top: 94px; animation-name: hand; }
+@keyframes hand { 0%, 38% { transform: translate(30px, -50px); opacity: 0; } 44% { transform: translate(24px, -40px); opacity: 1; } 56%, 84% { transform: none; opacity: 1; } 92%, 100% { transform: translate(8px, -14px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"><i class="line" style="left: 8px; top: 16px; width: 100px"></i><i class="line" style="left: 8px; top: 25px; width: 93px"></i><i class="line" style="left: 8px; top: 34px; width: 99px"></i><i class="line" style="left: 8px; top: 43px; width: 92px"></i><i class="line" style="left: 8px; top: 52px; width: 98px"></i></div>
+<i class="edge"></i>
+<div class="pane dock"><i class="sq " style="left: 9px; background: #9148f0"></i><i class="sq " style="left: 29px; background: #6fd3e0"></i><i class="sq " style="left: 49px; background: #e8c06a"></i><i class="sq " style="left: 69px; background: #7fd99a"></i></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

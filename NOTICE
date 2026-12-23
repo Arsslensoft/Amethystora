@@ -314,6 +314,15 @@ License, version 2, and not under the Apache License:
     Universal Blue and whose it is. The licence ships in
     usr/share/licenses/realtek-r8152.
 
+The program that ame system clock-sync runs before Linux,
+usr/lib/amethystora/clock-sync/tscsync.efi, is built from tscsync, unchanged
+and signed with Amethystora's key. It is under the MIT License. gnu-efi is
+linked into it, under the BSD 3-Clause License. Their licences ship in
+usr/share/licenses/tscsync.
+
+  - tscsync  https://github.com/Zanasin/tscsync
+  - gnu-efi  https://github.com/ncroxon/gnu-efi
+
 Firefox, the web browser, is Fedora's package, included as Fedora builds it but
 for the two lines of Fedora's preferences that open it on Fedora's start page,
 which are taken out and leave Firefox's own: Amethystora adds no settings,

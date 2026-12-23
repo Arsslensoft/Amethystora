@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Pick a colour: the keys bring a loupe that shows the colour under it, and a click copies that colour */
+.art { --loop: 4.4s; --poster: 0.62; }
+.keys { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: static; }
+
+.pic { position: absolute; left: 10px; top: 8px; width: 130px; height: 64px; border-radius: 8px; overflow: hidden; }
+.pic i { position: absolute; top: 0; height: 64px; }
+.keys { top: 80px; animation-name: keys; }
+@keyframes keys { 0%, 60% { opacity: 1; } 66%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.keys .cap { animation-name: press; }
+@keyframes press { 0%, 4% { background: rgba(255, 255, 255, 0.14); transform: none; } 9%, 14% { background: #9148f0; transform: translateY(2px); } 20%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+.loupe { position: absolute; left: 0; top: 0; width: 36px; height: 36px; box-sizing: border-box; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); animation-name: loupe; }
+@keyframes loupe { 0%, 12% { transform: translate(18px, 18px) scale(0); background: #6fd3e0; } 20%, 26% { transform: translate(18px, 18px); background: #6fd3e0; } 35% { background: #7fd99a; } 46%, 52% { transform: translate(90px, 26px); background: #e8c06a; } 56% { transform: translate(90px, 26px) scale(0.86); background: #e8c06a; } 62%, 74% { transform: translate(90px, 26px); background: #e8c06a; } 82%, 100% { transform: translate(90px, 26px) scale(0); background: #e8c06a; } }
+.loupe b { position: absolute; left: 12px; top: 12px; width: 6px; height: 6px; box-sizing: border-box; border: 1.5px solid #fff; }
+.chip { position: absolute; left: 53px; top: 82px; width: 44px; height: 20px; border-radius: 7px; background: #e8c06a; animation-name: chip; }
+@keyframes chip { 0%, 54% { transform: translate(33px, -38px) scale(0.2); opacity: 0; } 58% { opacity: 1; } 68%, 90% { transform: none; opacity: 1; } 98%, 100% { transform: none; opacity: 0; } }
+.chip::after { content: ""; position: absolute; left: 19px; top: 3px; width: 5px; height: 10px; border: solid #1a1226; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pic"><i style="left: 0; width: 44px; background: #6fd3e0"></i><i style="left: 44px; width: 30px; background: #7fd99a"></i><i style="left: 74px; width: 56px; background: #e8c06a"></i><i style="left: 0; top: 48px; width: 130px; background: #2a1a4a"></i></div>
+  <div class="keys"><span class="cap">Super</span><span class="cap">Alt</span><span class="cap">C</span></div>
+  <i class="chip"></i><div class="loupe"><b></b></div>
+</div>
+</body>
+</html>

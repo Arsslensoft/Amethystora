@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Pairs stay together: two windows are linked, and coming back to one brings both into view */
+.art { --loop: 4.4s; --poster: 0.86; }
+.strip { position: absolute; left: 0; top: 22px; width: 340px; height: 70px; animation-name: glide; }
+.strip .win { top: 0; height: 70px; width: 60px; }
+@keyframes glide { 0%, 26% { transform: none; } 42%, 58% { transform: translateX(-150px); } 78%, 100% { transform: none; } }
+.p { animation-name: lit; }
+@keyframes lit { 0%, 12% { border-color: rgba(255, 255, 255, 0.16); } 20%, 94% { border-color: #b37df9; } 100% { border-color: rgba(255, 255, 255, 0.16); } }
+.knot { position: absolute; left: 65px; top: 26px; width: 20px; height: 20px; border-radius: 50%; background: #9148f0; animation-name: knot; }
+.knot::before, .knot::after { content: ""; position: absolute; top: 7px; width: 6px; height: 4px; border: 1.5px solid #fff; border-radius: 4px; }
+.knot::before { left: 2.5px; } .knot::after { right: 2.5px; }
+@keyframes knot { 0%, 8% { transform: scale(0); } 16% { transform: scale(1.2); } 20%, 92% { transform: scale(1); } 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="strip">
+    <div class="win p" style="left: 13px"><i class="line" style="left: 6px; top: 14px; width: 46px"></i><i class="line" style="left: 6px; top: 22px; width: 39px"></i><i class="line" style="left: 6px; top: 30px; width: 45px"></i><i class="line" style="left: 6px; top: 38px; width: 38px"></i><i class="line" style="left: 6px; top: 46px; width: 44px"></i><i class="line" style="left: 6px; top: 54px; width: 37px"></i></div><div class="win p" style="left: 77px"><i class="sq" style="position: absolute; left: 7px; top: 14px; background: #e8c06a"></i><i class="line" style="left: 26px; top: 19px; width: 22px"></i><i class="sq" style="position: absolute; left: 7px; top: 34px; background: #6fd3e0"></i><i class="line" style="left: 26px; top: 39px; width: 18px"></i></div>
+    <div class="win" style="left: 150px"><i class="line" style="left: 6px; top: 14px; width: 46px"></i><i class="line" style="left: 6px; top: 22px; width: 39px"></i><i class="line" style="left: 6px; top: 30px; width: 45px"></i><i class="line" style="left: 6px; top: 38px; width: 38px"></i><i class="line" style="left: 6px; top: 46px; width: 44px"></i><i class="line" style="left: 6px; top: 54px; width: 37px"></i></div><div class="win" style="left: 214px"><i class="line" style="left: 6px; top: 14px; width: 46px"></i><i class="line" style="left: 6px; top: 22px; width: 39px"></i><i class="line" style="left: 6px; top: 30px; width: 45px"></i><i class="line" style="left: 6px; top: 38px; width: 38px"></i><i class="line" style="left: 6px; top: 46px; width: 44px"></i><i class="line" style="left: 6px; top: 54px; width: 37px"></i></div>
+    <b class="knot"></b>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A sandbox: the agent writes inside its project, bounces off the wall, and the keys outside vanish from its sight */
+.art { --loop: 4.6s; --poster: 0.66; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes ag { 0%, 8%, 100% { transform: none; } 20%, 34% { transform: translate(-4px, 34px); } 46% { transform: translate(24px, 6px); } 51% { transform: translate(12px, 8px); } 60% { transform: translate(24px, 6px); } 65% { transform: translate(12px, 8px); } 80% { transform: none; } }
+@keyframes wall { 0%, 43%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 129, 0); border-color: #b37df9; } 46%, 48% { box-shadow: 0 0 9px 1px rgba(255, 107, 129, 0.8); border-color: #ff6b81; } 55%, 57% { box-shadow: 0 0 0 0 rgba(255, 107, 129, 0); border-color: #b37df9; } 60%, 62% { box-shadow: 0 0 9px 1px rgba(255, 107, 129, 0.8); border-color: #ff6b81; } 72% { box-shadow: 0 0 0 0 rgba(255, 107, 129, 0); border-color: #b37df9; } }
+@keyframes l0 { 0%, 16%, 100% { width: 0; } 23%, 92% { width: 44px; } 98% { width: 0; } }
+@keyframes l1 { 0%, 23%, 100% { width: 0; } 30%, 92% { width: 30px; } 98% { width: 0; } }
+@keyframes l2 { 0%, 30%, 100% { width: 0; } 37%, 92% { width: 38px; } 98% { width: 0; } }
+@keyframes hid { 0%, 38%, 100% { opacity: 1; } 46%, 88% { opacity: 0; } 97% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="left: 8px; top: 10px; width: 86px; height: 92px; border: 1.5px solid #b37df9; border-radius: 10px; animation-name: wall"><i class="b" style="left: 9px; top: 40px; width: 66px; height: 42px; background: #2b2140; border-radius: 5px"></i><svg class="b" style="left: 9px; top: 10px; width: 22px; height: 22px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#e8c06a"/></svg></div>
+  <i class="line" style="left: 25px; top: 60px; height: 4px; background: #7fd99a; animation-name: l0"></i>
+  <i class="line" style="left: 25px; top: 69px; height: 4px; background: #7fd99a; animation-name: l1"></i>
+  <i class="line" style="left: 25px; top: 78px; height: 4px; background: #7fd99a; animation-name: l2"></i>
+  <div class="b" style="left: 110px; top: 12px; width: 26px; height: 26px; border: 1.5px dashed rgba(239, 228, 255, 0.3); border-radius: 7px"></div>
+  <div class="b" style="left: 110px; top: 12px; width: 26px; height: 26px; animation-name: hid"><i class="b" style="left: 0px; top: 0px; width: 26px; height: 26px; background: #3b2f55; border-radius: 7px"></i><svg class="b" style="left: 5px; top: 5px; width: 16px; height: 16px" viewBox="0 0 24 24"><circle cx="7" cy="12" r="4.5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M11.5 12H22M18 12V17" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round"/></svg></div>
+  <div class="b" style="left: 110px; top: 44px; width: 26px; height: 26px; border: 1.5px dashed rgba(239, 228, 255, 0.3); border-radius: 7px"></div>
+  <div class="b" style="left: 110px; top: 44px; width: 26px; height: 26px; animation-name: hid"><i class="b" style="left: 0px; top: 0px; width: 26px; height: 26px; background: #3b2f55; border-radius: 7px"></i><svg class="b" style="left: 5px; top: 5px; width: 16px; height: 16px" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="11" rx="2.5" fill="#dcbcff"/><path d="M7.5 11V7.5A4.5 4.5 0 0 1 16.5 7.5V11" fill="none" stroke="#dcbcff" stroke-width="2.6"/></svg></div>
+  <div class="b" style="left: 110px; top: 76px; width: 26px; height: 26px; border: 1.5px dashed rgba(239, 228, 255, 0.3); border-radius: 7px"></div>
+  <div class="b" style="left: 110px; top: 76px; width: 26px; height: 26px; animation-name: hid"><i class="b" style="left: 0px; top: 0px; width: 26px; height: 26px; background: #3b2f55; border-radius: 7px"></i><svg class="b" style="left: 5px; top: 5px; width: 16px; height: 16px" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="#6fd3e0"/><path d="M2 23C2 16 7 14.5 12 14.5S22 16 22 23Z" fill="#6fd3e0"/></svg></div>
+  <svg class="b" style="left: 48px; top: 17px; width: 22px; height: 22px; animation-name: ag" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#efe4ff"/></svg>
+</div>
+</body>
+</html>

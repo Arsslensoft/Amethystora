@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Three profiles: the slider moves from light to balanced to thorough, and each turns on more of what watches */
+.art { --loop: 4.4s; --poster: 0.5; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.knob { animation-name: knob; }
+@keyframes knob { 0%, 24% { transform: translate(0px, 0px); } 32%, 54% { transform: translate(45px, 0px); } 62%, 90% { transform: translate(90px, 0px); } 100% { transform: translate(0px, 0px); } }
+.on1 { animation-name: on1; }
+@keyframes on1 { 0%, 28% { opacity: 0; } 34%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.on2 { animation-name: on2; }
+@keyframes on2 { 0%, 58% { opacity: 0; } 64%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="23" y="10" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <rect x="23" y="10" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M27.5 18.4L30 21L35 15" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="45" y="10" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on1"><rect x="45" y="10" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M49.5 18.4L52 21L57 15" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="67" y="10" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on1"><rect x="67" y="10" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M71.5 18.4L74 21L79 15" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="89" y="10" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="89" y="10" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M93.5 18.4L96 21L101 15" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="111" y="10" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="111" y="10" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M115.5 18.4L118 21L123 15" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="23" y="30" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <rect x="23" y="30" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M27.5 38.4L30 41L35 35" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="45" y="30" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <rect x="45" y="30" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M49.5 38.4L52 41L57 35" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="67" y="30" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on1"><rect x="67" y="30" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M71.5 38.4L74 41L79 35" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="89" y="30" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="89" y="30" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M93.5 38.4L96 41L101 35" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="111" y="30" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="111" y="30" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M115.5 38.4L118 41L123 35" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="23" y="50" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <rect x="23" y="50" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M27.5 58.4L30 61L35 55" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="45" y="50" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on1"><rect x="45" y="50" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M49.5 58.4L52 61L57 55" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="67" y="50" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on1"><rect x="67" y="50" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M71.5 58.4L74 61L79 55" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="89" y="50" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="89" y="50" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M93.5 58.4L96 61L101 55" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="111" y="50" width="16" height="16" rx="4.5" fill="rgba(255,255,255,0.14)"/>
+  <g class="on2"><rect x="111" y="50" width="16" height="16" rx="4.5" fill="#b37df9"/><path d="M115.5 58.4L118 61L123 55" fill="none" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="27" y="86" width="96" height="5" rx="2.5" fill="rgba(255,255,255,0.14)"/>
+  <circle cx="30" cy="88.5" r="4" fill="#dcbcff"/>
+  <circle cx="75" cy="88.5" r="4" fill="#dcbcff"/>
+  <circle cx="120" cy="88.5" r="4" fill="#dcbcff"/>
+  <g class="knob"><circle cx="30" cy="88.5" r="8.5" fill="#9148f0" stroke="#efe4ff" stroke-width="2"/></g>
+  </svg>
+</div>
+</body>
+</html>

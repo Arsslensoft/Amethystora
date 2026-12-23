@@ -1,8 +1,8 @@
 # Games and Android apps
 
-Neither comes set up, because each needs something the image keeps from apps that do not need it. One
-command each sets them up, says first what it changes, and takes it all away again. The switches on
-[Control](control.md)'s **Apps** page open the same commands in a terminal.
+Neither comes set up, because each needs something the image keeps from apps that do not need it. One command each sets
+them up, says first what it changes, and takes it all away again. The switches on [Control](control.md)'s **Apps** page
+open the same commands in a terminal.
 
 ## Games
 
@@ -16,16 +16,15 @@ tools Steam's games can use: the **MangoHud** overlay and Valve's **gamescope** 
 
 ### What it grants
 
-- **X11, to Steam and its launchers.** Every Flatpak is refused X11 here, because an app on X11 can read
-  what you type into other X11 apps ([what Flatpak apps may not do](software.md#what-flatpak-apps-may-not-do)).
-  Steam and the Windows games it runs through Proton draw on nothing else, so X11 is granted back to Steam
-  and the launchers you add, for your account alone. The Security app's **Apps** page lists it
-  ([App permissions](app-permissions.md)).
-- **`/dev/uinput`, for Steam Input,** which makes every controller work in every game through a virtual
-  controller. The image keeps it from apps, since a virtual keyboard can type into any window. Setting up
-  gaming gives it back to whoever sits at the machine, and so to every app that may reach all of `/dev`, the
-  Chromium browsers among them ([Switches](security-switches.md#switches), `ame security virtual-input`).
-  Taking gaming away takes it back from the next restart, unless OpenTabletDriver still needs it.
+- **X11, to Steam and its launchers,** for your account alone, since Steam and the Windows games it runs through Proton
+  draw on nothing else. Every other Flatpak is refused it, because an app on X11 can read what you type into other X11
+  apps ([what Flatpak apps may not do](software.md#what-flatpak-apps-may-not-do)). The Security app's **Apps** page
+  lists it ([App permissions](app-permissions.md)).
+- **`/dev/uinput`, for Steam Input,** which makes every controller work in every game through a virtual one. **It is
+  given to whoever sits at the machine, and so to every app that may reach all of `/dev`,** the Chromium browsers among
+  them; the image keeps it from apps because a virtual keyboard can type into any window
+  ([Switches](security-switches.md#switches), `ame security virtual-input`). Taking gaming away takes it back from the
+  next restart, unless OpenTabletDriver still needs it.
 
 ### Launch options
 
@@ -55,33 +54,41 @@ ame apps gaming off
 
 ## Will it run?
 
-The commonest disappointment after moving from Windows is an online game whose anti-cheat refuses Linux. Ask before
-a long download. The answer comes from a community list of games and the state of their anti-cheat on Linux, Are We
-Anti-Cheat Yet?, whose copy is in the image: asking reads no network.
+An online game whose anti-cheat refuses Linux will not run online, so ask before a long download. The answer comes from
+Are We Anti-Cheat Yet?, a community list of games and the state of their anti-cheat on Linux. Its copy is in the image:
+asking reads no network.
+
+![Ask before the download](media/game-will-it-run.webm)
 
 ```bash
 ame apps will-it-run Elden Ring     # a name, or the list's own id (elden-ring)
 ```
 
 Or type `game: elden ring` in the [search](search.md#settings-windows-and-more); `ame desktop search game off` turns
-that off. When you open the installer of a game the list knows (Valorant, League of Legends, Roblox), the terminal
-says the answer before it offers anything ([Windows programs](windows-programs.md)).
+that off. Opening the installer of a game the list knows (Valorant, League of Legends, Roblox) says the answer first too
+([Windows programs](windows-programs.md)).
 
-- **It says what the list says, and the day the entry changed.** *Supported*: it runs, because the maker turned the
-  anti-cheat on for Linux or it works under Wine and Proton as it is. *Running*: it runs without harm to online play,
-  but may need tinkering. *Planned*: the maker plans Linux support and has not yet. *Broken* and *Denied*: it does not
-  run online, or the maker has said it will not.
-- **It never says a game will run.** The list knows the anti-cheat, not your game, your graphics driver or the
-  game's own bugs, and the maker can change a game in the next update. ProtonDB is the place for how a game plays.
-- **A name that only resembles an entry is not an answer.** The list's closest entry is shown as that and nothing
-  more: ask for it by its own name. A game the list lacks gets *The list does not say*.
-- Steam, Heroic and Lutris have their own install buttons, which this cannot reach. Ask before you press them.
+| The list says | Which means |
+| --- | --- |
+| *Supported* | It runs: the maker turned the anti-cheat on for Linux, or it works under Wine and Proton as it is |
+| *Running* | It runs without harm to online play, but may need tinkering |
+| *Planned* | The maker plans Linux support and has not yet |
+| *Broken*, *Denied* | It does not run online, or the maker has said it will not |
+| *The list does not say* | The list lacks the game |
+
+- **It never says a game will run.** It gives the list's word and the day the entry changed. The list knows the
+  anti-cheat, not your game, your graphics driver or the game's own bugs, and the next update can change it. ProtonDB is
+  the place for how a game plays.
+- **A name that only resembles an entry is not an answer:** the closest entry is shown as that, and you ask for it by
+  its own name.
+- **Steam, Heroic and Lutris have their own install buttons,** which this cannot reach. Ask before you press them.
 
 ## While you play
 
-A backup, a container upgrade or a banner in the middle of a game is what makes a computer feel unfit for gaming.
-**While you play** keeps them out of the way and gives everything back when the game ends. It is off until you turn it on
-(`ame apps gaming` offers it once), and Control's **Apps** page has the same switch:
+**While you play** keeps backups, container upgrades and banners out of a game's way, and gives everything back when it
+ends. It is off until you turn it on (`ame apps gaming` offers it once); Control's **Apps** page has the same switch.
+
+![Banners wait until the game ends](media/game-while-playing.webm)
 
 ```bash
 ame desktop while-playing on     # or off
@@ -89,21 +96,21 @@ ame desktop while-playing on     # or off
 
 It reacts to a game that asks GameMode for its mode, as `gamemoderun %command%` in Steam's launch options does:
 
-- **Banners wait.** They stay in the list, and the pill says how many when the game ends. Calls, alarms and urgent
-  banners still come through.
-- **The power mode is performance,** while you are plugged in only. On the battery it is left alone.
-- **Your timed backup and the containers' upgrade wait,** six hours at most, even if the game never ends. One you start
-  yourself still runs, the system update and the whole-machine scan are never held, and what was skipped runs after.
+- **Banners wait** in the list, and the pill says how many when the game ends. Calls, alarms and urgent banners still
+  come through.
+- **The power mode is performance,** while you are plugged in only.
+- **Your timed backup and the containers' upgrade wait,** six hours at most, and run after. One you start yourself still
+  runs; the system update and the whole-machine scan are never held.
 
-The pill shows **Playing**, and its card lists what is held. **Let them run** gives it all back while the game goes on.
+The pill shows **Playing**, its card lists what is held, and **Let them run** gives it all back while the game goes on.
 Everything also goes back when the last game ends, when GameMode leaves and when the screen locks (the unlock looks
 again). While the switch is off, nothing is listened to.
 
 ## A faster CPU scheduler for games
 
-The kernel decides which program runs on which CPU core and for how long, and its own scheduler suits nearly
-everything. A sched-ext scheduler is a small program the kernel hands that job to, and one made for a kind
-of work can do it better:
+The kernel's scheduler decides which program runs on which CPU core and for how long, and its own suits nearly
+everything. A sched-ext scheduler is a small program that takes over that job, and one made for a kind of work can do it
+better:
 
 ```bash
 ame system scheduler
@@ -116,8 +123,8 @@ ame system scheduler
 | `bpfland` | A desktop that stays responsive while something heavy builds or renders |
 | `flash` | Steady timing, for audio and music work |
 
-Control's **System** page offers the same four. The choice holds after a restart, and
-`ame system scheduler kernel` puts the kernel's own back.
+Control's **System** page offers the same four. The choice holds after a restart, and `ame system scheduler kernel` puts
+the kernel's own back.
 
 ### If it goes wrong
 
@@ -127,13 +134,16 @@ the kernel's own in place.
 
 ## Android apps
 
+**Waydroid** runs Android, LineageOS 20, in a container beside your desktop, and the Android apps you install appear in
+the app grid like any other.
+
+![An Android app in a window of its own](media/android-apps.webm)
+
 ```bash
 ame apps android       # asks first; ame apps android on sets it up without the menu
 ```
 
-**Waydroid** runs Android, LineageOS 20, in a container beside your desktop, and the Android apps you
-install appear in the app grid like any other. Setting it up downloads Android from Waydroid's servers,
-about a gigabyte.
+Setting it up downloads Android from Waydroid's servers, about a gigabyte.
 
 ### Getting apps
 

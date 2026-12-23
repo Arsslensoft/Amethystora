@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Every icon the same shape: the odd icons of a row get a soft plate, and the row is even */
+.art { --loop: 4s; --poster: 0.6; }
+.plate { animation-name: plate; }
+@keyframes plate { 0%, 26% { transform: scale(0); opacity: 0; } 36% { transform: scale(1.12); opacity: 1; } 41%, 86% { transform: none; opacity: 1; } 95%, 100% { transform: scale(0); opacity: 0; } }
+.shr { animation-name: shr; }
+@keyframes shr { 0%, 26% { transform: scale(1.04); } 38%, 86% { transform: scale(0.72); } 95%, 100% { transform: scale(1.04); } }
+.tiny { animation-name: tiny; }
+@keyframes tiny { 0%, 86% { transform: none; } 100% { transform: none; } }
+.hand { animation-name: hand; }
+@keyframes hand { 0%, 6% { transform: translate(16px, 16px); opacity: 0; } 16%, 28% { transform: none; opacity: 1; } 38% { transform: none; opacity: 0; } 100% { transform: translate(16px, 16px); opacity: 0; } }
+.sw { animation-name: sw; }
+@keyframes sw { 0%, 20% { background: rgba(255,255,255,0.18); } 26%, 86% { background: #b37df9; } 94%, 100% { background: rgba(255,255,255,0.18); } }
+.knob { animation-name: knob; }
+@keyframes knob { 0%, 20% { transform: none; } 26%, 86% { transform: translateX(13px); } 94%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 8px; top: 34px; width: 134px; height: 40px; border-radius: 13px; background: rgba(255,255,255,0.1); box-sizing: border-box; border: 1px solid rgba(255,255,255,0.2);"></div>
+  <div class="" style="position: absolute; left: 14px; top: 43px; width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(#c9a2ff, #9148f0); box-sizing: border-box; "><div class="" style="position: absolute; left: 6px; top: 6px; width: 10px; height: 10px; border-radius: 5px; background: #fff; box-sizing: border-box; "></div></div>
+  <div class="plate" style="position: absolute; left: 39px; top: 43px; width: 22px; height: 22px; border-radius: 6px; background: rgba(179,125,249,0.55); box-sizing: border-box; "></div>
+  <div class="shr" style="position: absolute; left: 39px; top: 43px; width: 22px; height: 22px; border-radius: 0px; background: #e8c06a; box-sizing: border-box; "><i class="line" style="left: 4px; top: 6px; width: 14px; height: 2px; background: #6b4d10;"></i><i class="line" style="left: 4px; top: 10px; width: 14px; height: 2px; background: #6b4d10;"></i><i class="line" style="left: 4px; top: 14px; width: 14px; height: 2px; background: #6b4d10;"></i></div>
+  <div class="" style="position: absolute; left: 64px; top: 43px; width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(#9ff0d0, #3fb7a0); box-sizing: border-box; "><div class="" style="position: absolute; left: 5px; top: 9px; width: 12px; height: 4px; border-radius: 2px; background: #fff; box-sizing: border-box; "></div></div>
+  <div class="plate" style="position: absolute; left: 89px; top: 43px; width: 22px; height: 22px; border-radius: 6px; background: rgba(179,125,249,0.55); box-sizing: border-box; "></div>
+  <svg class="" style="position: absolute; left: 95px; top: 49px; width: 10px; height: 10px; " viewBox="0 0 10 10" fill="none"><path d="M5 0l1.6 3.4L10 5 6.6 6.6 5 10 3.4 6.6 0 5l3.4-1.6z" fill="#6fd3e0"/></svg>
+  <div class="" style="position: absolute; left: 114px; top: 43px; width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(#ffb1c0, #ff6b81); box-sizing: border-box; "><div class="" style="position: absolute; left: 7px; top: 5px; width: 8px; height: 12px; border-radius: 3px; background: #fff; box-sizing: border-box; "></div></div>
+  <div class="sw" style="position: absolute; left: 60px; top: 86px; width: 30px; height: 16px; border-radius: 8px; background: none; box-sizing: border-box; "><div class="knob" style="position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; box-sizing: border-box; "></div></div>
+  <svg class="hand" style="position: absolute; left: 82px; top: 92px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

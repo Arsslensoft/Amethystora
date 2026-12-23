@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Open with what you chose: the same app is chosen twice, a card asks, and yes makes it the app from then on */
+.art { --loop: 4.6s; --poster: 0.66; }
+.file { position: absolute; left: 14px; top: 42px; width: 26px; height: 34px; border-radius: 4px; background: #efe4ff; }
+.file .line { background: #8d7bb5; }
+.app { position: absolute; left: 106px; top: 44px; width: 30px; height: 30px; border-radius: 9px; background: #9148f0; animation-name: app; }
+.app i { left: 7px; background: #efe4ff; }
+@keyframes app { 0%, 12% { transform: none; } 17% { transform: scale(1.18); } 22%, 30% { transform: none; } 35% { transform: scale(1.18); } 40%, 76% { transform: none; } 82% { transform: scale(1.18); } 88%, 100% { transform: none; } }
+.go { position: absolute; left: 46px; top: 57px; width: 54px; height: 4px; border-radius: 2px; background: #6fd3e0; transform-origin: 0 50%; animation-name: go; }
+@keyframes go { 0%, 4% { transform: scaleX(0); opacity: 1; } 12%, 16% { transform: scaleX(1); opacity: 1; } 20% { transform: scaleX(1); opacity: 0; } 21%, 24% { transform: scaleX(0); opacity: 1; } 31%, 35% { transform: scaleX(1); opacity: 1; } 39% { transform: scaleX(1); opacity: 0; } 40%, 74% { transform: scaleX(0); opacity: 1; } 80%, 92% { transform: scaleX(1); opacity: 1; } 98% { transform: scaleX(1); opacity: 0; } 100% { transform: scaleX(0); opacity: 0; } }
+.n { position: absolute; top: 88px; width: 9px; height: 9px; border-radius: 50%; background: #6fd3e0; }
+.n1 { left: 64px; animation-name: n1; } .n2 { left: 78px; animation-name: n2; }
+@keyframes n1 { 0%, 13% { transform: scale(0); } 17%, 90% { transform: scale(1); } 94%, 100% { transform: scale(0); } }
+@keyframes n2 { 0%, 32% { transform: scale(0); } 36%, 90% { transform: scale(1); } 94%, 100% { transform: scale(0); } }
+.ask { position: absolute; left: 27px; top: 6px; width: 96px; height: 28px; border-radius: 9px; background: #3b2a5c; animation-name: ask; }
+@keyframes ask { 0%, 42% { opacity: 0; transform: translateY(-14px); } 48%, 72% { opacity: 1; transform: none; } 78%, 100% { opacity: 0; transform: translateY(-14px); } }
+.yes { position: absolute; right: 7px; top: 7px; width: 26px; height: 14px; border-radius: 7px; background: #b37df9; animation-name: yes; }
+@keyframes yes { 0%, 60% { background: #b37df9; transform: none; } 64% { background: #7fd99a; transform: scale(0.88); } 70%, 80% { background: #7fd99a; transform: none; } 90%, 100% { background: #b37df9; transform: none; } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 46% { transform: translate(126px, 60px) scale(1); opacity: 0; } 52% { transform: translate(126px, 50px) scale(1); opacity: 1; } 60% { transform: translate(106px, 20px) scale(1); opacity: 1; } 64% { transform: translate(106px, 20px) scale(0.82); opacity: 1; } 70% { transform: translate(106px, 20px) scale(1); opacity: 1; } 78%, 100% { transform: translate(126px, 60px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="ask"><i class="line" style="left: 9px; top: 8px; width: 44px; background: #efe4ff"></i><i class="line" style="left: 9px; top: 16px; width: 32px"></i><b class="yes"></b></div>
+<div class="file"><i class="line" style="left: 5px; top: 9px; width: 16px"></i><i class="line" style="left: 5px; top: 16px; width: 13.44px"></i><i class="line" style="left: 5px; top: 23px; width: 16px"></i></div><i class="go"></i>
+<div class="app"><i class="line" style="top: 9px; width: 16px"></i><i class="line" style="top: 17px; width: 11px"></i></div>
+<i class="n n1"></i><i class="n n2"></i><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

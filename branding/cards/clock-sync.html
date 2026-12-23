@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Four clocks of one processor, one running apart: it is put right, and then the computer starts */
+.art { --loop: 4.6s; --poster: 0.8; }
+.c { position: absolute; top: 18px; width: 30px; height: 30px; overflow: visible; }
+.hn, .hx { transform-origin: 15px 15px; }
+.hn { animation-name: hn; } .hx { animation-name: hx; } .rx { animation-name: rx; } .rn { animation-name: rn; }
+@keyframes hn { 0% { transform: rotate(0deg); } 40% { transform: rotate(90deg); } 52% { transform: rotate(120deg); } 90% { transform: rotate(300deg); } 100% { transform: rotate(360deg); } }
+@keyframes hx { 0% { transform: rotate(130deg); } 40% { transform: rotate(220deg); } 52% { transform: rotate(120deg); } 90% { transform: rotate(300deg); } 100% { transform: rotate(490deg); } }
+@keyframes rx { 0%, 40% { stroke: #ff6b81; } 52%, 92% { stroke: #7fd99a; } 100% { stroke: #ff6b81; } }
+@keyframes rn { 0%, 46% { stroke: #b37df9; } 54%, 92% { stroke: #7fd99a; } 100% { stroke: #b37df9; } }
+.fix { position: absolute; left: 73px; top: 12px; width: 40px; height: 42px; box-sizing: border-box; border-radius: 9px; border: 2.5px solid #dcbcff; animation-name: fix; }
+@keyframes fix { 0%, 28% { opacity: 0; transform: scale(1.4); } 38%, 50% { opacity: 1; transform: none; } 58%, 100% { opacity: 0; transform: none; } }
+.on { position: absolute; left: 63px; top: 62px; width: 24px; height: 24px; animation-name: on; }
+@keyframes on { 0%, 56% { opacity: 0.25; transform: none; } 62% { opacity: 1; transform: scale(1.25); } 67%, 90% { opacity: 1; transform: none; } 100% { opacity: 0.25; transform: none; } }
+.tr { position: absolute; left: 35px; top: 94px; width: 80px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.tr i { position: absolute; left: 0; top: 0; width: 80px; height: 6px; border-radius: 3px; background: #7fd99a; transform-origin: left; animation-name: tr; }
+@keyframes tr { 0%, 62% { transform: scaleX(0); opacity: 1; } 78%, 91% { transform: scaleX(1); opacity: 1; } 97% { transform: scaleX(1); opacity: 0; } 100% { transform: scaleX(0); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+<svg class="c" style="left: 8px" viewBox="0 0 30 30"><circle class="rn" cx="15" cy="15" r="12.5" fill="#2b2140" stroke="#b37df9" stroke-width="2.6"/><g class="hn"><path d="M15 15V6.5" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round"/></g><circle cx="15" cy="15" r="2" fill="#efe4ff"/></svg><svg class="c" style="left: 43px" viewBox="0 0 30 30"><circle class="rn" cx="15" cy="15" r="12.5" fill="#2b2140" stroke="#b37df9" stroke-width="2.6"/><g class="hn"><path d="M15 15V6.5" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round"/></g><circle cx="15" cy="15" r="2" fill="#efe4ff"/></svg><svg class="c" style="left: 78px" viewBox="0 0 30 30"><circle class="rx" cx="15" cy="15" r="12.5" fill="#2b2140" stroke="#b37df9" stroke-width="2.6"/><g class="hx"><path d="M15 15V6.5" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round"/></g><circle cx="15" cy="15" r="2" fill="#efe4ff"/></svg><svg class="c" style="left: 113px" viewBox="0 0 30 30"><circle class="rn" cx="15" cy="15" r="12.5" fill="#2b2140" stroke="#b37df9" stroke-width="2.6"/><g class="hn"><path d="M15 15V6.5" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round"/></g><circle cx="15" cy="15" r="2" fill="#efe4ff"/></svg><i class="fix"></i><svg class="on" viewBox="0 0 24 24"><path d="M12 4V12M7 7a8 8 0 1 0 10 0" fill="none" stroke="#7fd99a" stroke-width="3" stroke-linecap="round"/></svg><div class="tr"><i></i></div>
+</div>
+</body>
+</html>

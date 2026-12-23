@@ -6,16 +6,17 @@ the meters, tray and system menu on the right. Every item can be moved or hidden
 ## On the left
 
 The Amethystora logo opens a menu of the system's tools: about this computer, this manual, Settings, Bazaar,
-Extensions, Mission Center, the terminal and DistroShelf. A middle click on it opens the overview.
+Extensions, Mission Center, the terminal and DistroShelf. A middle click on it opens the overview. Then come the six
+workspaces, the one you are on highlighted:
 
-Then come the six workspaces, the one you are on highlighted:
-
-- Click another to go there, or the one you are on to show or hide the overview. An empty one opens the overview,
-  ready to start something.
-- Scroll the mouse wheel, or two fingers on a touchpad, anywhere on the bar for the next or previous workspace.
-- Drag a workspace along the row to move it, its windows with it, or drop a window from the overview on one to send
-  it there.
-- Right-click a workspace to name it (until you do, it is named after its main app).
+| Do this | And |
+| --- | --- |
+| **Click** another | Go there. An empty one opens the overview, ready to start something |
+| **Click** the one you are on | Show or hide the overview |
+| **Scroll** the wheel, or two fingers, anywhere on the bar | The next or previous workspace |
+| **Drag** a workspace along the row | Move it, its windows with it |
+| **Drop** a window from the overview on one | Send it there |
+| **Right-click** one | Name it (until you do, it is named after its main app) |
 
 ## In the middle
 
@@ -25,33 +26,46 @@ notifications, the calendar and [Today](today.md#today). While something is happ
 
 ## On the right
 
-CPU, memory and network meters, the tray icons, then the system menu: Wi-Fi, sound, power and the rest of the
-[quick settings](quick-settings.md).
+CPU, memory and network meters, the tray icons, then the system menu: Wi-Fi, sound, power and the rest of the [quick
+settings](quick-settings.md).
 
-- **Meters.** Click one for each processor, the memory and the network over the last few minutes, the busiest
-  processes, and a button that opens Mission Center. The network meter counts Wi-Fi and wired connections only, so a
-  VPN or a container's traffic is not counted twice.
+- **Meters.** Click one for the last few minutes of each processor, the memory and the network, the busiest processes,
+  and a button that opens Mission Center. The network meter counts Wi-Fi and wired connections only, so a VPN or a
+  container's traffic is not counted twice.
 - **Tray icons.** Right-click for the app's menu, double-click to open the app, middle-click for its second action. A
   Flatpak app shows its icon only when it may talk to the tray (`org.kde.StatusNotifierWatcher`), and an old X11 one
   only while X11 apps are allowed.
+- **[Widgets](widgets.md) of your own**, which the AI agent makes for you once you turn it on.
 
-The meters and workspaces follow the [theme](themes.md)'s colours. The bar can also show [widgets](widgets.md) of your
-own, which the AI agent makes for you once you turn it on.
+The meters and workspaces follow the [theme](themes.md)'s colours.
 
 ## Over a fullscreen window
 
 A fullscreen video or game keeps the whole screen. Push the pointer against the top edge and the bar comes down over
-it, and goes when you move away; `ame desktop top-bar peek off` turns that off. With two monitors or more, the bar and
-the dock stay on the main one until you ask for them on the others: see [Several monitors](tiling.md#several-monitors).
+it; move away and it goes.
+
+![Push the top edge](media/top-bar-peek.webm)
+
+With two monitors or more, the bar and the dock stay on the main one until you ask for them on the others: see
+[Several monitors](tiling.md#several-monitors).
+
+```bash
+ame desktop top-bar peek off      # the bar stays away over a fullscreen window
+```
 
 ## Arranging the bar
 
-Control's **Desktop** page draws the bar as four places, **Left**, **Centre**, **Right** and **Hidden**. Drag an item to
-another place, or along its own; each item's menu does the same from the keyboard. The clock and the system menu can
-move but never hide, and the privacy dots always stay beside the system menu. **As the image has it** puts everything
-back.
+Control's **Desktop** page draws the bar as four places, **Left**, **Centre**, **Right** and **Hidden**. Drag an item
+to another place, or along its own; each item's menu does the same from the keyboard. **As the image has it** puts
+everything back.
 
 ![Arranging the bar](media/top-bar-arrange.webm)
+
+- **Never hidden**: the clock and the system menu, which can only move, and the privacy dots, always beside the system
+  menu.
+- **Each meter has a switch** too, under **Top bar**. Off or hidden, it reads nothing, and its menu goes with it,
+  **Network by app** included.
+- **The [busy app](power.md) chip** has its own switch, and keeps reading the processor until you turn that off too.
 
 ```bash
 ame desktop top-bar layout show            # each item, and where it is
@@ -61,13 +75,9 @@ ame desktop top-bar layout reset           # as the image has it
 ame desktop top-bar meter processor off    # or memory, network; on brings it back
 ```
 
-Each meter also has its own switch in Control, under **Top bar**. A meter that is off or hidden reads nothing, and its
-menu goes with it, **Network by app** included. The [busy app](power.md) chip has its own
-switch and keeps reading the processor until you turn that off too.
-
 The items are `logo`, `workspaces`, `tiling`, `clock`, `processor`, `memory`, `network`, `tray`, `clipboard`, `phone`,
-`shield`, `busy`, `keyboard`, `a11y`, `system`, and `widget-NAME` for each of your [widgets](widgets.md). Something
-another extension puts on the bar keeps its own place.
+`shield`, `busy`, `keyboard`, `a11y`, `system`, and `widget-NAME` for each widget. Something another extension puts on
+the bar keeps its own place.
 
 ## The bar's size
 
@@ -129,8 +139,13 @@ opens that part of it.
 
 ### Everything the system does
 
-The menu's list of everything the system does is made from the `ame` commands themselves, so it is never out of date: one line
-for each, what it does and the command it runs, such as `Pick the accent of buttons, switches and selections  ·  ame desktop accent [ACCENT]`.
-Type a few words of what you want, and `Enter` runs the command shown; one that cannot do without a word (a plugin's name, a file)
-asks for it first. What runs is always `ame` with those words, the same as typing it, and a command that asks before it changes
-something still asks. Commands that are not meant to be typed (the old names kept for scripts) are not listed.
+This part of the menu lists the `ame` commands themselves, so it is never out of date. Type a few words of what you
+want, and `Enter` runs the command shown.
+
+![Say it, and run it](media/top-bar-commands.webm)
+
+- **Each line** says what it does and the command it runs, such as
+  `Pick the accent of buttons, switches and selections  ·  ame desktop accent [ACCENT]`.
+- **It asks first** for a word the command needs (a plugin's name, a file), and a command that asks before it changes
+  something still asks.
+- **It is the same as typing it.** Commands not meant to be typed (old names kept for scripts) are not listed.
