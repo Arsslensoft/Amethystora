@@ -132,6 +132,9 @@ for _ in range(5000):
 
 # --- Secure sites and a plain page, against servers of this script ------------------------------------------------
 
+asked = []      # every request these servers were sent
+
+
 def serve(reply, tls=False):
     listener = socket.create_server(("127.0.0.1", 0))
     context = None
@@ -145,7 +148,7 @@ def serve(reply, tls=False):
             with contextlib.suppress(OSError, ssl.SSLError):
                 if context:
                     connection = context.wrap_socket(connection, server_side=True)
-                connection.recv(4096)
+                asked.append(connection.recv(4096))
                 connection.sendall(reply)
                 connection.close()
 
@@ -186,6 +189,16 @@ assert result.found, "a clock years off was not said"
 result = check.Result()
 check.clock(result, ["", "nonsense"])
 assert result.untested and not result.found
+
+# What goes over the network does not say which system is testing it: the requests are NetworkManager's own for its
+# connectivity check (no User-Agent), and no packet of the probe's names it or carries a host or vendor name
+assert asked and all(b"amethystora" not in r.lower() and b"user-agent" not in r.lower() for r in asked), asked
+assert b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: */*\r\nConnection: close\r\n\r\n" in asked, asked
+assert b"HEAD / HTTP/1.1\r\nHost: localhost\r\nAccept: */*\r\nConnection: close\r\n\r\n" in asked, asked
+discover = probe.discover(MINE, XID)
+assert b"amethystora" not in discover.lower()
+# Ethernet, IPv4 and UDP headers, then BOOTP: no name (12), vendor class (60) or client identifier (61) among its options
+assert sorted(probe.options(discover[14 + 20 + 8 + 240:])) == [53, 55], probe.options(discover[14 + 20 + 8 + 240:])
 
 # What it says never calls a network safe
 for result in (check.Result(), check.Result()):

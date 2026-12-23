@@ -804,7 +804,8 @@ profile NAME="":
     # fetched, or taken away, at once
     sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
-        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service || true
+        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service \
+        amethystora-outbound.service amethystora-advisories.timer || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
     sudo systemctl restart --no-block amethystora-ips-rules.service amethystora-yara.service || true
     sudo systemctl start --no-block amethystora-security-watch.service || true
@@ -996,6 +997,7 @@ home-networks:
     @/usr/libexec/amethystora-hardening ask-home
 
 # The network guard: on or off, the networks it learned, the proof it kept, a check of a network, a drill
+[no-cd]
 [positional-arguments]
 network VERB="" *ARGS:
     #!/usr/bin/bash
@@ -1388,12 +1390,15 @@ ask-before-connect ACTION="" APP="":
     esac
 
 # The developer image's: set off each alarm with a harmless stand-in of the image's own, and say which spoke
+[no-exit-message]
 drill:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-drill ]] || exec /usr/libexec/amethystora-dx-only "ame security drill"
     exec /usr/libexec/amethystora-drill run
 
 # The developer image's: what the alarms cover and what they do not, by MITRE ATT&CK technique
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 coverage *ARGS:
     #!/usr/bin/bash
@@ -2457,14 +2462,18 @@ advisories *ARGS:
 
 # A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
 [group('Security')]
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 record *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
     exec /usr/libexec/amethystora-evidence-record "$@"
 
-# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE, remove ID|all
 [group('Security')]
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 freeze *ARGS:
     #!/usr/bin/bash
@@ -2486,6 +2495,15 @@ freeze *ARGS:
             file="$3"
             (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
             echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        remove)
+            [[ $# -eq 2 ]] || { echo "usage: ame security freeze remove ID|all" >&2; exit 64; }
+            removed="$(sudo "${FREEZE}" remove "$2")"
+            if [[ -n "${removed}" ]]; then
+                echo "$(gettext "Removed:")" ${removed}
+            else
+                echo "$(gettext "Nothing has been frozen yet.")"
+            fi
             ;;
         "" | --environments | --memory)
             options=()
@@ -2512,11 +2530,12 @@ freeze *ARGS:
             fi
             echo "$(gettext "See its timeline with: ame security freeze show")"
             ;;
-        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE | remove ID|all" >&2; exit 64 ;;
     esac
 
 # Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
 [group('Security')]
+[no-exit-message]
 [positional-arguments]
 erase DRIVE="":
     #!/usr/bin/bash
@@ -2541,6 +2560,7 @@ erase DRIVE="":
 
 # What happened while the screen was locked, said at the next unlock (developer image; WHILE_AWAY in security.conf, off). ACTION: on, off, last
 [group('Security')]
+[no-exit-message]
 [positional-arguments]
 while-away ACTION="":
     #!/usr/bin/bash
@@ -2550,6 +2570,8 @@ while-away ACTION="":
     exec ame security settings while-away "${1:-}"
 
 # Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 verify *ARGS:
     #!/usr/bin/bash
@@ -2558,9 +2580,51 @@ verify *ARGS:
     exec /usr/libexec/amethystora-verify "$@"
 
 # A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 test-browser *ARGS:
     #!/usr/bin/bash
     set -euo pipefail
     [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
     exec /usr/libexec/amethystora-test-browser "$@"
+
+# Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --closed, --wireshark
+[no-cd]
+[positional-arguments]
+capture *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-capture ]] || exec /usr/libexec/amethystora-dx-only "ame security capture"
+    exec /usr/libexec/amethystora-sec-capture "$@"
+
+# See everything a program tried: run COMMAND held to its folder and record the files, programs and hosts it reached for (developer image). --raw, --net
+[no-cd]
+[positional-arguments]
+watch-run *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-watch-run ]] || exec /usr/libexec/amethystora-dx-only "ame security watch-run"
+    exec /usr/libexec/amethystora-sec-watch-run "$@"
+
+# Read before you run: what a folder would run by itself, without running any of it (developer image). --json
+[no-cd]
+[positional-arguments]
+inspect *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-inspect ]] || exec /usr/libexec/amethystora-dx-only "ame security inspect"
+    exec /usr/libexec/amethystora-sec-inspect dir "$@"
+
+# Download a script without running it, say what it would do, and offer to run it held (developer image). URL or FILE
+[no-cd]
+[positional-arguments]
+inspect-script SOURCE:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-inspect ]] || exec /usr/libexec/amethystora-dx-only "ame security inspect-script"
+    exec /usr/libexec/amethystora-sec-inspect script "$@"
+
+# Take a file apart without running it: what it is, what it holds, what it would start (developer image)
+[no-cd]
+[positional-arguments]
+dissect FILE:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-dissect ]] || exec /usr/libexec/amethystora-dx-only "ame security dissect"
+    exec /usr/libexec/amethystora-sec-dissect "$@"

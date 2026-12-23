@@ -7,6 +7,13 @@
 set -euo pipefail
 
 HELPER="${1:-/usr/libexec/amethystora-open-safely}"
+# `ame` runs a recipe in the folder of the recipes unless it says no-cd: the files a person names are in theirs
+RECIPES="$(dirname "$0")/../../system_files/shared/usr/share/amethystora/just/apps.just"
+[ -r "${RECIPES}" ] || RECIPES=/usr/share/amethystora/just/apps.just
+for recipe in open-safely; do
+    awk -v recipe="${recipe}" '/^\[no-cd\]$/ { found = 1 } $1 == recipe { exit !found } /^$/ { found = 0 }' "${RECIPES}" ||
+        { echo "test-open-safely: the recipe ${recipe} does not start in the folder of the person" >&2; exit 1; }
+done
 T="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "${T}"' EXIT
 fail() { echo "test-open-safely: $*" >&2; exit 1; }

@@ -602,7 +602,8 @@ ask() {
                 hold | on | "Hold them") set_it lookalike on ;;
                 off) set_it lookalike off ;;
                 # Said by the network guard's detector, which this turns on
-                say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on ;;
+                say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on &&
+                    sudo systemctl restart amethystora-net-guard.service ;;
                 allow)
                     [[ -n "${network}" ]] || { echo "Which name? ame security lookalike allow NAME" >&2; return 64; }
                     sudo "${SELF}" lookalike-allow-name "${network}" ;;
