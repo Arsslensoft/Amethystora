@@ -1,0 +1,155 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-dissect-in: the part of `ame security dissect` that runs inside the tools container, on a copy of the file, with no
+network and nothing to write to. Each tool is run with an array and a time limit; what the file holds is a stranger's, so every line is
+bounded and cleaned. ARGV: FILE [RULES...]"""
+
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import zipfile
+
+LIMIT = 40
+SECONDS = 90
+SCAN = 32 << 20
+URL = re.compile(rb"(?:https?|ftp|wss?)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{4,200}")
+IPV4 = re.compile(rb"(?<![0-9.])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9.])")
+
+
+def clean(text, most=200):
+    return "".join(c if c.isprintable() else "?" for c in str(text))[:most]
+
+
+def show(title, lines):
+    if not lines:
+        return
+    print(f"== {title}")
+    for line in lines[:LIMIT]:
+        print("  " + clean(line))
+    if len(lines) > LIMIT:
+        print(f"  ... and {len(lines) - LIMIT} more")
+
+
+def tool(*argv):
+    """The lines a tool printed, or nothing when it is not there or failed"""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return done.stdout[:400_000].decode("utf-8", "replace").splitlines()
+
+
+def archive(path):
+    try:
+        with zipfile.ZipFile(path) as bundle:
+            names = [f"{info.file_size:>10}  {info.filename}" for info in bundle.infolist()[:2000]]
+            macros = [info.filename for info in bundle.infolist()[:2000] if info.filename.lower().endswith("vbaproject.bin")]
+        return names, macros
+    except (OSError, zipfile.BadZipFile, ValueError, RuntimeError):
+        return [], []
+
+
+def pdf(path):
+    """What a PDF starts, from qpdf's JSON: scripts, actions and files inside"""
+    try:
+        done = subprocess.run(["qpdf", "--json", "--json-key=objects", path], stdin=subprocess.DEVNULL, capture_output=True, timeout=SECONDS, check=False)
+        document = json.loads(done.stdout[:16_000_000])
+    except (OSError, subprocess.SubprocessError, ValueError, RecursionError):
+        return []
+    found = []
+    wanted = {"/JS", "/JavaScript", "/Launch", "/OpenAction", "/AA", "/EmbeddedFile", "/URI", "/SubmitForm", "/ImportData", "/GoToR", "/RichMedia"}
+    stack = [document]
+    seen = 0
+    while stack and seen < 200_000 and len(found) < 500:
+        item = stack.pop()
+        seen += 1
+        if isinstance(item, dict):
+            for key, value in item.items():
+                if key in wanted:
+                    found.append(f"{key}: {value}" if key == "/URI" and isinstance(value, str) else key)
+                if key in ("/S", "/Type") and isinstance(value, str) and value in wanted:
+                    found.append(value)
+                stack.append(value)
+        elif isinstance(item, list):
+            stack.extend(item)
+    return sorted(set(found))
+
+
+def program(path, head):
+    """Sections and imports of a program: ELF read here, PE with pefile"""
+    out = []
+    if head.startswith(b"MZ"):
+        try:
+            import pefile
+            image = pefile.PE(path, fast_load=True)
+            image.parse_data_directories()
+            out += [f"section {s.Name.rstrip(bytes(1)).decode('latin-1')}  {s.SizeOfRawData} bytes  entropy {s.get_entropy():.1f}" for s in image.sections]
+            for entry in getattr(image, "DIRECTORY_ENTRY_IMPORT", []):
+                names = ", ".join(i.name.decode("latin-1") for i in entry.imports[:8] if i.name)
+                out.append(f"imports {entry.dll.decode('latin-1')}: {names}")
+        except Exception as error:  # pefile raises its own and many others on a broken file
+            out.append(f"not read as a Windows program: {error}")
+    elif head.startswith(b"\x7fELF"):
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(SCAN)
+            wide, order = data[4] == 2, "<" if data[5] == 1 else ">"
+            offset = struct.unpack_from(order + ("Q" if wide else "I"), data, 0x28 if wide else 0x20)[0]
+            size, count, strings = struct.unpack_from(order + "HHH", data, 0x3a if wide else 0x2e)
+            table = offset + size * strings
+            names_at = struct.unpack_from(order + ("Q" if wide else "I"), data, table + (0x18 if wide else 0x10))[0]
+            for number in range(min(count, 100)):
+                entry = offset + size * number
+                name_at = names_at + struct.unpack_from(order + "I", data, entry)[0]
+                name = data[name_at:data.index(b"\0", name_at)].decode("latin-1")
+                length = struct.unpack_from(order + ("Q" if wide else "I"), data, entry + (0x20 if wide else 0x14))[0]
+                if name:
+                    out.append(f"section {name}  {length} bytes")
+        except (struct.error, ValueError, IndexError):
+            out.append("not read as a program: its tables are broken")
+    return out
+
+
+def addresses(path):
+    with open(path, "rb") as handle:
+        data = handle.read(SCAN)
+    found = [m.group().decode("latin-1") for m in URL.finditer(data)]
+    found += [m.group().decode("latin-1") for m in IPV4.finditer(data)]
+    if zipfile.is_zipfile(path):
+        try:
+            with zipfile.ZipFile(path) as bundle:
+                for info in bundle.infolist()[:200]:
+                    if info.file_size <= 4 << 20:
+                        found += [m.group().decode("latin-1") for m in URL.finditer(bundle.read(info))]
+        except Exception:
+            pass
+    return sorted(set(found))
+
+
+def main(argv):
+    path, rules = argv[0], argv[1:]
+    with open(path, "rb") as handle:
+        head = handle.read(8)
+    print(f"== Size\n  {os.path.getsize(path)} bytes")
+    names, macros = archive(path)
+    show("Inside it", names)
+    show("Packed or embedded (binwalk)", [line for line in tool("binwalk", path) if line.strip() and not line.startswith(("DECIMAL", "-", " "))])
+    show("Program", program(path, head))
+    if macros or head.startswith(b"\xd0\xcf\x11\xe0"):
+        show("Office macros", tool("olevba", "-a", path))
+    if head.startswith(b"%PDF"):
+        show("PDF scripts, actions and files", pdf(path))
+    show("Addresses, links and host names in it", addresses(path))
+    show("Fuzzy hash (ssdeep)", [line for line in tool("ssdeep", "-b", path)[1:]])
+    if rules:
+        matches = []
+        for rule in rules:
+            matches += tool("yara", "-w", rule, path)
+        show("YARA rules that match", matches)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

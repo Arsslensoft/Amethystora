@@ -2322,3 +2322,11 @@ inspect-script SOURCE:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-sec-inspect ]] || exec /usr/libexec/amethystora-dx-only "ame security inspect-script"
     exec /usr/libexec/amethystora-sec-inspect script "$@"
+
+# Take a file apart without running it: what it is, what it holds, what it would start (developer image)
+[no-cd]
+[positional-arguments]
+dissect FILE:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-dissect ]] || exec /usr/libexec/amethystora-dx-only "ame security dissect"
+    exec /usr/libexec/amethystora-sec-dissect "$@"
