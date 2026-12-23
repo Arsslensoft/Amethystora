@@ -38,14 +38,19 @@ for path in /sys/class/net/*; do [[ -e "${path}/device" ]] && { nic="${path##*/}
 gateway="$(ip -4 route show default dev "${nic:-none}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
 nic_uuid="$(nmcli -g GENERAL.CON-UUID device show "${nic:-none}" 2>/dev/null)"
 outward() { ping -c 1 -W 2 -I "${nic}" "${gateway}" >/dev/null 2>&1; }
-# What programs sent that reaches the router's side of the link: the names and the address tried below. The link is a cable
-# to the block (above), so NetworkManager's own connectivity check passes on it, as it cannot on the real card
+# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own
 leaked() {
-    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -l -i lan0 -Q in 'udp port 53 or tcp port 53 or host 10.97.9.9' 2>/dev/null |
-        grep -E 'leak[0-9]\.example|10\.97\.9\.9' | head -n 3
+    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -i lan0 -Q in -c 1 \
+        'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820' 2>/dev/null
 }
+# NetworkManager's own connectivity check asks on each link by itself, and the lab's link is let through as a cable. It is
+# off while the dead tunnel is watched, so that whatever is seen then is a leak.
+NM=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager ConnectivityCheckEnabled)
+connectivity="$(busctl get-property "${NM[@]}" 2>/dev/null | awk '{ print $2 }')"
+connectivity_check() { [[ "${connectivity}" != true ]] || busctl set-property "${NM[@]}" b "$1"; }
 
 cleanup() {
+    connectivity_check true >/dev/null 2>&1
     "${HARDENING}" set tunnel off >/dev/null 2>&1
     "${HARDENING}" set pin-router off >/dev/null 2>&1
     "${HARDENING}" set lookalike off >/dev/null 2>&1
@@ -192,6 +197,7 @@ wait_for 60 sh -c "nmcli -g GENERAL.STATE connection show vmlab-wg | grep -qx ac
 wait_for 30 resolves lab.example && ok "names resolve through the tunnel" || not_ok "no names through the tunnel" "$(query lab.example)"
 # A program that binds the physical link is refused
 [[ -z "${real_link}" ]] || { outward && not_ok "a packet left beside the tunnel" || ok "the physical link lets nothing out"; }
+connectivity_check false || not_ok "the connectivity check could not be switched off"
 ip -n "${NS}" link set wg0 down
 ( sleep 1; for i in 1 2 3; do curl -m 2 -s http://10.97.9.9/ ; query "leak${i}.example"; ping -c 1 -W 1 10.97.9.9; done ) >/dev/null 2>&1 &
 out="$(leaked 12)"
@@ -205,6 +211,7 @@ if [[ -n "${real_link}" ]]; then
     [[ -z "${out}" ]] && ok "nothing leaves the real network card" || not_ok "something left the real network card" "${out}"
 fi
 ip -n "${NS}" link set wg0 up
+connectivity_check true || not_ok "the connectivity check could not be switched on again"
 
 # The early unit: the block is there before NetworkManager
 same "the block loads at start" "$(systemctl is-enabled amethystora-tunnel-early.service)" enabled
