@@ -127,6 +127,8 @@ pub struct Server {
     idle_exit: Duration,
     /// Kept between reads, and wiped after each
     buffer: Vec<u8>,
+    /// Where "a vault is open" is said, and whether it is said now
+    marker: Option<(std::path::PathBuf, bool)>,
     /// When the person last said no to each program of each account
     refusals: HashMap<(u32, String), VecDeque<Instant>>,
     /// Where the last round of lines started, so that nobody is always first
@@ -168,7 +170,14 @@ impl Server {
             buffer: vec![0; READ_AT_ONCE],
             refusals: HashMap::new(),
             turn: 0,
+            marker: None,
         })
+    }
+
+    /// Says in this file while any vault is open (`lookalike`)
+    pub fn with_marker(mut self, file: std::path::PathBuf) -> Server {
+        self.marker = Some((file, false));
+        self
     }
 
     /// Serves the SSH agent's socket as well
@@ -295,7 +304,8 @@ impl Server {
         // An account nobody is logged in as has nobody to approve anything, and its connections would be anyone's to hold:
         // unless it lingers, for the one request such an account may make (`Service::request`)
         // (the SSH agent is for a session: a lingering account has nothing open to sign with)
-        if !(if agent { self.service.has_session(peer.uid) } else { self.service.serves(peer.uid) }) {
+        // (and root, which asks only whether a looked-up name is a lookalike)
+        if !(if agent { self.service.has_session(peer.uid) } else { self.service.serves(peer.uid) || crate::lookalike::may_ask(peer.uid) }) {
             return;
         }
         if self.clients.values().filter(|client| client.peer.uid == peer.uid).count() >= CLIENTS_PER_ACCOUNT {
@@ -635,6 +645,11 @@ impl Server {
     /// the lock screen, its item's name in it, for anyone at the machine, and an approval given then would be for a vault that
     /// is closed
     fn after_service(&mut self) {
+        let open = self.service.any_open();
+        if let Some((file, said)) = self.marker.as_mut().filter(|(_, said)| *said != open) {
+            crate::lookalike::mark(file, open);
+            *said = open;
+        }
         let closed = self.service.take_closed();
         if closed.is_empty() {
             return;

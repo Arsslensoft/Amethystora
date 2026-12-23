@@ -1,0 +1,41 @@
+[Unit]
+Description=Amethystora holds lookups of names that look like one of your sites
+Documentation=file:///usr/share/amethystora/manual/network-security.md
+# Enabled only by `ame security lookalike hold`: off, nothing runs and resolved asks nobody
+ConditionPathExists=/etc/amethystora/lookalike-hold
+After=systemd-resolved.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/amethystora-lookalike-hold serve
+Restart=on-failure
+RestartSec=2
+MemoryMax=96M
+ProtectSystem=strict
+ReadWritePaths=/run /var/lib/amethystora
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+# Nothing but the sockets: it starts the notice's unit through systemd and changes nothing itself
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+StateDirectory=amethystora/net-guard
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

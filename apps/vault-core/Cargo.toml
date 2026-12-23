@@ -25,6 +25,8 @@ libc.workspace = true
 amethystora-vault-client.workspace = true
 # A password's NFC form, as Notes takes it through GLib, which the service does not link
 icu_normalizer = "2"
+# Unicode TR39's confusables, for names that look like a site of the Vault's (src/lookalike.rs); MIT or Apache-2.0
+unicode-security = "0.1"
 # ML-KEM-1024's encapsulate and decapsulate: libcrypto has them, and the openssl crate does not call them yet
 openssl-sys = "0.9"
 foreign-types = "0.3"
