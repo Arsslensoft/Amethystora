@@ -26,6 +26,8 @@ export TEXTDOMAIN=amethystora
 # shellcheck source=../lib/amethystora/net-guard/lib.sh
 source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
 VERBS="${AMETHYSTORA_NET_VERBS:-/usr/lib/amethystora/net-guard/verbs}"
+# The network guard's one way of changing things, for what a person asks of it here
+APPLY="${AMETHYSTORA_NET_APPLY:-/usr/libexec/amethystora-net-guard-apply}"
 SELF="${AMETHYSTORA_NET_HOLD:-/usr/libexec/amethystora-net-hold}"
 HARDENING=/usr/libexec/amethystora-hardening
 NOTIFY="${AMETHYSTORA_NET_NOTIFY:-/usr/libexec/amethystora-notify-users}"
@@ -81,8 +83,9 @@ act() {
         reconnect) locked tunnel_reconnect ;;
         login) uid="$(id -u "${user}" 2>/dev/null)" && pause "${uid}" ;;
         leave)
+            # Stays left until the next login, as the guard's own Disconnect does
             while read -r kind dev _; do
-                [[ "${kind}" == away ]] && nm device disconnect "${dev}" >/dev/null
+                [[ "${kind}" == away ]] && "${APPLY}" disconnect "${dev}" >/dev/null
             done < <(uplinks) ;;
         tunnel-off) in_session "${user}" pkexec "${SELF}" off ;;
         pin-again | pin-off) in_session "${user}" pkexec "${SELF}" "${answer}" ;;
@@ -597,7 +600,9 @@ ask() {
             [[ -n "${action}" ]] || action="$(gum choose --header "Lookalike sites" "Hold them" "Only say them" Cancel)"
             case "${action}" in
                 hold | on | "Hold them") set_it lookalike on ;;
-                say | off | "Only say them") set_it lookalike off ;;
+                off) set_it lookalike off ;;
+                # Said by the network guard's detector, which this turns on
+                say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on ;;
                 allow)
                     [[ -n "${network}" ]] || { echo "Which name? ame security lookalike allow NAME" >&2; return 64; }
                     sudo "${SELF}" lookalike-allow-name "${network}" ;;
@@ -608,13 +613,13 @@ ask() {
             [[ -n "${action}" ]] || { echo "Which network? ame security wifi protect NAME [off]" >&2; return 64; }
             spec="$(uuid_named "${action}")" || return 1
             if [[ "${network}" == off ]]; then
-                sudo "${VERBS}/protect" "${spec}" off
+                sudo "${APPLY}" protect "${spec}" off
                 return
             fi
             echo "Protected management frames, so that forged \"you are disconnected\" messages are refused. Only what the"
             echo "access point offers is asked for, the network reconnects, and two failed attempts put it back."
             gum confirm "Require it for $(connection_name "${spec}")?" || return 0
-            sudo "${VERBS}/protect" "${spec}"
+            sudo "${APPLY}" protect "${spec}"
             ;;
         *) usage ;;
     esac

@@ -289,7 +289,8 @@ name it looks up with the sites you have logins for. The comparison happens insi
 never leaves it, and no name is written anywhere.
 
 ```bash
-ame security lookalike hold
+ame security lookalike say    # the network guard says when one was looked up
+ame security lookalike hold   # and the lookup is refused before anything is sent
 ```
 
 Held, such a lookup is refused before anything is sent, and you are told which site it resembles; if it is a name you
