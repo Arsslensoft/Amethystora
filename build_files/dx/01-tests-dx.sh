@@ -73,6 +73,21 @@ if systemctl is-enabled incus-workaround.service 2>/dev/null | grep -q "^enabled
     exit 1
 fi
 
+# The developer commands (dev-security): their programs are here, port 443 is taken by nothing until `ame dev names on`, the
+# names' root half holds to its promises, and the search's `project:` is on
+for program in amethystora-dev-names amethystora-dev-project amethystora-dev-names-setup amethystora-dev-container-open; do
+    test -x "/usr/libexec/${program}"
+done
+{ /usr/libexec/amethystora-dev-names || true; } 2>&1 | grep -q '^usage:'
+{ /usr/libexec/amethystora-dev-project || true; } 2>&1 | grep -q '^usage:\|never runs as root'
+bash /ctx/build_files/shared/test-dev-names.sh
+[[ "$(systemctl is-enabled amethystora-dev-names.socket 2>/dev/null)" != enabled ]]
+[[ "$(systemctl --global is-enabled amethystora-dev-names-proxy.socket 2>/dev/null)" != enabled ]]
+grep -qx 'projects=true' /usr/share/glib-2.0/schemas/zz2-amethystora-dx-project.gschema.override
+for tool in bwrap qrencode ssh-keygen; do
+    command -v "${tool}" >/dev/null
+done
+
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
 ALLOWED_PRIVILEGED=(
