@@ -19,6 +19,7 @@ $nodejs\
 $rust\
 $golang\
 $container\
+${env_var.AMETHYSTORA_GIT_IDENTITY}\
 ${env_var.AMETHYSTORA_AGENT_PROMPT}\
 $cmd_duration\
 $line_break\
@@ -107,3 +108,9 @@ format = '[$symbol \[$name\]]($style) '
 variable = "AMETHYSTORA_AGENT_PROMPT"
 style = "fg:alt bold"
 format = '[agent $env_value]($style) '
+
+# Which git identity of `ame dev identity` this folder commits as, set only in an identity's folder
+[env_var.AMETHYSTORA_GIT_IDENTITY]
+variable = "AMETHYSTORA_GIT_IDENTITY"
+style = "fg:info bold"
+format = '[as $env_value]($style) '

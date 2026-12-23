@@ -66,6 +66,10 @@ keyboard, mouse, dock, webcam, headset and security keys.
 
 `ame security usb off` trusts every USB device again.
 
+## Erasing a drive you give away
+
+Formatting leaves the data on it. [Erase it for good](evidence.md#erase-a-drive-for-good) (developer image).
+
 ## Key remapping
 
 Input Remapper runs as root and reads every key typed into every application. That is what remapping needs, and a

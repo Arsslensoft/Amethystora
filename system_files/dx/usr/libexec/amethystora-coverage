@@ -1,0 +1,155 @@
+#!/usr/bin/bash
+# `ame security coverage`: what the alarms watch for, technique by technique of MITRE ATT&CK, as the switches stand
+# now: covered and on, and covered and off (with the command that turns it on). --layer FILE writes the
+# same as an ATT&CK Navigator layer. The table is /usr/share/amethystora/attack/coverage.tsv. Nothing is contacted
+# and nothing is changed; the layer is opened by the person, where they like.
+#
+#   amethystora-coverage                the two lists
+#   amethystora-coverage --layer FILE   the lists, and the layer written to FILE, which must not be there
+#
+# AMETHYSTORA_COVERAGE_TABLE and AMETHYSTORA_COVERAGE_CONFIG name stand-ins for build_files/shared/test-coverage.sh.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+TABLE="${AMETHYSTORA_COVERAGE_TABLE:-/usr/share/amethystora/attack/coverage.tsv}"
+CONFIG="${AMETHYSTORA_COVERAGE_CONFIG:-/usr/libexec/amethystora-security-config}"
+
+usage() {
+    gettext "Usage: ame security coverage [--layer FILE]. Lists what your alarms watch for, on and off; --layer writes it for the ATT&CK Navigator."
+    echo
+}
+LAYER=""
+case "${1:-}" in
+    "") ;;
+    --layer)
+        [[ $# -eq 2 && -n "$2" ]] || { usage >&2; exit 64; }
+        LAYER="$2"
+        ;;
+    -h | --help | help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 64
+        ;;
+esac
+[[ -r "${TABLE}" ]] || { echo "no table: ${TABLE}" >&2; exit 1; }
+
+declare -A SETTING=()
+while IFS='=' read -r key value; do
+    SETTING["${key}"]="${value}"
+done < <("${CONFIG}" --all)
+
+# Each technique once, in the table's order: the switches that cover it, on or off, and what is and is not caught
+declare -a ORDER=()
+declare -A TACTIC=() NAME=() CAUGHT=() MISSED=() ON=() TURN=() RECORD=()
+while IFS=$'\t' read -r key technique tactic needs caught missed name; do
+    [[ -n "${key}" && "${key}" != '#'* && "${technique}" =~ ^T[0-9]{4}(\.[0-9]{3})?$ ]] || continue
+    [[ -n "${NAME[${technique}]+set}" ]] || { ORDER+=("${technique}"); NAME["${technique}"]="${name}"; TACTIC["${technique}"]="${tactic}"; }
+    [[ "${caught}" != - && "${CAUGHT[${technique}]:-}" != *"${caught}"* ]] && CAUGHT["${technique}"]+="${CAUGHT[${technique}]:+; }${caught}"
+    [[ "${MISSED[${technique}]:-}" != *"${missed}"* ]] && MISSED["${technique}"]+="${MISSED[${technique}]:+; }${missed}"
+    # A switch this image does not have covers nothing here, and no command turns it on
+    [[ -n "${SETTING[${key}]+set}" ]] || continue
+    [[ "${needs}" == - ]] && needs=""
+    off=""
+    for wanted in "${key}" ${needs}; do
+        [[ "${SETTING[${wanted}]:-off}" != off ]] || off+="${off:+ }${wanted}"
+    done
+    if [[ -z "${off}" ]]; then
+        if [[ "${SETTING[${key}]}" == record ]]; then
+            RECORD["${technique}"]+="${RECORD[${technique}]:+ }${key}"
+        else
+            ON["${technique}"]+="${ON[${technique}]:+ }${key}"
+        fi
+    elif [[ -z "${TURN[${technique}]:-}" ]]; then
+        TURN["${technique}"]="${off}"
+    fi
+done <"${TABLE}"
+
+# The command that turns switch $1 on: "on" where it takes it, else its first value that is not "off"
+turn_on() {
+    local value=on
+    [[ "$1" == NETWORK ]] && value=watch
+    [[ "$1" == VIRUS_SCAN ]] && value=weekly
+    printf 'ame security settings %s %s' "$(tr 'A-Z_' 'a-z-' <<<"$1")" "${value}"
+}
+line() { printf '  %-10s %-20s %s\n' "$1" "${TACTIC[$1]}" "${NAME[$1]}"; }
+
+on=() off=()
+for technique in "${ORDER[@]}"; do
+    if [[ -n "${ON[${technique}]:-}${RECORD[${technique}]:-}" ]]; then
+        on+=("${technique}")
+    elif [[ -n "${TURN[${technique}]:-}" ]]; then
+        off+=("${technique}")
+    fi
+done
+
+gettext "Covered and on:"
+echo
+for technique in "${on[@]}"; do
+    line "${technique}"
+    printf '             %s %s\n' "$(gettext "Caught:")" "${CAUGHT[${technique}]}"
+    printf '             %s %s\n' "$(gettext "Not caught:")" "${MISSED[${technique}]}"
+    [[ -n "${ON[${technique}]:-}" ]] || { printf '             '; gettext "Recorded only, not notified."; echo; }
+done
+[[ ${#on[@]} -gt 0 ]] || { gettext "  nothing"; echo; }
+echo
+gettext "Covered but off:"
+echo
+for technique in "${off[@]}"; do
+    line "${technique}"
+    printf '             %s %s\n' "$(gettext "Caught:")" "${CAUGHT[${technique}]}"
+    for wanted in ${TURN[${technique}]}; do
+        printf '             %s %s\n' "$(gettext "Turn on:")" "$(turn_on "${wanted}")"
+    done
+done
+[[ ${#off[@]} -gt 0 ]] || { gettext "  nothing"; echo; }
+echo
+gettext "A technique listed as covered is not a promise: each line says where it ends. The list is not every technique there is."
+echo
+echo "Technique names (c) The MITRE Corporation, reproduced with its permission."
+
+[[ -n "${LAYER}" ]] || exit 0
+
+# The layer: covered and on scores 100, recorded only 50, covered but off 25
+if [[ -e "${LAYER}" || -L "${LAYER}" ]]; then
+    echo >&2
+    eval_gettext "\${LAYER} is there already: name another file." >&2
+    echo >&2
+    exit 1
+fi
+json="$(
+    for technique in "${ORDER[@]}"; do
+        if [[ -n "${ON[${technique}]:-}" ]]; then
+            score=100 comment="On: ${ON[${technique}]}. Caught: ${CAUGHT[${technique}]}. Not caught: ${MISSED[${technique}]}"
+        elif [[ -n "${RECORD[${technique}]:-}" ]]; then
+            score=50 comment="Recorded only: ${RECORD[${technique}]}. Caught: ${CAUGHT[${technique}]}. Not caught: ${MISSED[${technique}]}"
+        elif [[ -n "${TURN[${technique}]:-}" ]]; then
+            score=25 comment="Off. Caught when on: ${CAUGHT[${technique}]}"
+        else
+            # Its switch is not in this image
+            continue
+        fi
+        jq -nc --arg id "${technique}" --argjson score "${score}" --arg comment "${comment}" \
+            '{techniqueID: $id, $score, $comment}'
+    done | jq -s '{name: "Amethystora alarm coverage", domain: "enterprise-attack",
+        description: "What this computer'"'"'s alarms cover, as its switches stood when this was written",
+        versions: {layer: "4.5", navigator: "5.1.0", attack: "20"}, techniques: .,
+        gradient: {colors: ["#ffffff", "#66b1ff"], minValue: 0, maxValue: 100}}'
+)" || exit 1
+# Made new and put in place whole, never over a file that is there and never through a link
+tmp="$(mktemp -- "${LAYER}.XXXXXX")" || exit 1
+if printf '%s\n' "${json}" >"${tmp}" && ln -- "${tmp}" "${LAYER}"; then
+    rm -f -- "${tmp:?}"
+    echo
+    eval_gettext "Layer written to \${LAYER}. Open it in the ATT&CK Navigator (Open Existing Layer)."
+    echo
+else
+    rm -f -- "${tmp:?}"
+    exit 1
+fi

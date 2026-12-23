@@ -1,0 +1,555 @@
+#!/usr/bin/python3 -I
+"""amethystora-fetch: the one way a feature gets a program that is not in the image. It says what it will download, from where and how
+large, asks once, checks what arrived before anything of it can run, and records it.
+
+    amethystora-fetch flatpak|brew|container|binary NAME   make NAME ready
+    amethystora-fetch --path NAME                          where NAME is, when it is ready (nothing otherwise)
+    amethystora-fetch list [--json]                        every program a feature may fetch, and which are here
+    amethystora-fetch remove NAME                          take it away
+
+    exit 0 ready, 3 declined (or nobody to ask), 1 failed, 64 usage
+
+NAME must be a manifest in /usr/share/amethystora/fetch/NAME.json, which the image ships and nothing else can add to:
+
+    {"name", "kind", "title", "version", "size" (bytes), "licence", and by kind:
+     flatpak    "app", "remote": "flathub"       checked by the remote's own signature
+     brew       "formula"                        of homebrew/core, checked by the bottle's checksum
+     container  "source", "digest"               pulled by digest, under the machine's policy.json. From the project's own
+                                                 repository an empty digest with a "tag" takes a signed image only
+     binary     "url", "sha256" or "sha512", "file", "executable" (default true), "member" (of a tar archive)}
+
+What was fetched is recorded in ~/.local/state/amethystora/fetched.json (root: /var/lib/amethystora/fetch). A manifest that names another
+version or digest than the record does never replaces anything by itself: it is asked about again, and what is there stays until the new
+file is here and checked. A file is never made runnable before its checksum holds, and no path is ever taken from an archive.
+
+AMETHYSTORA_FETCH_TEST names a folder that stands in for all of these, for build_files/shared/test-fetch.sh."""
+
+import fcntl
+import gettext
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+READY, FAILED, DECLINED, USAGE = 0, 1, 3, 64
+ROOT = os.geteuid() == 0
+# Only build_files/shared/test-fetch.sh sets it: every folder below is then under it, and brew is its stand-in
+TEST = os.environ.get("AMETHYSTORA_FETCH_TEST")
+MANIFESTS = os.path.join(TEST, "manifests") if TEST else "/usr/share/amethystora/fetch"
+if TEST:
+    STATE, DATA = os.path.join(TEST, "state"), os.path.join(TEST, "data")
+elif ROOT:
+    STATE, DATA = "/var/lib/amethystora/fetch", "/var/lib/amethystora/fetch/files"
+else:
+    STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "amethystora")
+    DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "amethystora", "fetched")
+RECORD = os.path.join(STATE, "fetched.json")
+BREW = os.path.join(TEST, "bin", "brew") if TEST else "/home/linuxbrew/.linuxbrew/bin/brew"
+SIGNED = os.path.join(os.path.dirname(os.path.realpath(__file__)), "amethystora-image-signed")
+OWN = "ghcr.io/arsslensoft/"
+KINDS = ("flatpak", "brew", "container", "binary")
+
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:+~-]{0,63}$")
+APP = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$")
+FORMULA = re.compile(r"^[a-z0-9][a-z0-9+@._-]{0,63}$")
+SOURCE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(\.[a-z0-9-]+|:[0-9]+)(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+$")
+DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+TAG = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
+FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+MEMBER = re.compile(r"^[A-Za-z0-9._+][A-Za-z0-9._+/-]{0,255}$")
+SUMS = {"sha256": re.compile(r"^[0-9a-f]{64}$"), "sha512": re.compile(r"^[0-9a-f]{128}$")}
+LARGEST = 100 * 2**30
+UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+
+
+def say(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def clean(text, limit=200):
+    return UNSAFE.sub("?", str(text))[:limit]
+
+
+class Problem(Exception):
+    pass
+
+
+# --- Manifests ----------------------------------------------------------------------------------------------------
+
+def manifest(name):
+    """The manifest NAME, held to its shape, or Problem"""
+    if not NAME.match(name):
+        raise Problem(_("That is not the name of a program."))
+    path = os.path.join(MANIFESTS, name + ".json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            found = json.loads(handle.read(65536))
+    except FileNotFoundError:
+        raise Problem(_("Nothing called {name} is fetched by this image.").format(name=name)) from None
+    except (OSError, ValueError):
+        raise Problem(_("The description of {name} could not be read.").format(name=name)) from None
+    bad = Problem(_("The description of {name} is not one this image reads.").format(name=name))
+    if not isinstance(found, dict) or found.get("name") != name or found.get("kind") not in KINDS:
+        raise bad
+    size = found.get("size")
+    if not (isinstance(size, int) and 0 < size <= LARGEST and VERSION.match(str(found.get("version", "")))
+            and isinstance(found.get("title"), str) and isinstance(found.get("licence"), str)):
+        raise bad
+    kind = found["kind"]
+    if kind == "flatpak":
+        if not (APP.match(str(found.get("app", ""))) and found.get("remote") == "flathub"):
+            raise bad
+    elif kind == "brew":
+        if not FORMULA.match(str(found.get("formula", ""))):
+            raise bad
+    elif kind == "container":
+        source, digest = str(found.get("source", "")), str(found.get("digest", ""))
+        if not SOURCE.match(source) or not (DIGEST.match(digest) or (
+                digest == "" and source.startswith(OWN) and TAG.match(str(found.get("tag", ""))))):
+            raise bad
+    else:
+        url = str(found.get("url", ""))
+        parts = urlsplit(url)
+        sums = [k for k in SUMS if k in found]
+        if not (parts.scheme == "https" and parts.hostname and not parts.username and len(url) < 2048 and not UNSAFE.search(url)
+                and " " not in url and len(sums) == 1 and SUMS[sums[0]].match(str(found[sums[0]]))
+                and FILE.match(str(found.get("file", ""))) and isinstance(found.get("executable", True), bool)):
+            raise bad
+        member = found.get("member")
+        if member is not None and not (MEMBER.match(str(member)) and ".." not in str(member).split("/")):
+            raise bad
+    return found
+
+
+def pin(found):
+    """What the manifest holds a fetched program to: a new one of these is a new program"""
+    kind = found["kind"]
+    if kind == "container":
+        return found.get("digest") or "signed:" + found.get("tag", "")
+    if kind == "binary":
+        return found.get("sha256") or found.get("sha512")
+    return found["version"] if kind == "flatpak" else found.get("formula", "")
+
+
+def origin(found):
+    """Where it comes from, as the person is told"""
+    kind = found["kind"]
+    if kind == "flatpak":
+        return "dl.flathub.org"
+    if kind == "brew":
+        return "ghcr.io (Homebrew)"
+    if kind == "container":
+        return found["source"].split("/")[0]
+    return urlsplit(found["url"]).hostname
+
+
+def human(size):
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1000 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+        size /= 1000
+    return ""
+
+
+# --- The record ---------------------------------------------------------------------------------------------------
+
+def records():
+    """A truncated, missing or older record is empty: then the person is asked again, which is all it costs"""
+    try:
+        handle = os.open(RECORD, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(handle, "rb") as file:
+            found = json.loads(file.read(1 << 20))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(found, dict):
+        return {}
+    return {k: v for k, v in found.items() if NAME.match(k) and isinstance(v, dict)}
+
+
+def save(found):
+    os.makedirs(STATE, mode=0o700 if not ROOT else 0o755, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=STATE, prefix=".fetched-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            json.dump(found, file, indent=1, sort_keys=True)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, RECORD)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def locked():
+    """One fetch at a time: two features asking for the same program download it once"""
+    os.makedirs(STATE, mode=0o700 if not ROOT else 0o755, exist_ok=True)
+    handle = os.open(os.path.join(STATE, "fetch.lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
+# --- Running programs ---------------------------------------------------------------------------------------------
+
+def run(*argv, **options):
+    """True when it succeeded; its output goes where ours does unless options say otherwise"""
+    try:
+        return subprocess.run(argv, check=False, **options).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def output(*argv, seconds=60):
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=seconds,
+                              check=False, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+# --- Where it is ---------------------------------------------------------------------------------------------------
+
+def binary_path(found):
+    return os.path.join(DATA, found["name"], pin(found)[:16], found["file"])
+
+
+def reference(found, record):
+    """REPOSITORY@sha256:..., the digest the manifest pins or, from the signed own repository, the one recorded"""
+    digest = found.get("digest") or (record or {}).get("digest", "")
+    return f"{found['source']}@{digest}" if DIGEST.match(str(digest)) else None
+
+
+def checksum(path, found):
+    kind = "sha256" if "sha256" in found else "sha512"
+    sums = hashlib.new(kind)
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(handle, "rb") as file:
+            for block in iter(lambda: file.read(1 << 20), b""):
+                sums.update(block)
+    except OSError:
+        return False
+    return sums.hexdigest() == found[kind]
+
+
+def where(found, record):
+    """What --path prints, or None when it is not here or not the one the manifest names"""
+    kind = found["kind"]
+    # A Flatpak or a formula that is here already, whoever installed it, is the one that is used: the image pins neither
+    if kind == "flatpak":
+        return found["app"] if output("flatpak", "info", found["app"]) is not None else None
+    if kind == "brew":
+        if not os.path.exists(BREW) or output(BREW, "list", "--versions", "--formula", found["formula"]) is None:
+            return None
+        command = str(found.get("command", found["formula"]))
+        return os.path.join(os.path.dirname(BREW), command) if FORMULA.match(command) else None
+    if record is None or record.get("pin") != pin(found):
+        return None
+    if kind == "container":
+        ref = reference(found, record)
+        return ref if ref and run("podman", "image", "exists", ref) else None
+    path = binary_path(found)
+    # The sum again: the folder is the account's, and a half-written or changed file is not the program
+    member = found.get("member")
+    if member is None:
+        return path if checksum(path, found) else None
+    return path if os.path.isfile(path) and not os.path.islink(path) and record.get("file_sha256") == digest_of(path) else None
+
+
+def digest_of(path):
+    sums = hashlib.sha256()
+    try:
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(handle, "rb") as file:
+            for block in iter(lambda: file.read(1 << 20), b""):
+                sums.update(block)
+    except OSError:
+        return ""
+    return sums.hexdigest()
+
+
+# --- Asking --------------------------------------------------------------------------------------------------------
+
+def ask(found, record):
+    title = clean(found["title"], 80)
+    say("")
+    if record is not None and record.get("pin") != pin(found):
+        say(_("{title}: this image names another version ({version}) than the one here ({had}).").format(
+            title=title, version=found["version"], had=clean(record.get("version", "?"), 64)))
+    say(_("{title} (version {version}) is not part of this image.").format(title=title, version=found["version"]))
+    say(_("Fetching it downloads about {size} from {host}. Licence: {licence}.").format(
+        size=human(found["size"]), host=origin(found), licence=clean(found["licence"], 120)))
+    if TEST and os.path.exists(os.path.join(TEST, "answer")):
+        with open(os.path.join(TEST, "answer"), encoding="utf-8") as handle:
+            return handle.read().strip() == "y"
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        say(_("Nobody can be asked here. Run it in a terminal: ame dev tools fetch {name}").format(name=found["name"]))
+        return False
+    try:
+        if shutil.which("gum"):
+            return subprocess.run(["gum", "confirm", "--default=false", _("Download it now?")], check=False).returncode == 0
+        print(_("Download it now?") + " [y/N] ", end="", file=sys.stderr, flush=True)
+        return sys.stdin.readline().strip().lower() in ("y", "yes")
+    except (KeyboardInterrupt, EOFError, OSError):
+        return False
+
+
+# --- Getting it ---------------------------------------------------------------------------------------------------
+
+def get_flatpak(found):
+    remotes = output("flatpak", "remotes", "--system", "--columns=name,url,options")
+    rows = [line.split("\t") for line in (remotes or "").splitlines()]
+    flathub = next((r for r in rows if len(r) >= 2 and r[0] == "flathub"), None)
+    if not flathub or not flathub[1].startswith("https://dl.flathub.org/") or "no-gpg-verify" in (flathub[2] if len(flathub) > 2 else ""):
+        raise Problem(_("Flathub is not set up as this image sets it up, with its signatures checked, so nothing is installed from it."))
+    if not run("flatpak", "install", "--system", "--noninteractive", "flathub", found["app"]):
+        raise Problem(_("Flatpak could not install it."))
+    return {}
+
+
+def get_brew(found):
+    if not os.path.exists(BREW):
+        raise Problem(_("Homebrew is not installed."))
+    env = {**os.environ, "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ENV_HINTS": "1"}
+    if not run(BREW, "install", "--formula", "homebrew/core/" + found["formula"], env=env):
+        raise Problem(_("Homebrew could not install it."))
+    version = output(BREW, "list", "--versions", "--formula", found["formula"]) or ""
+    return {"installed": clean(version.strip(), 80)}
+
+
+def get_container(found):
+    source = found["source"]
+    digest = found.get("digest", "")
+    if source.startswith(OWN):
+        # The project's own images are never taken unsigned, whatever the policy has been made to say
+        if not run(SIGNED, f"{source}@sha256:{'0' * 64}", stdout=subprocess.DEVNULL):
+            raise Problem(_("This machine's container policy does not check Amethystora's signature, so it is not fetched."))
+    if not digest:
+        listed = output("skopeo", "inspect", "--no-tags", "--tls-verify=true", f"docker://{source}:{found['tag']}", seconds=120)
+        try:
+            digest = json.loads(listed or "")["Digest"]
+        except (ValueError, KeyError, TypeError):
+            digest = ""
+        if not DIGEST.match(digest):
+            raise Problem(_("The registry could not say which image that is."))
+    # The signature policy is named: a policy.json of the account's own would otherwise take its place
+    policy = [] if not os.path.exists("/etc/containers/policy.json") else ["--signature-policy=/etc/containers/policy.json"]
+    if not run("podman", "pull", "--quiet", "--tls-verify=true", *policy, f"{source}@{digest}", stdout=subprocess.DEVNULL):
+        raise Problem(_("The image could not be fetched, or its signature does not hold."))
+    return {"digest": digest}
+
+
+def download(found, into):
+    """The file at the manifest's address, over HTTPS all the way, no larger than it says"""
+    # Room for a release that grew since its size was written; what it is, the checksum says
+    limit = found["size"] + found["size"] // 2 + (1 << 20)
+    progress = ["--progress-bar"] if sys.stderr.isatty() else ["--silent", "--show-error"]
+    # -q: no ~/.curlrc, which could add an --insecure or another address
+    if not run("curl", "-q", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-redirs", "5",
+               "--max-filesize", str(limit), "--max-time", "21600", "--speed-limit", "1", "--speed-time", "600", *progress,
+               "--output", into, "--url", found["url"]):
+        raise Problem(_("The download failed."))
+    if os.path.getsize(into) > limit:
+        raise Problem(_("The download is larger than it should be."))
+
+
+def extract(found, archive, into):
+    """The one member the manifest names, written where we choose: nothing of the archive's own names reaches the disk"""
+    limit = 4 * 2**30
+    with open(into, "wb") as out:
+        process = subprocess.Popen(["tar", "--extract", "--to-stdout", "--no-wildcards", "--file", archive, "--", found["member"]],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        total = 0
+        for block in iter(lambda: process.stdout.read(1 << 20), b""):
+            total += len(block)
+            if total > limit:
+                process.kill()
+                break
+            out.write(block)
+        if process.wait() != 0 or total == 0 or total > limit:
+            raise Problem(_("The archive does not hold the program it should."))
+
+
+def get_binary(found):
+    target = binary_path(found)
+    folder = os.path.dirname(target)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    if shutil.disk_usage(folder).free < found["size"] * 2:
+        raise Problem(_("There is not enough free space: {size} is needed.").format(size=human(found["size"] * 2)))
+    handle, temporary = tempfile.mkstemp(dir=folder, prefix=".download-")
+    os.close(handle)
+    member = None
+    try:
+        download(found, temporary)
+        if not checksum(temporary, found):
+            raise Problem(_("What arrived is not what was expected (the checksum does not match), so it was thrown away."))
+        if found.get("member") is not None:
+            handle, member = tempfile.mkstemp(dir=folder, prefix=".member-")
+            os.close(handle)
+            extract(found, temporary, member)
+        ready = member or temporary
+        os.chmod(ready, 0o700 if found.get("executable", True) else 0o600)
+        with open(ready, "rb") as file:
+            os.fsync(file.fileno())
+        os.replace(ready, target)
+    finally:
+        for left in (temporary, member):
+            if left and os.path.exists(left):
+                os.unlink(left)
+    return {"file_sha256": digest_of(target)} if found.get("member") is not None else {}
+
+
+GET = {"flatpak": get_flatpak, "brew": get_brew, "container": get_container, "binary": get_binary}
+
+
+# --- Removing -----------------------------------------------------------------------------------------------------
+
+def take_away(name, record):
+    """What the record says we put here, and nothing a person installed by other means"""
+    kind = record.get("kind")
+    if kind == "flatpak" and APP.match(str(record.get("app", ""))):
+        return run("flatpak", "uninstall", "--system", "--noninteractive", record["app"])
+    if kind == "brew" and FORMULA.match(str(record.get("formula", ""))) and os.path.exists(BREW):
+        return run(BREW, "uninstall", "--formula", record["formula"])
+    if kind == "container" and SOURCE.match(str(record.get("source", ""))) and DIGEST.match(str(record.get("digest", ""))):
+        ref = f"{record['source']}@{record['digest']}"
+        return not run("podman", "image", "exists", ref) or run("podman", "rmi", ref, stdout=subprocess.DEVNULL)
+    if kind == "binary":
+        shutil.rmtree(os.path.join(DATA, name), ignore_errors=True)
+        return True
+    return True
+
+
+# --- The verbs ----------------------------------------------------------------------------------------------------
+
+def fetch(kind, name):
+    found = manifest(name)
+    if found["kind"] != kind:
+        raise Problem(_("{name} is not fetched that way.").format(name=name))
+    lock = locked()
+    try:
+        record = records().get(name)
+        if where(found, record) is not None:
+            return READY
+        # A yes already given for this very version is not asked again (a removed image, a broken file: fetched again)
+        if (record is None or record.get("pin") != pin(found)) and not ask(found, record):
+            return DECLINED
+        older = record
+        extra = GET[found["kind"]](found)
+        made = {"kind": found["kind"], "version": found["version"], "pin": pin(found), "size": found["size"],
+                "when": int(time.time()), **extra}
+        for key in ("app", "formula", "source"):
+            if key in found:
+                made[key] = found[key]
+        if "digest" not in made and found.get("digest"):
+            made["digest"] = found["digest"]
+        if where(found, made) is None:
+            raise Problem(_("It was fetched, but it is not where it should be."))
+        now = records()
+        now[name] = made
+        save(now)
+        # What the new version replaces goes now that the new one is here and checked
+        if older and older.get("pin") != made["pin"]:
+            if older.get("kind") == "container" and older.get("digest") != made.get("digest"):
+                take_away(name, older)
+            elif older.get("kind") == "binary" and SUMS["sha256"].match(str(older.get("pin", ""))[:64]):
+                shutil.rmtree(os.path.join(DATA, name, older["pin"][:16]), ignore_errors=True)
+        return READY
+    finally:
+        os.close(lock)
+
+
+def listing(as_json):
+    have = records()
+    rows = []
+    try:
+        names = sorted(f[:-5] for f in os.listdir(MANIFESTS) if f.endswith(".json"))
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            found = manifest(name)
+        except Problem as problem:
+            say(str(problem))
+            continue
+        record = have.get(name)
+        state = "ready" if where(found, record) is not None else ("older" if record and record.get("pin") != pin(found) else "not here")
+        rows.append({"name": name, "kind": found["kind"], "title": clean(found["title"], 80), "version": found["version"],
+                     "from": origin(found), "size": found["size"], "licence": clean(found["licence"], 120), "state": state})
+    for name in sorted(set(have) - set(names)):
+        rows.append({"name": name, "kind": clean(have[name].get("kind", "?"), 10), "title": name, "version": clean(have[name].get("version", "?"), 64),
+                     "from": "", "size": 0, "licence": "", "state": "no longer in this image"})
+    if as_json:
+        print(json.dumps(rows))
+        return READY
+    words = {"ready": _("here"), "older": _("an older version is here"), "not here": _("not fetched"),
+             "no longer in this image": _("no longer used by this image")}
+    for row in rows:
+        print(f"{row['name']:<22} {words[row['state']]:<28} {row['version']:<14} {human(row['size']) if row['size'] else ''}  {row['title']}")
+    return READY
+
+
+def remove(name):
+    if not NAME.match(name):
+        raise Problem(_("That is not the name of a program."))
+    lock = locked()
+    try:
+        have = records()
+        record = have.get(name)
+        if record is None:
+            say(_("{name} was not fetched here.").format(name=name))
+            return READY
+        if not take_away(name, record):
+            raise Problem(_("{name} could not be removed.").format(name=name))
+        del have[name]
+        save(have)
+        print(_("Removed {name}.").format(name=name))
+        return READY
+    finally:
+        os.close(lock)
+
+
+def path_of(name):
+    found = manifest(name)
+    at = where(found, records().get(name))
+    if at is None:
+        return FAILED
+    print(at)
+    return READY
+
+
+def main(argv):
+    args = argv[1:]
+    try:
+        if len(args) == 2 and args[0] in KINDS:
+            return fetch(args[0], args[1])
+        if len(args) == 2 and args[0] == "--path":
+            return path_of(args[1])
+        if args[:1] == ["list"] and args[1:] in ([], ["--json"]):
+            return listing(bool(args[1:]))
+        if len(args) == 2 and args[0] == "remove":
+            return remove(args[1])
+    except Problem as problem:
+        say(str(problem))
+        return FAILED
+    except OSError as error:
+        say(clean(f"amethystora-fetch: {error.strerror}: {error.filename or ''}"))
+        return FAILED
+    except KeyboardInterrupt:
+        return DECLINED
+    say("usage: amethystora-fetch flatpak|brew|container|binary NAME | --path NAME | list [--json] | remove NAME")
+    return USAGE
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,298 @@
+#!/usr/bin/python3 -I
+"""ame dev audit: a project's dependencies with known holes, with nothing about the project sent.
+
+    amethystora-dev-audit [--yes] [--json] [DIR]        check the lock files under DIR (default: here)
+    amethystora-dev-audit refresh [now|weekly|off]      the lists again now, weekly by itself, or not by itself
+    amethystora-dev-audit may-refresh                   ExecCondition of the weekly timer: on mains and unmetered
+
+OSV-Scanner reads the lock files, against OSV's lists downloaded whole for each ecosystem the project uses, and runs with no
+network at all. It is fetched on first use through amethystora-fetch, which checks it against the checksum the image names. A
+download of a list says which ecosystem and nothing about the project.
+
+The project's files are somebody else's: the scanner reads them in a sandbox with no network and nothing writable, is given an
+empty configuration so that a project's own file cannot hide findings, and builds nothing (--no-call-analysis, which for Rust
+would run build scripts). What it prints is cleaned before it is shown.
+"""
+
+import gettext
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import zipfile
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+FETCH = "/usr/libexec/amethystora-fetch"
+METERED = "/usr/libexec/amethystora-metered"
+TIMER = "amethystora-audit-lists.timer"
+LISTS_URL = "https://osv-vulnerabilities.storage.googleapis.com/{}/all.zip"
+# The lock files that say which ecosystem a project uses
+LOCKFILES = {
+    "package-lock.json": "npm", "npm-shrinkwrap.json": "npm", "yarn.lock": "npm", "pnpm-lock.yaml": "npm", "bun.lock": "npm",
+    "requirements.txt": "PyPI", "poetry.lock": "PyPI", "Pipfile.lock": "PyPI", "uv.lock": "PyPI", "pdm.lock": "PyPI",
+    "go.mod": "Go", "Cargo.lock": "crates.io", "Gemfile.lock": "RubyGems", "composer.lock": "Packagist",
+}
+SKIPPED = {".git", "node_modules", "target", "vendor", ".venv", "venv", "__pycache__"}
+MOST_FOLDERS = 20000
+MOST_LIST = 1 << 30
+MOST_ANSWER = 64 * 1024 * 1024
+
+
+def clean(text, limit=200):
+    return "".join(c for c in str(text) if c.isprintable())[:limit]
+
+
+def cache_folder():
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "amethystora", "osv")
+
+
+def list_path(ecosystem, cache=None):
+    # The folder names are the scanner's own
+    return os.path.join(cache or cache_folder(), "osv-scalibr", ecosystem, "all.zip")
+
+
+def ecosystems(folder):
+    """The ecosystems of the lock files under folder, links not followed, the walk bounded."""
+    found, seen = set(), 0
+    for _where, folders, files in os.walk(folder):
+        seen += 1
+        if seen > MOST_FOLDERS:
+            break
+        folders[:] = [f for f in folders if f not in SKIPPED]
+        found.update(LOCKFILES[name] for name in files if name in LOCKFILES)
+    return sorted(found)
+
+
+def size_of(ecosystem, opener=urllib.request.urlopen):
+    request = urllib.request.Request(LISTS_URL.format(ecosystem), method="HEAD", headers={"User-Agent": "amethystora-dev-audit"})
+    with opener(request, timeout=30) as answer:
+        return int(answer.headers.get("Content-Length") or 0)
+
+
+def download(ecosystem, cache=None, opener=urllib.request.urlopen):
+    """One ecosystem's list, whole, checked to be a zip before it takes the old one's place."""
+    target = list_path(ecosystem, cache)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    request = urllib.request.Request(LISTS_URL.format(ecosystem), headers={"User-Agent": "amethystora-dev-audit"})
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".new-")
+    try:
+        with os.fdopen(fd, "wb") as out, opener(request, timeout=60) as answer:
+            written = 0
+            while block := answer.read(1 << 20):
+                written += len(block)
+                if written > MOST_LIST:
+                    raise ValueError("too large")
+                out.write(block)
+            out.flush()
+            os.fsync(out.fileno())
+        if not zipfile.is_zipfile(temporary):
+            raise ValueError("not a list")
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+
+
+def confirm(question):
+    if not (sys.stdin.isatty() and sys.stderr.isatty()):
+        print(_("Not downloaded: there is nobody to ask. Run it in a terminal, or add --yes."), file=sys.stderr)
+        return False
+    print(question + " [y/N] ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def scanner():
+    """Where the fetched scanner is, asking for it the first time; None when declined or it failed."""
+    if subprocess.run([FETCH, "binary", "osv-scanner"]).returncode != 0:
+        return None
+    out = subprocess.run([FETCH, "--path", "osv-scanner"], capture_output=True, text=True)
+    return out.stdout.strip() or None
+
+
+def sandboxed(program, project, cache, empty):
+    """The scanner with no network, nothing writable and nothing of the home but the project and the lists."""
+    return ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+            "--setenv", "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY", cache, "--setenv", "HOME", "/tmp",
+            "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+            "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+            "--ro-bind", program, program, "--ro-bind", cache, cache, "--ro-bind", project, project,
+            "--ro-bind", empty, empty, "--chdir", project, "--",
+            program, "scan", "source", "--offline", "--offline-vulnerabilities", "--no-resolve", "--no-call-analysis=go",
+            "--no-call-analysis=rust", "--config", empty, "--format", "json", "--verbosity", "error", "--recursive", project]
+
+
+def key(version):
+    """Enough of an order for the fixed versions a list names: numbers as numbers, a pre-release before its release."""
+    release, _dash, pre = str(version).lstrip("v").partition("-")
+    parts = lambda text: tuple((1, int(p), "") if p.isdigit() else (0, 0, p) for p in re.findall(r"\d+|[A-Za-z]+", text))
+    return (parts(release), 0 if pre else 1, parts(pre))
+
+
+def fixes(answer):
+    """(packages with a fix to move to, how many holes have none) from the scanner's JSON."""
+    found, rest = [], 0
+    for result in answer.get("results") or []:
+        source = clean((result.get("source") or {}).get("path", ""), 500)
+        for entry in result.get("packages") or []:
+            package = entry.get("package") or {}
+            name, version = clean(package.get("name", "")), clean(package.get("version", ""))
+            target, holes = None, []
+            for hole in entry.get("vulnerabilities") or []:
+                later = [event["fixed"]
+                         for affected in hole.get("affected") or []
+                         if (affected.get("package") or {}).get("name") == package.get("name")
+                         for span in affected.get("ranges") or [] if span.get("type") != "GIT"
+                         for event in span.get("events") or []
+                         if isinstance(event.get("fixed"), str) and key(event["fixed"]) > key(version)]
+                if not later:
+                    rest += 1
+                    continue
+                first = min(later, key=key)
+                target = first if target is None or key(first) > key(target) else target
+                holes.append((clean(hole.get("id", ""), 60), clean(hole.get("summary", ""), 120)))
+            if holes:
+                found.append({"file": source, "package": name, "version": version, "move_to": clean(target),
+                              "holes": [{"id": i, "summary": s} for i, s in sorted(set(holes))]})
+    found.sort(key=lambda f: (f["file"], f["package"]))
+    return found, rest
+
+
+def show(found, rest, project):
+    if not found:
+        print(_("No known hole with a fix in what the lock files name."))
+    for entry in found:
+        where = os.path.relpath(entry["file"], project) if entry["file"].startswith(project) else entry["file"]
+        print(f"{entry['package']} {entry['version']} -> {entry['move_to']}  ({where})")
+        for hole in entry["holes"]:
+            print(f"    {hole['id']}  {hole['summary']}")
+    if rest:
+        print(_("Holes with no fix published yet: %d") % rest)
+
+
+def audit(project, yes, as_json):
+    project = os.path.realpath(project)
+    if not os.path.isdir(project):
+        print(_("That is not a folder."), file=sys.stderr)
+        return 64
+    used = ecosystems(project)
+    if not used:
+        print(_("No lock file of npm, Python, Go, Rust, Ruby or PHP is here."), file=sys.stderr)
+        return 2
+    program = scanner()
+    if not program:
+        return 3
+    cache = cache_folder()
+    missing = [e for e in used if not os.path.isfile(list_path(e, cache))]
+    if missing:
+        try:
+            sizes = ", ".join(f"{e} {size_of(e) // (1 << 20)} MiB" for e in missing)
+            if not yes and not confirm(_("Download OSV's lists of known holes (%s) from Google's storage? Nothing about the project is sent.") % sizes):
+                return 3
+            for ecosystem in missing:
+                print(_("Downloading %s") % ecosystem, file=sys.stderr, flush=True)
+                download(ecosystem, cache)
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            print(_("The list could not be downloaded: %s") % clean(error), file=sys.stderr)
+            return 1
+    with tempfile.NamedTemporaryFile(prefix="amethystora-audit-", suffix=".toml") as empty, tempfile.TemporaryFile() as out:
+        status = subprocess.run(sandboxed(program, project, cache, empty.name), stdin=subprocess.DEVNULL, stdout=out).returncode
+        out.seek(0)
+        data = out.read(MOST_ANSWER + 1)
+    try:
+        if status not in (0, 1) or len(data) > MOST_ANSWER:
+            raise ValueError
+        found, rest = fixes(json.loads(data))
+    except (ValueError, AttributeError, TypeError, KeyError):
+        print(_("The scanner did not finish."), file=sys.stderr)
+        return 1
+    if as_json:
+        print(json.dumps({"fixable": found, "without_fix": rest}))
+    else:
+        oldest = min(os.path.getmtime(list_path(e, cache)) for e in used)
+        print(_("Lists of %s. Refresh them with: ame dev audit refresh") % time.strftime("%Y-%m-%d", time.localtime(oldest)))
+        show(found, rest, project)
+    return 1 if found else 0
+
+
+def on_mains(root="/sys/class/power_supply"):
+    """A machine with no mains supply listed has no battery to spare."""
+    mains = []
+    try:
+        for name in os.listdir(root):
+            with open(os.path.join(root, name, "type")) as handle:
+                if handle.read().strip() == "Mains":
+                    with open(os.path.join(root, name, "online")) as online:
+                        mains.append(online.read().strip() == "1")
+    except OSError:
+        pass
+    return any(mains) if mains else True
+
+
+def refresh(how):
+    if how == "now":
+        cache = cache_folder()
+        present = [e for e in sorted(set(LOCKFILES.values())) if os.path.isfile(list_path(e, cache))]
+        if not present:
+            print(_("No list has been downloaded yet: ame dev audit downloads the ones a project needs."))
+            return 0
+        failed = 0
+        for ecosystem in present:
+            try:
+                download(ecosystem, cache)
+                print(_("Refreshed %s") % ecosystem)
+            except (OSError, ValueError, urllib.error.URLError) as error:
+                print(_("The list could not be downloaded: %s") % clean(error), file=sys.stderr)
+                failed = 1
+        return failed
+    verb = "enable" if how == "weekly" else "disable"
+    status = subprocess.run(["systemctl", "--user", verb, "--now", TIMER]).returncode
+    if status == 0:
+        print(_("The lists refresh weekly, on mains power and a connection that does not count data.") if how == "weekly"
+              else _("The lists are refreshed only when you ask."))
+    return status
+
+
+def main(argv):
+    usage = "usage: amethystora-dev-audit [--yes] [--json] [DIR] | refresh [now|weekly|off]"
+    if argv[:1] == ["may-refresh"] and len(argv) == 1:
+        metered = subprocess.run([METERED, "metered"]).returncode == 0
+        return 0 if on_mains() and not metered else 1
+    if argv[:1] == ["refresh"]:
+        if len(argv) > 2 or (argv[1:] and argv[1] not in ("now", "weekly", "off")):
+            print(usage, file=sys.stderr)
+            return 64
+        return refresh(argv[1] if argv[1:] else "now")
+    yes = as_json = False
+    rest = list(argv)
+    while rest and rest[0].startswith("--"):
+        word = rest.pop(0)
+        if word == "--":
+            break
+        if word == "--yes":
+            yes = True
+        elif word == "--json":
+            as_json = True
+        else:
+            print(usage, file=sys.stderr)
+            return 64
+    if len(rest) > 1:
+        print(usage, file=sys.stderr)
+        return 64
+    if os.geteuid() == 0:
+        print(_("Run it as yourself, not as an administrator."), file=sys.stderr)
+        return 64
+    return audit(rest[0] if rest else ".", yes, as_json)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -169,5 +169,10 @@
       <summary>Saved, and where</summary>
       <description>When a file is saved in your home folder, the pill says where for a few seconds, with Show, which opens Files with the file picked out. It learns of a save from the recent-files lists the apps write, watched without polling; no name is kept or logged. `ame desktop notifications saved-where on|off` and Control write it.</description>
     </key>
+    <key name="crash-card" type="b">
+      <default>false</default>
+      <summary>Why did it crash, in the pill</summary>
+      <description>When a program of one of your projects dies with a dump, the pill names it, with the top of its stack, the stack trace and a debugger. One journalctl follows your own journal for crashes while this is on; nothing is kept. On in the developer image. `ame dev crash on|off` and Control write it.</description>
+    </key>
   </schema>
 </schemalist>

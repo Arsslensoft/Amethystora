@@ -970,6 +970,27 @@ time ACTION="":
 firewall-away ACTION="":
     @/usr/libexec/amethystora-hardening ask firewall-away "${1:-}"
 
+# Your router's hardware address fixed on the networks named home, so that nothing on them can take its place
+[positional-arguments]
+pin-router ACTION="" NETWORK="":
+    @/usr/libexec/amethystora-net-hold ask pin-router "${1:-}" "${2:-}"
+
+# A VPN's routes looked up before the ones a network hands out
+[positional-arguments]
+vpn-routes ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask vpn-routes "${1:-}" "${2:-}"
+
+# Away from home, everything through your WireGuard connection or Tailscale exit node, or nothing: on, off, or
+# pause for ten minutes of a network's login page
+[positional-arguments]
+tunnel ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask tunnel "${1:-}" "${2:-}"
+
+# A name that looks like a site in your Vault: hold the lookup, or only say it
+[positional-arguments]
+lookalike ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask lookalike "${1:-}" "${2:-}"
+
 # Which saved networks are home: the only ones phone pairing is open on
 home-networks:
     @/usr/libexec/amethystora-hardening ask-home
@@ -1036,6 +1057,24 @@ network-daemons ACTION="":
 # Everything this machine sends by itself, to whom, and what stops working without it
 sends:
     @/usr/libexec/amethystora-sends
+
+# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, their fix, and protect
+[positional-arguments]
+wifi ACTION="" NAME="" STATE="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; protect) /usr/libexec/amethystora-net-hold ask wifi-protect "${2:-}" "${3:-}" ;; *) echo "usage: ame security wifi [fix NAME | protect NAME [off]]" >&2; exit 64 ;; esac
+
+# Every certificate authority this computer and your apps trust beyond what the image ships
+trust:
+    @/usr/libexec/amethystora-net-config list net-trust
+
+# Tools told to skip certificate, host-key or signature checks, and how to undo one (checks fix ID)
+[positional-arguments]
+checks ACTION="" ID="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-net-config list net-checks ;; fix) /usr/libexec/amethystora-net-config fix "${2:-}" ;; *) echo "usage: ame security checks [fix ID]" >&2; exit 64 ;; esac
+
+# Every proxy setting of this computer and of your apps
+proxy:
+    @/usr/libexec/amethystora-net-config list net-proxy
 
 # Fedora's count of its machines: once a week, no identifier
 [positional-arguments]
@@ -1134,6 +1173,31 @@ flatpak-password ACTION="":
 [positional-arguments]
 plugin-approval ACTION="":
     @/usr/libexec/amethystora-hardening ask plugin-approval "${1:-}"
+
+# Name lookups without a dot over LLMNR, which any device on the network may answer (off unless you turn it on)
+[positional-arguments]
+short-names ACTION="":
+    @/usr/libexec/amethystora-hardening ask short-names "${1:-}"
+
+# Whether a network's own time servers set the clock too: `ignore` (the image's way) or `use`
+[positional-arguments]
+network-time ACTION="":
+    @/usr/libexec/amethystora-hardening ask network-time "${1:-}"
+
+# The code hosts' published SSH keys; `check HOST` compares a host's keys with the ones it publishes now
+[positional-arguments]
+known-hosts ACTION="" HOST="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    if [[ "${1:-}" == check ]]; then
+        exec /usr/libexec/amethystora-known-hosts-check "${@:2:1}"
+    fi
+    exec /usr/libexec/amethystora-hardening ask known-hosts "${1:-}"
+
+# A network adapter plugged in while every screen is locked waits for the unlock
+[positional-arguments]
+adapter-hold ACTION="":
+    @/usr/libexec/amethystora-hardening ask adapter-hold "${1:-}"
 
 # Nothing started from /tmp, /var/tmp or /dev/shm
 [positional-arguments]
@@ -1295,6 +1359,46 @@ events ACTION="":
     echo "$(gettext "and, for the kinds the file-watch sensor records, -if /var/log/amethystora-sensor/audit.log as well.")"
     # Seen is seen: what was just shown stops being new, for the report and the next login
     sudo /usr/libexec/amethystora-security-watch --seen
+
+# Ask before apps connect (CONNECT_ASK in security.conf, off as the image ships): off, watch or ask sets it, list
+# shows what each app reached and your answers, forget KEY takes an answer back (--all: everything)
+[positional-arguments]
+ask-before-connect ACTION="" APP="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    action="${1:-}" key="${2:-}"
+    program=/usr/libexec/amethystora-outbound
+    case "${action}" in
+        "" | off | watch | ask) exec ame security settings connect-ask "${action}" ;;
+        list)
+            reply="$("${program}" list)" || { echo "$(gettext "It is off. ame security ask-before-connect watch records, ask asks.")"; exit 0; }
+            jq -r --arg answers "$(gettext "Your answers:")" --arg reached "$(gettext "Reached:")" \
+                --arg allow "$(gettext "always")" --arg block "$(gettext "blocked")" --arg gone "$(gettext "a program that had already closed")" '
+                $answers, (.rules[] | "  \(if .allow then $allow else $block end)  \(.name)  [\(.key)]"),
+                "", $reached, (.records | sort_by(-.last)[] |
+                    "  \(.last | localtime | strftime("%Y-%m-%d %H:%M"))  \(if .name == "" then $gone else .name end)  \(.host):\(.port)  \(.outcome)")' <<<"${reply}"
+            ;;
+        forget)
+            [[ -n "${key}" ]] || { echo "$(gettext "Which one? The key in brackets from ame security ask-before-connect list, or --all.")" >&2; exit 64; }
+            exec sudo "${program}" forget "${key}"
+            ;;
+        *) echo "usage: ame security ask-before-connect [off|watch|ask|list|forget KEY|--all]" >&2; exit 64 ;;
+    esac
+
+# The developer image's: set off each alarm with a harmless stand-in of the image's own, and say which spoke
+drill:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-drill ]] || exec /usr/libexec/amethystora-dx-only "ame security drill"
+    exec /usr/libexec/amethystora-drill run
+
+# The developer image's: what the alarms cover and what they do not, by MITRE ATT&CK technique
+[positional-arguments]
+coverage *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-coverage ]] || exec /usr/libexec/amethystora-dx-only "ame security coverage"
+    exec /usr/libexec/amethystora-coverage "$@"
 
 # Connections network protection blocked or noticed, and how to allow one again
 [positional-arguments]
@@ -2344,3 +2448,119 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Software here that is older than a security fix Fedora published (ADVISORIES, off as shipped)
+[group('Security')]
+[positional-arguments]
+advisories *ARGS:
+    @/usr/libexec/amethystora-advisories status "$@"
+
+# A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
+[group('Security')]
+[positional-arguments]
+record *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
+    exec /usr/libexec/amethystora-evidence-record "$@"
+
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+[group('Security')]
+[positional-arguments]
+freeze *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    FREEZE=/usr/libexec/amethystora-freeze
+    [[ -x "${FREEZE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security freeze"
+    case "${1:-}" in
+        list) sudo "${FREEZE}" list ;;
+        show)
+            id="${2:-$(sudo "${FREEZE}" list | tail -n 1)}"
+            [[ -n "${id}" ]] || { echo "$(gettext "Nothing has been frozen yet.")"; exit 0; }
+            sudo "${FREEZE}" show "${id}"
+            ;;
+        export)
+            [[ $# -eq 3 ]] || { echo "usage: ame security freeze export ID FILE" >&2; exit 64; }
+            # A file of your own that did not exist, readable by you alone
+            file="$3"
+            (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
+            echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        "" | --environments | --memory)
+            options=()
+            for word in "$@"; do
+                case "${word}" in
+                    --environments) options+=(--environments) ;;
+                    --memory)
+                        /usr/libexec/amethystora-fetch binary avml || exit
+                        options+=(--memory "$(/usr/libexec/amethystora-fetch --path avml)")
+                        ;;
+                    *) echo "usage: ame security freeze [--environments] [--memory]" >&2; exit 64 ;;
+                esac
+            done
+            id="$(sudo "${FREEZE}" collect "${options[@]}" | tail -n 1)"
+            echo "$(eval_gettext "Frozen as \${id}. It is kept under /var/lib/amethystora/evidence, where only an administrator reads it.")"
+            # The list of hashes, signed by a key in your Vault, kept beside it
+            work="$(mktemp -d)"
+            trap 'rm -rf "${work}"' EXIT
+            sudo "${FREEZE}" manifest "${id}" >"${work}/manifest.sha256"
+            if /usr/libexec/amethystora-vault-sign amethystora-freeze "${work}/manifest.sha256"; then
+                sudo "${FREEZE}" place "${id}" sig <"${work}/manifest.sha256.sig"
+                sudo "${FREEZE}" place "${id}" pub <"${work}/manifest.sha256.pub"
+                echo "$(gettext "Its list of hashes is signed.")"
+            fi
+            echo "$(gettext "See its timeline with: ame security freeze show")"
+            ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+    esac
+
+# Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
+[group('Security')]
+[positional-arguments]
+erase DRIVE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    ERASE=/usr/libexec/amethystora-erase
+    [[ -x "${ERASE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security erase"
+    [[ -n "${1:-}" ]] || exec "${ERASE}" list
+    id="$(date +%Y%m%d-%H%M%S)"
+    code=0
+    sudo "${ERASE}" --id "${id}" -- "$1" || code=$?
+    record="/var/lib/amethystora/erase/${id}.json"
+    if [[ -f "${record}" ]]; then
+        # Your copy of the record of what was done, signed by a key in your Vault
+        mine="${XDG_DATA_HOME:-${HOME}/.local/share}/amethystora/erase"
+        (umask 077 && mkdir -p "${mine}" && cp -- "${record}" "${mine}/")
+        echo "$(eval_gettext "The record of it: \${mine}/\${id}.json")"
+        /usr/libexec/amethystora-vault-sign amethystora-erase "${mine}/${id}.json" || true
+    fi
+    exit "${code}"
+
+# What happened while the screen was locked, said at the next unlock (developer image; WHILE_AWAY in security.conf, off). ACTION: on, off, last
+[group('Security')]
+[positional-arguments]
+while-away ACTION="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
+    [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
+    exec ame security settings while-away "${1:-}"
+
+# Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[positional-arguments]
+verify *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-verify ]] || exec /usr/libexec/amethystora-dx-only "ame security verify"
+    exec /usr/libexec/amethystora-verify "$@"
+
+# A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[positional-arguments]
+test-browser *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
+    exec /usr/libexec/amethystora-test-browser "$@"

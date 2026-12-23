@@ -1,0 +1,9 @@
+{
+  "name": "act",
+  "kind": "brew",
+  "title": "act, which runs GitHub workflows on this computer",
+  "version": "0.2.99",
+  "formula": "act",
+  "size": 17000000,
+  "licence": "MIT"
+}

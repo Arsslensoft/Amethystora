@@ -23,6 +23,9 @@ grep -c . "${RULES}" >/dev/null
 USB_RULE='^SUBSYSTEM=="usb", ENV\{DEVTYPE\}=="usb_device", ATTR\{idVendor\}=="[0-9a-f]{4}", ATTR\{idProduct\}=="[0-9a-f]{4}(\|[0-9a-f]{4})*", TAG\+="uaccess"$'
 TTY_RULE='^SUBSYSTEM=="tty", ATTRS\{idVendor\}=="[0-9a-f]{4}", ATTRS\{idProduct\}=="[0-9a-f]{4}(\|[0-9a-f]{4})*", TAG\+="uaccess"$'
 HID_RULE='^SUBSYSTEM=="hidraw", ATTRS\{idVendor\}=="[0-9a-f]{4}", ATTRS\{idProduct\}=="[0-9a-f]{4}(\|[0-9a-f]{4})*", TAG\+="uaccess"$'
+# A serial port of one maker's device whose number is shared (the Flipper's) or which the modem service would probe: the maker's name
+# may narrow it, and ID_MM_DEVICE_IGNORE may follow, nothing else
+MM_RULE='^SUBSYSTEM=="tty", ATTRS\{idVendor\}=="[0-9a-f]{4}", ATTRS\{idProduct\}=="[0-9a-f]{4}(\|[0-9a-f]{4})*", (ATTRS\{manufacturer\}=="[A-Za-z0-9 .,-]+", )?TAG\+="uaccess", ENV\{ID_MM_DEVICE_IGNORE\}="1"$'
 previous=""
 count=0
 declare -A SEEN=()
@@ -32,7 +35,7 @@ while IFS= read -r line; do
         continue
     fi
     count=$((count + 1))
-    grep -qE "${USB_RULE}|${TTY_RULE}|${HID_RULE}" <<<"${line}" || fail "a line that is not a uaccess rule by vendor and product: ${line}"
+    grep -qE "${USB_RULE}|${TTY_RULE}|${HID_RULE}|${MM_RULE}" <<<"${line}" || fail "a line that is not a uaccess rule by vendor and product: ${line}"
     [[ "${previous}" == '# source: '?* ]] || fail "no source for the IDs of: ${line}"
     # No pair twice for the same node kind, and never the unprogrammed Cypress chip's own ID or a vendor with no product
     subsystem="$(sed -E 's/^SUBSYSTEM=="([a-z]+)".*/\1/' <<<"${line}")"
@@ -98,13 +101,21 @@ usb 1-2 0403 6001 "FT232R USB UART"
 usb 1-3 046d c52b "USB Receiver"
 usb 1-4 0bda 2838 "RTL2838UHIDIR"
 usb 1-5 1d50 6108 "LimeSDR-USB"
+usb 1-6 0483 5740 "STM32 Virtual ComPort"
+usb 1-7 6868 8686 "ChameleonUltra"
 LIST="$(run list)"
 grep -qP '^0483:374b\tSTM32 STLink\tST-LINK debug probes' <<<"${LIST}" || fail "the probe is not listed: ${LIST}"
 grep -qP '^0403:6001\tFT232R USB UART\t' <<<"${LIST}" || fail "the serial adapter is not listed: ${LIST}"
 grep -qP '^1d50:6108\tLimeSDR-USB\t' <<<"${LIST}" || fail "the LimeSDR is not listed: ${LIST}"
 grep -q 'c52b' <<<"${LIST}" && fail "a receiver is listed"
 grep -q '2838' <<<"${LIST}" && fail "a radio the system already gives is listed"
-[[ "$(wc -l <<<"${LIST}")" == 3 ]] || fail "listed once each: ${LIST}"
+grep -q '0483:5740' <<<"${LIST}" && fail "an STM32 serial port that is not a Flipper is listed as one: ${LIST}"
+grep -qP '^6868:8686\tChameleonUltra\t' <<<"${LIST}" || fail "the ChameleonUltra is not listed: ${LIST}"
+[[ "$(wc -l <<<"${LIST}")" == 4 ]] || fail "listed once each: ${LIST}"
+# With its maker's name, the same number is a Flipper
+echo "Flipper Devices Inc." >"${R}/sys/bus/usb/devices/1-6/manufacturer"
+LIST="$(run list)"
+grep -qP '^0483:5740\tSTM32 Virtual ComPort\tFlipper Zero' <<<"${LIST}" || fail "the Flipper is not listed: ${LIST}"
 WHAT="$(run what)"
 grep -qP '^ST-LINK debug probes.*\t0483:3744 ' <<<"${WHAT}" || fail "what: ${WHAT}"
 
@@ -123,6 +134,19 @@ run on
 run off
 [[ ! -e "${TARGET}" ]] || fail "off left the file"
 [[ "$(run status)" == off ]] || fail "it is not off after off"
+run off
+# After an update: a copy that is an earlier image's rules is brought up to date, and anything else is left alone. The
+# first version of the file is this one up to the security hardware
+run refresh
+[[ ! -e "${TARGET}" ]] || fail "refresh turned lab devices on"
+mkdir -p "${TARGET%/*}"
+sed '/^# Flipper Zero/,$d' "${RULES}" | head -c -1 >"${TARGET}"
+[[ "$(run status)" == changed ]] || fail "an earlier image's file is not said"
+run refresh
+cmp -s "${TARGET}" "${RULES}" || fail "refresh did not bring an earlier image's file up to date"
+echo '# added by hand' >"${TARGET}"
+run refresh
+[[ "$(cat "${TARGET}")" == '# added by hand' ]] || fail "refresh touched a file that is not an earlier image's"
 run off
 # The image's file missing: on refuses, and writes nothing
 mv "${R}/usr/share/amethystora/lab-devices/70-amethystora-lab-devices.rules" "${T}/gone"

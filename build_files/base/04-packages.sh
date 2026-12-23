@@ -161,6 +161,9 @@ FEDORA_PACKAGES=(
     powerstat
     powertop
     printer-driver-brlaser
+    # The Public Suffix List in its text form (public_suffix_list.dat, MPL-2.0, under 400 KB): the Vault's reports
+    # read it to know which hosts are one site; libpsl's binary form (the -dafsa package) is not what it reads
+    publicsuffix-list
     pulseaudio-utils
     python3-pip
     # The two programs that run a small model on the machine, with no GPU: the camera's blur and light (amethystora-camera, R7-68) and

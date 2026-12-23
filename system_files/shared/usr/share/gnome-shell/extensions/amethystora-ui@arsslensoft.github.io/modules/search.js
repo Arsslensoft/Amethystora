@@ -91,6 +91,11 @@ export class Search {
         return this._providers?.degraded ?? false;
     }
 
+    // Developer answers, while their key is on (the clipboard's text actions decode with it), or null
+    get devAnswers() {
+        return this._providers?.get('dev-answers') ?? null;
+    }
+
     // The window being typed in when the card opened, where a pasted item goes; the focused one when it is closed
     get typingWindow() {
         return this._open || this._lent ? this._typingWindow : global.display.focus_window;

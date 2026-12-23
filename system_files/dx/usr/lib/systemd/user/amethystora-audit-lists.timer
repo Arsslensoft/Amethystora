@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the lists of known holes, weekly (ame dev audit refresh weekly)
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=6h
+
+[Install]
+WantedBy=timers.target

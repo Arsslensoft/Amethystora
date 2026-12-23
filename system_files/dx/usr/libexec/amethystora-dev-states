@@ -1,0 +1,374 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-states: save a development database before you break it (`ame dev service save|restore|states|drop|branch`).
+amethystora-dev-services hands these words here on the developer image.
+
+    amethystora-dev-states save AS NAME [--yes]       stop AS, copy its data into the state NAME, start it again
+    amethystora-dev-states restore AS NAME [--yes]    stop AS, put the state NAME in place of its data, start it again
+    amethystora-dev-states states AS                  the states saved of AS
+    amethystora-dev-states drop AS NAME [--yes]       delete a saved state
+    amethystora-dev-states branch AS on|off           one state for each branch of the project you are in, swapped on checkout
+    amethystora-dev-states hook PREVIOUS NEW FLAG     git's post-checkout hook, while a branch is kept
+
+A state is a volume of its own, amethystora-dev-AS--NAME, labelled as one. The service is always stopped while its data is
+copied. A copy goes into a new folder beside the data it replaces, and the two are exchanged in one step only once the copy is
+whole, so a copy that fails halfway leaves the data as it was.
+
+AMETHYSTORA_DEV_SERVICES (amethystora-dev-services, whose services these are) is for build_files/shared/test-dev-states.sh."""
+
+import contextlib
+import fcntl
+import gettext
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+SERVICES_PATH = os.environ.get("AMETHYSTORA_DEV_SERVICES", "/usr/libexec/amethystora-dev-services")
+sys.dont_write_bytecode = True
+_loader = importlib.machinery.SourceFileLoader("devservices", SERVICES_PATH)
+services = importlib.util.module_from_spec(importlib.util.spec_from_loader("devservices", _loader))
+_loader.exec_module(services)
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "amethystora", "dev")
+BRANCHES = os.path.join(CONFIG, "branches.json")
+HOOK = os.path.abspath(__file__) + " hook"
+STAGING = "_amethystora-new"
+OF = "amethystora.dev.state.of"
+STATE = "amethystora.dev.state"
+TEMPLATE = "amethystora.dev.state.template"
+BRANCH = "amethystora.dev.state.branch"
+
+
+class Stop(Exception):
+    """A sentence to say, and nothing more to do"""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def clean(text):
+    return services.clean(text)
+
+
+def podman(*argv):
+    """podman's answer and whether it worked; a copy of a large database takes as long as it takes"""
+    try:
+        done = subprocess.run(["podman", *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    except OSError as error:
+        return False, str(error)
+    return done.returncode == 0, done.stdout if done.returncode == 0 else done.stderr
+
+
+def volume_of(name, state=None):
+    return f"{services.PREFIX}{name}" + (f"--{state}" if state else "")
+
+
+def inspect(volume):
+    """What podman knows of a volume: None when there is none"""
+    ok, out = podman("volume", "inspect", volume)
+    if not ok:
+        return None
+    try:
+        return json.loads(out)[0]
+    except (ValueError, IndexError, KeyError):
+        raise Stop(_("podman could not say what the volume {volume} is.").format(volume=volume)) from None
+
+
+def data_of(info):
+    path = str(info.get("Mountpoint", ""))
+    if not path.startswith("/") or os.path.basename(path) != "_data":
+        raise Stop(_("podman keeps this volume somewhere unexpected: nothing was touched."))
+    return path
+
+
+def empty(folder):
+    ok, out = podman("unshare", "/usr/bin/find", folder, "-mindepth", "1", "-maxdepth", "1", "-print", "-quit")
+    if not ok:
+        raise Stop(_("The volume could not be read: {why}").format(why=clean(out.strip())))
+    return not out.strip()
+
+
+def state_info(name, state):
+    """The state's volume, or None; a volume of that name that is not this service's state is never touched"""
+    info = inspect(volume_of(name, state))
+    if info is None:
+        return None
+    labels = info.get("Labels") or {}
+    if labels.get(OF) != name or labels.get(STATE) != state:
+        raise Stop(_("The volume {volume} is not a state of {name}, so it is left alone.").format(volume=volume_of(name, state), name=name))
+    return info
+
+
+def copy_in_place(source, target):
+    """The folder SOURCE's contents in place of the folder TARGET's, in one step: TARGET is untouched unless the copy is whole.
+    Everything runs in the account's user namespace, where the files' owners are"""
+    staging = os.path.join(os.path.dirname(target), STAGING)
+    steps = (("/usr/bin/rm", "-rf", "--", staging), ("/usr/bin/mkdir", "-m", "700", "--", staging),
+             ("/usr/bin/cp", "-a", "--reflink=auto", "--", source + "/.", staging), ("/usr/bin/sync", "-f", "--", staging),
+             ("/usr/bin/mv", "--exchange", "--no-target-directory", "--", staging, target))
+    try:
+        for step in steps:
+            ok, out = podman("unshare", *step)
+            if not ok:
+                raise Stop(_("The copy failed, and nothing was changed: {why}").format(why=clean(out.strip())[:200]))
+    finally:
+        # The unfinished copy, or what TARGET held before the exchange
+        podman("unshare", "/usr/bin/rm", "-rf", "--", staging)
+
+
+@contextlib.contextmanager
+def stopped(name):
+    """The service stopped while its data is copied, and started again afterwards, whatever happened"""
+    was = (services.run("systemctl", "--user", "is-active", services.unit_of(name)) or "").strip() in ("active", "activating", "reloading")
+    if was:
+        say(_("Stopping {name}...").format(name=name))
+        if subprocess.run(["systemctl", "--user", "stop", services.unit_of(name)], stdin=subprocess.DEVNULL, check=False).returncode:
+            raise Stop(_("{name} did not stop, so its data was not touched.").format(name=name))
+    try:
+        ok, out = podman("ps", "--filter", f"volume={volume_of(name)}", "--format", "{{.Names}}")
+        if not ok or out.strip():
+            raise Stop(_("A container still uses the data of {name}, so it was not touched. ame dev ports says what runs.").format(name=name))
+        yield
+    finally:
+        if was:
+            say(_("Starting {name} again...").format(name=name))
+            if subprocess.run(["systemctl", "--user", "start", services.unit_of(name)], stdin=subprocess.DEVNULL, check=False).returncode:
+                say(_("It did not start: journalctl --user -u {unit} says why.").format(unit=services.unit_of(name)))
+
+
+@contextlib.contextmanager
+def locked():
+    """One change of the states at a time"""
+    os.makedirs(CONFIG, mode=0o700, exist_ok=True)
+    with open(os.path.join(CONFIG, "states.lock"), "a") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def check_names(name, state=None):
+    for word in (name, state) if state is not None else (name,):
+        if not services.NAME.match(word) or "--" in word:
+            raise Stop(_("A name is lowercase letters, digits and single dashes, and starts with a letter."))
+
+
+def template_of(name):
+    return services.find_template_of(services.need(name)) or ""
+
+
+def confirm(question, yes):
+    if yes:
+        return
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise Stop(_("This asks first: run it in a terminal, or add --yes."))
+    if input(question).strip().lower() not in ("y", "yes"):
+        raise Stop(_("Nothing was changed."))
+
+
+def save(name, state, yes, branch=None):
+    check_names(name, state)
+    template = template_of(name)
+    live = inspect(volume_of(name))
+    if live is None or empty(data_of(live)):
+        raise Stop(_("{name} has no data yet: start it once first.").format(name=name))
+    info = state_info(name, state)
+    if info is not None and not empty(data_of(info)):
+        confirm(_("There is a state {state} already. Replace it? [y/N] ").format(state=state), yes)
+    created = False
+    with stopped(name):
+        if info is None:
+            labels = {OF: name, STATE: state, TEMPLATE: template}
+            if branch:
+                labels[BRANCH] = clean(branch)
+            ok, out = podman("volume", "create", *[arg for key, value in labels.items() for arg in ("--label", f"{key}={value}")],
+                             volume_of(name, state))
+            if not ok:
+                raise Stop(_("The state could not be made: {why}").format(why=clean(out.strip())[:200]))
+            created = True
+            info = state_info(name, state)
+        try:
+            copy_in_place(data_of(live), data_of(info))
+        except BaseException:
+            if created:
+                podman("volume", "rm", volume_of(name, state))
+            raise
+        # The state's date is when it was saved
+        podman("unshare", "/usr/bin/touch", "--", data_of(info))
+    say(_("Saved {name} as {state}. ame dev service restore {name} {state} brings it back.").format(name=name, state=state))
+
+
+def restore(name, state, yes):
+    check_names(name, state)
+    template = template_of(name)
+    info = state_info(name, state)
+    if info is None or empty(data_of(info)):
+        raise Stop(_("{name} has no saved state {state}. ame dev service states {name} lists them.").format(name=name, state=state))
+    made_by = (info.get("Labels") or {}).get(TEMPLATE, "")
+    if made_by != template:
+        raise Stop(_("The state {state} was made by a {other} service, which {name} is not.").format(state=state, other=clean(made_by), name=name))
+    live = inspect(volume_of(name))
+    if live is None:
+        raise Stop(_("{name} has no data yet: start it once first.").format(name=name))
+    confirm(_("Put {state} in place of the data of {name}? What it holds now is lost unless saved. [y/N] ").format(state=state, name=name), yes)
+    with stopped(name):
+        copy_in_place(data_of(info), data_of(live))
+    say(_("{name} holds {state} again.").format(name=name, state=state))
+
+
+def saved(name):
+    """[(state, when, branch)] of a service, the newest first"""
+    ok, out = podman("volume", "ls", "--filter", f"label={OF}={name}", "--format", "json")
+    if not ok:
+        raise Stop(_("podman could not list the volumes: {why}").format(why=clean(out.strip())[:200]))
+    found = []
+    try:
+        rows = json.loads(out or "[]") or []
+    except ValueError:
+        rows = []
+    for row in rows:
+        labels = row.get("Labels") or {}
+        state = labels.get(STATE, "")
+        if labels.get(OF) != name or not services.NAME.match(state):
+            continue
+        try:
+            when = os.stat(str(row.get("Mountpoint", ""))).st_mtime
+        except OSError:
+            when = 0
+        found.append((state, when, clean(labels.get(BRANCH, ""))))
+    return sorted(found, key=lambda item: -item[1])
+
+
+def states(name):
+    check_names(name)
+    rows = saved(name)
+    if not rows:
+        say(_("No state of {name} is saved. ame dev service save {name} NAME saves one.").format(name=name))
+        return
+    import datetime
+    for state, when, branch in rows:
+        date = datetime.datetime.fromtimestamp(when).strftime("%Y-%m-%d %H:%M") if when else "?"
+        say(f"{state:<34} {date}" + (f"  {_('branch')} {branch}" if branch else ""))
+
+
+def drop(name, state, yes):
+    check_names(name, state)
+    if state_info(name, state) is None:
+        raise Stop(_("{name} has no saved state {state}. ame dev service states {name} lists them.").format(name=name, state=state))
+    confirm(_("Delete the state {state} of {name}? [y/N] ").format(state=state, name=name), yes)
+    ok, out = podman("volume", "rm", volume_of(name, state))
+    if not ok:
+        raise Stop(_("It could not be deleted: {why}").format(why=clean(out.strip())[:200]))
+    say(_("{state} is deleted.").format(state=state))
+
+
+# --- One state for each branch -------------------------------------------------------------------------------------
+
+def records():
+    try:
+        with open(BRANCHES, encoding="utf-8") as file:
+            found = json.load(file)
+        return {name: record for name, record in found.items()
+                if services.NAME.match(name) and isinstance(record.get("top"), str) and isinstance(record.get("branch"), str)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def write_records(found):
+    services.write(BRANCHES, json.dumps(found, indent=2) + "\n", 0o600)
+
+
+def git(*argv):
+    done = subprocess.run(["git", *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def branch_state(branch):
+    return "branch-" + hashlib.sha256(branch.encode("utf-8", "surrogateescape")).hexdigest()[:12]
+
+
+def branch(name, word):
+    check_names(name)
+    found = records()
+    if word == "off":
+        if found.pop(name, None) is None:
+            raise Stop(_("{name} keeps no state per branch.").format(name=name))
+        write_records(found)
+        if not found:
+            git("config", "--global", "--remove-section", "hook.amethystora-states")
+        say(_("{name} keeps one set of data again. The states saved stay until you drop them.").format(name=name))
+        return
+    services.need(name)
+    top = git("rev-parse", "--show-toplevel")
+    current = git("symbolic-ref", "--quiet", "--short", "HEAD")
+    if not top or not current:
+        raise Stop(_("Run this in your project, on a branch."))
+    found[name] = {"top": os.path.realpath(top), "branch": current}
+    write_records(found)
+    git("config", "--global", "--replace-all", "hook.amethystora-states.event", "post-checkout")
+    git("config", "--global", "--replace-all", "hook.amethystora-states.command", HOOK)
+    say(_("On each checkout in {top}, {name} saves the data of the branch left and brings back that of the branch taken. A branch with none keeps the data as it is.").format(
+        top=clean(top), name=name))
+
+
+def hook(args):
+    """git's post-checkout: never fails the checkout, and never loses data"""
+    if len(args) != 3 or args[2] != "1":
+        return
+    top = git("rev-parse", "--show-toplevel")
+    current = git("symbolic-ref", "--quiet", "--short", "HEAD")
+    if not top or not current:
+        return
+    with locked():
+        found = records()
+        for name, record in found.items():
+            if record["top"] != os.path.realpath(top) or record["branch"] == current:
+                continue
+            try:
+                save(name, branch_state(record["branch"]), True, record["branch"])
+                target = state_info(name, branch_state(current))
+                if target is not None and not empty(data_of(target)):
+                    restore(name, branch_state(current), True)
+                record["branch"] = current
+                write_records(found)
+            except (Stop, OSError, SystemExit) as error:
+                say(_("{name} was left as it is: {why}").format(name=name, why=clean(error)))
+
+
+def main(argv):
+    yes = "--yes" in argv
+    argv = [a for a in argv if a != "--yes"]
+    action, rest = (argv[0] if argv else ""), argv[1:]
+    try:
+        if action == "hook":
+            hook(rest)
+            return 0
+        with locked():
+            if action == "save" and len(rest) == 2:
+                save(rest[0], rest[1], yes)
+            elif action == "restore" and len(rest) == 2:
+                restore(rest[0], rest[1], yes)
+            elif action == "states" and len(rest) == 1:
+                states(rest[0])
+            elif action == "drop" and len(rest) == 2:
+                drop(rest[0], rest[1], yes)
+            elif action == "branch" and len(rest) == 2 and rest[1] in ("on", "off"):
+                branch(*rest)
+            else:
+                print("usage: ame dev service save|restore|drop AS NAME [--yes] | states AS | branch AS on|off", file=sys.stderr)
+                return 64
+    except Stop as stop:
+        print(stop, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

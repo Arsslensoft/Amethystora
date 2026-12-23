@@ -34,6 +34,10 @@ install -Dpm0755 /apps-stage/out/amethystora-sensor /usr/libexec/amethystora-sen
 install -Dpm0755 /apps-stage/out/amethystora-net-guard /usr/libexec/amethystora-net-guard
 install -Dpm0644 /ctx/apps/sensor/src/bpf/COPYING /usr/share/licenses/amethystora-sensor/COPYING
 
+# Ask before connect's daemon (amethystora-outbound.service), off until CONNECT_ASK is watch or ask: no GTK, its
+# crates listed with the apps'
+install -Dpm0755 /apps-stage/out/amethystora-outbound /usr/libexec/amethystora-outbound
+
 # The AI agent's tools (no GTK either): the MCP server the launcher gives each agent, and the model its search
 # ranks by meaning with, as downloaded and checked in the apps stage. The index itself is written once every
 # name in the image is final (build-agent-index.sh). Off costs nothing: nothing here runs until an agent the

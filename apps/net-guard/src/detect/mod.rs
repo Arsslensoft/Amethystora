@@ -11,6 +11,7 @@ use crate::guard::Guard;
 pub mod answers;
 pub mod clock;
 pub mod deauth;
+pub mod lookalike;
 pub mod poison;
 pub mod router;
 pub mod routes;
@@ -70,6 +71,7 @@ pub fn all() -> Vec<Box<dyn Detector>> {
         Box::new(answers::Answers::default()),
         Box::new(routes::Routes::default()),
         Box::new(clock::Clock),
+        Box::new(lookalike::Lookalike::default()),
     ]
 }
 

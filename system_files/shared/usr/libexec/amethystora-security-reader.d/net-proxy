@@ -1,0 +1,14 @@
+#!/usr/bin/python3 -IS
+# The account-side half of proxy (amethystora-security-reader net-proxy), run as the account: what it reads the account
+# wrote, so it only reads, follows no link, and runs nothing from it (/usr/lib/amethystora/netconf/common.py).
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/amethystora/netconf")
+from common import Tree, harden
+
+harden()
+from proxy import scan
+
+home = os.path.realpath(os.environ["HOME"])
+scan(Tree(home), False, home).emit()

@@ -1,0 +1,48 @@
+#!/usr/bin/bash
+# amethystora-dev-names-setup on|off (root, through `ame dev names on|off`): port 443 of the loopback addresses forwarded to the proxy of
+# the account that asked (amethystora-dev-names, a user service of that account's). The forwarder is systemd's, running as that account,
+# to a socket in its runtime folder: nothing else of the machine can take the port's place. One account holds the names at a time.
+# AMETHYSTORA_DEV_NAMES_ROOT puts the drop-in under a stand-in root, for build_files/shared/test-dev-names.sh.
+set -euo pipefail
+
+ROOT="${AMETHYSTORA_DEV_NAMES_ROOT:-}"
+FOLDER="${ROOT}/etc/systemd/system/amethystora-dev-names.service.d"
+SOCKET=amethystora-dev-names.socket
+
+[[ $# -eq 1 && ( "$1" == on || "$1" == off ) ]] || { echo "usage: amethystora-dev-names-setup on|off" >&2; exit 64; }
+[[ "${EUID}" -eq 0 ]] || { echo "Run this as an administrator: ame dev names $1" >&2; exit 1; }
+
+if [[ "$1" == off ]]; then
+    systemctl disable --now "${SOCKET}"
+    systemctl stop amethystora-dev-names.service
+    rm -f "${FOLDER}/10-account.conf"
+    systemctl daemon-reload
+    exit 0
+fi
+
+# The account that asked, by number, from sudo or polkit: never root, never a system account, never a name
+uid="${SUDO_UID:-${PKEXEC_UID:-}}"
+if ! [[ "${uid}" =~ ^[1-9][0-9]{2,8}$ ]] || ((uid < 1000 || uid >= 60000)); then
+    echo "Run it from your own account, not from root's." >&2
+    exit 1
+fi
+
+install -d -m 0755 "${FOLDER}"
+temporary="$(mktemp "${FOLDER}/.account.XXXXXX")"
+trap 'rm -f "${temporary}"' EXIT
+cat >"${temporary}" <<CONF
+[Service]
+User=${uid}
+ExecStart=
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=128 --exit-idle-time=5min /run/user/${uid}/amethystora/dev-names.sock
+CONF
+chmod 0644 "${temporary}"
+sync "${temporary}"
+mv "${temporary}" "${FOLDER}/10-account.conf"
+trap - EXIT
+systemctl daemon-reload
+systemctl stop amethystora-dev-names.service
+if ! systemctl enable --now "${SOCKET}"; then
+    echo "Port 443 of this computer could not be taken: something else (a web server?) may be listening on it." >&2
+    exit 1
+fi

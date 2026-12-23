@@ -386,6 +386,10 @@ grep -qx 'DiscoverableTimeout = 30' /etc/bluetooth/main.conf
 grep -qx 'PairableTimeout = 30' /etc/bluetooth/main.conf
 grep -qx 'Privacy = network' /etc/bluetooth/main.conf
 
+# A network adapter plugged in while every screen is locked is held until the unlock (ame security
+# adapter-hold); this arms the hold once the machine has started up
+systemctl enable amethystora-adapter-hold-arm.service
+
 # Lynis knows a system by the ID in /etc/os-release and reports every ID it has no case for as an
 # exception, at the top of each audit. This one is Fedora underneath, so it gets Fedora's case.
 sed -i 's/^\([[:space:]]*\)"fedora")$/\1"fedora" | "amethystora")/' /usr/share/lynis/include/osdetection

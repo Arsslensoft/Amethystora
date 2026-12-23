@@ -13,6 +13,10 @@ ExecStart=/usr/libexec/amethystora-vault-service
 User=amethystora-vault
 StateDirectory=amethystora/vault
 StateDirectoryMode=0700
+# Holds the file that says a vault is open, so that the lookalike check connects only then. 0711: the network guard, root
+# without the right to read other accounts' folders, looks for that one name; nobody can list it.
+RuntimeDirectory=amethystora-vault
+RuntimeDirectoryMode=0711
 # The service that holds the keys has no network. The bus, this socket and systemd-creds' own, which seals to the TPM for it,
 # are files.
 PrivateNetwork=yes

@@ -167,6 +167,8 @@ pub struct Service {
     closed: Vec<Option<u32>>,
     /// Sync with a Kemlock Server: when each account's next run is due, and the runs waiting for a thread
     pub sync: crate::sync::Hub,
+    /// The open vaults' sites, for `lookalike`
+    lookalike: crate::lookalike::Cache,
 }
 
 fn no_secret<T>(_: T) -> Next {
@@ -176,7 +178,7 @@ fn no_secret<T>(_: T) -> Next {
 impl Service {
     pub fn new(config: Config, chip: Arc<dyn Chip>, outside: Box<dyn Outside>) -> Service {
         vaults::sweep_forgotten(&config.state);
-        Service { config, chip, outside, sessions: HashMap::new(), drafts: HashMap::new(), staged: HashMap::new(), staging: HashMap::new(), staged_life: STAGED_LIFE, made: HashMap::new(), closes: HashMap::new(), closes_of_all: 0, closed: Vec::new(), sync: crate::sync::Hub::default() }
+        Service { config, chip, outside, sessions: HashMap::new(), drafts: HashMap::new(), staged: HashMap::new(), staging: HashMap::new(), staged_life: STAGED_LIFE, made: HashMap::new(), closes: HashMap::new(), closes_of_all: 0, closed: Vec::new(), sync: crate::sync::Hub::default(), lookalike: Default::default() }
     }
 
     /// Whether the account is served at all: it has a login session, or it has none and lingers. The second is served the
@@ -188,6 +190,11 @@ impl Service {
     /// Whether the account has a login session
     pub fn has_session(&self, uid: u32) -> bool {
         self.outside.has_session(uid)
+    }
+
+    /// Whether any vault but a hidden one is open, which the marker file says
+    pub fn any_open(&self) -> bool {
+        self.sessions.values().any(|session| session.vaults.iter().any(|store| !store.meta.hidden))
     }
 
     /// Who closed since the last call: the server takes back the prompts it has up for them
@@ -246,6 +253,7 @@ impl Service {
         *self.closes.entry(uid).or_default() += 1;
         self.closed.push(Some(uid));
         self.sessions.remove(&uid);
+        self.lookalike.forget(uid);
         self.drafts.remove(&uid);
         self.staged.remove(&uid);
         self.staging.remove(&uid);
@@ -259,6 +267,7 @@ impl Service {
         self.closes_of_all += 1;
         self.closed.push(None);
         self.sessions.clear();
+        self.lookalike.clear();
         self.drafts.clear();
         self.staged.clear();
         self.staging.clear();
@@ -309,6 +318,19 @@ impl Service {
             Err(why) => return Next::refuse(why),
         };
         let uid = peer.uid;
+        // The network guard's, before any session check: root is logged in nowhere, and may ask nothing else by it
+        if let Request::Plug { op, body } = &request
+            && op == "lookalike"
+        {
+            if !crate::lookalike::may_ask(uid) {
+                return Next::refuse(Refusal::Refused);
+            }
+            let open = self.sessions.iter_mut().map(|(uid, session)| (*uid, &mut session.vaults));
+            return self.lookalike.answer(open, body);
+        }
+        if crate::lookalike::may_ask(uid) && !self.serves(uid) {
+            return Next::refuse(Refusal::Closed);
+        }
         // Logged out and lingering (a night's backup, a routine): the key for such work, which needs no vault open and no one, and no other request
         if !self.outside.has_session(uid) && !matches!(&request, Request::Seal { purpose, .. } | Request::Open { purpose, .. } if purpose == BACKGROUND) {
             return Next::refuse(Refusal::Closed);

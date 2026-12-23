@@ -24,8 +24,8 @@ release packages.
 - **A `policy/` folder** sets how far the AI agent may go, Security's switches, the stricter hardening,
   GNOME's settings by default or locked for everyone (the screen lock, a notice on the login screen, the
   camera, printing, keyboard layouts and more), when machines update, and the company's proxy, DNS servers,
-  VPN connections and Flatpak remotes. Never with a password or a key in them: each person gives those as
-  they connect.
+  VPN connections, certificate authorities and Flatpak remotes. Never with a password or a key in them: each
+  person gives those as they connect.
 - **A `packages` file** adds Fedora's packages the system itself needs.
 
 The [image editor](https://amethystora.org/build) on Amethystora's website writes these files for you. A
@@ -46,6 +46,23 @@ sudo bootc switch --enforce-container-sigpolicy ghcr.io/<you>/<your-image>:stabl
 with its registry, without a tag; Amethystora's own are refused), choose the `cosign.pub`, and it opens in a
 terminal, where it asks for your password. Once it is done, the card shows the `bootc switch` line to run
 next.
+
+### Test an image before rebasing
+
+Developer image.
+
+```bash
+ame system try-image ghcr.io/<you>/<your-image>:stable
+ame system try-image next      # the next stream of the image you run
+ame system try-image clean     # take the disks back
+```
+
+`try-image` tests an image before you rebase to it: it starts it in a virtual machine in a window, and this computer is
+not switched. It takes what `rebase` takes, a signed image, so trust your own first (above). It says the size and asks before it downloads; then it makes a disk with
+[bootc-image-builder](https://github.com/osbuild/bootc-image-builder), which runs as root, and runs programs from the
+image as it does, as switching to it would, so your password is asked for. It needs some 30 GB free. The machine has four
+gigabytes of memory, two processors, no folder of yours, and what you do in it is thrown away when you close the window;
+the disk is kept until `clean`, so the next try starts at once. It shows that an image starts, not that it is safe.
 
 ### Why trust comes first
 

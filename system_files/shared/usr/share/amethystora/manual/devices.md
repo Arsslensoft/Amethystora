@@ -94,10 +94,13 @@ ame system lab-devices off
 ```
 
 - It covers ST-LINK, J-Link, DAPLink, Black Magic and Raspberry Pi probes, the USB port of ESP32 chips, FTDI, CP210x,
-  CH340 and PL2303 serial adapters, Arduino Uno and Leonardo boards, and Saleae and sigrok logic analysers. Each is given
-  by its vendor and product, to you and to the apps that may reach devices, never to every account or over SSH.
+  CH340 and PL2303 serial adapters, Arduino Uno and Leonardo boards, Saleae and sigrok logic analysers, and the Flipper
+  Zero, Proxmark3, ChameleonUltra and Bus Pirate 5. Each is given by its vendor and product (the Flipper's with its maker's
+  name), to you and to the apps that may reach devices, never to every account or over SSH.
 - A debug probe reads and writes the memory of the board it is connected to, firmware included. A serial adapter is a
   modem's too: a program of yours that opens one can talk to whatever is on its other end. That is why it is a choice.
+- A Flipper in its update or repair mode shows a number every chip of its maker shares, so it is not covered. To the
+  USB guard (`ame security usb`) a device in its update mode is a new device: allow it when it asks.
 - Radios (RTL-SDR, HackRF, Airspy, bladeRF, SDRplay) and many analysers need nothing: the system already gives them to
   you. Keyboards are never given this way, whatever chip they are built on.
 - The same switch is **Lab devices** on [Control](control.md)'s **System** page. A device already plugged in may need to be

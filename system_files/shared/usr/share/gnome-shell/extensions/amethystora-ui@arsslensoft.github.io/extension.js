@@ -30,6 +30,7 @@ import {Screenshot} from './modules/screenshot.js';
 import {Bazaar} from './modules/bazaar.js';
 import {Connect} from './modules/connect.js';
 import {BackupDisk} from './modules/backupdisk.js';
+import {Adapters} from './modules/adapters.js';
 import {Pill} from './modules/pill.js';
 import {Quick} from './modules/quick.js';
 import {Bars} from './modules/bars.js';
@@ -57,6 +58,7 @@ import {DeskWidgets} from './modules/deskwidgets.js';
 import {Shelf} from './modules/shelf.js';
 import {Desks} from './modules/desks.js';
 import {Agent} from './modules/agent.js';
+import {Outbound} from './modules/outbound.js';
 import {Quit} from './modules/quit.js';
 import {Privacy} from './modules/privacy.js';
 import {Tools} from './modules/tools.js';
@@ -89,6 +91,7 @@ const MODULES = [
     ['bazaar', Bazaar],
     ['connect', Connect],
     ['backupdisk', BackupDisk],
+    ['adapters', Adapters],
     ['pill', Pill],
     ['plugins', Plugins],
     ['quick', Quick],
@@ -120,6 +123,7 @@ const MODULES = [
     ['shelf', Shelf],
     ['desks', Desks],
     ['agent', Agent],
+    ['outbound', Outbound],
     ['quit', Quit],
     ['privacy', Privacy],
     ['tools', Tools],

@@ -59,6 +59,12 @@ row connectivity-check "${CONNECTIVITY}" "$(gettext "Network connectivity check"
     "ame security connectivity-check" \
     "$(gettext "Without it, the login page of a hotel or train network is not offered by itself, and GNOME does not warn when a network has no internet.")"
 
+# --- "Is this network safe to use?" (amethystora-network-check), only when a person starts it ----------------
+
+row network-check off "$(gettext "Testing a network")" \
+    "$(gettext "Only when you run it: the network you are on is tested with fedoraproject.org and ghcr.io, which the image already contacts, and its name server is asked for a made-up name, which says nothing about you.")" \
+    "ame security network check"
+
 # --- Where a connection breaks (Amethystora UI's tools module, on, and only ever while a network menu is open) -------
 
 REACH="$(gsettings get org.gnome.shell.extensions.amethystora-ui.tools network-reach 2>/dev/null || true)"
@@ -167,11 +173,57 @@ fi
 
 if switch_on time; then
     CLOCK="$(gettext "The clock is set from time servers that prove who they are (NTS), and from no server a network suggests.")"
+elif switch_on network-time; then
+    CLOCK="$(gettext "The clock is set from 2.fedora.pool.ntp.org, in plain NTP, and from no server a network suggests.")"
 else
     CLOCK="$(gettext "The clock is set from 2.fedora.pool.ntp.org and from the time servers each network names, in plain NTP.")"
 fi
 row clock on "$(gettext "The clock")" "${CLOCK}" "ame security time" \
     "$(gettext "Without a time server, the clock drifts.")"
+
+# --- Programs fetched when a feature first needs them (amethystora-fetch) -------------------------------------
+
+# One row each: nothing is contacted until a person runs the feature and says yes to the download
+# shellcheck disable=SC2034  # used inside eval_gettext
+while IFS=$'\x1f' read -r fetch_name title from; do
+    [[ "${fetch_name}" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || continue
+    row "fetch-${fetch_name}" off "${title}" \
+        "$(eval_gettext "When a feature first needs it, and only after you say yes, it is downloaded from \${from}, and checked before it runs. Nothing about this machine is sent.")" \
+        "ame dev tools remove ${fetch_name}"
+done < <(jq -r '[.name, .title, (if .kind == "binary" then (.url | split("/")[2]) elif .kind == "container" then (.source | split("/")[0])
+        elif .kind == "flatpak" then "dl.flathub.org" else "ghcr.io (Homebrew)" end)] | map(gsub("[[:cntrl:]]"; " ")) | join("\u001f")' \
+    "${AMETHYSTORA_FETCH_MANIFESTS:-/usr/share/amethystora/fetch}"/*.json 2>/dev/null)
+
+# Trying another image (developer image): nothing until a person runs it
+if [[ -x /usr/libexec/amethystora-try-image ]]; then
+    row try-image off "$(gettext "Trying another system image")" \
+        "$(gettext "Only when you run it, the registry of the image you name (ghcr.io for Amethystora's own) is asked which build is the newest, and the image is downloaded from it after you say yes.")" \
+        "ame system try-image"
+fi
+
+# --- The local network -----------------------------------------------------------------------------------------
+
+if switch_on short-names; then SHORT=on; else SHORT=off; fi
+row short-names "${SHORT}" "$(gettext "Short names on the local network")" \
+    "$(gettext "Looking up a name without a dot asks every device on the network for it (LLMNR).")" \
+    "ame security short-names" \
+    "$(gettext "Without it, names with a dot and .local names are still looked up.")"
+
+# --- Checking a download (developer image), only after a yes each time ----------------------------------------
+
+if [[ -x /usr/libexec/amethystora-verify ]]; then
+    row verify-download off "$(gettext "Checking a download")" \
+        "$(gettext "Only when you say yes in ame security verify: Sigstore's server (tuf-repo-cdn.sigstore.dev) for a signature that has no key, keys.openpgp.org for a GPG key you do not have, or GitHub for a file's attestation. The file itself is never sent, and cosign is downloaded from github.com the first time.")" \
+        ""
+fi
+
+# --- The security lab (developer image), only after a yes, and what its tools are made to send --------------------
+
+if [[ -x /usr/libexec/amethystora-lab ]]; then
+    row security-lab off "$(gettext "The security lab")" \
+        "$(gettext "Only when you say yes in ame lab: Kali Linux's image from Docker Hub (registry-1.docker.io), and its tools from Kali Linux's package mirrors (http.kali.org), which see your address. The tools in an engagement room reach the addresses of its scope, and nothing else.")" \
+        ""
+fi
 
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
@@ -179,11 +231,22 @@ if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then B
 row homebrew-analytics "${BREW}" "$(gettext "Homebrew's analytics")" \
     "$(gettext "Homebrew would send the commands you run and the packages you install to analytics.brew.sh. They are off for every account.")" ""
 
+row known-hosts-check off "$(gettext "Checking a code host's SSH keys")" \
+    "$(gettext "Only when you run it, the code host is asked for its SSH keys, and its published keys are fetched over HTTPS. Nothing about you or this machine is sent.")" \
+    "ame security known-hosts check"
+
 # Only where Tailscale was turned on or the machine had joined a tailnet
 if /usr/libexec/amethystora-tailscale wanted 2>/dev/null; then
     row tailscale on "$(gettext "Tailscale")" \
         "$(gettext "Tailscale's coordination server and relays, and the machines of your tailnet, are in touch with this machine. Its log upload is off.")" \
         "ame system tailscale"
+fi
+
+# The developer image's debugger (ame dev crash debug, coredumpctl debug): gdb asks before it fetches symbols
+if [[ -x /usr/libexec/amethystora-dev-crash ]]; then
+    row debuginfod off "$(gettext "Debugging symbols")" \
+        "$(gettext "When the debugger is opened on a program, gdb asks whether to fetch its symbols from debuginfod.fedoraproject.org, which learns this machine's address and which programs and libraries they are for. Nothing is fetched without a yes.")" \
+        "ame dev crash"
 fi
 
 # Only for an account with containers
@@ -274,6 +337,19 @@ if [[ -d "${PHOTOS_DIR}" ]]; then
         "ame desktop search photos"
 fi
 
+# Only once the developer image's CI or dev containers were used here (ame dev ci, ame dev container): what they fetch is fetched when
+# you run them
+if [[ -d "${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/amethystora/dev/ci" ]]; then
+    row dev-ci off "$(gettext "CI run on this computer")" \
+        "$(gettext "Only when you run ame dev ci: the actions your workflow names are downloaded from github.com, and the images its jobs name from their registries. The workflow itself can send what it is given anywhere.")" \
+        "ame dev ci"
+fi
+if [[ -d "${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/dev/containers" ]]; then
+    row dev-container off "$(gettext "Dev containers")" \
+        "$(gettext "Only when you run ame dev container up: the image and the features a repository names are downloaded from their registries, and what it installs inside the container comes from wherever it says.")" \
+        "ame dev container"
+fi
+
 # Each plugin of the account's that was given a host (plans/done/PLAN-plugins.md): only while it runs, only to those hosts, through the
 # plugins' proxy, which counts what goes out and stops it at the hour's limit. Its name and hosts are its own words, cleaned; the
 # count is the host's, kept in the account's sent.json as each run ends.
@@ -296,6 +372,22 @@ if [[ -x /usr/libexec/amethystora-plugin-host ]]; then
         | [.id, .name, ($hosts | join(", ")), (.blocked | tostring),
            ([$hour | to_entries[] | select(.value > 0) | "\(.key) \(.value) B"] | join(", "))]
         | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' 2>/dev/null)
+fi
+
+# ame security record's time-stamp server (developer image): none until the account chooses one
+STAMP_FILE="${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/record/timestamp-server"
+if [[ -x /usr/libexec/amethystora-evidence-record && -s "${STAMP_FILE}" ]]; then
+    row record-timestamp on "$(gettext "Time stamps of your records")" \
+        "$(gettext "When a recording ends, the hash of its record, and nothing else, goes to the time-stamp server you chose.")" \
+        "ame security record timestamp off" "$(/usr/libexec/amethystora-security-text --max 200 "$(head -c 2000 "${STAMP_FILE}")")"
+fi
+
+# The developer image's ame dev audit: OSV's lists, fetched when it is run, or weekly once asked for
+if [[ -x /usr/libexec/amethystora-dev-audit ]]; then
+    if systemctl --user is-enabled --quiet amethystora-audit-lists.timer 2>/dev/null; then AUDIT=on; else AUDIT=off; fi
+    row audit-lists "${AUDIT}" "$(gettext "Lists of known holes")" \
+        "$(gettext "ame dev audit downloads OSV's lists from Google's storage when a project needs them, and weekly by itself only if you chose that. Nothing about your projects is sent.")" \
+        "$([[ "${AUDIT}" == on ]] && echo "ame dev audit refresh off" || echo "ame dev audit refresh weekly")"
 fi
 
 if command -v firefox >/dev/null; then

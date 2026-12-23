@@ -46,6 +46,8 @@ if [[ ${EUID} -ne 0 ]] && command -v flatpak >/dev/null; then
 fi
 timeout 30 /usr/libexec/amethystora-sends --json >"${EARLY}/sends" 2>/dev/null &
 EARLY_SENDS=$!
+timeout 20 /usr/libexec/amethystora-wifi report >"${EARLY}/wifi" 2>/dev/null &
+EARLY_WIFI=$!
 EARLY_CONTAINERS=""
 if [[ -d "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/pkg/containers" ]]; then
     timeout 60 amethystora-pkg containers list --json >"${EARLY}/containers" 2>/dev/null &
@@ -430,6 +432,30 @@ else
     fi
 fi
 
+# Fedora's security updates against what is installed (ADVISORIES, amethystora-advisories)
+ADVISORIES="${AMETHYSTORA_ADVISORIES_STATUS:-/var/lib/amethystora/advisories/status.json}"
+read -r WHEN HIGH TOTAL < <(jq -r '[.checked // 0, ((.counts.high // 0) + (.counts.urgent // 0)), .total // -1] | @tsv' "${ADVISORIES}" 2>/dev/null)
+if [[ "${SETTING[ADVISORIES]}" != on ]]; then
+    COMMAND="ame security settings advisories on"
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "Installed software is not compared with Fedora's security updates")" \
+        "$(gettext "Turn the daily comparison on with:")"
+elif [[ ! "${TOTAL}" =~ ^[0-9]+$ || ! "${HIGH}" =~ ^[0-9]+$ ]]; then
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "No check has finished yet")" \
+        "$(gettext "The first one starts within a few minutes and takes a few more.")"
+elif [[ "${HIGH}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories check "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${HIGH} package is older than a fix Fedora rates high or urgent" "\${HIGH} packages are older than fixes Fedora rates high or urgent" "${HIGH}")" \
+        "$(gettext "See them, and whether an update brings the fix, with:")"
+elif [[ "${TOTAL}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories info "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${TOTAL} package is older than a security fix, none rated high" "\${TOTAL} packages are older than security fixes, none rated high" "${TOTAL}")" \
+        "$(gettext "See them with:")"
+else
+    report updates advisories ok "$(gettext "Known vulnerabilities")" "$(gettext "No Fedora package is older than a published security fix")"
+fi
+
 SB="$(mokutil --sb-state 2>/dev/null || true)"
 if grep -qi "enabled" <<<"${SB}"; then
     report updates secure-boot ok "$(gettext "Secure Boot")" \
@@ -685,6 +711,27 @@ if hardening_off bluetooth-privacy; then
     turned_off watching bluetooth-privacy "$(gettext "Bluetooth privacy")" "$(gettext "Bluetooth privacy is turned off")" \
         "$(gettext "Bluetooth uses this machine's fixed address, and stays visible and pairable for as long as it is asked to.")"
 fi
+if hardening_off network-time; then
+    COMMAND="ame security network-time ignore"
+    turned_off watching network-time "$(gettext "Ignore a network's time servers")" "$(gettext "A network's time servers are used")" \
+        "$(gettext "The network this machine is on can help set its clock, and a wrong clock can make an expired certificate look valid.")"
+fi
+if hardening_off known-hosts; then
+    COMMAND="ame security known-hosts on"
+    turned_off watching known-hosts "$(gettext "Check the code hosts' SSH keys")" "$(gettext "The code hosts' SSH keys are not checked")" \
+        "$(gettext "The first SSH connection to a code host trusts whatever key it is offered, on whatever network you are on.")"
+fi
+if hardening_off adapter-hold; then
+    COMMAND="ame security adapter-hold on"
+    turned_off watching adapter-hold "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "A network adapter plugged in while locked is used at once")" \
+        "$(gettext "A device put in a port of this computer while it is locked can become its network.")"
+elif [[ -e /run/amethystora/adapter-hold/failed ]]; then
+    COMMAND="ame security adapter-hold"
+    report watching adapter-hold check "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "It could not be told whether the screen was locked when an adapter was plugged in, so it was used")" \
+        "$(gettext "Restart, and if this stays, the journal says why: journalctl -u systemd-udevd")"
+fi
 # What the running firewall lets in beyond what its saved settings do: a service, port, protocol or rule added with
 # `firewall-cmd` without --permanent, which neither the zone files nor the drift check of /etc would show. Read from the
 # two listings started at the top; at most five found, none when firewalld is not answering.
@@ -757,6 +804,35 @@ else
     COMMAND="ame security network guard on"
     report optional network-guard off "$(gettext "Network guard")" \
         "$(gettext "Turn it on to be told when a network looks like someone is in the middle")"
+fi
+
+# Saved Wi-Fi networks joined anywhere, called out by name or joined without a check of the server (amethystora-wifi,
+# `ame security wifi`). Their names say where this computer has been: they are shown to the person, and left out when
+# the watcher runs the report as root, so that no name goes into its history.
+wait "${EARLY_WIFI}" 2>/dev/null
+WIFI="$(cat "${EARLY}/wifi" 2>/dev/null)"
+if [[ "$(jq -r '.available // false' <<<"${WIFI}" 2>/dev/null)" == true ]]; then
+    mapfile -t WIFI_LOOK < <(jq -r '[.open, .unchecked, .wep | .[]?] | unique | .[]' <<<"${WIFI}")
+    mapfile -t WIFI_HIDDEN < <(jq -r '.hidden // [] | .[]' <<<"${WIFI}")
+    WIFI_NAMES=()
+    if [[ ${#WIFI_LOOK[@]} -gt 0 ]]; then
+        N="${#WIFI_LOOK[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_LOOK[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles check "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} saved network is joined anywhere, or without checking the server" "\${N} saved networks are joined anywhere, or without checking the server" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See why and fix them with:")"
+    elif [[ ${#WIFI_HIDDEN[@]} -gt 0 ]]; then
+        N="${#WIFI_HIDDEN[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_HIDDEN[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles info "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} hidden network is called out by name wherever this computer goes" "\${N} hidden networks are called out by name wherever this computer goes" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See them with:")"
+    else
+        report watching wifi-profiles ok "$(gettext "Saved Wi-Fi networks")" \
+            "$(gettext "No saved network is joined anywhere or without checking the server")"
+    fi
 fi
 # systemd 262 has a polkit rule that says yes to every action for the group `empower`, empty as the image ships:
 # whoever is in it has root's rights without a password
@@ -1553,6 +1629,14 @@ elif [[ "${GUEST}" == on ]]; then
     report optional guest-login on "$(gettext "Guest login")" \
         "$(gettext "A visitor's login without a password, whose home folder is emptied when they log out")"
 fi
+# Short names over LLMNR (ame security short-names): said only while on, since it lets the network answer them
+if /usr/libexec/amethystora-hardening is-on short-names 2>/dev/null; then
+    COMMAND="ame security short-names off"
+    report watching short-names info "$(gettext "Look up short names on the local network")" \
+        "$(gettext "Names without a dot are asked of every device on the network")" \
+        "$(gettext "Any device on the network may answer such a name, and have this machine connect to it.")"
+fi
+
 # Another computer's backup (ame security backup-store; R7-35): said only while it is on, since it opens ports, in the home zone only
 COMMAND="ame security backup-store"
 if /usr/libexec/amethystora-hardening is-on backup-store 2>/dev/null; then
@@ -1657,6 +1741,18 @@ else
         "$(gettext "The computer powers off when the USB device you chose is pulled out")"
 fi
 
+# The two locks and records of the person's own choosing beside it (WALK_AWAY; WHILE_AWAY, whose helper the developer image has)
+if [[ "$(/usr/libexec/amethystora-security-config WALK_AWAY)" == on ]]; then WALK_AWAY_STATE=on; else WALK_AWAY_STATE=off; fi
+COMMAND="ame security walk-away"
+report optional walk-away "${WALK_AWAY_STATE}" "$(gettext "Walk-away lock")" \
+    "$(gettext "Lock the screen when your paired phone leaves and nobody uses the computer")"
+if [[ -x /usr/libexec/amethystora-while-away ]]; then
+    if [[ "$(/usr/libexec/amethystora-security-config WHILE_AWAY)" == on ]]; then AWAY_STATE=on; else AWAY_STATE=off; fi
+    COMMAND="ame security while-away"
+    report optional while-away "${AWAY_STATE}" "$(gettext "While you were away")" \
+        "$(gettext "Say at the unlock what happened while the screen was locked")"
+fi
+
 # This account's own, in its home (amethystora-private-folder)
 if [[ -f "${HOME:-}/.local/share/amethystora/private/gocryptfs.conf" ]]; then PRIVATE=on; else PRIVATE=off; fi
 COMMAND="ame security private-folder"
@@ -1747,6 +1843,22 @@ case "${NETWORK}" in
 esac
 COMMAND="ame security settings network"
 report optional network-protection "${NETWORK_STATE}" "$(gettext "Network protection")" "${NETWORK_TILE}"
+
+# ...and asking before apps connect, which amethystora-outbound.service runs while CONNECT_ASK is watch or ask
+CONNECT="$(/usr/libexec/amethystora-security-config CONNECT_ASK 2>/dev/null || echo off)"
+COMMAND="ame security ask-before-connect"
+if [[ "${CONNECT}" == off ]]; then
+    report optional ask-before-connect off "$(gettext "Ask before apps connect")" \
+        "$(gettext "Record which hosts each app reaches, or be asked before an app's first connection")"
+elif systemctl is-active --quiet amethystora-outbound.service 2>/dev/null; then
+    if [[ "${CONNECT}" == ask ]]; then CONNECT_TEXT="$(gettext "An app's first connection waits for your answer, and passes when nobody can be asked")"
+    else CONNECT_TEXT="$(gettext "The first time each app reaches each host is recorded; nothing waits")"; fi
+    report optional ask-before-connect on "$(gettext "Ask before apps connect")" "${CONNECT_TEXT}"
+else
+    COMMAND="journalctl -u amethystora-outbound.service -n 40"
+    report watching ask-before-connect check "$(gettext "Ask before apps connect")" \
+        "$(gettext "It is on but not running, so nothing is recorded or asked; connections go on as before")" "$(gettext "See why with:")"
+fi
 
 # What the machine sends by itself, a record each: amethystora-sends says what, to whom and what stops working
 # One jq for all of them: each record's fields and details NUL-separated, a record ending with an empty field

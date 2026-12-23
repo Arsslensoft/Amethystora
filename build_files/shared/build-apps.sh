@@ -77,6 +77,8 @@ cargo build --release --locked -p amethystora-apps
 # The sensor is a binary of its own (no GTK): it loads a BPF object and writes audit records for the
 # security watcher (plans/done/PLAN-audit-cost.md).
 cargo build --release --locked -p amethystora-sensor
+# Ask before connect's daemon (no GTK): it answers the packet queue for an app's first connection
+cargo build --release --locked -p amethystora-outbound
 # The network guard (no GTK): says when a network looks like someone is in the middle
 cargo build --release --locked -p amethystora-net-guard
 # The agent's tools are two more (no GTK): its MCP server and the helper that runs its root commands
@@ -87,6 +89,9 @@ cargo build --release --locked -p amethystora-clipboard-seal
 cargo build --release --locked -p amethystora-connect
 # Move to this computer: the two ends of a move over the home network (no GTK)
 cargo build --release --locked -p amethystora-move
+# `ame dev share`, `ame dev names` and the developer image's project commands (no GTK): build-dx.sh installs them
+cargo build --release --locked -p amethystora-dev-names
+cargo build --release --locked -p amethystora-dev-project
 # The plugin system (plans/done/PLAN-plugins.md): the host that runs plugins in a sandbox, the root helper that is the only writer of
 # their store, and the sandbox's seccomp filter, written by a small C program with libseccomp (the version the image has)
 cargo build --release --locked -p amethystora-plugin-host
@@ -115,9 +120,11 @@ ldd "${CARGO_TARGET_DIR}/release/libamethystora_glass.so" | grep -q "libmutter-c
 mkdir -p /out/licenses
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-apps" /out/amethystora-apps
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-sensor" /out/amethystora-sensor
+install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-outbound" /out/amethystora-outbound
 for program in amethystora-agent-tools amethystora-agent-root amethystora-clipboard-seal amethystora-connect amethystora-move amethystora-plugin-host amethystora-plugin-root \
     amethystora-vault-service amethystora-vault-cli amethystora-vault-work amethystora-vault-net \
-    git-credential-amethystora docker-credential-amethystora amethystora-net-guard; do
+    git-credential-amethystora docker-credential-amethystora amethystora-net-guard \
+    amethystora-dev-names amethystora-dev-project; do
     install -Dpm0755 "${CARGO_TARGET_DIR}/release/${program}" "/out/${program}"
 done
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/libamethystora_vault_pkcs11.so" /out/libamethystora_vault_pkcs11.so
@@ -138,8 +145,9 @@ ldd "${CARGO_TARGET_DIR}/release/amethystora-sensor" | grep -q 'libbpf\.so\.1' |
 # Every crate built into the program (its normal dependencies: build tools and test-only crates are not in
 # it), with its licence, and the licence and notice files it ships: most are MIT or Apache-2.0, whose
 # terms ask for their notices to travel with the program
-cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-move -p amethystora-plugin-host \
-    -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -p amethystora-pam-any -p amethystora-net-guard -e normal --prefix none --format '{p}' |
+cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-outbound -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect \
+    -p amethystora-move -p amethystora-plugin-host -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass \
+    -p amethystora-pam-any -p amethystora-net-guard -p amethystora-dev-names -p amethystora-dev-project -e normal --prefix none --format '{p}' |
     sed -n 's/^\([^ ]*\) v\([^ ]*\)\( (\*)\)\{0,1\}$/\1\t\2/p' | sort -u >/tmp/built.tsv
 cargo metadata --locked --format-version 1 >/tmp/metadata.json
 jq -r '.packages[] | select(.source != null)

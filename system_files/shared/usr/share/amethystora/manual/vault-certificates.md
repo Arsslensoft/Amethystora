@@ -84,7 +84,9 @@ for one.
 
 - `ame vault cert export NAME pem` gives a server its key and chain, asking every time.
 - A browser trusts the *Local Services CA* by your choice, never the root: `ame vault tls trust browsers on` adds it to the
-  browsers that read your own certificate folder. The window explains Firefox and Flatpak browsers, which keep their own.
+  browsers that read your own certificate folder. The window explains Firefox and Flatpak browsers, which keep their own. It also asks an
+  administrator to tell the watcher's check of certificate authorities about it, so that your own CA is not reported; `off` takes
+  that back.
 - `curl` and the like take `--cacert`.
 
 ## Trusting a certificate

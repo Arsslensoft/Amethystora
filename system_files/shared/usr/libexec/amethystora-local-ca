@@ -1,0 +1,63 @@
+#!/usr/bin/bash
+# amethystora-local-ca list|declare [FINGERPRINT...]: the Vault's Local Services CA as this account's browsers trust it
+# (`ame vault tls trust browsers on`), told to the watcher's authorities check, which would else report it as one the image does not
+# ship. Run as the account; the recipe calls `list` before the change and `declare` with what it said after it.
+#   list      the SHA-256 fingerprints of those trusted now, one a line
+#   declare   what is trusted now is added to the machine's allowlist, and what was (the arguments) and is no longer is taken back
+# Only fingerprints of certificates under that nickname in the account's own database are ever added. Changing the allowlist is an
+# administrator's, asked through sudo; without it the trust stands and the command says how to declare it.
+set -uo pipefail
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+# For build_files/shared/test-local-ca.sh
+ALLOW="${AMETHYSTORA_LOCAL_CA_ALLOW:-/usr/libexec/amethystora-security-allow}"
+read -r -a SUDO <<<"${AMETHYSTORA_LOCAL_CA_SUDO-sudo}"
+NAME="Amethystora Local Services CA"
+
+trusted() {
+    local folder="${HOME:?}/.pki/nssdb" nickname sum
+    [[ -f "${folder}/cert9.db" ]] || return 0
+    # A line of certutil's list is the nickname, spaces, and the trust flags
+    certutil -L -d "sql:${folder}" 2>/dev/null |
+        sed -n "s/[[:space:]]*\$//; /^${NAME} (/s/[[:space:]]\\{2,\\}[^[:space:]]*\$//p" |
+        while IFS= read -r nickname; do
+            sum="$(certutil -L -d "sql:${folder}" -n "${nickname}" -r 2>/dev/null | sha256sum)" || continue
+            printf '%s\n' "${sum%% *}"
+        done
+}
+
+case "${1:-}" in
+    list)
+        [[ $# -eq 1 ]] || exit 64
+        trusted
+        ;;
+    declare)
+        shift
+        now="$(trusted)"
+        declared="$("${ALLOW}" list net-trust 2>/dev/null)"
+        failed=()
+        for fingerprint in "$@"; do
+            [[ "${fingerprint}" =~ ^[0-9a-f]{64}$ ]] || continue
+            grep -qxF -- "${fingerprint}" <<<"${now}" && continue
+            grep -qxF -- "${fingerprint}" <<<"${declared}" || continue
+            "${SUDO[@]}" "${ALLOW}" remove net-trust "${fingerprint}" || failed+=("ame security allow net-trust ${fingerprint} remove")
+        done
+        for fingerprint in ${now}; do
+            [[ "${fingerprint}" =~ ^[0-9a-f]{64}$ ]] || continue
+            grep -qxF -- "${fingerprint}" <<<"${declared}" && continue
+            "${SUDO[@]}" "${ALLOW}" add net-trust "${fingerprint}" || failed+=("ame security allow net-trust ${fingerprint}")
+        done
+        if ((${#failed[@]})); then
+            gettext "The watcher's check of certificate authorities was not told of this change. To tell it:"
+            echo
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+        fi
+        ;;
+    *)
+        echo "usage: amethystora-local-ca list | declare [FINGERPRINT...]" >&2
+        exit 64
+        ;;
+esac

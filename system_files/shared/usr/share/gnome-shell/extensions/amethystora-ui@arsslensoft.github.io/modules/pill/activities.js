@@ -24,6 +24,7 @@
 // battery, which is no ALONE, it may be the bubble beside it.
 //
 // Present mode's mark (modules/present.js) follows a recording: it says what the screen is for now.
+// Ask before connect (modules/outbound.js) comes before the agent's question: a connection is waiting on it, for half a minute.
 // A routine that ran (modules/agent/routines.js) comes right after the agent's changes: it says what happened by itself, once.
 // The agent's own question and the questions its tools ask (modules/agent/ask.js) come right before its changes: they wait for the
 // person. The agent's changes (modules/agent/changes.js) come after the battery's question: the agent may be waiting for the
@@ -36,6 +37,8 @@
 // brought; saving data (pill/saving.js) only says how the connection is, after an update ready. A flat battery about to
 // close the computer (pill/flat.js) comes after a call and a recording, whose controls (Mute ringer, Stop) are only in the
 // pill: its card is on the screen whatever the pill says, and it is listed in the card of whoever comes first.
+// A crash of one of your projects' programs (pill/crash.js, the developer image) comes after the agent's changes: it waits
+// for the person, for ten minutes, and is never the bubble.
 // A code from the phone (pill/code.js) lives a minute and waits for the person, as a link does. What a drag can be dropped
 // on (pill/drop.js) and a device arriving (pill/hello.js) are the person's own moment, for as long as it lasts. A second
 // timer comes after the first. What is moving (pill/moving.js) runs by itself, after music: the music stays in the pill
@@ -49,7 +52,7 @@
 // battery (pill/through.js) and playing (power/playing.js) only say how things are, beside saving data. A print job that has stood still for ten minutes
 // steps back behind what plays and what is ready (printing-stuck), still in the card.
 
-export const ORDER = ['call', 'recording', 'flat', 'present', 'meeting', 'link', 'code', 'battery', 'ask', 'agent', 'routine', 'waiting', 'drop', 'hello', 'stick',
+export const ORDER = ['call', 'recording', 'flat', 'present', 'meeting', 'link', 'code', 'battery', 'connect', 'ask', 'agent', 'crash', 'routine', 'waiting', 'drop', 'hello', 'stick',
     'reading', 'timer', 'timer2', 'printing', 'resume', 'putaway', 'news', 'apps', 'media', 'moving', 'update', 'printing-stuck', 'through', 'playing', 'chargeby', 'putaway-kept', 'saving', 'extra', 'quiet', 'focus'];
 
 // At most this many others are listed in a card
