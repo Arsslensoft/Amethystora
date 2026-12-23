@@ -9,6 +9,7 @@ service ACTION="" *ARGS:
     @/usr/libexec/amethystora-dev-services "$@"
 
 # Docker's socket, off until this turns it on, as whoever reaches it is as good as root (developer image). ACTION: on, off, or nothing to see which
+[no-exit-message]
 [positional-arguments]
 docker ACTION="":
     #!/usr/bin/bash
@@ -27,6 +28,7 @@ gpu *ARGS:
 
 # Another system in a virtual machine of your own, without libvirt (developer image). ACTION: new fedora|debian|ubuntu [--share DIR], new windows --iso FILE, open NAME, stop NAME, remove NAME, or list. A shared folder is read-only inside, and closing the window ends the machine
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 vm ACTION="list" *ARGS:
     #!/usr/bin/bash
@@ -40,21 +42,25 @@ vm ACTION="list" *ARGS:
 
 # Record one run of a program, to step through it forwards and backwards later (developer image; rr). ame dev record -- ./a.out. The recording holds the program's memory, secrets included
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 record *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-rr ]] || exec /usr/libexec/amethystora-dx-only "ame dev record"; exec /usr/libexec/amethystora-dev-rr record "$@"
 
 # Replay a recording of ame dev record in gdb, forwards and backwards (developer image): the last one, or TRACE
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 replay *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-rr ]] || exec /usr/libexec/amethystora-dx-only "ame dev replay"; exec /usr/libexec/amethystora-dev-rr replay "$@"
 
 # The programs a developer feature fetches on first use (developer image): list, fetch NAME (asks first), or remove NAME
+[no-exit-message]
 [positional-arguments]
 tools ACTION="list" *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-tools ]] || exec /usr/libexec/amethystora-dx-only "ame dev tools"; exec /usr/libexec/amethystora-dev-tools "${1:-list}" "${@:2}"
 # A project's dependencies with known holes (developer image): reads the lock files under DIR (here by default) against OSV's lists, downloaded whole, with nothing about the project sent. refresh [now|weekly|off] renews the lists; --json for a program
+[no-exit-message]
 [positional-arguments]
 audit *ARGS:
     #!/usr/bin/bash
@@ -115,6 +121,7 @@ crash *ARGS:
     @/usr/libexec/amethystora-dev-crash "$@"
 
 # See the site you are building on your phone while this runs: a port of this computer (PORT, the one your server listens on) is shown to the paired phone, or with --network to any device of this network, over plain HTTP. An administrator opens the firewall, and it closes when you press Enter
+[no-exit-message]
 [positional-arguments]
 share *ARGS:
     #!/usr/bin/bash
@@ -123,6 +130,7 @@ share *ARGS:
     exec /usr/libexec/amethystora-dev-names share "$@"
 
 # Names instead of ports: https://NAME.localhost for the servers you register with `ame dev name`. ACTION: on or off (an administrator, once: port 443 of this computer only), or nothing to list them
+[no-exit-message]
 [positional-arguments]
 names ACTION="list":
     #!/usr/bin/bash
@@ -150,6 +158,7 @@ names ACTION="list":
     esac
 
 # A name for a server you run: ame dev name shop 5174 makes https://shop.localhost lead to port 5174; ame dev name remove shop takes it away
+[no-exit-message]
 [positional-arguments]
 name *ARGS:
     #!/usr/bin/bash
@@ -163,6 +172,7 @@ name *ARGS:
 
 # A project of yours in one command: its dev services, terminals with their folders and commands, the agent's profile and local names, from your own record (never from the repository). NAME, or --suggest to propose lines from this folder's files, or nothing to list them
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 open *ARGS:
     #!/usr/bin/bash
@@ -171,6 +181,7 @@ open *ARGS:
     exec /usr/libexec/amethystora-dev-project open "$@"
 
 # Close a project's terminals and stop the services `ame dev open` started for it
+[no-exit-message]
 [positional-arguments]
 close NAME:
     #!/usr/bin/bash
@@ -180,6 +191,7 @@ close NAME:
 
 # Work in a repository's devcontainer (VERB: up, shell, editor; FOLDER, this one without it). What the files would run or reach on this computer is shown and asked before anything starts
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 container *ARGS:
     #!/usr/bin/bash
@@ -189,6 +201,7 @@ container *ARGS:
 
 # Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give it a password of the vault for this run, --gitlab for the GitLab one
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 ci *ARGS:
     #!/usr/bin/bash
