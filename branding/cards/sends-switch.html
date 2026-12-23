@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* What this machine sends: three lines to the outside, and one switch stops one of them */
+.art { --loop: 4s; --poster: 0.6; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.f1 { animation-name: f1; }
+@keyframes f1 { 0% { transform: translate(0px, 0px); opacity: 0; } 6% { transform: translate(4px, 0px); opacity: 1; } 40% { transform: translate(50px, 0px); opacity: 1; } 46% { transform: translate(56px, 0px); opacity: 0; } 47% { transform: translate(0px, 0px); opacity: 0; } 54% { transform: translate(4px, 0px); opacity: 1; } 90% { transform: translate(50px, 0px); opacity: 1; } 96%, 100% { transform: translate(56px, 0px); opacity: 0; } }
+.f2 { animation-name: f2; }
+@keyframes f2 { 0% { transform: translate(0px, 0px); opacity: 0; } 4% { transform: translate(4px, 0px); opacity: 1; } 24% { transform: translate(28px, 0px); opacity: 1; } 30% { transform: translate(32px, 0px); opacity: 0; } 100% { transform: translate(32px, 0px); opacity: 0; } }
+.ln { animation-name: ln; }
+@keyframes ln { 0%, 24% { opacity: 1; } 32%, 92% { opacity: 0.12; } 100% { opacity: 1; } }
+.kn { animation-name: kn; }
+@keyframes kn { 0%, 20% { transform: translate(0px, 0px); } 27%, 92% { transform: translate(-14px, 0px); } 100% { transform: translate(0px, 0px); } }
+.tr { animation-name: tr; }
+@keyframes tr { 0%, 20% { opacity: 1; } 27%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.x { animation-name: x; }
+@keyframes x { 0%, 30% { opacity: 0; transform: scale(0.5); } 36%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+.pt { animation-name: pt; }
+@keyframes pt { 0%, 4% { transform: translate(20px, 24px); opacity: 0; } 14%, 18% { transform: translate(0px, 0px); opacity: 1; } 22% { transform: translate(-4px, 0px) scale(.82); opacity: 1; } 27% { transform: translate(-4px, 0px); opacity: 1; } 38%, 100% { transform: translate(16px, 20px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(12 24)"><rect x="0" y="0" width="38" height="40" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 41H44L41 46H-3Z" fill="#6c5f86"/></g>
+  <rect x="20" y="34" width="22" height="4" rx="2" fill="#b37df9"/>
+  <rect x="20" y="42" width="22" height="4" rx="2" fill="#e8c06a"/>
+  <rect x="20" y="50" width="22" height="4" rx="2" fill="#6fd3e0"/>
+  <g transform="translate(124 44) scale(1.35)"><path d="M-13 9A7 7 0 0 1 -12 -5A10 10 0 0 1 7 -8A8.6 8.6 0 0 1 13 9Z" fill="#dcbcff"/></g>
+  <path d="M56 26H104" fill="none" stroke="#b37df9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5"/>
+  <g class="ln"><path d="M56 44H102" fill="none" stroke="#e8c06a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5"/></g>
+  <path d="M56 62H104" fill="none" stroke="#6fd3e0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5"/>
+  <g class="f1"><circle cx="54" cy="26" r="4.4" fill="#b37df9"/><circle cx="54" cy="62" r="4.4" fill="#6fd3e0"/></g>
+  <g class="f2"><circle cx="54" cy="44" r="4.4" fill="#e8c06a"/></g>
+  <g class="x"><g transform="translate(80 44)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <rect x="60" y="84" width="34" height="18" rx="9" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <g class="tr"><rect x="60" y="84" width="34" height="18" rx="9" fill="#e8c06a"/></g>
+  <g class="kn"><circle cx="85" cy="93" r="7" fill="#efe4ff"/></g>
+  <g class="pt"><g transform="translate(88 96) scale(0.62)"><path d="M0 0L16 13 8.6 14.3 4.7 21Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

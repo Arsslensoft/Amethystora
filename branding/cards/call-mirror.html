@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* How do I look and sound: the pill opens a small window with the camera and the level of the microphone */
+.art { --loop: 4.2s; --poster: 0.55; }
+.pill { position: absolute; left: 45px; top: 5px; width: 60px; height: 17px; border-radius: 9px; background: #3b2a5c; }
+.pill svg { position: absolute; left: 22px; top: 3px; }
+.mir { left: 30px; top: 28px; width: 90px; height: 78px; background: #2b2140; transform-origin: 50% 0; overflow: hidden; animation-name: mir; }
+@keyframes mir { 0%, 22% { opacity: 0; transform: scale(0.2); } 30%, 84% { opacity: 1; transform: none; } 92%, 100% { opacity: 0; transform: scale(0.2); } }
+.see { position: absolute; left: 6px; top: 6px; width: 76px; height: 48px; border-radius: 5px; background: #46306e; overflow: hidden; }
+.me { animation-name: me; }
+@keyframes me { 0%, 34% { transform: none; } 46% { transform: translateX(-6px) rotate(-5deg); } 60% { transform: translateX(6px) rotate(5deg); } 72%, 100% { transform: none; } }
+.lv { position: absolute; left: 24px; top: 62px; width: 56px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.lv i { position: absolute; left: 0; top: 0; height: 6px; border-radius: 3px; background: #7fd99a; animation-name: lv; }
+@keyframes lv { 0%, 32% { width: 4px; } 40% { width: 40px; } 46% { width: 20px; } 53% { width: 48px; } 60% { width: 14px; } 67% { width: 36px; } 74% { width: 22px; } 80%, 100% { width: 4px; } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0% { transform: translate(110px, 60px) scale(1); opacity: 0; } 8% { transform: translate(106px, 50px) scale(1); opacity: 1; } 15%, 17% { transform: translate(84px, 13px) scale(1); opacity: 1; } 20% { transform: translate(84px, 13px) scale(0.82); opacity: 1; } 25% { transform: translate(84px, 13px) scale(1); opacity: 1; } 32%, 100% { transform: translate(100px, 30px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pill"><svg class="" style="" width="16" height="11" viewBox="0 0 16 11"><rect width="11" height="11" rx="2.500" fill="#dcbcff"/><path d="M11 5L16 2V9L11 6Z" fill="#dcbcff"/></svg></div><div class="pane mir"><div class="see"><svg class="me" style="position: absolute; left: 18px; top: 7px" width="40" height="44" viewBox="0 0 40 44"><circle cx="20" cy="13" r="10" fill="#dcbcff"/><path d="M2 44C2 30 10 26 20 26S38 30 38 44Z" fill="#dcbcff"/></svg></div><svg class="" style="position: absolute; left: 9px; top: 58px" width="9" height="13" viewBox="0 0 14 20"><rect x="4" y="0" width="6" height="11" rx="3" fill="#dcbcff"/><path d="M1 8a6 6 0 0 0 12 0M7 14V19" stroke="#dcbcff" stroke-width="1.600" fill="none"/></svg><div class="lv"><i></i></div></div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

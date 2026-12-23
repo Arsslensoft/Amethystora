@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Chains of steps: a download run, a secret read and a connection out look harmless alone, and joined they are an attack */
+.art { --loop: 4.4s; --poster: 0.75; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.s0 { animation-name: s0; }
+@keyframes s0 { 0%, 3% { opacity: 0; transform: scale(0.5); } 9%, 91% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.s1 { animation-name: s1; }
+@keyframes s1 { 0%, 19% { opacity: 0; transform: scale(0.5); } 25%, 91% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.s2 { animation-name: s2; }
+@keyframes s2 { 0%, 36% { opacity: 0; transform: scale(0.5); } 42%, 91% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.l0 { animation-name: l0; }
+@keyframes l0 { 0%, 48% { opacity: 0; transform: scaleX(.05); } 54%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.l1 { animation-name: l1; }
+@keyframes l1 { 0%, 53% { opacity: 0; transform: scaleX(.05); } 59%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.rd { animation-name: rd; }
+@keyframes rd { 0%, 56% { opacity: 0; } 62%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.al { animation-name: al; }
+@keyframes al { 0%, 60% { opacity: 0; transform: scale(.5); } 66% { opacity: 1; transform: scale(1.25); } 71%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g class="l0"><path d="M43 62H59" fill="none" stroke="#ff6b81" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="l1"><path d="M91 62H107" fill="none" stroke="#ff6b81" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="s0"><circle cx="27" cy="62" r="16" fill="#3b3052" stroke="rgba(255,255,255,0.24)" stroke-width="1.4"/><path d="M27 53V68M20.500 62L27 68.500L33.500 62" fill="none" stroke="#6fd3e0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="s1"><circle cx="75" cy="62" r="16" fill="#3b3052" stroke="rgba(255,255,255,0.24)" stroke-width="1.4"/><g transform="translate(75.5 61) scale(0.95)"><g transform="rotate(0)"><circle cx="-7" cy="0" r="5" fill="none" stroke="#b37df9" stroke-width="3"/><path d="M-2 0H11M11 0V4.4M6.4 0V3.6" fill="none" stroke="#b37df9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+  <g class="s2"><circle cx="123" cy="62" r="16" fill="#3b3052" stroke="rgba(255,255,255,0.24)" stroke-width="1.4"/><path d="M123 71V56M116.500 62L123 55.500L129.500 62" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="rd"><circle cx="27" cy="62" r="18" fill="none" stroke="#ff6b81" stroke-width="3"/><circle cx="75" cy="62" r="18" fill="none" stroke="#ff6b81" stroke-width="3"/><circle cx="123" cy="62" r="18" fill="none" stroke="#ff6b81" stroke-width="3"/></g>
+  <g class="al"><g transform="translate(75 24) scale(1.7)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M0 -4V0.8" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="0" cy="4" r="1.5" fill="#1a1226"/></g></g>
+  <rect x="27" y="94" width="96" height="3" rx="1.5" fill="rgba(255,255,255,0.14)"/>
+  </svg>
+</div>
+</body>
+</html>

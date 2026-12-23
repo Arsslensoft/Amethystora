@@ -5,17 +5,20 @@ its cable.
 
 ## Phones
 
-- **Android:** the phone link works with the KDE Connect app on the phone: its notifications, files and links sent
-  either way, texts and calls, and a clipboard you can share ([Phone](phone.md)). It is off until you turn it on, with
-  `ame desktop phone on` or the **Phone pairing** switch on [Control](control.md)'s **Desktop** page: the program
-  listens only while it is on, and `ame desktop phone off` stops it.
+- **Android:** the phone link works with the KDE Connect app on the phone: notifications, files and links sent either
+  way, texts and calls, and a clipboard you can share ([Phone](phone.md)). It is off, and listens only once you turn
+  it on, with `ame desktop phone on` or the **Phone pairing** switch on [Control](control.md)'s **Desktop** page; `ame
+  desktop phone off` stops it.
 - **iPhone:** plug it in and trust the computer on the phone; its photos and files show up in Files.
 
 ### Pairing an Android phone
 
 Install KDE Connect on the phone and pair them from the **Phone** app, on a network you have named home: elsewhere the
-firewall keeps the phone out ([Security](security.md#on-from-the-start)). Name it with `ame security home-networks`. A
-phone paired with GSConnect, which the phone link replaced, has to be paired again, which a notification says once.
+firewall keeps the phone out ([Security](security.md#on-from-the-start)). Name it with `ame security home-networks`.
+
+![Pairing a phone](media/phone-pair.webm)
+
+A phone paired with GSConnect, which the phone link replaced, has to be paired again, which a notification says once.
 
 ## Turn off Bluetooth
 

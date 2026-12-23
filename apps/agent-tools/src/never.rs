@@ -57,6 +57,8 @@ const PATHS: &[&str] = &[
     "amethystora-kargs", "/run/amethystora/kargs.json", "/run/ostree/staged-deployment",
     // The guard's two levers in /boot, which reach the same place without its name: its count and the file it writes
     "ame_boot_tries", "/boot/grub2/custom.cfg", "/boot/grub2/grubenv",
+    // What runs before Linux to put the processor's clocks right: its helper, its state and its switch in grubenv
+    "amethystora-clock-sync", "/var/lib/amethystora/clock-sync", "ame_clock",
     // The Vault (plans/done/PLAN-vault.md): its programs and units, its socket and its files, in any spelling that names them
     "amethystora-vault", "org.amethystora.vault", "/run/amethystora/vault", "/var/lib/amethystora/vault",
     // Ask before connect: its service, its rules and the program that takes one back. Only the person answers it
@@ -783,6 +785,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["system", "raid", rest @ ..] if rest.first() != Some(&"status") => {
             Some("pools of disks are made, changed and erased only by the user, in a terminal".into())
         }
+        // It runs a program before Linux, from the boot partition: reading how it stands is fine
+        ["system", "clock-sync", _, ..] => Some("what runs before Linux starts is the user's to switch".into()),
         // It decides what the computer starts, by writing to the boot partition
         ["update", "boot-guard", _, ..] => Some("going back from an update that does not start is the user's to switch".into()),
         // A development service pulls an image, runs a container and may delete the data it holds: the person's. Listing them
@@ -1004,6 +1008,9 @@ mod tests {
             "dconf load /org/amethystora/Connect/",
             "dconf load /org/amethystora/",
             "dconf load /",
+            "ame system clock-sync on",
+            "ame system clock-sync check",
+            "/usr/libexec/amethystora-clock-sync set on",
             "ame update boot-guard on",
             "ame update boot-guard off",
             "/usr/libexec/amethystora-boot-guard set off",
@@ -1501,6 +1508,7 @@ mod tests {
             "amethystora-plugins list",
             "ame desktop greeting on",
             "ame update",
+            "ame system clock-sync",
             "ame update boot-guard",
             // Kits install apps from Flathub: the agent reads them, and adding or removing one is a hand-off, as `ame setup apply` is
             "ame apps kit list",

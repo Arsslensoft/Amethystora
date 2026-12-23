@@ -24,9 +24,11 @@ in [Control](control.md)'s **Dock** settings or in a terminal.
 
 ![The dock swells](media/dock-magnify.webm)
 
-    ame desktop dock magnify lift      # or swell, off
-    ame desktop dock amount 180        # how far Swell grows, 120 to 220 per cent
-    ame desktop dock size 56           # the icons at rest, 40 to 64 pixels; reset for the dock's own choice
+```bash
+ame desktop dock magnify lift      # or swell, off
+ame desktop dock amount 180        # how far Swell grows, 120 to 220 per cent
+ame desktop dock size 56           # the icons at rest, 40 to 64 pixels; reset for the dock's own choice
+```
 
 A dock too long for its screen draws its icons smaller than the size you picked, so that every one fits.
 
@@ -46,27 +48,32 @@ since the dock keeps the order only in memory; with **Usage history** off in Set
 
 ### Windows and folders of apps
 
-- Rest the pointer on a running app to see its windows above it, and click one to bring it forward (`ame desktop dock
-  previews off` shows only names).
-- Right-click it, or hold it, to fan all its windows out over its menu: scroll or press Left and Right to go through
-  them, and click one or press Space.
-- Drop one pinned app on another and wait until it lights up to make a folder. Click the folder to open it, and its
+- **See its windows**: rest the pointer on a running app, and click one to bring it forward (`ame desktop dock previews
+  off` shows only names).
+- **Fan them out**: right-click the app, or hold it. Scroll or press Left and Right to go through its windows, and click
+  one or press Space.
+- **Make a folder**: drop one pinned app on another and wait until it lights up. Click the folder to open it, and its
   name to rename it; **Take the folder apart** in its menu puts the apps back.
+
+![Two apps make a folder](media/dock-folder.webm)
 
 ### Stacks
 
 Your Downloads folder is a stack: click it to see the twelve newest things in it, newest first, and **Open in Files**
-for the rest. While files arrive in Downloads, the stack counts them (**+3**) and hops for each; the count, kept in
-memory only, is gone once you open the stack.
+for the rest. While files arrive, the stack counts them (**+3**) and hops for each, until you open it; the count is kept
+in memory only.
 
 ![Downloads arriving](media/dock-downloads-arrive.webm)
 
-Drag a folder from Files onto the dock to keep it there as a stack too, and drag a stack off the dock to take it away.
-Files dropped on a stack are moved into that folder, or copied while you hold `Ctrl`, by Files, which shows how far it
-got and can undo it. Files dropped on **Phone** go to your paired phone.
+- **Add or remove one**: drag a folder from Files onto the dock, or a stack off it.
+- **Files dropped on a stack** are moved into that folder, or copied while you hold `Ctrl`. Files does it, shows how far
+  it got and can undo it.
+- **Files dropped on Phone** go to your paired phone.
 
-    ame desktop dock stack add ~/Documents
-    ame desktop dock stack remove ~/Documents
+```bash
+ame desktop dock stack add ~/Documents
+ame desktop dock stack remove ~/Documents
+```
 
 ### Apps being updated
 
@@ -79,12 +86,17 @@ in the app grid is at half strength. You can still start it: it runs the version
 The dock is at the bottom of the main screen, and shows the apps of every window. Put it on the left or right, or on
 every screen, where each screen's dock shows the apps whose windows are on that screen beside the pinned ones:
 
-    ame desktop dock edge left          # or right, bottom
-    ame desktop dock screens every      # or primary, the main screen only
+```bash
+ame desktop dock edge left          # or right, bottom
+ame desktop dock screens every      # or primary, the main screen only
+```
 
 `ame desktop dock autohide touch` puts it out of the way: windows use the whole screen, and the dock slides away
-while one touches it. Push the pointer against that edge to bring it back. Where a screen continues on another past
-that edge, GNOME cannot keep a strip free, so that screen's dock always hides that way.
+while one touches it. Push the pointer against that edge to bring it back.
+
+![Push at the edge for the dock](media/dock-autohide.webm)
+
+Where a screen continues on another past that edge, that screen's dock always hides that way.
 
 `ame desktop dock workspace-apps on` keeps only the apps of the workspace you are on, besides the pinned ones. A click
 on a pinned app whose windows are on another workspace takes you to them.

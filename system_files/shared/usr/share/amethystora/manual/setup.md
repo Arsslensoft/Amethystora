@@ -1,8 +1,8 @@
 # Your setup in a file
 
-Your apps, Homebrew packages, containers, the extensions you have on, your theme and a few settings,
-written down in one file that is yours. Apply it to a new machine and it installs what is missing; apply it
-here after trying things out and it puts back what you had. Keep it in git and you have its history too.
+Your apps, Homebrew packages, containers, extensions, theme and a few settings, written down in one file that is yours.
+Apply it to a new machine and it installs what is missing; apply it here after trying things out and it puts back what
+you had.
 
 ![One file, and a new machine fills in](media/setup-file-apply.webm)
 
@@ -21,6 +21,8 @@ ame setup apply     # add what the file names and this machine lacks
 - An [image of your own](own-image.md) takes the same file as what every machine and account starts with.
 
 ## Saving it
+
+One command saves your setup to a file:
 
 ```bash
 ame setup save
@@ -45,18 +47,16 @@ reaches you.
 
 ### What it never holds
 
-The file names things, and nothing else. A file can be shared, and one somebody shares with you must not be
-able to run anything on your machine, so anything that is an address to download from or a command to run
-stays out:
+The file names things, and nothing else. One that somebody shares with you must not be able to run anything on your
+machine, so any address to download from and any command stays out:
 
 - no Flatpak remotes (apps come from the remotes this machine has, Flathub on every one),
 - no Brewfile (Homebrew runs one as a program),
-- no templates or package managers of your own (each is an image's address and commands),
+- no templates or package managers of your own (each is an image's address and commands): move one as a file of its own,
+  with `amepkg templates export` and `import` ([Templates and package
+  managers](containers.md#templates-and-package-managers)),
 - none of your own custom keybindings (each is a command), and no other GNOME setting,
 - no passwords, keys or tokens: a file with a key the format does not know is refused, by `save` as well.
-
-A template of your own goes to the other machine as a file of its own, with `amepkg templates export` and
-`import` ([Templates and package managers](containers.md#templates-and-package-managers)).
 
 ## Comparing
 
@@ -65,28 +65,35 @@ A template of your own goes to the other machine as a file of its own, with `ame
 - `+` what the file names and this machine does not have,
 - `~` what is set differently here,
 - `-` what this machine has and the file does not name,
-- `!` what the file names that this machine cannot have, and why: an app from a remote it does not have, a
-  container from a template that is not here or from the AUR while [the AUR](containers.md#the-aur) is off,
-  an extension or a theme that is not installed, a Homebrew tap (a file never adds one: `brew tap` is yours to run), and
-  a Homebrew name that is not a plain formula or cask of Homebrew's own taps, such as one from a tap or a path.
+- `!` what the file names that this machine cannot have, and why.
+
+![What each side has that the other lacks](media/setup-diff.webm)
+
+It cannot have:
+
+- an app from a remote it lacks,
+- a container from a template that is not here, or from the AUR while [the AUR](containers.md#the-aur) is off,
+- an extension or theme that is not installed,
+- a Homebrew tap (`brew tap` is yours to run), or a Homebrew name that is not a plain formula or cask of Homebrew's own
+  taps.
 
 `ame setup diff ~/setup.json` compares another file, and `--json` prints the same for scripts.
 
 ## Applying
 
-`ame setup apply` shows what it would add and set, and asks before it does any of it. It installs the apps,
-the Homebrew packages and the containers, turns the extensions on, and sets the theme and the settings. Run
-it twice and the second run finds nothing to do.
+`ame setup apply` installs the apps, Homebrew packages and containers, turns the extensions on, and sets the theme and
+the settings. It shows what it would do and asks first. Run it twice and the second run
+finds nothing to do.
 
-- **It takes nothing away**, unless you add `--remove`: then it also lists what this machine has and the
-  file does not name, and asks again before it uninstalls, turns off, or puts a setting back as the image
-  has it. Apps keep their data, and a container's home folder stays.
-- **Homebrew** installs only plain names from its own taps. A tap, a formula or cask named with its tap (`user/tap/name`)
-  or a file (`name.rb`) is listed as one this machine cannot have and left out, with `--yes` as without it.
-- **The system** is switched through `ame system rebase`, which takes signed images only and asks its own
-  questions. The new system takes over at the next restart.
-- **`--yes`** skips the first question, for a script. It skips neither `--remove`'s question nor the system
-  switch, which both need a terminal.
+- **It takes nothing away**, unless you add `--remove`: then it also lists what this machine has and the file does not
+  name, and asks again before it uninstalls, turns off, or puts a setting back as the image has it. Apps keep their
+  data, and a container's home folder stays.
+- **Homebrew** installs only plain names from its own taps. A tap, a name with its tap (`user/tap/name`) or a file
+  (`name.rb`) is listed as one this machine cannot have and left out, with `--yes` too.
+- **The system** is switched through `ame system rebase`, which takes signed images only and asks its own questions. The
+  new system takes over at the next restart.
+- **`--yes`** skips the first question, for a script. It skips neither `--remove`'s question nor the system switch,
+  which both need a terminal.
 
 ## Editing it
 
@@ -115,15 +122,23 @@ with one it refuses.
 
 ### Edit it as text
 
-With **Apply the file as you save it** on (Control › Your setup, or `ame setup live on`; it is off until you turn it
-on), saving the file in any editor changes the desktop at once: the layout, the keys, the tiling, the dock, the look and
-every other setting in it. The whole file is checked first, so a mistake changes nothing: a notification says what is
-wrong and where, and the next save tries again. Apps, Homebrew packages, containers and the system are never installed
-or switched this way: the notification says how many wait, and **Apply in a terminal** runs `ame setup apply`, which
-shows them and asks first, and so does turning on a GNOME extension. Nothing is taken away either. Only what you changed
-since the last save is set (a setting you changed by hand and wrote in the file with the value it had before is brought back
-by `ame setup apply`), so a save costs a fraction of a second. The changes are in Control's
-[History](control.md#settings-with-a-past), as made by your setup file. `ame setup live off` turns it off.
+Save the file in any editor and the desktop changes at once: the layout, the keys, the tiling, the dock, the look and
+every other setting in it. Turn on **Apply the file as you save it** (Control › Your setup); it is off until you do.
+
+![Save the file, and the desktop follows](media/setup-live-edit.webm)
+
+- **A mistake changes nothing.** The whole file is checked first: a notification says what is wrong and where, and the
+  next save tries again.
+- **Nothing is installed, switched or taken away.** Apps, Homebrew packages, containers, the system and turning on a
+  GNOME extension wait: the notification says how many, and **Apply in a terminal** runs `ame setup apply`, which shows
+  them and asks first.
+- **Only what you changed since the last save is set.** A setting you changed by hand, whose value in the file is the
+  same as before, comes back with `ame setup apply`.
+- **The changes are in Control's [History](control.md#settings-with-a-past),** as made by your setup file.
+
+```bash
+ame setup live on       # off as shipped; ame setup live off turns it off
+```
 
 ### Layout and keybindings
 
@@ -137,15 +152,15 @@ keys are keybindings too, under `org.gnome.shell.extensions.amethystora-ui.tilin
 ### The tiling's settings
 
 `tiling` holds the [tiling's settings](tiling.md#tiling-settings) by their names in
-`org.gnome.shell.extensions.amethystora-ui.tiling`, as `gsettings list-recursively` shows them: a number as
-a number, on or off as `true` or `false`, and a list as a list (the widths and heights `Super+R` and
-`Super+Shift+R` step through, the swipes' speed and friction, the workspaces' colours, each `""` or one such
-as `"#314e6c"`). A number outside the range the setting takes is refused. It never holds whether the tiling
-is on, which is `layout`, nor the window rules, which match windows by patterns.
+`org.gnome.shell.extensions.amethystora-ui.tiling`, as `gsettings list-recursively` shows them.
 
-A file saved before the tiling replaced PaperWM may still have a `paperwm` object of gaps: when the file has
-no `tiling`, they are read as the tiling's gaps (`window-gap`, `horizontal-margin`, `vertical-margin` and
-`vertical-margin-bottom`), less one larger than the tiling takes.
+- **A number** is a number, and one outside the range the setting takes is refused. **On or off** is `true` or `false`.
+- **A list** is a list: the widths and heights `Super+R` and `Super+Shift+R` step through, the swipes' speed and
+  friction, the workspaces' colours, each `""` or one such as `"#314e6c"`.
+- **Never in it:** whether the tiling is on, which is `layout`, and the window rules, which match windows by patterns.
+- **An older file's `paperwm` gaps,** from before the tiling replaced PaperWM, are read as the tiling's (`window-gap`,
+  `horizontal-margin`, `vertical-margin` and `vertical-margin-bottom`) when it has no `tiling`, less one larger than the
+  tiling takes.
 
 ## Keeping it in git
 

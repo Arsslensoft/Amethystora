@@ -11,33 +11,35 @@ right close it ([Touchpad gestures](classic-layout.md#touchpad-gestures)).
 
 ![Four fingers for Today](media/four-left-today.webm)
 
-**Tasks from Notes** show only on today's page, while Notes is open and unlocked (or not encrypted); click them to open
-Notes' tasks. Nothing is asked of Notes until you open the menu, and Notes tells the calendar only those tasks' titles,
-and nothing while the menu is closed. Notes answers GNOME Shell alone: an app in a sandbox cannot ask, but a program you
-run yourself outside one could, as it could read anything else of yours while your notes are open.
-`ame desktop today tasks off` leaves them out.
+**Tasks from Notes** show only on today's page, while Notes is open and unlocked (or not encrypted); click them to
+open Notes' tasks.
+
+- **What Notes tells**: only those tasks' titles, only to GNOME Shell, and only while the menu is open.
+- **Who else could ask**: not an app in a sandbox. A program you run yourself outside one could, as it could read
+  anything else of yours while your notes are open.
+- **Leave them out** with `ame desktop today tasks off`.
 
 ### Getting set
 
-For your first four weeks, the calendar menu starts with **Getting set**: the few steps that protect the machine and
-make it yours. Pick a look, automatic updates, a backup of your home folder, a PIN to unlock the disk, and pairing your
-phone.
+For your first four weeks, the calendar menu starts with **Getting set**, the few steps that protect the machine and
+make it yours: pick a look, automatic updates, a backup of your home folder, a PIN to unlock the disk, and pairing
+your phone.
 
-- Each is ticked by what the machine already says (a backup ran, a phone is paired, the security report says the disk
-  asks for its PIN), never by clicking it. A click opens the place that does it; the security line only opens
-  [Security](security.md).
-- A step the machine has nothing to do about (a disk that is not encrypted, say) is left out, and nothing is read until
-  you open the menu.
+![Ticked when it is true](media/getting-set.webm)
+
+- **Each is ticked by what the machine already says** (a backup ran, a phone is paired), never by clicking it. A click
+  opens the place that does it; the security line only opens [Security](security.md).
+- **A step with nothing to do** (a disk that is not encrypted, say) is left out. Nothing is read until you open the
+  menu.
 - **Hide**, or `ame desktop getting-set off`, puts it away for good; once every step is done it goes by itself.
 
 ### Your year
 
 From mid-December to mid-January, a card in Today offers **Your year, on this machine**: how long you have been
-together, the apps you used most, and what was looked after. The days count from the day the computer was installed,
-when its file system keeps that day, and are left out when it does not.
+together, the apps you used most, and what was looked after. **Not this year** puts the card away until next year.
 
-It is worked out from what is on the computer when you open it, shown, and gone when you close it: nothing is collected,
-kept or sent, and a line it cannot read is left out. **Not this year** puts the card away until next year.
+It is worked out when you open it and gone when you close it: nothing is collected, kept or sent. A line it cannot
+read is left out, such as the days when the file system does not keep the day it was installed.
 
 ```bash
 ame desktop your-year now    # the page in a terminal, at any time
@@ -46,25 +48,29 @@ ame desktop your-year off    # no card
 
 ## The weather
 
-Off until you choose it, because it sends your place to weather services each time the weather is shown:
+The temperature and sky beside the clock and in the calendar menu. **Off until you choose it, because it sends your
+place to weather services** each time the weather is shown:
 
 - the place you chose in Weather to MET Norway (api.met.no) and OpenWeatherMap (api.openweathermap.org, which refuses
   it, since Fedora's weather library has no key for it);
 - the code of the nearest airport to NOAA's aviation reports (aviationweather.gov).
 
-Its place in the calendar menu says so, with **Turn on…**, which asks once more; `ame desktop weather on` says what it
-sends and turns it on. Then the temperature and sky show beside the clock and in the calendar menu, refreshed when you
-open the menu, when the computer wakes and once an hour. If Weather has no place yet, the menu offers to open it.
-`ame desktop weather off` stops it, and **What this machine sends** in Security lists it.
+**Turn on…** in the calendar menu asks once more, and `ame desktop weather on` says what it sends first. The weather
+is then refreshed when you open the menu, when the computer wakes and once an hour. If Weather has no place yet, the
+menu offers to open it. `ame desktop weather off` stops it, and **What this machine sends** in Security lists it.
 
-On or off, GNOME Shell itself asks for the weather once as you log in, and when Weather's place changes while the
+**On or off, GNOME Shell itself asks for the weather** once as you log in, and when Weather's place changes while the
 screen is locked, if you set a place in Weather.
 
 ## Rest reminders
 
-GNOME can remind you to look away from the screen now and then, and to stand up and move. The reminders are GNOME's own
-notifications, with **Delay**, **Skip** and **Take**, and the screen fades gently when a break begins. Both are off
-until you turn them on, here or in Control's **Rest reminders**; the times are in Settings, under **Wellbeing**.
+GNOME can remind you to look away from the screen now and then, and to stand up and move, with **Delay**, **Skip** and
+**Take**; the screen fades gently when a break begins.
+
+![Look away for a moment](media/rest-reminder.webm)
+
+Both are off until you turn them on, here or in Control's **Rest reminders**; the times are in Settings, under
+**Wellbeing**.
 
 ```bash
 ame desktop breaks on          # look away for 20 seconds every 20 minutes
@@ -75,15 +81,16 @@ ame desktop breaks both        # or off
 ## A resting screen
 
 A computer left alone for a few minutes rests: a large clock and the day over your slowly drifting wallpaper, what is
-playing, and when the screen will lock. The windows are hidden under it. Any key, a click or moving the pointer brings
-everything back, and that key never reaches a window.
+playing, and when the screen will lock. Any key, a click or moving the pointer brings your windows back, and that key
+never reaches one.
 
 ![A resting screen](media/resting-screen.webm)
 
-- Off until you turn it on: Control (**Desktop**, **Resting**) or `ame desktop resting-screen on`.
-- The screen locks when it would have anyway: the resting screen neither holds it back nor brings it forward.
-- It does not come while something keeps the computer awake (a video, a presentation), a window is fullscreen, or the
-  screen is shared or recorded. On battery, in the power saver and with reduced motion the wallpaper holds still.
+- **Off until you turn it on**: Control (**Desktop**, **Resting**) or `ame desktop resting-screen on`.
+- **The screen locks** when it would have anyway.
+- **It does not come** while something keeps the computer awake (a video, a presentation), a window is fullscreen, or
+  the screen is shared or recorded.
+- **The wallpaper holds still** on battery, in the power saver and with reduced motion.
 
 ```bash
 ame desktop resting-screen after 5    # minutes left alone first, 1 to 30

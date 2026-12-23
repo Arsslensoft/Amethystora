@@ -3,6 +3,8 @@
 A few things contact the outside by themselves, outside the [settings](security-settings.md) you
 chose. Most of them are how the machine stays updated. Nothing here is turned off for you.
 
+![One switch, one line cut](media/sends-switch.webm)
+
 `ame security sends`, and **What this machine sends by itself** in the report and in **Security**, list the
 ones that apply on yours, with what each sends and to whom, and what stops working without it.
 
@@ -11,7 +13,7 @@ ones that apply on yours, with what each sends and to whom, and what stops worki
 | **Fedora's count of its machines** | Fedora's mirror list | Once a week at most | `ame security countme` |
 | **The connectivity check** | `fedoraproject.org/static/hotspot.txt`, plain HTTP | At each connection, then every five minutes | `ame security connectivity-check` |
 | **Location services** | BeaconDB, when an app asks | When an app asks | `ame security location`, for your account |
-| **Virus signatures** and the other downloads of [Settings](security-settings.md) | The feeds' own hosts | Daily, when on | [Settings](security-settings.md) |
+| **Virus signatures** and the other downloads of [Settings](security-settings.md) | The feeds' own hosts | When on: virus signatures every six hours, the others daily (threat feeds hourly, if you choose so) | [Settings](security-settings.md) |
 | **Automatic updates** | `ghcr.io`, Flathub, Homebrew, your containers' registries | Daily | `ame system auto-updates` |
 | **Flatpak installs and updates** | Flathub | Each install and update | None |
 | **The firmware catalogue** | LVFS | Once a day at most | `ame security firmware-metadata` |
@@ -28,18 +30,22 @@ undone by the same command with `on`.
 
 ### Fedora's count
 
-It says that this is Amethystora, which Fedora version and image it runs (the `NAME`, `VERSION_ID` and
-`VARIANT_ID` of `/etc/os-release`) and a bucket of how many weeks the machine has been counted: 1 for the
-first, 2 for weeks two to four, 3 and 4 after. No identifier is sent, but Fedora sees the address. It is how
-Fedora knows how many machines run its packages; off, it counts one fewer and nothing on this machine
-changes. Sealed images do not send it.
+It is how Fedora knows how many machines run its packages.
+
+- **What it says:** that this is Amethystora, which Fedora version and image it runs (the `NAME`, `VERSION_ID` and
+  `VARIANT_ID` of `/etc/os-release`), and a bucket of how many weeks the machine has been counted: 1 for the first, 2 for
+  weeks two to four, 3 and 4 after.
+- **No identifier is sent**, but Fedora sees the address.
+- **Off,** Fedora counts one fewer and nothing on this machine changes. Sealed images do not send it.
 
 ### The connectivity check
 
-It is plain HTTP, so every network on the way sees it, and Fedora sees the address every five minutes. Off,
-the login page of a hotel or train network is not offered by itself (open any web page to reach it), and
-GNOME does not warn that a network has no internet. GNOME's own switch, in **Settings**, **Privacy**,
-**Connectivity**, does the same; the report shows what NetworkManager does.
+It is plain HTTP, so every network on the way sees it, and Fedora sees the address every five minutes.
+
+- **Off,** the login page of a hotel or train network is not offered by itself (open any web page to reach it), and
+  GNOME does not warn that a network has no internet.
+- **GNOME's own switch**, in **Settings**, **Privacy**, **Connectivity**, does the same; the report shows what
+  NetworkManager does.
 
 ### Location
 
@@ -57,9 +63,9 @@ The firmware catalogue is fetched at most once a day and says nothing about this
 
 ### The Vault
 
-The Vault sends nothing by itself. Only if you connect a Kemlock Server (its address is
-then a row of `ame security sends`), run Move from Vaultwarden once, or turn on its service logos does it contact anything, and each says
-what it sends first ([Sync](vault-sync.md#sync), [Service logos](vault-items.md#service-logos)).
+The Vault sends nothing by itself. It contacts something only if you connect a Kemlock Server (its address is then a row
+of `ame security sends`), run Move from Vaultwarden once, or turn on its service logos, and each says what it sends first
+([Sync](vault-sync.md#sync), [Service logos](vault-items.md#service-logos)).
 
 ### The developer image
 

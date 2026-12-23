@@ -6,13 +6,17 @@ something selected: for the folder you are in, right-click it in the folder abov
 
 ## Folder colours
 
-Select one or more folders, right-click, and pick **Scripts › Folder colour ›** Amethyst, Sky, Jade, Amber, Coral or
-Slate (listed alphabetically). The folder takes that colour at once, and a stack of it in the dock takes it as you open
-the stack or bring the pointer to the dock. Your icon pack draws the colour, so it follows when you change the pack.
+Select folders, right-click, and pick **Scripts › Folder colour ›** Amethyst, Sky, Jade, Amber, Coral or Slate (listed
+alphabetically). They take that colour at once.
 
-**No colour** takes it away, and gives Documents, Music, Pictures and the other special folders their emblem back. A
-picture you set as a folder's icon yourself is left alone, and files in the selection are left as they are. Stars are
-Files' own: the star beside a file in the list view, and **Starred** in its sidebar.
+![A folder takes a colour](media/folder-colour.webm)
+
+- **In the dock**, a stack of the folder takes it as you open the stack or bring the pointer to the dock.
+- **Your icon pack draws it**, so it follows when you change the pack.
+- **No colour** takes it away, and gives Documents, Music, Pictures and the other special folders their emblem back.
+- **Left alone:** an icon picture you set yourself, and files in the selection.
+
+Stars are Files' own: the star in the list view, and **Starred** in the sidebar.
 
 ## Back in time
 
@@ -32,118 +36,140 @@ file's own versions, each with when it was made.
 - **Look** opens one read-only, beside the file you have.
 - **Keep this one too** puts it next to your file with its date in its name; your file is never touched.
 
-It shows what the hourly snapshots and the backup hold, those on this machine at once and those in the backup when it
-answers, and says when either is off. A file in the [private folder](disk-encryption.md#a-private-folder-that-locks-with-the-screen) is in neither. `ame desktop
-earlier-versions off`, or **Earlier versions in Files** in [Control](control.md), takes the entry away.
+It shows what the hourly snapshots and the backup hold, and says when either is off. Those in the backup show when it
+answers. A file in the [private folder](disk-encryption.md#a-private-folder-that-locks-with-the-screen) is in neither.
+
+```bash
+ame desktop earlier-versions off   # or Earlier versions in Files in Control: takes the entry away
+```
 
 ## A file nothing opens
 
 Open a kind of file nothing here opens and a card says what it is, in plain words, and which app on Flathub opens it,
-with **Install and open**.
+with **Install and open**. That app takes those files from then on.
 
-- Each app says whether Flathub has checked who made it: any app can claim a kind of file, and the one you install is
-  started on this file with whatever it asks for.
-- The file stays on this computer. Only its type is looked up, in the list of apps Flatpak keeps here, so nothing is
-  sent until you press the button.
-- A kind no app on Flathub claims, or a file that does not say what it is, is said too, and **Open With** in Files can
-  still try any app on it.
-- An app you install takes those files from then on, without the card.
+- **Check who made it.** Any app can claim a kind of file, and the one you install is started on this file with whatever
+  it asks for. Each app says whether Flathub has checked its maker.
+- **The file stays here.** Only its type is looked up, in the list of apps Flatpak keeps on this computer. Nothing is sent
+  until you press the button.
+- **No app claims it**, or the file does not say what it is? The card says so, and **Open With** can still try any app.
 
- `ame desktop open-anything off`, or **A file nothing opens says what it is** in [Control](control.md), brings back
-GNOME's own message for your account.
+```bash
+ame desktop open-anything off   # GNOME's own message instead, for your account
+```
+
+In [Control](control.md) it is **A file nothing opens says what it is**.
 
 ## Open with what you chose
 
 Pick **Open With** › Text Editor for a Markdown file twice, and a notification asks once: **Always open Markdown
-documents with Text Editor?** **Yes** makes it the app for that kind of file, as Files' Properties would; **No** asks
-again only after two more; **Don't ask** never asks about that kind again. Opening with the app that is already the
-default counts for nothing.
+documents with Text Editor?**
 
-It learns this from the list of recent files that Files keeps, and counts only the kind of file and the app, never a
-file's name, in `~/.local/state/amethystora/tally.json`. `ame desktop open-with-ask off`, or **Offer the app you keep
-choosing** in [Control](control.md), turns it off.
+![Asked after the second time](media/open-with-ask.webm)
+
+- **Yes** makes it the app for that kind of file, as Files' Properties would.
+- **No** asks again only after two more.
+- **Don't ask** never asks about that kind again.
+
+Opening with the app that is already the default counts for nothing. It learns from the list of recent files that Files
+keeps, and counts only the kind of file and the app, never a file's name, in `~/.local/state/amethystora/tally.json`.
+
+```bash
+ame desktop open-with-ask off   # or Offer the app you keep choosing in Control
+```
 
 ## Look at a file with Space
 
 Select a file and press `Space` for a preview: pictures, PDFs, text and video. The arrow keys walk the folder, the
-button in the preview opens the file in its app, and `Space` or `Esc` closes it. It is GNOME's previewer, one of the
-apps that [install the first time the machine is online](software.md#apps-bazaar-and-flathub). It runs only while it
-shows and keeps nothing, and it can read your home folder only, so a file on a USB stick does not preview.
+button in the preview opens the file in its app, and `Space` or `Esc` closes it.
+
+![A look with Space](media/files-preview.webm)
+
+It can read your home folder only, so a file on a USB stick does not preview. It is GNOME's previewer, one of the apps
+that [install the first time the machine is online](software.md#apps-bazaar-and-flathub), and keeps nothing.
 
 ## Copy without hidden data
 
-Select one or more files and pick **Scripts › Copy without hidden data**: beside each, a copy named `NAME (clean).EXT`
-without what the file carries besides its content, and a notification says what was taken out (*Removed: place,
-camera, time*). The original is never changed. mat2 makes the copy, and takes out:
+Select files and pick **Scripts › Copy without hidden data**: beside each, a copy named `NAME (clean).EXT` without what
+the file carries besides its content. A notification says what was taken out (*Removed: place, camera, time*). The
+original is never changed.
 
-- **Photos and pictures** (JPEG, PNG, TIFF, WebP, HEIC, GIF, SVG): where they were taken, the camera and
-  lens, the times, the author, the program and comments. The picture is saved anew.
-- **PDF**: the author, title, subject, keywords, the programs that made it, its dates and its XMP data. Its
-  text stays selectable and its links work; comments, form fields and files attached inside may stay.
-- **Office documents** (LibreOffice's and Microsoft's, and EPUB): the author, who saved it last, how many
-  times and for how long it was edited, the program and the dates. A document with a part mat2 does not
-  know is not cleaned at all, rather than half.
-- **Music and sound** (MP3, FLAC, Ogg, WAV, AIFF): tags, comments and embedded pictures. **Video** (MP4,
-  AVI, WMV): its metadata.
-- **Archives** (zip, tar): their own details and each file's inside.
+![A copy without its hidden data](media/files-clean-copy.webm)
 
-What the content itself shows or says stays: a face, a street sign, words in a picture, a name typed in a
-document, and the file's own name. A file of another kind is left as it was, and the notification says so.
+| Kind | Taken out, by mat2 |
+| --- | --- |
+| **Photos and pictures** (JPEG, PNG, TIFF, WebP, HEIC, GIF, SVG) | Place, camera and lens, times, author, program, comments. The picture is saved anew. |
+| **PDF** | Author, title, subject, keywords, programs, dates, XMP data. Text stays selectable and links work; **comments, form fields and files attached inside may stay**. |
+| **Office documents** (LibreOffice's and Microsoft's, and EPUB) | Author, who saved it last, how many times and how long it was edited, program, dates. A document with a part mat2 does not know is not cleaned at all. |
+| **Music and sound** (MP3, FLAC, Ogg, WAV, AIFF) | Tags, comments, embedded pictures. |
+| **Video** (MP4, AVI, WMV) | Its metadata. |
+| **Archives** (zip, tar) | Their own details and each file's inside. |
+
+**What the content itself shows or says stays**: a face, a street sign, words in a picture, a name typed in a document,
+and the file's own name. A file of another kind is left as it was, and the notification says so.
 
 ## Sign a PDF
 
-Select a PDF and pick **Scripts › Sign a PDF**: a card first, then a signed copy named `NAME (signed).pdf` beside the
-original, which is never touched. The signature is digital, made with a certificate of yours that stays in the
-[Vault](vault-certificates.md#signing-a-pdf), and the Vault asks you to approve each one. Several PDFs are signed one
-after the other, each approved by you.
+Select PDFs and pick **Scripts › Sign a PDF**: a card first, then a signed copy named `NAME (signed).pdf` beside each
+original, which is never touched. The certificate stays in the [Vault](vault-certificates.md#signing-a-pdf), which asks
+you to approve each signature.
 
 **Before you sign, know what a reader makes of it:** no authority issued the certificate, this computer did, so a PDF
-reader calls the signer unknown until it trusts this machine's root certificate. The readers on this account trust it
-once you have signed. On another computer it stays unknown until you give it the root (`ame vault root`) and it chooses
-to trust it. With no vault, a closed one, or no certificate for documents yet, the card says so and offers the command
-that fixes it.
+reader calls the signer unknown until it trusts this machine's root certificate.
+
+- **On this account**, the readers trust it once you have signed.
+- **On another computer** it stays unknown until you give it the root (`ame vault root`) and it chooses to trust it.
+- **With no vault**, a closed one, or no certificate for documents yet, the card offers the command that fixes it.
 
 ## What is using this?
 
 When a stick will not eject or a file will not go, select it (or the stick's folder) and pick **Scripts › What is
-using this?**: a window lists the programs of yours that hold it, and what each holds (*its folder is open here*,
-*report.txt is open*), each with **Quit**. Only your own programs are listed: never another account's. GNOME's own
-**Volume is busy** dialog gains **Show what is using it**, and so does the dock's notice when a drive cannot be
-ejected.
+using this?** A window lists the programs that hold it, and what each holds (*its folder is open here*, *report.txt is
+open*), each with **Quit**.
+
+Only your own programs are listed: never another account's. GNOME's own **Volume is busy** dialog and the dock's notice
+when a drive cannot be ejected have **Show what is using it** too.
 
 ## Convert and shrink
 
-Offered and off: `ame desktop files-convert on` (or **Convert pictures in Files** in [Control](control.md)) adds
-**Scripts › Convert**, with **As PNG**, **As JPEG**, **As WebP**, **Half the size**, **1920 pixels wide** and **Into one
-PDF**. `ame desktop files-convert off` takes the menu away.
+Offered and off. Turned on, **Scripts › Convert** has **As PNG**, **As JPEG**, **As WebP**, **Half the size**, **1920
+pixels wide** and **Into one PDF**.
 
-- Each writes a new file beside the picture, never over one: `holiday.png`, `holiday (half size).jpg`,
-  `holiday (1920 px).jpg`, and for several pictures one PDF named after the first, a page each.
-- A picture is turned upright first, and its metadata (where a photo was taken among it) is not carried over. A JPEG
-  is saved over white where the picture was transparent.
-- Pictures Files cannot show cannot be converted either: an iPhone's HEIC needs a decoder Fedora does not ship.
+```bash
+ame desktop files-convert on    # or Convert pictures in Files in Control
+ame desktop files-convert off   # takes the menu away
+```
 
-These are scripts in `~/.local/share/nautilus/scripts`. The first five are written once for each account: delete one
-and it stays gone. Convert is there exactly while it is on.
+- **Each writes a new file** beside the picture, never over one: `holiday.png`, `holiday (half size).jpg`,
+  `holiday (1920 px).jpg`. Several pictures make one PDF named after the first, a page each.
+- **Pictures are turned upright**, and metadata (where a photo was taken among it) is not carried over. A JPEG is saved
+  over white where the picture was transparent.
+- **An iPhone's HEIC cannot be converted**, like any picture Files cannot show: it needs a decoder Fedora does not ship.
+
+The **Scripts** entries are files in `~/.local/share/nautilus/scripts`. Delete one of the first five and it stays gone;
+Convert is there exactly while it is on.
 
 ## New documents
 
 Right-click inside a folder in Files and pick **New Document**: an **Empty text**, a **Markdown note**, a **Shell
-script** or a **Python script**, with its first line written, ready to be named. They are the files in your Templates
-folder, written once when it was empty, in your language; change them, add your own or delete them, and Files offers
-what is there. A script made this way is a text file until you make it executable yourself.
+script** or a **Python script**, with its first line written, ready to be named.
+
+They are the files in your Templates folder: change them, add your own or delete them, and Files offers what is there. A
+script made this way is a text file until you make it executable yourself.
 
 ## Downloads keeps itself tidy
 
-Off until you turn it on, in Control's **Apps** page or with `ame desktop tidy-downloads on`. Once a day:
+Off until you turn it on, here or in Control's **Apps** page. Then old files in Downloads are put away once a day.
+Nothing is deleted.
 
-- installers in Downloads (`.exe`, `.msi`, `.deb`, `.rpm`, `.AppImage`, `.flatpakref` and the like) last opened more
-  than a week ago go to the [trash](#the-trash);
-- other files last opened and changed more than a month ago go into a folder for their month, such as `2026-09`.
+![Old downloads put away](media/downloads-tidy.webm)
 
-The newest stay where they are. Only the files in Downloads itself are moved, never a folder, a hidden file or one
-still downloading, and never over another file. Nothing is deleted: the trash keeps what it is given for 30 days. A
-notice says what moved, with **Undo**, and `ame desktop tidy-downloads undo` puts the last tidying back later.
+- **Installers** (`.exe`, `.msi`, `.deb`, `.rpm`, `.AppImage`, `.flatpakref` and the like) last opened more than a week
+  ago go to the [trash](#the-trash), which keeps them for 30 days.
+- **Other files** last opened and changed more than a month ago go into a folder for their month, such as `2026-09`.
+- **Never moved:** folders, hidden files and files still downloading. No file is put over another.
+
+A notice says what moved, with **Undo**; `ame desktop tidy-downloads undo` puts the last tidying back later.
 
 ```bash
 ame desktop tidy-downloads on          # off, undo, or now to tidy at once
@@ -151,9 +177,11 @@ ame desktop tidy-downloads on          # off, undo, or now to tidy at once
 
 ## The trash
 
-The trash empties itself of what you deleted more than 30 days ago. GNOME checks it every hour while you are logged in,
-the first time an hour after you log in, and does the same to the trash of a removable drive plugged in at the time. A
-file emptied from the trash is still in the [hourly snapshots and the backup](backups.md), where you have them on.
+The trash empties itself of what you deleted more than 30 days ago. A file emptied from it is still in the [hourly
+snapshots and the backup](backups.md), where you have them on.
+
+GNOME checks every hour while you are logged in, first an hour after you log in, and the trash of a plugged-in removable
+drive too.
 
 Choose another age, or never, in [Control](control.md)'s **Empty the trash**, in GNOME Settings under **Privacy**, or in
 a terminal:

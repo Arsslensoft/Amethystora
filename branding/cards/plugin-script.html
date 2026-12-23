@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A script, live in the pill: a line in the terminal, and the pill shows how far it is until it ends */
+.art { --loop: 4.2s; --poster: 0.55; }
+.ty { animation-name: ty; }
+@keyframes ty { 0%, 6% { width: 0; } 20%, 92% { width: 62px; } 99%, 100% { width: 0; } }
+.out { animation-name: out; }
+@keyframes out { 0%, 26% { opacity: 0; } 30%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.pill { animation-name: pill; }
+@keyframes pill { 0%, 24% { width: 30px; } 32%, 86% { width: 92px; } 94%, 100% { width: 30px; } }
+.in { animation-name: in; }
+@keyframes in { 0%, 30% { opacity: 0; } 34%, 84% { opacity: 1; } 88%, 100% { opacity: 0; } }
+.fill { animation-name: fill; }
+@keyframes fill { 0%, 34% { transform: scaleX(0.05); } 46%, 50% { transform: scaleX(0.4); } 60%, 63% { transform: scaleX(0.7); } 73%, 92% { transform: scaleX(1); } 100% { transform: scaleX(0.05); } }
+.g { animation-name: g; }
+@keyframes g { 0%, 72% { transform: scale(0); } 77%, 86% { transform: scale(1); } 90%, 100% { transform: scale(0); } }
+.sp { animation-name: sp; }
+@keyframes sp { 0%, 72% { opacity: 1; transform: none; } 73%, 92% { opacity: 0; transform: rotate(900deg); } 93% { opacity: 0; transform: none; } 100% { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div style="position: absolute; left: 0; right: 0; top: 7px; display: flex; justify-content: center"><div class="pill" style="position: relative; height: 20px; border-radius: 10px; background: #0d0815; border: 1px solid rgba(255,255,255,0.25); overflow: hidden"><div class="in"><svg class="sp" style="position: absolute; left: 5px; top: 4px; width: 10px; height: 10px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="8" stroke="rgba(255,255,255,0.2)" stroke-width="3.6"/><path d="M10 2a8 8 0 0 1 8 8" stroke="#b37df9" stroke-width="3.6"/></svg><svg class="g" style="position: absolute; left: 4px; top: 3px; width: 12px; height: 12px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="" style="position: absolute; left: 22px; top: 7px; width: 58px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.18); box-sizing: border-box; "><div class="fill" style="position: absolute; left: 0px; top: 0px; width: 58px; height: 5px; border-radius: 3px; background: #b37df9; box-sizing: border-box; transform-origin: left;"></div></div></div></div></div>
+  <div class="win " style="left: 18px; top: 38px; width: 114px; height: 64px; background: #120c1c;"><svg class="" style="position: absolute; left: 8px; top: 14px; width: 8px; height: 10px; " viewBox="0 0 8 10" fill="none"><path d="M1.5 1.5L6 5 1.5 8.5" stroke="#7fd99a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="ty" style="position: absolute; left: 21px; top: 17px; width: 0px; height: 4px; border-radius: 2px; background: #efe4ff; box-sizing: border-box; "></div><div class="out"><i class="line" style="left: 21px; top: 28px; width: 54px; "></i><i class="line" style="left: 21px; top: 37px; width: 47px; "></i><i class="line" style="left: 21px; top: 46px; width: 53px; "></i></div></div>
+</div>
+</body>
+</html>

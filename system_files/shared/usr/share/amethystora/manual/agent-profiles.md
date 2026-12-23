@@ -20,7 +20,10 @@ ame agent profile list              # the profiles, and what each one holds
 
 ## Which profile a folder uses
 
-Tell Amethystora once that a folder uses a profile. Every agent started in it, or in a folder below it, gets that profile.
+Tell Amethystora once that a folder uses a profile. Every agent started in it, or in a folder below it, gets that
+profile.
+
+![Each folder has its own account](media/agent-profile-folder.webm)
 
 ```bash
 ame agent profile use work ~/code/client   # this folder and everything under it
@@ -44,34 +47,41 @@ folder, and `ame agent profile use default FOLDER` puts it back on the home's pr
 
 An agent reads a key such as `ANTHROPIC_API_KEY` before its own login, so a key exported in your shell would send a
 launch on `work` to the account the key belongs to. On any profile but `default`, an agent is therefore started without
-its own key variables (for Claude Code `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`, for
-Codex `OPENAI_API_KEY` and `CODEX_API_KEY`), and a line at its start says which it left out. It uses the profile's own
-login. To work with a key, start the agent on `default`, where your environment reaches it as it always did.
+its own key variables, uses the profile's login, and says at its start which it left out:
+
+- Claude Code: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`
+- Codex: `OPENAI_API_KEY` and `CODEX_API_KEY`
+
+To work with a key, start the agent on `default`, where your environment reaches it.
 
 ## Two at once
 
-A profile belongs to one launch and nothing wider. No file says which profile is "current", so two terminals can run two
-accounts at the same moment, and a running agent never changes account.
+Two terminals can run two accounts at the same moment, and a running agent never changes account: a profile belongs to
+one launch, and no file says which is "current".
+
+![Two accounts side by side](media/agent-profile-two.webm)
 
 ```bash
 ame agent profile terminal work ~/code/client   # a terminal in that folder, on that profile
 ame agent profile running                       # the sessions running now, and the profile of each
 ```
 
-`ame agent profile terminal` opens a split of the terminal you typed it in when that terminal can be asked for one
-(tmux, or kitty with remote control turned on in your own kitty.conf), and otherwise a terminal of its own. In a
-kitty one, `Ctrl+Shift+Return` splits it into another terminal on the same profile, in the folder you are in now;
-`Ctrl+Shift+T` and `Ctrl+Shift+N` do the same as a tab and as a window. In any other terminal those keys open a
-plain one, as before. Which profile that is comes from how kitty started the window, never from what runs in it,
-and a link you open from there, or another app it starts, is not on the profile. If the profile was removed since,
-nothing opens and kitty says why. While a sandboxed agent works in its own `/tmp`, the new terminal opens in the
-folder of the shell that started it instead. Such a terminal starts kitty itself, so the options of your own
-`kitty.desktop` launcher (in `~/.local/share/applications`) are not used for it; put them in your kitty.conf.
+- **Where it opens:** `ame agent profile terminal` splits the terminal you typed it in when that terminal can be asked
+  for one (tmux, or kitty with remote control turned on in your own kitty.conf), and otherwise opens one of its own.
+- **More on the same profile:** in a kitty one, `Ctrl+Shift+Return` splits it, `Ctrl+Shift+T` opens a tab and
+  `Ctrl+Shift+N` a window, in the folder you are in now. In any other terminal those keys open a plain one.
+- **Only the terminals follow.** The profile comes from how kitty started the window, never from what runs in it. A link
+  you open from there, or another app it starts, is not on the profile.
+- **If the profile was removed since,** nothing opens and kitty says why.
+- **While a sandboxed agent works in its own `/tmp`,** the new terminal opens in the folder of the shell that started
+  it.
+- **Your own `kitty.desktop` launcher** (in `~/.local/share/applications`) is not used, so put its options in your
+  kitty.conf.
 
 ### Switching a terminal in place
 
-A terminal of `ame agent profile terminal` can move to another profile without opening a new one: type
-`agent-profile NAME` in it.
+A terminal of `ame agent profile terminal` can move to another profile without opening a new one: type `agent-profile
+NAME` in it, in bash, zsh or fish.
 
 ```bash
 agent-profile personal   # this terminal on personal from now on
@@ -79,13 +89,14 @@ agent-profile default    # on the home's
 agent-profile            # say which
 ```
 
-It works in bash, zsh and fish, with the [hook](#in-your-shell) on or off. Agents already running keep their account;
-those you start after it use the new profile, and the prompt says so. On any profile but `default` the agents' key
-variables go, as when the terminal opened, and going back to `default` does not bring them back: open a new terminal for a
-key. `Ctrl+Shift+Return`, `T` and `N` still open a terminal on the profile the window was started on, never the one it was
-switched to.
+- **Agents already running keep their account.** Those you start after it use the new profile, and the prompt says so.
+- **Key variables go** on any profile but `default`, and going back to `default` does not bring them back: open a new
+  terminal for a key.
+- **`Ctrl+Shift+Return`, `T` and `N`** still open a terminal on the profile the window was started on, never the one it
+  was switched to.
 
-The question you ask in the [pill](agent-desktop.md#asking-in-the-pill) goes to `default`, or to the profile `ame agent profile ask NAME` names, never to the focused window's.
+The [hook](#in-your-shell) can be on or off. The question you ask in the [pill](agent-desktop.md#asking-in-the-pill)
+goes to `default`, or to the profile `ame agent profile ask NAME` names, never to the focused window's.
 
 The terminal's title says which one it is, such as **Claude Code · work**. Started from the key or the menu, which have
 no folder, the launcher asks which profile when you have more than one.
@@ -104,14 +115,9 @@ available on a profile for them.
 
 ## In your shell
 
-`ame agent profile hook on` makes your shell follow the folder. The prompt shows `agent work`, and `claude`, `codex` and
-the others you type there go through that folder's profile (and its [sandbox](agent-sandbox.md)), worked out when each
-command starts: a profile or a sandbox you give the folder you are in holds for the next command, with no need to change
-folder. It works in bash, zsh and fish, and is off until you turn it on.
-
-When the choice cannot be made, because `~/.config/amethystora/agent-profiles.json` or `agent-sandbox.json` cannot be
-read or the folder's profile is gone, the prompt shows `agent ?`, the shell says why once, and an agent typed there does
-not start until it is fixed.
+`ame agent profile hook on` makes your shell follow the folder, in bash, zsh and fish; it is off until you turn it on.
+The prompt shows `agent work`, and `claude`, `codex` and the others you type there go through that folder's profile and
+[sandbox](agent-sandbox.md). A profile or a sandbox you give the folder holds from the next command.
 
 ```bash
 agent-profile work   # pin this shell to a profile
@@ -119,23 +125,25 @@ agent-profile off    # let the folder decide again
 agent-profile        # say which
 ```
 
-With the hook off, `agent-profile` is there only in a terminal of `ame agent profile terminal`, and `off` is refused
-there: nothing follows the folder, so use `agent-profile default` instead.
-
-`command claude` goes round the hook: it is a convenience, not a lock. A terminal opened with
-`ame agent profile terminal` starts without the agents' key variables; with the hook off, a key your own shell files set
-again is still seen by an agent you type there.
+- **`agent ?` in the prompt** means the choice cannot be made: `~/.config/amethystora/agent-profiles.json` or
+  `agent-sandbox.json` cannot be read, or the folder's profile is gone. The shell says why once, and an agent typed
+  there does not start until it is fixed.
+- **With the hook off,** `agent-profile` is there only in a terminal of `ame agent profile terminal`, and `off` is
+  refused there: use `agent-profile default` instead. A key your own shell files set again is still seen by an agent you
+  type there.
+- **It is a convenience, not a lock:** `command claude` goes round it.
 
 ## What it does not do
 
 - **A profile does not share one subscription between people.** Each is a login of its own, with whatever its maker's
   terms say about that. Use it for your own accounts.
-- **An agent never changes account by itself.** It cannot make, pick or switch a profile (`agent-profile NAME` included),
-  and cannot set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` for itself: Amethystora's tools refuse it. It may say which profile a folder uses
-  (`ame agent profile which`).
-- **A login protected in the [Vault](vault.md) is shared by the terminals that use it.** Each terminal asks you, as the
-  first did. The login stays open for as long as any of them runs, and is sealed again when the last has ended, which may be after the first terminal has its prompt back. If the
-  vault is closed by then, a notice says so and the login waits in memory until you open it.
+- **An agent never changes account by itself.** It cannot make, pick or switch a profile (`agent-profile NAME`
+  included), or set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` for itself: Amethystora's tools refuse it. It may say which
+  profile a folder uses (`ame agent profile which`).
+- **A login protected in the [Vault](vault.md) is shared by the terminals that use it.** Each asks you, as the first
+  did. The login stays open for as long as any of them runs, even after the first has its prompt back, and is sealed
+  again when the last has ended. If the vault is closed by then, a notice says so and the login waits in memory until
+  you open it.
 - **Nothing of it is in the [setup file](setup.md):** a profile holds logins, which a shared file must not.
 
 [Security](security.md) reads every profile's agent settings as it reads the home's, and a finding names the profile in

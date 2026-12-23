@@ -40,19 +40,18 @@ preview of each. `amethystora-control welcome` opens it again, and Control has e
 
 ## How this manual works
 
-Read it front to back the first time; each page ends with a link to the next. After that, search:
-`Ctrl+K` or `/` jumps to the search box, and the results go straight to the section you need.
+Read it front to back the first time; each page ends with a link to the next. After that, search: `Ctrl+K` or `/`
+jumps to the search box, and the results go straight to the section you need.
 
 - **Start here**: a new machine ready, and how to install.
-- **The desktop**: everything you touch every day, from getting around and the hotkeys to themes, the
-  terminal, web apps and the agent.
+- **The desktop**: what you touch every day, from the hotkeys to themes, the terminal, web apps and the agent.
 - **Software**: installing anything, from apps to developer toolchains, without damaging the system.
 - **The system**: updates, security and hardware.
 - **Help**: where to look when something is wrong.
 
-This page opens by itself at your first login, and only then. `Super+F1` opens the manual from anywhere,
-and so does "Manual" in the Amethystora menu (`Super+Alt+Space`). In a terminal, `amethystora-manual`
-opens it and `amethystora-manual keybindings` goes straight to a page.
+`Super+F1` opens the manual from anywhere, and so does "Manual" in the Amethystora menu (`Super+Alt+Space`). In a
+terminal, `amethystora-manual` opens it and `amethystora-manual keybindings` goes straight to a page. This page opens by
+itself at your first login, and only then.
 
 ## What is yours and what is the image's
 

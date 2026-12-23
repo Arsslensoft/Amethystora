@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A file you already have: another with the same name arrives, yours stays, and it lands beside it */
+.art { --loop: 4s; --poster: 0.7; }
+.come { animation-name: come; }
+@keyframes come { 0%, 10% { transform: translate(-74px, 0); opacity: 0; } 18% { transform: translate(-64px, 0); opacity: 1; } 36% { transform: translate(-22px, 0); opacity: 1; } 41% { transform: translate(-28px, -10px); opacity: 1; } 52% { transform: translate(20px, -22px); opacity: 1; } 62%, 90% { transform: translate(42px, 0); opacity: 1; } 96% { transform: translate(42px, 0); opacity: 0; } 100% { transform: translate(-74px, 0); opacity: 0; } }
+.stay { animation-name: stay; }
+@keyframes stay { 0%, 34% { transform: none; } 38% { transform: translateX(3px); } 44%, 100% { transform: none; } }
+.g { animation-name: g; }
+@keyframes g { 0%, 64% { transform: scale(0); } 70%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win " style="left: 44px; top: 18px; width: 96px; height: 78px; "></div>
+  <div class="stay" style="position: absolute; left: 58px; top: 40px; width: 28px; height: 36px; border-radius: 3px; background: #b37df9; box-sizing: border-box; "><i class="line" style="left: 5px; top: 8px; width: 18px; background: #fff;"></i><i class="line" style="left: 5px; top: 16px; width: 11px; background: #fff;"></i><i class="line" style="left: 5px; top: 24px; width: 17px; background: #fff;"></i></div>
+  <div class="come" style="position: absolute; left: 58px; top: 40px; width: 28px; height: 36px; border-radius: 3px; background: #6fd3e0; box-sizing: border-box; "><i class="line" style="left: 5px; top: 8px; width: 18px; background: #fff;"></i><i class="line" style="left: 5px; top: 16px; width: 11px; background: #fff;"></i><i class="line" style="left: 5px; top: 24px; width: 17px; background: #fff;"></i></div>
+  <svg class="g" style="position: absolute; left: 78px; top: 68px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="g" style="position: absolute; left: 120px; top: 68px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

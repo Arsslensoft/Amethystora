@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Quick settings on a short screen: the tiles and sliders scroll with their edges fading, and the row at the bottom stays */
+.art { --loop: 4s; --poster: 0.5; }
+.menu { left: 24px; top: 6px; width: 102px; height: 100px; background: #33264d; }
+.view { position: absolute; left: 6px; top: 4px; width: 88px; height: 66px; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 12px, #000 52px, transparent); mask-image: linear-gradient(transparent, #000 12px, #000 52px, transparent); }
+.list { position: absolute; left: 0; top: 0; width: 88px; height: 130px; animation-name: list; }
+@keyframes list { 0%, 14% { transform: none; } 44%, 60% { transform: translateY(-56px); } 90%, 100% { transform: none; } }
+.tile { position: absolute; width: 42px; height: 17px; border-radius: 9px; }
+.tile b { position: absolute; left: 5px; top: 4.5px; width: 8px; height: 8px; border-radius: 50%; background: #efe4ff; }
+.track { position: absolute; left: 4px; width: 80px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+.track b { position: absolute; left: 0; top: 0; width: 48px; height: 4px; border-radius: 2px; background: #b37df9; }
+.track u { position: absolute; left: 44px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: #efe4ff; }
+.foot { position: absolute; left: 6px; top: 74px; width: 88px; height: 19px; border-radius: 9px; background: rgba(0, 0, 0, 0.28); display: flex; align-items: center; justify-content: space-around; }
+.foot b { width: 11px; height: 11px; border-radius: 50%; background: #dcbcff; }
+.f { width: 9px; height: 9px; animation-name: f; }
+@keyframes f { 0%, 12% { transform: translateY(26px); opacity: 0.9; } 44%, 60% { transform: translateY(-14px); opacity: 0.9; } 90%, 100% { transform: translateY(26px); opacity: 0.9; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane menu"><div class="view"><div class="list"><i class="tile" style="left: 0px; top: 4px; background: #b37df9"><b></b></i><i class="tile" style="left: 46px; top: 4px; background: rgba(255, 255, 255, 0.16)"><b></b></i><i class="tile" style="left: 0px; top: 25px; background: rgba(255, 255, 255, 0.16)"><b></b></i><i class="tile" style="left: 46px; top: 25px; background: rgba(255, 255, 255, 0.16)"><b></b></i><i class="tile" style="left: 0px; top: 46px; background: rgba(255, 255, 255, 0.16)"><b></b></i><i class="tile" style="left: 46px; top: 46px; background: #b37df9"><b></b></i><i class="tile" style="left: 0px; top: 67px; background: #b37df9"><b></b></i><i class="tile" style="left: 46px; top: 67px; background: rgba(255, 255, 255, 0.16)"><b></b></i><i class="track" style="top: 95px"><b></b><u></u></i><i class="track" style="top: 111px"><b></b><u></u></i></div></div><div class="foot"><b></b><b></b><b></b><b></b></div></div>
+  <i class="dot f" style="left: 131px; top: 40px"></i><i class="dot f" style="left: 139px; top: 44px"></i>
+</div>
+</body>
+</html>

@@ -105,6 +105,24 @@ if wanted memory; then
     fi
 fi
 
+# --- the kernel's clock: off the processor's own (tsc), each look at the time takes microseconds and not nanoseconds, in every
+# program. A virtual machine's clock is its host's business.
+if wanted slow-clock && ! grep -qw hypervisor /proc/cpuinfo; then
+    clock="$(cat /sys/devices/system/clocksource/clocksource0/current_clocksource 2>/dev/null)"
+    if [[ "${clock}" == hpet || "${clock}" == acpi_pm ]]; then
+        case "$(t /usr/libexec/amethystora-clock-sync status --json |
+            jq -r 'if .mode == "sync" then (if .ran then "ran" else "not-run" end) elif .mode == "hung" or .mode == "failed" then "stopped" elif .can then "can" else "" end' 2>/dev/null)" in
+            can) more="; ame system clock-sync on can put it right at the next start" ;;
+            ran) more="; ame system clock-sync ran at this start, so a deep sleep since then undid it, or the correction did not hold" ;;
+            not-run) more="; ame system clock-sync is on but did not run at this start" ;;
+            stopped) more="; ame system clock-sync turned itself off after starts that did not finish" ;;
+            *) more="" ;;
+        esac
+        found slow-clock warning playbook/slow-machine \
+            "The kernel gave up the processor's own clock for ${clock}, which is far slower to read: every program that asks the time often is slowed${more}"
+    fi
+fi
+
 # --- how long it takes to start: what amethystora-start-times measured, and what it says changed ------------------
 # Two reads of five seconds at most, the second only when it did get slower; nothing here if it is not measuring any more
 if wanted slow-start; then

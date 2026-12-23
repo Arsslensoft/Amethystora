@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Just dismissed: a notification is closed by mistake, waits below with the time it has left, and is opened from there */
+.art { --loop: 4.8s; --poster: 0.52; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.n { position: absolute; left: 14px; width: 122px; height: 25px; border-radius: 8px; background: #3b2e57; }
+.x { position: absolute; right: 6px; top: 6px; width: 13px; height: 13px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.x svg { position: absolute; left: 0; top: 0; }
+.a { top: 8px; animation-name: a; }
+@keyframes a { 0%, 20% { transform: none; opacity: 1; } 30%, 92% { transform: translateX(120px); opacity: 0; } 93% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.b { top: 37px; animation-name: b; }
+@keyframes b { 0%, 28% { transform: none; } 38%, 92% { transform: translateY(-29px); } 100% { transform: none; } }
+.sep { position: absolute; left: 14px; top: 69px; width: 122px; border-top: 1.5px dashed rgba(220, 188, 255, 0.45); }
+.c { top: 76px; background: #2a2040; animation-name: c; }
+@keyframes c { 0%, 30% { transform: translateY(14px); opacity: 0; } 40%, 64% { transform: none; opacity: 1; background: #2a2040; } 70%, 92% { transform: none; opacity: 1; background: #9148f0; } 100% { transform: translateY(14px); opacity: 0; background: #2a2040; } }
+.left { animation-name: left; animation-timing-function: linear; }
+@keyframes left { 0%, 38% { stroke-dashoffset: 0; } 92%, 98% { stroke-dashoffset: 20; } 100% { stroke-dashoffset: 0; } }
+@keyframes hand { 0% { transform: translate(118px, 50px); } 14% { transform: translate(121px, 18px); } 19% { transform: translate(121px, 18px) scale(0.8); } 26%, 40% { transform: translate(121px, 18px); } 58% { transform: translate(74px, 88px); } 65% { transform: translate(74px, 88px) scale(0.8); } 72%, 88% { transform: translate(74px, 88px); } 100% { transform: translate(118px, 50px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="n b"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #6fd3e0"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i></div><div class="n a"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #e8c06a"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i><i class="x"><svg width="13" height="13" stroke="#fff" stroke-width="1.800" stroke-linecap="round"><path d="M4.500 4.500L8.500 8.500M8.500 4.500L4.500 8.500"/></svg></i></div>
+  <i class="sep"></i><div class="n c"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #e8c06a"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i><svg style="position: absolute; right: 7px; top: 5px" width="14" height="14" fill="none" stroke-width="2.500"><circle cx="7" cy="7" r="5" stroke="rgba(255,255,255,0.2)"/><circle class="left" cx="7" cy="7" r="5" stroke="#e8c06a" stroke-dasharray="31.400" transform="rotate(-90 7 7)"/></svg></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

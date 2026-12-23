@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Measure anything: lines run from the pointer to the edges around it, with the gap as a number, and a click copies it */
+.art { --loop: 4.2s; --poster: 0.6; }
+.l { left: 6px; top: 12px; width: 46px; height: 88px; } .r { left: 112px; top: 12px; width: 46px; height: 88px; } .t { left: 58px; top: -30px; width: 48px; height: 50px; } .d { left: 58px; top: 92px; width: 48px; height: 50px; }
+.h, .v { position: absolute; background: #6fd3e0; }
+.h { left: 53px; top: 58px; width: 58px; height: 2px; animation-name: h; transform-origin: 50% 50%; } .v { left: 81px; top: 21px; width: 2px; height: 70px; animation-name: v; transform-origin: 50% 53%; }
+@keyframes h { 0%, 20% { transform: scaleX(0); } 28%, 90% { transform: none; } 98%, 100% { transform: scaleX(0); } }
+@keyframes v { 0%, 20% { transform: scaleY(0); } 28%, 90% { transform: none; } 98%, 100% { transform: scaleY(0); } }
+.n { position: absolute; left: 86px; top: 36px; padding: 0 5px; height: 16px; border-radius: 5px; background: #6fd3e0; color: #1a1226; font-size: 10px; font-weight: 700; display: flex; align-items: center; animation-name: n; }
+@keyframes n { 0%, 26% { opacity: 0; transform: scale(0.5); background: #6fd3e0; } 33%, 56% { opacity: 1; transform: none; background: #6fd3e0; } 61% { opacity: 1; transform: scale(1.15); background: #7fd99a; } 67%, 90% { opacity: 1; transform: none; background: #7fd99a; } 96%, 100% { opacity: 0; transform: none; background: #7fd99a; } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0% { transform: translate(120px, 100px) scale(1); opacity: 0; } 6% { transform: translate(116px, 98px) scale(1); opacity: 1; } 18%, 56% { transform: translate(80px, 57px) scale(1); opacity: 1; } 60% { transform: translate(80px, 57px) scale(0.8); opacity: 1; } 66%, 88% { transform: translate(80px, 57px) scale(1); opacity: 1; } 96%, 100% { transform: translate(84px, 70px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win l"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 26.88px"></i><i class="line" style="left: 6px; top: 30px; width: 32px"></i><i class="line" style="left: 6px; top: 38px; width: 26.88px"></i><i class="line" style="left: 6px; top: 46px; width: 32px"></i><i class="line" style="left: 6px; top: 54px; width: 26.88px"></i><i class="line" style="left: 6px; top: 62px; width: 32px"></i><i class="line" style="left: 6px; top: 70px; width: 26.88px"></i></div><div class="win r"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 26.88px"></i><i class="line" style="left: 6px; top: 30px; width: 32px"></i><i class="line" style="left: 6px; top: 38px; width: 26.88px"></i><i class="line" style="left: 6px; top: 46px; width: 32px"></i><i class="line" style="left: 6px; top: 54px; width: 26.88px"></i><i class="line" style="left: 6px; top: 62px; width: 32px"></i><i class="line" style="left: 6px; top: 70px; width: 26.88px"></i></div><div class="win t"></div><div class="win d"></div><i class="h"></i><i class="v"></i><span class="n">58×70</span><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A document's fingerprint goes into the vault, a signature comes out, and a signed copy stands beside the first */
+.art { --loop: 4.4s; --poster: 0.8; }
+.safe { position: absolute; box-sizing: border-box; border-radius: 10px; background: #2b2140; border: 2.5px solid #b37df9; }
+.d { top: 12px; width: 40px; height: 52px; }
+.d1 { left: 12px; }
+.d2 { left: 98px; border-color: #7fd99a; animation-name: d2; }
+@keyframes d2 { 0%, 56% { opacity: 0; transform: translateX(-20px); } 66%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.safe { left: 53px; top: 64px; width: 44px; height: 38px; animation-name: s; }
+@keyframes s { 0%, 26% { transform: none; } 31% { transform: scale(1.1); } 36%, 100% { transform: none; } }
+.key { position: absolute; left: 7px; top: 11px; }
+.fp { left: 27px; top: 34px; background: #6fd3e0; animation-name: fp; }
+@keyframes fp { 0%, 6% { transform: scale(0); opacity: 1; } 12% { transform: scale(1); opacity: 1; } 28% { transform: translate(42px, 42px); opacity: 1; } 32%, 100% { transform: translate(42px, 42px) scale(0); opacity: 0; } }
+.sg { position: absolute; left: 112px; top: 44px; width: 20px; height: 14px; animation-name: sg; }
+@keyframes sg { 0%, 38% { transform: translate(-46px, 32px) scale(0); } 44% { transform: translate(-40px, 26px) scale(1); } 58%, 90% { transform: none; } 97%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win d d1"><i class="line" style="left: 6px; top: 13px; width: 26px"></i><i class="line" style="left: 6px; top: 20px; width: 20px"></i><i class="line" style="left: 6px; top: 27px; width: 26px"></i><i class="line" style="left: 6px; top: 34px; width: 16px"></i></div><div class="win d d2"><i class="line" style="left: 6px; top: 13px; width: 26px"></i><i class="line" style="left: 6px; top: 20px; width: 20px"></i><i class="line" style="left: 6px; top: 27px; width: 26px"></i></div><div class="safe"><svg class="key" viewBox="0 0 26 14" width="26"><circle cx="6" cy="7" r="4.5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M10.5 7H24M19 7V12M23.5 7V11" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round"/></svg></div><i class="dot fp"></i><svg class="sg" viewBox="0 0 20 14"><path d="M1 10C4 0 7 0 6 7S9 13 11 6 14 4 14 8 17 10 19 7" fill="none" stroke="#b37df9" stroke-width="2.6" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

@@ -11,6 +11,13 @@ back to the newest. A notification at login says you are on the previous version
 
 ![The second entry at the boot menu](media/boot-menu-rollback.webm)
 
+**The menu is skipped after a start that worked**, and shows itself after one that did not reach the desktop. To see it
+anyway:
+
+- **From the desktop:** hold `Alt` in the restart dialog and choose **Boot Options**, or run
+  `systemctl reboot --boot-loader-menu=60`, which leaves you a minute to choose.
+- **When the desktop does not come up:** turn the computer off while it starts, and on again.
+
 To stay on the previous system from a terminal, make it the default and restart:
 
 ```bash
@@ -34,30 +41,34 @@ moment. It is off until you turn it on, in Control's **If an update does not sta
 
 ### How it counts
 
-After an update, the boot menu counts the new system's tries: three, or five on an encrypted disk, since powering off at
-the passphrase counts as one. A start is good once the desktop is up (a login screen or a session on the screen); the
-count is then gone, so a computer that started fine has nothing left that could send it back. Switching off before the
-desktop is up counts as a failed try, on purpose or not. With no tries left, it starts the system it ran before, makes
-that the default, and a notification says so at login.
+After an update, the boot menu counts the new system's tries: three, or five on an encrypted disk, since powering off at the
+passphrase counts as one.
+
+- **A start is good** once the desktop is up (a login screen or a session on the screen); the count is then gone.
+- **Switching off before the desktop is up** counts as a failed try, on purpose or not.
+- **With no tries left**, it starts the system it ran before, makes that the default, and a notification says so at login.
 
 ### While it waits, the apps wait too
 
-The automatic update then waits for a newer image than the one that did not start, and since it is one update for the
-system, Flatpak apps and Homebrew, their updates wait with it, for days at most. To go on at once, press **Update now**
-in System Updates (the notification has **Open System Updates**) or run `ame update`: they update the apps, and try the
-image that did not start again if it is still the newest. `ame update boot-guard off` also lets the automatic update go
-on.
+The automatic update then waits for a newer image than the one that did not start, for days at most. It is one update for the
+system, Flatpak apps and Homebrew, so their updates wait with it.
+
+To go on at once, press **Update now** in System Updates (the notification has **Open System Updates**) or run `ame update`.
+Either updates the apps, and tries the image that did not start again if it is still the newest. `ame update boot-guard off`
+also lets the automatic update go on.
 
 ### What it does not cover
 
-Only the system is swapped: your home, apps and settings are not touched, and the failed update stays as the second
-boot menu entry until the next one replaces it. It does not run where `/boot` is mirrored or on btrfs (the boot menu
-cannot write its count there), nor on a [sealed image](streams.md#sealed-images). A system that starts but misbehaves
-after login is not seen as failed: [roll back](rolling-back.md) by hand then.
+- **Only the system is swapped**: your home, apps and settings are not touched, and the failed update stays as the second
+  boot menu entry until the next one replaces it.
+- **It does not run** where `/boot` is mirrored or on btrfs (the boot menu cannot write its count there), nor on a
+  [sealed image](streams.md#sealed-images).
+- **A system that starts but misbehaves after login** is not seen as failed: [roll back](rolling-back.md) by hand then.
 
 ## Holding on to one build
 
-Every build also has a tag of its own, such as `stable-44.20260922`, from the version in the release notes. Switching to
-it ([switching streams](streams.md#switching-streams-and-images)) holds the machine on that build while you wait for a
-fix. It then receives no system updates, while apps and command line tools still update; System Updates and
+Every build also has a tag of its own, such as `stable-44.20260922`, from the version in the release notes. Switching to it
+([switching streams](streams.md#switching-streams-and-images)) holds the machine on that build while you wait for a fix.
+
+It then receives **no system updates**, while apps and command line tools still update. System Updates and
 `ame security status` remind you, and the second prints the command that goes back to following the stream.

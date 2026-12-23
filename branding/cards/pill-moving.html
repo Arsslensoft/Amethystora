@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Everything moving: a download, a copy and a file for the phone fill one ring in the pill, whose card lists each */
+.art { --loop: 4.4s; --poster: 0.5; }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 26px; background: rgba(255, 255, 255, 0.07); }
+.pill { position: absolute; left: 46px; top: 3px; width: 58px; height: 20px; border-radius: 10px; background: #3b2a5c; }
+.pill .line { left: 26px; top: 8px; width: 22px; background: #efe4ff; }
+.ring { position: absolute; left: 50px; top: 5px; }
+.go { animation-name: go; animation-timing-function: linear; }
+@keyframes go { 0%, 8% { stroke-dashoffset: 38; stroke: #b37df9; } 76% { stroke-dashoffset: 0; stroke: #b37df9; } 80%, 94% { stroke-dashoffset: 0; stroke: #7fd99a; } 100% { stroke-dashoffset: 38; stroke: #7fd99a; } }
+.card { left: 20px; top: 33px; width: 110px; height: 72px; background: #33264d; }
+.r { position: absolute; left: 8px; width: 92px; height: 18px; }
+.r svg { position: absolute; left: 0; top: 1px; }
+.r u { position: absolute; left: 24px; top: 6px; width: 62px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); }
+.r u b { position: absolute; left: 0; top: 0; height: 6px; border-radius: 3px; animation-timing-function: linear; }
+.f0 { animation-name: f0; } .f1 { animation-name: f1; } .f2 { animation-name: f2; }
+@keyframes f0 { 0%, 8% { width: 6px; } 44%, 94% { width: 62px; } 100% { width: 6px; } }
+@keyframes f1 { 0%, 8% { width: 6px; } 76%, 94% { width: 62px; } 100% { width: 6px; } }
+@keyframes f2 { 0%, 8% { width: 6px; } 60%, 94% { width: 62px; } 100% { width: 6px; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div><div class="pill"><i class="line"></i></div><svg class="ring" width="16" height="16" fill="none" stroke-width="3"><circle cx="8" cy="8" r="6" stroke="rgba(255,255,255,0.2)"/><circle class="go" cx="8" cy="8" r="6" stroke-dasharray="38" transform="rotate(-90 8 8)"/></svg>
+  <div class="pane card"><div class="r" style="top: 6px"><svg width="16" height="16" fill="none" stroke="#6fd3e0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3V11M4.500 8L8 11.500 11.500 8M4 14H12"/></svg><u><b class="f0" style="background: #6fd3e0"></b></u></div><div class="r" style="top: 26px"><svg width="16" height="16" fill="none" stroke="#e8c06a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3H9L12 6V14H4Z"/></svg><u><b class="f1" style="background: #e8c06a"></b></u></div><div class="r" style="top: 46px"><svg width="16" height="16" fill="none" stroke="#b37df9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.500H11V14H5ZM7.500 12H8.500"/></svg><u><b class="f2" style="background: #b37df9"></b></u></div></div>
+</div>
+</body>
+</html>

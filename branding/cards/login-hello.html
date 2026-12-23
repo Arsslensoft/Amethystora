@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The first login: a greeting is written by hand, three in turn, and then the looks to pick from */
+.art { --loop: 5.4s; --poster: 0.13; }
+svg { position: absolute; left: 0; top: 14px; }
+.gem { position: absolute; left: 0; top: 0; width: 150px; height: 112px; background: radial-gradient(circle at 75px 50px, rgba(145, 72, 240, 0.5), transparent 62px); animation-name: gem; }
+@keyframes gem { 0% { opacity: 0.3; } 40% { opacity: 1; } 72%, 92% { opacity: 0; } 100% { opacity: 0.3; } }
+.h0 { stroke-dasharray: 260; animation-name: h0; }
+@keyframes h0 { 0%, 2% { stroke-dashoffset: 260; opacity: 0; } 3% { opacity: 1; } 19%, 21% { stroke-dashoffset: 0; opacity: 1; } 25%, 99% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 260; opacity: 0; } }
+.h1 { stroke-dasharray: 260; animation-name: h1; }
+@keyframes h1 { 0%, 25% { stroke-dashoffset: 260; opacity: 0; } 26% { opacity: 1; } 42%, 44% { stroke-dashoffset: 0; opacity: 1; } 48%, 99% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 260; opacity: 0; } }
+.h2 { stroke-dasharray: 260; animation-name: h2; }
+@keyframes h2 { 0%, 48% { stroke-dashoffset: 260; opacity: 0; } 49% { opacity: 1; } 65%, 67% { stroke-dashoffset: 0; opacity: 1; } 71%, 99% { stroke-dashoffset: 0; opacity: 0; } 100% { stroke-dashoffset: 260; opacity: 0; } }
+.look { position: absolute; top: 28px; width: 40px; height: 56px; border-radius: 8px; box-sizing: border-box; overflow: hidden; animation-name: look; }
+@keyframes look { 0%, 70% { opacity: 0; transform: translateY(16px); } 79%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.look b { position: absolute; left: 6px; right: 6px; top: 14px; height: 24px; border-radius: 4px; background: rgba(26, 18, 38, 0.65); }
+.look u { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.6); }
+.pick { box-shadow: 0 0 0 2.500px #efe4ff; }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="gem"></i><svg width="150" height="70" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path class="h0" d="M22 40C30 14 40 14 36 34C34 46 40 46 46 34C52 24 58 26 56 36C54 46 62 46 68 36C74 24 82 24 80 36C78 48 90 46 96 34C102 26 110 28 106 38C104 46 116 46 126 34"/></svg><svg width="150" height="70" fill="none" stroke="#dcbcff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path class="h1" d="M30 40C44 18 52 22 44 34C38 46 54 46 62 32C68 22 76 28 70 38C66 48 84 46 90 30C94 20 104 24 100 36C98 44 110 46 120 38"/></svg><svg width="150" height="70" fill="none" stroke="#6fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path class="h2" d="M26 30C34 20 44 24 42 36C40 48 52 46 56 32M56 32C60 18 70 22 66 36C64 48 78 46 84 34C90 22 98 24 98 34C98 46 110 46 122 30"/></svg><i class="look" style="left: 9px; background: linear-gradient(#9148f0, #3b2a5c)"><b></b><u></u></i><i class="look pick" style="left: 55px; background: linear-gradient(#6fd3e0, #2a4a6b)"><b></b><u></u></i><i class="look" style="left: 101px; background: linear-gradient(#e8c06a, #8c4a5c)"><b></b><u></u></i>
+</div>
+</body>
+</html>

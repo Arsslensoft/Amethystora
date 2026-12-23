@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Each folder has its own account: the agent takes the first one in one folder, the second in the other */
+.art { --loop: 4.6s; --poster: 0.84; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes ag { 0%, 4%, 100% { transform: none; opacity: 1; } 18%, 26% { transform: translate(-33px, 48px); opacity: 1; } 36%, 44% { transform: none; opacity: 1; } 58%, 66% { transform: translate(33px, 48px); opacity: 1; } 78% { transform: none; opacity: 1; } }
+@keyframes p1 { 0%, 17%, 100% { transform: scale(0); } 23% { transform: scale(1.2); } 26%, 92% { transform: none; } 98% { transform: scale(0); } }
+@keyframes p2 { 0%, 57%, 100% { transform: scale(0); } 63% { transform: scale(1.2); } 66%, 92% { transform: none; } 98% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg class="b" style="left: 14px; top: 48px; width: 56px; height: 56px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#9148f0"/></svg>
+  <svg class="b" style="left: 80px; top: 48px; width: 56px; height: 56px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#2f8fa0"/></svg>
+  <svg class="b" style="left: 64px; top: 8px; width: 22px; height: 22px; animation-name: ag" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#efe4ff"/></svg>
+  <i class="b" style="left: 52px; top: 44px; width: 24px; height: 24px; background: #dcbcff; border-radius: 24px; animation-name: p1"><svg class="b" style="left: 4.800000000000001px; top: 4.32px; width: 14.4px; height: 14.4px" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="#1a1226"/><path d="M2 23C2 16 7 14.5 12 14.5S22 16 22 23Z" fill="#1a1226"/></svg></i>
+  <i class="b" style="left: 118px; top: 44px; width: 24px; height: 24px; background: #6fd3e0; border-radius: 24px; animation-name: p2"><svg class="b" style="left: 4.800000000000001px; top: 4.32px; width: 14.4px; height: 14.4px" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="#1a1226"/><path d="M2 23C2 16 7 14.5 12 14.5S22 16 22 23Z" fill="#1a1226"/></svg></i>
+</div>
+</body>
+</html>

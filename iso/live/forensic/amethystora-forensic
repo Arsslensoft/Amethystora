@@ -47,7 +47,7 @@ MASK=(fstrim.timer fstrim.service btrfs-scrub@.timer btrfs-scrub@.service smartd
     amethystora-raid-mounts.service amethystora-raid-mounts.path amethystora-raid-scrub.service amethystora-raid-scrub.timer
     amethystora-disk-health.service amethystora-disk-health.timer amethystora-home-snapshot.service amethystora-home-snapshot.timer
     amethystora-integrity.service amethystora-integrity.timer amethystora-integrity.path amethystora-zram-recompress.service
-    amethystora-zram-recompress.timer amethystora-boot-guard.service amethystora-boot-guard-good.service
+    amethystora-zram-recompress.timer amethystora-boot-guard.service amethystora-boot-guard-good.service amethystora-clock-sync.service
     amethystora-update-check.service amethystora-update-check.timer amethystora-start-times.service
     amethystora-clamav-scan.service amethystora-clamav-scan.timer)
 

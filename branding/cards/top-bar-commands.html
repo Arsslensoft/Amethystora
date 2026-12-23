@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Everything the system does: a few words narrow the list of commands to one, Enter runs it, and the accent of a window changes */
+.art { --loop: 4.6s; --poster: 0.7; }
+.menu { left: 8px; top: 8px; width: 76px; height: 96px; background: #33264d; }
+.field { position: absolute; left: 7px; top: 8px; width: 60px; height: 14px; border-radius: 7px; background: rgba(0, 0, 0, 0.35); }
+.typed { position: absolute; left: 6px; top: 5px; height: 4px; border-radius: 2px; background: #efe4ff; animation-name: typed; animation-timing-function: linear; }
+@keyframes typed { 0%, 10% { width: 0; } 32%, 90% { width: 34px; } 98%, 100% { width: 0; } }
+.row { position: absolute; left: 7px; width: 60px; height: 14px; border-radius: 5px; }
+.row b { position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-radius: 3px; }
+.row u { position: absolute; left: 15px; top: 5px; height: 4px; border-radius: 2px; background: rgba(239, 228, 255, 0.5); max-width: 40px; }
+.r0 { top: 27px; animation-name: gone; } .r1 { top: 43px; animation-name: gone; } .r3 { top: 75px; animation-name: gone; }
+.r2 { top: 59px; animation-name: found; }
+@keyframes gone { 0%, 22% { opacity: 1; } 32%, 90% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes found { 0%, 28% { transform: none; background: transparent; } 40%, 48% { transform: translateY(-32px); background: rgba(179, 125, 249, 0.4); } 54%, 62% { transform: translateY(-32px); background: #9148f0; } 72%, 86% { transform: translateY(-32px); background: rgba(179, 125, 249, 0.4); opacity: 1; } 91% { transform: translateY(-32px); background: transparent; opacity: 0; } 92% { transform: none; background: transparent; opacity: 0; } 100% { transform: none; background: transparent; opacity: 1; } }
+.w { left: 92px; top: 8px; width: 50px; height: 58px; }
+.go { position: absolute; left: 7px; top: 37px; width: 34px; height: 12px; border-radius: 6px; animation-name: hue; }
+.tick { position: absolute; left: 7px; top: 15px; width: 12px; height: 12px; border-radius: 50%; animation-name: hue; }
+@keyframes hue { 0%, 58% { background: #b37df9; } 66%, 92% { background: #6fd3e0; } 100% { background: #b37df9; } }
+.enter { left: 92px; top: 76px; width: 50px; animation-name: press; }
+@keyframes press { 0%, 48% { background: rgba(255, 255, 255, 0.14); transform: none; } 54%, 62% { background: #9148f0; transform: translateY(2px); } 72%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane menu"><i class="field"><b class="typed"></b></i><i class="row r0"><b style="background: #6fd3e0"></b><u style="width: 40px"></u></i><i class="row r1"><b style="background: #e8c06a"></b><u style="width: 46px"></u></i><i class="row r2"><b style="background: #dcbcff"></b><u style="width: 36px"></u></i><i class="row r3"><b style="background: #7fd99a"></b><u style="width: 44px"></u></i></div>
+  <div class="win w"><i class="tick"></i><i class="line" style="left: 23px; top: 19px; width: 18px"></i><i class="go"></i></div>
+  <span class="cap enter">Enter</span>
+</div>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A USB stick that tells the truth: files go on being written after the copy, the pill turns green, and once the stick is put away it comes out */
+.art { --loop: 5.6s; --poster: 0.72; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 28px; background: rgba(255, 255, 255, 0.07); }
+.pill { position: absolute; left: 27px; top: 4px; width: 96px; height: 20px; border-radius: 10px; animation-name: pill; }
+@keyframes pill { 0%, 64% { background: #3b2a5c; } 70%, 92% { background: #2f6b4b; } 100% { background: #3b2a5c; } }
+.tr { position: absolute; left: 28px; top: 8px; width: 42px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.tr b { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; animation-name: tr; }
+@keyframes tr { 0%, 4% { width: 4px; background: #e8c06a; } 62% { width: 42px; background: #e8c06a; } 70%, 92% { width: 42px; background: #7fd99a; } 100% { width: 4px; background: #e8c06a; } }
+.pill svg { position: absolute; left: 7px; top: 3px; }
+.wait { animation-name: wait; } .ok { animation-name: ok; }
+@keyframes wait { 0%, 62% { opacity: 1; } 67%, 94% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ok { 0%, 64% { opacity: 0; } 70%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.pc { left: 8px; top: 40px; width: 62px; height: 60px; }
+.f { position: absolute; left: 28px; top: 62px; width: 14px; height: 17px; border-radius: 3px; background: #e8c06a; }
+.f1 { animation-name: f1; } .f2 { animation-name: f2; } .f3 { animation-name: f3; }
+@keyframes f1 { 0%, 4% { transform: none; opacity: 1; } 22% { transform: translateX(66px); opacity: 1; } 25%, 99% { transform: translateX(66px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+@keyframes f2 { 0%, 22% { transform: none; opacity: 1; } 40% { transform: translateX(66px); opacity: 1; } 43%, 99% { transform: translateX(66px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+@keyframes f3 { 0%, 40% { transform: none; opacity: 1; } 58% { transform: translateX(66px); opacity: 1; } 61%, 96% { transform: translateX(66px); opacity: 0; } 97% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.stick { position: absolute; left: 70px; top: 54px; animation-name: stick; }
+@keyframes ej { 0%, 78% { opacity: 1; transform: none; } 81% { opacity: 1; transform: scale(0.75); } 84%, 100% { opacity: 1; transform: none; } }
+.ej { left: auto !important; right: 8px; transform-origin: 6px 7px; animation-name: ej; }
+@keyframes hand { 0%, 62% { transform: translate(120px, 40px); opacity: 0; } 68% { opacity: 1; } 77% { transform: translate(107px, 13px); } 81% { transform: translate(107px, 13px) scale(0.8); } 85% { transform: translate(107px, 13px); opacity: 1; } 92%, 100% { transform: translate(120px, 30px); opacity: 0; } }
+@keyframes stick { 0%, 85% { transform: none; } 92%, 95% { transform: translateX(26px); } 100% { transform: none; } }
+.led { animation-name: led; }
+@keyframes led { 0%, 8% { fill: #e8c06a; } 14% { fill: #54456f; } 20% { fill: #e8c06a; } 26% { fill: #54456f; } 32% { fill: #e8c06a; } 38% { fill: #54456f; } 44% { fill: #e8c06a; } 50% { fill: #54456f; } 56%, 62% { fill: #e8c06a; } 70%, 94% { fill: #7fd99a; } 100% { fill: #e8c06a; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div><div class="pill"><svg class="wait" width="14" height="14" fill="none" stroke="#e8c06a" stroke-width="2.200" stroke-linecap="round"><circle cx="7" cy="7" r="5.500"/><path d="M7 4V7.300L9 8.500"/></svg><svg class="ok" width="14" height="14" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M2.500 7.500L5.800 10.800 11.800 3.800"/></svg><i class="tr"><b></b></i><svg class="ej" width="12" height="14" fill="#efe4ff"><path d="M6 2.500L11 8H1Z"/><rect x="1" y="9.500" width="10" height="2.200" rx="1"/></svg></div>
+  <svg class="stick" width="70" height="34"><rect x="0" y="9" width="14" height="16" rx="1.500" fill="#dcbcff"/><rect x="13" y="3" width="40" height="28" rx="7" fill="#9148f0"/><circle class="led" cx="44" cy="17" r="3.500"/></svg>
+  <div class="win pc"><i class="line" style="left: 8px; top: 48px; width: 44px"></i></div><i class="f f3"></i><i class="f f2"></i><i class="f f1"></i>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

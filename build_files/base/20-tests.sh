@@ -2781,6 +2781,18 @@ grep -qE '/var/home|\$\{?HOME|/home/|default=1' /usr/libexec/amethystora-boot-gu
 # bootupd's static configuration must still read custom.cfg after its entries, which is the only way in
 grep -qF 'custom.cfg' /usr/lib/bootupd/grub2-static/configs.d/41_custom.cfg
 bash /ctx/build_files/shared/test-boot-guard.sh
+# The processor's clocks put right before Linux (ame system clock-sync): off as the image ships, never on a sealed image, the
+# program there, signed and not the build for virtual machines, which sets the clocks wrong on purpose
+test ! -e /var/lib/amethystora/clock-sync
+grep -qxF 'ConditionPathExists=/var/lib/amethystora/clock-sync/mode' /usr/lib/systemd/system/amethystora-clock-sync.service
+grep -qxF 'ConditionPathExists=!/usr/share/amethystora/sealed' /usr/lib/systemd/system/amethystora-clock-sync.service
+grep -qF 'LOCK="${R}/run/amethystora/boot-cfg.lock"' /usr/libexec/amethystora-clock-sync
+CLOCK_PROGRAM="$(tr -d '\000' </usr/lib/amethystora/clock-sync/tscsync.efi | grep -aoE 'TscSyncResult|TEST BUILD|Amethystora (Kernel Module Signing Key|throwaway module key)' | sort -u)"
+grep -qx 'TscSyncResult' <<<"${CLOCK_PROGRAM}"
+grep -q '^Amethystora ' <<<"${CLOCK_PROGRAM}"
+grep -q 'TEST BUILD' <<<"${CLOCK_PROGRAM}" && false
+bash /ctx/build_files/shared/test-clock-sync.sh
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-clock-sync.service
 systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-boot-guard{,-good}.service
 systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-raid-{check,scrub}.{service,timer} \
     /usr/lib/systemd/system/amethystora-raid-{boot,mirror,mounts}.service /usr/lib/systemd/system/amethystora-raid-mounts.path
@@ -6793,6 +6805,7 @@ IMPORTANT_UNITS=(
     amethystora-raid-boot.service
     amethystora-boot-guard.service
     amethystora-boot-guard-good.service
+    amethystora-clock-sync.service
     amethystora-raid-mirror.service
     amethystora-zram-recompress.timer
   )

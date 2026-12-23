@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A quick note: over any window the keys open a small one, a line is typed, Enter puts it in the inbox */
+.art { --loop: 4.6s; --poster: 0.45; }
+.w { left: 8px; top: 6px; width: 134px; height: 74px; }
+.dim { opacity: 0.6; }
+.q { position: absolute; left: 30px; top: 24px; width: 90px; height: 30px; border-radius: 9px; background: #3b2a5c; border: 1.5px solid #b37df9; box-sizing: border-box; animation-name: q; }
+@keyframes q { 0%, 14% { opacity: 0; transform: scale(0.6); } 21%, 58% { opacity: 1; transform: none; } 72% { opacity: 1; transform: translate(50px, 38px) scale(0.12); } 75%, 99% { opacity: 0; transform: translate(50px, 38px) scale(0.12); } 100% { opacity: 0; transform: scale(0.6); } }
+.q i { position: absolute; left: 11px; top: 11px; height: 6px; border-radius: 3px; background: #efe4ff; animation-name: ty; }
+@keyframes ty { 0%, 24% { width: 0; } 48%, 98% { width: 62px; } 100% { width: 0; } }
+.in { position: absolute; left: 112px; top: 80px; animation-name: in; }
+@keyframes in { 0%, 70% { transform: none; } 76% { transform: scale(1.2); } 83%, 100% { transform: none; } }
+.one { position: absolute; left: 131px; top: 76px; width: 10px; height: 10px; border-radius: 50%; background: #7fd99a; animation-name: one; }
+@keyframes one { 0%, 72% { transform: scale(0); } 78%, 91% { transform: none; } 97%, 100% { transform: scale(0); } }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 7% { transform: none; background: rgba(255, 255, 255, 0.14); } 10%, 14% { transform: translateY(2px); background: #9148f0; } 20%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.keys { right: 44px; }
+.ent { animation-name: ent; }
+.k2 { position: absolute; left: 0; right: 44px; bottom: 7px; display: flex; justify-content: center; animation-name: k2; }
+.k2 .cap { position: relative; height: 18px; width: 52px; font-size: 9px; border-radius: 5px; animation-name: ent; }
+.keys { animation-name: k1; }
+@keyframes k1 { 0%, 22% { opacity: 1; } 27%, 92% { opacity: 0; } 98%, 100% { opacity: 1; } }
+@keyframes k2 { 0%, 27% { opacity: 0; } 32%, 84% { opacity: 1; } 90%, 100% { opacity: 0; } }
+@keyframes ent { 0%, 51% { transform: none; background: rgba(255, 255, 255, 0.14); } 54%, 58% { transform: translateY(2px); background: #9148f0; } 64%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w dim"><i class="line" style="left: 8px; top: 15px; width: 116px"></i><i class="line" style="left: 8px; top: 23px; width: 97.44px"></i><i class="line" style="left: 8px; top: 31px; width: 116px"></i><i class="line" style="left: 8px; top: 39px; width: 97.44px"></i><i class="line" style="left: 8px; top: 47px; width: 116px"></i><i class="line" style="left: 8px; top: 55px; width: 97.44px"></i><i class="line" style="left: 8px; top: 63px; width: 116px"></i></div><div class="q"><i></i></div><svg class="in" style="" width="26" height="24" viewBox="0 0 26 24"><path d="M3 13L6 3H20L23 13V21H3Z" fill="#5b4486"/><path d="M3 13H9Q9 17 13 17T17 13H23V21H3Z" fill="#b37df9"/></svg><i class="one"></i><div class="keys"><span class="cap">Super</span><span class="cap">Alt</span><span class="cap">N</span></div><div class="k2"><span class="cap">Enter</span></div>
+</div>
+</body>
+</html>

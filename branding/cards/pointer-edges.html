@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Screens of different heights: the pointer leans on the edge with no screen beside it, slides along it, and crosses */
+.art { --loop: 4.4s; --poster: 0.5; }
+.lean { animation-name: lean; }
+@keyframes lean { 0%, 22% { opacity: 0; } 28%, 42% { opacity: 1; } 48%, 100% { opacity: 0; } }
+.go { animation-name: go; }
+@keyframes go { 0%, 4% { transform: translate(-38px, 14px); opacity: 0; } 8% { transform: translate(-38px, 14px); opacity: 1; } 22%, 42% { transform: none; opacity: 1; } 58%, 63% { transform: translateY(37px); opacity: 1; } 78%, 90% { transform: translate(38px, 46px); opacity: 1; } 96% { transform: translate(38px, 46px); opacity: 0; } 100% { transform: translate(-38px, 14px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 8px; top: 8px; width: 78px; height: 88px; border-radius: 6px; background: linear-gradient(135deg, #3a2560, #1f1530); box-sizing: border-box; border: 2px solid #5a4a78;"></div>
+  <div class="" style="position: absolute; left: 32px; top: 96px; width: 30px; height: 5px; border-radius: 0px; background: #5a4a78; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 88px; top: 48px; width: 54px; height: 48px; border-radius: 6px; background: linear-gradient(135deg, #3a2560, #1f1530); box-sizing: border-box; border: 2px solid #5a4a78;"></div>
+  <div class="" style="position: absolute; left: 84px; top: 96px; width: 62px; height: 5px; border-radius: 3px; background: #5a4a78; box-sizing: border-box; "></div>
+  <div class="lean" style="position: absolute; left: 82px; top: 12px; width: 4px; height: 38px; border-radius: 2px; background: linear-gradient(transparent, #dcbcff, transparent); box-sizing: border-box; box-shadow: 0 0 10px #b37df9;"></div>
+  <svg class="go" style="position: absolute; left: 71px; top: 20px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

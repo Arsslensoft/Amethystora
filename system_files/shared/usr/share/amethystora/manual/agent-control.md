@@ -5,8 +5,11 @@ changed.
 
 ## Root commands
 
-When you let the agent make changes, a command it needs as root asks you first in the agent, then as an administrator
-chose in [Control](control.md)'s **AI agent** page, for every account:
+When you let the agent make changes, a command it needs as root asks you first in the agent, then for your password.
+
+![A root command waits for your password](media/agent-root-password.webm)
+
+How often is an administrator's choice in [Control](control.md)'s **AI agent** page, for every account:
 
 | Mode | What your password gives |
 | --- | --- |
@@ -15,8 +18,8 @@ chose in [Control](control.md)'s **AI agent** page, for every account:
 | **Every time** (`each`) | A password for every command |
 | **In a terminal** (`terminal`) | Each command opens in a terminal, where you read it and type your password for `sudo` |
 
-`ame agent root MODE` changes it. Every root command shows a notification and is written to the journal
-(`journalctl -t amethystora-agent-root`). A command that asks questions always opens in a terminal.
+`ame agent root MODE` changes it. Every root command shows a notification and is written to the journal (`journalctl -t
+amethystora-agent-root`). A command that asks questions always opens in a terminal.
 
 ## The lock
 

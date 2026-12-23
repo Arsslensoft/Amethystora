@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Two at once: two terminals work side by side, each signed in to its own account */
+.art { --loop: 4.2s; --poster: 0.7; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes a0 { 0%, 4%, 100% { width: 0; } 12%, 92% { width: 44px; } 96% { width: 0; } }
+@keyframes a1 { 0%, 18%, 100% { width: 0; } 26%, 92% { width: 32px; } 96% { width: 0; } }
+@keyframes a2 { 0%, 32%, 100% { width: 0; } 40%, 92% { width: 48px; } 96% { width: 0; } }
+@keyframes a3 { 0%, 46%, 100% { width: 0; } 54%, 92% { width: 26px; } 96% { width: 0; } }
+@keyframes a4 { 0%, 60%, 100% { width: 0; } 68%, 92% { width: 40px; } 96% { width: 0; } }
+@keyframes c0 { 0%, 11%, 100% { width: 0; } 19%, 92% { width: 44px; } 96% { width: 0; } }
+@keyframes c1 { 0%, 25%, 100% { width: 0; } 33%, 92% { width: 32px; } 96% { width: 0; } }
+@keyframes c2 { 0%, 39%, 100% { width: 0; } 47%, 92% { width: 48px; } 96% { width: 0; } }
+@keyframes c3 { 0%, 53%, 100% { width: 0; } 61%, 92% { width: 26px; } 96% { width: 0; } }
+@keyframes c4 { 0%, 67%, 100% { width: 0; } 75%, 92% { width: 40px; } 96% { width: 0; } }
+@keyframes b1 { 0% { transform: none; } 25% { transform: rotate(90deg); } 50% { transform: rotate(180deg); } 75% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 6px; top: 14px; width: 66px; height: 84px; border-color: #b37df9; overflow: hidden"><svg class="b" style="left: 7px; top: 14px; width: 14px; height: 14px; animation-name: b1" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#dcbcff"/></svg><i class="line" style="left: 8px; top: 34px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a0"></i><i class="line" style="left: 8px; top: 43px; height: 4px; background: #dcbcff; animation-name: a1"></i><i class="line" style="left: 8px; top: 52px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a2"></i><i class="line" style="left: 8px; top: 61px; height: 4px; background: #dcbcff; animation-name: a3"></i><i class="line" style="left: 8px; top: 70px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a4"></i></div>
+  <i class="b" style="left: 52px; top: 6px; width: 22px; height: 22px; background: #dcbcff; border-radius: 22px"><svg class="b" style="left: 4.4px; top: 3.96px; width: 13.2px; height: 13.2px" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="#1a1226"/><path d="M2 23C2 16 7 14.5 12 14.5S22 16 22 23Z" fill="#1a1226"/></svg></i>
+  <div class="win" style="left: 78px; top: 14px; width: 66px; height: 84px; border-color: #6fd3e0; overflow: hidden"><svg class="b" style="left: 7px; top: 14px; width: 14px; height: 14px; animation-name: b1" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#6fd3e0"/></svg><i class="line" style="left: 8px; top: 34px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: c0"></i><i class="line" style="left: 8px; top: 43px; height: 4px; background: #6fd3e0; animation-name: c1"></i><i class="line" style="left: 8px; top: 52px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: c2"></i><i class="line" style="left: 8px; top: 61px; height: 4px; background: #6fd3e0; animation-name: c3"></i><i class="line" style="left: 8px; top: 70px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: c4"></i></div>
+  <i class="b" style="left: 124px; top: 6px; width: 22px; height: 22px; background: #6fd3e0; border-radius: 22px"><svg class="b" style="left: 4.4px; top: 3.96px; width: 13.2px; height: 13.2px" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="#1a1226"/><path d="M2 23C2 16 7 14.5 12 14.5S22 16 22 23Z" fill="#1a1226"/></svg></i>
+</div>
+</body>
+</html>

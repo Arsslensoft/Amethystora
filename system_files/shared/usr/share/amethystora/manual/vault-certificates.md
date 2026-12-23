@@ -5,9 +5,11 @@ a service of your own, for naming this computer, and for local websites.
 
 ## Who vouches
 
-Every computer makes its own **Amethystora OS Root CA** the first time anything needs it, kept where only the service can reach
-it. It never leaves the computer and is in no backup. Under it, each account gets its own **Code Signing CA** with the account's
-name in it, and only that signs your certificates.
+Every computer makes its own **Amethystora OS Root CA** the first time anything needs it, kept where only the service
+can reach it. It never leaves the computer and is in no backup. Under it, each account gets its own **Code Signing
+CA** with the account's name in it, which signs your certificates.
+
+![One vouches for the next](media/vault-certificate-chain.webm)
 
 ```text
 Amethystora OS Root CA          one for each computer, never leaves it
@@ -16,18 +18,19 @@ Amethystora OS Root CA          one for each computer, never leaves it
        +- a code certificate    signs programs
 ```
 
-The subject says `OU=Amethystora Vault`, and the root names its computer by a number from its key (`Machine 3FA107C2`), never
-the computer's name, since signed files travel. Your CA comes with your first certificate, and only at the screen: a session
-over SSH gets none, and neither does a guest account.
-
 > **Only computers that trust this machine's root, or your CA, accept these. Other computers call the signer unknown until
 > then.** The Vault says so beside every certificate and before every PDF it signs.
 
+- **The subject** says `OU=Amethystora Vault`, and the root names its computer by a number from its key (`Machine
+  3FA107C2`), never the computer's name, since signed files travel.
+- **Your CA comes with your first certificate**, and only at the screen: a session over SSH gets none, and neither
+  does a guest account.
+
 ### Not a public certificate
 
-No public authority issues a signing certificate for a key that lives in software, and Let's Encrypt issues none at all. A
-certificate from here proves that this computer's Vault signed, to whoever chose to trust it. For files the whole world should
-accept, use a signing service, with its key on a card or in its own hardware.
+A certificate from here proves that this computer's Vault signed, to whoever chose to trust it. No public authority
+issues one for a key that lives in software. For files the whole world should accept, use a signing service, with its
+key on a card or in its own hardware.
 
 ## Making a certificate
 
@@ -50,9 +53,13 @@ accept, use a signing service, with its key on a card or in its own hardware.
 
 ## Signing a PDF
 
-`ame vault pdf sign FILE` (or **Sign a PDF**) signs a copy, `FILE (signed).pdf` beside it, never over anything. It asks once for
-each PDF, and the key never leaves the vault: the file's fingerprint goes in, a signature comes out. In Files, select a PDF and
-pick **Scripts › Sign a PDF** ([Files](files.md#sign-a-pdf)); a card says first what a reader makes of it.
+`ame vault pdf sign FILE` (or **Sign a PDF**) signs a copy, `FILE (signed).pdf` beside it, never over anything. It
+asks once for each PDF, and the key never leaves the vault: the file's fingerprint goes in, a signature comes out.
+
+![A signed copy beside the first](media/vault-sign-pdf.webm)
+
+In Files, select a PDF and pick **Scripts › Sign a PDF** ([Files](files.md#sign-a-pdf)); a card says first what a
+reader makes of it.
 
 ### What a signed PDF tells
 
@@ -70,11 +77,13 @@ signature expired once the certificate is**, 460 days on.
 
 ## Mail, your own services and websites
 
-- **Mail.** The address is typed and not checked. It is exported as a PFX for your mail program, which keeps its own copy; no mail
-  program asks the Vault.
-- **Logging in to a service** and **This computer's identity** are issued by the computer's *Device Identity CA*, for a VPN, a Wi-Fi
-  network or a server of your own. They are exported as PFX or PEM with a locked key, asking every time, since NetworkManager and
-  the like read files. Tell the service to trust that CA (`ame vault cert ca device`). They prove which computer, not who you are.
+- **Mail.** The address is typed and not checked. It is exported as a PFX for your mail program, which keeps its own
+  copy; no mail program asks the Vault.
+- **Logging in to a service** and **This computer's identity** are for a VPN, a Wi-Fi network or a server of your own,
+  and issued by the computer's *Device Identity CA*. Tell the service to trust that CA (`ame vault cert ca device`).
+  They prove which computer, not who you are.
+- **Those two are exported** as PFX or PEM with a locked key, asking every time, since NetworkManager and the like
+  read files.
 
 ### Local websites
 
@@ -100,23 +109,28 @@ Compare the fingerprint with the person you give it to, by another route.
 
 ### On Linux, Windows and Java
 
-- **Linux**, for a signed PDF: `certutil -d sql:$HOME/.pki/nssdb -A -n "Amethystora" -t ",C," -i ca.pem`, then
-  `pdfsig -nssdir sql:$HOME/.pki/nssdb signed.pdf`. Make the database first with
-  `certutil -d sql:$HOME/.pki/nssdb -N --empty-password` if it is not there. Always give `pdfsig` that folder: once Firefox has
-  started it looks in Firefox's profile instead. Papers (a Flatpak with an older NSS) may still say "untrusted issuer" where
-  `pdfsig` accepts: believe `pdfsig`.
-- **Windows**: import into the account's *Trusted Root Certification Authorities* store (`certutil -user -addstore Root root.pem`),
-  which Windows's programs and `signtool` use. Adobe's readers keep their own list or can use Windows's: not tried here.
-- **Java**: `keytool -importcert -alias amethystora -file ca.pem -keystore truststore.jks`, then
-  `jarsigner -verify -certs -keystore truststore.jks app.jar`. A Windows program checked with `osslsigncode` needs the root, not the CA.
-- **Never put the root in the system's trust store.** It would become a trust anchor for every program that checks websites. The
-  Vault never does.
+- **Linux**, for a signed PDF: `certutil -d sql:$HOME/.pki/nssdb -A -n "Amethystora" -t ",C," -i ca.pem`, then `pdfsig
+  -nssdir sql:$HOME/.pki/nssdb signed.pdf`. If the database is not there, make it first with `certutil -d
+  sql:$HOME/.pki/nssdb -N --empty-password`.
+- **Always give `pdfsig` that folder**: once Firefox has started it looks in Firefox's profile instead. Papers (a
+  Flatpak with an older NSS) may still say "untrusted issuer" where `pdfsig` accepts: believe `pdfsig`.
+- **Windows**: import into the account's *Trusted Root Certification Authorities* store (`certutil -user -addstore
+  Root root.pem`), which Windows's programs and `signtool` use. Adobe's readers keep their own list or can use
+  Windows's: not tried here.
+- **Java**: `keytool -importcert -alias amethystora -file ca.pem -keystore truststore.jks`, then `jarsigner -verify
+  -certs -keystore truststore.jks app.jar`. A Windows program checked with `osslsigncode` needs the root, not the CA.
+- **Never put the root in the system's trust store.** It would become a trust anchor for every program that checks
+  websites. The Vault never does.
 
 ### If the root's key is stolen
 
-`ame vault root rotate` (asking an administrator) makes a new root, and every account gets a new CA at its next certificate.
-Nothing revokes the old one, since nobody runs a server for it: **everyone who trusted the old root has to stop by hand.** An
-administrator of this computer can, as the service's user, issue in any name; the root vouches for this computer and no more.
+`ame vault root rotate` (asking an administrator) makes a new root, and every account gets a new CA at its next
+certificate. Nothing revokes the old one, since nobody runs a server for it: **everyone who trusted the old root has
+to stop by hand.**
 
-The same command is the way on when the Vault says the root **can no longer be opened**: its key is sealed to this computer's chip
-for the Vault's service, and a new chip, or a service that is no longer the one that sealed it, cannot open it again.
+An administrator of this computer can, as the service's user, issue in any name; the root vouches for this computer
+and no more.
+
+Run the same command when the Vault says the root **can no longer be opened**: its key is sealed to this computer's
+chip for the Vault's service, and a new chip, or a service that is no longer the one that sealed it, cannot open it
+again.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Nothing unsaved at shutdown: the question shows the window that holds things up, and a click glides the strip to it */
+.art { --loop: 4.6s; --poster: 0.3; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.strip { position: absolute; left: 0; top: 16px; width: 330px; height: 80px; animation-name: glide; }
+.strip .win { top: 0; height: 80px; }
+@keyframes glide { 0%, 46% { transform: none; } 66%, 90% { transform: translateX(-150px); } 100% { transform: none; } }
+.un { animation-name: un; }
+@keyframes un { 0%, 62% { box-shadow: 0 0 0 0 rgba(232, 192, 106, 0); } 70%, 88% { box-shadow: 0 0 0 4px rgba(232, 192, 106, 0.4); } 96%, 100% { box-shadow: 0 0 0 0 rgba(232, 192, 106, 0); } }
+.edit { position: absolute; right: 6px; top: 13px; width: 10px; height: 10px; border-radius: 50%; background: #e8c06a; }
+.ask { position: absolute; left: 27px; top: 12px; width: 96px; height: 88px; box-sizing: border-box; border-radius: 12px; background: #3a2a5c; border: 1.5px solid #b37df9; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7); animation-name: ask; }
+@keyframes ask { 0% { transform: scale(0.9); opacity: 0; } 8%, 43% { transform: none; opacity: 1; } 51%, 100% { transform: scale(0.9); opacity: 0; } }
+.ask svg { position: absolute; left: 36px; top: 7px; width: 22px; height: 22px; }
+.ask .win { top: 36px; height: 42px; }
+.ask .hit { border-color: #e8c06a; animation-name: hit; }
+@keyframes hit { 0%, 34% { transform: none; } 38% { transform: scale(0.92); } 43%, 100% { transform: none; } }
+.pointer { left: 90px; top: 74px; animation-name: click; }
+@keyframes click { 0%, 14% { transform: translate(30px, 24px); opacity: 0; } 30%, 35% { transform: none; opacity: 1; } 38% { transform: scale(0.8); opacity: 1; } 43% { transform: none; opacity: 1; } 52%, 100% { transform: translate(6px, 8px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="strip"><div class="win " style="left: 6px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i><i class="line" style="left: 6px; top: 54px; width: 50px"></i><i class="line" style="left: 6px; top: 62px; width: 43px"></i></div><div class="win " style="left: 78px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i><i class="line" style="left: 6px; top: 54px; width: 50px"></i><i class="line" style="left: 6px; top: 62px; width: 43px"></i></div><div class="win un" style="left: 186px; width: 78px; border-color: #e8c06a"><i class="line" style="left: 6px; top: 14px; width: 48px"></i><i class="line" style="left: 6px; top: 22px; width: 41px"></i><i class="line" style="left: 6px; top: 30px; width: 47px"></i><i class="line" style="left: 6px; top: 38px; width: 40px"></i><i class="line" style="left: 6px; top: 46px; width: 46px"></i><i class="line" style="left: 6px; top: 54px; width: 48px"></i><i class="line" style="left: 6px; top: 62px; width: 41px"></i><i class="edit"></i></div><div class="win " style="left: 270px; width: 60px"><i class="line" style="left: 6px; top: 14px; width: 44px"></i><i class="line" style="left: 6px; top: 22px; width: 37px"></i><i class="line" style="left: 6px; top: 30px; width: 43px"></i><i class="line" style="left: 6px; top: 38px; width: 36px"></i><i class="line" style="left: 6px; top: 46px; width: 42px"></i><i class="line" style="left: 6px; top: 54px; width: 44px"></i><i class="line" style="left: 6px; top: 62px; width: 37px"></i></div></div>
+<div class="ask"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0" fill="none" stroke="#efe4ff" stroke-width="2.6" stroke-linecap="round"/></svg><div class="win " style="left: 10px; width: 34px"><i class="line" style="left: 6px; top: 13px; width: 20px"></i><i class="line" style="left: 6px; top: 20px; width: 13px"></i><i class="line" style="left: 6px; top: 27px; width: 19px"></i></div><div class="win hit" style="left: 50px; width: 34px"><i class="line" style="left: 6px; top: 13px; width: 16px"></i><i class="line" style="left: 6px; top: 20px; width: 9px"></i><i class="line" style="left: 6px; top: 27px; width: 15px"></i><i class="edit" style="width: 6px; height: 6px; right: 3px; top: 10px"></i></div></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

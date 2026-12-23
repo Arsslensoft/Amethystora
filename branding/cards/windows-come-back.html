@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Come back to this: a window left behind on the strip comes back by itself when its time comes */
+.art { --loop: 4.8s; --poster: 0.8; }
+.strip { position: absolute; left: 0; top: 34px; width: 330px; height: 68px; animation-name: glide; }
+.strip .win { top: 0; height: 68px; }
+@keyframes glide { 0%, 14% { transform: none; } 30%, 62% { transform: translateX(-158px); } 78%, 100% { transform: none; } }
+.mail { position: absolute; left: 14px; top: 17px; width: 40px; height: 28px; }
+.me { animation-name: me; }
+@keyframes me { 0%, 74% { border-color: rgba(255, 255, 255, 0.16); box-shadow: 0 0 0 0 rgba(232, 192, 106, 0); } 82%, 92% { border-color: #e8c06a; box-shadow: 0 0 0 3px rgba(232, 192, 106, 0.4); } 100% { border-color: rgba(255, 255, 255, 0.16); box-shadow: 0 0 0 0 rgba(232, 192, 106, 0); } }
+.clock { position: absolute; left: 64px; top: 5px; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #dcbcff; border-radius: 50%; animation-name: ring; }
+@keyframes ring { 0%, 58% { transform: none; border-color: #dcbcff; } 61% { transform: rotate(-16deg); border-color: #e8c06a; } 64% { transform: rotate(16deg); border-color: #e8c06a; } 67% { transform: rotate(-12deg); border-color: #e8c06a; } 70%, 90% { transform: none; border-color: #e8c06a; } 100% { transform: none; border-color: #dcbcff; } }
+.clock i { position: absolute; left: 8px; top: 2px; width: 2px; height: 8px; border-radius: 1px; background: #efe4ff; transform-origin: 1px 7px; animation-name: tick; }
+.clock i + i { top: 4px; height: 6px; transform-origin: 1px 5px; animation-name: hour; }
+@keyframes tick { 0%, 20% { transform: rotate(0); } 58%, 100% { transform: rotate(1080deg); } }
+@keyframes hour { 0%, 20% { transform: rotate(90deg); } 58%, 90% { transform: rotate(180deg); } 100% { transform: rotate(90deg); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="clock"><i></i><i></i></div>
+<div class="strip"><div class="win me" style="left: 6px; width: 68px"><svg class="mail" viewBox="0 0 40 28"><rect x="1.5" y="1.5" width="37" height="25" rx="4" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M3 5L20 17 37 5" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linejoin="round"/></svg></div><div class="win " style="left: 80px; width: 64px"><i class="line" style="left: 6px; top: 14px; width: 48px"></i><i class="line" style="left: 6px; top: 22px; width: 41px"></i><i class="line" style="left: 6px; top: 30px; width: 47px"></i><i class="line" style="left: 6px; top: 38px; width: 40px"></i><i class="line" style="left: 6px; top: 46px; width: 46px"></i></div><div class="win " style="left: 164px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i></div><div class="win " style="left: 236px; width: 70px"><i class="line" style="left: 6px; top: 14px; width: 54px"></i><i class="line" style="left: 6px; top: 22px; width: 47px"></i><i class="line" style="left: 6px; top: 30px; width: 53px"></i><i class="line" style="left: 6px; top: 38px; width: 46px"></i><i class="line" style="left: 6px; top: 46px; width: 52px"></i></div></div>
+</div>
+</body>
+</html>

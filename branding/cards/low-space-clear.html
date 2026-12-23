@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A nearly full disk: a press clears the leftovers, the work stays, and there is room again */
+.art { --loop: 4.2s; --poster: 0.78; }
+.ptr { position: absolute; width: 14px; height: 18px; }
+
+.bar { position: absolute; left: 8px; top: 34px; width: 134px; height: 28px; box-sizing: border-box; border-radius: 8px; border: 2px solid #ff6b81; background: #2b2140; animation-name: bar; }
+@keyframes bar { 0%, 44% { border-color: #ff6b81; } 58%, 90% { border-color: #7fd99a; } 100% { border-color: #ff6b81; } }
+.k { position: absolute; top: 39px; width: 15px; height: 18px; border-radius: 4px; }
+.g { background: rgba(255, 255, 255, 0.28); }
+.g0 { left: 66px; animation-name: g0; }
+@keyframes g0 { 0%, 32% { transform: none; opacity: 1; } 46%, 91% { transform: translateY(36px) scale(0.5); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.g1 { left: 84px; animation-name: g1; }
+@keyframes g1 { 0%, 37% { transform: none; opacity: 1; } 51%, 91% { transform: translateY(36px) scale(0.5); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.g2 { left: 102px; animation-name: g2; }
+@keyframes g2 { 0%, 42% { transform: none; opacity: 1; } 56%, 91% { transform: translateY(36px) scale(0.5); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+.pill { position: absolute; left: 34px; top: 8px; width: 82px; height: 18px; border-radius: 9px; background: #3c2b5e; animation-name: pill; }
+@keyframes pill { 0%, 4% { opacity: 0; transform: scaleX(0.6); } 10%, 40% { opacity: 1; transform: none; } 50%, 100% { opacity: 0; transform: scaleX(0.6); } }
+.pill b { position: absolute; left: 48px; top: 4px; width: 28px; height: 10px; border-radius: 5px; background: #b37df9; animation-name: b; }
+@keyframes b { 0%, 24% { background: #b37df9; } 28%, 40% { background: #7fd99a; } 56%, 100% { background: #b37df9; } }
+.ptr { left: 96px; top: 14px; animation-name: ptr; }
+@keyframes ptr { 0%, 8% { transform: translate(20px, 34px); opacity: 0; } 20%, 36% { transform: none; opacity: 1; } 48%, 100% { transform: translate(24px, 30px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pill"><i class="line" style="left: 10px; top: 7px; width: 28px"></i><b></b></div><div class="bar"></div><i class="k" style="left: 13.0px; background: #9148f0"></i><i class="k" style="left: 30.6px; background: #6fd3e0"></i><i class="k" style="left: 48.2px; background: #e8c06a"></i><i class="k g g0"></i><i class="k g g1"></i><i class="k g g2"></i><i class="k" style="left: 120px; background: #dcbcff"></i><svg class="ptr" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>
