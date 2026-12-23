@@ -24,3 +24,11 @@ run-closed *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-dev-run-closed ]] || exec /usr/libexec/amethystora-dx-only "ame dev run-closed"
     exec /usr/libexec/amethystora-dev-run-closed "$@"
+
+# A bad network, on purpose: run COMMAND behind a slow one (train, 3g, lossy or edge); --port N reaches this computer's own port (developer image)
+[no-cd]
+[positional-arguments]
+slow *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-slow ]] || exec /usr/libexec/amethystora-dx-only "ame dev slow"
+    exec /usr/libexec/amethystora-dev-slow "$@"
