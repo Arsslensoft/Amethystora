@@ -766,6 +766,7 @@ fn manual_page(id: &str) -> &'static str {
         "signed-updates" => "streams#signed-updates",
         "single-build" => "updates",
         "network" | "network-protection" => "network-security#network-protection",
+        "wifi-profiles" => "network-check#saved-networks",
         "home-snapshots" | "ransomware-protection" => "viruses#ransomware-protection",
         "backup-runs" => "backups",
         "containers" => "containers#packages-from-other-distributions",
@@ -2779,6 +2780,13 @@ impl Security {
                 .upcast(),
             );
         }
+        // What a person can ask about the network they are on now (amethystora-network-check), in a terminal
+        buttons.push(
+            self.button(&t!("Is this network safe to use?"), Opts { icon: Some("terminal"), ..Default::default() }, |_| {
+                process::in_terminal(&[backend::AME, "security", "network", "check"])
+            })
+            .upcast(),
+        );
         if !attention {
             buttons.push(self.manual_link(&t!("Network protection in the manual"), "network-security#network-protection").upcast());
         }

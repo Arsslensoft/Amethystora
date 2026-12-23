@@ -46,6 +46,8 @@ if [[ ${EUID} -ne 0 ]] && command -v flatpak >/dev/null; then
 fi
 timeout 30 /usr/libexec/amethystora-sends --json >"${EARLY}/sends" 2>/dev/null &
 EARLY_SENDS=$!
+timeout 20 /usr/libexec/amethystora-wifi report >"${EARLY}/wifi" 2>/dev/null &
+EARLY_WIFI=$!
 EARLY_CONTAINERS=""
 if [[ -d "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/pkg/containers" ]]; then
     timeout 60 amethystora-pkg containers list --json >"${EARLY}/containers" 2>/dev/null &
@@ -740,6 +742,34 @@ if ! hardening_off firewall; then
         report watching home-networks info "$(gettext "Home networks")" \
             "$(gettext "No network is named home, so phone pairing is closed on every one")" \
             "$(gettext "Name yours with:")"
+    fi
+fi
+# Saved Wi-Fi networks joined anywhere, called out by name or joined without a check of the server (amethystora-wifi,
+# `ame security wifi`). Their names say where this computer has been: they are shown to the person, and left out when
+# the watcher runs the report as root, so that no name goes into its history.
+wait "${EARLY_WIFI}" 2>/dev/null
+WIFI="$(cat "${EARLY}/wifi" 2>/dev/null)"
+if [[ "$(jq -r '.available // false' <<<"${WIFI}" 2>/dev/null)" == true ]]; then
+    mapfile -t WIFI_LOOK < <(jq -r '[.open, .unchecked, .wep | .[]?] | unique | .[]' <<<"${WIFI}")
+    mapfile -t WIFI_HIDDEN < <(jq -r '.hidden // [] | .[]' <<<"${WIFI}")
+    WIFI_NAMES=()
+    if [[ ${#WIFI_LOOK[@]} -gt 0 ]]; then
+        N="${#WIFI_LOOK[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_LOOK[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles check "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} saved network is joined anywhere, or without checking the server" "\${N} saved networks are joined anywhere, or without checking the server" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See why and fix them with:")"
+    elif [[ ${#WIFI_HIDDEN[@]} -gt 0 ]]; then
+        N="${#WIFI_HIDDEN[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_HIDDEN[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles info "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} hidden network is called out by name wherever this computer goes" "\${N} hidden networks are called out by name wherever this computer goes" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See them with:")"
+    else
+        report watching wifi-profiles ok "$(gettext "Saved Wi-Fi networks")" \
+            "$(gettext "No saved network is joined anywhere or without checking the server")"
     fi
 fi
 # systemd 262 has a polkit rule that says yes to every action for the group `empower`, empty as the image ships:
