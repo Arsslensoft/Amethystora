@@ -9,6 +9,7 @@ use crate::event::Event;
 use crate::guard::Guard;
 
 pub mod deauth;
+pub mod router;
 pub mod twin;
 
 /// What the event loop opens for a detector
@@ -60,6 +61,7 @@ pub fn all() -> Vec<Box<dyn Detector>> {
     vec![
         Box::new(deauth::Deauth::default()),
         Box::new(twin::Twin),
+        Box::new(router::Router::default()),
     ]
 }
 
