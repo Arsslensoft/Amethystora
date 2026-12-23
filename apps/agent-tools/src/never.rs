@@ -639,6 +639,28 @@ fn git_runs(args: &[String]) -> Option<String> {
     None
 }
 
+/// Each `ame` command of a feature map's tables, and whether "(theirs" follows it
+fn mapped(map: &str) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    for line in map.lines().filter(|line| line.starts_with("| `")) {
+        let parts: Vec<&str> = line.split('`').collect();
+        for (at, code) in parts.iter().enumerate().skip(1).step_by(2) {
+            if code.starts_with("ame ") {
+                found.push((code.to_string(), parts.get(at + 1).is_some_and(|after| after.starts_with(" (theirs"))));
+            }
+        }
+    }
+    found
+}
+
+/// How many commands the skill's map of the desktop (references/features.md) names, and the ones it gives the agent to hand
+/// over that are refused here: those are the person's, and the map has to say so. 20-tests.sh asks it of the image's own map
+pub fn unmarked(map: &str) -> (usize, Vec<String>) {
+    let commands = mapped(map);
+    let refused = |command: &str| refusal(&command.split(' ').map(str::to_string).collect::<Vec<_>>()).is_some();
+    (commands.len(), commands.iter().filter(|(command, theirs)| !theirs && refused(command)).map(|(command, _)| command.clone()).collect())
+}
+
 /// The same judgement for the root helper, which runs the command as root, and more: the program must be one of the image's own,
 /// under /usr where root's PATH finds it (a link or a copy in the account's folders would carry a name past the list, and is judged
 /// by the name it leads to), each word that names a file is judged again as the path it leads to now, and programs that run a
@@ -970,6 +992,21 @@ mod tests {
 
     fn argv(words: &str) -> Vec<String> {
         words.split(' ').map(str::to_string).collect()
+    }
+
+    /// Which commands the skill's map marks as the person's. The map itself is not among the apps layer's files, whose key it
+    /// would change with every feature: there the image asks it of its own (test-agent-skills.sh), and here a checkout's is read
+    #[test]
+    fn the_feature_map_marks_what_the_tools_refuse() {
+        let read = mapped("| `a.md` | x | `ame a b`, `ame a c on` (theirs), `state backups`; `ame a d` (password) |\nnot a row: `ame x y`");
+        assert_eq!(read, [("ame a b".into(), false), ("ame a c on".into(), true), ("ame a d".into(), false)]);
+        let (count, found) = unmarked("| `starting-over.md` | x | `ame system powerwash`, `ame system reset-settings` (theirs), `ame system doctor` |");
+        assert_eq!((count, found), (3, vec!["ame system powerwash".to_string()]));
+        let map = entry_path().with_file_name("../agents/skills/amethystora/references/features.md");
+        let Ok(map) = std::fs::read_to_string(&map) else { return eprintln!("{} is not here: the image's own is asked", map.display()) };
+        let (count, found) = unmarked(&map);
+        assert!(count > 100, "only {count} commands were read");
+        assert!(found.is_empty(), "the tools refuse these, and features.md does not say (theirs): {found:?}");
     }
 
     #[test]

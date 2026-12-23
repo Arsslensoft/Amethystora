@@ -604,6 +604,15 @@ pub fn session_words(row: &Value) -> String {
     words.join(" · ")
 }
 
+/// The table as the image ships it, for the tests: the checkout's, from AMETHYSTORA_ROOT as the apps layer sets it, or the
+/// repository the crate is in. Not there, the test fails: it would pass with nothing looked at
+#[cfg(test)]
+pub(crate) fn shipped() -> Table {
+    let root = std::env::var_os("AMETHYSTORA_ROOT").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../system_files/shared"));
+    let path = root.join("usr/share/amethystora/agent-paths");
+    Table::parse(&std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -617,9 +626,7 @@ mod tests {
 
     #[test]
     fn the_shipped_table_reads_and_names_every_agent() {
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../system_files/shared/usr/share/amethystora/agent-paths"));
-        let Ok(text) = text else { return };
-        let table = Table::parse(&text).unwrap();
+        let table = shipped();
         for agent in AGENTS {
             assert!(table.agents.contains_key(agent), "{agent}");
         }
@@ -699,9 +706,7 @@ mod tests {
 
     #[test]
     fn the_shipped_keys_are_the_agents_own() {
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../system_files/shared/usr/share/amethystora/agent-paths"));
-        let Ok(text) = text else { return };
-        let table = Table::parse(&text).unwrap();
+        let table = shipped();
         // The variables a launch on another profile is not given: each would win over the profile's login
         for (agent, name) in [("claude", "ANTHROPIC_API_KEY"), ("claude", "ANTHROPIC_AUTH_TOKEN"), ("claude", "CLAUDE_CODE_OAUTH_TOKEN"),
             ("codex", "OPENAI_API_KEY"), ("codex", "CODEX_API_KEY")]

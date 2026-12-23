@@ -447,8 +447,9 @@ takes away the old `no-agentic` marker and tells an account that had them on, on
 accurate when you change a command, path or recipe that it names. `references/features.md` is its map of the whole desktop: every
 page of the manual, with the commands that go with it and which are the person's to run. A new page gets its row there, or the
 build fails, and a new feature's command goes into its page's row. `test-agent-skills.sh` holds the map to `pages.json`, and every
-`ame` command and helper a skill or a page names to the ones that exist; a test in `agent-tools`' `server.rs` holds its
-"(theirs)" marks to what the tools refuse (`never.rs`). What the tools can answer by themselves (`state.rs`'s topics, a tool's description) is
+`ame` command and helper a skill or a page names to the ones that exist, and its
+"(theirs)" marks to what the tools refuse (`amethystora-agent-tools feature-map`, asked in the finished image: the map is not among the apps
+layer's files, or each new row would build every app again). What the tools can answer by themselves (`state.rs`'s topics, a tool's description) is
 updated with it. The main skill is a short core (under
 7 KB, `20-tests.sh`) and `references/<topic>.md` files it names, read only when needed.
 
@@ -732,7 +733,8 @@ the look when you change one.
   written in JavaScript (`check-manual.js`, `check-translations.js`) from where the layer is mounted, `/apps-stage`,
   and Notes' compatibility tests: the image carries no Node. The tests that compare the apps with `system_files`
   (Control's contrast, two of the Vault's) read the files `layers/apps.Containerfile` copies, through
-  `AMETHYSTORA_ROOT`: a test that reads another file needs a COPY line there, or it skips.
+  `AMETHYSTORA_ROOT`: a test that reads another file needs a COPY line there, or it fails there and nowhere else. A test
+  that skips instead passes for ever with nothing looked at.
 - The VM lab drives a window as a person would, through its accessibility tree
   (`tests/vm/suites/atspi.py`).
 

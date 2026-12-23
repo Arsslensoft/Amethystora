@@ -7,7 +7,8 @@
 #     the actions of `ame update` and `ame backup`. A word after a command (`ame agent profile WORD`) is not checked
 #   - every program and file of the image a skill or the manual names in code is there
 #   - the map gives no command bare that flips its switch when nothing follows it
-# Which commands the map marks as the person's is held to what the tools refuse by a test in apps/agent-tools/src/server.rs.
+#   - the map marks as the person's (theirs) every command the agent's tools refuse, asked of the tools themselves
+#     (amethystora-agent-tools feature-map)
 set -euo pipefail
 
 ROOT="${1:-/}"
@@ -36,6 +37,10 @@ assert len(named) > 50, "the map's tables were not read"
 wrong += [f"features.md does not name the manual's {page}: add it to the map, with its commands" for page in sorted(pages - named)]
 wrong += [f"features.md names {page}, which is no page of the manual" for page in sorted(named - pages)]
 wrong += [f"the manual's {page.name} is not in pages.json" for page in sorted(manual.glob("*.md")) if page.name not in pages]
+# Marked by hand as the person's, whatever the tools' list says of them
+for command in ("ame system powerwash", "ame security fingerprint", "ame backup setup", "ame plugin add"):
+    if not re.search(rf"`{command}` \(theirs", text):
+        wrong.append(f"features.md does not mark `{command}` (theirs)")
 if "references/features.md" not in (skills / "amethystora/SKILL.md").read_text():
     wrong.append("the main skill does not name the map, references/features.md")
 
@@ -123,3 +128,12 @@ for line in dict.fromkeys(wrong):
 print(f"test-agent-skills: {len(pages)} pages, {checked} commands" + (f", {len(set(wrong))} wrong" if wrong else ": ok"))
 sys.exit(bool(wrong))
 PY
+
+# The published image's program may be older than this command; the one an image is built with (AMETHYSTORA_TEST_OWN_TOOLS=1,
+# from 20-tests.sh) never is, so there it is always asked. It reads the entry file of the image it runs in
+TOOLS=/usr/libexec/amethystora-agent-tools
+if [[ ${AMETHYSTORA_TEST_OWN_TOOLS:-} == 1 ]] || grep -qaF 'feature-map: ' "${TOOLS}" 2>/dev/null; then
+    "${TOOLS}" feature-map "${ROOT}/usr/share/amethystora/agents/skills/amethystora/references/features.md"
+else
+    echo "test-agent-skills: this image's tools have no feature-map command yet: what they refuse was not compared"
+fi

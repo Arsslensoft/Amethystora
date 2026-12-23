@@ -6444,8 +6444,8 @@ SKILL_DIR=/usr/share/amethystora/agents/skills/amethystora
     "$(find "${SKILL_DIR}/references" -name '*.md' | sort)" ]]
 (($(stat -c %s "${SKILL_DIR}/SKILL.md") < 7000))
 # ...and they lead to every feature: each page of the manual is in the feature map, and no skill or page names a command or a
-# helper that is not there
-bash /ctx/build_files/shared/test-agent-skills.sh
+# helper that is not there, nor gives the agent a command its tools refuse
+AMETHYSTORA_TEST_OWN_TOOLS=1 bash /ctx/build_files/shared/test-agent-skills.sh
 ame --show agent::toggle >/dev/null
 grep -q "^install " /usr/share/amethystora/just/agent.just
 # The administrator's lock and root mode: shipped as the image's defaults, read by the tools as the one reader,

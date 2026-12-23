@@ -3527,12 +3527,7 @@ mod tests {
     /// held by the shipped table, a layer where it must still write them and read-only where its installer does
     #[test]
     fn the_shipped_table_holds_the_places_an_agent_keeps_programs_in() {
-        // The checkout's table: AMETHYSTORA_ROOT, as the apps layer sets it, or the repository the crate is in (as never.rs
-        // reads the entry file). Not there, the test fails: it would pass with nothing looked at
-        let root = std::env::var_os("AMETHYSTORA_ROOT").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../system_files/shared"));
-        let path = root.join("usr/share/amethystora/agent-paths");
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        let table = Table::parse(&text).unwrap();
+        let table = crate::agents::shipped();
         let home = temp("programs");
         let project = home.join("code/site");
         std::fs::create_dir_all(&project).unwrap();
@@ -3610,9 +3605,7 @@ mod tests {
 
     #[test]
     fn the_shipped_table_layers_claudes_memory_and_hides_the_new_secrets() {
-        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../system_files/shared/usr/share/amethystora/agent-paths"));
-        let Ok(text) = text else { return };
-        let table = Table::parse(&text).unwrap();
+        let table = crate::agents::shipped();
         let claude = &table.agents["claude"];
         for line in [".claude/projects", ".claude/projects/{project}/memory", ".claude/shell-snapshots"] {
             assert!(claude.layers.iter().any(|layer| layer == line), "{line}");
