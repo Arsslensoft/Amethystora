@@ -28,7 +28,7 @@ done
 
 # --- Stand-ins ---------------------------------------------------------------------------------------------------
 
-# NetworkManager: one folder a connection, one file a property; active holds "UUID:DEVICE" lines
+# NetworkManager: one folder a connection, one file a property; active holds "UUID:DEVICE" lines, with the join's path after it when a test tells joins apart
 cat >"${T}/bin/nmcli" <<'EOF'
 #!/usr/bin/bash
 get="" fields=""
@@ -54,7 +54,7 @@ case "$1 $2" in
             exit 0
         elif [[ "${3:-}" == --active ]]; then
             echo read >>"${STATE}/reads"
-            cat "${STATE}/active" 2>/dev/null
+            [[ "${fields}" == *ACTIVE-PATH* ]] && cat "${STATE}/active" 2>/dev/null || cut -d: -f1,2 "${STATE}/active" 2>/dev/null
             exit 0
         fi
         for c in "${dir}"/*; do
@@ -591,6 +591,20 @@ echo 'counter dhcp_dropped { packets 0 bytes 0 }' >"${STATE}/nft-counter"
 "${HOLD}" apply
 sleep 0.5
 said 'hardware address changed' && fail "said with nothing dropped: $(calls)"
+# Gone and back between two looks, as after a forged disconnection: another join, and its replaced router is said again
+echo "${HOMEWIFI}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/7" >"${STATE}/active"
+echo 'counter dhcp_dropped { packets 3 bytes 900 }' >"${STATE}/nft-counter"
+fresh
+"${HOLD}" apply
+await 'hardware address changed' || fail "no word on a first numbered join: $(calls)"
+forget
+"${HOLD}" apply
+sleep 0.5
+said 'hardware address changed' && fail "said twice for one join: $(calls)"
+echo "${HOMEWIFI}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/8" >"${STATE}/active"
+"${HOLD}" apply
+await 'hardware address changed' || fail "a join between two looks leaves a replaced router unsaid: $(calls)"
+echo "${HOMEWIFI}:eth0" >"${STATE}/active"
 
 # Pinning again works with no address: the connection is joined again, and the new router learned
 echo 'default via 192.168.1.1 dev eth0' >"${STATE}/route-default-eth0"

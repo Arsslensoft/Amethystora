@@ -38,9 +38,9 @@ for path in /sys/class/net/*; do [[ -e "${path}/device" ]] && { nic="${path##*/}
 gateway="$(ip -4 route show default dev "${nic:-none}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
 nic_uuid="$(nmcli -g GENERAL.CON-UUID device show "${nic:-none}" 2>/dev/null)"
 outward() { ping -c 1 -W 2 -I "${nic}" "${gateway}" >/dev/null 2>&1; }
-# Packets the router's side of the link sees, other than address setup, ARP and the tunnel's own
+# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own
 leaked() {
-    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -i lan0 -c 1 \
+    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -i lan0 -Q in -c 1 \
         'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820' 2>/dev/null
 }
 

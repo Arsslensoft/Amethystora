@@ -155,18 +155,33 @@ give_due() {
 
 # --- The pinned router ------------------------------------------------------------------------------------------
 
+# What is connected, into the caller's NET_ACTIVE, and NetworkManager's number of each device's join into its NET_JOINS
+read_joins() {
+    local uuid dev join
+    while IFS=: read -r uuid dev join; do
+        NET_ACTIVE+="${NET_ACTIVE:+$'\n'}${uuid}:${dev}"
+        [[ -z "${dev}" ]] || NET_JOINS["${dev}"]="${join##*/}"
+    done < <(nm -t -f UUID,DEVICE,ACTIVE-PATH connection show --active 2>/dev/null)
+}
+
 # Each active connection with a pin is pinned. The filters stay on an interface until another connection is known on
 # it, so that the first offer of the next join meets them; a connection that is not the pinned one takes them away.
 pins_apply() {
     local file iface uuid on dev status line
     local -a active=()
+    if [[ -z "${NET_ACTIVE+read}" ]]; then
+        local NET_ACTIVE=""
+        local -A NET_JOINS=()
+        read_joins
+    fi
     for file in "${PINNED}"/*; do
         [[ -f "${file}" ]] || continue
         iface="${file##*/}"
         uuid="$(sed -n 's/^uuid //p' "${file}")"
         on="$(connection_on "${iface}")"
         if [[ -n "${uuid}" && -f "${PINS}/${uuid}" && ( -z "${on}" || "${on}" == "${uuid}" ) ]] && is_home "${uuid}"; then
-            [[ -n "${on}" ]] || link_gone "${iface}"
+            # Gone, or gone and back between two looks: NetworkManager numbers each join
+            [[ -n "${on}" && "$(cat "${NET_RUN}/joined-${iface}" 2>/dev/null)" == "${NET_JOINS[${iface}]:-}" ]] || link_gone "${iface}"
             continue
         fi
         "${VERBS}/unpin" "${iface}"
@@ -181,7 +196,7 @@ pins_apply() {
         "${VERBS}/pin" "${dev}"
         status=$?
         ((status == 0 || status == 3)) || continue
-        : >"${NET_RUN}/joined-${dev}"
+        echo "${NET_JOINS[${dev}]:-}" >"${NET_RUN}/joined-${dev}"
         if ((status == 3)); then
             router_changed "${dev}"
             continue
@@ -680,9 +695,10 @@ pause() {
 # --- Events -----------------------------------------------------------------------------------------------------
 
 apply() {
-    local NET_ACTIVE
     # Read once: every question of this look is answered from it
-    NET_ACTIVE="$(nm -t -f UUID,DEVICE connection show --active 2>/dev/null)"
+    local NET_ACTIVE=""
+    local -A NET_JOINS=()
+    read_joins
     pins_apply
     tunnel_apply
 }
@@ -702,7 +718,7 @@ fingerprint() {
     while IFS=: read -r uuid dev what; do
         [[ -e "${NET_SYS}/${dev}/master" && ! -e "${NET_SYS}/${dev}/device" ]] && continue
         echo "${uuid} ${dev} ${what}"
-    done < <(nm -t -f UUID,DEVICE,STATE connection show --active 2>/dev/null)
+    done < <(nm -t -f UUID,DEVICE,STATE,ACTIVE-PATH connection show --active 2>/dev/null)
     ip -o addr show scope global 2>/dev/null | awk '{ print $2, $4 }'
     { ip -4 route show default; ip -6 route show default; } 2>/dev/null | awk '{ print $3, $5 }'
     cat "${HOME_NETWORKS}" "${TUNNEL_CONF}" "${NET_RUN}/pause-until" 2>/dev/null
