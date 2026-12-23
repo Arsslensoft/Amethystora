@@ -15,9 +15,9 @@ if [[ "${1:-}" == --here && $# -eq 2 ]]; then
 fi
 
 [[ "${1:-}" != -- ]] || shift
+folder=
 for picked in "$@"; do
-    [[ -d "${picked}" ]] || continue
-    folder="$(realpath -- "${picked}")" || continue
-    exec xdg-terminal-exec /usr/libexec/amethystora-dev-container-open --here "${folder}"
+    [[ -d "${picked}" ]] && folder="$(realpath -- "${picked}")" && break
 done
+[[ -z "${folder}" ]] || exec xdg-terminal-exec /usr/libexec/amethystora-dev-container-open --here "${folder}"
 notify-send --app-name=Amethystora -- "$(gettext "Open in its container")" "$(gettext "Pick a folder that holds a devcontainer.json.")"
