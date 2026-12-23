@@ -42,7 +42,9 @@ KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE
     # What sends something to somebody else, each chosen on its own
     OSPREY TRIAGE REPUTATION
     # A lock of the person's own choosing, which no detection profile changes
-    WALK_AWAY PULL_KEY)
+    WALK_AWAY PULL_KEY
+    # A choice of the person's own about what their apps may reach, which no detection profile changes
+    CONNECT_ASK)
 
 declare -A DEFAULTS=(
     [ON_DETECTION]=report [REALTIME]=off [NETWORK]=off
@@ -84,6 +86,7 @@ declare -A DEFAULTS=(
     [BEHAVIOUR]=off
     [WALK_AWAY]=off
     [PULL_KEY]=off
+    [CONNECT_ASK]=off
 )
 declare -A ALLOWED=(
     [ON_DETECTION]="report quarantine delete" [REALTIME]="off on" [NETWORK]="off watch block"
@@ -121,6 +124,7 @@ declare -A ALLOWED=(
     [BEHAVIOUR]="off record on"
     [WALK_AWAY]="off on"
     [PULL_KEY]="off lock poweroff"
+    [CONNECT_ASK]="off watch ask"
 )
 # How a change is applied: restart:UNIT (each checks its key as it starts), run (the watcher reads it at its
 # next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), now (read when used), or reload
@@ -169,6 +173,7 @@ declare -A APPLIES=(
     [WALK_AWAY]="now"
     # The service reads it as a device is pulled; the udev rule it starts from is written by ame security pull-key
     [PULL_KEY]="now"
+    [CONNECT_ASK]="restart:amethystora-outbound.service"
 )
 declare -A GROUP=(
     [WATCHER]=watching [ON_BATTERY]=watching [WATCH_EVERY]=watching [VIRUS_SCAN_SPEED]=scans [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
@@ -201,6 +206,7 @@ declare -A GROUP=(
     [REPUTATION]=away
     [BEHAVIOUR]=detection
     [WALK_AWAY]=logins
+    [CONNECT_ASK]=network
     [PULL_KEY]=logins
 )
 # What leaves the machine: none, or downloads (signatures and rules, fetched on the machine)
@@ -305,7 +311,7 @@ PROFILES="off default light balanced thorough"
 
 # Whether KEY sends something to somebody else, or is a lock of the person's own (walk-away lock, pull the key): no
 # profile but off and default touches either
-away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY ]]; }
+away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY || "$1" == CONNECT_ASK ]]; }
 
 # Whether KEY says how often or how fast something runs rather than whether it does: a profile but default
 # leaves it as its owner chose, and which profile the keys match does not depend on it
@@ -362,6 +368,7 @@ cost() {
         VIRUS_SCAN) units="clamd@scan.service clamav-freshclam.service" ;;
         REALTIME_SCAN) units="amethystora-clamav-onaccess.service" ;;
         NETWORK) units="amethystora-ips.service" ;;
+        CONNECT_ASK) units="amethystora-outbound.service" ;;
         REALTIME_WATCH) units="amethystora-security-realtime.service" ;;
         WATCHER) run=amethystora-security-watch.service ;;
         SETTINGS_AUDIT) run=amethystora-lynis-audit.service ;;
@@ -456,6 +463,7 @@ list() {
         [BEHAVIOUR]="$(gettext "Behaviour sensor")"
         [WALK_AWAY]="$(gettext "Walk-away lock")"
         [PULL_KEY]="$(gettext "Pull the key")"
+        [CONNECT_ASK]="$(gettext "Ask before apps connect")"
     )
     declare -A DESCRIBE=(
         [WATCHER]="$(gettext "Every 15 minutes, reads the audit log and the journal, compares the settings with the image's, and says what changed. Every switch below that it reads acts only while it is on.")"
@@ -510,6 +518,7 @@ list() {
         [BEHAVIOUR]="$(gettext "Falco watches what every process does as the kernel sees it, each command, file opened and connection, through an eBPF probe, and the watcher reads what its rules notice. It runs all the time: a little CPU and a few hundred megabytes.")"
         [WALK_AWAY]="$(gettext "Locks the screen when your paired phone has left for a minute and nobody has touched the computer for a minute. It never unlocks anything: a phone that sleeps its Wi-Fi only locks the screen sooner. Needs the phone link.")"
         [PULL_KEY]="$(gettext "Locks the screen, or powers the computer off, when the USB device you chose is pulled out. Plugging it back in unlocks nothing. Choose the device with ame security pull-key device; it must be allowed while USB protection is on.")"
+        [CONNECT_ASK]="$(gettext "Watch records the first time each app reaches each host, listed on Security's Network page. Ask holds an app's first connection while the pill asks you: allow once, always or block. It passes after 30 seconds without an answer and whenever nobody can be asked. A program in a terminal is recorded and never asked about. It is a question to you, not a wall against a program already running as you.")"
     )
     # What a switch that sends something to somebody else sends, and to whom, said before it is turned on
     declare -A EXPLAIN=(

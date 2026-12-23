@@ -55,6 +55,8 @@ const PATHS: &[&str] = &[
     "ame_boot_tries", "/boot/grub2/custom.cfg", "/boot/grub2/grubenv",
     // The Vault (plans/done/PLAN-vault.md): its programs and units, its socket and its files, in any spelling that names them
     "amethystora-vault", "org.amethystora.vault", "/run/amethystora/vault", "/var/lib/amethystora/vault",
+    // Ask before connect: its service, its rules and the program that takes one back. Only the person answers it
+    "amethystora-outbound", "/var/lib/amethystora/outbound", "/run/amethystora-outbound",
     // ...and its helpers for git and docker, which hand a password to whoever asks while the vault is open
     "git-credential-amethystora", "docker-credential-amethystora",
     // The plugin system's root helper and its polkit actions, in any spelling (plans/done/PLAN-plugins.md): installing and widening are a person's
@@ -683,6 +685,8 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
+        // Asking before apps connect: turning it on and reading tighten; turning it off and taking an answer back are the person's
+        ["ask-before-connect", "watch" | "ask" | "list"] | ["settings", "connect-ask", "watch" | "ask"] => true,
         _ => false,
     };
     if allowed {
@@ -860,6 +864,11 @@ mod tests {
             "ame security dns pause",
             "ame security dns off",
             "ame security walk-away off",
+            "ame security ask-before-connect off",
+            "ame security ask-before-connect forget --all",
+            "ame security settings connect-ask off",
+            "amethystora-outbound forget --all",
+            "systemctl stop amethystora-outbound.service",
             "ame security pull-key off",
             "ame security pull-key",
             "ame security pull-key device",
@@ -1136,6 +1145,7 @@ mod tests {
             "systemctl restart NetworkManager.service",
             "ame security firewall on",
             "ame security walk-away on",
+            "ame security ask-before-connect ask",
             "ame security pull-key lock",
             "ame security pull-key poweroff",
             "ame system lab-devices list",
