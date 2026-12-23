@@ -56,6 +56,8 @@ kill "$server"
 rm -f keys
 held --net list --report ~/vmlab-report.json -- curl -s --max-time 10 http://refused.invalid/ >/dev/null 2>&1
 try refused "grep -q refused.invalid ~/vmlab-report.json"
+held --net list --report ~/vmlab-report.json -- curl -s --max-time 10 https://refused-tls.invalid/ >/dev/null 2>&1
+try refusedtls "grep -q refused-tls.invalid ~/vmlab-report.json"
 try watchrun "ame security watch-run --net none -- sh -c 'cat $HOME/.ssh/id_vmlab; true' 2>&1 | grep id_vmlab"
 ame security capture -o ~/vmlab-capture.pcap -- python3 -c 'import socket,time; socket.socket(2, 2).sendto(b"VMLABCAPTURE", ("192.0.2.1", 9)); time.sleep(0.5)' >/dev/null 2>&1
 try capture "grep -qa VMLABCAPTURE ~/vmlab-capture.pcap"
@@ -84,7 +86,8 @@ expect list no "held: the allow list does not reach this computer"
 expect open no "held: an open network reaches only the ports asked for"
 expect local yes "held: --local reaches the port"
 expect slow yes "ame dev slow reaches the port it names"
-expect refused yes "held: a host off the list is refused and recorded"
+expect refused yes "held: a host asked for over plain HTTP is refused and recorded"
+expect refusedtls yes "held: a host off the list is refused and recorded"
 expect watchrun yes "ame security watch-run names the key that was asked for"
 expect capture yes "ame security capture holds what the program sent"
 expect inspect yes "ame security inspect"
