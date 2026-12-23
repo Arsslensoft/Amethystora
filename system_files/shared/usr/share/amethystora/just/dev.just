@@ -40,3 +40,10 @@ try *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-dev-try ]] || exec /usr/libexec/amethystora-dx-only "ame dev try"
     exec /usr/libexec/amethystora-dev-try "$@"
+
+# Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off or status (developer image)
+[positional-arguments]
+install-guard ACTION="status":
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-install-guard ]] || exec /usr/libexec/amethystora-dx-only "ame dev install-guard"
+    exec /usr/libexec/amethystora-dev-install-guard "$@"

@@ -74,6 +74,8 @@ const PATHS: &[&str] = &[
     "amethystora-pull-key",
     // Lab devices' rules, shipped and copied: only the person copies them (the helper by its own name is judged in refusal())
     "70-amethystora-lab-devices", "usr/share/amethystora/lab-devices",
+    // The flag that holds package installs (ame dev install-guard): deleting it turns the hold off, in any spelling
+    "amethystora/install-guard",
     // What the snapshots and the backup leave out: taking a folder out of either loosens what keeps it, so only the person
     // does it (`ame security ransomware exclude list` and `ame backup exclude list` read, and pass). How often the snapshots
     // are taken is the same kind of choice (`ame security ransomware frequency` with no value reads, and passes), and so is
@@ -237,6 +239,9 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     // Lab devices' helper: giving the seat the probes, adapters and analysers is the person's; the root helper would otherwise run it
     if program == "amethystora-lab-devices" && !matches!(argv.get(1).map(String::as_str), Some("list" | "status" | "what")) {
         return Some("giving the person at the machine access to debug probes, serial adapters and analysers loosens a protection: the user turns it on".into());
+    }
+    if program == "amethystora-dev-install-guard" && argv[1..].iter().any(|arg| arg == "off" || arg.starts_with("--with-token")) {
+        return Some("turning off the hold on package installs, and handing an install a secret, are the user's".into());
     }
     if program == "amethystora-raid" && argv.get(1).map(String::as_str) != Some("status") {
         return Some("pools of disks are made, changed and erased only by the user, in a terminal".into());
@@ -660,6 +665,10 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["dev", "gpu", rest @ ..] if rest.iter().any(|word| matches!(*word, "--pull" | "--deep")) => {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
+        // The hold on package installs: turning it off loosens a protection, and passing a secret of the Vault into an install is the person's
+        ["dev", "install-guard", rest @ ..] if rest.iter().any(|word| *word == "off" || word.starts_with("--with-token")) => {
+            Some("turning off the hold on package installs, and handing an install a secret, are the user's".into())
+        }
         ["security", rest @ ..] => security_refusal(rest),
         _ => None,
     }
@@ -869,6 +878,10 @@ mod tests {
             "ame system lab-devices on",
             "/usr/libexec/amethystora-lab-devices on",
             "amethystora-lab-devices off",
+            "ame dev install-guard off",
+            "/usr/libexec/amethystora-dev-install-guard off",
+            "rm /home/a/.config/amethystora/install-guard",
+            "ame dev install-guard run npm publish --with-token NODE_AUTH_TOKEN=npm",
             "amethystora-lab-devices",
             "cp x /etc/udev/rules.d/70-amethystora-lab-devices.rules",
             "ame system lab-devices off",
@@ -1165,6 +1178,9 @@ mod tests {
             "ame dev service",
             "ame dev ports --json",
             "ame dev gpu",
+            "ame dev install-guard",
+            "ame dev install-guard on",
+            "ame dev run-closed -- npm test",
             "ame dev gpu --json",
             "amethystora-if-found status",
             "ame desktop text-shortcuts off",
