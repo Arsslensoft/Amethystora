@@ -52,4 +52,5 @@ For testing only what the person has the right to test. All of it is theirs to r
 
 Wrappers that run a command the checks do not see (`profile`, `https`, `slow`, `record`), anything that downloads and
 runs somebody else's code (`try`, `container`, `ci`, `lab`), shows this computer to others (`share`, `names on`), or
-loosens a protection (`install-guard off`, `secrets off`, `docker on`). Name the command and say what it does.
+loosens a protection (`install-guard off`, `secrets off`, `docker on`), and what opens a held run or hands it a secret
+(`--open-home`, `--with-token`, `run-closed --net` or `--home`). Name the command and say what it does.

@@ -99,10 +99,10 @@ What each is for, and how it is turned on. All are off as shipped unless said.
 - **Pinned router** (`ame security pin-router`): at home the router's hardware address is fixed; a replaced router must
   be pinned again. **VPN routes first** (`ame security vpn-routes`): a network cannot route around the VPN; the local
   network and login pages are out of reach while it is up.
-- **Lookalike sites** (`ame security lookalike`): a name that looks like a site in the Vault is said, or held until
-  `allow NAME`. **Ask before apps connect** (`ame security ask-before-connect watch|ask`, `CONNECT_ASK`): records, or
+- **Lookalike sites** (`ame security lookalike`): a name that looks like a site in the Vault is said; held, one that looks the same
+  is refused until `allow NAME` (`forget NAME|all` takes that back, the user's). **Ask before apps connect** (`ame security ask-before-connect watch|ask`, `CONNECT_ASK`): records, or
   holds, each app's first connection to a host; it passes after 30 s without an answer. Never run
-  `ame security ask-before-connect list`: it is a month of the hosts they reached.
+  `ame security ask-before-connect list`: it is a month of the hosts they reached; `off` deletes it and every answer.
 - **Read-only looks:** `ame security trust` (certificate authorities beyond the image's), `checks` (tools told to skip
   certificate or host-key checks), `proxy` (every proxy setting), `wifi` (saved networks joined anywhere or without a
   check of the server).

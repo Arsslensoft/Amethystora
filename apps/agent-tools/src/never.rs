@@ -912,6 +912,11 @@ mod tests {
             "ame security pin-router add Home",
             "ame security vpn-routes off",
             "ame security lookalike say",
+            "ame security lookalike forget all",
+            "ame security lookalike allow example.org",
+            "ame dev https --open-home -- curl example.org",
+            "ame security capture --open-home -- make",
+            "ame dev try --with-token TOKEN=npm https://github.com/a/b",
             "/usr/libexec/amethystora-net-hold off",
             // Each helper as the recipe that runs it, and a protection's unit as the protection
             "/usr/libexec/amethystora-network guard off",
