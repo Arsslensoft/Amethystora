@@ -2,7 +2,7 @@
 //! mid-session, a second address server, a new IPv6 router, and name servers changing without a new lease.
 
 use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 use super::{Detector, Needs};
@@ -22,14 +22,23 @@ pub const SETTLE: Duration = Duration::from_secs(120);
 const DNS_SETTLE: Duration = Duration::from_secs(60);
 const KEPT: usize = 16;
 
+/// What an address server handed out
+struct Offer {
+    xid: u32,
+    server: IpAddr,
+    at: Instant,
+    router: Option<Ipv4Addr>,
+    dns: Vec<Ipv4Addr>,
+}
+
 #[derive(Default)]
 struct Session {
     /// The router's hardware address, and when it was last heard
     router: Option<(Mac, Instant)>,
     /// A change waiting to see whether the old one still answers
     pending: Option<Mac>,
-    /// Offers and acknowledgements lately: xid, server, when
-    servers: VecDeque<(u32, IpAddr, Instant)>,
+    /// Offers and acknowledgements lately
+    servers: VecDeque<Offer>,
     routers6: Vec<Ipv6Addr>,
 }
 
@@ -142,7 +151,7 @@ impl Router {
         while session
             .servers
             .front()
-            .is_some_and(|&(.., t)| now.duration_since(t) > EXCHANGE)
+            .is_some_and(|o| now.duration_since(o.at) > EXCHANGE)
             || session.servers.len() >= KEPT
         {
             session.servers.pop_front();
@@ -150,22 +159,32 @@ impl Router {
         let second = session
             .servers
             .iter()
-            .any(|&(xid, s, _)| xid == d.xid && s != server);
-        session.servers.push_back((d.xid, server, now));
+            .any(|o| o.xid == d.xid && o.server != server);
+        session.servers.push_back(Offer {
+            xid: d.xid,
+            server,
+            at: now,
+            router: d.router,
+            dns: d.dns.iter().copied().take(8).collect(),
+        });
         if !second {
             return;
         }
         let lease = link.lease.as_ref();
-        // The one that is not the lease's server is the newcomer
-        let other = session
+        let own = lease.and_then(|l| l.server).map(IpAddr::V4);
+        // The one that is not the lease's server is the newcomer, and what it hands out is what is judged
+        let Some(newcomer) = session
             .servers
             .iter()
-            .map(|&(_, s, _)| s)
-            .find(|&s| Some(s) != lease.and_then(|l| l.server).map(IpAddr::V4));
-        let other = other.unwrap_or(server);
+            .rev()
+            .find(|o| o.xid == d.xid && Some(o.server) != own)
+        else {
+            return;
+        };
+        let other = newcomer.server;
         let changes = lease.is_some_and(|l| {
-            d.router.is_some_and(|r| !l.routers.contains(&r))
-                || d.dns.iter().any(|a| !l.dns.contains(a))
+            newcomer.router.is_some_and(|r| !l.routers.contains(&r))
+                || newcomer.dns.iter().any(|a| !l.dns.contains(a))
         });
         find(
             guard,
@@ -499,6 +518,17 @@ mod tests {
         b.frame(
             &dhcp_frame(2, [10, 0, 0, 7], [10, 0, 0, 7], [10, 0, 0, 7]),
             1,
+        );
+        assert_eq!(b.levels(), vec![Level::Critical]);
+        // The newcomer answering first is judged by what it hands out, not by what the real server says after it
+        let mut b = bench();
+        b.frame(
+            &dhcp_frame(2, [10, 0, 0, 7], [10, 0, 0, 7], [10, 0, 0, 7]),
+            1,
+        );
+        b.frame(
+            &dhcp_frame(2, [10, 0, 0, 1], [10, 0, 0, 1], [10, 0, 0, 1]),
+            0,
         );
         assert_eq!(b.levels(), vec![Level::Critical]);
         // Far apart, they are two exchanges

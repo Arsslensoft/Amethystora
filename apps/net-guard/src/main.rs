@@ -8,6 +8,7 @@ mod clean;
 mod config;
 mod dbus;
 mod detect;
+mod early;
 mod event;
 mod evidence;
 mod guard;
@@ -229,6 +230,8 @@ struct Daemon {
     neighbours: HashMap<(u32, IpAddr), (Option<Mac>, u16)>,
     /// Joins waiting for the router's hardware address, and when they stop waiting
     joining: HashMap<String, Instant>,
+    /// Adapters being joined, and what was heard on them before there was a link to judge it by
+    early: early::Early,
     lookups: HashMap<u32, Waiting>,
     refresh_at: Option<Instant>,
     interfaces: HashSet<u32>,
@@ -346,7 +349,7 @@ impl Daemon {
             .guard
             .links
             .get(uuid)
-            .filter(|l| l.kind.local())
+            .filter(|l| l.kind.local() && !l.practice)
             .cloned()
         else {
             return;
@@ -374,7 +377,16 @@ impl Daemon {
         let Some(link) = self.guard.links.get(uuid).cloned() else {
             return;
         };
-        let held = self.emit(&Event::Joined(&link));
+        let mut held = self.emit(&Event::Joined(&link));
+        for bytes in self.early.take(link.ifindex) {
+            let Some(frame) = parse::frame(&bytes) else {
+                continue;
+            };
+            held |= self.emit(&Event::Frame {
+                link: &link,
+                frame: &frame,
+            });
+        }
         self.learn(uuid, true, held);
     }
 
@@ -426,6 +438,7 @@ impl Daemon {
         for mut link in links {
             seen.insert(link.uuid.clone());
             let uuid = link.uuid.clone();
+            link.practice = self.output.paths.drill(&link.iface, now());
             match self.guard.links.get(&uuid) {
                 None => {
                     self.scan(&mut link);
@@ -435,6 +448,8 @@ impl Daemon {
                 Some(old) => {
                     let old = old.clone();
                     link.since = old.since;
+                    // The mark goes as the practice network does
+                    link.practice |= old.practice;
                     let same_ap =
                         link.ap.as_ref().map(|a| a.bssid) == old.ap.as_ref().map(|a| a.bssid);
                     link.known_ap = old.known_ap;
@@ -467,8 +482,10 @@ impl Daemon {
             let uuid = link.uuid.clone();
             link.gateway_mac = self.gateway_mac(&link);
             let wait = link.kind.local() && link.gateway.is_some() && link.gateway_mac.is_none();
+            let (ifindex, practice) = (link.ifindex, link.practice);
             self.guard.links.insert(uuid.clone(), link);
             if wait {
+                self.early.watch(ifindex, practice, Instant::now());
                 self.joining.insert(uuid, Instant::now() + GATEWAY_WAIT);
             } else {
                 self.joined(&uuid);
@@ -496,6 +513,7 @@ impl Daemon {
             let Some(link) = self.guard.links.get(&uuid).cloned() else {
                 continue;
             };
+            self.early.take(link.ifindex);
             if self.joining.remove(&uuid).is_none() {
                 self.emit(&Event::Left(&link));
             }
@@ -512,19 +530,43 @@ impl Daemon {
         });
     }
 
+    /// Proof is of frames: kept for the detectors that see a network, though they read none themselves
+    fn frames_wanted(&self) -> bool {
+        self.needs.frames
+            || self.guard.config.evidence != Evidence::Off
+                && (self.needs.wifi || self.needs.neighbours)
+    }
+
+    /// An adapter entering configuration: its sockets open before an address is asked for
+    fn configure(&mut self, path: &str, state: u64) {
+        if !nm::configuring(state) || !self.frames_wanted() {
+            return;
+        }
+        let Some((ifindex, iface)) = nm::adapter(&mut self.bus, path) else {
+            return;
+        };
+        if self.guard.link_by_index(ifindex).is_some() {
+            return;
+        }
+        let practice = self.output.paths.drill(&iface, now());
+        if self.early.watch(ifindex, practice, Instant::now()) {
+            self.open_sources();
+        }
+    }
+
     /// Opens what the links that are up need, and closes the rest
     fn open_sources(&mut self) {
-        // Proof is of frames: kept for the detectors that see a network, though they read none themselves
-        let frames = self.needs.frames
-            || self.guard.config.evidence != Evidence::Off
-                && (self.needs.wifi || self.needs.neighbours);
+        let frames = self.frames_wanted();
         let mut wanted: BTreeSet<(u32, u16)> = BTreeSet::new();
         if frames {
-            for l in self.guard.links.values().filter(|l| l.kind.local()) {
+            let up = self.guard.links.values().filter(|l| l.kind.local());
+            for ifindex in up.map(|l| l.ifindex).chain(self.early.interfaces()) {
                 for protocol in [packet::ARP, packet::IPV4, packet::IPV6] {
-                    wanted.insert((l.ifindex, protocol));
+                    wanted.insert((ifindex, protocol));
                 }
             }
+        } else {
+            self.early.clear();
         }
         self.packets.retain(|k, _| wanted.contains(k));
         for key in wanted {
@@ -620,12 +662,15 @@ impl Daemon {
                             .first()
                             .and_then(dbus::Value::str)
                             .unwrap_or_default();
-                        if msg
-                            .body
-                            .get(1)
-                            .is_some_and(|c| nm::worth_reading(interface, c))
-                        {
+                        let Some(changed) = msg.body.get(1) else {
+                            continue;
+                        };
+                        if nm::worth_reading(interface, changed) {
                             self.refresh_at.get_or_insert(Instant::now() + SETTLE);
+                        }
+                        // At once, not after the settle time: the address is asked for within it
+                        if let Some(state) = nm::device_state(interface, changed) {
+                            self.configure(&msg.path, state);
                         }
                     }
                     "ConnectionRemoved" => self.forget_removed(),
@@ -761,15 +806,26 @@ impl Daemon {
             let Some(frame) = parse::frame(&self.frame[..n]) else {
                 continue;
             };
-            let Some(link) = self.guard.link_by_index(key.0) else {
-                continue;
-            };
+            let link = self
+                .guard
+                .link_by_index(key.0)
+                .filter(|l| !self.joining.contains_key(&l.uuid));
+            let practice = link.map_or_else(|| self.early.practice(key.0), |l| l.practice);
+            let own = link.and_then(|l| l.own_mac);
             // A name-service answer is kept only when it was sent to this machine
             if self.guard.config.evidence != Evidence::Off
-                && (!matches!(frame.body, Body::Names(_)) || Some(frame.dst) == link.own_mac)
+                && !practice
+                && (!matches!(frame.body, Body::Names(_)) || Some(frame.dst) == own)
             {
                 self.ring.push(key.0, &self.frame[..n]);
             }
+            let Some(link) = link else {
+                // Still being joined: what says who is the router is kept until there is a link
+                if matches!(frame.body, Body::Arp(_) | Body::Dhcp(_) | Body::Advert(_)) {
+                    self.early.keep(key.0, &self.frame[..n]);
+                }
+                continue;
+            };
             if self
                 .detectors
                 .iter()
@@ -836,6 +892,9 @@ impl Daemon {
         if self.refresh_at.is_some_and(|t| t <= at) {
             self.refresh();
         }
+        if self.early.expire(at) {
+            self.open_sources();
+        }
     }
 
     /// Milliseconds until something of the guard's own is due, or for ever
@@ -853,6 +912,7 @@ impl Daemon {
             .chain(self.joining.values().copied())
             .chain(self.refresh_at)
             .chain(watch)
+            .chain(self.early.next())
             .min();
         next.map_or(-1, |t| {
             i32::try_from(
@@ -1066,6 +1126,7 @@ fn run() -> Result<(), String> {
         packets: BTreeMap::new(),
         neighbours,
         joining: HashMap::new(),
+        early: early::Early::default(),
         lookups: HashMap::new(),
         refresh_at: None,
         interfaces: interfaces(),

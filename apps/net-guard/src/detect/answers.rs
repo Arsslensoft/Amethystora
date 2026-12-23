@@ -153,7 +153,7 @@ impl Answers {
             level: Level::Normal,
             tactic: tactic::CREDENTIAL_ACCESS,
             text: format!(
-                "{shown}, a name that had a public address, now answers with one inside your network on {}: a trick \
+                "The name {shown}, which had a public address, now answers with one inside your network on {}: a trick \
                  that lets a web page reach your own devices",
                 link.name
             ),
