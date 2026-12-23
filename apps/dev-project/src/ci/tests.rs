@@ -52,11 +52,34 @@ fn no_word_is_an_option_of_the_programs() {
         args.contains(&"--no-cache-server".to_string())
             && args.contains(&"--bind=false".to_string())
     );
-    let gitlab = gitlab_args(&words(&["test"]), false);
+    let gitlab = gitlab_args(&words(&["test"]));
     assert!(
         gitlab.contains(&"--shell-executor-no-image=false".to_string())
             && !gitlab.iter().any(|a| a.starts_with("--variables-file"))
     );
+}
+
+/// gitlab-ci-local puts every variable on the command line of `docker create`: no secret of the vault goes that way
+#[test]
+fn a_secret_is_refused_with_a_gitlab_pipeline() {
+    let repo = std::env::temp_dir().join(format!("dev-ci-gitlab-{}", std::process::id()));
+    fs::create_dir_all(repo.join(".github/workflows")).unwrap();
+    fs::write(repo.join(".gitlab-ci.yml"), "test:\n  script: [true]\n").unwrap();
+    let with = |list: &[&str]| pipeline(&asked(&words(list)).unwrap(), &repo);
+    // GitLab only, then GitLab asked for beside a GitHub workflow
+    for list in [
+        &["--secret", "TOKEN"][..],
+        &["--gitlab", "--secret", "TOKEN"],
+    ] {
+        let said = with(list).unwrap_err();
+        assert!(said.contains("command line"), "{said}");
+    }
+    assert_eq!(with(&[]), Ok(false));
+    fs::write(repo.join(".github/workflows/ci.yml"), "on: push\n").unwrap();
+    assert_eq!(with(&["--secret", "TOKEN"]), Ok(true));
+    assert!(with(&["--gitlab", "--secret", "TOKEN"]).is_err());
+    assert_eq!(with(&["--gitlab"]), Ok(false));
+    fs::remove_dir_all(repo).unwrap();
 }
 
 #[test]
@@ -108,6 +131,11 @@ fn the_sandbox_sees_the_repository_read_only_and_no_engine_socket() {
         line.contains("--ro-bind-data 7 /run/ci/secrets")
             && line.contains("--clearenv")
             && line.contains("--new-session")
+    );
+    // Or act tells api.nektosact.com its version, the system and the processor
+    assert!(
+        line.contains("--setenv ACT_DISABLE_VERSION_CHECK 1"),
+        "{line}"
     );
     assert!(
         !line.contains("podman")
