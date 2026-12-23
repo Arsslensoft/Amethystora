@@ -59,6 +59,12 @@ row connectivity-check "${CONNECTIVITY}" "$(gettext "Network connectivity check"
     "ame security connectivity-check" \
     "$(gettext "Without it, the login page of a hotel or train network is not offered by itself, and GNOME does not warn when a network has no internet.")"
 
+# --- "Is this network safe to use?" (amethystora-network-check), only when a person starts it ----------------
+
+row network-check off "$(gettext "Testing a network")" \
+    "$(gettext "Only when you run it: the network you are on is tested with fedoraproject.org and ghcr.io, which the image already contacts, and its name server is asked for a made-up name, which says nothing about you.")" \
+    "ame security network check"
+
 # --- Where a connection breaks (Amethystora UI's tools module, on, and only ever while a network menu is open) -------
 
 REACH="$(gsettings get org.gnome.shell.extensions.amethystora-ui.tools network-reach 2>/dev/null || true)"
@@ -236,6 +242,13 @@ if /usr/libexec/amethystora-tailscale wanted 2>/dev/null; then
         "ame system tailscale"
 fi
 
+# The developer image's debugger (ame dev crash debug, coredumpctl debug): gdb asks before it fetches symbols
+if [[ -x /usr/libexec/amethystora-dev-crash ]]; then
+    row debuginfod off "$(gettext "Debugging symbols")" \
+        "$(gettext "When the debugger is opened on a program, gdb asks whether to fetch its symbols from debuginfod.fedoraproject.org, which learns this machine's address and which programs and libraries they are for. Nothing is fetched without a yes.")" \
+        "ame dev crash"
+fi
+
 # Only for an account with containers
 if [[ -d "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/pkg/containers" ]]; then
     if systemctl --user is-enabled --quiet amethystora-pkg-upgrade.timer 2>/dev/null; then CONTAINERS=on; else CONTAINERS=off; fi
@@ -322,6 +335,19 @@ if [[ -d "${PHOTOS_DIR}" ]]; then
     row photos off "$(gettext "Photos by what is in them")" \
         "$(gettext "The model that understands pictures and words was downloaded once from huggingface.co and its content network (cdn.hf.co). Your photos are read on this computer, and what is worked out is sealed in the Vault. Nothing is sent.")" \
         "ame desktop search photos"
+fi
+
+# Only once the developer image's CI or dev containers were used here (ame dev ci, ame dev container): what they fetch is fetched when
+# you run them
+if [[ -d "${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/amethystora/dev/ci" ]]; then
+    row dev-ci off "$(gettext "CI run on this computer")" \
+        "$(gettext "Only when you run ame dev ci: the actions your workflow names are downloaded from github.com, and the images its jobs name from their registries. The workflow itself can send what it is given anywhere.")" \
+        "ame dev ci"
+fi
+if [[ -d "${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/dev/containers" ]]; then
+    row dev-container off "$(gettext "Dev containers")" \
+        "$(gettext "Only when you run ame dev container up: the image and the features a repository names are downloaded from their registries, and what it installs inside the container comes from wherever it says.")" \
+        "ame dev container"
 fi
 
 # Each plugin of the account's that was given a host (plans/done/PLAN-plugins.md): only while it runs, only to those hosts, through the

@@ -180,6 +180,14 @@ network() {
     vpn
 }
 network; "${POLICY}" "${DIR}" --root "${ROOT}" >/dev/null || { echo "the good remote and VPN were refused"; exit 1; }
+# The organisation's authority is trusted by the image and recorded as expected, and nothing but certificates is taken
+network; mkdir -p "${DIR}/trust"; cp "${T}/ca.crt" "${DIR}/trust/acme.pem"
+"${POLICY}" "${DIR}" --root "${ROOT}" >/dev/null || { echo "a trust folder was refused"; exit 1; }
+cmp -s "${T}/ca.crt" "${ROOT}/etc/pki/ca-trust/source/anchors/image-policy-acme.pem"
+grep -qx "$(openssl x509 -in "${T}/ca.crt" -outform der | sha256sum | cut -d' ' -f1)" "${ROOT}/usr/share/amethystora/trust.d/policy"
+network; mkdir -p "${DIR}/trust"; cat "${T}/ca.crt" "${T}/ca.key" >"${DIR}/trust/acme.pem"; refused "an authority with its private key"
+network; mkdir -p "${DIR}/trust"; echo "not a certificate" >"${DIR}/trust/acme.pem"; refused "an authority that is no certificate"
+network; mkdir -p "${DIR}/trust"; cp "${T}/ca.crt" "${DIR}/trust/a b.pem"; refused "an authority with a name that is not plain"
 network; echo "http=alice:secret@proxy.acme.example:3128" >"${DIR}/proxy"; refused "a proxy with a login"
 network; echo "http=proxy.acme.example:99999" >"${DIR}/proxy"; refused "a proxy's port out of range"
 network; printf 'http=proxy.acme.example:3128\nignore=localhost;reboot\n' >"${DIR}/proxy"; refused "a proxy's ignore list with a command"

@@ -35,6 +35,7 @@ unit	$NODE $CTX/build_files/shared/test-plugins-clamp.mjs $CTX
 unit	$NODE $CTX/build_files/shared/test-put-away.mjs
 unit	$NODE $CTX/build_files/shared/test-search-calc.mjs
 unit	$NODE $CTX/build_files/shared/test-search-words.mjs
+unit	$NODE $CTX/build_files/shared/test-search-dev.mjs
 unit	$NODE $CTX/build_files/shared/test-sets.mjs
 unit	$NODE $CTX/build_files/shared/test-strip.mjs
 unit	$NODE $CTX/build_files/shared/test-tally.mjs
@@ -102,6 +103,14 @@ integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-dev-vm.sh $CTX/system_files/dx/usr/libexec
 integration	bash $CTX/build_files/shared/test-try-image.sh $CTX/system_files/dx/usr/libexec /usr/libexec $CTX/iso/build-installer-iso.sh
 integration	bash $CTX/build_files/shared/test-fetch.sh /usr/libexec $CTX/system_files/dx/usr/libexec /usr/share/amethystora/fetch $CTX/system_files/dx/usr/share/amethystora/fetch
+integration	bash $CTX/build_files/shared/test-dev-clean.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-clean $CTX/system_files/dx/usr/libexec/amethystora-dev-projects $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	bash $CTX/build_files/shared/test-dev-profile.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-profile
+integration	bash $CTX/build_files/shared/test-dev-states.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-states $CTX/system_files/shared/usr/libexec/amethystora-dev-services $CTX/system_files/shared/usr/share/amethystora/dev-services
+integration	bash $CTX/build_files/shared/test-dev-identity.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-identity $CTX/system_files/dx/etc/profile.d/93-amethystora-git-identity.sh
+integration	bash $CTX/build_files/shared/test-dev-doctor.sh $CTX/system_files/shared/usr/libexec/amethystora-doctor $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	bash $CTX/build_files/shared/test-dev-crash.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-crash $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	AMETHYSTORA_TESTS_MAY_SKIP=1 bash $CTX/build_files/shared/test-dev-secrets.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-secrets
+integration	bash $CTX/build_files/shared/test-dev-names.sh
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
 integration	bash $CTX/build_files/shared/test-docker-socket.sh $CTX/system_files/dx/usr/libexec/amethystora-docker-socket
@@ -147,6 +156,7 @@ integration	bash $CTX/build_files/shared/test-raid.sh
 integration	bash $CTX/build_files/shared/test-repo-pin.sh
 integration	bash $CTX/build_files/shared/test-reset-settings.sh
 integration	bash $CTX/build_files/shared/test-security-reader.sh
+integration	bash $CTX/build_files/shared/test-net-config.sh
 integration	bash $CTX/build_files/shared/test-security-switches.sh
 integration	bash $CTX/build_files/shared/test-outbound.sh
 integration	bash $CTX/build_files/shared/test-security-watch.sh

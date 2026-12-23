@@ -67,6 +67,8 @@ run_net_part() {
         [[ "${active}" == true ]] || { ACTIVE=" $(active_accounts | tr '\n' ' ') "; active=true; }
         timed "${key}" switched "${key}" read_accounts "${key}"
     done
+    # The system's half of what the account readers look for: proxies, authorities, switched-off checks
+    timed NET_CONFIG read_net_machine
     # Chains are the watcher's, and read only while it is on
     if [[ ${#FINDINGS[@]} -gt 0 && "${SETTING[WATCHER]:-off}" != off && "${SETTING[CHAINS]:-off}" != off ]]; then
         timed CHAINS switched CHAINS read_chains

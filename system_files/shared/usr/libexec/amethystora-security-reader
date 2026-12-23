@@ -20,6 +20,8 @@
 #                     and SSH's settings, npm's, and the editor's extensions
 #   agent-config      AGENT_CONFIG: what the AI agents' own settings have them run, start or send to,
 #                     and a permission mode that turns their checks off
+#   net-proxy, net-trust, net-checks   in amethystora-security-reader.d: proxies, added certificate authorities and
+#                     switched-off certificate and host-key checks (NET_PROXY, NET_TRUST, NET_CHECKS)
 
 set -uo pipefail
 
@@ -100,6 +102,21 @@ ssh_files() {
     done
 }
 
+# The git settings the image's own developer commands write (ame dev secrets, ame dev service branch, ame dev
+# identity), by their exact value and nothing else
+ours_git() {
+    local name
+    case "$1" in
+        hook.amethystora-secrets.command) [[ "$2" == /usr/libexec/amethystora-git-secrets ]] ;;
+        hook.amethystora-states.command) [[ "$2" == "/usr/libexec/amethystora-dev-states hook" ]] ;;
+        core.sshcommand)
+            name="${2#"ssh -o IdentitiesOnly=yes -o 'IdentityAgent=/run/amethystora/vault-ssh.sock' -i '${HOME}/.config/git/identities/"}"
+            [[ "${name}" != "$2" && "${name}" =~ ^[a-z][a-z0-9-]*\.pub\'$ ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 # Where a developer tool runs code by itself: Python's .pth files, which run each line that starts with
 # "import" at every start of Python (how LiteLLM's compromised release stayed); git's settings that run a
 # command in every repository; SSH's that run one on connecting; npm's shell for scripts and Node's options;
@@ -128,9 +145,10 @@ dev_hooks() {
             while IFS= read -r line; do
                 key="${line%% *}"
                 value="${line#* }"
+                ours_git "${key}" "${value}" && continue
                 item "git:${included}:${key}:$(short "${value}")" normal Persistence \
                     "$(tilde "${included}") sets ${key} to ${value:0:300}: git runs it in every repository" "${included}"
-            done < <(timeout 5 git config --file "${included}" --includes --get-regexp '^core\.(hookspath|fsmonitor|sshcommand)$' 2>/dev/null)
+            done < <(timeout 5 git config --file "${included}" --includes --get-regexp '^(core\.(hookspath|fsmonitor|sshcommand)|hook\..*\.command)$' 2>/dev/null)
         done
     done
     # ssh_config(5)'s Include brings in more files, whose commands run on connecting just the same
@@ -549,7 +567,9 @@ case "${1:-}" in
     dev-hooks) dev_hooks ;;
     agent-config) agent_config ;;
     *)
-        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config" >&2
+        # A mode of its own file (amethystora-security-reader.d), by a plain name only
+        if [[ "${1:-}" =~ ^[a-z][a-z-]*$ && -x "$0.d/$1" ]]; then exec "$0.d/$1"; fi
+        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config | $(cd "$0.d" 2>/dev/null && echo *)" >&2
         exit 64
         ;;
 esac

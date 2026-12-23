@@ -32,7 +32,7 @@ change the keyboard layout	knowledge/desktop#keyboard-and-input|manual/common-pr
 floating windows like on windows	manual/tiling#classic-windows|manual/tiling#floating-windows
 open a port in the firewall for a dev server	knowledge/by-design#the-firewall-answers-only-what-a-desktop-needs
 dmesg says operation not permitted	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted
-the debugger cannot attach to a process	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted
+the debugger cannot attach to a process	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted|playbook/wont-work-here#*
 virtualbox kernel module will not load	knowledge/by-design#kernel-lockdown-keeps-unsigned-modules-out
 sudo cannot find a tool I installed with homebrew	knowledge/by-design#the-sudo-path-is-fixed
 a script in /tmp fails with permission denied	knowledge/by-design#noexec-temp
@@ -154,6 +154,16 @@ kali on amethystora	manual/security-lab*|knowledge/by-design#kali-on-amethystora
 check the signature of a downloaded file	manual/security-downloads*
 flipper zero is not detected by qflipper	manual/devices*|manual/kits*
 use firefox with a web proxy for testing	manual/security-downloads*
+stop me committing an api key by mistake	manual/developer-tools#stop-a-secret-before-it-is-committed|knowledge/dev#the-developer-images-tools|ame/dev/secrets
+my build fails here but works on the other computer	manual/developer-tools#why-wont-it-work-here|playbook/wont-work-here#*|ame/dev/doctor
+save the database before i run a migration	manual/dev-services#saved-states|manual/developer-tools#saved-states-of-a-database|knowledge/dev#the-developer-images-tools|ame/dev/service
+use my work email for commits in the work folder	manual/developer-tools#the-right-name-on-every-commit|ame/dev/identity
+is this wifi network safe to use	manual/network-check#*|skill/amethystora/security#the-network|ame/security/network
+who can read my https traffic with their own certificate	manual/network-check#*|ame/security/trust|skill/amethystora/security#the-network
+open my website on my phone while i build it	manual/dev-projects#see-it-on-your-phone|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/share
+run my github actions workflow on this computer	manual/dev-projects#run-its-ci-here|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/ci
+https for my local dev server with a name	manual/dev-projects#a-name-instead-of-a-port|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/name|ame/dev/names
+start the devcontainer of this repository	manual/dev-projects#its-dev-container|manual/developer#dev-containers|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/container
 run a stranger's project without it reading my ssh keys	manual/untrusted-code#*|knowledge/dev#*
 try a pull request safely	manual/untrusted-code#*|knowledge/dev#*
 stop npm install from stealing my tokens	manual/untrusted-code#*|knowledge/dev#*

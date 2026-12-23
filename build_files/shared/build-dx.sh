@@ -6,12 +6,18 @@ echo "::group:: Copy Files"
 
 # Copy Files to Image
 rsync -rvK /ctx/system_files/dx/ /
+# The developer image's own defaults of the desktop (zz2-amethystora-dx: the crash card, answers in search)
+/ctx/build_files/shared/compile-extension-schemas.sh
 
 mkdir -p /tmp/scripts/helpers
 install -Dm0755 /ctx/build_files/shared/utils/ghcurl /tmp/scripts/helpers/ghcurl
 export PATH="/tmp/scripts/helpers:$PATH"
 
 echo "::endgroup::"
+
+# The developer commands' programs, built in the apps layer and installed in this image alone
+install -Dpm0755 /apps-stage/out/amethystora-dev-names /usr/libexec/amethystora-dev-names
+install -Dpm0755 /apps-stage/out/amethystora-dev-project /usr/libexec/amethystora-dev-project
 
 # Load iptable_nat module for docker-in-docker.
 # See https://github.com/devcontainers/features/issues/1235
