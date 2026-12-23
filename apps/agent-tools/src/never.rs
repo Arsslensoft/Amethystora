@@ -998,8 +998,9 @@ mod tests {
     /// would change with every feature: there the image asks it of its own (test-agent-skills.sh), and here a checkout's is read
     #[test]
     fn the_feature_map_marks_what_the_tools_refuse() {
-        let read = mapped("| `a.md` | x | `ame a b`, `ame a c on` (theirs), `state backups`; `ame a d` (password) |\nnot a row: `ame x y`");
-        assert_eq!(read, [("ame a b".into(), false), ("ame a c on".into(), true), ("ame a d".into(), false)]);
+        // Real commands, since 20-tests.sh holds every `ame` command these sources name to the ones there are
+        let read = mapped("| `a.md` | x | `ame system doctor`, `ame update boot-guard on` (theirs), `state backups`; `ame update` (password) |\nnot a row: `ame report`");
+        assert_eq!(read, [("ame system doctor".into(), false), ("ame update boot-guard on".into(), true), ("ame update".into(), false)]);
         let (count, found) = unmarked("| `starting-over.md` | x | `ame system powerwash`, `ame system reset-settings` (theirs), `ame system doctor` |");
         assert_eq!((count, found), (3, vec!["ame system powerwash".to_string()]));
         let map = entry_path().with_file_name("../agents/skills/amethystora/references/features.md");
