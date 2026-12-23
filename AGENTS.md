@@ -579,11 +579,17 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
 **The closed run** (`/usr/libexec/amethystora-closed-run`, developer image; manual `untrusted-code.md`): a program nobody trusts, held.
 It is the agent sandbox's Closed recipe (`apps/agent-tools/src/closed_run.rs`, a child module of `sandbox.rs`) with `--net
 none|list|open|slow:PROFILE` (none unless said; open and slow are a namespace of `pasta`'s, never the machine's, so no abstract socket
-and no resolver socket), `--pcap`, `--trace` (strace from outside the sandbox), `--then-offline`, `--held` (package caches of its own) and
-`--keys`. Outputs are never where the command can write and never through a link. Built on it: `ame dev run-closed`, `try`, `slow`,
-`install-guard`, `https`, `ame security capture`, `watch-run`, `inspect`, `inspect-script`, `dissect`. Nothing of it runs while no
-command does. A `.git` that names a folder git did not make for this project stops a sandbox or a closed run (it would bring that
-folder in). `build_files/shared/test-closed-run.sh` tries to get out, `test-closed-helpers.sh` holds each command to what it hands
+and no resolver socket), `--pcap`, `--trace` (strace from outside the sandbox), `--then-offline`, `--held` (package caches of its own,
+one set per project), `--empty` (a throwaway folder and nothing of the account: what reads or runs a stranger's file uses it) and
+`--keys`. In pasta's namespace an nftables chain refuses every address the computer has, broadcast and multicast; the launcher feeds it
+addresses got during the run over a fifo whose end also kills the run, so a killed launcher leaves nothing (pasta changes user, so a
+parent-death signal does not reach through it). A network held to a list, the agent sandbox's included, has no resolver socket.
+`~/Captures` and the watch-run records are hidden from every sandbox. Outputs are never where the command can write and never through a
+link. Built on it: `ame dev run-closed`, `try`, `slow`, `install-guard`, `https`, `ame security capture`, `watch-run`, `inspect`,
+`inspect-script`, `dissect`; `slow`, `https` and `capture` hold the home closed unless `--open-home`. Their shared code
+(`/usr/lib/amethystora/dev/closedrun.py`) ends a helper on a closed terminal as on any other end, and their folders in `/var/tmp` and the
+runtime folder are named `amethystora-NAME-PID-…` so the next run removes a killed one's. Nothing of it runs while no command does. A
+`.git` that names a folder git did not make for this project stops a sandbox or a closed run (it would bring that folder in). `build_files/shared/test-closed-run.sh` tries to get out, `test-closed-helpers.sh` holds each command to what it hands
 over, `tests/vm/suites/77-closed-run.sh` runs it under SELinux.
 
 **The knowledge and the index.** `system_files/shared/usr/share/amethystora/agents/knowledge` is written for

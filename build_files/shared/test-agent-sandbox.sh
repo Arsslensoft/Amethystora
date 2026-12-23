@@ -204,6 +204,11 @@ jq -e '.network == "list" and (.hosts | index("api.anthropic.com")) and (.hosts 
 command="$(jq -r .command <<<"${held}")"
 [[ ${command} == *" --unshare-net "* && ${command} == *" /run/amethystora-agent-proxy.sock "* ]] || fail "a held network is not its own"
 [[ ${command} == *"-- /usr/libexec/amethystora-agent-tools net-shim /run/amethystora-agent-proxy.sock -- claude" ]] || fail "the forwarder in front of the command"
+# Not even the resolver's socket: a name looked up there carries data past the list (the tools of an image from before
+# this still bind it; tests/vm/suites/77-closed-run.sh makes the call)
+if [[ "$("${TOOLS}" closed run --help 2>&1 || true)" == *"--empty"* ]]; then
+    [[ ${command} != *"/run/systemd/resolve"* ]] || fail "the resolver's socket in a network held to a list"
+fi
 while read -r who host; do
     [[ ${host} =~ ^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$ && ! ${host} =~ ^[0-9.]+$ ]] || fail "${host} in agent-network-hosts is not a name"
     [[ ${who} == - || " ${agents[*]} " == *" ${who} "* ]] || fail "${who} in agent-network-hosts is not an agent"

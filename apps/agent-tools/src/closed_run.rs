@@ -3,7 +3,8 @@
 //! of its traffic and a trace of what it reached for. What it adds to the sandbox:
 //!
 //!   - every network but `none` and `list` is a namespace of its own behind pasta, with no way to this computer's
-//!     loopback: never the machine's own network, whose abstract sockets (the display's) would be in reach;
+//!     loopback or to its other addresses: never the machine's own network, whose abstract sockets (the display's) would
+//!     be in reach;
 //!   - the resolver's socket is hidden (it answers lookups from inside a sandbox with no network at all);
 //!   - the capture and the trace are written from outside the sandbox, into a folder it cannot see;
 //!   - a folder whose .git points elsewhere, or a link in it that leads out, stops the run.
@@ -13,7 +14,8 @@
 
 use std::ffi::OsStr;
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -35,6 +37,27 @@ const PASTA: &str = "/usr/bin/pasta";
 const STRACE: &str = "/usr/bin/strace";
 const UNSHARE: &str = "/usr/bin/unshare";
 const TC: &str = "/usr/sbin/tc";
+const NFT: &str = "/usr/sbin/nft";
+/// The namespace's firewall: nothing goes to an address of this computer's, so a service listening on all of them is out
+/// of reach, and nothing by multicast or broadcast, which reaches its listeners too. What stays on the namespace's own
+/// loopback never leaves it (and pasta carries the ports the run was given)
+const RULES: &str = "add table inet amethystora
+add set inet amethystora own4 { type ipv4_addr; }
+add set inet amethystora own6 { type ipv6_addr; }
+add chain inet amethystora out { type filter hook output priority 0; }
+add rule inet amethystora out oif lo accept
+add rule inet amethystora out ip daddr @own4 reject
+add rule inet amethystora out ip6 daddr @own6 reject
+add rule inet amethystora out ip daddr { 224.0.0.0/4, 255.255.255.255 } drop
+add rule inet amethystora out icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+add rule inet amethystora out ip6 daddr ff00::/8 drop
+";
+/// How often the launcher looks for an address this computer has got since (another network, a VPN)
+const LOOK: std::time::Duration = std::time::Duration::from_secs(2);
+/// The developer image's name for this: where it is, its tools record things that no sandbox may read
+const HELPER: &str = "/usr/libexec/amethystora-closed-run";
+/// The Python helpers' own folders, amethystora-NAME-PID-..., which a killed one leaves behind
+const HELPER_FOLDERS: [&str; 3] = ["guard", "inspect", "https"];
 /// The namespace's network card, named here so that the shaping and the capture do not depend on the machine's
 const NIC: &str = "closed0";
 /// The address inside the namespace that pasta hands to the machine's resolver
@@ -103,6 +126,8 @@ pub struct Options {
     pub keys: Option<PathBuf>,
     pub report: Option<PathBuf>,
     pub home_open: bool,
+    /// An empty folder thrown away afterwards, and nothing of the home at all
+    pub empty: bool,
     pub ro: Vec<PathBuf>,
     pub env: Vec<(String, String)>,
     pub pass: Vec<String>,
@@ -124,11 +149,12 @@ pub const USAGE: &str = "usage: amethystora-closed-run [OPTIONS] -- COMMAND [ARG
   --keys FILE         have programs that can write their TLS keys there
   --report FILE       JSON: exit, hosts asked and refused
   --home closed|open  closed (default): none of your home but the folder, caches and toolchains
+  --empty             an empty folder thrown away afterwards, and nothing of your home at all
   --ro PATH           also readable (repeatable)
   --env NAME=VALUE    set (repeatable)        --pass NAME  keep a variable that is taken out
   --host NAME         one more host for --net list (repeatable)
   --local PORT        this computer's port PORT reachable as localhost (open and slow only, repeatable)
-  --held NAME         keep the build caches of NAME from one run to the next
+  --held NAME         keep NAME's build caches for this project from one run to the next
   --quiet             say nothing of its own";
 
 fn env_name(name: &str) -> bool {
@@ -145,7 +171,7 @@ impl Options {
         let split = args.iter().position(|arg| arg == "--").ok_or("there is no command: it comes after --")?;
         let (options, rest) = (&args[..split], &args[split + 1..]);
         let mut found = Options {
-            project: None, net: Net::None, then_offline: false, pcap: None, trace: None, keys: None, report: None, home_open: false,
+            project: None, net: Net::None, then_offline: false, pcap: None, trace: None, keys: None, report: None, home_open: false, empty: false,
             ro: Vec::new(), env: Vec::new(), pass: Vec::new(), hosts: Vec::new(), local: Vec::new(), held: None, quiet: false,
             command: rest.to_vec(), second: Vec::new(),
         };
@@ -161,6 +187,11 @@ impl Options {
                 }
                 "--quiet" => {
                     found.quiet = true;
+                    at += 1;
+                    continue;
+                }
+                "--empty" => {
+                    found.empty = true;
                     at += 1;
                     continue;
                 }
@@ -233,6 +264,9 @@ impl Options {
         }
         if found.held.is_some() && found.home_open {
             return Err("--held keeps caches of a closed home: leave --home out".into());
+        }
+        if found.empty && (found.project.is_some() || found.home_open || found.held.is_some()) {
+            return Err("--empty is nothing of yours: leave --project, --home and --held out".into());
         }
         Ok(found)
     }
@@ -394,6 +428,9 @@ impl Stage {
         if let Some(runtime) = memory.parent() {
             sweep_stages(runtime);
         }
+        if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()) {
+            sweep_stages(Path::new(&runtime));
+        }
         Ok(Stage(path, memory))
     }
 
@@ -413,19 +450,154 @@ impl Drop for Stage {
     }
 }
 
-/// What a run that was killed left behind: our own folders whose process is gone, never another account's
+/// What a run or a helper that was killed left behind: our own folders whose process is gone, never another account's
 fn sweep_stages(base: &Path) {
-    let prefix = format!("amethystora-closed-{}-", unsafe { libc::getuid() });
+    let stages = format!("amethystora-closed-{}-", unsafe { libc::getuid() });
     let Ok(entries) = std::fs::read_dir(base) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(rest) = name.strip_prefix(&prefix) else { continue };
+        let helper = || HELPER_FOLDERS.iter().find_map(|helper| name.strip_prefix(&format!("amethystora-{helper}-")));
+        let Some(rest) = name.strip_prefix(&stages).or_else(helper) else { continue };
         let pid = rest.split('-').next().unwrap_or("");
         let mine = std::fs::symlink_metadata(entry.path()).is_ok_and(|meta| meta.is_dir() && meta.uid() == unsafe { libc::getuid() });
         if mine && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) && !Path::new("/proc").join(pid).exists() {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
+}
+
+/// An address of this computer's that pasta's namespace could reach it by. The loopback is pasta's to keep out
+/// (--no-map-gw), and the forwarders are pasta's own
+fn blockable(address: IpAddr) -> bool {
+    !(address.is_loopback() || address.is_unspecified() || [DNS4, DNS6].contains(&address.to_string().as_str()))
+}
+
+/// This computer's own addresses, and its networks' broadcast addresses, or nothing starts
+fn host_addresses() -> Result<Vec<IpAddr>, String> {
+    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
+    if unsafe { libc::getifaddrs(&mut list) } != 0 {
+        return Err(format!("this computer's addresses cannot be read ({}), so nothing starts", std::io::Error::last_os_error()));
+    }
+    let mut found = Vec::new();
+    let mut at = list;
+    while let Some(entry) = unsafe { at.as_ref() } {
+        at = entry.ifa_next;
+        let Some(socket) = (unsafe { entry.ifa_addr.as_ref() }) else { continue };
+        let v4 = |socket: *const libc::sockaddr| IpAddr::V4(Ipv4Addr::from(u32::from_be(unsafe { (*socket.cast::<libc::sockaddr_in>()).sin_addr.s_addr })));
+        let (address, broadcast) = match i32::from(socket.sa_family) {
+            libc::AF_INET => {
+                let broadcast = (entry.ifa_flags & libc::IFF_BROADCAST as u32 != 0 && !entry.ifa_ifu.is_null()).then(|| v4(entry.ifa_ifu));
+                (v4(entry.ifa_addr), broadcast)
+            }
+            libc::AF_INET6 => (IpAddr::V6(Ipv6Addr::from(unsafe { (*entry.ifa_addr.cast::<libc::sockaddr_in6>()).sin6_addr.s6_addr })), None),
+            _ => continue,
+        };
+        for address in [Some(address), broadcast].into_iter().flatten() {
+            if blockable(address) && !found.contains(&address) {
+                found.push(address);
+            }
+        }
+    }
+    unsafe { libc::freeifaddrs(list) };
+    Ok(found)
+}
+
+/// Where the developer image's tools keep what they recorded, a program's TLS keys among it: no sandbox sees these, and
+/// they are made before one starts, or a first capture made later would appear in one already running
+pub fn records(home: &Path) -> Vec<PathBuf> {
+    if !Path::new(HELPER).exists() {
+        return Vec::new();
+    }
+    record_places(home, std::env::var_os("XDG_STATE_HOME").map(PathBuf::from))
+}
+
+fn record_places(home: &Path, state: Option<PathBuf>) -> Vec<PathBuf> {
+    let state = state.filter(|dir| dir.is_absolute()).unwrap_or_else(|| home.join(".local/state"));
+    [home.join("Captures"), state.join("amethystora/watch-run")]
+        .into_iter()
+        .filter_map(|place| match std::fs::symlink_metadata(&place) {
+            // Not there yet: it is made. A link is followed; one that leads nowhere, or to a file, has nothing to hide
+            Err(_) => Some(place),
+            Ok(_) => std::fs::canonicalize(&place).ok().filter(|real| real.is_dir()),
+        })
+        .collect()
+}
+
+/// nft's lines that close the namespace to these addresses
+fn refusals(addresses: &[IpAddr]) -> String {
+    addresses.iter().map(|address| format!("add element inet amethystora own{} {{ {address} }}\n", if address.is_ipv4() { 4 } else { 6 })).collect()
+}
+
+fn nft(lines: &str) -> bool {
+    Command::new(NFT)
+        .args(["-f", "-"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .and_then(|mut nft| {
+            nft.stdin.take().expect("piped").write_all(lines.as_bytes())?;
+            nft.wait()
+        })
+        .is_ok_and(|status| status.success())
+}
+
+/// The launcher's end of the fifo the inner stage listens on: this computer's addresses, an empty line, then each one it
+/// gets while the run lasts. The fifo ends when the launcher drops this, or is killed: the run ends with it
+fn open_link(path: &Path, addresses: Option<Vec<IpAddr>>) -> Result<std::sync::mpsc::Sender<()>, String> {
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    let _ = std::fs::remove_file(path);
+    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|error| error.to_string())?;
+    if unsafe { libc::mkfifo(name.as_ptr(), 0o600) } != 0 {
+        return Err(failed(std::io::Error::last_os_error()));
+    }
+    // Read and write, which never waits for the other end; closed on exec, or a child would hold the fifo open
+    let mut link = std::fs::OpenOptions::new().read(true).write(true).open(path).map_err(failed)?;
+    let mut said = addresses.clone().unwrap_or_default();
+    let lines: String = said.iter().map(|address| format!("{address}\n")).collect();
+    link.write_all(format!("{lines}\n").as_bytes()).map_err(failed)?;
+    let (over, ended) = std::sync::mpsc::channel::<()>();
+    let follows = addresses.is_some();
+    std::thread::spawn(move || {
+        while ended.recv_timeout(LOOK) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            for address in if follows { host_addresses().unwrap_or_default() } else { Vec::new() } {
+                if !said.contains(&address) && writeln!(link, "{address}").is_ok() {
+                    said.push(address);
+                }
+            }
+        }
+    });
+    Ok(over)
+}
+
+/// The inner stage's end: the addresses to close from the start, and the fifo to go on listening to
+fn listen(path: &Path) -> Result<(Vec<IpAddr>, std::io::BufReader<File>), String> {
+    let gone = || "the run's launcher is gone, so nothing starts".to_string();
+    // Without waiting for a writer: a launcher already gone must not leave this waiting for ever
+    let link = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path).map_err(|_| gone())?;
+    unsafe {
+        let flags = libc::fcntl(link.as_raw_fd(), libc::F_GETFL);
+        libc::fcntl(link.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK);
+    }
+    let mut link = std::io::BufReader::new(link);
+    let mut addresses = Vec::new();
+    loop {
+        let mut line = String::new();
+        if !link.read_line(&mut line).is_ok_and(|read| read > 0) {
+            return Err(gone());
+        }
+        match line.trim_end() {
+            "" => return Ok((addresses, link)),
+            word => addresses.push(word.parse().map_err(|_| "an address could not be read, so nothing starts")?),
+        }
+    }
+}
+
+/// The kernel kills this process when the one that started it goes, however it goes: a launcher that is killed takes
+/// the held program, and its network, with it
+fn die_with_parent() -> std::io::Result<()> {
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// The machine's resolver, as pasta is told it
@@ -460,9 +632,15 @@ fn hide_resolver(args: &mut Vec<String>, file: Option<&Path>) {
     splice(args, more);
 }
 
-/// The kept caches of `--held NAME` over the throwaway layers: ~/.cache/amethystora/held/NAME/<cache>
-fn held_caches(recipe: &mut Recipe, table: &Table, home: &Path, name: &str) -> Result<(), String> {
-    let base = cache_base(home).join("amethystora/held").join(name);
+/// A project's own name among the held caches: a package one project brought must not be what the next builds from
+fn project_key(project: &Path) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(project.as_os_str().as_encoded_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The kept caches of `--held NAME` over the throwaway layers: ~/.cache/amethystora/held/NAME/PROJECT/<cache>
+fn held_caches(recipe: &mut Recipe, table: &Table, home: &Path, name: &str, project: &Path) -> Result<(), String> {
+    let base = cache_base(home).join("amethystora/held").join(name).join(project_key(project));
     let mut caches = table.caches.clone();
     // Caches the sandbox does not layer, which these managers write on every install
     caches.extend([".cache/composer", ".gem", ".local/share/gem", ".cache/yarn-berry"].map(String::from));
@@ -533,7 +711,7 @@ fn phase_recipe(launch: &Launch, options: &Options, net: Net, stage: &Stage) -> 
     let resolv = net.pasta().then(|| stage.file("resolv.conf"));
     hide_resolver(&mut recipe.args, resolv.as_deref());
     if let Some(name) = &options.held {
-        held_caches(&mut recipe, &launch.table, &launch.home, name)?;
+        held_caches(&mut recipe, &launch.table, &launch.home, name, &launch.project.top)?;
     }
     let mut more = Vec::new();
     for path in &options.ro {
@@ -639,7 +817,7 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
     let mut old = libc::rlimit { rlim_cur: libc::RLIM_INFINITY, rlim_max: libc::RLIM_INFINITY };
     unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut old) };
     if net.pasta() {
-        for part in [PASTA, "--config-net", "--quiet", "-f", "-I", NIC, "-t", "none", "-u", "none", "-U", "none", "--no-map-gw"] {
+        for part in [PASTA, "--config-net", "--quiet", "-f", "-I", NIC, "-t", "none", "-u", "none", "-U", "none", "--no-map-gw", "--map-host-loopback", "none", "--map-guest-addr", "none"] {
             word(&part);
         }
         // With ports of this computer's to reach, IPv4 alone: a program that says `localhost` is then refused on ::1 and goes
@@ -664,6 +842,7 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
         }
         word(&"--");
     }
+    let link = open_link(&stage.file("link"), if net.pasta() { Some(host_addresses()?) } else { None })?;
     word(&TOOLS);
     for part in ["closed", "inside", "--status"] {
         word(&part);
@@ -673,6 +852,11 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
     word(&format!("{uid}:{gid}"));
     word(&"--fsize");
     word(&old.rlim_cur.to_string());
+    word(&"--link");
+    word(&stage.file("link"));
+    if net.pasta() {
+        word(&"--wall");
+    }
     if let Net::Slow(name) = net {
         word(&"--slow");
         word(&name);
@@ -722,6 +906,7 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
     let signals = *signals_at_start();
     unsafe {
         child.pre_exec(move || {
+            die_with_parent()?;
             for (signal, handler) in signals {
                 // The keys are the command's to answer: `closed exec`, the last step before it, gives them back
                 libc::signal(signal, if signal == libc::SIGHUP { handler } else { libc::SIG_IGN });
@@ -762,7 +947,9 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
             return Err(format!("{}: {error}", chain[0].to_string_lossy()));
         }
     };
+    drop(link);
     let _ = std::fs::remove_file(stage.file("status"));
+    let _ = std::fs::remove_file(stage.file("link"));
     if let Some(proxy) = proxy {
         let mut asked = asked.lock().unwrap();
         for why in proxy.refused.lock().unwrap().iter() {
@@ -779,6 +966,7 @@ fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], s
 /// What is said before a phase: the folder, what is hidden, the network
 fn say_phase(request: &Request, net: Net, options: &Options) -> String {
     let folder = request.project.as_ref().map(|project| s(&project.top)).unwrap_or_default();
+    let folder = if options.empty { "an empty folder of its own".into() } else { folder };
     let home = if options.home_open { "your keys and logins hidden" } else { "nothing else of your home" };
     let network = match net {
         Net::None => "no network".to_string(),
@@ -808,21 +996,29 @@ pub fn clean(text: &str, most: usize) -> String {
 }
 
 fn launch_of(options: &Options) -> Result<(Launch, Option<PathBuf>), String> {
-    let table = Table::load()?;
+    let mut table = Table::load()?;
     let home = crate::agents::real_home();
+    if options.empty {
+        // Nothing of the account's at all: no caches (they hold private packages), no toolchain or git setting of the home
+        table.tools.clear();
+        table.caches.clear();
+    }
     let cwd = std::env::current_dir().and_then(std::fs::canonicalize).map_err(|error| error.to_string())?;
     let run = runs_dir(&home).join(format!("{}-{}", std::process::id(), crate::history::new_id()));
     let tries = try_dir();
+    // An empty folder of the run's own, gone after
+    let empty = || -> Result<(Project, Option<PathBuf>), String> {
+        let scratch = run.join("work");
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+        Ok((Project { top: scratch.clone(), git: None, common: None }, Some(scratch)))
+    };
     let (project, scratch) = match &options.project {
+        _ if options.empty => empty()?,
         Some(dir) => (project_at(dir, &home, &tries)?, None),
         None => match project_at(&cwd, &home, &tries) {
             Ok(project) => (project, None),
-            // No project here (the home, /tmp): an empty folder of the run's own, gone after
-            Err(_) => {
-                let scratch = run.join("work");
-                std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-                (Project { top: scratch.clone(), git: None, common: None }, Some(scratch))
-            }
+            // No project here (the home, /tmp)
+            Err(_) => empty()?,
         },
     };
     git_is_its_own(&project, &home)?;
@@ -840,7 +1036,7 @@ fn start(args: &[String]) -> Result<i32, (i32, String)> {
     }
     signals_at_start();
     let (launch, scratch) = launch_of(&options).map_err(fail)?;
-    if scratch.is_some() && !options.quiet {
+    if scratch.is_some() && !options.quiet && !options.empty {
         eprintln!("This folder is not a project, so it runs in an empty one: what it writes there is thrown away.");
     }
     let mut writable = vec![launch.project.top.clone(), launch.run.clone()];
@@ -919,17 +1115,25 @@ struct Inside {
     slow_local: bool,
     capture: Option<PathBuf>,
     trace: Option<PathBuf>,
+    /// The launcher's fifo, and whether the namespace is closed to the addresses it names
+    link: PathBuf,
+    wall: bool,
     bwrap: Vec<std::ffi::OsString>,
 }
 
 fn inside_of(args: &[String]) -> Result<Inside, String> {
     let split = args.iter().position(|arg| arg == "--").ok_or("no command")?;
     let (options, rest) = (&args[..split], &args[split + 1..]);
-    let mut found = Inside { status: PathBuf::new(), uid: 0, gid: 0, fsize: 0, slow: None, slow_local: false, capture: None, trace: None, bwrap: rest.iter().map(Into::into).collect() };
+    let mut found = Inside { status: PathBuf::new(), uid: 0, gid: 0, fsize: 0, slow: None, slow_local: false, capture: None, trace: None, link: PathBuf::new(), wall: false, bwrap: rest.iter().map(Into::into).collect() };
     let mut at = 0;
     while at < options.len() {
         if options[at] == "--slow-local" {
             found.slow_local = true;
+            at += 1;
+            continue;
+        }
+        if options[at] == "--wall" {
+            found.wall = true;
             at += 1;
             continue;
         }
@@ -943,6 +1147,7 @@ fn inside_of(args: &[String]) -> Result<Inside, String> {
             "--fsize" => found.fsize = value.parse().map_err(|_| "fsize")?,
             "--slow" => found.slow = PROFILES.iter().find(|(name, _)| name == value).map(|(name, _)| *name),
             "--capture" => found.capture = Some(value.into()),
+            "--link" => found.link = value.into(),
             "--trace" => found.trace = Some(value.into()),
             _ => return Err("unknown option".into()),
         }
@@ -1009,6 +1214,7 @@ impl TraceSink {
 }
 
 fn inside_run(args: &[String]) -> Result<i32, String> {
+    die_with_parent().map_err(|error| error.to_string())?;
     let inside = inside_of(args)?;
     // The capture's limit was pasta's: the command has the account's own again
     unsafe {
@@ -1023,6 +1229,10 @@ fn inside_run(args: &[String]) -> Result<i32, String> {
         if !std::fs::symlink_metadata(capture).is_ok_and(|meta| meta.file_type().is_file() && !meta.file_type().is_fifo()) {
             return Err("the capture could not be written, so nothing starts".into());
         }
+    }
+    let (addresses, link) = listen(&inside.link)?;
+    if inside.wall && !nft(&format!("{RULES}{}", refusals(&addresses))) {
+        return Err("this computer's own addresses could not be kept out of reach, so nothing starts".into());
     }
     if let Some(name) = inside.slow {
         let words = PROFILES.iter().find(|(known, _)| *known == name).map(|(_, words)| *words).unwrap_or(&[]);
@@ -1063,6 +1273,7 @@ fn inside_run(args: &[String]) -> Result<i32, String> {
     let fd = filter.as_raw_fd();
     unsafe {
         child.pre_exec(move || {
+            die_with_parent()?;
             if fd == FILTER_FD {
                 libc::fcntl(fd, libc::F_SETFD, 0);
             } else if libc::dup2(fd, FILTER_FD) < 0 {
@@ -1075,6 +1286,18 @@ fn inside_run(args: &[String]) -> Result<i32, String> {
     for signal in [libc::SIGINT, libc::SIGQUIT, libc::SIGHUP] {
         unsafe { libc::signal(signal, libc::SIG_IGN) };
     }
+    // The launcher's word while the command runs: an address got since is closed too, and the fifo's end is the launcher
+    // gone, however it went. pasta changes user, so the kernel's word of a parent's death does not come through it
+    let (pid, wall) = (process.id() as libc::pid_t, inside.wall);
+    std::thread::spawn(move || {
+        for line in link.lines() {
+            let Ok(line) = line else { break };
+            if wall && line.parse::<IpAddr>().is_ok_and(|address| !nft(&refusals(&[address]))) {
+                break;
+            }
+        }
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    });
     let status = process.wait().map_err(|error| error.to_string())?;
     if let Some(mut sink) = sink {
         sink.finish();

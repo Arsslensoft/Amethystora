@@ -522,8 +522,13 @@ pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
     // Its own processes, IPC and user namespace (in which nothing is setuid); the machine's network
     push(&["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-cgroup-try", "--die-with-parent"]);
     push(&["--ro-bind", "/", "/", "--dev", "/dev", "--tmpfs", "/dev/shm", "--proc", "/proc"]);
-    // No bus, no display, no keyring, no agent: an empty /run but for the resolver, and a runtime folder of its own
-    push(&["--tmpfs", "/run", "--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve", "--perms", "0700", "--dir", &runtime]);
+    // No bus, no display, no keyring, no agent: an empty /run but for the resolver, and a runtime folder of its own.
+    // Held to a list, not even the resolver: its socket would carry a name, and data in it, past the list
+    push(&["--tmpfs", "/run"]);
+    if request.hosts.is_none() {
+        push(&["--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve"]);
+    }
+    push(&["--perms", "0700", "--dir", &runtime]);
     recipe.args.extend(["--bind".into(), s(&tmp), "/tmp".into(), "--bind".into(), s(&vartmp), "/var/tmp".into()]);
     if request.hosts.is_some() {
         // A network of its own with nothing but loopback: the one way out is the launch's proxy, on a socket bound in
@@ -561,6 +566,15 @@ pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
             return Err(format!("{} is in a hidden place, which is never a project", project.top.display()));
         }
         hide_place(&mut recipe, &mut remount, path, meta.is_dir());
+    }
+    // What the developer image's tools recorded (traffic, with its TLS keys), hidden even before it is there
+    if request.mode != Mode::Closed {
+        for place in closed::records(home) {
+            if !recipe.hidden.contains(&place) {
+                recipe.make.push(Make::Dir(place.clone()));
+                hide_place(&mut recipe, &mut remount, place, true);
+            }
+        }
     }
 
     // Writable: the project (and a worktree's repository), the agent's folder, and what was allowed
@@ -1922,10 +1936,13 @@ mod tests {
         let recipe = recipe(&table(), &held).unwrap();
         assert!(recipe.args.contains(&"--unshare-net".to_string()));
         assert!(at(&recipe, "--bind", Path::new(PROXY_INSIDE)).is_some(), "the proxy's socket bound in");
+        let resolver = Path::new("/run/systemd/resolve");
+        assert!(at(&recipe, "--ro-bind-try", resolver).is_none(), "a list has no use for the resolver, which would carry a name out");
         assert!(recipe.env.contains(&("HTTPS_PROXY".into(), Some("http://127.0.0.1:3128".into()))));
         // Open, it keeps the machine's network and is told of no proxy
         let open = super::recipe(&table(), &request(&home, &project, Mode::Open, DEFAULT, "claude")).unwrap();
         assert!(!open.args.contains(&"--unshare-net".to_string()) && !open.env.iter().any(|(name, _)| name == "HTTPS_PROXY"));
+        assert!(at(&open, "--ro-bind-try", resolver).is_some(), "the machine's network has its resolver");
         // A folder's own host is a name, never an address, a port or a path
         assert_eq!(Permission::parse("network=*.example.org", &home).unwrap(), Permission::Network("*.example.org".into()));
         for bad in ["network=10.0.0.1", "network=example.org:22", "network=localhost", "network=example.org/x", "network=any"] {

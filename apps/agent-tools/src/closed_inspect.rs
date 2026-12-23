@@ -1,6 +1,8 @@
 //! Read before you run (`ame security inspect`): what a folder would run by itself, and what a downloaded script would
-//! do that matters. Nothing in either is run: git is walked, not run, and every file is read without following a link,
-//! up to a size, within a count. The folder and the script are a stranger's: every word of theirs is bounded and cleaned.
+//! do that matters. Nothing in either is run: git is walked, not run, and every file is read up to a size, within a
+//! count. A link is followed only to a place inside the folder, and judged by its own name with what it leads to, as
+//! the program that opens it would (`.vscode -> conf` is `.vscode`). The folder and the script are a stranger's: every
+//! word of theirs is bounded and cleaned.
 
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
@@ -224,11 +226,26 @@ fn package(name: &str, value: &Value, report: &mut Report) {
     }
 }
 
-fn file(dir: &Path, relative: &str, path: &Path, report: &mut Report) {
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let parent = path.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let grand = path.parent().and_then(Path::parent).and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let _ = dir;
+/// Lines of PATH whose key, before `=` or `:`, is one of KEYS
+fn keyed(path: &Path, keys: &[&str]) -> Vec<String> {
+    read(path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with(['#', ';']))
+        .filter(|line| {
+            let key = line.trim_start_matches('-').split(['=', ':', ' ']).find(|word| !word.is_empty()).unwrap_or("");
+            keys.contains(&key.trim_matches(['"', '\'']))
+        })
+        .take(8)
+        .map(str::to_string)
+        .collect()
+}
+
+/// RELATIVE is the name the folder gives the file (a link's own), PATH where its words are read
+fn file(relative: &str, path: &Path, report: &mut Report) {
+    let mut parts = Path::new(relative).components().rev().map(|part| part.as_os_str().to_string_lossy().into_owned());
+    let (name, parent, grand) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
     let json_of = |report: &mut Report| {
         let value = read(path).and_then(|text| jsonc(&text));
         if value.is_none() {
@@ -282,7 +299,68 @@ fn file(dir: &Path, relative: &str, path: &Path, report: &mut Report) {
         }
         (_, "Makefile" | "makefile" | "GNUmakefile" | "justfile" | "Justfile" | ".justfile" | "Taskfile.yml" | "Taskfile.yaml") => {
             report.add(false, true, relative, "commands that run when you ask for them");
+            for line in read(path).unwrap_or_default().lines().filter(|line| line.starts_with("include ") || line.starts_with("-include ") || line.starts_with("import ")).take(8) {
+                report.add(false, true, relative, format!("takes commands from another file too: {line}"));
+            }
         }
+        (_, ".npmrc") => {
+            for line in keyed(path, &["script-shell", "shell", "node-options", "git", "onload-script"]) {
+                report.add(true, true, relative, format!("npm runs what this names: {line}"));
+            }
+            for line in read(path).unwrap_or_default().lines().map(str::trim).filter(|line| !line.starts_with(['#', ';']) && line.split('=').next().is_some_and(|key| key.trim().ends_with("registry"))).take(4) {
+                report.add(true, true, relative, format!("packages come from another registry: {line}"));
+            }
+        }
+        (_, ".pnpmfile.cjs" | ".pnpmfile.mjs") => report.add(true, true, relative, "pnpm runs it when it installs"),
+        (_, ".yarnrc.yml") => {
+            for line in keyed(path, &["yarnPath", "path"]) {
+                report.add(true, true, relative, format!("every yarn command here runs the folder's own code: {line}"));
+            }
+        }
+        (_, ".yarnrc") => {
+            for line in keyed(path, &["yarn-path"]) {
+                report.add(true, true, relative, format!("every yarn command here runs the folder's own code: {line}"));
+            }
+        }
+        (".cargo", "config.toml" | "config") => {
+            let keys = ["rustc", "rustdoc", "rustc-wrapper", "rustc-workspace-wrapper", "runner", "linker", "credential-provider", "global-credential-providers", "rustflags", "RUSTC", "RUSTC_WRAPPER"];
+            for line in keyed(path, &keys) {
+                report.add(true, true, relative, format!("cargo runs what this names when it builds or runs: {line}"));
+            }
+            if read(path).unwrap_or_default().lines().any(|line| line.trim() == "[alias]") {
+                report.add(false, true, relative, "gives cargo commands of its own");
+            }
+        }
+        (_, "rust-toolchain" | "rust-toolchain.toml") => {
+            for line in keyed(path, &["path"]) {
+                report.add(true, true, relative, format!("cargo and rustc are the folder's own programs: {line}"));
+            }
+        }
+        (_, "conftest.py") => report.add(false, true, relative, "runs when pytest runs here, as an editor's test list does"),
+        (_, "Directory.Build.props" | "Directory.Build.targets") => report.add(true, true, relative, "MSBuild reads it at every build, and it can run commands"),
+        (_, "build.gradle" | "build.gradle.kts" | "settings.gradle" | "settings.gradle.kts") => report.add(true, true, relative, "runs when Gradle, or an editor, opens the project"),
+        (_, "gradle-wrapper.properties") => {
+            for line in keyed(path, &["distributionUrl"]) {
+                report.add(true, true, relative, format!("the Gradle it downloads and runs: {line}"));
+            }
+        }
+        (".mvn", "extensions.xml" | "jvm.config" | "maven.config") => report.add(true, true, relative, "Maven takes code or settings for itself from it"),
+        (_, ".pre-commit-config.yaml" | "lefthook.yml" | ".lefthook.yml") => report.add(true, true, relative, "programs that run at your commits, where its tool is set up"),
+        (".husky", _) => report.add(true, true, relative, "a git hook once the packages are installed"),
+        (_, ".nvim.lua" | ".nvimrc" | ".exrc" | ".vimrc") => report.add(true, true, relative, "runs when Neovim or Vim opens here, where exrc is on"),
+        (_, ".dir-locals.el") => {
+            if read(path).unwrap_or_default().contains("eval") {
+                report.add(true, true, relative, "Emacs code for the files here");
+            }
+        }
+        ("runConfigurations", _) | (".run", _) if name.ends_with(".xml") => report.add(false, true, relative, "a JetBrains run configuration"),
+        (".idea", "workspace.xml") => {
+            if read(path).unwrap_or_default().contains("ProjectStartupTasks") {
+                report.add(true, true, relative, "tasks a JetBrains editor starts when the project opens");
+            }
+        }
+        (".idea", "watcherTasks.xml") => report.add(true, true, relative, "programs a JetBrains editor runs when a file is saved"),
+        (_, "flake.nix") => report.add(false, true, relative, "its shell hook runs at nix develop"),
         (_, "Dockerfile" | "Containerfile") => report.add(false, true, relative, "commands that run when the image is built"),
         _ if name.ends_with(".gemspec") && read(path).unwrap_or_default().contains("extensions") => {
             report.add(true, true, relative, "builds native code when this gem is installed");
@@ -305,6 +383,9 @@ fn repository(dir: &Path, report: &mut Report) {
                 report.add(true, true, &format!(".git/hooks/{name}"), "a git hook: runs at your next git command");
             }
         }
+    }
+    if std::fs::symlink_metadata(git.join("config")).is_ok_and(|meta| meta.is_symlink()) {
+        report.add(true, true, ".git/config", "is a link: git takes its settings from where it leads");
     }
     let config = read(&git.join("config")).unwrap_or_default();
     let mut section = String::new();
@@ -340,13 +421,19 @@ fn repository(dir: &Path, report: &mut Report) {
     }
 }
 
+/// Folders of installed packages, which are not looked into
+const PACKAGES: &[&str] = &["node_modules", "target", ".venv", "venv", "__pycache__"];
+
 /// Everything a folder would run by itself, or when asked
 pub fn inspect(dir: &Path) -> Report {
     let mut report = Report::default();
     repository(dir, &mut report);
-    let mut stack: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
+    let root = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    // Each folder to read with the name the project gives it, which through a link is not where it is
+    let mut stack: Vec<(PathBuf, PathBuf, usize)> = vec![(root.clone(), PathBuf::new(), 0)];
+    let mut followed = std::collections::HashSet::new();
     let mut seen = 0usize;
-    while let Some((at, depth)) = stack.pop() {
+    while let Some((at, known_as, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&at) else { continue };
         let mut entries: Vec<_> = entries.flatten().take(ENTRIES - seen.min(ENTRIES)).collect();
         entries.sort_by_key(|entry| entry.file_name());
@@ -357,29 +444,43 @@ pub fn inspect(dir: &Path) -> Report {
                 return report;
             }
             let Ok(kind) = entry.file_type() else { continue };
-            let path = entry.path();
-            let relative = path.strip_prefix(dir).map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+            let mut path = entry.path();
+            let logical = known_as.join(entry.file_name());
+            let relative = logical.to_string_lossy().into_owned();
             let name = entry.file_name().to_string_lossy().into_owned();
-            if kind.is_dir() {
+            let mut folder = kind.is_dir();
+            if kind.is_symlink() {
+                let to = std::fs::read_link(&path).unwrap_or_default();
+                match std::fs::canonicalize(&path) {
+                    Ok(real) if real.starts_with(&root) => {
+                        folder = real.is_dir();
+                        // A folder is followed under one name once: links that lead to each other end here
+                        if folder && !followed.insert((real.clone(), name.clone())) {
+                            continue;
+                        }
+                        path = real;
+                    }
+                    found => {
+                        if found.is_ok() || to.is_absolute() || to.components().any(|part| part == std::path::Component::ParentDir) {
+                            report.add(true, true, &relative, format!("a link that leads out of the folder, to {}", to.to_string_lossy()));
+                        }
+                        continue;
+                    }
+                }
+            }
+            if folder {
                 if name == ".git" {
                     continue;
                 }
-                if ["node_modules", "target", ".venv", "venv", "__pycache__"].contains(&name.as_str()) {
+                if PACKAGES.contains(&name.as_str()) {
                     report.skipped.push(clean(&relative, 120));
                 } else if depth < DEPTH {
-                    stack.push((path, depth + 1));
+                    stack.push((path, logical, depth + 1));
                 } else {
                     report.cut = true;
                 }
-            } else if kind.is_symlink() {
-                if std::fs::read_link(&path).is_ok_and(|to| to.is_absolute() || to.components().any(|part| part == std::path::Component::ParentDir)) {
-                    let to = std::fs::read_link(&path).map(|to| to.to_string_lossy().into_owned()).unwrap_or_default();
-                    if !std::fs::canonicalize(&path).is_ok_and(|real| std::fs::canonicalize(dir).is_ok_and(|root| real.starts_with(root))) {
-                        report.add(true, true, &relative, format!("a link that leads out of the folder, to {to}"));
-                    }
-                }
             } else {
-                file(dir, &relative, &path, &mut report);
+                file(&relative, &path, &mut report);
             }
         }
     }
@@ -417,6 +518,7 @@ impl Report {
         if self.cut {
             out.push_str("There was too much to read all of it.\n");
         }
+        out.push_str("Not looked for: CMake, CI workflows, editor plugins, and what a listed script or file calls.\n");
         out.push_str("This reads the usual places; it cannot say a folder is safe.\n");
         out
     }

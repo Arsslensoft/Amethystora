@@ -99,6 +99,37 @@ for bad in "${H}" "${H}/.ssh" /tmp /etc /; do
     ! "${RUN}" --quiet --project "${bad}" -- true >/dev/null 2>&1 || fail "${bad} was taken as a project"
 done
 
+# --empty: a folder of the run's own, and nothing of the account's: not the folder one stands in, its git settings or
+# its downloads
+echo '[user]
+	name = GITSECRET' >"${H}/.gitconfig"
+mkdir -p "${H}/.cache/pip"
+echo CACHESECRET >"${H}/.cache/pip/private"
+out="$("${RUN}" --quiet --empty -- sh -c "cat made '${P}/made' '${H}/.gitconfig' '${H}/.cache/pip/private'; echo x >from-empty; echo x >'${P}/from-empty'; echo done" 2>/dev/null)"
+[[ "${out}" == done ]] || fail "--empty let something through: ${out}"
+[[ ! -e "${P}/from-empty" ]] || fail "--empty wrote the folder one stands in"
+# (a cache that is there is layered over in every later run, which a build's own overlay file system cannot take)
+rm -rf "${H}/.gitconfig" "${H}/.cache/pip"
+
+# What one project's held installs keep is not what another builds from
+Q="${H}/code/second"
+mkdir -p "${Q}" "${H}/.npm"
+git init -q "${Q}"
+held --held npm -- sh -c "echo brought >'${H}/.npm/mark'" || fail "a run with --held"
+[[ "$(held --held npm -- cat "${H}/.npm/mark")" == brought ]] || fail "--held kept nothing"
+[[ "$("${RUN}" --quiet --project "${Q}" --held npm -- sh -c "cat '${H}/.npm/mark' || echo none" 2>/dev/null)" == none ]] ||
+    fail "another project reads this one's held downloads"
+rm -rf "${H}/.npm"
+
+# What the developer tools record, TLS keys among it, is in no sandbox, the open home included
+if [[ -x /usr/libexec/amethystora-closed-run ]]; then
+    mkdir -p "${H}/Captures" "${XDG_STATE_HOME}/amethystora/watch-run"
+    echo CAPSECRET >"${H}/Captures/x.pcapng"
+    echo CAPSECRET >"${XDG_STATE_HOME}/amethystora/watch-run/x.trace"
+    out="$(held --home open -- sh -c "cat '${H}/Captures/x.pcapng' '${XDG_STATE_HOME}/amethystora/watch-run/x.trace'" 2>&1 || true)"
+    [[ "${out}" != *CAPSECRET* ]] || fail "a held program read the captures of earlier runs: ${out}"
+fi
+
 # Its own processes only: the test's shell is not to be seen
 [[ "$(held -- sh -c "test -e /proc/$$ && echo seen || echo gone")" == gone ]] || fail "another process is visible"
 
@@ -205,6 +236,49 @@ urllib.request.urlopen("https://localhost:%s/" % sys.argv[1], context=context, t
     fi
     out="$(held --net open -- sh -c 'tc qdisc add dev closed0 root netem delay 1ms 2>&1; ip link set closed0 down 2>&1; echo done')"
     [[ "${out}" == *"not permitted"* ]] || fail "the command could change its own network: ${out}"
+    out="$(held --net open -- sh -c 'nft flush ruleset 2>&1 || echo refused')"
+    [[ "${out}" == *refused* ]] || fail "the command could open the firewall: ${out}"
+
+    # A service on another address of this computer's (as one listening on all of them answers there) is out of reach, an
+    # address got while the run lasts too. Only where the caller gave this test a machine whose addresses it may add to
+    # (a throwaway container or VM): CLOSED_TEST_ADDRESSES="ONE LATER"
+    if [[ -n "${CLOSED_TEST_ADDRESSES:-}" ]]; then
+        read -r one later <<<"${CLOSED_TEST_ADDRESSES}"
+        listen_on() {
+            rm -f "${H}/port.other"
+            python3 -I -c '
+import socket, sys
+server = socket.socket(); server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); server.bind(("0.0.0.0", 0)); server.listen()
+open(sys.argv[1], "w").write(str(server.getsockname()[1]))
+while True:
+    client, _ = server.accept(); client.recv(1000); client.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 6\r\n\r\nLISTEN"); client.close()' "${H}/port.other" &
+            listeners+=("$!")
+            for _ in $(seq 100); do
+                [[ -s "${H}/port.other" ]] && break
+                sleep 0.1
+            done
+        }
+        listen_on
+        other="$(cat "${H}/port.other")"
+        ip address add "${one}/32" dev lo
+        [[ "$(curl -s --noproxy '*' --max-time 5 "http://${one}:${other}/")" == LISTEN ]] || fail "the listener on the second address"
+        [[ "$(held --net open -- curl -s --noproxy '*' --max-time 5 "http://${one}:${other}/" || true)" != *LISTEN* ]] ||
+            fail "a service of this computer answered on its second address"
+        held --net open -- sh -c "echo up >up; sleep 6; curl -s --noproxy '*' --max-time 5 http://${later}:${other}/ >later || echo cut >later" &
+        run=$!
+        for _ in $(seq 100); do
+            [[ -e "${P}/up" ]] && break
+            sleep 0.1
+        done
+        ip address add "${later}/32" dev lo
+        wait "${run}" || fail "the run that got a new address"
+        [[ "$(cat "${P}/later")" == cut ]] || fail "an address got during the run was reached: $(cat "${P}/later")"
+        rm "${P}/up" "${P}/later"
+        ip address delete "${one}/32" dev lo
+        ip address delete "${later}/32" dev lo
+    else
+        echo "test-closed-run: no second address to try (CLOSED_TEST_ADDRESSES)"
+    fi
 
     # The capture holds what this run sent (192.0.2.0/24 is for documentation: nothing answers)
     held --net open --pcap "${H}/out.pcap" -- python3 -I -c 'import socket,time
@@ -224,6 +298,33 @@ s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b"AMETHYSTORA-CAPTU
 else
     echo "::warning::test-closed-run.sh: no pasta or /dev/net/tun here, the open network is not tried"
 fi
+
+# A launcher that is killed takes the held program, and its network, with it. (The duration names this run's sleeper.)
+nets=(none)
+[[ ! -x /usr/bin/pasta || ! -e /dev/net/tun ]] || nets+=(open)
+for net in "${nets[@]}"; do
+    for trace in "" "${H}/killed.trace"; do
+        rm -f "${P}/running"
+        nap="3607.$$"
+        "${RUN}" --quiet --project "${P}" --net "${net}" ${trace:+--trace "${trace}"} -- sh -c "echo up >running; exec sleep ${nap}" &
+        launcher=$!
+        for _ in $(seq 100); do
+            [[ -e "${P}/running" ]] && break
+            sleep 0.1
+        done
+        pgrep -f "sleep ${nap}" >/dev/null || fail "the program to be orphaned did not start (${net})"
+        kill -KILL "${launcher}"
+        wait "${launcher}" 2>/dev/null || true
+        for _ in $(seq 50); do
+            pgrep -f "sleep ${nap}|amethystora-closed-$(id -u)-${launcher}-" >/dev/null || break
+            sleep 0.1
+        done
+        ! pgrep -af "sleep ${nap}|amethystora-closed-$(id -u)-${launcher}-" ||
+            fail "the launcher was killed and its program or network lives on (${net}${trace:+, traced})"
+    done
+done
+rm -f "${P}/running"
+held -- true
 
 # Nothing is left behind
 ! compgen -G "/var/tmp/amethystora-closed-$(id -u)-*" >/dev/null || fail "a run's folder was left in /var/tmp"
