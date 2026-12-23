@@ -38,10 +38,12 @@ for path in /sys/class/net/*; do [[ -e "${path}/device" ]] && { nic="${path##*/}
 gateway="$(ip -4 route show default dev "${nic:-none}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
 nic_uuid="$(nmcli -g GENERAL.CON-UUID device show "${nic:-none}" 2>/dev/null)"
 outward() { ping -c 1 -W 2 -I "${nic}" "${gateway}" >/dev/null 2>&1; }
-# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own
+# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own.
+# Multicast, by which programs look for devices nearby, is let onto this cable as onto any container's: that it stays off
+# hardware is seen on the real card below, where nothing is left out.
 leaked() {
-    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -i lan0 -Q in -c 1 \
-        'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820' 2>/dev/null
+    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -l -i lan0 -Q in \
+        'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820 and not dst net 224.0.0.0/4 and not dst net ff00::/8' 2>/dev/null | head -n 12
 }
 # NetworkManager's own connectivity check asks on each link by itself, and the lab's link is let through as a cable. It is
 # off while the dead tunnel is watched, so that whatever is seen then is a leak.
