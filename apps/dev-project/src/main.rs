@@ -5,11 +5,12 @@ mod ci;
 mod container;
 mod docker;
 mod jsonc;
+mod open;
 mod util;
 
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: amethystora-dev-project container up|shell|editor [FOLDER] | ci [...]";
+const USAGE: &str = "usage: amethystora-dev-project open [--list | --suggest [NAME] | NAME] | close NAME | container up|shell|editor [FOLDER] | ci [...]";
 
 fn main() -> ExitCode {
     // SAFETY: getuid only reads
@@ -19,6 +20,7 @@ fn main() -> ExitCode {
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.first().map(String::as_str) {
+        Some("open" | "close" | "tab") => open::run(&args),
         Some("container") if args.len() > 1 => container::run(&args[1..]),
         Some("ci") => ci::run(&args[1..]),
         Some("ci-filter") => ci::filter_alone(&args[1..]),

@@ -64,6 +64,23 @@ name *ARGS:
         *) echo "usage: ame dev name NAME PORT | ame dev name remove NAME"; exit 64 ;;
     esac
 
+# A project of yours in one command: its dev services, terminals with their folders and commands, the agent's profile and local names, from your own record (never from the repository). NAME, or --suggest to propose lines from this folder's files, or nothing to list them
+[no-cd]
+[positional-arguments]
+open *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev open"
+    exec /usr/libexec/amethystora-dev-project open "$@"
+
+# Close a project's terminals and stop the services `ame dev open` started for it
+[positional-arguments]
+close NAME:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev close"
+    exec /usr/libexec/amethystora-dev-project close "$1"
+
 # Work in a repository's devcontainer (VERB: up, shell, editor; FOLDER, this one without it). What the files would run or reach on this computer is shown and asked before anything starts
 [no-cd]
 [positional-arguments]
