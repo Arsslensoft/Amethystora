@@ -38,10 +38,11 @@ for path in /sys/class/net/*; do [[ -e "${path}/device" ]] && { nic="${path##*/}
 gateway="$(ip -4 route show default dev "${nic:-none}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
 nic_uuid="$(nmcli -g GENERAL.CON-UUID device show "${nic:-none}" 2>/dev/null)"
 outward() { ping -c 1 -W 2 -I "${nic}" "${gateway}" >/dev/null 2>&1; }
-# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own
+# What programs sent that reaches the router's side of the link: the names and the address tried below. The link is a cable
+# to the block (above), so NetworkManager's own connectivity check passes on it, as it cannot on the real card
 leaked() {
-    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -i lan0 -Q in -c 1 \
-        'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820' 2>/dev/null
+    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -l -i lan0 -Q in 'udp port 53 or tcp port 53 or host 10.97.9.9' 2>/dev/null |
+        grep -E 'leak[0-9]\.example|10\.97\.9\.9' | head -n 3
 }
 
 cleanup() {
