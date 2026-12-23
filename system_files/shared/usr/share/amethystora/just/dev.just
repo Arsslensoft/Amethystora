@@ -32,3 +32,11 @@ slow *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-dev-slow ]] || exec /usr/libexec/amethystora-dx-only "ame dev slow"
     exec /usr/libexec/amethystora-dev-slow "$@"
+
+# Try a pull request in a clone thrown away afterwards, held: URL, then run -- COMMAND, shell, list or end (developer image)
+[no-cd]
+[positional-arguments]
+try *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-try ]] || exec /usr/libexec/amethystora-dx-only "ame dev try"
+    exec /usr/libexec/amethystora-dev-try "$@"
