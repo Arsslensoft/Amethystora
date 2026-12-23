@@ -409,6 +409,12 @@ impl Server {
         if client.input.is_empty() && client.input.capacity() > READ_AT_ONCE {
             client.input = Vec::new();
         }
+        // Root is taken at the door for the one question about a looked-up name: anything else it asks with no session is
+        // hung up on, as it was before it was let in
+        if !self.service.serves(peer.uid) && !crate::lookalike::asks(&line[..end]) {
+            self.gone(id);
+            return None;
+        }
         let next = self.service.request(&peer, &line[..end]);
         drop(line);
         self.drive(id, next);

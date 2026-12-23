@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use amethystora_vault_core::items::{Password, KIND_PASSWORD};
 use amethystora_vault_core::lookalike::{hosts, Sites};
-use amethystora_vault_core::protocol::Refusal;
+use amethystora_vault_core::protocol::{self, Refusal, Request};
 use amethystora_vault_core::reports::domain::Psl;
 use amethystora_vault_core::store::Store;
 
@@ -22,6 +22,11 @@ use crate::service::Next;
 pub fn may_ask(uid: u32) -> bool {
     // SAFETY: getuid has no arguments and cannot fail
     uid == 0 || uid == unsafe { libc::getuid() }
+}
+
+/// Whether a line is that question
+pub(crate) fn asks(line: &[u8]) -> bool {
+    matches!(protocol::parse(line), Ok(Request::Plug { op, .. }) if op == "lookalike")
 }
 
 /// An account's sites as last made: from which vaults, at which of their generations

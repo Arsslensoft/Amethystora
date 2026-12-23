@@ -112,7 +112,7 @@ impl Sites {
 /// The hosts a login fills on
 pub fn hosts(login: &Password) -> Vec<String> {
     let mut out: Vec<String> = host_of(&login.address).into_iter().collect();
-    let listed = |key: &str| login.unknown.get(key).and_then(serde_json::Value::as_array).into_iter().flatten().take(64);
+    let listed = |key: &str| login.unknown.0.get(key).and_then(serde_json::Value::as_array).into_iter().flatten().take(64);
     out.extend(listed("websites").filter_map(|one| host_of(one.as_str()?)));
     out.extend(listed("uris").filter_map(|one| host_of(one.get("uri")?.as_str()?)));
     out.sort();
