@@ -337,6 +337,19 @@ if [[ -d "${PHOTOS_DIR}" ]]; then
         "ame desktop search photos"
 fi
 
+# Only once the developer image's CI or dev containers were used here (ame dev ci, ame dev container): what they fetch is fetched when
+# you run them
+if [[ -d "${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/amethystora/dev/ci" ]]; then
+    row dev-ci off "$(gettext "CI run on this computer")" \
+        "$(gettext "Only when you run ame dev ci: the actions your workflow names are downloaded from github.com, and the images its jobs name from their registries. The workflow itself can send what it is given anywhere.")" \
+        "ame dev ci"
+fi
+if [[ -d "${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/dev/containers" ]]; then
+    row dev-container off "$(gettext "Dev containers")" \
+        "$(gettext "Only when you run ame dev container up: the image and the features a repository names are downloaded from their registries, and what it installs inside the container comes from wherever it says.")" \
+        "ame dev container"
+fi
+
 # Each plugin of the account's that was given a host (plans/done/PLAN-plugins.md): only while it runs, only to those hosts, through the
 # plugins' proxy, which counts what goes out and stops it at the hour's limit. Its name and hosts are its own words, cleaned; the
 # count is the host's, kept in the account's sent.json as each run ends.

@@ -4559,7 +4559,7 @@ dock *ARGS:
 # reminders into Notes, Control's settings, the manual, open windows, the clipboard after clip:, the agent row, Glance
 # on a file, the words people already know, files by what is remembered of them, and, offered and off, Firefox's
 # bookmarks, Notes while it is unlocked, files by meaning and your photos by what is in them after `photo:` (WHAT: answers, times,
-# reminders, timers, settings, manual, windows, clipboard, agent, glance, old-words, remembered, plugins, bookmarks, notes, meaning, photos, game or put-away; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+# reminders, timers, settings, manual, windows, clipboard, agent, glance, old-words, remembered, plugins, bookmarks, notes, meaning, photos, game, projects (developer image) or put-away; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
 [positional-arguments]
 search WHAT="" STATE="":
     #!/usr/bin/bash
@@ -4568,8 +4568,10 @@ search WHAT="" STATE="":
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.search
     parts=(answers dev-answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered plugins bookmarks notes meaning photos game)
+    [[ ! -x /usr/libexec/amethystora-dev-project ]] || parts+=(projects)
     usage() {
-        echo "usage: ame desktop search [answers|dev-answers|times|reminders|timers|put-away|settings|manual|windows|clipboard|agent|glance|old-words|remembered|plugins|bookmarks|notes|meaning|photos|game] [on|off]"
+        echo "usage: ame desktop search [answers|dev-answers|times|reminders|timers|put-away|settings|manual|windows|clipboard|agent|glance|old-words|remembered|plugins|bookmarks|notes|meaning|photos|game|projects] [on|off]"
+
         exit 2
     }
     state_of() {
@@ -4604,6 +4606,10 @@ search WHAT="" STATE="":
         meaning) title="$(gettext "Files by meaning")" ;;
         photos) title="$(gettext "Your photos, by what is in them")" ;;
         game) title="$(gettext "Will it run?")" ;;
+        projects)
+            [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame desktop search projects"
+            title="$(gettext "Your projects")"
+            ;;
         *) usage ;;
     esac
     # Photos need a model that is downloaded once, and a vault to keep what is worked out in (R7-63)

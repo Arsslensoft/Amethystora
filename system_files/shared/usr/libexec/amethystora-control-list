@@ -1898,6 +1898,8 @@ if [[ -x /usr/libexec/amethystora-dev-crash ]]; then
     search_item dev-answers "${ gettext "Developer answers"; }" \
         "${ gettext "A token, base64, a Unix time, a cron line, a colour and the like are read as you type, on this computer. What was decoded never enters the clipboard history."; }"
 fi
+[[ ! -x /usr/libexec/amethystora-dev-project ]] || search_item projects "${ gettext "Your projects"; }" \
+    "${ gettext "Type project: and a name to open a project of ame dev open."; }"
 # Offered and off (plans/ui-ideas/spec-later.md): bookmarks, Notes while unlocked, and files by meaning
 search_item bookmarks "${ gettext "Bookmarks"; }" \
     "${ gettext "Firefox's bookmarks, never its history, read from a copy of its bookmarks file. Firefox is left as it is."; }"

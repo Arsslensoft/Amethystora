@@ -1,0 +1,12 @@
+# The account's end of `ame dev names`: the proxy starts when a browser first opens one of the names. Enabled by
+# `ame dev names on` for the account that asked, and by nothing else.
+[Unit]
+Description=Local names (ame dev names)
+
+[Socket]
+ListenStream=%t/amethystora/dev-names.sock
+SocketMode=0600
+DirectoryMode=0700
+
+[Install]
+WantedBy=sockets.target

@@ -109,6 +109,11 @@
       <summary>Developer answers in search</summary>
       <description>What is typed in search is decoded or worked out where it is, on this computer: a JWT's header, claims and times, base64, a Unix time, a UUID, numbers in other bases, a URL's escapes, hashes, a cron line in words, an HTTP status, a colour. A decoded token never enters the clipboard history. On in the developer image. `ame desktop search dev-answers on|off` and Control write it.</description>
     </key>
+    <key name="projects" type="b">
+      <default>false</default>
+      <summary>Your projects</summary>
+      <description>After "project:", the projects of "ame dev open" whose name has what you typed; Enter opens one. On in the developer image, which has the command. `ame desktop search projects off` turns it off.</description>
+    </key>
     <key name="actions" type="b">
       <default>true</default>
       <summary>Search results you can act on</summary>

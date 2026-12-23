@@ -767,7 +767,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins projects put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -6393,6 +6393,10 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
         [[ "${image}" =~ ^\"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}\"$ ]] || { echo "an image of ame dev is not pinned by digest: ${image}"; exit 1; }
     done
 bash /ctx/build_files/shared/test-dev-services.sh
+# The developer image's commands (dev-security): on this image each of them answers with one line that names that image
+for recipe in share names name open close container ci; do
+    grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
+done
 bash /ctx/build_files/shared/test-gpu-compute.sh
 # The developer image's commands answer on this one in one line, and what a feature needs beyond the image is fetched only after a yes,
 # checked against a pinned digest, checksum or the project's signature (amethystora-fetch, amethystora-image-signed)

@@ -21,7 +21,7 @@
 #   amethystora-hardening home [UUID...]          the saved connections named home, in place of the ones
 #                                                 before (root): the only networks the phone link is open on
 #   amethystora-hardening ask-home                choose them: `ame security home-networks`
-#   amethystora-hardening hold-port NAME [standard]
+#   amethystora-hardening hold-port NAME [standard | --only ADDRESS]
 #                                                 (root, through polkit) the firewall opened for one session's own port on the connected
 #                                                 network, until standard input closes: Move in from another computer (R9-02)
 #
@@ -151,7 +151,7 @@ HOME_ZONE=amethystora-home
 usage() {
     echo "usage: ${0##*/} status [--json] | is-on NAME [ARGUMENT] | set NAME on|off|strict [ARGUMENT...]" \
         "| ask NAME [ARGUMENT] [on|off] | managed" \
-        "| expected PATH | home [UUID...] | ask-home | hold-port NAME [standard] (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
+        "| expected PATH | home [UUID...] | ask-home | hold-port NAME [standard|--only ADDRESS] (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
     exit 64
 }
 
@@ -1273,18 +1273,19 @@ status() {
 
 # --- A port held open for one session ------------------------------------------------------------------------------------------
 #
-# hold-port NAME [standard] (root, through polkit's org.amethystora.hardening.hold-port): the firewall opened for one named
+# hold-port NAME [standard | --only ADDRESS] (root, through polkit's org.amethystora.hardening.hold-port): the firewall opened for one named
 # port and for the one network the computer is connected through, and only while standard input stays open. It is how a share
 # that lives for one window (Move in from another computer, R9-02; setting up with a phone, R9-14) is let in without a standing
 # rule: the rules are runtime-only (nothing in /etc, gone at a restart), source-limited to the connected network's own subnets
 # and removed when the caller closes the pipe, however it ends. firewalld ends them by itself after HOLD_MAX seconds as well,
 # so a helper killed in its sleep leaves nothing open. `standard` (move-in-share only) sends port 445 of the same network to
-# the share's port, for an old computer that cannot name a port; it is refused when something listens on 445.
+# the share's port, for an old computer that cannot name a port; it is refused when something listens on 445. `--only` narrows the
+# rules to one address of the connected network (a paired phone, for `ame dev share`); an address outside it opens nothing.
 # Prints one line, "open INTERFACE SUBNET...", when the rules are in; a refusal says why on standard error and exits 1.
-declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598)
+declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598 [dev-share]=44597)
 # How long firewalld keeps the rules if this helper is killed where it cannot clean up (a session's own limit, and a little over): four hours
 # and five minutes for the share, fifteen minutes for the phone's page, which lives for ten
-declare -A HOLD_LIMITS=([move-in-share]=14700 [phone-setup]=900)
+declare -A HOLD_LIMITS=([move-in-share]=14700 [phone-setup]=900 [dev-share]=14700)
 HOLD_MAX=14700
 HOLD_ZONE=""
 HOLD_RULES=()
@@ -1298,7 +1299,7 @@ hold_cleanup() {
 }
 
 hold_port() {
-    local name="$1" standard="${2:-}" port iface cidr family prefix rule
+    local name="$1" standard="${2:-}" only="${3:-}" port iface cidr family prefix rule
     local -a cidrs=()
     port="${HOLD_PORTS[${name}]:-}"
     [[ -n "${port}" ]] || usage
@@ -1324,6 +1325,14 @@ hold_port() {
     done < <(ip -o -4 route show dev "${iface}" proto kernel scope link 2>/dev/null | awk '{ print $1 }'
         ip -o -6 route show dev "${iface}" proto kernel 2>/dev/null | awk '{ print $1 }')
     ((${#cidrs[@]} > 0)) || { echo "The network of ${iface} is not one a share is opened to (too wide, or none)." >&2; return 1; }
+    if [[ -n "${only}" ]]; then
+        # One address of those networks, written as the kernel writes it, or nothing is opened
+        only="$(python3 -I -c 'import ipaddress, sys
+a = ipaddress.ip_address(sys.argv[1])
+print(a) if any(a in ipaddress.ip_network(c, strict=False) for c in sys.argv[2:]) else sys.exit(1)' "${only}" "${cidrs[@]}" 2>/dev/null)" &&
+            [[ "${only}" =~ ^[0-9a-fA-F:.]+$ ]] || { echo "That address is not on the network of ${iface}, so nothing is opened." >&2; return 1; }
+        if [[ "${only}" == *:* ]]; then cidrs=("${only}/128"); else cidrs=("${only}/32"); fi
+    fi
     if firewall-cmd --state >/dev/null 2>&1; then
         HOLD_ZONE="$(firewall-cmd --get-zone-of-interface="${iface}" 2>/dev/null)"
         [[ "${HOLD_ZONE}" =~ ^[A-Za-z0-9_-]+$ ]] || HOLD_ZONE="$(firewall-cmd --get-default-zone 2>/dev/null)"
@@ -1399,9 +1408,14 @@ case "${1:-}" in
         ask_home
         ;;
     hold-port)
-        [[ $# -ge 2 && $# -le 3 ]] || usage
+        [[ $# -ge 2 && $# -le 4 ]] || usage
         need_root
-        hold_port "$2" "${3:-}"
+        case "$#:${3:-}" in
+            2:) hold_port "$2" ;;
+            3:standard) hold_port "$2" standard ;;
+            4:--only) [[ -n "$4" ]] || usage; hold_port "$2" "" "$4" ;;
+            *) usage ;;
+        esac
         ;;
     *)
         usage

@@ -36,6 +36,7 @@ import {NotesProvider} from './notes.js';
 import {MeaningProvider} from './meaning.js';
 import {PhotosProvider} from './photos.js';
 import {GamesProvider} from './games.js';
+import {ProjectsProvider} from './projects.js';
 import {WordsProvider} from './wordsProvider.js';
 import {RememberedProvider} from './rememberProvider.js';
 import {PluginsProvider} from './plugins.js';
@@ -70,6 +71,8 @@ const PROVIDERS = [
     {key: 'photos', rank: 5, max: 6},
     // Read-only and local: what a community list says of a game's anti-cheat, after game:
     {key: 'game', rank: 5, max: 1},
+    // Your own projects (ame dev open), after project: (on in the developer image)
+    {key: 'projects', rank: 5, max: 5},
     {key: 'agent', rank: 7, max: 1},
 ];
 const GNOME_RANK = 4;
@@ -164,6 +167,7 @@ export class Providers {
         case 'meaning': return new MeaningProvider();
         case 'photos': return new PhotosProvider();
         case 'game': return new GamesProvider();
+        case 'projects': return new ProjectsProvider();
         case 'old-words': return new WordsProvider();
         case 'remembered': return new RememberedProvider();
         case 'plugins': return new PluginsProvider(this._ext);
@@ -196,6 +200,7 @@ export class Providers {
             plugins: {title: _('Plugins'), tag: _('What each last printed')},
             photos: {title: _('Photos'), tag: _('While the vault is open')},
             game: {title: _('Will it run?'), tag: _('What a community list says')},
+            projects: {title: _('Projects')},
             agent: {title: _('The agent'), tag: _('Only while it is on')},
         }[key];
     }

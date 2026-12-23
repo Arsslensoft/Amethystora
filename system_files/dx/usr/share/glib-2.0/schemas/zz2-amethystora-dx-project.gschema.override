@@ -1,0 +1,3 @@
+# The developer image: `project:NAME` in search opens a project of yours (ame dev open)
+[org.gnome.shell.extensions.amethystora-ui.search]
+projects=true

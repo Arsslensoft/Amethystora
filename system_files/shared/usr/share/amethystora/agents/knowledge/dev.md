@@ -85,3 +85,20 @@ Developer image only; elsewhere each answers that it needs it. All run as the pe
 - **Database states.** `ame dev service save|restore|states|drop|branch`: all the person's (only `list` is yours).
   A state is taken before something risky, such as a migration: ask them to run `ame dev service save AS NAME`.
 - **Projects.** `ame dev projects list` says which folders count; `add` and `remove` narrow it.
+
+## Projects, dev containers, CI, names and the phone (developer image)
+
+All of these are the person's to run: they start programs, ask them questions in a terminal, or open the firewall. Hand
+the command over with `run`. On the base image each answers one line.
+
+- `ame dev open NAME` opens a project of theirs (`~/.config/amethystora/dev/open/NAME.toml`: folder, dev services, tabs with
+  commands, agent profile, names); `ame dev open --suggest` in a folder proposes one from its files, each line confirmed;
+  `ame dev close NAME`. A repository can start nothing by itself.
+- `ame dev container up|shell|editor [FOLDER]` runs a devcontainer.json with rootless podman, after showing what it runs or
+  reaches on the computer. `initializeCommand` runs on the computer: warn about it.
+- `ame dev ci [WORKFLOW] [JOB]` runs GitHub workflows (act) or the GitLab pipeline here in containers;
+  `--secret NAME` passes a vault password for one run. Jobs get no host folders, no privilege and no container socket, so
+  a job that needs Docker inside Docker fails here.
+- `ame dev names on` once (administrator), then `ame dev name shop 5174` for https://shop.localhost; the browser trusts it
+  after `ame vault tls trust browsers on`. Go programs do not resolve `*.localhost`.
+- `ame dev share PORT` shows a local server to the phone on the same network over plain HTTP while it runs.

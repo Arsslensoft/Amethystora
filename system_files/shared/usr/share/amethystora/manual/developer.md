@@ -111,19 +111,10 @@ A dev container is a `.devcontainer/devcontainer.json` in the project: the image
 extensions the project needs. Everything the project installs stays in there.
 
 Microsoft's Dev Containers extension only works in Microsoft's own VS Code, so here dev containers run
-through the `devcontainer` command line, the reference implementation of
-[the specification](https://containers.dev), which JetBrains IDEs follow too:
-
-```bash
-brew install devcontainer
-devcontainer up --workspace-folder .
-devcontainer exec --workspace-folder . bash
-```
-
-- **Podman instead of Docker:** add `--docker-path podman --docker-compose-path podman-compose` to
-  `devcontainer up`.
-- **SELinux and a mounted folder:** if a container cannot read it, relabel the folder rather than turning
-  SELinux off: `restorecon -R -v ~/code/myproject`.
+through `ame dev container up`, `shell` and `editor`, which show what the files would do before anything
+starts ([Working on a project](dev-projects.md#its-dev-container)). It drives the `devcontainer` command
+line, the reference implementation of [the specification](https://containers.dev), which JetBrains IDEs
+follow too, with rootless Podman. To use it by hand, `brew install devcontainer`.
 
 ## Other editors
 

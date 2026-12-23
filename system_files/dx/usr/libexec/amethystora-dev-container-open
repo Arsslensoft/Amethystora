@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+# amethystora-dev-container-open FOLDER (Files, "Open in its container"): a terminal in which `ame dev container up` shows what the
+# folder's devcontainer.json would run and asks, then a shell in the container. --here FOLDER is that terminal's part.
+set -uo pipefail
+# shellcheck source=/dev/null
+source gettext.sh
+export TEXTDOMAIN=amethystora
+PROJECT="${AMETHYSTORA_DEV_PROJECT:-/usr/libexec/amethystora-dev-project}"
+
+if [[ "${1:-}" == --here && $# -eq 2 ]]; then
+    "${PROJECT}" container up "$2" && "${PROJECT}" container shell "$2" && exit 0
+    gettext "Press Enter to close this window."; echo
+    read -r _
+    exit 1
+fi
+
+[[ "${1:-}" != -- ]] || shift
+for picked in "$@"; do
+    [[ -d "${picked}" ]] || continue
+    folder="$(realpath -- "${picked}")" || continue
+    exec xdg-terminal-exec /usr/libexec/amethystora-dev-container-open --here "${folder}"
+done
+notify-send --app-name=Amethystora -- "$(gettext "Open in its container")" "$(gettext "Pick a folder that holds a devcontainer.json.")"
