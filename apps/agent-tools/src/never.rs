@@ -321,6 +321,10 @@ pub fn refusal(argv: &[String]) -> Option<String> {
         return Some("the desktop's view of what the agent changes is the user's: the agent may not change it".into());
     }
     // ...and the guest login's own helper (ame security guest-login), which makes an account with no password
+    // The network guard's own helpers: turning it off, forgetting what it learned and calling an attack expected
+    if program.starts_with("amethystora-net-guard") || program == "amethystora-network" {
+        return Some("the network guard is changed by the user: ame security network shows it, and the agent names the command".into());
+    }
     if program.starts_with("amethystora-security") || program == "amethystora-hardening" || program == "amethystora-guest" {
         return Some("security switches are changed only through ame security, and only to turn protection on".into());
     }
@@ -669,6 +673,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
 fn security_refusal(args: &[&str]) -> Option<String> {
     let allowed = match args {
         [] => true,
+        // The network guard's switches read, or all of them turned on
+        ["network"] | ["network", "guard", "on"] => true,
         [command] => SECURITY_READS.contains(command) || *command == "scan" || *command == "app-integrity",
         ["scan", "now"] | ["app-integrity", "status" | "check"] => true,
         ["kernel", "standard" | "strict"] | ["lockdown", "on" | "strict"] => true,
@@ -704,6 +710,12 @@ mod tests {
     fn refuses_the_never_list() {
         for words in [
             "ame security duress setup",
+            "ame security network guard off",
+            "ame security network forget all",
+            "ame security network evidence forget",
+            "ame security allow net-router 4f8a1c2e-0000-4000-8000-000000000000",
+            "sudo /usr/libexec/amethystora-network guard off",
+            "/usr/libexec/amethystora-net-guard-apply expected x",
             "ame security ransomware exclude add /var/home/a/Games",
             "ame security ransomware exclude remove /var/home/a/Games",
             "sudo /usr/libexec/amethystora-snapshot-exclude add /var/home/a/Games",
@@ -1142,6 +1154,8 @@ mod tests {
             "/usr/libexec/amethystora-lab-devices status",
             "amethystora-lab-devices list",
             "ame security status",
+            "ame security network",
+            "ame security network guard on",
             "ame security sends",
             "ame security ransomware exclude",
             "ame security ransomware exclude list --json",
