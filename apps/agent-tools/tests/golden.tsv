@@ -78,10 +78,10 @@ turn on do not disturb	knowledge/desktop#notifications-and-do-not-disturb|manual
 what does ame security dns do	ame/security/dns|manual/network-security#encrypted-dns
 which service runs network protection	unit/amethystora-ips.service|manual/network-security#network-protection*|playbook/wifi-dns#network-protection
 change the network protection setting	setting/NETWORK|manual/network-security#network-protection*|knowledge/by-design#network-protection-blocks-a-connection-only-with-network-block|skill/amethystora/security#the-network
-change the window layout setting	control/layout|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
+change the window layout setting	control/layout|skill/amethystora/features#windows-and-workspaces|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
 what is amethystora-restore	helper/amethystora-restore|playbook/backups#*|manual/backups*|skill/amethystora/updates#earlier-versions-of-the-users-files
 xbox wireless adapter does not work	manual/devices#game-controllers|manual/devices#microsofts-wireless-adapter|playbook/device-does-nothing#*
-broadcom wifi card has no driver	manual/wireless#wi-fi
+broadcom wifi card has no driver	manual/wireless#broadcom-cards-without-a-driver|manual/wireless#wi-fi
 firewire audio interface not detected	manual/devices#sound-cards|knowledge/by-design#firewire-does-not-load|playbook/no-sound#*
 which nvidia image for a gtx 1060	manual/hardware#graphics|playbook/nvidia#*
 an encrypted folder that locks with the screen	manual/disk-encryption#a-private-folder-that-locks-with-the-screen|helper/amethystora-private-folder#*

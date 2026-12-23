@@ -36,7 +36,7 @@ something, or with which command; then read the page: `read` with `manual/PAGE`,
 
 | Page | What it covers | Commands |
 | --- | --- | --- |
-| `tiling.md`, `strip.md`, `classic-layout.md` | The strip windows tile on; floating windows | `ame desktop layout tiling`, `ame desktop strip`, `ame desktop tiling-settings` |
+| `tiling.md`, `strip.md`, `classic-layout.md` | The strip windows tile on; floating windows | `ame desktop layout tiling`, `ame desktop layout classic`, `ame desktop strip`, `ame desktop tiling-settings` |
 | `windows.md`, `dock.md` | Keys and menus of any window; the dock | `ame desktop windows`, `ame desktop window-settings`, `ame desktop minimize droplet`, `ame desktop dock` |
 | `workspaces.md`, `desks.md` | Six workspaces, their names, sets of apps; screens by place | `ame desktop space-names on`, `ame desktop sets on`, `ame desktop put-away on`, `ame desktop desks` |
 | `focus.md` | Focus profiles, presenting | `ame desktop focus`, `ame desktop present` |
