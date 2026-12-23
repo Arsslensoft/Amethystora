@@ -9,8 +9,8 @@ runs:
     - name: Install Just
       shell: bash
       env:
-        JUST_VERSION: 1.59.0
-        JUST_SHA256: 409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e
+        JUST_VERSION: 1.60.0
+        JUST_SHA256: c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131
       run: |
         archive="${RUNNER_TEMP}/just.tar.gz"
         curl --fail --retry 3 --retry-all-errors -sSL -o "${archive}" \
