@@ -970,6 +970,27 @@ time ACTION="":
 firewall-away ACTION="":
     @/usr/libexec/amethystora-hardening ask firewall-away "${1:-}"
 
+# Your router's hardware address fixed on the networks named home, so that nothing on them can take its place
+[positional-arguments]
+pin-router ACTION="" NETWORK="":
+    @/usr/libexec/amethystora-net-hold ask pin-router "${1:-}" "${2:-}"
+
+# A VPN's routes looked up before the ones a network hands out
+[positional-arguments]
+vpn-routes ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask vpn-routes "${1:-}" "${2:-}"
+
+# Away from home, everything through your WireGuard connection or Tailscale exit node, or nothing: on, off, or
+# pause for ten minutes of a network's login page
+[positional-arguments]
+tunnel ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask tunnel "${1:-}" "${2:-}"
+
+# A name that looks like a site in your Vault: hold the lookup, or only say it
+[positional-arguments]
+lookalike ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask lookalike "${1:-}" "${2:-}"
+
 # Which saved networks are home: the only ones phone pairing is open on
 home-networks:
     @/usr/libexec/amethystora-hardening ask-home

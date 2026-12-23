@@ -12,9 +12,9 @@ const SECURITY_READS: &[&str] = &["status", "events", "apps", "connections", "ad
 const SECURITY_ON: &[&str] = &[
     "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
     "block-xwayland", "blocked-modules", "bluetooth-privacy", "brew-attestations", "browser", "failed-logins", "firewall",
-    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "mac",
-    "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "plugin-approval", "ransomware", "signed-updates", "ssh-settings",
-    "time", "usb", "virtual-input", "vscodium-extensions", "walk-away",
+    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "lookalike", "mac",
+    "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "pin-router", "plugin-approval", "ransomware", "signed-updates",
+    "ssh-settings", "time", "tunnel", "usb", "virtual-input", "vpn-routes", "vscodium-extensions", "walk-away",
 ];
 
 /// Programs that run other code the list cannot see
@@ -321,7 +321,9 @@ pub fn refusal(argv: &[String]) -> Option<String> {
         return Some("the desktop's view of what the agent changes is the user's: the agent may not change it".into());
     }
     // ...and the guest login's own helper (ame security guest-login), which makes an account with no password
-    if program.starts_with("amethystora-security") || program == "amethystora-hardening" || program == "amethystora-guest" {
+    if program.starts_with("amethystora-security")
+        || matches!(program, "amethystora-hardening" | "amethystora-guest" | "amethystora-net-hold")
+    {
         return Some("security switches are changed only through ame security, and only to turn protection on".into());
     }
     None
@@ -713,6 +715,16 @@ mod tests {
             "ame security ransomware location /var/mnt/drive",
             "ame security ransomware location default",
             "ame security ransomware location missing skip",
+            // The tunnel, its way out for a login page and the pinned router are loosened by the person alone, and
+            // which tunnel or network they hold is chosen by the person too
+            "ame security tunnel off",
+            "ame security tunnel pause",
+            "ame security tunnel on tailscale:elsewhere",
+            "ame security pin-router off",
+            "ame security pin-router add Home",
+            "ame security vpn-routes off",
+            "ame security lookalike say",
+            "/usr/libexec/amethystora-net-hold off",
             "sudo /usr/libexec/amethystora-snapshot-settings location /var/mnt/drive",
             "rm /etc/amethystora/snapshot-location",
             "rm /etc/udev/rules.d/60-amethystora-snapshot-drive.rules",
@@ -1136,6 +1148,9 @@ mod tests {
             "systemctl restart NetworkManager.service",
             "ame security firewall on",
             "ame security walk-away on",
+            "ame security tunnel on",
+            "ame security pin-router on",
+            "ame security vpn-routes on",
             "ame security pull-key lock",
             "ame security pull-key poweroff",
             "ame system lab-devices list",

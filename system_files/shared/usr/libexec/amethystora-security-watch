@@ -2316,7 +2316,7 @@ DRIFT_PATHS=(amethystora audit authselect brave/policies chromium/policies clamd
     sudoers.d sysctl.conf sysctl.d tmpfiles.d udev/rules.d usbguard xdg/autostart)
 # ...less what the image's own recipes and services write there as a matter of course
 EXPECTED_DRIFT=" amethystora/security.conf amethystora/agent.conf amethystora/ips-allowed amethystora/browser-extensions amethystora/browser-privacy \
-amethystora/hardening-off amethystora/hardening-on amethystora/firewall-home amethystora/vscodium-extensions \
+amethystora/hardening-off amethystora/hardening-on amethystora/firewall-home amethystora/vscodium-extensions amethystora/tunnel.conf amethystora/lookalike-hold \
 amethystora/abusech.key amethystora/snapshot-excludes amethystora/snapshot-location \
 audit/audit.rules audit/audit.rules.prev audit/rules.d/60-amethystora.rules audit/rules.d/61-amethystora-home.rules \
 brave/policies/managed/10-amethystora.json chromium/policies/managed/10-amethystora.json brave/policies/managed/11-amethystora-privacy.json chromium/policies/managed/11-amethystora-privacy.json \

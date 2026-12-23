@@ -1,0 +1,679 @@
+#!/usr/bin/bash
+# What the pinned router (plans/dev-security, N6) and the tunnel (N11) need while they are on, and only then: it
+# waits for NetworkManager and the kernel to say that something changed, and puts the pin and the block in step
+# with what is connected. Nothing is polled, and what the monitors print (network names among it) is never read:
+# a line only wakes it.
+#
+#   amethystora-net-hold early            before NetworkManager: the tunnel's block for a machine with no network
+#   amethystora-net-hold watch            the service: apply at each change
+#   amethystora-net-hold apply            once
+#   amethystora-net-hold switch NAME on|off [ARG...]   pin-router, vpn-routes, tunnel, lookalike (root; what
+#                                         `amethystora-hardening set` runs)
+#   amethystora-net-hold in-use NAME      exit 0 when NAME still has something to hold
+#   amethystora-net-hold ask NAME [ON|OFF] [NETWORK]   the `ame security` commands, as the user
+#                                         (wifi-protect NAME [off] is `ame security wifi protect`)
+#   amethystora-net-hold pause            ten minutes for the network's login page, and nothing else
+#   amethystora-net-hold reconnect        the tunnel brought up again
+#   amethystora-net-hold off|pin-off|pin-again   the tunnel or the pins turned off, or learned anew, from a notice
+#   amethystora-net-hold lookalike-notice UID[-ID]   says that a lookalike was looked up, or held
+#   amethystora-net-hold lookalike-allow ID | lookalike-allow-name NAME
+#
+# The block fails closed: whatever goes wrong here leaves it in place. The way out is always the same switch that
+# turned it on, which needs no network.
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=../lib/amethystora/net-guard/lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+VERBS="${AMETHYSTORA_NET_VERBS:-/usr/lib/amethystora/net-guard/verbs}"
+SELF="${AMETHYSTORA_NET_HOLD:-/usr/libexec/amethystora-net-hold}"
+HARDENING=/usr/libexec/amethystora-hardening
+NOTIFY="${AMETHYSTORA_NET_NOTIFY:-/usr/libexec/amethystora-notify-users}"
+LOOKALIKE_HOLD="${NET_ROOT}/etc/amethystora/lookalike-hold"
+HOLDER_OF_NAMES="${AMETHYSTORA_NET_LOOKALIKE:-/usr/libexec/amethystora-lookalike-hold}"
+RESUME=amethystora-tunnel-resume
+# Marks a message for po/amethystora.pot; amethystora-notify-users translates it for each account
+N_() { printf '%s' "$1"; }
+
+usage() { sed -n 's/^#   //p' "$0" >&2; exit 64; }
+
+# One at a time: the watcher, a verb and a person's click change the same tables
+locked() {
+    mkdir -p -m 0700 "${NET_RUN}" || return 1
+    (
+        flock -w 60 9 || { echo "Another change of the network's protection is still running." >&2; exit 1; }
+        "$@"
+    ) 9>"${NET_RUN}/lock"
+}
+
+pins_kept() { compgen -G "${PINS}/*" >/dev/null; }
+tunnel_on() { [[ -f "${TUNNEL_CONF}" ]]; }
+
+# The service runs only while there is something to hold, so that off runs nothing
+holder() {
+    if pins_kept || tunnel_on; then
+        systemctl enable --now amethystora-net-hold.service >/dev/null 2>&1 ||
+            { echo "The service that holds it could not be started." >&2; return 1; }
+    else
+        systemctl disable --now amethystora-net-hold.service >/dev/null 2>&1 || true
+    fi
+}
+
+# --- Notices ----------------------------------------------------------------------------------------------------
+
+# A command in a person's own session, where polkit asks them graphically
+in_session() {
+    local user="$1" uid
+    shift
+    uid="$(id -u "${user}" 2>/dev/null)" || return 1
+    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
+        systemd-run --user --collect --quiet --expand-environment=no -- "$@"
+}
+
+# What one person answered. A program of the same account can forge an answer (notify-send's pipe is its own), so
+# what loosens a protection asks for the administrator's password in the person's session; the rest only tightens,
+# or lets the login page alone through.
+act() {
+    local user="$1" answer="$2" uid dev kind
+    case "${answer}" in
+        reconnect) locked tunnel_reconnect ;;
+        login) uid="$(id -u "${user}" 2>/dev/null)" && pause "${uid}" ;;
+        leave)
+            while read -r kind dev _; do
+                [[ "${kind}" == away ]] && nm device disconnect "${dev}" >/dev/null
+            done < <(uplinks) ;;
+        tunnel-off) in_session "${user}" pkexec "${SELF}" off ;;
+        pin-again | pin-off) in_session "${user}" pkexec "${SELF}" "${answer}" ;;
+    esac
+}
+
+# offer ID SUMMARY BODY ACTION=LABEL... : a notice with buttons, one of each ID waiting at a time. It answers in
+# the background, so that the block is never waiting on a person.
+offer() {
+    local id="$1" summary="$2" body="$3" action pid
+    local -a args=()
+    shift 3
+    pid="$(cat "${NET_RUN}/asking-${id}" 2>/dev/null)"
+    [[ "${pid}" =~ ^[0-9]+$ ]] && kill -0 "${pid}" 2>/dev/null && return 0
+    for action in "$@"; do args+=(--action "${action}"); done
+    (
+        answers="$("${NOTIFY}" "${args[@]}" --msgid "${summary}" "${body}" critical 9>&-)" || exit 0
+        while read -r user answer; do
+            [[ -n "${answer}" ]] && act "${user}" "${answer}"
+        done <<<"${answers}"
+    ) 9>&- &
+    echo "$!" >"${NET_RUN}/asking-${id}"
+}
+
+offer_tunnel() {
+    offer tunnel "$(N_ 'Your tunnel is not connected')" \
+        "$(N_ 'This network is not one you named home, so nothing leaves this computer until the tunnel is up. If the network asks you to log in first, open its login page.')" \
+        "reconnect=$(N_ 'Reconnect')" "login=$(N_ 'Open login page (10 minutes)')" "leave=$(N_ 'Leave this network')" \
+        "tunnel-off=$(N_ 'Turn the tunnel off…')"
+}
+
+# --- The pinned router ------------------------------------------------------------------------------------------
+
+# Each active connection with a pin is pinned; each interface whose pinned connection is gone is let go
+pins_apply() {
+    local file iface uuid pinned dev status
+    for file in "${PINNED}"/*; do
+        [[ -f "${file}" ]] || continue
+        iface="${file##*/}"
+        uuid="$(sed -n 's/^uuid //p' "${file}")"
+        pinned="$(connection_on "${iface}")"
+        [[ -n "${uuid}" && "${pinned}" == "${uuid}" ]] && is_home "${uuid}" && [[ -f "${PINS}/${uuid}" ]] && continue
+        "${VERBS}/unpin" "${iface}"
+        rm -f "${NET_RUN}/checked-${iface}"
+    done
+    pins_kept || return 0
+    for dev in $(devices); do
+        uuid="$(connection_on "${dev}")"
+        [[ -n "${uuid}" && -f "${PINS}/${uuid}" ]] && is_home "${uuid}" || continue
+        "${VERBS}/pin" "${dev}"
+        status=$?
+        if ((status == 3)); then
+            router_changed "${dev}"
+        elif ((status == 0)) && [[ "$(cat "${NET_RUN}/checked-${dev}" 2>/dev/null)" != "${uuid}" ]]; then
+            echo "${uuid}" >"${NET_RUN}/checked-${dev}"
+            router_check "${dev}" &
+        fi
+    done
+}
+
+router_changed() {
+    [[ "$(cat "${NET_RUN}/changed-$1" 2>/dev/null)" == 1 ]] && return 0
+    echo 1 >"${NET_RUN}/changed-$1"
+    offer pin "$(N_ "Your router's address changed")" \
+        "$(N_ 'If you replaced your router, pin the new one. If you did not, something is answering in its place.')" \
+        "pin-again=$(N_ 'Pin again…')" "pin-off=$(N_ 'Turn pinning off…')" "leave=$(N_ 'Leave this network')"
+}
+
+# Once a connection: the pinned router still answers for its own address. It does not when it was replaced, and
+# then nothing would reach it: the person is offered the way back.
+router_check() {
+    local iface="$1" lines address answers
+    lines="$(pin_lines "${PINNED}/${iface}")"
+    address="$(awk '$1 == "v4" { print $2; exit }' <<<"${lines}")"
+    [[ -n "${address}" ]] || return 0
+    answers="$(who_answers "${iface}" "${address}")"
+    [[ -n "${answers}" ]] || return 0
+    grep -qxF -f <(awk -v a="${address}" '$1 == "v4" && $2 == a { print $3 }' <<<"${lines}") <<<"${answers}" && return 0
+    offer pin "$(N_ "Your router's hardware address changed")" \
+        "$(N_ 'If you replaced your router, pin the new one. If you did not, something is answering in its place.')" \
+        "pin-again=$(N_ 'Pin again…')" "pin-off=$(N_ 'Turn pinning off…')" "leave=$(N_ 'Leave this network')"
+}
+
+# Every hardware address that answers for an address on a link, one a line
+who_answers() {
+    arping -b -c 3 -w 4 -I "$1" "$2" 2>/dev/null |
+        sed -n 's/^Unicast reply from [0-9.]* \[\([0-9A-Fa-f:]\{17\}\)\].*/\1/p' | tr '[:upper:]' '[:lower:]' | sort -u
+}
+
+neighbour_of() {
+    ip neigh show "$2" dev "$1" 2>/dev/null | sed -n 's/.* lladdr \([0-9a-f:]\{17\}\) .*/\1/p' | head -n 1
+}
+
+# pin_learn UUID [add]: what this home network's router answers from, into the connection's pin file
+pin_learn() {
+    local uuid="$1" add="${2:-}" dev gateway gateway6 mac mac6="" server="" dhcp="" answers lines
+    dev="$(device_of "${uuid}")"
+    [[ -n "${dev}" ]] || { echo "Connect to $(connection_name "${uuid}") first: its router's address is read from the network." >&2; return 1; }
+    is_home "${uuid}" || { echo "$(connection_name "${uuid}") is not named home. Name it first: ame security home-networks" >&2; return 1; }
+    gateway="$(LC_ALL=C ip -4 route show default dev "${dev}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
+    [[ "${gateway}" =~ ${IP4_SHAPE} ]] || { echo "$(connection_name "${uuid}") has no IPv4 router to pin." >&2; return 1; }
+    ping -c 1 -W 2 -I "${dev}" "${gateway}" >/dev/null 2>&1
+    answers="$(who_answers "${dev}" "${gateway}")"
+    mac="$(neighbour_of "${dev}" "${gateway}")"
+    [[ "${mac}" =~ ${MAC_SHAPE} ]] || mac="$(head -n 1 <<<"${answers}")"
+    [[ "${mac}" =~ ${MAC_SHAPE} ]] || { echo "The router at ${gateway} does not say its hardware address." >&2; return 1; }
+    if [[ -z "${add}" && "${answers}" == *$'\n'* ]]; then
+        echo "More than one machine answers for your router's address ${gateway}: nothing was pinned. If you have two routers that take over from each other, pin one and add the other (ame security pin-router add)." >&2
+        return 1
+    fi
+    gateway6="$(LC_ALL=C ip -6 route show default dev "${dev}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
+    [[ "${gateway6}" =~ ${IP6LL_SHAPE} ]] && mac6="$(neighbour_of "${dev}" "${gateway6}")"
+    # The DHCP server is not always the router (a small server on the network): its offers must still come in
+    server="$(nm --escape no -g DHCP4.OPTION device show "${dev}" 2>/dev/null | grep -oE 'dhcp_server_identifier = [0-9.]+' | head -n 1)"
+    server="${server##* }"
+    dhcp="${mac}"
+    if [[ "${server}" =~ ${IP4_SHAPE} && "${server}" != "${gateway}" ]] &&
+        [[ "$(ip -4 route get "${server}" 2>/dev/null)" != *" via "* ]]; then
+        ping -c 1 -W 2 -I "${dev}" "${server}" >/dev/null 2>&1
+        dhcp="$(neighbour_of "${dev}" "${server}")"
+    fi
+    lines="v4 ${gateway} ${mac}"
+    [[ "${mac6}" =~ ${MAC_SHAPE} ]] && lines+=$'\n'"v6 ${gateway6} ${mac6}"
+    # A server whose hardware address is not known gets no filter, rather than one that would refuse it
+    [[ "${dhcp}" =~ ${MAC_SHAPE} ]] && lines+=$'\n'"dhcp ${dhcp}"
+    [[ -z "${add}" ]] || lines="$( { pin_lines "${PINS}/${uuid}"; echo "${lines}"; } | awk '!seen[$0]++')"
+    store "${PINS}/${uuid}" <<<"${lines}" || return 1
+    note "pin-router:${uuid}" on
+    echo "$(connection_name "${uuid}"): the router at ${gateway} (${mac}) is pinned."
+}
+
+# The home connections active now, one a line
+active_homes() {
+    local kind uuid
+    while read -r kind _ uuid; do
+        [[ "${kind}" == home ]] && echo "${uuid}"
+    done < <(uplinks)
+}
+
+switch_pin() {
+    local switched="$1" name="${2:-}" add="${3:-}" uuid file
+    [[ -z "${add}" || "${add}" == add ]] || usage
+    if [[ -n "${name}" ]]; then
+        uuid="$(uuid_named "${name}")" || return 1
+    elif [[ "${switched}" == on ]]; then
+        uuid="$(active_homes | head -n 1)"
+        [[ -n "${uuid}" ]] || { echo "Connect to your home network first, and name it home (ame security home-networks)." >&2; return 1; }
+    fi
+    if [[ "${switched}" == on ]]; then
+        pin_learn "${uuid}" "${add}" || return 1
+    else
+        for file in "${PINS}"/*; do
+            [[ -f "${file}" && ( -z "${name}" || "${file##*/}" == "${uuid}" ) ]] || continue
+            note "pin-router:${file##*/}" off
+            rm -f "${file}"
+        done
+    fi
+    rm -f "${NET_RUN}"/checked-* "${NET_RUN}"/changed-*
+    pins_apply
+    holder
+}
+
+# From a notice: the pin of each active home network learned anew
+pin_again() {
+    local uuid ok=1
+    for uuid in $(active_homes); do
+        [[ -f "${PINS}/${uuid}" ]] || continue
+        # The old entry first goes, so that the router can be asked for its address again
+        "${VERBS}/unpin" "$(device_of "${uuid}")"
+        rm -f "${PINS}/${uuid}"
+        pin_learn "${uuid}" && ok=0
+    done
+    rm -f "${NET_RUN}"/checked-* "${NET_RUN}"/changed-*
+    pins_apply
+    return "${ok}"
+}
+
+# --- VPN routes -------------------------------------------------------------------------------------------------
+
+switch_vpn_routes() {
+    local switched="$1" name="${2:-}" uuid type failed=0 found=0
+    local -a uuids=()
+    if [[ -n "${name}" ]]; then
+        uuid="$(uuid_named "${name}")" || return 1
+        uuids=("${uuid}")
+    elif [[ "${switched}" == on ]]; then
+        while IFS=: read -r uuid type; do
+            [[ "${uuid}" =~ ${UUID_SHAPE} && ( "${type}" == vpn || "${type}" == wireguard ) ]] && uuids+=("${uuid}")
+        done < <(nm -t -f UUID,TYPE connection show 2>/dev/null)
+    else
+        for uuid in "${NET_STATE}"/vpn-routes/*; do [[ -f "${uuid}" ]] && uuids+=("${uuid##*/}"); done
+    fi
+    for uuid in "${uuids[@]}"; do
+        found=1
+        "${VERBS}/vpn-routes" "${uuid}" "${switched}" || failed=1
+    done
+    [[ "${switched}" == off || "${found}" == 1 ]] || { echo "There is no saved VPN or WireGuard connection yet: add one in Settings first." >&2; return 1; }
+    return "${failed}"
+}
+
+# --- The tunnel -------------------------------------------------------------------------------------------------
+
+# What the tunnel is connected through away from home, to try it once for each
+signature() { uplinks | grep '^away ' | sort | tr '\n' ' '; }
+
+tunnel_start() {
+    local tunnel lan=false
+    tunnel="$(tunnel_setting tunnel)"
+    [[ "$(tunnel_setting local)" == yes ]] && lan=true
+    case "${tunnel}" in
+        tailscale:*)
+            tunnel="${tunnel#tailscale:}"
+            [[ "${tunnel}" != auto ]] || tunnel=auto:any
+            timeout 30 tailscale set --exit-node="${tunnel}" --exit-node-allow-lan-access="${lan}" >/dev/null 2>&1 ;;
+        nm:*) nm --wait 30 connection up uuid "${tunnel#nm:}" >/dev/null 2>&1 ;;
+    esac
+}
+
+# Only what this brought up is taken down again
+tunnel_stop() {
+    local tunnel
+    [[ -e "${NET_RUN}/started" ]] || return 0
+    rm -f "${NET_RUN}/started"
+    tunnel="$(tunnel_setting tunnel)"
+    case "${tunnel}" in
+        tailscale:*) timeout 30 tailscale set --exit-node= >/dev/null 2>&1 ;;
+        nm:*) nm connection down uuid "${tunnel#nm:}" >/dev/null 2>&1 ;;
+    esac
+}
+
+tunnel_reconnect() {
+    rm -f "${NET_RUN}/tried" "${NET_RUN}/pause-until" "${NET_RUN}/login-cgroups"
+    systemctl stop "${RESUME}.timer" >/dev/null 2>&1
+    tunnel_apply
+}
+
+# The one look, 20 seconds after an away network was joined: up, and (WireGuard) a handshake with the other end
+tunnel_check() {
+    local tunnel iface dns
+    tunnel_on && [[ "$(tunnel_state)" == away ]] && (($(pause_left) == 0)) && [[ "$(signature)" == "$1" && -n "$1" ]] || return 0
+    tunnel="$(tunnel_setting tunnel)"
+    if tunnel_up; then
+        [[ "${tunnel}" == nm:* ]] && [[ "$(connection_get "${tunnel#nm:}" connection.type)" == wireguard ]] || return 0
+        iface="$(tunnel_interface)"
+        dns="$(connection_get "${tunnel#nm:}" ipv4.dns | cut -d, -f1)"
+        # Something for the tunnel to carry, to its own name server, so that it shakes hands
+        [[ -z "${iface}" || ! "${dns}" =~ ${IP4_SHAPE} ]] || ping -c 1 -W 5 -I "${iface}" "${dns}" >/dev/null 2>&1
+        [[ -z "${iface}" ]] || timeout 10 wg show "${iface}" latest-handshakes 2>/dev/null | awk '$2 > 0 { ok = 1 } END { exit !ok }' && return 0
+    fi
+    offer_tunnel
+}
+
+tunnel_apply() {
+    local state seen
+    tunnel_on || return 0
+    state="$(tunnel_state)"
+    # The block first: everything else may take its time
+    tunnel_load "${state}" || return 1
+    if [[ "${state}" == home ]]; then
+        rm -f "${NET_RUN}/tried" "${NET_RUN}/was-up" "${NET_RUN}/pause-until" "${NET_RUN}/login-cgroups"
+        tunnel_stop
+        return 0
+    fi
+    (($(pause_left) == 0)) || return 0
+    rm -f "${NET_RUN}/pause-until" "${NET_RUN}/login-cgroups"
+    seen="$(signature)"
+    if tunnel_up; then
+        touch "${NET_RUN}/was-up"
+        return 0
+    fi
+    if [[ -e "${NET_RUN}/was-up" ]]; then
+        rm -f "${NET_RUN}/was-up"
+        [[ -z "${seen}" ]] || offer_tunnel
+    fi
+    # Once for each network, so that a tunnel that will not come up is not tried for ever
+    [[ -n "${seen}" && "$(cat "${NET_RUN}/tried" 2>/dev/null)" != "${seen}" ]] || return 0
+    echo "${seen}" >"${NET_RUN}/tried"
+    touch "${NET_RUN}/started"
+    # In the background and outside the lock: its own events bring the block up to date. One look later says when
+    # it did not work.
+    { sleep 1; tunnel_start; sleep 20; "${SELF}" check "${seen}"; } 9>&- &
+}
+
+# tunnel.conf, checked, then the block
+switch_tunnel() {
+    local switched="$1" spec="${2:-}" local_network="${3:-no}" uuid iface mark
+    if [[ "${switched}" == on ]]; then
+        [[ "${local_network}" == yes || "${local_network}" == no ]] || usage
+        case "${spec}" in
+            nm:*)
+                uuid="$(uuid_named "${spec#nm:}")" || return 1
+                spec="nm:${uuid}"
+                [[ "$(connection_get "${uuid}" connection.type)" == wireguard ]] || {
+                    echo "Only a WireGuard connection or a Tailscale exit node can be the tunnel: another VPN's own packets cannot be told apart from what the block keeps in." >&2
+                    return 1
+                }
+                iface="$(connection_get "${uuid}" connection.interface-name)"
+                [[ "${iface}" =~ ${IF_SHAPE} ]] || { echo "$(connection_name "${uuid}") names no interface of its own." >&2; return 1; }
+                [[ -n "$(connection_get "${uuid}" ipv4.dns)$(connection_get "${uuid}" ipv6.dns)" ]] || {
+                    echo "$(connection_name "${uuid}") names no name server of its own, so no name would resolve through it. Add one to the connection first." >&2
+                    return 1
+                }
+                ;;
+            tailscale:*)
+                [[ "${spec#tailscale:}" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{0,62}$ ]] || usage
+                command -v tailscale >/dev/null || { echo "Tailscale is not on this computer." >&2; return 1; }
+                ;;
+            *) echo "Which tunnel? ame security tunnel away asks." >&2; return 64 ;;
+        esac
+        switch_tunnel off >/dev/null
+        if [[ -n "${uuid:-}" ]]; then
+            mark="$(connection_get "${uuid}" wireguard.fwmark)"
+            [[ "${mark%% *}" =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]] && mark=$((${mark%% *})) || mark=0
+            if ((mark != WIREGUARD_MARK)); then
+                store "${NET_STATE}/tunnel-fwmark" <<<"${uuid} ${mark}" || return 1
+                nm connection modify uuid "${uuid}" wireguard.fwmark "${WIREGUARD_MARK}" || return 1
+            fi
+        fi
+        mkdir -p "${TUNNEL_CONF%/*}"
+        printf 'tunnel=%s\nlocal=%s\n' "${spec}" "${local_network}" >"${TUNNEL_CONF}.new" && mv -f "${TUNNEL_CONF}.new" "${TUNNEL_CONF}" || return 1
+        chmod 0644 "${TUNNEL_CONF}"
+        note tunnel on
+        systemctl enable amethystora-tunnel-early.service >/dev/null 2>&1 ||
+            { echo "The block could not be set to load at start." >&2; switch_tunnel off >/dev/null; return 1; }
+        mkdir -p -m 0700 "${NET_RUN}"
+        rm -f "${NET_RUN}/tried" "${NET_RUN}/was-up"
+        holder || { switch_tunnel off >/dev/null; return 1; }
+        tunnel_apply
+    else
+        # The way back needs nothing but this machine: the settings go first, so that nothing loads the block again
+        note tunnel off
+        tunnel_stop
+        systemctl disable amethystora-tunnel-early.service >/dev/null 2>&1
+        systemctl stop "${RESUME}.timer" >/dev/null 2>&1
+        rm -f "${TUNNEL_CONF}" "${NET_RUN}/pause-until" "${NET_RUN}/login-cgroups" "${NET_RUN}/tried" "${NET_RUN}/was-up"
+        tunnel_lift_all 2>/dev/null
+        if [[ -f "${NET_STATE}/tunnel-fwmark" ]]; then
+            read -r uuid mark <"${NET_STATE}/tunnel-fwmark"
+            [[ "${uuid}" =~ ${UUID_SHAPE} && "${mark}" =~ ^[0-9]+$ ]] && nm connection modify uuid "${uuid}" wireguard.fwmark "${mark}" 2>/dev/null
+            rm -f "${NET_STATE}/tunnel-fwmark"
+        fi
+        holder
+    fi
+}
+
+# --- The timed pause for a login page ---------------------------------------------------------------------------
+
+# The cgroups GNOME's login-page helper runs in for that account, as paths below the cgroup root
+login_cgroups() {
+    local uid="$1" path
+    for path in "${CGROUPS}/user.slice/user-${uid}.slice/user@${uid}.service/app.slice"/*org.gnome.Shell.PortalHelper*; do
+        [[ -d "${path}" ]] && echo "${path#"${CGROUPS}/"}"
+    done
+}
+
+as_user() {
+    local uid="$1" user
+    shift
+    user="$(id -nu "${uid}" 2>/dev/null)" || return 1
+    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" "$@"
+}
+
+pause_begin() {
+    local uid="$1" cgroups="" tries
+    tunnel_on || { echo "The tunnel is off." >&2; return 1; }
+    [[ "$(tunnel_state)" == away ]] || { echo "This network is named home: nothing is blocked." >&2; return 1; }
+    # The helper first, so that its cgroup is there to let out. It is GNOME's own, in a unit of its own.
+    as_user "${uid}" gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.StartServiceByName org.gnome.Shell.PortalHelper 0 >/dev/null ||
+        { echo "GNOME's login-page window could not be started." >&2; return 1; }
+    for ((tries = 0; tries < 50; tries++)); do
+        cgroups="$(login_cgroups "${uid}")"
+        [[ -z "${cgroups}" ]] || break
+        sleep 0.1
+    done
+    [[ -n "${cgroups}" ]] || { echo "The login-page window was not found: nothing was opened." >&2; return 1; }
+    # Off while the login page is used: its name server cannot answer for the network's login page
+    tunnel_stop
+    echo "$(($(date +%s) + 600))" >"${NET_RUN}/pause-until"
+    echo "${cgroups}" >"${NET_RUN}/login-cgroups"
+    tunnel_load away || return 1
+    note tunnel pause
+    # The end of the pause is the kernel's (the elements expire); this brings the tunnel back after it
+    systemctl stop "${RESUME}.timer" >/dev/null 2>&1
+    systemd-run --quiet --collect --on-active=601 --unit="${RESUME}" -- "${SELF}" reconnect >/dev/null 2>&1 || true
+}
+
+pause() {
+    local uid="$1"
+    [[ "${uid}" =~ ^[0-9]+$ ]] && ((uid >= 1000)) || { echo "Ask for the pause from your own session." >&2; return 1; }
+    locked pause_begin "${uid}" || return 1
+    as_user "${uid}" gdbus call --session --dest org.gnome.Shell.PortalHelper --object-path /org/gnome/Shell/PortalHelper \
+        --method org.gnome.Shell.PortalHelper.Authenticate /org/gnome/Shell/PortalHelper/tunnel \
+        http://fedoraproject.org/static/hotspot.txt 0 >/dev/null ||
+        { echo "The login page could not be opened." >&2; return 1; }
+    echo "The login page is open for ten minutes: nothing else gets out."
+}
+
+# --- Events -----------------------------------------------------------------------------------------------------
+
+apply() {
+    pins_apply
+    tunnel_apply
+}
+
+watch() {
+    local lines n
+    mkdir -p -m 0700 "${NET_RUN}"
+    # What NetworkManager and the kernel say changed. A monitor that ends ends the service, which systemd starts again
+    exec {lines}< <(nm monitor & ip monitor link address & wait -n; kill "$!" 2>/dev/null)
+    locked apply
+    while IFS= read -r -u "${lines}" _; do
+        # A change says many lines: take them all, up to 2 s of them, then look once
+        for ((n = 0; n < 200; n++)); do
+            IFS= read -r -t 0.2 -u "${lines}" _ || break
+        done
+        locked apply
+    done
+    exit 1
+}
+
+# --- A lookalike was looked up ----------------------------------------------------------------------------------
+
+# UID, or UID-ID when the lookup was held. Nothing here names the site or what was looked up: the address bar does.
+lookalike_notice() {
+    local uid="${1%%-*}" ident="" user answer
+    [[ "$1" == *-* ]] && ident="${1#*-}"
+    [[ "${uid}" =~ ^[0-9]+$ && "${ident}" =~ ^([0-9a-f]{16})?$ ]] || usage
+    user="$(id -nu "${uid}" 2>/dev/null)" || return 0
+    if [[ -z "${ident}" ]]; then
+        "${NOTIFY}" --user "${user}" --msgid "$(N_ 'A name that looks like one of your sites was looked up')" \
+            "$(N_ 'It looks almost like a site you have a login for in the Vault. Check the address before you type a password.')"
+        return
+    fi
+    answer="$("${NOTIFY}" --user "${user}" --action "allow=$(N_ 'Allow this name…')" \
+        --msgid "$(N_ 'A lookalike of one of your sites was held')" \
+        "$(N_ 'A name that looks almost like a site you have a login for was not looked up. If the address your browser shows is the one you meant, allow it.')" critical)" || return 0
+    # The answer is one a program of the account could make up: allowing a name asks for the password
+    [[ "${answer}" != "${user} allow" ]] || in_session "${user}" pkexec "${SELF}" lookalike-allow "${ident}"
+}
+
+# --- The person's commands --------------------------------------------------------------------------------------
+
+pick_tunnel() {
+    local uuid type name choice
+    local -a choices=()
+    while IFS=: read -r uuid type name; do
+        [[ "${type}" == wireguard && "${uuid}" =~ ${UUID_SHAPE} ]] && choices+=("nm:${uuid}  WireGuard: $(clean "${name}")")
+    done < <(nm -t -f UUID,TYPE,NAME connection show 2>/dev/null)
+    if command -v tailscale >/dev/null; then
+        choices+=("tailscale:auto  Tailscale: the best exit node")
+        while IFS= read -r name; do
+            [[ "${name}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$ ]] && choices+=("tailscale:${name}  Tailscale exit node: ${name}")
+        done < <(timeout 10 tailscale status --json 2>/dev/null | jq -r '.Peer[]? | select(.ExitNodeOption) | .DNSName | split(".")[0]')
+    fi
+    ((${#choices[@]} > 0)) || { echo "There is no WireGuard connection or Tailscale exit node yet: add one first." >&2; return 1; }
+    choice="$(gum choose --header "Which tunnel away from home?" "${choices[@]}" Cancel)"
+    [[ -n "${choice}" && "${choice}" != Cancel ]] || return 1
+    echo "${choice%% *}"
+}
+
+# set NAME ARG...: the switch, as root
+set_it() { sudo "${HARDENING}" set "$@"; }
+
+ask() {
+    local name="$1" action="${2:-}" network="${3:-}" spec local_network=no header
+    case "${name}" in
+        pin-router)
+            echo "At home, your router's hardware address is fixed, so that nothing on the network can take its place:"
+            echo "forged ARP answers, router advertisements and DHCP offers are dropped. If you replace the router, this"
+            echo "computer says so and offers to pin the new one."
+            [[ -n "${action}" ]] || action="$(gum choose --header "Pin the router" "Turn on" "Add a second router" "Turn off" Cancel)"
+            case "${action}" in
+                on | "Turn on") set_it pin-router on ${network:+"${network}"} ;;
+                add | "Add a second router") set_it pin-router on "${network}" add ;;
+                off | "Turn off") set_it pin-router off ${network:+"${network}"} ;;
+            esac
+            ;;
+        vpn-routes)
+            echo "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send"
+            echo "traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not"
+            echo "reachable."
+            [[ -n "${action}" ]] || action="$(gum choose --header "VPN routes first" "Turn on" "Turn off" Cancel)"
+            case "${action}" in
+                on | "Turn on") gum confirm "Keep the VPN's routes first?" && set_it vpn-routes on ${network:+"${network}"} ;;
+                off | "Turn off") set_it vpn-routes off ${network:+"${network}"} ;;
+            esac
+            ;;
+        tunnel)
+            echo "On every network you have not named home, everything leaves through your tunnel or not at all. The"
+            echo "network only sees address setup and the tunnel. Login pages get ten minutes of their own, when you ask."
+            [[ -n "${action}" ]] || action="$(gum choose --header "Tunnel away from home" "Turn on" "Open the login page (10 minutes)" "Turn off" Cancel)"
+            case "${action}" in
+                away | on | "Turn on")
+                    spec="${network}"
+                    [[ -n "${spec}" ]] || spec="$(pick_tunnel)" || return 0
+                    header="Keep the local network (printers, the router's own page) reachable away from home too?"
+                    gum confirm --default=false "${header}" && local_network=yes
+                    gum confirm "Turn the tunnel on?" && set_it tunnel on "${spec}" "${local_network}"
+                    ;;
+                pause | "Open the login page (10 minutes)") pkexec "${SELF}" pause ;;
+                off | "Turn off") set_it tunnel off ;;
+            esac
+            ;;
+        lookalike)
+            echo "A lookup of a name that looks almost like a site you have a login for in the Vault is said. Held, it"
+            echo "is also refused before anything is sent, until you allow that name."
+            [[ -n "${action}" ]] || action="$(gum choose --header "Lookalike sites" "Hold them" "Only say them" Cancel)"
+            case "${action}" in
+                hold | on | "Hold them") set_it lookalike on ;;
+                say | off | "Only say them") set_it lookalike off ;;
+                allow)
+                    [[ -n "${network}" ]] || { echo "Which name? ame security lookalike allow NAME" >&2; return 64; }
+                    sudo "${SELF}" lookalike-allow-name "${network}" ;;
+            esac
+            ;;
+        wifi-protect)
+            # `ame security wifi protect NAME [off]`
+            [[ -n "${action}" ]] || { echo "Which network? ame security wifi protect NAME [off]" >&2; return 64; }
+            spec="$(uuid_named "${action}")" || return 1
+            if [[ "${network}" == off ]]; then
+                sudo "${VERBS}/protect" "${spec}" off
+                return
+            fi
+            echo "Protected management frames, so that forged \"you are disconnected\" messages are refused. Only what the"
+            echo "access point offers is asked for, the network reconnects, and two failed attempts put it back."
+            gum confirm "Require it for $(connection_name "${spec}")?" || return 0
+            sudo "${VERBS}/protect" "${spec}"
+            ;;
+        *) usage ;;
+    esac
+}
+
+# --- Command line -----------------------------------------------------------------------------------------------
+
+# Who is asking through pkexec or sudo
+CALLER="${PKEXEC_UID:-${SUDO_UID:-}}"
+
+case "${1:-}" in
+    ask) [[ $# -ge 2 && $# -le 4 ]] || usage; shift; ask "$@" ;;
+    in-use)
+        need_root
+        case "${2:-}" in
+            pin-router) pins_kept ;;
+            vpn-routes) compgen -G "${NET_STATE}/vpn-routes/*" >/dev/null ;;
+            tunnel) tunnel_on ;;
+            lookalike) [[ -f "${LOOKALIKE_HOLD}" ]] ;;
+            *) usage ;;
+        esac
+        ;;
+    early)
+        need_root
+        tunnel_on || exit 0
+        mkdir -p -m 0700 "${NET_RUN}"
+        locked tunnel_load away
+        ;;
+    watch) need_root; watch ;;
+    apply) need_root; locked apply ;;
+    check) need_root; [[ $# -eq 2 ]] || usage; locked tunnel_check "$2" ;;
+    switch)
+        need_root
+        [[ $# -ge 3 && ( "$3" == on || "$3" == off ) ]] || usage
+        name="$2" switched="$3"
+        shift 3
+        case "${name}" in
+            pin-router) [[ $# -le 2 ]] || usage; locked switch_pin "${switched}" "$@" ;;
+            vpn-routes) [[ $# -le 1 ]] || usage; locked switch_vpn_routes "${switched}" "$@" ;;
+            tunnel) [[ $# -le 2 ]] || usage; locked switch_tunnel "${switched}" "$@" ;;
+            lookalike)
+                if [[ "${switched}" == on ]]; then
+                    mkdir -p "${LOOKALIKE_HOLD%/*}" && : >"${LOOKALIKE_HOLD}" && chmod 0644 "${LOOKALIKE_HOLD}" || exit 1
+                    systemctl enable --now amethystora-lookalike-hold.service >/dev/null 2>&1 || {
+                        rm -f "${LOOKALIKE_HOLD}"
+                        echo "The service that holds them could not be started." >&2
+                        exit 1
+                    }
+                    note lookalike on
+                else
+                    rm -f "${LOOKALIKE_HOLD}"
+                    systemctl disable --now amethystora-lookalike-hold.service >/dev/null 2>&1 || true
+                    note lookalike off
+                fi
+                ;;
+            *) usage ;;
+        esac
+        ;;
+    reconnect) need_root; locked tunnel_reconnect ;;
+    pause) need_root; pause "${CALLER:-${2:-}}" ;;
+    lookalike-notice) need_root; [[ $# -eq 2 ]] || usage; lookalike_notice "$2" ;;
+    lookalike-allow) need_root; [[ $# -eq 2 ]] || usage; "${HOLDER_OF_NAMES}" allow "$2" ;;
+    lookalike-allow-name) need_root; [[ $# -eq 2 ]] || usage; "${HOLDER_OF_NAMES}" allow-name "$2" ;;
+    off) need_root; "${HARDENING}" set tunnel off ;;
+    pin-off) need_root; "${HARDENING}" set pin-router off ;;
+    pin-again) need_root; locked pin_again ;;
+    *) usage ;;
+esac

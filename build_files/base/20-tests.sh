@@ -2682,6 +2682,28 @@ done
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-truth.mjs
 bash /ctx/build_files/shared/test-sleep-report.sh
 bash /ctx/build_files/shared/test-usb.sh
+# The pinned router, protected Wi-Fi, VPN routes first and the tunnel: their helpers against stand-ins and, where the
+# build may make a network namespace, their filters with real packets. Off as shipped, and a password for every way of
+# loosening them but the ten-minute login page.
+bash /ctx/build_files/shared/test-net-tunnel.sh
+for unit in amethystora-net-hold amethystora-tunnel-early amethystora-lookalike-hold; do
+    systemd-analyze verify --man=no --recursive-errors=no "/usr/lib/systemd/system/${unit}.service"
+    systemctl is-enabled "${unit}.service" 2>/dev/null | grep -qx enabled && false
+done
+test ! -e /etc/amethystora/tunnel.conf
+test ! -e /etc/amethystora/lookalike-hold
+test -x /usr/libexec/amethystora-lookalike-hold
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-lookalike-notice@.service
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+got = {}
+for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.nethold.policy").getroot().findall("action"):
+    defaults = action.find("defaults")
+    notes = {a.get("key"): a.text for a in action.findall("annotate")}
+    assert defaults.find("allow_any").text == "no" and defaults.find("allow_inactive").text == "no", action.get("id")
+    got[notes["org.freedesktop.policykit.exec.argv1"]] = defaults.find("allow_active").text
+assert got == {"pause": "yes", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
+PY
 bash /ctx/build_files/shared/test-disk-health.sh
 # The name looked up is the one NetworkManager's own connectivity check asks, read from its address, and none while that check is off
 grep -q 'connectivity_check_enabled' "${UI_EXTENSION}/modules/tools/reach.js"

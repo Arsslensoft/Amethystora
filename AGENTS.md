@@ -1119,6 +1119,29 @@ runs `amethystora-dns domains`, which on each connected NetworkManager wifi and 
 Tailscale's) keeps only the domains under a name only a network has (`DOMAINS_KEPT`), the `~` ones and those the connection
 lists itself in `ipv4/ipv6.dns-search`; the unit allows `AF_NETLINK` (resolvectl reads links over it) and every call
 passes `--`; `test-dns-domains.sh` holds it. Not tried against a real DHCP server.
+**The pinned router, VPN routes first and the tunnel** (`ame security pin-router`, `vpn-routes`, `tunnel`, `wifi
+protect`; all offered, off as shipped) are `/usr/libexec/amethystora-net-hold` and the guard's verbs in
+`/usr/lib/amethystora/net-guard/verbs` (`pin`, `unpin`, `protect`, `vpn-routes`, `tunnel`), which share `lib.sh`
+there. `amethystora-net-hold.service` runs only while a router is pinned or the tunnel is on, waits on `nmcli monitor`
+and `ip monitor` (their lines are never parsed, only waited for), and puts the pin and the block in step;
+`amethystora-tunnel-early.service`, enabled only while the tunnel is on, loads the block before NetworkManager. The
+block is its own table, `inet amethystora-tunnel`, policy drop on output and forward, so that whatever fails leaves it
+closed (a rule set that does not load is replaced by one with only address setup); the way out is the switch itself,
+which needs no network. Its answers from notices that loosen anything go through `pkexec` in the person's session
+(`org.amethystora.nethold.*`), since any program of the account can forge a notice's answer; the ten-minute login-page
+pause alone needs no password, lets out only GNOME's login-page helper's cgroup and resolved's ports, and ends by
+nftables' own element timeouts. Only WireGuard and Tailscale can be the tunnel (their packets are told apart by their
+mark). `test-net-tunnel.sh` holds these, against stand-ins and real nft rules in a namespace of its own; never give
+those rules a `socket cgroupv2` match there, which would load a kernel module on the machine running the test.
+
+**Lookalikes** (N8): the Vault's service alone compares (`vault-core/src/lookalike.rs`,
+`vault-service/src/lookalike.rs`), answering root and its own account `{uid, kind}` and never a site; hidden vaults are
+left out. It writes `/run/amethystora-vault/open` while a vault is open, which the guard's detector and the hold look
+for before they connect, so that a lookup never starts it. `ame security lookalike hold` enables
+`amethystora-lookalike-hold.service`, a resolved hook (`/run/systemd/resolve.hook/`) that refuses a strong match and
+lets everything else pass, after 50 ms at most; only resolved and root may ask it, or it would tell anyone which sites
+a person keeps. No name asked is written or logged: "Allow this name" keeps a salted hash.
+
 The sidebar draws the boot splash's wordmark live, from `apps/common/assets/gem.svg` (written by
 `branding/generate.mjs`) and Quicksand, with the generator's own sizes and glow.
 

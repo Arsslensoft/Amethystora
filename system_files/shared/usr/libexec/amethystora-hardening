@@ -54,7 +54,8 @@ declare -A SENDS=([countme]="Fedora" [connectivity-check]="Fedora" [firmware-met
 # Off until turned on
 STRICTER=(time firewall-away network-daemons block-bluetooth block-webcam block-automount block-user-extensions
     block-xwayland flathub-verified flatpak-password noexec-temp no-coredumps package-cooldown brew-attestations
-    boot-password locked-poweroff audit-locked vscodium-extensions guest-login remote-screen backup-store)
+    boot-password locked-poweroff audit-locked vscodium-extensions guest-login remote-screen backup-store
+    pin-router vpn-routes tunnel lookalike)
 # ...of which some loosen rather than tighten: a login that needs no password, for a visitor (amethystora-guest;
 # plans/ui-ideas/spec-later.md, R6-36), and a port opened in the home zone for another computer to see or extend this screen
 # (R7-26, R7-50) or to back up to this one (R7-35). The report names them on their own, never among the stricter settings
@@ -68,7 +69,7 @@ declare -A GROUP=([kernel]=system [blocked-modules]=system [firewire]=devices [k
     [flathub-verified]=apps [flatpak-password]=apps [noexec-temp]=system [no-coredumps]=system [package-cooldown]=apps
     [brew-attestations]=apps [boot-password]=system [locked-poweroff]=logins [audit-locked]=audit
     [vscodium-extensions]=apps [guest-login]=logins [remote-screen]=network [backup-store]=network
-    [plugin-approval]=apps)
+    [plugin-approval]=apps [pin-router]=network [vpn-routes]=network [tunnel]=network [lookalike]=network)
 # The switches with a level above on, and their levels
 declare -A LEVELS=([kernel]="off standard strict" [package-cooldown]="off on strict")
 # Kernel arguments a switch adds one by one, off until turned on, each with what it puts on the command line
@@ -535,6 +536,13 @@ EOF
 set_switch() {
     local name="$1" switched="$2" argument="${3:-}" arg
     case "${name}" in
+        # Held by their own helper, which keeps one setting a saved network: on while any is left. `set` takes the network
+        # (and pin-router add; the tunnel and whether the local network stays reachable)
+        pin-router | vpn-routes | tunnel | lookalike)
+            /usr/libexec/amethystora-net-hold switch "${name}" "${switched}" "${@:3}" || return 1
+            if /usr/libexec/amethystora-net-hold in-use "${name}"; then record "${name}" on; else record "${name}" off; fi
+            return 0
+            ;;
         kernel)
             mask "${SYSCTL}" "$([[ "${switched}" == off ]] && echo off || echo on)"
             if [[ "${switched}" == strict ]]; then
@@ -919,6 +927,10 @@ words() {
         [locked-poweroff]="$(gettext "Power off when locked for long")"
         [audit-locked]="$(gettext "Locked audit rules")"
         [guest-login]="$(gettext "Guest login")"
+        [pin-router]="$(gettext "Pin the router at home")"
+        [vpn-routes]="$(gettext "VPN routes first")"
+        [tunnel]="$(gettext "Tunnel away from home")"
+        [lookalike]="$(gettext "Hold lookalike sites")"
     )
     declare -gA TEXT=(
         [kernel]="$(gettext "Hides kernel addresses and messages, keeps programs from reading each other's memory, and turns off unprivileged BPF. Off, gdb -p, strace -p, perf and dmesg work without sudo, from the next restart. Strict also turns off io_uring, lets only root attach a debugger, randomises more of each program's memory layout and blocks IPsec; QEMU, Samba and some Node programs lose io_uring, gdb -p and strace -p need sudo, sanitizers stop working and libreswan and strongSwan cannot connect.")"
@@ -959,6 +971,10 @@ words() {
         [vscodium-extensions]="$(gettext "VSCodium stops updating extensions by itself: worms have spread through Open VSX as updates to extensions people already had. Update them yourself, after reading what changed. With extensions or publishers listed one a line in /etc/amethystora/vscodium-extensions, only those can be installed.")"
         [audit-locked]="$(gettext "Changes to accounts, sudo, what starts by itself and the security settings are watched by the kernel's own audit rules, locked until the next restart, instead of by the file-watch sensor. The records are the same, and killing the sensor can no longer stop them without a reboot, but every program on the machine runs a little slower, as audit makes the kernel weigh every system call.")"
         [guest-login]="$(gettext "A visitor's login, Guest, on the login screen: no password, a home folder kept in memory and emptied when they log out, and none of your files to see. It is a standard account, not an administrator, and only the login screen lets it in without a password: the text consoles, SSH, sudo and su refuse it. Anyone at the machine can use it, and what they do online is done from your network.")"
+        [pin-router]="$(gettext "On the networks you named home, your router's hardware address is fixed: forged ARP answers, router advertisements and DHCP offers that claim to be your router are dropped. If you replace the router, this computer says so and offers to pin the new one.")"
+        [vpn-routes]="$(gettext "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not reachable.")"
+        [tunnel]="$(gettext "On every network you have not named home, everything leaves through your WireGuard connection or Tailscale exit node, or not at all, from the moment the computer starts. Login pages get ten minutes of their own when you ask. A program that runs as root and writes raw network frames is not held.")"
+        [lookalike]="$(gettext "A lookup of a name that looks almost like a site you have a login for in the Vault is refused before anything is sent, until you allow that name. Off, such a lookup is only said, when the network guard's lookalike detector is on.")"
     )
     # When the change takes effect: turning one off of what the image enforces, or turning a stricter one on
     declare -gA WHEN=(
@@ -1000,6 +1016,10 @@ words() {
         [locked-poweroff]="$(gettext "At once: the 18 hours count from the next time every session is locked.")"
         [audit-locked]="$(gettext "From the next restart, when the audit rules are written.")"
         [guest-login]="$(gettext "At once: Guest is on the login screen the next time it shows. Turned off, a guest still logged in is logged out.")"
+        [pin-router]="$(gettext "At once, on the home network connected now, and each time you connect to it.")"
+        [vpn-routes]="$(gettext "At once: a VPN that is up reconnects.")"
+        [tunnel]="$(gettext "At once.")"
+        [lookalike]="$(gettext "At once.")"
     )
 }
 
@@ -1049,6 +1069,12 @@ ask() {
     local name="$1" argument="" action state choice header chosen
     local -a homes=()
     words
+    # These ask which network or tunnel in their own helper, which holds what `set` needs
+    if [[ "${name}" =~ ^(pin-router|vpn-routes|tunnel|lookalike)$ ]]; then
+        echo "${TITLE[${name}]}: $(is_on "${name}" && echo on || echo off)"
+        fold -s -w 96 <<<"${TEXT[${name}]}"
+        exec /usr/libexec/amethystora-net-hold ask "${name}" "${2:-}"
+    fi
     if [[ "${name}" == kernel-args ]]; then
         argument="${2:-}"
         action="${3:-}"
@@ -1289,7 +1315,7 @@ case "${1:-}" in
             standard) [[ "$2" == kernel ]] || usage ;;
             *) usage ;;
         esac
-        [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away ]] || usage
+        [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away || "$2" =~ ^(pin-router|vpn-routes|tunnel)$ ]] || usage
         need_root
         name="$2" switched="$3"
         [[ "${switched}" == standard ]] && switched=on
