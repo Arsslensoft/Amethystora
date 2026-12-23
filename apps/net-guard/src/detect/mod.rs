@@ -8,6 +8,7 @@ use crate::config::{Config, Key};
 use crate::event::Event;
 use crate::guard::Guard;
 
+pub mod answers;
 pub mod deauth;
 pub mod poison;
 pub mod router;
@@ -64,6 +65,7 @@ pub fn all() -> Vec<Box<dyn Detector>> {
         Box::new(twin::Twin),
         Box::new(router::Router::default()),
         Box::new(poison::Poison::default()),
+        Box::new(answers::Answers::default()),
     ]
 }
 
