@@ -42,6 +42,13 @@ profile *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-profile ]] || exec /usr/libexec/amethystora-dx-only "ame dev profile"
     @/usr/libexec/amethystora-dev-profile "$@"
 
+# Stop a secret before it is committed: every commit, in every repository, is looked at for keys and private keys before git makes it. ACTION: on, off, status, or allow HASH for a value that is no secret (developer image)
+[no-exit-message]
+[positional-arguments]
+secrets *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-secrets ]] || exec /usr/libexec/amethystora-dx-only "ame dev secrets"
+    @/usr/libexec/amethystora-dev-secrets "$@"
+
 # The right name on every commit: a name, address and Vault key for each folder of work. ACTION: nothing (which one git takes here), list, add NAME --email ADDRESS --key VAULT-KEY (--path DIR | --remote PATTERN) [--user-name "Full Name"], or remove NAME (developer image)
 [no-exit-message]
 [positional-arguments]

@@ -140,6 +140,7 @@ bash /ctx/build_files/shared/test-dev-states.sh
 bash /ctx/build_files/shared/test-dev-identity.sh
 bash /ctx/build_files/shared/test-dev-doctor.sh
 bash /ctx/build_files/shared/test-dev-crash.sh
+bash /ctx/build_files/shared/test-dev-secrets.sh
 # The developer image turns the crash card and the developer answers on, where the shell reads its keys
 ui=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas
 [[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]

@@ -21,6 +21,7 @@ pub mod root;
 pub mod routines;
 pub mod run;
 pub mod sandbox;
+pub mod secrets;
 pub mod server;
 pub mod state;
 pub mod text;

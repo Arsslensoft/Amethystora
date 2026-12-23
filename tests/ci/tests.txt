@@ -97,6 +97,7 @@ integration	bash $CTX/build_files/shared/test-dev-states.sh $CTX/system_files/dx
 integration	bash $CTX/build_files/shared/test-dev-identity.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-identity $CTX/system_files/dx/etc/profile.d/93-amethystora-git-identity.sh
 integration	bash $CTX/build_files/shared/test-dev-doctor.sh $CTX/system_files/shared/usr/libexec/amethystora-doctor $CTX/system_files/dx/usr/lib/amethystora/dev
 integration	bash $CTX/build_files/shared/test-dev-crash.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-crash $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	AMETHYSTORA_TESTS_MAY_SKIP=1 bash $CTX/build_files/shared/test-dev-secrets.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-secrets
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
 integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
