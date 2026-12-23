@@ -367,6 +367,10 @@ for program in /usr/bin/pam_timestamp_check /usr/libexec/lxc/lxc-user-nic; do
         chmod u-s "${program}"
     fi
 done
+# dbus-daemon's helper starts services for a system bus that is dbus-daemon; here that is dbus-broker, which has systemd do it
+if [[ -u /usr/libexec/dbus-1/dbus-daemon-launch-helper ]]; then
+    chmod u-s /usr/libexec/dbus-1/dbus-daemon-launch-helper
+fi
 # Apache's suexec has file capabilities and runs only for the apache group, which no service of the image uses
 if [[ -n "$(getcap /usr/bin/suexec)" ]]; then
     setcap -r /usr/bin/suexec

@@ -4746,6 +4746,10 @@ for program in /usr/bin/pam_timestamp_check /usr/libexec/lxc/lxc-user-nic; do
     fi
 done
 [[ -z "$(getcap /usr/bin/suexec)" ]]
+# dbus-daemon is there for Open safely's private bus alone: its helper is not setuid, and no bus of the system or the session is it
+[[ ! -u /usr/libexec/dbus-1/dbus-daemon-launch-helper ]]
+[[ "$(systemctl is-enabled dbus-daemon.service)" == disabled && "$(systemctl is-enabled dbus-broker.service)" == enabled ]]
+[[ "$(systemctl --global is-enabled dbus-daemon.service)" == disabled && "$(systemctl --global is-enabled dbus-broker.service)" == enabled ]]
 # Input Remapper's bus name is root's, and only root and wheel may send to it (08-hardening.sh)
 INPUT_REMAPPER_BUS=/usr/share/dbus-1/system.d/inputremapper.Control.conf
 [[ "$(sed -n '/<policy context="default">/,/<\/policy>/p' "${INPUT_REMAPPER_BUS}" | grep -c '<allow')" == 0 ]]

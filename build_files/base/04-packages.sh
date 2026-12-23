@@ -46,6 +46,9 @@ FEDORA_PACKAGES=(
     containerd
     cryfs
     davfs2
+    # dbus-run-session, the session bus of its own a file opened with Open safely gets. The system's and the session's bus
+    # stay dbus-broker, and 08-hardening.sh takes the setuid bit off the helper that comes along
+    dbus-daemon
     ddcutil
     dotnet-sdk-10.0
     evtest
