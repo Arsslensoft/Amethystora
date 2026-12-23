@@ -91,12 +91,18 @@ class Bundle:
         return os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
 
     def write(self, name, data):
-        with os.fdopen(self.place(name), "wb") as out:
-            out.write(data if isinstance(data, bytes) else data.encode("utf-8", "backslashreplace"))
+        """Whether all of it was written: a full disk is said and the rest goes on."""
+        try:
+            with os.fdopen(self.place(name), "wb") as out:
+                out.write(data if isinstance(data, bytes) else data.encode("utf-8", "backslashreplace"))
+            return True
+        except OSError as error:
+            self.failed.append(f"{name}: not written whole ({error.strerror})")
+            return False
 
     def lines(self, name, records):
         """One JSON object a line, every control character in it escaped."""
-        self.write(name, "".join(json.dumps(r, ensure_ascii=True) + "\n" for r in records))
+        return self.write(name, "".join(json.dumps(r, ensure_ascii=True) + "\n" for r in records))
 
     def command(self, name, argv, seconds=60, most=MOST_FILE):
         """A program's output, streamed into the bundle and cut at MOST."""
@@ -328,8 +334,12 @@ def memory(bundle, program, pin=PIN):
         if shutil.disk_usage(bundle.path).free < total + (1 << 30):
             bundle.failed.append("memory: not enough room for it")
             return
-        bundle.write("acquire", data)
         own = os.path.join(bundle.path, "acquire")
+        # A program written in part is not the one that was checked
+        if not bundle.write("acquire", data):
+            if os.path.lexists(own):
+                os.remove(own)
+            return
         os.chmod(own, 0o700)
         try:
             out = subprocess.run([own, "acquire", "--compress", os.path.join(bundle.path, "memory.lime.snappy")],
@@ -379,13 +389,22 @@ def manifest(path):
     return "".join(sorted(lines, key=lambda line: line.split("  ", 1)[1]))
 
 
+def unfinished(path):
+    """Whether the freeze did not end: the list of hashes is put in place last, and whole."""
+    return not os.path.isfile(os.path.join(path, "manifest.sha256"))
+
+
 def collect(environments, program, evidence=EVIDENCE):
     os.umask(0o077)
-    os.makedirs(evidence, mode=0o700, exist_ok=True)
-    os.chmod(evidence, 0o700)
     ident = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = os.path.join(evidence, ident)
-    os.mkdir(path, 0o700)
+    try:
+        os.makedirs(evidence, mode=0o700, exist_ok=True)
+        os.chmod(evidence, 0o700)
+        os.mkdir(path, 0o700)
+    except OSError as error:
+        print(f"Nothing was frozen: {error.strerror} ({evidence}).", file=sys.stderr)
+        return 1
     bundle = Bundle(path)
     started = time.time()
 
@@ -420,16 +439,27 @@ def collect(environments, program, evidence=EVIDENCE):
         memory(bundle, program)
     bundle.command("logs/journal-warnings.txt", ["journalctl", "--since=-6h", "--priority=warning", "--output=short-unix",
                                                  "--no-pager", "--lines=20000"])
-    bundle.write("timeline.txt", timeline(table, text_of(os.path.join(path, "watcher", "events.jsonl"), MOST_FILE),
-                                          text_of(os.path.join(path, "logs", "journal-warnings.txt"), MOST_FILE)))
-    bundle.write("summary.json", json.dumps({
+    whole = bundle.write("timeline.txt", timeline(table, text_of(os.path.join(path, "watcher", "events.jsonl"), MOST_FILE),
+                                                  text_of(os.path.join(path, "logs", "journal-warnings.txt"), MOST_FILE)))
+    whole = bundle.write("summary.json", json.dumps({
         "what": "freeze", "id": ident, "started": stamp(started), "finished": stamp(time.time()),
         "environments": bool(environments), "memory": os.path.exists(os.path.join(path, "memory.lime.snappy")),
         "failed": bundle.failed,
-    }, indent=2) + "\n")
-    bundle.write("manifest.sha256", manifest(path))
+    }, indent=2) + "\n") and whole
+    if whole:
+        try:
+            whole = bundle.write("manifest.sha256.new", manifest(path))
+            if whole:
+                os.replace(os.path.join(path, "manifest.sha256.new"), os.path.join(path, "manifest.sha256"))
+        except OSError as error:
+            bundle.failed.append(f"manifest.sha256: {error.strerror}")
+            whole = False
     for failure in bundle.failed:
         print(f"Not collected: {clean(failure)}", file=sys.stderr)
+    if not whole:
+        print(f"The bundle {ident} is unfinished. Make room, delete it with: ame security freeze remove {ident}, "
+              "and freeze again.", file=sys.stderr)
+        return 1
     print(ident)
     return 0
 
@@ -441,6 +471,25 @@ def bundle_path(ident, evidence=EVIDENCE):
     if not os.path.isdir(path) or os.path.islink(path):
         raise SystemExit("There is no such bundle.")
     return path
+
+
+def listing(evidence=EVIDENCE):
+    for name in sorted(os.listdir(evidence)) if os.path.isdir(evidence) else []:
+        if ID.match(name):
+            print(name + ("  (unfinished)" if unfinished(os.path.join(evidence, name)) else ""))
+    return 0
+
+
+def show(ident, evidence=EVIDENCE):
+    path = bundle_path(ident, evidence)
+    if unfinished(path):
+        print("This bundle is unfinished: the freeze did not end (a full disk, or it was stopped). Parts are missing.")
+        if not os.path.isfile(os.path.join(path, "timeline.txt")):
+            return 0
+    with open(os.path.join(path, "timeline.txt"), encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            sys.stdout.write(clean(line.rstrip("\n")) + "\n")
+    return 0
 
 
 def remove(which, evidence=EVIDENCE):
@@ -488,16 +537,12 @@ def main(argv):
                 return 64
         return collect(environments, program)
     if verb == "list" and not rest:
-        for name in sorted(os.listdir(EVIDENCE)) if os.path.isdir(EVIDENCE) else []:
-            print(name)
-        return 0
+        return listing()
     if verb == "show" and len(rest) == 1:
-        with open(os.path.join(bundle_path(rest[0]), "timeline.txt"), encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                sys.stdout.write(clean(line.rstrip("\n")) + "\n")
-        return 0
+        return show(rest[0])
     if verb == "export" and len(rest) == 1:
-        bundle_path(rest[0])
+        if unfinished(bundle_path(rest[0])):
+            print("This bundle is unfinished: parts are missing from it.", file=sys.stderr)
         if sys.stdout.isatty():
             print("Send it to a file: ame security freeze export ID FILE", file=sys.stderr)
             return 64
@@ -505,6 +550,9 @@ def main(argv):
     if verb == "remove" and len(rest) == 1:
         return remove(rest[0])
     if verb == "manifest" and len(rest) == 1:
+        if unfinished(bundle_path(rest[0])):
+            print("This bundle is unfinished: it has no list of hashes.", file=sys.stderr)
+            return 1
         with open(os.path.join(bundle_path(rest[0]), "manifest.sha256"), "rb") as handle:
             sys.stdout.buffer.write(handle.read(MOST_FILE))
         return 0

@@ -57,6 +57,78 @@ ssh-keygen -Y check-novalidate -n amethystora-record -s "${RECORDS}/case-1/head.
 grep -q words-of-the-test "${T}/report/report.md" || fail "the report"
 grep -q "ssh-keygen -Y verify" "${T}/report/report.md" || fail "the report does not say how to check"
 
+# The terminal closed, or the recorder told to leave: the session is in the chain and sealed all the same
+cat >"${T}/terminal.py" <<'PY'
+import os, pty, select, signal, sys, time
+
+helper, name, how = sys.argv[1:]
+log = os.path.join(os.environ["XDG_DATA_HOME"], "amethystora", "records", name, "sessions")
+before = len(os.listdir(log)) if os.path.isdir(log) else 0
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(helper, [helper, "start", name])
+shown = b""
+
+
+def read(seconds):
+    global shown
+    if select.select([fd], [], [], seconds)[0]:
+        try:
+            shown += os.read(fd, 65536)
+        except OSError:
+            time.sleep(seconds)
+
+
+def until(done, what):
+    deadline = time.monotonic() + 20
+    while not done():
+        if time.monotonic() > deadline:
+            sys.exit(f"{what}: {shown[-600:]!r}")
+        read(0.1)
+
+
+until(lambda: b"Recording into" in shown, "no recording")
+os.write(fd, b"echo words-$((6*7))\n")
+until(lambda: b"words-42" in shown, "the shell did not answer")
+if how == "close":
+    os.close(fd)
+    read = lambda seconds: time.sleep(seconds)
+else:
+    os.kill(pid, getattr(signal, "SIG" + how))
+if how == "KILL":
+    os.waitpid(pid, 0)
+    sys.exit(0)
+ended = []
+until(lambda: ended or ended.extend(p for p in [os.waitpid(pid, os.WNOHANG)] if p[0]), "the recorder did not end")
+if os.waitstatus_to_exitcode(ended[0][1]) != 0:
+    sys.exit(f"the recorder ended with {os.waitstatus_to_exitcode(ended[0][1])}")
+PY
+terminal() { SHELL=/usr/bin/bash timeout 60 python3 "${T}/terminal.py" "${HELPER}" "$@"; }
+for how in close HUP TERM; do
+    terminal "end-${how}" "${how}" || fail "the terminal ${how}"
+    said="$("${HELPER}" verify "end-${how}")" || fail "after ${how}: ${said}"
+    [[ "${said}" == *"as it was recorded. Signed."* ]] || fail "after ${how}: ${said}"
+    grep -q '"file": "sessions/1.log"' "${RECORDS}/end-${how}/chain.jsonl" || fail "after ${how}: the session is not in the chain"
+    grep -q 'echo words-' "${RECORDS}/end-${how}/sessions/1.history" || fail "after ${how}: the commands were not kept"
+done
+
+# A recorder killed seals nothing: what it left is named, by verify and by the next recording, and never passed over
+terminal killed KILL || fail "a recorder to kill"
+# The terminal it wrote for goes with it, a moment later
+PID="$(cat "${RECORDS}/killed/recording")"
+for ((i = 0; i < 100; i++)); do
+    grep -q . "/proc/${PID}/cmdline" 2>/dev/null || break
+    sleep 0.1
+done
+((i < 100)) || fail "script outlived its terminal: $(tr '\0' ' ' <"/proc/${PID}/cmdline")"
+echo changed >>"${RECORDS}/killed/sessions/1.log"
+said="$("${HELPER}" verify killed)" && fail "a session that never ended passed"
+[[ "${said}" == *"sessions/1.log is not in the record"* ]] || fail "the session left behind is not named: ${said}"
+terminal killed HUP || fail "a second recording"
+said="$("${HELPER}" verify killed)" || fail "after the second recording: ${said}"
+[[ "${said}" == *"sessions/1.log was added after"* && "${said}" == *"except what is named above"* ]] ||
+    fail "a changed first session is verified as unchanged: ${said}"
+
 # Anything changed shows
 cp -a "${RECORDS}/case-1" "${T}/kept"
 restore() { rm -rf "${RECORDS}/case-1"; cp -a "${T}/kept" "${RECORDS}/case-1"; }
