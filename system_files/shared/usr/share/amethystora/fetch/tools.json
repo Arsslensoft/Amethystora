@@ -1,11 +1,11 @@
 {
-    "name": "tools",
-    "kind": "container",
-    "title": "Amethystora's tools container",
-    "version": "45",
-    "source": "ghcr.io/arsslensoft/amethystora-tools",
-    "tag": "45",
-    "digest": "",
-    "size": 143000000,
-    "licence": "Free software: each program's own, listed inside in /usr/share/licenses"
+  "name": "tools",
+  "kind": "container",
+  "title": "Amethystora's tools container",
+  "version": "45",
+  "source": "ghcr.io/arsslensoft/amethystora-tools",
+  "tag": "45",
+  "digest": "",
+  "size": 143000000,
+  "licence": "Free software: each program's own, listed inside in /usr/share/licenses"
 }

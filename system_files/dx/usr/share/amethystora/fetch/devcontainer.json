@@ -3,7 +3,7 @@
   "kind": "brew",
   "title": "devcontainer, the reference program for dev containers",
   "version": "0.93.0",
+  "formula": "devcontainer",
   "size": 31000000,
-  "licence": "MIT",
-  "formula": "devcontainer"
+  "licence": "MIT"
 }

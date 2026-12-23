@@ -1,12 +1,12 @@
 {
-    "name": "avml",
-    "kind": "binary",
-    "title": "AVML, a memory acquisition tool",
-    "version": "0.21.0",
-    "url": "https://github.com/microsoft/avml/releases/download/v0.21.0/avml",
-    "sha256": "e75597dcdcaaa8475fdc61643effb050f72aaa9cff677c7271386a9781bf4460",
-    "file": "avml",
-    "executable": true,
-    "size": 7581584,
-    "licence": "MIT"
+  "name": "avml",
+  "kind": "binary",
+  "title": "AVML, a memory acquisition tool",
+  "version": "v0.21.0",
+  "url": "https://github.com/microsoft/avml/releases/download/v0.21.0/avml",
+  "sha256": "e75597dcdcaaa8475fdc61643effb050f72aaa9cff677c7271386a9781bf4460",
+  "file": "avml",
+  "executable": true,
+  "size": 7581584,
+  "licence": "MIT"
 }

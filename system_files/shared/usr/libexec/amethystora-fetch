@@ -351,7 +351,8 @@ def get_container(found):
 
 def download(found, into):
     """The file at the manifest's address, over HTTPS all the way, no larger than it says"""
-    limit = found["size"] + found["size"] // 10 + (1 << 20)
+    # Room for a release that grew since its size was written; what it is, the checksum says
+    limit = found["size"] + found["size"] // 2 + (1 << 20)
     progress = ["--progress-bar"] if sys.stderr.isatty() else ["--silent", "--show-error"]
     # -q: no ~/.curlrc, which could add an --insecure or another address
     if not run("curl", "-q", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-redirs", "5",
