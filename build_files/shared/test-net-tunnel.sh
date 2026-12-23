@@ -359,6 +359,20 @@ bash -c '
 grep -q 'pkexec /usr/libexec/amethystora-net-hold off' <<<"$(calls)" || fail "turning off from a notice did not ask for a password: $(calls)"
 [[ -e "${ROOT}/etc/amethystora/tunnel.conf" ]] || fail "a notice's answer turned the tunnel off by itself"
 
+# "Leave this network" goes through the network guard's one helper, for each uplink that is not home
+forget
+echo "$(id -un) leave" >"${STATE}/answer"
+printf '#!/usr/bin/bash\necho "apply $*" >>"${STATE}/calls"\n' >"${T}/bin/apply"
+chmod +x "${T}/bin/apply"
+AMETHYSTORA_NET_APPLY="${T}/bin/apply" bash -c '
+    set -- apply
+    source <(sed -n "/^# --- Notices/,/^# --- The pinned router/p" "${AMETHYSTORA_NET_HOLD}")
+    source "${AMETHYSTORA_NET_LIB}"
+    NOTIFY="${AMETHYSTORA_NET_NOTIFY}" SELF=/usr/libexec/amethystora-net-hold APPLY="${AMETHYSTORA_NET_APPLY}"
+    N_() { printf "%s" "$1"; }
+    mkdir -p "${NET_RUN}"; offer_tunnel; wait'
+grep -q '^apply disconnect ' <<<"$(calls)" || fail "leaving from a notice did not go through the guard's helper: $(calls)"
+
 "${HOLD}" switch pin-router sideways 2>/dev/null && fail "switch took sideways"
 "${HOLD}" switch lookalike on && [[ -f "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold on"
 "${HOLD}" switch lookalike off && [[ ! -e "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold off"

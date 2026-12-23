@@ -83,7 +83,7 @@ act() {
         reconnect) locked tunnel_reconnect ;;
         login) uid="$(id -u "${user}" 2>/dev/null)" && pause "${uid}" ;;
         leave)
-            # Stays left until the next login, as the guard's own Disconnect does
+            # As the guard's own Disconnect does: stays left until Reconnect, or a restart at the latest
             while read -r kind dev _; do
                 [[ "${kind}" == away ]] && "${APPLY}" disconnect "${dev}" >/dev/null
             done < <(uplinks) ;;
