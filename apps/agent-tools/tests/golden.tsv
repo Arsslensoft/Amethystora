@@ -147,3 +147,6 @@ how do I check that my security alarms work	ame/security/drill|manual/alarm-dril
 which attacks would go unnoticed on this computer	ame/security/coverage|manual/alarm-drills#what-is-covered
 my wifi disconnects right after connecting and says it may be under attack	knowledge/by-design#a-network-disconnects-right-after-joining*|manual/network-guard#when-something-is-certain
 how do i know if someone is in the middle of my wifi	manual/network-guard#*|setting/NET_TWIN
+my usb dock has no network after the screen was locked	knowledge/by-design#a-network-adapter-plugged-in-while-locked-is-not-used|manual/network-security#adapters-plugged-in-while-locked
+ssh says the key github offers is not one it publishes	knowledge/by-design#ssh-refuses-a-code-hosts-key*|manual/network-security#the-code-hosts-ssh-keys
+use the company network's time server	knowledge/by-design#a-networks-time-servers-and-names-without-a-dot|manual/network-security#a-networks-time-servers

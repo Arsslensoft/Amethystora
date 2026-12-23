@@ -51,7 +51,7 @@ reboot_and_continue() { exit 100; }
 # The next phase in this same boot, for what outlasts one phase's 30 minutes
 continue_phase() { exit 101; }
 # usb_next JSON: before that next phase, USB devices plugged out and then in, as a person would, by name
-# (run.mjs's USB_DEVICES: stick, stick2, keyboard, serial): {"unplug": ["stick"], "plug": ["stick", "keyboard"]}
+# (run.mjs's USB_DEVICES: stick, stick2, keyboard, serial, nic): {"unplug": ["stick"], "plug": ["stick", "keyboard"]}
 usb_next() {
     install -d -m 0700 /var/lib/vmlab-tests
     printf '%s\n' "$1" >/var/lib/vmlab-tests/usb.json

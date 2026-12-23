@@ -1135,6 +1135,31 @@ flatpak-password ACTION="":
 plugin-approval ACTION="":
     @/usr/libexec/amethystora-hardening ask plugin-approval "${1:-}"
 
+# Name lookups without a dot over LLMNR, which any device on the network may answer (off unless you turn it on)
+[positional-arguments]
+short-names ACTION="":
+    @/usr/libexec/amethystora-hardening ask short-names "${1:-}"
+
+# Whether a network's own time servers set the clock too: `ignore` (the image's way) or `use`
+[positional-arguments]
+network-time ACTION="":
+    @/usr/libexec/amethystora-hardening ask network-time "${1:-}"
+
+# The code hosts' published SSH keys; `check HOST` compares a host's keys with the ones it publishes now
+[positional-arguments]
+known-hosts ACTION="" HOST="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    if [[ "${1:-}" == check ]]; then
+        exec /usr/libexec/amethystora-known-hosts-check "${@:2:1}"
+    fi
+    exec /usr/libexec/amethystora-hardening ask known-hosts "${1:-}"
+
+# A network adapter plugged in while every screen is locked waits for the unlock
+[positional-arguments]
+adapter-hold ACTION="":
+    @/usr/libexec/amethystora-hardening ask adapter-hold "${1:-}"
+
 # Nothing started from /tmp, /var/tmp or /dev/shm
 [positional-arguments]
 noexec-temp ACTION="":

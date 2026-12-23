@@ -57,12 +57,25 @@ included, can then take over the machine without the password `sudo` would ask f
 names the accounts in them. Podman, which is rootless, and virtual machines on your own connection
 (`qemu:///session`, the default for GNOME Boxes) need no group at all.
 
+### Docker
+
+Docker's socket is off as the image ships it, since whoever reaches it is as good as root. Turn it on once and Docker
+starts when first used, after every restart:
+
+```bash
+ame dev docker           # on or off
+ame dev docker on        # an administrator
+ame dev docker off       # stops running containers too
+```
+
+A machine whose `docker` group already had a member when this arrived kept it on.
+
 ## What it adds
 
 | Tool | For |
 | --- | --- |
 | VSCodium | The editor: VS Code built from its open source code, without Microsoft's telemetry or licence. Extensions come from [Open VSX](https://open-vsx.org); Open Remote SSH is installed, as published by its maker. Its colours follow the [theme](themes.md). It updates with the system, never by itself. |
-| Docker Engine | With buildx, compose and `docker model` for local AI models. Its socket is on, so it starts when first used. The default for dev containers. |
+| Docker Engine | With buildx, compose and `docker model` for local AI models. Its socket is off until you [turn it on](#docker). The default for dev containers. |
 | Podman | With `podman-compose`, `podman machine` and `podman-tui`. Always there, rootless, and the Podman socket is on. |
 | qemu-user-static | Containers and programs built for other processors, such as `podman run --platform linux/arm64` |
 | Incus | System containers and virtual machines, managed like cloud instances |

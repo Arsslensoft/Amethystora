@@ -1,0 +1,4 @@
+# Read by NetworkManager's chrony hook (/usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp). PEERNTP=no keeps the
+# time servers a network hands out over DHCP away from chrony, so that the image's own authenticated servers set the
+# clock. ame security network-time use takes this line out, and the network's servers are used again.
+PEERNTP=no

@@ -38,7 +38,52 @@
 **/.rustup/toolchains
 **/.npm/_cacache
 
-# Build output and mounted remote filesystems
+# Steam's folder of links to its own files, and mounted remote filesystems
 **/.steam
-**/.local/share/Steam
 **/.gvfs
+
+# Games: the saves, not the games. Steam keeps them in userdata and, for a Windows game, in the drive_c/users
+# folder of its compatibility prefix; Heroic and Lutris keep a game's prefix under ~/Games. restic ignores an
+# exception (!) under a folder that is left out, so each level above a save is left out by its contents and the
+# next one let back in: keep the lines together and in this order. $HOME is your home folder. In a folder of
+# ~/Games only the saves are kept; a file lying directly in ~/Games is kept.
+**/.local/share/Steam/*
+!**/.local/share/Steam/userdata
+!**/.local/share/Steam/steamapps
+**/.local/share/Steam/steamapps/*
+!**/.local/share/Steam/steamapps/compatdata
+**/.local/share/Steam/steamapps/compatdata/*/*
+!**/.local/share/Steam/steamapps/compatdata/*/pfx
+**/.local/share/Steam/steamapps/compatdata/*/pfx/*
+!**/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c
+**/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/*
+!**/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/users
+$HOME/Games/*/*
+!$HOME/Games/*/drive_c
+!$HOME/Games/*/pfx
+!$HOME/Games/Heroic/Prefixes
+$HOME/Games/*/drive_c/*
+!$HOME/Games/*/drive_c/users
+$HOME/Games/*/pfx/*
+!$HOME/Games/*/pfx/drive_c
+$HOME/Games/*/pfx/drive_c/*
+!$HOME/Games/*/pfx/drive_c/users
+$HOME/Games/Heroic/Prefixes/*/*
+!$HOME/Games/Heroic/Prefixes/*/drive_c
+!$HOME/Games/Heroic/Prefixes/*/pfx
+!$HOME/Games/Heroic/Prefixes/default/*
+$HOME/Games/Heroic/Prefixes/*/drive_c/*
+!$HOME/Games/Heroic/Prefixes/*/drive_c/users
+$HOME/Games/Heroic/Prefixes/*/pfx/*
+!$HOME/Games/Heroic/Prefixes/*/pfx/drive_c
+$HOME/Games/Heroic/Prefixes/*/pfx/drive_c/*
+!$HOME/Games/Heroic/Prefixes/*/pfx/drive_c/users
+$HOME/Games/Heroic/Prefixes/default/*/*
+!$HOME/Games/Heroic/Prefixes/default/*/drive_c
+!$HOME/Games/Heroic/Prefixes/default/*/pfx
+$HOME/Games/Heroic/Prefixes/default/*/drive_c/*
+!$HOME/Games/Heroic/Prefixes/default/*/drive_c/users
+$HOME/Games/Heroic/Prefixes/default/*/pfx/*
+!$HOME/Games/Heroic/Prefixes/default/*/pfx/drive_c
+$HOME/Games/Heroic/Prefixes/default/*/pfx/drive_c/*
+!$HOME/Games/Heroic/Prefixes/default/*/pfx/drive_c/users

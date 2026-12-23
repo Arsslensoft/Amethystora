@@ -83,6 +83,11 @@
   off Wi-Fi" may be that, which `ame security events` and `journalctl -u 'amethystora-net-guard*'` show.
   It joins again at the next login, or with Reconnect on the notice. Turning a switch off, or allowing a
   finding (`ame security allow net-...`), loosens protection: the user decides and runs it.
+- Short names (LLMNR) are not looked up (`ame security short-names on` brings Fedora's way back), the time
+  servers a network names are ignored (`ame security network-time use` takes them), SSH checks the code hosts'
+  published keys (`ame security known-hosts`, `check HOST` for a host that changed its key) and a network
+  adapter plugged in while locked is held until the unlock (`ame security adapter-hold`). Turning any of
+  these looser is the user's; never get past a refused host key by editing `known_hosts` or the SSH config.
 
 ## Logins
 
