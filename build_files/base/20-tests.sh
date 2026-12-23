@@ -6647,6 +6647,9 @@ done
 # every recipe, every sentence of the service a line of the recipes' catalog, no rsa crate, the data and licences it ships
 # (tests/vm/suites/74-vault.sh is what runs it)
 bash /ctx/build_files/shared/test-vault.sh /ctx
+# The Vault's local CA in the browsers, told to the watcher's authorities check and untold with it
+test -x /usr/libexec/amethystora-local-ca
+bash /ctx/build_files/shared/test-local-ca.sh
 
 # The plugin system (plans/done/PLAN-plugins.md): the root helper and the host installed, the polkit policy with an administrator for
 # every verb that gives more and no kept answer, `grant` with no --yes, the host's unit with no namespace setting and enabled for

@@ -160,7 +160,7 @@ save the database before i run a migration	manual/dev-services#saved-states|manu
 use my work email for commits in the work folder	manual/developer-tools#the-right-name-on-every-commit|ame/dev/identity
 is this wifi network safe to use	manual/network-check#*|skill/amethystora/security#the-network|ame/security/network
 who can read my https traffic with their own certificate	manual/network-check#*|ame/security/trust|skill/amethystora/security#the-network
-open my website on my phone while i build it	manual/dev-projects#see-it-on-your-phone|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/share
+open my website on my phone while i build it	manual/dev-projects#open-your-website-on-your-phone|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/share
 run my github actions workflow on this computer	manual/dev-projects#run-its-ci-here|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/ci
 https for my local dev server with a name	manual/dev-projects#a-name-instead-of-a-port|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/name|ame/dev/names
 start the devcontainer of this repository	manual/dev-projects#its-dev-container|manual/developer#dev-containers|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/container
