@@ -3,12 +3,11 @@
 //! it and does not prevent it.
 
 use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasher, Hash, RandomState};
+use std::hash::{BuildHasher, RandomState};
 use std::net::{IpAddr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 use super::{Detector, Needs};
-use crate::clean::clean;
 use crate::config::Key;
 use crate::event::{DnsAnswer, Event, Link};
 use crate::guard::{Action, Finding, Guard, Level, tactic};
@@ -30,11 +29,12 @@ const LOCAL: [&str; 7] = [
 
 #[derive(Default)]
 pub struct Answers {
-    /// Networks already asked about a made-up name this session
+    /// Networks already asked about a made-up name in this connection
     asked: HashSet<String>,
     /// The token of a lookup in flight, by link
     waiting: HashMap<u64, String>,
     next: u64,
+    /// Names that had a public address, by link, family and a keyed hash, in memory
     public: HashMap<u64, Instant>,
     hasher: RandomState,
 }
@@ -80,6 +80,7 @@ pub fn local_name(name: &str, domains: &[String]) -> bool {
 impl Answers {
     fn ask(&mut self, guard: &mut Guard, link: &Link) {
         if !link.online
+            || !link.kind.local()
             || guard.encrypted_dns
             || !link.primary
             || !self.asked.insert(link.uuid.clone())
@@ -105,13 +106,15 @@ impl Answers {
 
     fn seen(&mut self, guard: &mut Guard, answer: &DnsAnswer) {
         let name = answer.name.trim_end_matches('.').to_ascii_lowercase();
-        let link = guard
-            .links
-            .values()
-            .find(|l| l.ifindex == answer.ifindex)
-            .or_else(|| guard.links.values().find(|l| l.primary));
+        // An answer that came over an interface NetworkManager does not run (another program's tunnel) is not the
+        // network's
+        let link = guard.links.values().find(|l| match answer.ifindex {
+            0 => l.primary,
+            i => l.ifindex == i,
+        });
         let Some(link) = link.cloned() else { return };
-        if local_name(&name, &link.domains) {
+        // A login page answers for every name with its own address, which says nothing about the name
+        if link.offline || local_name(&name, &link.domains) {
             return;
         }
         let addresses: Vec<IpAddr> = answer
@@ -123,41 +126,50 @@ impl Answers {
         if addresses.is_empty() {
             return;
         }
-        let key = {
-            let mut h = self.hasher.build_hasher();
-            name.hash(&mut h);
-            std::hash::Hasher::finish(&h)
-        };
         let now = guard.instant;
-        if addresses.iter().any(|&a| !private(a)) {
-            if self.public.len() >= KEPT {
-                self.public
-                    .retain(|_, t| now.duration_since(*t) < REBIND_WINDOW);
-                if self.public.len() >= KEPT {
-                    self.public.clear();
-                }
+        // Each family for itself: a name may well have a public IPv4 address and a private IPv6 one
+        let mut turned = false;
+        for v4 in [true, false] {
+            let family: Vec<IpAddr> = addresses
+                .iter()
+                .copied()
+                .filter(|a| a.is_ipv4() == v4)
+                .collect();
+            if family.is_empty() {
+                continue;
             }
-            self.public.insert(key, now);
+            let key = self.hasher.hash_one((&link.uuid, &name, v4));
+            if family.iter().any(|&a| !private(a)) {
+                if self.public.len() >= KEPT {
+                    self.public
+                        .retain(|_, t| now.duration_since(*t) < REBIND_WINDOW);
+                    if self.public.len() >= KEPT {
+                        self.public.clear();
+                    }
+                }
+                self.public.insert(key, now);
+            } else {
+                turned |= self
+                    .public
+                    .remove(&key)
+                    .is_some_and(|t| now.duration_since(t) <= REBIND_WINDOW);
+            }
+        }
+        if !turned {
             return;
         }
-        if self
-            .public
-            .remove(&key)
-            .is_none_or(|t| now.duration_since(t) > REBIND_WINDOW)
-        {
-            return;
-        }
-        let shown = clean(&name, 120);
+        // The name is in no sentence, entry or file: it is what was looked up. An allowlist's glob of it still holds.
         guard.finding(Finding {
             key: Key::Answers,
             level: Level::Normal,
             tactic: tactic::CREDENTIAL_ACCESS,
             text: format!(
-                "The name {shown}, which had a public address, now answers with one inside your network on {}: a trick \
-                 that lets a web page reach your own devices",
+                "A name that had a public address now answers with one inside your network on {}: a trick that lets a \
+                 web page reach your own devices",
                 link.name
             ),
-            allow: Some(name),
+            allow: Some(format!("{} rebinding", link.uuid)),
+            subject: Some(name),
             uuid: Some(link.uuid.clone()),
         });
     }
@@ -180,6 +192,29 @@ impl Detector for Answers {
     }
 
     fn event(&mut self, guard: &mut Guard, event: &Event) {
+        // What a name resolved to on the links there were says nothing about what it resolves to on these: a tunnel
+        // coming up or a login page going away changes the answers
+        match event {
+            Event::Joined(_) | Event::Left(_) => self.public.clear(),
+            Event::Changed { link, old }
+                if (
+                    link.offline,
+                    link.primary,
+                    &link.address,
+                    &link.dns,
+                    &link.domains,
+                ) != (
+                    old.offline,
+                    old.primary,
+                    &old.address,
+                    &old.dns,
+                    &old.domains,
+                ) =>
+            {
+                self.public.clear();
+            }
+            _ => {}
+        }
         match event {
             Event::Joined(link) => self.ask(guard, link),
             Event::Changed { link, old } if link.online && !old.online => self.ask(guard, link),
@@ -208,6 +243,7 @@ impl Detector for Answers {
                         link.name
                     ),
                     allow: Some(link.uuid.clone()),
+                    subject: None,
                     uuid: Some(link.uuid.clone()),
                 });
             }
@@ -282,7 +318,12 @@ mod tests {
             &Event::Dns(&dns("Evil.Example.ORG.", &["192.168.1.1"])),
         );
         let f = g.found.pop().unwrap();
-        assert_eq!(f.allow.as_deref(), Some("evil.example.org"));
+        assert_eq!(f.allow.as_deref(), Some("u rebinding"));
+        assert_eq!(f.subject.as_deref(), Some("evil.example.org"));
+        assert!(
+            !f.text.contains("evil"),
+            "the name that was looked up is said"
+        );
         // Split horizon: only ever private
         d.event(
             &mut g,
@@ -308,6 +349,54 @@ mod tests {
             &mut g,
             &Event::Dns(&dns("late.example.org", &["127.0.0.1"])),
         );
+        assert!(g.found.is_empty());
+    }
+
+    #[test]
+    fn another_network_and_a_login_page_are_no_rebinding() {
+        let (mut g, mut d, link) = bench();
+        let public = |d: &mut Answers, g: &mut Guard| {
+            d.event(g, &Event::Dns(&dns("work.example.org", &["93.184.216.34"])));
+        };
+        let private = |d: &mut Answers, g: &mut Guard| {
+            d.event(g, &Event::Dns(&dns("work.example.org", &["10.8.0.7"])));
+        };
+        // Looked up in a cafe, and again once the office's tunnel is up
+        public(&mut d, &mut g);
+        let mut vpn = Link::new(9, "v");
+        vpn.kind = crate::event::Kind::Vpn;
+        d.event(&mut g, &Event::Joined(&vpn));
+        private(&mut d, &mut g);
+        assert!(g.found.is_empty());
+        // A login page that comes back answers with its own address
+        public(&mut d, &mut g);
+        let mut portal = link.clone();
+        (portal.online, portal.offline) = (false, true);
+        g.links.insert("u".into(), portal.clone());
+        d.event(
+            &mut g,
+            &Event::Changed {
+                link: &portal,
+                old: &link,
+            },
+        );
+        private(&mut d, &mut g);
+        public(&mut d, &mut g);
+        private(&mut d, &mut g);
+        assert!(g.found.is_empty());
+        // Another program's tunnel, which NetworkManager does not run
+        g.links.insert("u".into(), link.clone());
+        public(&mut d, &mut g);
+        let mut tunnel = dns("work.example.org", &["100.100.0.7"]);
+        tunnel.ifindex = 42;
+        d.event(&mut g, &Event::Dns(&tunnel));
+        assert!(g.found.is_empty());
+        // A public IPv4 address and a private IPv6 one are not one turning into the other
+        d.event(
+            &mut g,
+            &Event::Dns(&dns("nas.example.org", &["93.184.216.34"])),
+        );
+        d.event(&mut g, &Event::Dns(&dns("nas.example.org", &["fd00::5"])));
         assert!(g.found.is_empty());
     }
 

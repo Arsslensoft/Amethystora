@@ -10,6 +10,7 @@ use crate::config::Key;
 use crate::event::{Ap, Event, Link};
 use crate::guard::{Finding, Guard, Level, tactic};
 use crate::netlink::Mlme;
+use crate::parse::{Mac, mac_parse};
 
 /// Refused frames on a protected link: this many within this long
 pub const REFUSED: usize = 5;
@@ -46,6 +47,11 @@ fn prune(times: &mut VecDeque<Instant>, now: Instant, window: Duration) {
     {
         times.pop_front();
     }
+}
+
+/// The maker's part of an address, without the bit that says it was made up for a second network
+fn maker(mac: &Mac) -> [u8; 3] {
+    [mac[0] & !0x02, mac[1], mac[2]]
 }
 
 /// Whether the link's frames are protected: the access point offers it and NetworkManager takes it up when offered
@@ -100,6 +106,7 @@ impl Deauth {
             tactic: tactic::CREDENTIAL_ACCESS,
             text,
             allow: Some(link.uuid.clone()),
+            subject: None,
             uuid: Some(link.uuid.clone()),
         });
     }
@@ -118,9 +125,22 @@ impl Deauth {
             return;
         }
         seen.pushed = None;
+        // Band steering and meshes push a client off to move it, to access points whose addresses are their maker's
+        let same_maker = link.ap.as_ref().is_some_and(|ap| {
+            guard.store.networks.get(&link.uuid).is_some_and(|n| {
+                n.aps
+                    .iter()
+                    .filter_map(|a| mac_parse(&a.bssid))
+                    .any(|b| maker(&b) == maker(&ap.bssid))
+            })
+        });
         guard.finding(Finding {
             key: Key::Deauth,
-            level: Level::Critical,
+            level: if same_maker {
+                Level::Normal
+            } else {
+                Level::Critical
+            },
             tactic: tactic::CREDENTIAL_ACCESS,
             text: format!(
                 "This computer was pushed off {} and then joined an access point never seen before: it may be a \
@@ -128,6 +148,7 @@ impl Deauth {
                 link.name
             ),
             allow: Some(link.uuid.clone()),
+            subject: None,
             uuid: Some(link.uuid.clone()),
         });
     }
@@ -252,6 +273,27 @@ mod tests {
             tick(&mut g, &mut d, &link, &ours, 2);
         }
         assert!(g.found.is_empty());
+    }
+
+    #[test]
+    fn a_push_to_the_same_makers_equipment_is_not_critical() {
+        let mut g = Guard::seeded(config(&[Key::Deauth]));
+        let mut d = Deauth::default();
+        let link = open(wifi("u"));
+        let mut net = crate::store::Network::default();
+        net.learn_ap(crate::detect::twin::access_point(&link).unwrap());
+        g.store.networks.insert("u".into(), net);
+        for _ in 0..3 {
+            tick(&mut g, &mut d, &link, &frame(&link), 5);
+        }
+        g.found.clear();
+        // Another band of the same box: its address differs in the last byte and the made-up bit
+        let mut band = link.clone();
+        let bssid = &mut band.ap.as_mut().unwrap().bssid;
+        (bssid[0], bssid[5]) = (bssid[0] | 0x02, 9);
+        band.known_ap = Some(false);
+        d.event(&mut g, &Event::Joined(&band));
+        assert_eq!(g.found.pop().unwrap().level, Level::Normal);
     }
 
     #[test]

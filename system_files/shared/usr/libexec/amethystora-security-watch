@@ -35,6 +35,8 @@
 # off, record (to the history, without a notification) or on. The watcher as a whole is WATCHER.
 #
 #   amethystora-security-watch           one run (amethystora-security-watch.service)
+#   amethystora-security-watch --forget-network <<<NAMES
+#                                        take the names of forgotten networks, one a line or "all", out of the events
 #   amethystora-security-watch --part net
 #                                        the network part alone (amethystora-security-watch-net.service)
 #   amethystora-security-watch --show    what is unread, then the end of the history
@@ -120,14 +122,21 @@ case "${1:-}" in
     --part)
         [[ "${2:-}" == net ]] || { echo "usage: ${0##*/} --part net" >&2; exit 64; }
         ;;
+    --forget-network) ;;
     "") ;;
     *)
-        echo "usage: ${0##*/} [--show | --seen | --keys | --part net]" >&2
+        echo "usage: ${0##*/} [--show | --seen | --keys | --part net | --forget-network]" >&2
         exit 64
         ;;
 esac
 # The part run alone, or empty for a whole run
 PART="${2:-}"
+
+# The network part is started for what the guard handed over, or asked it to read: with neither, nothing is loaded
+if [[ -n "${PART}" && ! -s "${STATE}/net-guard.jsonl" && ! -s "${STATE}/net-guard.jsonl.reading" &&
+    ! -e "${STATE}/net-guard.readers" ]]; then
+    exit 0
+fi
 
 # Everything written here is root's alone, apart from status.json, which says so where it is written
 umask 077
@@ -140,8 +149,55 @@ if [[ -z "${AMETHYSTORA_WATCH_LOCKED:-}" ]]; then
     AMETHYSTORA_WATCH_LOCKED=1 exec flock -o "${wait[@]}" "${STATE}/run.lock" "${BASH}" "$0" "$@"
 fi
 unset AMETHYSTORA_WATCH_LOCKED
+
+# Takes the names on standard input out of everything the watcher keeps that says them: the history and the list made
+# from it, the unread list, what waits to be told and what the guard handed over. A finding stays, its network unnamed.
+# Under the run's lock, so that no run writes a file back.
+forget_networks() {
+    local names pairs file kept=("${HISTORY}" "${STATE}/net-guard.jsonl" "${STATE}/net-guard.jsonl.reading")
+    names="$(jq -Rn '[inputs | select(length > 0)]')" || return
+    [[ "${names}" != "[]" ]] || return 64
+    # A finding of the network's says which network it was on (net.sh): only its sentence is changed, never another
+    # that happens to hold the same word
+    local hit='((.network? // "") as $n | $n != "" and ($names == ["all"] or ($names | index($n)) != null))'
+    local scrub='def scrub: .network as $n | .text | split($n) | join("a forgotten network");'
+    # Each sentence that names one, and the same sentence without: other files hold the sentence alone
+    # Some of the three are not there, which is no failure of the reading
+    pairs="$({ cat "${kept[@]}" 2>/dev/null || true; } |
+        jq -Rn --argjson names "${names}" "${scrub} [inputs | fromjson? | select(${hit}) | select(.text) | [.text, scrub]]
+            | unique")" || return
+    # Written whole beside each and renamed over it, keeping who may read it
+    rewrite() {
+        local target="$1" program="$2"
+        [[ -f "${target}" && ! -L "${target}" ]] || return 0
+        jq -Rr --argjson names "${names}" --argjson pairs "${pairs}" \
+            "${scrub} def clean: reduce \$pairs[] as \$p (.; split(\$p[0]) | join(\$p[1])); ${program}" \
+            "${target}" >"${target}.forget" &&
+            chmod --reference="${target}" "${target}.forget" && mv -f -- "${target}.forget" "${target}"
+    }
+    for file in "${kept[@]}"; do
+        rewrite "${file}" ". as \$raw | (fromjson? // null) as \$f
+            | if \$f == null then \$raw
+              else \$f | (if ${hit} then (if .text then .text = scrub else . end) | del(.network) else . end) | tojson
+              end" || return
+    done
+    for file in "${UNREAD}" "${STATE}"/held-*; do
+        [[ "${file}" == *.at ]] || rewrite "${file}" clean || return
+    done
+    if [[ -f "${EVENTS}" ]] && tail -n "${EVENTS_KEPT}" "${HISTORY}" | jq -s 'reverse' >"${EVENTS}.new"; then
+        chgrp wheel "${EVENTS}.new" 2>/dev/null
+        chmod 0640 "${EVENTS}.new" && mv "${EVENTS}.new" "${EVENTS}"
+    fi
+    rm -f "${EVENTS}.new"
+}
+if [[ "${1:-}" == --forget-network ]]; then
+    forget_networks
+    exit
+fi
 # A run that was cut short left checkpoints it never committed: what it read is read again
 [[ -n "${PART}" ]] || rm -f "${STATE}"/*.checkpoint.new
+# ...and what it had read ahead for the accounts is not read
+! compgen -G "${STATE}/accounts/*/*.ready" >/dev/null || rm -f "${STATE}"/accounts/*/*.ready
 NOW="$(date +%s)"
 LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 [[ "${LAST_RUN}" =~ ^[0-9]+$ ]] || LAST_RUN=""
@@ -3370,6 +3426,21 @@ agent_definition() {
     printf '%s' "${digest}"
 }
 
+# The reader as one account, for MODE or modes, into FILE. No stdin: it would be the pipe the caller reads the accounts
+# from, which the account's own programs can open through /proc and drain, and every account after it would be skipped.
+# Nor is its output a pipe, whose write end any program of the account can open again through /proc, write into, and
+# hold open past the end of the run (which would keep this waiting): it is a file of root's in a folder only root
+# enters, which is read once the reader has ended, 4 MiB of it at most. Sets rc.
+run_reader() {
+    local user="$1" uid="$2" gid="$3" home="$4" groups="$5" mode="$6" file="$7"
+    mkdir -p -m 0700 "${STATE}/accounts/${uid}"
+    rm -f "${file}"
+    (umask 077; : >"${file}")
+    rc=0
+    { timeout 60 setpriv --reuid="${uid}" --regid="${gid}" "${groups}" -- /usr/bin/env -i HOME="${home}" \
+        USER="${user}" LOGNAME="${user}" PATH=/usr/bin:/usr/sbin LANG=C.UTF-8 "${READER}" "${mode}" >"${file}" 2>/dev/null </dev/null; } 2>/dev/null ||
+        rc=$?
+}
 read_accounts() {
     local key="$1" mode="${READERS[$1]}" feature user uid gid home groups out seen first new id level tactic text allow within rc cut file
     local definition
@@ -3382,19 +3453,14 @@ read_accounts() {
         # A domain's account has its groups once SSSD answers; one nothing can look up gets none
         groups=--init-groups
         id -nu "${uid}" >/dev/null 2>&1 || groups=--clear-groups
-        # No stdin: it would be the pipe this loop reads the accounts from, which the account's own programs can
-        # open through /proc and drain, and every account after it would be skipped. Nor is its output a pipe, whose
-        # write end any program of the account can open again through /proc, write into, and hold open past the end
-        # of the run (which would keep this waiting): it is a file of root's in a folder only root enters, which is
-        # read once the reader has ended, 4 MiB of it at most
-        mkdir -p -m 0700 "${STATE}/accounts/${uid}"
         file="${STATE}/accounts/${uid}/${mode}.out"
-        rm -f "${file}"
-        (umask 077; : >"${file}")
         rc=0
-        { timeout 60 setpriv --reuid="${uid}" --regid="${gid}" "${groups}" -- /usr/bin/env -i HOME="${home}" \
-            USER="${user}" LOGNAME="${user}" PATH=/usr/bin:/usr/sbin LANG=C.UTF-8 "${READER}" "${mode}" >"${file}" 2>/dev/null </dev/null; } 2>/dev/null ||
-            rc=$?
+        # Read already, with the other modes (read_accounts_together), or read now
+        if [[ -f "${STATE}/accounts/${uid}/${mode}.ready" ]]; then
+            mv -f -- "${STATE}/accounts/${uid}/${mode}.ready" "${file}"
+        else
+            run_reader "${user}" "${uid}" "${gid}" "${home}" "${groups}" "${mode}" "${file}"
+        fi
         [[ "$(stat -c %s "${file}" 2>/dev/null || echo 0)" -le 4194304 ]] || rc=1
         out="$(head -c 4194304 "${file}" 2>/dev/null)"
         rm -f "${file}"
@@ -4113,7 +4179,10 @@ if tail -n "${EVENTS_KEPT}" "${HISTORY}" | jq -s 'reverse' >"${EVENTS}.new" 2>/d
     chgrp wheel "${EVENTS}.new" 2>/dev/null; chmod 0640 "${EVENTS}.new" && mv "${EVENTS}.new" "${EVENTS}"
 fi
 rm -f "${EVENTS}.new"
-printf '%s\n' "${FINDINGS[@]}"
+# This goes to the journal: what the network's parts found names networks and proxies, and stays in the events alone
+for finding in "${FINDINGS[@]}"; do
+    [[ "${finding}" == *'"key":"net-'* ]] || printf '%s\n' "${finding}"
+done
 
 # Findings about one account's own things go to its sessions alone (amethystora-security-reader)
 for user in "${!TOLD_TO[@]}"; do

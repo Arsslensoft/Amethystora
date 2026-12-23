@@ -117,7 +117,7 @@ done < <(jq -r '.settings[] | select(.sends != "none" and .value != "off") | [.s
 
 if [[ "$("${CONFIG}" NET_ANSWERS)" != off ]]; then
     row net-answers on "$(gettext "Name answers checked")" \
-        "$(gettext "Once for each network, the guard asks the network's own name server for a made-up name that cannot exist, to see whether it invents answers. Nothing about this machine or what you do is in it. Not while encrypted DNS is on.")" \
+        "$(gettext "Once each time you connect to a network, the guard asks its own name server for a made-up name that cannot exist, to see whether it invents answers. Nothing about this machine or what you do is in it. Not while encrypted DNS is on.")" \
         "ame security settings net-answers"
 fi
 if [[ "$("${CONFIG}" NET_POISON)" != off ]]; then

@@ -138,12 +138,18 @@ pub fn ipv4_filter() -> Vec<libc::sock_filter> {
     p.finish()
 }
 
-/// IPv6: router and neighbour messages, DHCPv6 and name-service answers
+/// IPv6: router and neighbour messages, DHCPv6 and name-service answers, and whatever has an extension header in front,
+/// which the parser walks as the kernel does. A message behind one is as good to the kernel as one without.
 pub fn ipv6_filter() -> Vec<libc::sock_filter> {
     let mut p = Program::new();
     p.load(LD_B_ABS, 20);
     p.when(JEQ, 58, Target::Label(1), Target::Next);
-    p.when(JEQ, 17, Target::Label(2), Target::Drop);
+    p.when(JEQ, 17, Target::Label(2), Target::Next);
+    // routing, fragment and destination options
+    p.when(JEQ, 43, Target::Accept, Target::Next);
+    p.when(JEQ, 44, Target::Accept, Target::Next);
+    p.when(JEQ, 60, Target::Accept, Target::Next);
+    p.when(JEQ, 0, Target::Label(4), Target::Drop);
     p.label(1);
     p.load(LD_B_ABS, 54);
     // 133 to 137
@@ -162,6 +168,15 @@ pub fn ipv6_filter() -> Vec<libc::sock_filter> {
     p.label(3);
     p.load(LD_B_ABS, 54 + 8 + 2);
     p.when(JSET, 0x80, Target::Accept, Target::Drop);
+    // Hop-by-hop options: the multicast listener reports every host sends are this, and are dropped here
+    p.label(4);
+    p.load(LD_B_ABS, 55);
+    p.when(JEQ, 0, Target::Next, Target::Accept);
+    p.load(LD_B_ABS, 54);
+    p.when(JEQ, 58, Target::Next, Target::Accept);
+    p.load(LD_B_ABS, 62);
+    p.when(JGT, 132, Target::Next, Target::Drop);
+    p.when(JGT, 137, Target::Drop, Target::Accept);
     p.finish()
 }
 
@@ -339,6 +354,27 @@ mod tests {
             let Some(v) = loaded else { return 0 };
             a = v;
         }
+    }
+
+    #[test]
+    fn extension_headers_do_not_hide_a_message() {
+        use crate::parse::tests::extended;
+        let v6 = ipv6_filter();
+        let advert = advert_frame("fe80::1".parse().unwrap(), OTHER, None, None);
+        let options = vec![0, 1, 4, 0, 0, 0, 0];
+        for kind in [0, 43, 60] {
+            let f = extended(&advert, &[(kind, options.clone())]);
+            assert!(run(&v6, &f) > 0, "behind header {kind}");
+        }
+        let two = extended(&advert, &[(0, options.clone()), (60, options.clone())]);
+        assert!(run(&v6, &two) > 0);
+        // A longer hop-by-hop header is the parser's to walk
+        let long = extended(&advert, &[(0, [vec![1], vec![0; 14]].concat())]);
+        assert!(run(&v6, &long) > 0);
+        // What every host sends all day, a multicast listener report, stays out
+        let mut report = extended(&advert, &[(0, options)]);
+        report[62] = 143;
+        assert_eq!(run(&v6, &report), 0);
     }
 
     #[test]

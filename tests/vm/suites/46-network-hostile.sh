@@ -281,7 +281,8 @@ systemctl is-active --quiet amethystora-net-guard.service &&
 security_on WATCHER >/dev/null
 check "ame security network guard on" "${network}" guard on
 check "the guard runs" wait_for 30 systemctl is-active --quiet amethystora-net-guard.service
-"${network}" forget all >/dev/null 2>&1
+"${network}" forget <<<all >/dev/null 2>&1
+STARTED="$(date +%s)"
 since
 nmcli device disconnect "${MAIN}" >/dev/null 2>&1
 make_networks
@@ -491,6 +492,31 @@ else
     skip "no simulated radios (mac80211_hwsim is in kernel-modules-internal, which could not be fetched): NET_TWIN and NET_DEAUTH are covered by the guard's replayed events only"
 fi
 skip "NET_DEAUTH: forged disconnects need a radio that injects frames, which the image has no tool for: the guard's replayed events"
+
+# --- What was looked up and which networks were joined -------------------------------------------------------
+# The canary: the name of the network and the name looked up on it are in no log of this image's, and forgetting the
+# network takes its name out of the events. NetworkManager's and resolved's own logs are theirs.
+logged="$({
+    journalctl --since "@${STARTED}" --no-pager -o cat -u 'amethystora-*'
+    journalctl --since "@${STARTED}" --no-pager -o cat _COMM=sudo
+} 2>/dev/null)"
+if ! grep -qF -e "${NET}" -e "rebind.vmlab-test.com" <<<"${logged}"; then
+    ok "neither the network's name nor a looked-up name is in the journal"
+else
+    not_ok "a name reached the journal" "$(grep -F -e "${NET}" -e "rebind.vmlab-test.com" <<<"${logged}" | head -n 5)"
+fi
+kept=("${HISTORY}" /var/lib/amethystora/security/events.json /var/log/amethystora-security-events.new)
+if ! grep -sqF "rebind.vmlab-test.com" "${kept[@]}" "${HANDOFF}"; then
+    ok "a looked-up name is in no event"
+else
+    not_ok "a looked-up name is kept" "$(grep -sF "rebind.vmlab-test.com" "${kept[@]}" "${HANDOFF}" | head -n 3)"
+fi
+if grep -sqF "${NET}" "${HISTORY}" && printf '%s\n' "${NET}" | "${network}" forget >/dev/null &&
+    ! grep -sqF "${NET}" "${kept[@]}" "${HANDOFF}"; then
+    ok "forgetting the network takes its name out of the events"
+else
+    not_ok "the forgotten network is still named" "$(grep -sF "${NET}" "${kept[@]}" "${HANDOFF}" | head -n 3)"
+fi
 
 cleanup
 check "the VM's own connection is back" wait_for 90 online

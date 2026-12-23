@@ -50,6 +50,8 @@ pub struct Ap {
     pub frequency: u32,
     pub strength: u8,
     pub protection: Protection,
+    /// Whether what the access point advertises was read, which alone says whether it protects management frames
+    pub scanned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +81,8 @@ pub struct Link {
     pub domains: Vec<String>,
     /// NetworkManager's check says the internet is reached, over this link
     pub online: bool,
+    /// The default link, and NetworkManager says the internet is not reached over it: a login page, or no way out
+    pub offline: bool,
     pub lease: Option<Lease>,
     pub gateway6: Option<Ipv6Addr>,
     /// The subnets of the link's own IPv6 addresses
@@ -113,6 +117,7 @@ impl Link {
             dns: Vec::new(),
             domains: Vec::new(),
             online: false,
+            offline: false,
             lease: None,
             gateway6: None,
             prefixes6: Vec::new(),

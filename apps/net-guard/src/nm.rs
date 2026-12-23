@@ -21,9 +21,27 @@ const WAIT: Duration = Duration::from_secs(5);
 const LINKS: usize = 32;
 const APS: usize = 64;
 
-/// The signals that mean the state is worth reading again
-pub const MATCHES: [&str; 2] = [
-    "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
+/// The signals that mean the state is worth reading again: of the interfaces that are read and no other, so that the
+/// signal strength every access point reports all the time does not wake the guard
+macro_rules! changes {
+    ($interface:literal) => {
+        concat!(
+            "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.DBus.Properties',",
+            "member='PropertiesChanged',arg0='org.freedesktop.NetworkManager",
+            $interface,
+            "'"
+        )
+    };
+}
+
+pub const MATCHES: [&str; 8] = [
+    changes!(""),
+    changes!(".Device"),
+    changes!(".Device.Wireless"),
+    changes!(".Connection.Active"),
+    changes!(".IP4Config"),
+    changes!(".IP6Config"),
+    changes!(".DHCP4Config"),
     "type='signal',sender='org.freedesktop.NetworkManager',member='ConnectionRemoved'",
 ];
 
@@ -34,13 +52,18 @@ pub fn device_state(interface: &str, changed: &Value) -> Option<u64> {
         .flatten()
 }
 
-/// NMDeviceState from preparing up to, but not, activated: the link is up or coming up and an address is being got
-pub fn configuring(state: u64) -> bool {
-    (40..100).contains(&state)
+/// NMDeviceState: managed from "unavailable" on, and "prepare" is the start of a join
+pub const MANAGED: u64 = 20;
+pub const PREPARE: u64 = 40;
+
+/// An adapter NetworkManager manages or could: Ethernet, Wi-Fi or a virtual cable
+pub struct Adapter {
+    pub ifindex: u32,
+    pub iface: String,
+    pub state: u64,
 }
 
-/// The interface of a device that is an Ethernet, Wi-Fi or virtual-cable adapter, and its index
-pub fn adapter(bus: &mut Connection, path: &str) -> Option<(u32, String)> {
+pub fn adapter(bus: &mut Connection, path: &str) -> Option<Adapter> {
     let d = props(bus, path, "org.freedesktop.NetworkManager.Device").ok()?;
     // NM_DEVICE_TYPE_ETHERNET, _WIFI, _VETH
     if !matches!(d.get("DeviceType").and_then(Value::uint), Some(1 | 2 | 20)) {
@@ -48,30 +71,77 @@ pub fn adapter(bus: &mut Connection, path: &str) -> Option<(u32, String)> {
     }
     let iface = d.get("Interface").and_then(Value::str)?.to_string();
     let index = ifindex(&iface);
-    (index != 0).then_some((index, iface))
+    (index != 0).then_some(Adapter {
+        ifindex: index,
+        iface,
+        state: d.get("State").and_then(Value::uint)?,
+    })
 }
 
-/// A change worth reading the state for. Access points report their signal strength all the time and scans list them,
-/// which is not a change of the network.
+/// Every adapter that is managed
+pub fn adapters(bus: &mut Connection) -> io::Result<Vec<Adapter>> {
+    let body = bus.call(NM, PATH, NM, "GetDevices", &[], WAIT)?;
+    Ok(body
+        .first()
+        .map(Value::array)
+        .unwrap_or_default()
+        .iter()
+        .take(LINKS)
+        .filter_map(|p| p.str())
+        .filter_map(|p| adapter(bus, p))
+        .filter(|a| a.state >= MANAGED)
+        .collect())
+}
+
+/// A change worth reading the state for: one of a property that is read. Signal strength, bit rates, scans and counters
+/// are not changes of the network.
 pub fn worth_reading(interface: &str, changed: &Value) -> bool {
     let Value::Dict(entries) = changed else {
         return false;
     };
-    let names = || entries.iter().filter_map(|(k, _)| k.str());
-    match interface {
-        "org.freedesktop.NetworkManager.AccessPoint"
-        | "org.freedesktop.NetworkManager.Device.Statistics" => false,
-        "org.freedesktop.NetworkManager.Device.Wireless" => {
-            names().any(|n| n == "ActiveAccessPoint")
-        }
-        "org.freedesktop.NetworkManager" => names().any(|n| {
-            matches!(
-                n,
-                "ActiveConnections" | "PrimaryConnection" | "Connectivity" | "State"
-            )
-        }),
-        i => i.starts_with("org.freedesktop.NetworkManager"),
-    }
+    let Some(rest) = interface.strip_prefix(NM) else {
+        return false;
+    };
+    let read: &[&str] = match rest {
+        "" => &[
+            "ActiveConnections",
+            "PrimaryConnection",
+            "Connectivity",
+            "State",
+        ],
+        ".Device" => &[
+            "State",
+            "Ip4Config",
+            "Ip6Config",
+            "Dhcp4Config",
+            "HwAddress",
+            "IpInterface",
+        ],
+        ".Device.Wireless" => &["ActiveAccessPoint", "HwAddress"],
+        ".Connection.Active" => &[
+            "State",
+            "Default",
+            "Devices",
+            "Ip4Config",
+            "Ip6Config",
+            "Dhcp4Config",
+            "Id",
+        ],
+        ".IP4Config" => &[
+            "AddressData",
+            "Gateway",
+            "NameserverData",
+            "Domains",
+            "Searches",
+        ],
+        ".IP6Config" => &["AddressData", "Gateway", "RouteData"],
+        ".DHCP4Config" => &["Options"],
+        _ => &[],
+    };
+    entries
+        .iter()
+        .filter_map(|(k, _)| k.str())
+        .any(|n| read.contains(&n))
 }
 
 /// Routes as NetworkManager writes a lease's option: "10.0.0.0/8 192.168.1.1 172.16.0.0/12 192.168.1.1" (classless), or
@@ -198,6 +268,7 @@ fn access_point(bus: &mut Connection, path: &str) -> Option<(Ap, Vec<u8>)> {
                 .and_then(Value::uint)
                 .unwrap_or(0)
                 .min(100) as u8,
+            scanned: false,
             protection: protection(
                 p.get("Flags").and_then(Value::uint).unwrap_or(0),
                 p.get("WpaFlags").and_then(Value::uint).unwrap_or(0),
@@ -244,6 +315,7 @@ fn link(
     active: &str,
     home: &BTreeSet<String>,
     full: bool,
+    primary: bool,
 ) -> io::Result<Option<Link>> {
     let a = props(
         bus,
@@ -267,6 +339,12 @@ fn link(
     } else {
         kind
     };
+    let default = primary || a.get("Default").and_then(Value::bool) == Some(true);
+    // Bridges, tunnels and virtual cables that carry nothing of this machine's own, such as containers make and take
+    // away all day, are not read: no detector looks at them
+    if kind == Kind::Other && !default {
+        return Ok(None);
+    }
     let Some(device) = a
         .get("Devices")
         .map(Value::array)
@@ -293,7 +371,7 @@ fn link(
     link.name = text(&a, "Id", 32);
     link.kind = kind;
     link.home = home.contains(&uuid);
-    link.primary = a.get("Default").and_then(Value::bool) == Some(true);
+    link.primary = default;
     link.online = full && link.primary;
     link.own_mac = d.get("HwAddress").and_then(Value::str).and_then(mac_parse);
 
@@ -436,8 +514,11 @@ fn link(
 /// Every link that is up, with the default one marked. A link that vanishes while it is read is left out.
 pub fn read(bus: &mut Connection, home: &BTreeSet<String>) -> io::Result<Vec<Link>> {
     let manager = props(bus, PATH, NM)?;
-    // NM_CONNECTIVITY_FULL; a portal or limited network is asked nothing
-    let full = manager.get("Connectivity").and_then(Value::uint) == Some(4);
+    // NM_CONNECTIVITY_FULL; a portal or limited network is asked nothing. None, portal and limited (1 to 3) are what
+    // "not online" means; unknown (0, the check switched off) is not.
+    let connectivity = manager.get("Connectivity").and_then(Value::uint);
+    let full = connectivity == Some(4);
+    let offline = matches!(connectivity, Some(1..=3));
     let primary = object(&manager, "PrimaryConnection").map(str::to_string);
     let active: Vec<String> = manager
         .get("ActiveConnections")
@@ -449,11 +530,9 @@ pub fn read(bus: &mut Connection, home: &BTreeSet<String>) -> io::Result<Vec<Lin
         .collect();
     let mut links = Vec::new();
     for path in active {
-        if let Ok(Some(mut l)) = link(bus, &path, home, full) {
-            if primary.as_deref() == Some(path.as_str()) {
-                l.primary = true;
-                l.online = full;
-            }
+        let first = primary.as_deref() == Some(path.as_str());
+        if let Ok(Some(mut l)) = link(bus, &path, home, full, first) {
+            l.offline = offline && l.primary;
             links.push(l);
         }
     }
@@ -519,6 +598,22 @@ mod tests {
         assert!(parse_routes("10.0.0.0/99 1.1.1.1 junk more /8 x 1.2.3.4").is_empty());
         assert_eq!(parse_routes("").len(), 0);
         assert_eq!(parse_routes(&"1.0.0.0/8 2.2.2.2 ".repeat(1000)).len(), 64);
+    }
+
+    #[test]
+    fn only_the_interfaces_that_are_read_wake_it() {
+        for rule in MATCHES.iter().filter(|r| r.contains("PropertiesChanged")) {
+            assert!(
+                rule.contains(",arg0='org.freedesktop.NetworkManager"),
+                "{rule}"
+            );
+            assert!(!rule.contains("AccessPoint") && !rule.contains("Statistics"));
+        }
+        let driver = dict(&[("Driver", "")]);
+        assert!(!worth_reading(
+            "org.freedesktop.NetworkManager.Device",
+            &driver
+        ));
     }
 
     #[test]
