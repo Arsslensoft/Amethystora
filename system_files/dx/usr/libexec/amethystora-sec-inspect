@@ -1,0 +1,129 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-inspect (`ame security inspect` and `inspect-script`): read before you run.
+
+    amethystora-sec-inspect dir [--json] [DIR]     what a folder would run by itself (git is walked, never run)
+    amethystora-sec-inspect files PATH...          the same, for the Files menu: each folder picked, in a window
+    amethystora-sec-inspect script URL|FILE        download a script without running it, say what it would do, offer to run it held
+
+A URL is fetched once, over https, at most 1 MiB, and only when this is asked. AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS,
+AMETHYSTORA_DEV_TOOLS and AMETHYSTORA_CURL are for build_files/shared/test-closed-helpers.sh."""
+
+import gettext
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+TOOLS = os.environ.get("AMETHYSTORA_AGENT_TOOLS", "/usr/libexec/amethystora-agent-tools")
+DEV_TOOLS = os.environ.get("AMETHYSTORA_DEV_TOOLS", "/usr/libexec/amethystora-dev-tools")
+CURL = os.environ.get("AMETHYSTORA_CURL", "curl")
+LIMIT = 1 << 20
+USAGE = "usage: ame security inspect [--json] [DIR] | ame security inspect-script URL|FILE"
+
+
+def wait_through(command, **options):
+    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
+    handler, unlike ignoring, is not inherited)"""
+    before = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        return subprocess.run(command, check=False, **options)
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def inspect(folder, json_out=False):
+    return subprocess.run([TOOLS, "closed", "inspect", *(["--json"] if json_out else []), folder], check=False).returncode
+
+
+def shellcheck(path):
+    """ShellCheck's notes, from the tools container (no network, read-only)"""
+    if not os.access(DEV_TOOLS, os.X_OK):
+        print(_("ShellCheck's notes need the tools container, which is not set up here."))
+        return
+    # An argument that is a file given to --ro becomes its path inside the container
+    done = subprocess.run([DEV_TOOLS, "run", "--ro", path, "--", "shellcheck", "-S", "warning", path],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    if done.returncode not in (0, 1):
+        print(_("ShellCheck could not run."))
+        return
+    print(_("ShellCheck's notes:"))
+    lines = done.stdout.splitlines()[:80]
+    for line in lines or [_("  none")]:
+        print("".join(c if c.isprintable() or c == "\t" else "?" for c in line)[:200])
+
+
+def script(source):
+    with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="amethystora-inspect-") as temporary:
+        path = os.path.join(temporary, "script.sh")
+        if source.startswith("http://"):
+            print(_("Only https addresses are fetched."), file=sys.stderr)
+            return 2
+        if source.startswith("https://"):
+            if any(c.isspace() or ord(c) < 32 for c in source) or len(source) > 2000:
+                print(_("That is not an address."), file=sys.stderr)
+                return 2
+            done = subprocess.run([CURL, "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https",
+                                   "--max-redirs", "5", "--max-filesize", str(LIMIT), "--max-time", "30", "--output", path, "--", source],
+                                  check=False)
+            if done.returncode or not os.path.isfile(path) or os.path.getsize(path) > LIMIT:
+                print(_("It could not be downloaded."), file=sys.stderr)
+                return 1
+        else:
+            real = os.path.realpath(source)
+            if not os.path.isfile(real) or os.path.getsize(real) > LIMIT:
+                print(_("That is not a script this can read (a file of at most 1 MiB)."), file=sys.stderr)
+                return 2
+            shutil.copyfile(real, path)
+        os.chmod(path, 0o600)
+        status = subprocess.run([TOOLS, "closed", "inspect-script", path], check=False).returncode
+        if status:
+            return status
+        print()
+        shellcheck(path)
+        if not sys.stdin.isatty():
+            return 0
+        print()
+        print(_("Run it held, with no way to your files or keys, HTTPS to code hosts and package registries only?"))
+        if input("[y/N] ").strip().lower() not in ("y", "yes"):
+            return 0
+        return wait_through([RUN, "--net", "list", "--ro", path, "--", "bash", path]).returncode
+
+
+def in_window(paths):
+    """The Files menu: the list for each folder picked, in a terminal that stays"""
+    folders = [p for p in paths if os.path.isdir(p)]
+    if not folders:
+        return 0
+    terminal = ["/usr/libexec/amethystora-in-terminal", "--", sys.argv[0], "dir", "--", folders[0]]
+    return subprocess.run(terminal, check=False).returncode
+
+
+def main(argv):
+    if not argv:
+        print(USAGE, file=sys.stderr)
+        return 64
+    verb, rest = argv[0], [a for a in argv[1:] if a != "--"]
+    if verb == "dir":
+        json_out = "--json" in rest
+        rest = [a for a in rest if a != "--json"]
+        if len(rest) > 1:
+            print(USAGE, file=sys.stderr)
+            return 64
+        return inspect(os.path.realpath(rest[0] if rest else "."), json_out)
+    if verb == "files":
+        return in_window(rest)
+    if verb == "script" and len(rest) == 1:
+        return script(rest[0])
+    print(USAGE, file=sys.stderr)
+    return 0 if verb in ("-h", "--help") else 64
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (KeyboardInterrupt, EOFError):
+        sys.exit(130)

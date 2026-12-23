@@ -2306,3 +2306,19 @@ watch-run *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-sec-watch-run ]] || exec /usr/libexec/amethystora-dx-only "ame security watch-run"
     exec /usr/libexec/amethystora-sec-watch-run "$@"
+
+# Read before you run: what a folder would run by itself, without running any of it (developer image). --json
+[no-cd]
+[positional-arguments]
+inspect *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-inspect ]] || exec /usr/libexec/amethystora-dx-only "ame security inspect"
+    exec /usr/libexec/amethystora-sec-inspect dir "$@"
+
+# Download a script without running it, say what it would do, and offer to run it held (developer image). URL or FILE
+[no-cd]
+[positional-arguments]
+inspect-script SOURCE:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-inspect ]] || exec /usr/libexec/amethystora-dx-only "ame security inspect-script"
+    exec /usr/libexec/amethystora-sec-inspect script "$@"
