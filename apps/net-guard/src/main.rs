@@ -230,7 +230,7 @@ struct Daemon {
     neighbours: HashMap<(u32, IpAddr), (Option<Mac>, u16)>,
     /// Joins waiting for the router's hardware address, and when they stop waiting
     joining: HashMap<String, Instant>,
-    /// Adapters being joined, and what was heard on them before there was a link to judge it by
+    /// The managed adapters, and what was heard on them while there was no link to judge it by
     early: early::Early,
     lookups: HashMap<u32, Waiting>,
     refresh_at: Option<Instant>,
@@ -485,7 +485,7 @@ impl Daemon {
             let (ifindex, practice) = (link.ifindex, link.practice);
             self.guard.links.insert(uuid.clone(), link);
             if wait {
-                self.early.watch(ifindex, practice, Instant::now());
+                self.early.watch(ifindex, practice);
                 self.joining.insert(uuid, Instant::now() + GATEWAY_WAIT);
             } else {
                 self.joined(&uuid);
@@ -519,6 +519,7 @@ impl Daemon {
             }
             self.guard.links.remove(&uuid);
         }
+        self.watch_adapters();
         self.open_sources();
     }
 
@@ -537,19 +538,52 @@ impl Daemon {
                 && (self.needs.wifi || self.needs.neighbours)
     }
 
-    /// An adapter entering configuration: its sockets open before an address is asked for
-    fn configure(&mut self, path: &str, state: u64) {
-        if !nm::configuring(state) || !self.frames_wanted() {
+    /// Every managed adapter has its sockets open before anything is joined on it
+    fn watch_adapters(&mut self) {
+        if !self.frames_wanted() {
             return;
         }
-        let Some((ifindex, iface)) = nm::adapter(&mut self.bus, path) else {
+        let adapters = match nm::adapters(&mut self.bus) {
+            Ok(adapters) => adapters,
+            Err(e) => {
+                eprintln!("net-guard: the adapters could not be read: {e}");
+                return;
+            }
+        };
+        let mut keep: HashSet<u32> = self
+            .joining
+            .keys()
+            .filter_map(|u| self.guard.links.get(u))
+            .map(|l| l.ifindex)
+            .collect();
+        keep.extend(adapters.iter().map(|a| a.ifindex));
+        self.early.retain(&keep);
+        for a in adapters {
+            let practice = self.output.paths.drill(&a.iface, now());
+            self.early.watch(a.ifindex, practice);
+        }
+    }
+
+    /// An adapter's state changed: at once, not after the settle time, which a join is over within
+    fn adapter_state(&mut self, path: &str, state: u64) {
+        if !self.frames_wanted() {
+            return;
+        }
+        let Some(a) = nm::adapter(&mut self.bus, path) else {
             return;
         };
-        if self.guard.link_by_index(ifindex).is_some() {
+        if state < nm::MANAGED {
+            if self.early.unwatch(a.ifindex) {
+                self.open_sources();
+            }
             return;
         }
-        let practice = self.output.paths.drill(&iface, now());
-        if self.early.watch(ifindex, practice, Instant::now()) {
+        // A join starts: what was heard before it is not of it
+        if state == nm::PREPARE {
+            self.early.take(a.ifindex);
+        }
+        let practice = self.output.paths.drill(&a.iface, now());
+        if self.early.watch(a.ifindex, practice) {
             self.open_sources();
         }
     }
@@ -668,9 +702,8 @@ impl Daemon {
                         if nm::worth_reading(interface, changed) {
                             self.refresh_at.get_or_insert(Instant::now() + SETTLE);
                         }
-                        // At once, not after the settle time: the address is asked for within it
                         if let Some(state) = nm::device_state(interface, changed) {
-                            self.configure(&msg.path, state);
+                            self.adapter_state(&msg.path, state);
                         }
                     }
                     "ConnectionRemoved" => self.forget_removed(),
@@ -822,7 +855,8 @@ impl Daemon {
             let Some(link) = link else {
                 // Still being joined: what says who is the router is kept until there is a link
                 if matches!(frame.body, Body::Arp(_) | Body::Dhcp(_) | Body::Advert(_)) {
-                    self.early.keep(key.0, &self.frame[..n]);
+                    let arp = matches!(frame.body, Body::Arp(_));
+                    self.early.keep(key.0, &self.frame[..n], arp);
                 }
                 continue;
             };
@@ -892,9 +926,6 @@ impl Daemon {
         if self.refresh_at.is_some_and(|t| t <= at) {
             self.refresh();
         }
-        if self.early.expire(at) {
-            self.open_sources();
-        }
     }
 
     /// Milliseconds until something of the guard's own is due, or for ever
@@ -912,7 +943,6 @@ impl Daemon {
             .chain(self.joining.values().copied())
             .chain(self.refresh_at)
             .chain(watch)
-            .chain(self.early.next())
             .min();
         next.map_or(-1, |t| {
             i32::try_from(

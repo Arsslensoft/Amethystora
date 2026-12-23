@@ -34,13 +34,18 @@ pub fn device_state(interface: &str, changed: &Value) -> Option<u64> {
         .flatten()
 }
 
-/// NMDeviceState from preparing up to, but not, activated: the link is up or coming up and an address is being got
-pub fn configuring(state: u64) -> bool {
-    (40..100).contains(&state)
+/// NMDeviceState: managed from "unavailable" on, and "prepare" is the start of a join
+pub const MANAGED: u64 = 20;
+pub const PREPARE: u64 = 40;
+
+/// An adapter NetworkManager manages or could: Ethernet, Wi-Fi or a virtual cable
+pub struct Adapter {
+    pub ifindex: u32,
+    pub iface: String,
+    pub state: u64,
 }
 
-/// The interface of a device that is an Ethernet, Wi-Fi or virtual-cable adapter, and its index
-pub fn adapter(bus: &mut Connection, path: &str) -> Option<(u32, String)> {
+pub fn adapter(bus: &mut Connection, path: &str) -> Option<Adapter> {
     let d = props(bus, path, "org.freedesktop.NetworkManager.Device").ok()?;
     // NM_DEVICE_TYPE_ETHERNET, _WIFI, _VETH
     if !matches!(d.get("DeviceType").and_then(Value::uint), Some(1 | 2 | 20)) {
@@ -48,7 +53,26 @@ pub fn adapter(bus: &mut Connection, path: &str) -> Option<(u32, String)> {
     }
     let iface = d.get("Interface").and_then(Value::str)?.to_string();
     let index = ifindex(&iface);
-    (index != 0).then_some((index, iface))
+    (index != 0).then_some(Adapter {
+        ifindex: index,
+        iface,
+        state: d.get("State").and_then(Value::uint)?,
+    })
+}
+
+/// Every adapter that is managed
+pub fn adapters(bus: &mut Connection) -> io::Result<Vec<Adapter>> {
+    let body = bus.call(NM, PATH, NM, "GetDevices", &[], WAIT)?;
+    Ok(body
+        .first()
+        .map(Value::array)
+        .unwrap_or_default()
+        .iter()
+        .take(LINKS)
+        .filter_map(|p| p.str())
+        .filter_map(|p| adapter(bus, p))
+        .filter(|a| a.state >= MANAGED)
+        .collect())
 }
 
 /// A change worth reading the state for. Access points report their signal strength all the time and scans list them,
