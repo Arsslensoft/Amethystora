@@ -3582,6 +3582,8 @@ CURL=curl
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_CURL:-}" ]] && CURL="${AMETHYSTORA_WATCH_CURL}"
 queue_hash() {
     [[ "${SETTING[REPUTATION]:-off}" == on && "$1" =~ ^[0-9a-f]{64}$ ]] || return 0
+    # The fire drill's own programs, in a folder only root can have made, are never looked up: a drill sends nothing
+    [[ "$2" == /var/tmp/amethystora-drill-*/drill-* && -O "${2%/*}" ]] && return 0
     printf '%s\t%s\n' "$1" "$2" >>"${REPUTATION_QUEUE}"
 }
 
