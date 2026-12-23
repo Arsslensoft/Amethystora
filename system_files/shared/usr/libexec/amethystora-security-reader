@@ -566,6 +566,10 @@ case "${1:-}" in
     app-permissions) app_permissions ;;
     dev-hooks) dev_hooks ;;
     agent-config) agent_config ;;
+    net-*,*)
+        # The network keys' modes at once
+        exec /usr/bin/python3 -IS "${0%/*}/../lib/amethystora/netconf/together.py" "$1"
+        ;;
     *)
         # A mode of its own file (amethystora-security-reader.d), by a plain name only
         if [[ "${1:-}" =~ ^[a-z][a-z-]*$ && -x "$0.d/$1" ]]; then exec "$0.d/$1"; fi
