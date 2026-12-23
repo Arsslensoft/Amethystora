@@ -12,6 +12,40 @@ rebase IMAGE="" STREAM="":
 doctor ID="":
     @/usr/libexec/amethystora-doctor ${1:+--only "$1"}
 
+# Put the processor's clocks right before Linux starts, where the firmware leaves them apart and everything is slowed (on, check, off)
+[positional-arguments]
+clock-sync ACTION="":
+    #!/usr/bin/bash
+    # shellcheck source=/dev/null
+    source gettext.sh
+    case "${1:-}" in
+        "") exec /usr/libexec/amethystora-clock-sync status ;;
+        on | check)
+            why="$(/usr/libexec/amethystora-clock-sync status --json | jq -r .why)"
+            if [[ -n "${why}" ]]; then
+                # Translators: ${why} is a short word in English, such as processor or sealed
+                echo "$(eval_gettext "This cannot be used on this computer (\${why}).")" >&2
+                exit 1
+            fi
+            # The TPM hands the disk's key over only while the same keys have signed what starts (PCR 7): one more is used now
+            if grep -q 'tpm2-device=' /proc/cmdline; then
+                echo "$(gettext 'This computer opens its disk with the TPM. The next start asks for the disk passphrase instead, because one more signed program runs before Linux: have it at hand. To use the TPM again, run `ame security disk-unlock on-pin` after that start.')"
+                gum confirm "$(gettext "Go on?")" || exit 0
+            fi
+            sudo /usr/libexec/amethystora-clock-sync set "$1" || exit $?
+            if [[ "$1" == on ]]; then
+                echo "$(gettext "From the next start on, the processor's clocks are put right before Linux starts. If that ever hangs, turn the computer off and on once: it is skipped and turned off.")"
+            else
+                echo "$(gettext 'The next start measures the clocks once and changes nothing. `ame system clock-sync` then shows what it found.')"
+            fi
+            ;;
+        off)
+            sudo /usr/libexec/amethystora-clock-sync set off || exit $?
+            echo "$(gettext "The processor's clocks are left as the firmware starts them.")"
+            ;;
+        *) echo "Usage: ame system clock-sync [on|check|off]" >&2; exit 2 ;;
+    esac
+
 # Devices whose driver is missing, refused or without its firmware, each with what fixes it: as the last check found
 # them, or looked at now with sudo
 [positional-arguments]

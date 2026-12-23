@@ -27,6 +27,19 @@ grep -qE '^FROM registry\.fedoraproject\.org/fedora:[0-9]+@sha256:[0-9a-f]{64} A
 grep -q 'COPY --from=kernel .*/evdi.ko.xz ' "${kernel}" || fail "the one thing the signer stage takes from the kernel stage is evdi's module"
 ! grep -nE 'AKMODS_PRIVKEY|private_key|/run/secrets' build_files/base/03-install-kernel-akmods.sh ||
     fail "03-install-kernel-akmods.sh runs third-party code with the network on and must not see the key"
+# The clock program is built from a commit and a release checked by sum, in a stage of Fedora's own image without the key, and
+# compiled with no network
+stage="$(grep -E ' AS clock-sync$' "${kernel}")"
+grep -qE '^FROM registry\.fedoraproject\.org/fedora:[0-9]+@sha256:[0-9a-f]{64} AS clock-sync$' <<<"${stage}" ||
+    fail "the stage that builds the clock program must be Fedora's own image pinned by digest"
+grep -qF 'COPY --from=clock-sync /out/usr/lib/amethystora/clock-sync/tscsync.efi /in/tscsync.efi' "${kernel}" ||
+    fail "the signer stage may take only the clock program from the stage that builds it"
+grep -q -- '--network=none' <<<"$(grep -B2 -F '03-build-clock-sync.sh build' "${kernel}")" ||
+    fail "the clock program must be compiled with no network"
+[[ "$(grep -c 'sha256sum -c -' build_files/base/03-build-clock-sync.sh)" == 2 ]] ||
+    fail "03-build-clock-sync.sh must check the sum of both things it downloads"
+unpack="$(awk '/^unpack\)/{u=1; next} /^sign\)/{u=0} u' build_files/base/03-sign-evdi.sh)"
+grep -qF 'TscSyncResult' <<<"${unpack}" || fail "the unpack step of 03-sign-evdi.sh must check that it is the clock program"
 grep -q '03-sign-evdi.sh' "${kernel}" || fail "${kernel} does not copy 03-sign-evdi.sh"
 # What the key signs is evdi's module for the image's kernel, which the unpack step (no key) checks before the signing step
 unpack="$(awk '/^unpack\)/{u=1; next} /^sign\)/{u=0} u' build_files/base/03-sign-evdi.sh)"

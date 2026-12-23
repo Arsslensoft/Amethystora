@@ -41,6 +41,10 @@ slows down at certain times (an hour after start, at night, once a week).
 9. **The CPU scheduler** for a busy desktop: heavy builds starve the desktop.
 10. **A full disk** slows btrfs (`playbook/disk-full`); Waydroid (`waydroid-container.service`) holds
     memory while it runs.
+11. **The kernel's slow clock.** The firmware started the processor's cores with clocks that disagree, so the
+    kernel reads the time from the board's timer (`hpet`, `acpi_pm`): microseconds each time and not
+    nanoseconds, in every program. Tell: `ame system doctor` says so (`slow-clock`),
+    `journalctl -k -b -g 'TSC|clocksource'` says why, `ame system clock-sync` how its correction stands.
 
 ## Fix
 1. The user chooses: `ame security profile default` or `light` (root), or one switch alone, such as
@@ -64,10 +68,16 @@ slows down at certain times (an hour after start, at night, once a week).
    kernel refuses it.
 10. Stop Android: Control entry `android-run`, an action, so hand `ame apps android stop` to the user
     with `run` (root).
+11. The user turns on `ame system clock-sync on` (root, it writes to the boot partition; `check` measures once
+    and changes nothing), then restarts. It is for AMD Zen processors without `tsc_adjust`. With the disk
+    opened by the TPM, the next start asks for the passphrase, and `ame security disk-unlock on-pin` sets the
+    TPM up again. If deep sleep brings the slow clock back, it stays until the next restart. Never
+    `tsc=reliable` or `clocksource=tsc`: they skip the check, and where the cores disagree the time jumps.
 
 ## Verify
 - `systemd-cgtop` and the pressure files again; `state overview` for memory.
 - `state security-settings` shows the profile chosen; `state settings` the scheduler and zram.
+- `/sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`.
 - `state health` no longer points to this playbook.
 
 ## Undo
