@@ -1,0 +1,4 @@
+#!/usr/bin/bash -p
+# amethystora-net-guard-apply hold-release NAME (root): NetworkManager uses the held adapter NAME, and this machine
+# knows it from now on (ame security adapter-hold; the shell's "Use it")
+exec /usr/libexec/amethystora-adapter-hold release "$@"
