@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# Puts back what disconnect set aside: each profile joins by itself again if it did, and the device with it. At the next
+# login, or one profile with reconnect. Called by amethystora-net-guard-apply.
+
+set -uo pipefail
+
+ASIDE=/run/amethystora-net-guard/aside
+only="${1:-}"
+for note in "${ASIDE}"/*; do
+    [[ -f "${note}" && ! -L "${note}" ]] || continue
+    uuid="${note##*/}"
+    [[ "${uuid}" =~ ^[0-9a-fA-F-]{36}$ ]] || continue
+    [[ -z "${only}" || "${uuid}" == "${only}" ]] || continue
+    { IFS= read -r iface; IFS= read -r autoconnect; } <"${note}"
+    # A profile deleted since has nothing to put back
+    [[ "${autoconnect}" != yes ]] || nmcli connection modify --temporary uuid "${uuid}" connection.autoconnect yes 2>/dev/null
+    [[ ! "${iface}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || nmcli device set "${iface}" autoconnect yes 2>/dev/null
+    rm -f -- "${note}"
+done
+exit 0

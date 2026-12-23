@@ -46,6 +46,12 @@
 #   app-permissions
 #            a Flatpak app's id and a way out of its sandbox, as amethystora-app-permissions names it, or a
 #            glob of either: "com.valvesoftware.Steam x11", "org.example.App *"
+#   net-twin, net-deauth, net-router, net-poison, net-routes
+#            the network's NetworkManager profile by its UUID, alone for everything the detector says of that
+#            network, or with what it named: an access point (net-twin), an address (net-router), a hardware
+#            address (net-poison) or a route (net-routes)
+#   net-answers
+#            a network's UUID, or a name that may turn to a private address, or a glob of names
 #   listeners
 #            a program that accepts connections, as ss names it or as the file it runs (which a process cannot
 #            choose, and the image's own entries use), and its port, or "ephemeral" for one from the range
@@ -81,6 +87,15 @@ declare -A SHAPE=(
     # A BPF program's name and the program that loaded it, "unknown" when none was left, or globs of them
     [bpf-programs]='^[A-Za-z0-9_.?*]{1,64} (/[^[:cntrl:]]{0,1000}|unknown|\*)$'
 )
+# The network guard's: a profile's UUID, alone or with what the detector named
+UUID='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+MAC='[0-9a-f]{2}(:[0-9a-f]{2}){5}'
+SHAPE[net-twin]="^${UUID}( ${MAC})?\$"
+SHAPE[net-deauth]="^${UUID}\$"
+SHAPE[net-router]="^${UUID}( [0-9a-f.:]{2,45})?\$"
+SHAPE[net-poison]="^${UUID}( ${MAC})?\$"
+SHAPE[net-routes]="^${UUID}( [0-9a-f.:]{2,45}/[0-9]{1,3})?\$"
+SHAPE[net-answers]="^(${UUID}|[a-z0-9.*_-]{1,253})\$"
 # A path, a program or a glob of either, from the root or from every home
 PATHS='^(/|~/)[^[:cntrl:]]{0,1022}$'
 for feature in identity privilege persistence hardening modules input-capture user-programs dev-hooks processes agent-config injection \

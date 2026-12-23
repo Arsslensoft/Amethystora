@@ -766,6 +766,22 @@ if ! hardening_off firewall; then
             "$(gettext "Name yours with:")"
     fi
 fi
+# The network guard: off as the image ships it, and then a choice; running while any of its keys is not off
+if /usr/libexec/amethystora-security-config --any NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE \
+    NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP; then
+    if systemctl is-active --quiet amethystora-net-guard.service 2>/dev/null; then
+        report watching network-guard ok "$(gettext "Network guard")" \
+            "$(gettext "Says when a network this computer joins looks like someone is in the middle")"
+    else
+        COMMAND="journalctl -u amethystora-net-guard -n 40"
+        report watching network-guard check "$(gettext "Network guard")" \
+            "$(gettext "The network guard is not running, though its switches are on")" "$(gettext "See why with:")"
+    fi
+else
+    COMMAND="ame security network guard on"
+    report optional network-guard off "$(gettext "Network guard")" \
+        "$(gettext "Turn it on to be told when a network looks like someone is in the middle")"
+fi
 # systemd 262 has a polkit rule that says yes to every action for the group `empower`, empty as the image ships:
 # whoever is in it has root's rights without a password
 IFS=: read -r _ _ _ EMPOWER < <(getent group empower)

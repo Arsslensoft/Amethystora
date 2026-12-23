@@ -145,3 +145,5 @@ does my computer have packages with known security holes	manual/security-tools#k
 how do I wipe a usb drive before selling it	manual/evidence#erase-a-drive-for-good|ame/security/erase
 how do I check that my security alarms work	ame/security/drill|manual/alarm-drills#*
 which attacks would go unnoticed on this computer	ame/security/coverage|manual/alarm-drills#what-is-covered
+my wifi disconnects right after connecting and says it may be under attack	knowledge/by-design#a-network-disconnects-right-after-joining*|manual/network-guard#when-something-is-certain
+how do i know if someone is in the middle of my wifi	manual/network-guard#*|setting/NET_TWIN

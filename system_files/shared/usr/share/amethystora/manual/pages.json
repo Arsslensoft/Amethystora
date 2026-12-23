@@ -41,7 +41,7 @@
   },
   {
     "section": "Security",
-    "pages": ["security.md", "security-switches.md", "security-settings.md", "what-leaves.md", "security-watcher.md", "new-threats.md", "alarm-drills.md", "app-integrity.md", "app-permissions.md", "viruses.md", "logins.md", "pull-the-key.md", "backups.md", "backup-other.md", "disk-encryption.md", "security-tools.md", "evidence.md", "forensic-start.md", "devices-security.md", "network-security.md", "outbound.md", "screen-privacy.md"]
+    "pages": ["security.md", "security-switches.md", "security-settings.md", "what-leaves.md", "security-watcher.md", "new-threats.md", "alarm-drills.md", "app-integrity.md", "app-permissions.md", "viruses.md", "logins.md", "pull-the-key.md", "backups.md", "backup-other.md", "disk-encryption.md", "security-tools.md", "evidence.md", "forensic-start.md", "devices-security.md", "network-security.md", "network-guard.md", "outbound.md", "screen-privacy.md"]
   },
   {
     "section": "Vault",

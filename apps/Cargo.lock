@@ -202,6 +202,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-net-guard"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "amethystora-net-proxy"
 version = "1.0.0"
 

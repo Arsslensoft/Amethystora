@@ -107,6 +107,19 @@ while IFS=$'\t' read -r setting key title sends explain; do
     fi
 done < <(jq -r '.settings[] | select(.sends != "none" and .value != "off") | [.setting, .key, .title, .sends, (.explain // "")] | @tsv' <<<"${SETTINGS}")
 
+# --- The network guard's made-up names -------------------------------------------------------------------------
+
+if [[ "$("${CONFIG}" NET_ANSWERS)" != off ]]; then
+    row net-answers on "$(gettext "Name answers checked")" \
+        "$(gettext "Once for each network, the guard asks the network's own name server for a made-up name that cannot exist, to see whether it invents answers. Nothing about this machine or what you do is in it. Not while encrypted DNS is on.")" \
+        "ame security settings net-answers"
+fi
+if [[ "$("${CONFIG}" NET_POISON)" != off ]]; then
+    row net-poison on "$(gettext "Fake answers on the network")" \
+        "$(gettext "On networks you have not named home, the guard asks the other devices on the network, now and then, for a made-up computer name, so that anything answering for it is found. It stays on that network.")" \
+        "ame security settings net-poison"
+fi
+
 # --- Updates ------------------------------------------------------------------------------------------------
 
 if systemctl is-enabled --quiet uupd.timer 2>/dev/null || systemctl is-enabled --quiet rpm-ostreed-automatic.timer 2>/dev/null; then
