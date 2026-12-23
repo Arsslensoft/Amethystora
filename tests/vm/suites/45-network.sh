@@ -281,6 +281,9 @@ llmnr_asked() {
     # A packet line names the port; round 7 found the file non-empty with nothing in it that cat showed
     grep -q '\.5355' "${DIR}/llmnr"
 }
+# The image asks no short name over LLMNR (ame security short-names, off as it ships): on for these checks, so that
+# what "away" takes away is there to be taken, and off again after them
+/usr/libexec/amethystora-hardening set short-names on
 LAN_UUID="$(nmcli -g connection.uuid connection show "${LAN}")"
 prop_of() { nmcli -g "$2" connection show "$1" 2>/dev/null; }
 default_props() {
@@ -335,6 +338,7 @@ up "${LAN}" && wait_for 60 leased
 if [[ "${LLMNR_CONTROL}" == true ]]; then
     if llmnr_asked; then ok "the network named home keeps LLMNR lookups"; else not_ok "no LLMNR lookup on the network named home"; fi
 fi
+/usr/libexec/amethystora-hardening set short-names off
 /usr/libexec/amethystora-hardening home
 check "naming no network home gives the connection back its defaults" default_props "${LAN_UUID}"
 start_dnsmasq
