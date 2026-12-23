@@ -202,6 +202,7 @@ window.
 | `ame vault setup`, `open`, `lock`, `status`, `vaults` | Make, open, close and list vaults |
 | `ame vault methods` | Ways it opens: `add`, `remove`, `idle MINUTES`, `background on|off` |
 | `ame vault change-password`, `new`, `rename`, `remove-this`, `forget` | Passwords and vaults |
+| `ame vault item` | Items by kind and id, for scripts: `put`, `get`, `list`, `remove`, `approval` |
 | `ame vault password`, `codes`, `auth`, `key`, `cert` | Passwords, recovery codes, authenticator codes, keys, certificates |
 | `ame vault pdf sign FILE`, `root`, `root rotate` | Signing and the machine's root |
 | `ame vault ssh on|off|status`, `helpers`, `get`, `run`, `protect`, `protected`, `unprotect` | Using a secret without handing it over |

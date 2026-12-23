@@ -1,6 +1,6 @@
 ---
 name: amethystora
-description: How to inspect and change an Amethystora desktop (Fedora atomic, GNOME). Use whenever the user asks to change, fix or explain something about this machine - themes, wallpaper, keybindings, GNOME settings, the terminal, installing software, updates, security settings or ame (ujust) commands - and before editing anything under ~/.config/amethystora, dconf or /etc.
+description: How to inspect and change an Amethystora desktop (Fedora atomic, GNOME). Use whenever the user asks to change, fix or explain something about this machine - themes, wallpaper, keybindings, GNOME settings, the terminal, installing software, updates, security settings, developer commands or ame (ujust) commands - and before editing anything under ~/.config/amethystora, dconf or /etc.
 ---
 
 # Amethystora
@@ -89,7 +89,8 @@ Read the one you need, when you need it:
 | Themes, wallpapers and transitions | `/usr/share/amethystora/agents/skills/amethystora/references/themes.md` |
 | GNOME, keybindings, extensions, windows, widgets, the terminal | `/usr/share/amethystora/agents/skills/amethystora/references/gnome.md` |
 | Updates, deployments, firmware, logs, backups and earlier versions of files | `/usr/share/amethystora/agents/skills/amethystora/references/updates.md` |
-| Security: switches, the watcher, network protection, logins, DNS, disks | `/usr/share/amethystora/agents/skills/amethystora/references/security.md` |
+| Security: switches, the watcher, the network, files and downloads, logins, disks | `/usr/share/amethystora/agents/skills/amethystora/references/security.md` |
+| Developer and lab commands: services, ports, secrets, untrusted code, VMs, the security lab | `/usr/share/amethystora/agents/skills/amethystora/references/developer.md` |
 | A routine for something the desktop should do by itself (when I join a network, at a time) | `/usr/share/amethystora/agents/skills/amethystora/references/routines.md` |
 | Running inside an agent sandbox (`AMETHYSTORA_AGENT_SANDBOX` is set), and agent profiles | `/usr/share/amethystora/agents/skills/amethystora/references/sandbox.md` |
 

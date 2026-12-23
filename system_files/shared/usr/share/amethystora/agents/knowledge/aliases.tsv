@@ -131,3 +131,42 @@ backup codes	vault codes
 ssh key	vault agent ssh keys
 pdf signature	vault certificate signing pdf
 code signing	vault certificate signing
+hacked	broken into freeze events watcher
+been hacked	broken into freeze events watcher
+compromised	broken into freeze events watcher
+intruder	broken into freeze events watcher
+man in the middle	middle network guard twin router poison spoof
+mitm	middle network guard twin router poison spoof
+evil twin	middle network guard twin wifi
+rogue access point	middle network guard twin
+sniff	middle network guard capture tunnel
+sniffing	middle network guard tunnel
+spoof	middle network guard poison router
+spoofing	middle network guard poison router
+eavesdropping	middle network guard tunnel
+someone listening	middle network guard tunnel
+public wifi	middle tunnel network guard
+hotel wifi	middle tunnel login page
+cannot connect	cannot connect blocking tunnel ask-before-connect
+can't connect	cannot connect blocking tunnel ask-before-connect
+won't connect	cannot connect blocking tunnel
+sandbox	run-closed sandbox closed room box
+untrusted repo	untrusted inspect run-closed try safe
+untrusted code	untrusted inspect run-closed try safe
+is it safe	safe inspect verify open-safely
+safe to open	safe open-safely verify dissect
+safe to run	safe inspect run-closed watch-run
+suspicious file	safe dissect open-safely scan
+malware	virus scan broken into
+phishing	lookalike network protection broken into
+leaked key	secrets leaked revoke broken into
+leaked password	broken into passwords vault
+committed a secret	secrets gitleaks commit
+pentest	security lab room scope kali
+hacking lab	security lab box room kali
+kali	security lab box room
+wipe a drive	erase drive certificate
+secure erase	erase drive certificate
+forensics	freeze evidence record
+log4shell	audit dependencies vulnerabilities advisories
+cve	advisories known vulnerabilities audit
