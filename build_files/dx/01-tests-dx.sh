@@ -203,4 +203,23 @@ grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is WHILE_AWAY
 ame --show security while-away | grep -F /usr/libexec/amethystora-while-away >/dev/null
 bash /ctx/build_files/shared/test-while-away.sh
 
+# The developer commands (ame dev ...): each helper against stand-ins of its own (their tests say what)
+bash /ctx/build_files/shared/test-dev-clean.sh
+bash /ctx/build_files/shared/test-dev-profile.sh
+bash /ctx/build_files/shared/test-dev-states.sh
+bash /ctx/build_files/shared/test-dev-identity.sh
+bash /ctx/build_files/shared/test-dev-doctor.sh
+bash /ctx/build_files/shared/test-dev-crash.sh
+bash /ctx/build_files/shared/test-dev-secrets.sh
+# The developer image turns the crash card and the developer answers on, where the shell reads its keys
+ui=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.search dev-answers)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
+test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
+# The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
+# identity, a service's branch)
+just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
+    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity", "doctor")) | .attributes | index("no-cd")] | length == 6 and all(. != null)' >/dev/null
+
 echo "::endgroup::"

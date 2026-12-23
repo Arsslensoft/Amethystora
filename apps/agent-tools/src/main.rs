@@ -16,6 +16,7 @@
 //!                                                    into the account's own index (paths and vectors only)
 //!   amethystora-agent-tools files-search [-k N] [--dir DIR] [--model DIR] (-- WORDS... | --stdin --)
 //!                                                    the files nearest to WORDS, as JSON, for the desktop's search
+//!   amethystora-agent-tools secrets                  git's pre-commit hook of `ame dev secrets` (secrets.rs)
 //!   amethystora-agent-tools routines check FILE | list | show ID | add FILE | pause|resume|remove ID | run ID | undo ID | triggers
 //!                                                    little routines, sealed in the Vault (ame agent routines)
 //!   amethystora-agent-tools agent-run --agent A [--profile P] [--sandbox open|closed|no] [--dir D] [--quiet] -- COMMAND...
@@ -83,6 +84,8 @@ fn main() -> ExitCode {
     let Some(command) = args.first() else { return usage() };
     let rest = &args[1..];
     match command.as_str() {
+        // git's pre-commit hook while `ame dev secrets` is on: the lines the commit adds are looked at for secrets
+        "secrets" => amethystora_agent_tools::secrets::hook(),
         "mcp" => {
             // Named in the account's runtime folder while it runs, for the live pill and Stop
             let _session = history::Session::start();

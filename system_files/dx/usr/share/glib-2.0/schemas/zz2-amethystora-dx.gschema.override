@@ -1,0 +1,6 @@
+# The developer image's defaults on top of zz0 and zz1: what is for people who build software
+[org.gnome.shell.extensions.amethystora-ui.pill]
+crash-card=true
+
+[org.gnome.shell.extensions.amethystora-ui.search]
+dev-answers=true

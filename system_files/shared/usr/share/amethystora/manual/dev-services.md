@@ -45,6 +45,24 @@ ame dev service remove postgres       # asks, in a terminal, before the data goe
 anything else keeps it. Without a terminal it never deletes data. Kept data keeps its password in the `.env` file, and
 `ame dev service add` with the same name uses both again.
 
+## Saved states
+
+*Developer image.* Keep a database as it is before a migration or a test that changes it:
+
+```bash
+ame dev service save postgres before-migration     # stops it, copies its data, starts it again
+ame dev service states postgres                    # what is saved
+ame dev service restore postgres before-migration  # asks, then puts that data back
+ame dev service drop postgres before-migration     # asks, then deletes the state
+```
+
+A state is a volume of its own, on the same disk, so it costs little until the data changes. A copy that fails halfway,
+on a full disk for instance, changes nothing: the live data and the state are replaced only once the copy is whole.
+
+`ame dev service branch postgres on`, run in a project, keeps one set of data for each git branch: a checkout saves the
+data of the branch you leave and brings back that of the branch you take. A branch with no data of its own yet keeps
+what is there. `branch postgres off` stops that; the states stay until you drop them.
+
 ## Which program holds a port
 
 ```bash

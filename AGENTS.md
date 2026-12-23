@@ -2693,6 +2693,29 @@ no driver. `test-gpu-compute.sh` (stand-ins for the card, `/dev`, the helpers, n
 **Developer image only.** A recipe for a dx feature lives in the shared `dev.just` or `system.just` and starts `[[ -x /usr/libexec/HELPER ]] || exec /usr/libexec/amethystora-dx-only "ame ..."`, one line and exit 69 elsewhere; the helpers are in `system_files/dx`.
 **`amethystora-fetch`** is the only way a feature gets a program the image lacks: a manifest in `/usr/share/amethystora/fetch/NAME.json` (no other names), asked once, then checked before anything of it can run (binary: pinned SHA-256/512, HTTPS only, no path from an archive; container: pinned digest under `policy.json`, the project's own `ghcr.io/arsslensoft/` only with its signature, an empty digest there taking the signed tag once and keeping that digest; flatpak: Flathub with its GPG checks). A new version or digest in a manifest replaces nothing without another yes. State in `~/.local/state/amethystora/fetched.json`; root (try-image) in `/var/lib/amethystora/fetch`. **The tools container** (`containers/tools/Containerfile`, built and signed by CI) runs through `amethystora-dev-tools run`: `--network=none`, read-only, no capability, `--log-driver=none`, on copies of the files (never a mount of the account's own, never `:Z` on them). **`amethystora-dev-vm`** starts QEMU as the account, no libvirt: an overlay on a base never written, passt with no path to the host's services, virtiofsd `--readonly` for a shared folder that is never the home or a hidden folder, everything ending with the window. A disk naming a backing or data file is refused and its format is never guessed. **`ame system try-image`** takes only what `policy.json` demands a signature for, and root's part takes only a `repo@sha256` it checks again. `ame dev record` (rr) says where it cannot work: AMD with lockdown, `ptrace_scope` 2. The agent may only list (`never.rs`). `test-fetch.sh`, `test-dev-vm.sh`, `test-try-image.sh`, VM suite `78-dev-vm.sh`, the manual's `dev-tools.md`.
 
+**The developer image's commands** (dx only; `dev.just` is shared, each recipe answers through `amethystora-dx-only` where its helper is missing, and those that take paths or
+read "here" are `[no-cd]`). Helpers are in `system_files/dx/usr/libexec` (Python `-I` or bash), as the account, never root; `amethystora-agent-tools`' `never_dev.rs` refuses the agent
+every part that changes something. Tests are `test-dev-*.sh`, VM suite `78-dev-tools.sh`, checklist `46-dev-security.md`, the manual's `developer-tools.md`.
+
+- **Projects** (`ame dev projects`, `/usr/lib/amethystora/dev/projects.py`): the nearest folder with `.git` under the home, never the home itself; `~/.config/amethystora/dev/projects`
+  narrows it. Used by clean, the doctor and the crash card.
+- **`ame dev clean`** deletes only what was ticked in a terminal: each folder is opened component by component with `O_NOFOLLOW` and checked again (same inode, its marker file, no
+  mount, no repository inside, nothing git tracks) at that moment, and the deletion never crosses a device or follows a link.
+- **`ame dev profile`** runs `perf record --user-callchains` (works at `perf_event_paranoid` 2) with debuginfod off and draws the page itself, with a CSP that runs its own script only.
+- **`ame dev secrets`** is git's config hook `hook.amethystora-secrets` (git 2.54), so repositories' own hooks still run; the scan is `amethystora-agent-tools secrets`
+  (`secrets.rs`, streamed, bounded), never prints a value, and a failure of its own lets the commit through with a warning.
+- **`ame dev identity`** writes `~/.config/git/identities/NAME.inc` and a conditional include (`worktree:` since git 2.56); the key is the Vault agent's public half. The prompt's
+  segment comes from `etc/profile.d/93-amethystora-git-identity.sh`, pure bash.
+- **The developer doctor** is `amethystora-doctor --dev` (or `--only dev-*`), which sources `dev/doctor.sh`; every finding names `playbook/wont-work-here`.
+- **The crash card** (pill key `crash-card`, off; `modules/pill/crash.js`): one `journalctl --follow` for process numbers only; `amethystora-dev-crash` never asks the journal for
+  `COREDUMP_ENVIRON` or `COREDUMP_CMDLINE` (a test holds it).
+- **Database states** (`ame dev service save|restore|states|drop|branch`, `amethystora-dev-states`): the service is stopped, the copy goes into a staging folder beside the data and
+  `mv --exchange` swaps them only once whole; a volume without the state labels is never written or removed. Service names may not hold `--`.
+- **The developer image's defaults** are `zz2-amethystora-dx.gschema.override` (`crash-card`, `dev-answers`), compiled by `compile-extension-schemas.sh`, which `build-dx.sh` runs
+  again after copying its files.
+- **Developer answers** (`modules/search/devanswers.js`, pure, `test-search-dev.mjs`): whatever was decoded out of a token or base64 is `secret`: copied under
+  `Symbol.for('amethystora.clipboard.secret')`, never as a result's `clipboardText`.
+
 ### New machines
 
 - **How long it takes to start** (`/usr/libexec/amethystora-start-times`, `ame system start-times`, Control's System page; R7-51). `amethystora-start-times.service`

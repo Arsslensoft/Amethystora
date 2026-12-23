@@ -65,3 +65,23 @@ system trust-image` first). It downloads several gigabytes after asking and make
 through sudo, so it is the person's command: hand it over with `run`. `clean` takes the disks and pulled images back. A
 refusal "would be taken with no signature" means the repository has no signature entry in `/etc/containers/policy.json`.
 
+## The developer image's tools
+
+Developer image only; elsewhere each answers that it needs it. All run as the person.
+
+- **Secrets before a commit.** `ame dev secrets on|off` (the person's). A git config hook (`hook.amethystora-secrets`)
+  stops a commit that adds a key or token and names file and line. `amethystora-allow-secret` on the line, or
+  `ame dev secrets allow HASH`, lets a test value through: never suggest either for a real secret, and never suggest
+  `git commit --no-verify` for one. A real one that was stopped goes into the Vault (`ame vault password add`).
+- **Identities.** `ame dev identity` shows which name, address and signing key git takes here; `list` them. `add` and
+  `remove` are the person's.
+- **Why it won't work.** `ame dev doctor`, run in the project's folder, reads only: the playbook is
+  `wont-work-here`.
+- **Room back.** `ame dev clean --json PATH` lists what builds can make again, with sizes. Deleting is the person's.
+- **Time.** `ame dev profile -- COMMAND` runs the command under perf and draws a flame graph: the person's, since it
+  runs their program.
+- **Crashes.** `ame dev crash last` and `ame dev crash trace PID` (the stack only: the environment and command line are
+  never read). `debug PID` opens gdb, the person's. With `no-coredumps` on there is no stack.
+- **Database states.** `ame dev service save|restore|states|drop|branch`: all the person's (only `list` is yours).
+  A state is taken before something risky, such as a migration: ask them to run `ame dev service save AS NAME`.
+- **Projects.** `ame dev projects list` says which folders count; `add` and `remove` narrow it.
