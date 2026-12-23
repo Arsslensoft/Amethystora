@@ -235,7 +235,7 @@ test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
 # The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
 # identity, a service's branch)
 just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
-    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity", "doctor")) | .attributes | index("no-cd")] | length == 6 and all(. != null)' >/dev/null
+    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity", "doctor", "secrets")) | .attributes | index("no-cd")] | length == 7 and all(. != null)' >/dev/null
 
 # Running code that is not trusted (ame dev run-closed and what is built on it): the programs it needs, its helpers,
 # and the run itself where the build gives namespaces (tests/vm/suites/77-closed-run.sh runs it under SELinux)

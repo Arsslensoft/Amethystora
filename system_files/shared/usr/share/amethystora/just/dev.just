@@ -93,6 +93,7 @@ profile *ARGS:
     @/usr/libexec/amethystora-dev-profile "$@"
 
 # Stop a secret before it is committed: every commit, in every repository, is looked at for keys and private keys before git makes it. ACTION: on, off, status, or allow HASH for a value that is no secret (developer image)
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 secrets *ARGS:

@@ -90,6 +90,105 @@ took=$((($(date +%s%N) - start) / 1000000))
 echo "test-dev-secrets: a commit of $(git show --stat --format= HEAD | tail -1 | tr -s ' ') took ${took} ms"
 ((took < 5000)) || fail "a large commit took ${took} ms"
 
+# --- What a repository's own settings and content could hide -------------------------------------------------------------
+# Each case in a repository of its own: the key has to stop the commit, and be named by its file
+key="gh""p_$(printf 'a1B2c3D4e5F6%.0s' 1 2 3)"
+pem_header="-----BEGIN ""OPENSSH PRIVATE KEY-----"
+new_repo() {
+    cd "${ROOT}" && rm -rf "${ROOT:?}/case" && git init -q "${ROOT}/case" && cd "${ROOT}/case" || exit 1
+}
+stopped() { # what, the file expected
+    git add -A >/dev/null 2>&1
+    if git commit -qm case >"${ROOT}/out" 2>&1; then
+        fail "$1: the key went through: $(cat "${ROOT}/out")"
+    elif ! grep -qF "  $2:" "${ROOT}/out"; then
+        fail "$1: stopped, but $2 is not named: $(cat "${ROOT}/out")"
+    fi
+}
+told() { # what, the words expected: the commit goes through and says what was not read
+    git add -A >/dev/null 2>&1
+    git commit -qm case >"${ROOT}/out" 2>&1 || fail "$1: stopped: $(cat "${ROOT}/out")"
+    grep -qF "$2" "${ROOT}/out" || fail "$1: not said: $(cat "${ROOT}/out")"
+}
+
+for attribute in binary -diff diff=hide; do
+    new_repo
+    printf '*.pem %s\n' "${attribute}" >.gitattributes
+    printf '%s\n%s\n' "${pem_header}" "$(printf 'b3BlbnNzaC1rZXktdjEAAAAA%.0s' 1 2 3)" >id.pem
+    stopped ".gitattributes ${attribute}" id.pem
+done
+for setting in textconv=true command=true binary=true; do
+    new_repo
+    printf 'k* diff=hide\n' >.gitattributes
+    git config "diff.hide.${setting%%=*}" "${setting#*=}"
+    echo "${key}" >k.txt
+    stopped "diff.hide.${setting}" k.txt
+done
+for setting in diff.external=true diff.noprefix=true diff.mnemonicPrefix=true diff.renames=copies diff.submodule=diff \
+    diff.orderFile=/nowhere core.bigFileThreshold=1 diff.ignoreSubmodules=all color.ui=always diff.relative=true; do
+    new_repo
+    git config "${setting%%=*}" "${setting#*=}"
+    mkdir sub && echo "${key}" >sub/k.txt
+    stopped "${setting}" sub/k.txt
+done
+
+# An empty context line, which these settings make, used to end the hunk early
+new_repo
+printf 'a\n\nb\n' >f.txt && git add f.txt && git commit -qm base
+git config diff.interHunkContext 5
+git config diff.suppressBlankEmpty true
+printf 'a2\n\n%s\n' "${key}" >f.txt
+stopped "diff.suppressBlankEmpty" f.txt
+
+# A renamed file with a key added to it
+new_repo
+printf 'line %s\n' $(seq 40) >old.txt && git add old.txt && git commit -qm base
+git mv old.txt new.txt && echo "${key}" >>new.txt
+stopped "a renamed file" new.txt
+
+# A blob replaced by a harmless one: the commit still records the one with the key
+new_repo
+echo "${key}" >k.txt && git add k.txt
+git replace "$(git rev-parse :k.txt)" "$(echo harmless | git hash-object -w --stdin)"
+git commit -qm case >"${ROOT}/out" 2>&1 && fail "git replace: the key went through"
+
+new_repo
+printf '\0\1\2 %s \0\377\n' "${key}" >data.bin
+stopped "a key among NUL bytes" data.bin
+new_repo
+echo "token ${key}" | iconv -f UTF-8 -t UTF-16LE >wide.txt
+stopped "UTF-16" wide.txt
+new_repo
+{ head -c 9000000 /dev/zero | tr '\0' a; printf ' %s\n' "${key}"; } >min.js
+stopped "a line of 9 MB" min.js
+new_repo
+printf '[submodule "x"]\n\tpath = x\n\turl = https://%s@example.org/x.git\n' "${key}" >.gitmodules
+stopped "a token in a submodule's address" .gitmodules
+
+# What cannot be read is named, and a file past the limit does not stop the rest from being read
+new_repo
+head -c 105000000 /dev/zero >huge.img
+told "a file of 105 MB" "huge.img: larger than 100 MiB"
+new_repo
+head -c 105000000 /dev/zero >huge.img && echo "${key}" >k.txt
+stopped "a key beside a file of 105 MB" k.txt
+new_repo
+printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 9\n' 0 >big.psd
+told "Git LFS" "big.psd: kept by Git LFS"
+new_repo
+echo hello | gzip -n >a.gz
+told "a compressed file" "a.gz: compressed"
+
+# A repository that switches the hook off is named by the status, run in it
+for setting in amethystora-secrets.enabled=false amethystora-secrets.command=true pre-commit.enabled=false; do
+    new_repo
+    git config "hook.${setting%%=*}" "${setting#*=}"
+    "${HELPER}" | grep -q "turn the check off here" || fail "status does not say hook ${setting} switches it off here"
+done
+new_repo
+"${HELPER}" | grep -q '^On: ' || fail "status says more than On in an ordinary repository: $("${HELPER}")"
+cd "${repo}" || exit 1
+
 "${HELPER}" off | grep -q '^Off' || fail "off did not turn it off"
 git config --global --get-regexp '^hook\.' >/dev/null && fail "off left the hook in the settings"
 printf 'k = "%sQ"\n' "${token:0:39}" >after.py

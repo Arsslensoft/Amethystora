@@ -31,8 +31,10 @@ The repository's own hooks still run.
   the refusal prints.
 - `git commit --no-verify` skips the check once.
 
-It looks at what the commit adds, not at what is in the repository already. With `gitleaks` installed, that looks
-too.
+It looks at what the commit adds, not at what is in the repository already, and reads it as text whatever the
+repository's `.gitattributes` or diff settings say. What it cannot read it names: a file over 100 MiB, an archive, a
+file kept by Git LFS. `ame dev secrets`, run in a repository, says if that repository's own settings switch the check
+off. With `gitleaks` installed, that looks too.
 
 ## The right name on every commit
 
