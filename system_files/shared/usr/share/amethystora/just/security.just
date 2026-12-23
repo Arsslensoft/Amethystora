@@ -2298,3 +2298,11 @@ verify *ARGS:
     set -euo pipefail
     [[ -x /usr/libexec/amethystora-verify ]] || exec /usr/libexec/amethystora-dx-only "ame security verify"
     exec /usr/libexec/amethystora-verify "$@"
+
+# A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[positional-arguments]
+test-browser *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
+    exec /usr/libexec/amethystora-test-browser "$@"
