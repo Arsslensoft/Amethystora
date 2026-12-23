@@ -8,6 +8,7 @@ use crate::config::{Config, Key};
 use crate::event::Event;
 use crate::guard::Guard;
 
+pub mod deauth;
 pub mod twin;
 
 /// What the event loop opens for a detector
@@ -57,6 +58,7 @@ pub trait Detector {
 /// Every detector there is, on or not
 pub fn all() -> Vec<Box<dyn Detector>> {
     vec![
+        Box::new(deauth::Deauth::default()),
         Box::new(twin::Twin),
     ]
 }
