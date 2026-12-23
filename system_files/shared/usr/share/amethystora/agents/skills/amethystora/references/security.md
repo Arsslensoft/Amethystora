@@ -24,6 +24,17 @@
   ENTRY` (`ame security allow FEATURE` lists them): leave both to the user, since what is allowed is
   never said again, malware included.
 
+## Testing the alarms
+
+- "Do my alarms work?": `ame security drill` (developer image) sets off each alarm that is on with the image's
+  own harmless stand-in and says which spoke, which stayed silent and which are off; it asks for the password,
+  so the user runs it. `ame security network drill` does the same for the network guard on a practice network
+  inside the computer. A finding labelled **Drill** in the events came from one of them and needs nothing done.
+  Never offer a public attack-test collection instead.
+- "What would go unnoticed?": `ame security coverage` (developer image) lists what is covered and on, covered
+  and off, and not covered, by MITRE ATT&CK technique. It reads switches only and changes nothing; which to
+  turn on is the user's choice.
+
 ## The watcher
 
 - `ame security events` shows what the security watcher (`amethystora-security-watch`, every 15
