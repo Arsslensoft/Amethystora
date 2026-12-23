@@ -326,7 +326,14 @@ sed -i '/^flathub-verified$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/ha
 MANAGED="$("${HARDENING}" managed)"
 grep -qxP 'sysctl.d/61-amethystora-strict.conf\tfile' <<<"${MANAGED}" || fail "managed: the strict kernel settings"
 grep -qxP 'chrony.conf\tfile' <<<"${MANAGED}" || fail "managed: the time servers"
-grep -qx 'server time.cloudflare.com iburst nts' <<<"$("${HARDENING}" expected chrony.conf)" || fail "the time servers use NTS"
+TIME_CONF="$("${HARDENING}" expected chrony.conf)"
+grep -qx 'server time.cloudflare.com iburst nts' <<<"${TIME_CONF}" || fail "the time servers use NTS"
+# Six, each of them with NTS, and none from an operator whose terms forbid naming them in a product (time.nl)
+[[ "$(grep -c '^server .* nts$' <<<"${TIME_CONF}")" == 6 && "$(grep -c '^server ' <<<"${TIME_CONF}")" == 6 ]] ||
+    fail "the authenticated time servers"
+grep -q 'time\.nl' <<<"${TIME_CONF}" && fail "a time server of TimeNL"
+grep -qx 'server ohio.time.system76.com iburst nts' <<<"${TIME_CONF}" &&
+    grep -qx 'server oregon.time.system76.com iburst nts' <<<"${TIME_CONF}" || fail "System76's two time servers"
 COOLDOWN="$("${HARDENING}" expected environment.d/60-amethystora-cooldown.conf)"
 grep -qx 'npm_config_min_release_age=7' <<<"${COOLDOWN}" && grep -qx 'npm_config_ignore_scripts=true' <<<"${COOLDOWN}" ||
     fail "the strict cooldown"
