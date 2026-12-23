@@ -1,0 +1,123 @@
+#!/usr/bin/bash
+# protect UUID [off] (root): a saved Wi-Fi network is required to protect its management frames, so that forged
+# "you are disconnected" messages are refused (plans/dev-security, N3). Only what the access point advertises is
+# asked for:
+#
+#   WPA3 (SAE) offered          the profile takes WPA3 only, which never falls back to WPA2
+#   the SHA-256 key methods     protected frames required (pmf 3)
+#   "capable" alone             already in use on this link; requiring it would leave no key method, so no change
+#   else                        not supported here
+#
+# Two attempts to connect that fail put the profile back. `off` puts it back by hand.
+# Exit: 0 done or nothing needed, 1 failed, 3 the network cannot do it.
+set -uo pipefail
+# shellcheck source=../lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+
+[[ $# -ge 1 && "$1" =~ ${UUID_SHAPE} && ( $# -eq 1 || ( $# -eq 2 && "$2" == off ) ) ]] || { echo "usage: protect UUID [off]" >&2; exit 64; }
+need_root
+uuid="$1"
+saved="${NET_STATE}/protect/${uuid}"
+SEC=802-11-wireless-security
+
+type="$(connection_get "${uuid}" connection.type)"
+if [[ -z "${type}" ]]; then
+    [[ $# -eq 2 ]] && { rm -f "${saved}"; exit 0; }
+    echo "There is no such saved connection." >&2
+    exit 1
+fi
+[[ "${type}" == 802-11-wireless ]] || { echo "$(connection_name "${uuid}") is not a Wi-Fi network." >&2; exit 1; }
+name="$(connection_name "${uuid}")"
+
+# The device it is on now, or nothing
+device="$(device_of "${uuid}")"
+activate() {
+    nm --wait 45 connection up uuid "${uuid}" ${device:+ifname "${device}"} >/dev/null 2>&1
+}
+
+# The saved key method and protection, back in the profile
+restore() {
+    local key_mgmt pmf
+    { read -r key_mgmt && read -r pmf; } <"${saved}" || return 1
+    [[ "${key_mgmt}" =~ ^(wpa-psk|wpa-eap)$ && "${pmf}" =~ ^[0-3]$ ]] || return 1
+    nm connection modify uuid "${uuid}" "${SEC}.key-mgmt" "${key_mgmt}" "${SEC}.pmf" "${pmf}" || return 1
+    rm -f "${saved}"
+}
+
+if [[ $# -eq 2 ]]; then
+    [[ -e "${saved}" ]] || { echo "${name} was not protected by this command: nothing to put back."; exit 0; }
+    note "wifi-protect:${uuid}" off
+    restore || { echo "${name} could not be put back as it was: check its security in Settings." >&2; exit 1; }
+    [[ -z "${device}" ]] || activate || echo "${name} did not reconnect: connect it again from the Wi-Fi menu." >&2
+    echo "${name}: as it was before."
+    exit 0
+fi
+
+key_mgmt="$(connection_get "${uuid}" "${SEC}.key-mgmt")"
+pmf="$(connection_get "${uuid}" "${SEC}.pmf")"
+[[ "${pmf}" =~ ^[0-3] ]] && pmf="${BASH_REMATCH[0]}" || pmf=0
+case "${key_mgmt}" in
+    sae | wpa-eap-suite-b-192) echo "${name} already uses WPA3, which requires protected frames."; exit 0 ;;
+    wpa-psk | wpa-eap) ;;
+    *) echo "${name} has no WPA password or login to protect."; exit 3 ;;
+esac
+[[ "${pmf}" != 3 ]] || { echo "${name} already requires protected frames."; exit 0; }
+[[ -n "${device}" ]] || { echo "Connect to ${name} first: what its access point offers is read from it." >&2; exit 1; }
+
+# The access point connected to, and what it advertises, from the kernel's last scan
+bssid="$(LC_ALL=C iw dev "${device}" link 2>/dev/null | sed -n '1s/^Connected to \([0-9a-f:]\{17\}\) .*/\1/p')"
+[[ "${bssid}" =~ ${MAC_SHAPE} ]] || { echo "The access point of ${name} is not known right now: try again." >&2; exit 1; }
+# One line per access point: BSSID <TAB> SSID line <TAB> key methods <TAB> capability words. Only the first RSN
+# block of each counts, and only the lines iw itself indents as parts of it.
+scan="$(LC_ALL=C iw dev "${device}" scan dump 2>/dev/null | head -n 20000 | awk '
+    function flush() { if (bss != "") print bss "\t" ssid "\t" akm "\t" cap }
+    /^BSS [0-9a-f:]+\(on / { flush(); bss = substr($2, 1, 17); ssid = akm = cap = ""; rsn = 0; seen = 0; next }
+    /^\tSSID: / { if (ssid == "") ssid = substr($0, 8); rsn = 0; next }
+    /^\tRSN:/ { rsn = !seen; seen = 1 }
+    /^\t[A-Za-z]/ && !/^\tRSN:/ { rsn = 0 }
+    rsn && /\* Authentication suites: / { sub(/^.*\* Authentication suites: /, ""); akm = $0 }
+    rsn && /\* Capabilities: / { sub(/^.*\* Capabilities: /, ""); cap = $0 }
+    END { flush() }')"
+mine="$(awk -F'\t' -v b="${bssid}" '$1 == b' <<<"${scan}")"
+[[ -n "${mine}" && "${mine}" != *$'\n'* ]] || { echo "What the access point of ${name} offers could not be read: scan again (open the Wi-Fi menu) and retry." >&2; exit 1; }
+ssid="$(cut -f2 <<<"${mine}")"
+akm=" $(cut -f3 <<<"${mine}") "
+cap=" $(cut -f4 <<<"${mine}") "
+
+want_key="${key_mgmt}" want_pmf="${pmf}" needs=""
+if [[ "${key_mgmt}" == wpa-psk && "${akm}" =~ \ (FT/)?SAE\  ]]; then
+    want_key=sae needs=' (FT/)?SAE '
+elif [[ "${akm}" == *"PSK/SHA-256"* && "${key_mgmt}" == wpa-psk ]] || [[ "${akm}" == *"802.1X/SHA-256"* && "${key_mgmt}" == wpa-eap ]]; then
+    want_pmf=3 needs='SHA-256'
+elif [[ "${cap}" == *" MFP-capable "* || "${cap}" == *" MFP-required "* ]]; then
+    echo "${name} already uses protected frames with this access point. They cannot be required without a change on the access point itself."
+    exit 0
+else
+    echo "The access point of ${name} does not offer protected frames: there is nothing to require."
+    exit 3
+fi
+
+# Other access points of the same name that do not offer it could not be joined any more
+others="$(awk -F'\t' -v s="${ssid}" -v b="${bssid}" -v n="${needs}" '$1 != b && $2 == s && " " $3 " " !~ n { c++ } END { print c + 0 }' <<<"${scan}")"
+((others == 0)) || echo "Note: ${others} other access point(s) named ${name} do not offer this, and would not be joined."
+
+store "${saved}" <<<"${key_mgmt}"$'\n'"${pmf}" || exit 1
+note "wifi-protect:${uuid}" on
+if ! nm connection modify uuid "${uuid}" "${SEC}.key-mgmt" "${want_key}" "${SEC}.pmf" "${want_pmf}"; then
+    rm -f "${saved}"
+    echo "NetworkManager refused the change to ${name}." >&2
+    exit 1
+fi
+if activate || activate; then
+    if [[ "${want_key}" == sae ]]; then
+        echo "${name}: WPA3 only from now on. Forged disconnect messages are refused. Undo: ame security wifi protect NAME off"
+    else
+        echo "${name}: protected frames are required from now on. Undo: ame security wifi protect NAME off"
+    fi
+    exit 0
+fi
+restore || { echo "${name} could not be put back as it was: check its security in Settings." >&2; exit 1; }
+activate || true
+note "wifi-protect:${uuid}" off
+echo "${name} did not connect with that, twice: it has been put back as it was." >&2
+exit 1
