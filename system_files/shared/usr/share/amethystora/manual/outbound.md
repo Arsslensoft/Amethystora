@@ -16,8 +16,16 @@ The key is `CONNECT_ASK` in `/etc/amethystora/security.conf`. Off, nothing runs:
 ## Watch
 
 The first time each app or program reaches each host is recorded, and **Network** in [Security](security.md) lists it.
-Nothing waits and nothing is blocked. A record is kept 30 days, in a folder only an administrator can read, and in no
-backup or log. Start with this.
+Nothing waits and nothing is blocked. Start with this.
+
+## What is kept
+
+- A record of each first connection, 30 days, also while the service does not run.
+- Your answers, until you take them back.
+- Both in a folder only an administrator can read, outside your home folder, and in no log.
+
+**Turning it off deletes every record and every answer.** A deleted account's are deleted too. The AI agent may not read
+the list: it names the hosts you visit.
 
 ## Ask
 
@@ -48,8 +56,11 @@ knowing.
 
 - Only TCP and UDP are asked about.
 - A program that sends one datagram and closes at once cannot be named: it passes, and is recorded as a program that
-  had already closed.
+  had already closed. So is one that could not be found within a fraction of a second on a very busy computer.
 - Host names are the ones your computer looked up while the service ran. An app that looks them up itself, such as a
   browser with its own encrypted DNS, shows an address.
+- Host names are shown only while one person is signed in. With a second, or with root signed in, you see addresses, so
+  that nobody reads what another account looked up.
+- A service that hangs is ended after 10 seconds and started again; what waited for it then connects.
 - If the service stops unexpectedly, nothing is blocked. A connection that was waiting at that moment tries again by
   itself; a single datagram that was waiting is lost.

@@ -1,7 +1,7 @@
 #!/usr/bin/bash
-# `ame dev vm` (/usr/libexec/amethystora-dev-vm) against stand-ins for QEMU, passt, virtiofsd and the disk tools, for 01-tests-dx.sh: the
-# guest never reaches this computer's own services, a shared folder is read-only and never the home or a hidden folder, a disk that points
-# at another file is refused, and everything started for a machine ends with it.
+# `ame dev vm` (/usr/libexec/amethystora-dev-vm) against stand-ins for QEMU, pasta, passt, nft, virtiofsd and the disk tools, for
+# 01-tests-dx.sh: the guest never reaches this computer's own services, on any of its addresses, a shared folder is read-only and never
+# the home or a hidden folder, a disk that points at another file is refused, and everything started for a machine ends with it.
 #   bash test-dev-vm.sh [DEV_LIBEXEC]
 
 set -uo pipefail
@@ -48,13 +48,29 @@ case "${name}" in
         echo $$ >"${SAYS}/${name}.pid"
         : >"${sock}"
         exec sleep 60 ;;
+    ip)
+        more=""
+        [[ -e "${SAYS}/new-address" ]] && more=',{"family":"inet","local":"203.0.113.9"}'
+        echo '[{"addr_info":[{"family":"inet","local":"127.0.0.1"},{"family":"inet6","local":"::1"}]},
+            {"addr_info":[{"family":"inet","local":"192.0.2.10"},{"family":"inet","local":"198.51.100.7"},
+            {"family":"inet6","local":"2001:db8::10"}'"${more}]}]" ;;
+    pasta | unshare)
+        # The namespace is not made: what would run inside it runs as it is
+        echo $$ >"${SAYS}/${name}.pid"
+        while [[ $# -gt 0 && "$1" != -- ]]; do shift; done
+        shift
+        exec "$@" ;;
+    nft)
+        cat >>"${SAYS}/nft"
+        echo "nft loaded" >>"${CALLS}"
+        [[ -e "${SAYS}/nft-fails" ]] && exit 1 ;;
     qemu-system-x86_64)
         sleep "$(cat "${SAYS}/qemu-sleep" 2>/dev/null || echo 0.2)" ;;
 esac
 exit 0
 EOF
 chmod +x "${ROOT}/bin/stand-in"
-for name in qemu-img genisoimage passt virtiofsd qemu-system-x86_64; do ln -s stand-in "${ROOT}/bin/${name}"; done
+for name in qemu-img genisoimage ip pasta unshare nft passt virtiofsd qemu-system-x86_64; do ln -s stand-in "${ROOT}/bin/${name}"; done
 cat >"${ROOT}/libexec/amethystora-fetch" <<EOF
 #!/usr/bin/bash
 echo "fetch \$*" >>"\${CALLS}"
@@ -107,11 +123,23 @@ grep -q -- "-F raw -b ${ROOT}/disk.raw" "${CALLS}" || fail "a raw disk is not re
 out="$("${VM}" start fedora)" || fail "start"
 line="$(qemu_line)"
 [[ "${out}" == *"password"* ]] || fail "the login is not said"
-grep -q "^passt --foreground --one-off .*--map-host-loopback none --map-guest-addr none .*-t none -u none$" "${CALLS}" || fail "the guest can reach this computer"
+grep -q "^pasta .*--map-host-loopback none --map-guest-addr none -t none -u none -T none -U none .* --inside-network " "${CALLS}" ||
+    fail "the namespace forwards to this computer"
+grep -q "^passt --foreground --one-off .*--map-host-loopback none --map-guest-addr none -t none -u none " "${CALLS}" || fail "passt maps this computer"
+grep -q "^unshare -U --map-user=1000 --map-group=1000 -- ${ROOT}/bin/passt " "${CALLS}" || fail "passt keeps the rights to the firewall"
+[[ "$(grep -n -m1 '^nft loaded' "${CALLS}" | cut -d: -f1)" -lt "$(grep -n -m1 '^passt ' "${CALLS}" | cut -d: -f1)" ]] ||
+    fail "passt starts before the network is closed"
+for address in "own4 { 192.0.2.10 }" "own4 { 198.51.100.7 }" "own6 { 2001:db8::10 }"; do
+    grep -qF "add element inet amethystora ${address}" "${SAYS}/nft" || fail "${address} of this computer is reachable"
+done
+grep -qF 'ip daddr @own4 reject' "${SAYS}/nft" && grep -qF 'ip6 daddr @own6 reject' "${SAYS}/nft" || fail "the addresses are listed and not refused"
+grep -qF 'oif lo accept' "${SAYS}/nft" || fail "a refused connection is not told so: it waits until it times out"
+grep -qF '127.0.0.1' "${SAYS}/nft" && fail "loopback is the namespace's own"
 grep -q "^virtiofsd .*--shared-dir ${HOME}/project --readonly " "${CALLS}" || fail "the shared folder is writable"
 [[ "${line}" == *"-nodefaults"* && "${line}" == *"accel=kvm"* && "${line}" == *"-sandbox on,"* && "${line}" == *"stream,id=net0"* && "${line}" == *"vhost-user-fs-pci"* ]] || fail "qemu's arguments: ${line}"
 [[ "${line}" != *"hostfwd"* && "${line}" != *"-nic user"* ]] || fail "slirp, which reaches this computer"
 gone passt || fail "passt outlives the machine"
+gone pasta || fail "the namespace outlives the machine"
 gone virtiofsd || fail "virtiofsd outlives the machine"
 [[ -z "$(ls "${XDG_RUNTIME_DIR}/amethystora-vm")" ]] || fail "sockets are left behind"
 
@@ -119,6 +147,24 @@ gone virtiofsd || fail "virtiofsd outlives the machine"
 "${VM}" start fedora --no-network >/dev/null || fail "start with no network"
 grep -q '^passt' "${CALLS}" && fail "passt with --no-network"
 [[ "$(qemu_line)" != *"netdev"* && "$(qemu_line)" != *"virtio-net"* ]] || fail "a network card with --no-network"
+
+# A network that cannot be closed is not given
+touch "${SAYS}/nft-fails"
+: >"${CALLS}"
+"${VM}" start fedora >/dev/null 2>&1 && fail "started with a network that is open to this computer"
+grep -q '^passt \|^qemu-system' "${CALLS}" && fail "passt or the machine ran with no firewall"
+rm "${SAYS}/nft-fails"
+
+# An address this computer gets while the machine runs is closed too
+: >"${SAYS}/nft"
+echo 6 >"${SAYS}/qemu-sleep"
+"${VM}" start fedora >/dev/null 2>&1 &
+pid=$!
+sleep 1
+touch "${SAYS}/new-address"
+wait "${pid}"
+grep -qF 'add element inet amethystora own4 { 203.0.113.9 }' "${SAYS}/nft" || fail "a new address of this computer stays open"
+rm "${SAYS}/new-address" "${SAYS}/qemu-sleep"
 
 # A shared folder that has since become a link to somewhere else is not followed
 mv "${HOME}/project" "${HOME}/project.old"
@@ -146,35 +192,5 @@ rm "${SAYS}/qemu-sleep"
 [[ ! -e "$(state raw)" && -f "${ROOT}/disk.raw" ]] || fail "remove takes the overlay and leaves the base"
 "${VM}" remove raw >/dev/null 2>&1 && fail "removing what is not there"
 "${VM}" list --json | jq -e 'length == 1 and .[0].name == "fedora" and .[0].network' >/dev/null || fail "list"
-
-# --- ame dev record and replay (amethystora-dev-rr) -------------------------------------------------------------------
-RR="${DEV}/amethystora-dev-rr"
-if [[ -x "${RR}" ]]; then
-    printf '#!/usr/bin/bash\necho "rr $*" >>"${CALLS}"\n' >"${ROOT}/bin/rr"
-    chmod +x "${ROOT}/bin/rr"
-    sys() { # sys SCOPE VENDOR FAMILY LOCKDOWN
-        export AMETHYSTORA_DEV_SYSFS="${ROOT}/sys-$1-$2-$3"
-        mkdir -p "${AMETHYSTORA_DEV_SYSFS}/proc/sys/kernel/yama" "${AMETHYSTORA_DEV_SYSFS}/sys/kernel/security"
-        echo "$1" >"${AMETHYSTORA_DEV_SYSFS}/proc/sys/kernel/yama/ptrace_scope"
-        printf 'vendor_id\t: %s\ncpu family\t: %s\n' "$2" "$3" >"${AMETHYSTORA_DEV_SYSFS}/proc/cpuinfo"
-        echo "$4" >"${AMETHYSTORA_DEV_SYSFS}/sys/kernel/security/lockdown"
-    }
-    : >"${CALLS}"
-    sys 2 GenuineIntel 6 "[none] integrity"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- true 2>"${ROOT}/err" && fail "rr with debuggers refused"
-    grep -q "ame security kernel standard" "${ROOT}/err" || fail "the switch is not named"
-    sys 1 AuthenticAMD 25 "none [integrity] confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- true 2>"${ROOT}/err" && fail "rr on a locked-down AMD processor"
-    grep -q "Secure Boot" "${ROOT}/err" || fail "why it cannot work is not said"
-    grep -q '^rr ' "${CALLS}" && fail "rr ran where it cannot work"
-    sys 1 AuthenticAMD 25 "[none] integrity confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- -dashed arg >/dev/null || fail "record with lockdown off"
-    grep -qx "rr record -- -dashed arg" "${CALLS}" || fail "the command is not given to rr after --"
-    sys 1 GenuineIntel 6 "none [integrity] confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" replay >/dev/null || fail "replay on Intel"
-    grep -qx "rr replay " "${CALLS}" || grep -qx "rr replay" "${CALLS}" || fail "replay of the last trace"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" replay -x >/dev/null 2>&1 && fail "replay takes an option"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- >/dev/null 2>&1 && fail "record of nothing"
-fi
 
 exit "${failed}"

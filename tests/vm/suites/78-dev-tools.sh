@@ -43,7 +43,9 @@ printf 'services:\n  web:\n    ports:\n      - "80:8080"\n    volumes:\n      - 
 chown "${TEST_USER}:" "${WORK}/compose.yaml"
 OUT="$(in_session "cd '${WORK}' && ame dev doctor" 2>&1)"
 grep -q 'port 80' <<<"${OUT}" && ok "ame dev doctor reads the project it was run in" || not_ok "ame dev doctor reads the project it was run in" "${OUT}"
+if ! selinuxenabled; then skip "SELinux is off here: the mount it refuses"; else
 grep -q ':Z' <<<"${OUT}" && ok "and names the mount SELinux refuses" || not_ok "and names the mount SELinux refuses" "${OUT}"
+fi
 
 # --- Room back from old builds ------------------------------------------------------------------------------------------------
 as_user "mkdir -p '${WORK}/node_modules/pkg' && echo '{}' >'${WORK}/package.json' && head -c 100000 /dev/zero >'${WORK}/node_modules/pkg/f'"
@@ -57,7 +59,7 @@ if [[ -e /etc/systemd/coredump.conf.d/60-amethystora-off.conf ]]; then
     skip "crash dumps are off here"
 else
     as_user "cp /usr/bin/sleep '${WORK}/server'"
-    in_session "cd '${WORK}' && ./server 60 & P=\$!; sleep 1; kill -SEGV \$P; wait \$P" >/dev/null 2>&1
+    in_session "cd '${WORK}'; ./server 60 & P=\$!; sleep 1; kill -SEGV \$P; wait \$P" >/dev/null 2>&1
     if wait_for 60 bash -c "runuser -u '${TEST_USER}' -- env XDG_RUNTIME_DIR=/run/user/$(id -u "${TEST_USER}") ame dev crash last | grep -q server"; then
         ok "a crash of a project's program is known"
     else

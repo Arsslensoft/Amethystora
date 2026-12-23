@@ -1,6 +1,7 @@
 //! `ame dev ci`: the repository's own GitHub workflow (`act`) or GitLab pipeline (`gitlab-ci-local`), run in containers on this
 //! computer. The program that reads the repository runs in a sandbox that sees the repository read-only and, instead of the
-//! account's podman socket, the filter of docker.rs. Secrets come from the Vault for one run, into memory inside the sandbox.
+//! account's podman socket, the filter of docker.rs. Secrets come from the Vault for one run, into memory inside the sandbox,
+//! and only to a GitHub workflow.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
@@ -21,7 +22,7 @@ use crate::docker::Filter;
 use crate::util::{self, clean, say, tr, trf};
 
 const USAGE: &str =
-    "usage: ame dev ci [--gitlab] [--secret NAME[=ITEM]]... [WORKFLOW] [JOB]  (GitLab: [JOB]...)";
+    "usage: ame dev ci [--secret NAME[=ITEM]]... [WORKFLOW] [JOB]  |  ame dev ci --gitlab [JOB]...";
 /// Where act keeps the images of its runners
 const LABELS: [&str; 3] = ["ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04"];
 const MOST_WORKFLOWS: usize = 64;
@@ -108,6 +109,23 @@ fn workflows(repo: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Whether the run is GitHub's (act) or GitLab's. gitlab-ci-local puts every variable on the command line of `docker create`,
+/// where every program of this computer can read it, so no secret of the vault is given to it.
+pub fn pipeline(asked: &Asked, repo: &Path) -> Result<bool, String> {
+    let github = !asked.gitlab && !workflows(repo).is_empty();
+    if !github && !repo.join(".gitlab-ci.yml").is_file() {
+        return Err(tr(
+            "This repository has no .github/workflows and no .gitlab-ci.yml.",
+        ));
+    }
+    if !github && !asked.secrets.is_empty() {
+        return Err(tr(
+            "--secret does not work with a GitLab pipeline: gitlab-ci-local puts every variable on a command line, where other programs of this computer can read it. Nothing was run.",
+        ));
+    }
+    Ok(github)
+}
+
 /// The .secrets file act reads (godotenv): single quotes keep a value as it is; where that cannot, double quotes with escapes.
 /// None where neither would give act the same value.
 pub fn dotenv(secrets: &[(String, Zeroizing<String>)]) -> Option<Zeroizing<String>> {
@@ -189,6 +207,9 @@ fn secrets(wanted: &[(String, String)]) -> Result<Vec<(String, Zeroizing<String>
     let names: Vec<&str> = wanted.iter().map(|(name, _)| name.as_str()).collect();
     say(&tr(
         "The workflow can read a secret it is given and send it anywhere on the network.",
+    ));
+    say(&tr(
+        "While a job runs, Podman holds what it was given in its own files. The job's container is removed when the run ends.",
     ));
     if !util::confirm(&trf(
         "Give these to this run: {names}?",
@@ -316,6 +337,8 @@ pub fn bwrap(sandbox: &Sandbox) -> Vec<std::ffi::OsString> {
         ("DOCKER_HOST", "unix:///run/ci/api.sock"),
         // The engine behind the filter builds the classic way
         ("DOCKER_BUILDKIT", "0"),
+        // act asks api.nektosact.com for notices, with its version, the system and the processor, unless this is set
+        ("ACT_DISABLE_VERSION_CHECK", "1"),
     ] {
         add(&[&"--setenv", &name, &value]);
     }
@@ -369,7 +392,7 @@ pub fn act_args(runner: &str, workflow: Option<&str>, job: Option<&str>) -> Vec<
     args
 }
 
-pub fn gitlab_args(jobs: &[String], with_secrets: bool) -> Vec<String> {
+pub fn gitlab_args(jobs: &[String]) -> Vec<String> {
     let mut args: Vec<String> = [
         // Jobs run in containers: without these a job with no image runs on the computer itself, and the repository's own
         // .gitlab-ci-local-env may ask for that
@@ -383,9 +406,6 @@ pub fn gitlab_args(jobs: &[String], with_secrets: bool) -> Vec<String> {
     ]
     .map(String::from)
     .into();
-    if with_secrets {
-        args.push("--variables-file=/run/ci/secrets".into());
-    }
     args.extend(jobs.iter().cloned());
     args
 }
@@ -426,12 +446,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "Your whole home folder is a repository: ame dev ci would show all of it to the workflow. Run it in a project.",
         ));
     }
-    let github = !asked.gitlab && !workflows(&repo).is_empty();
-    if !github && !repo.join(".gitlab-ci.yml").is_file() {
-        return Err(tr(
-            "This repository has no .github/workflows and no .gitlab-ci.yml.",
-        ));
-    }
+    let github = pipeline(&asked, &repo)?;
     let (mut workflow, mut job) = (None, None);
     if github {
         for text in &asked.words {
@@ -470,14 +485,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Some(dotenv(&secrets).ok_or_else(|| {
                 tr("One of these secrets cannot be written the way act reads it.")
             })?)
-        } else if secrets.is_empty() {
-            None
         } else {
-            let map: serde_json::Map<String, Value> = secrets
-                .iter()
-                .map(|(n, v)| (n.clone(), Value::from(v.as_str())))
-                .collect();
-            Some(Zeroizing::new(Value::Object(map).to_string()))
+            None
         };
     let memory = match &file {
         Some(text) => Some(in_memory(text.as_bytes()).map_err(|e| e.to_string())?),
@@ -502,7 +511,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let socket = folder.0.join("api.sock");
     let listener = UnixListener::bind(&socket).map_err(|e| e.to_string())?;
     let filter = Filter::new(engine);
-    std::thread::spawn(move || filter.listen(listener));
+    let serving = filter.clone();
+    std::thread::spawn(move || serving.listen(listener));
 
     // One cache a repository, so that one project's cannot change what another runs
     let digest = Sha256::digest(repo.as_os_str().as_encoded_bytes());
@@ -536,18 +546,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
     command.args(bwrap(&sandbox)).arg(&program);
     match &runner {
         Some(runner) => command.args(act_args(runner, workflow, job)),
-        None => command.args(gitlab_args(&asked.words, memory.is_some())),
+        None => command.args(gitlab_args(&asked.words)),
     };
-    // Ctrl+C is the program's to answer (it stops its containers); this one stays to tidy up
-    // SAFETY: ignoring a signal, and putting the default back in the child before it runs
+    // Ctrl+C and a closed terminal are the program's to answer (it stops its containers); this one stays to tidy up
+    // SAFETY: ignoring signals, and putting the defaults back in the child before it runs
     unsafe {
         libc::signal(libc::SIGINT, libc::SIG_IGN);
+        libc::signal(libc::SIGHUP, libc::SIG_IGN);
         command.pre_exec(|| {
             libc::signal(libc::SIGINT, libc::SIG_DFL);
+            libc::signal(libc::SIGHUP, libc::SIG_DFL);
             Ok(())
         });
     }
-    let status = command.status().map_err(|e| e.to_string())?;
+    let status = command.status();
+    if !secrets.is_empty() && !filter.sweep() {
+        say(&tr(
+            "A container of this run could not be removed, so Podman may still hold a secret in its files. Look with: podman ps -a",
+        ));
+    }
+    let status = status.map_err(|e| e.to_string())?;
     if let Some(state) = &state {
         say(&trf(
             "Artifacts and logs of the jobs are in {folder}",

@@ -2,7 +2,7 @@
 
 import re
 
-from common import PROXY_TACTIC, LIMIT, Skip, env_files, git_config, image_copy, ini, redact, tilde, variables, Report
+from common import PROXY_TACTIC, LIMIT, Skip, env_files, expand, git_config, image_copy, ini, redact, tilde, variables, Report
 
 PROXY_VARIABLES = [n for name in ("http_proxy", "https_proxy", "all_proxy", "ftp_proxy", "no_proxy") for n in (name, name.upper())]
 # What the image policy of an organisation sets (amethystora-image-policy): read from the image's own copy under
@@ -32,13 +32,15 @@ class Proxy:
             return None
         return self.report.file(self.tree, rel, limit)
 
-    def found(self, where, key, value, words=None, level="normal", date=""):
+    def found(self, where, key, value, words=None, level="normal", date="", known=True):
         value = redact(value)[:300]
         if value.removeprefix("http://") in self.policy:
             return
         path = where if where.startswith(("/", "NetworkManager")) else self.tree.path(where)
         shown = tilde(path, self.report.home)
         text = words or f"{shown} sets {key} to {value}"
+        if not known:
+            text += ", which cannot be worked out without running it"
         if date:
             text += f" (file of {date})"
         self.report.add(f"{path}\0{key}\0{value}", text, level=level, allow=f"{path} {key} {value}", where=path)
@@ -48,8 +50,9 @@ class Proxy:
             got = self.read(rel)
             if got:
                 for line, name, value in variables(got[0], PROXY_VARIABLES):
-                    if value and not value.startswith("$"):
-                        self.found(rel, name, value, level="quiet" if name.lower() == "no_proxy" else "normal", date=got[1])
+                    if value:
+                        self.found(rel, name, value, level="quiet" if name.lower() == "no_proxy" else "normal", date=got[1],
+                                   known=expand(value, "" if self.system else self.report.home)[1])
 
     def git(self):
         for rel, line, section, sub, key, value in git_config(self.report, self.tree, self.system):

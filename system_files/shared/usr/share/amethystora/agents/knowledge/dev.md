@@ -39,7 +39,8 @@ nothing; `--pull` and `--deep` fetch an image and are the person's. The playbook
 window; `new windows --iso FILE` installs a system the person supplies; `open NAME`, `stop NAME`, `remove NAME`, `list
 --json`. Only `list` is yours to run; the rest download, open windows or delete disks: hand the command over with `run`.
 No libvirt and no group: QEMU runs as the person. A shared folder is read-only at `/mnt/share`; the home folder whole and
-hidden folders are refused. The guest reaches the network but not this computer's own services. Closing the window ends
+hidden folders are refused. The guest reaches the network but not this computer's own services, on any of its
+addresses. Closing the window ends
 it. "Cannot start: virtualization is not available" means it is off in the firmware settings. On the base image the
 command answers that it belongs to the developer image.
 
@@ -97,8 +98,8 @@ the command over with `run`. On the base image each answers one line.
 - `ame dev container up|shell|editor [FOLDER]` runs a devcontainer.json with rootless podman, after showing what it runs or
   reaches on the computer. `initializeCommand` runs on the computer: warn about it.
 - `ame dev ci [WORKFLOW] [JOB]` runs GitHub workflows (act) or the GitLab pipeline here in containers;
-  `--secret NAME` passes a vault password for one run. Jobs get no host folders, no privilege and no container socket, so
-  a job that needs Docker inside Docker fails here.
+  `--secret NAME` passes a vault password for one run, to GitHub workflows only (refused with GitLab). Jobs get no host folders, no privilege and no container socket, so
+  a job that needs Docker inside Docker fails here. No image is built (an action with a Dockerfile is refused).
 - `ame dev names on` once (administrator), then `ame dev name shop 5174` for https://shop.localhost; the browser trusts it
   after `ame vault tls trust browsers on`. Go does not resolve `*.localhost`.
 - `ame dev share PORT` opens the website they are building on their phone: a local server, shown to the phone on the same

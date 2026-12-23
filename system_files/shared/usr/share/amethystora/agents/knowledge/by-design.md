@@ -212,7 +212,8 @@ only. Confirm: `ame security ipv6-privacy`, `ame security bluetooth-privacy`. Ch
 ### An app's connection hangs for half a minute, or is refused (only with ask before connect)
 
 Symptom: the first connection of an app takes 30 seconds, or an app cannot connect while others can. Confirm:
-`ame security ask-before-connect list` shows a block for it, or the pill showed a question nobody answered. Change:
+the user looks for a block of it in Security's Network page (or runs `ame security ask-before-connect list`, which
+you do not: it names the hosts they reached), or says the pill showed a question nobody answered. Change:
 `ame security ask-before-connect forget KEY` or `off` (the user's to run).
 
 ### A network disconnects right after joining (only with the network guard and net-response away or always)

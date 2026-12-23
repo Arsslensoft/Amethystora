@@ -93,6 +93,7 @@ profile *ARGS:
     @/usr/libexec/amethystora-dev-profile "$@"
 
 # Stop a secret before it is committed: every commit, in every repository, is looked at for keys and private keys before git makes it. ACTION: on, off, status, or allow HASH for a value that is no secret (developer image)
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 secrets *ARGS:
@@ -200,7 +201,7 @@ container *ARGS:
     [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev container"
     exec /usr/libexec/amethystora-dev-project container "$@"
 
-# Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give it a password of the vault for this run, --gitlab for the GitLab one
+# Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give a GitHub workflow a password of the vault for this run, --gitlab for the GitLab one
 [no-cd]
 [no-exit-message]
 [positional-arguments]

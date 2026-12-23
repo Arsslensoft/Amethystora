@@ -8,7 +8,7 @@ remove is named. Nothing here edits a file.
 
 import re
 
-from common import PROXY_TACTIC, TRUST_TACTIC, env_files, git_config, image_copy, ini, redact, tilde, unquote, variables, Report
+from common import PROXY_TACTIC, TRUST_TACTIC, env_files, expand, git_config, image_copy, ini, redact, tilde, unquote, variables, Report
 
 OFF = ("false", "no", "off", "0")
 ON = ("true", "yes", "on", "1")
@@ -24,6 +24,8 @@ VARIABLES = {
     "UV_INSECURE_HOST": lambda v: v != "",
     "MAVEN_OPTS": lambda v: "securitymode=insecure" in v.lower().replace("-d", ""),
 }
+# The variables of these switch a check off by one exact value, so one that only a shell can work out is said as such
+BY_VALUE = ("NODE_TLS_REJECT_UNAUTHORIZED", "GOSUMDB", "PYTHONHTTPSVERIFY", "ANSIBLE_HOST_KEY_CHECKING")
 SAFE_SECTION = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 
 
@@ -71,6 +73,9 @@ class Checks:
                     scoped = name in ("GOINSECURE", "UV_INSECURE_HOST") and "*" not in value
                     self.found(rel, line, name, redact(value)[:80],
                                f"sets {name}={redact(value)[:80]}, which skips a check", scoped, None, got[1])
+                elif name in BY_VALUE and not expand(value, "" if self.system else self.report.home)[1]:
+                    self.found(rel, line, name, redact(value)[:80], f"sets {name}={redact(value)[:80]}, which cannot be "
+                               "worked out without running it: it may skip a check", False, None, got[1])
 
     def keyed(self, rel, keys, words, fix=None, scoped=lambda section, key: False):
         """An INI-like file: KEYS maps a key to the test of its value."""

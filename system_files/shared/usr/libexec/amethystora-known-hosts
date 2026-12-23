@@ -7,7 +7,8 @@
 #
 # It must never cost ssh a connection: ssh ends the connection when it fails, so it exits 0 whatever happens. ssh
 # runs it up to three times a connection, so it does its work with the shell alone (-p: no BASH_ENV, no exported
-# functions) and forks ssh-keygen only for a key your files do not hold.
+# functions), and forks only grep, for a file of yours too long for the shell, and ssh-keygen, for a key your files do
+# not hold.
 export LC_ALL=C
 # No globbing: a line of a file is split into its fields by the shell itself, with nothing forked
 set -f
@@ -39,10 +40,16 @@ fi
 
 # The files ssh reads by itself. A key one of them holds for this host is one you have accepted, and ssh takes it
 # whatever this image ships: no word then. A host of your own, whose key your files hold, goes no further
-saved=0 named=()
+saved=0 named=() long=()
 for file in "${HOME}/.ssh/known_hosts" "${HOME}/.ssh/known_hosts2" /etc/ssh/ssh_known_hosts; do
     [[ -r "${file}" ]] || continue
-    mapfile -t lines <"${file}"
+    # The shell reads a short file with nothing forked. A long one is left to grep and ssh-keygen: the shell would
+    # take tens of milliseconds over it
+    mapfile -t -n 201 lines <"${file}"
+    if ((${#lines[@]} > 200)); then
+        long+=("${file}")
+        continue
+    fi
     all=" ${lines[*]} "
     [[ "${all}" == *" ${key} "* ]] && saved=1
     # Only a file that may name this host (by name, a pattern or a hashed name) is worth asking ssh-keygen about:
@@ -50,7 +57,14 @@ for file in "${HOME}/.ssh/known_hosts" "${HOME}/.ssh/known_hosts2" /etc/ssh/ssh_
     # (a regular expression, which bash matches several times faster than a pattern on a long file)
     [[ "${all}" =~ [\ ,]"${host}"[\ ,]|'|1|'|[*?] ]] && named+=("${file}")
 done
+if ((${#long[@]})); then
+    grep -qsF -e " ${key}" -- "${long[@]}" && saved=1
+fi
 [[ "${saved}" == 0 || "${offers}" == 1 ]] || exit 0
+# The same test as above for the long ones, asked only now: your own host with its key saved has gone by one grep
+for file in "${long[@]}"; do
+    grep -qsF -e "${host} " -e "${host}," -e '|1|' -e '*' -e '?' -- "${file}" && named+=("${file}")
+done
 
 # Whether your files hold this key, or another of its type, for this host (hashed names too, which ssh-keygen reads)
 changed=0

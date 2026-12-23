@@ -190,7 +190,9 @@ A small device in a port of a locked computer can present itself as a network ca
 network. So a network adapter on a USB or Thunderbolt port that appears while every screen is locked is not used.
 When you unlock, an adapter this machine has used before is used at once, and for a new one a notice asks:
 **Use it** or **Leave it off**. Unplugging it and plugging it in again while unlocked uses it too. A text console you
-are logged in to counts as unlocked, and a machine with nothing on screen holds nothing.
+are logged in to counts as unlocked, and a machine with nothing on screen holds nothing. An adapter you were using that
+drops out and is back in the same port within 15 seconds, as after a driver reset or a resume, is not held, so that a
+computer you reach over the network stays reachable.
 `ame security adapter-hold off` turns it off and lets go of every adapter held.
 
 To know which adapters you have used, the machine keeps their maker, model and hardware address in a list only root

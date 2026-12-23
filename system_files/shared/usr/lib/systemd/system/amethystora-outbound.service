@@ -12,11 +12,24 @@ ExecCondition=/usr/libexec/amethystora-security-config --is CONNECT_ASK watch as
 # The first packet of each new connection goes to the service's queue, and passes while nothing reads it
 ExecStartPre=/usr/sbin/nft -f /usr/share/amethystora/outbound/amethystora-outbound.nft
 ExecStartPre=/usr/bin/touch /run/amethystora-outbound.active
+# Ready once its socket is there: a restart returns when the shell can connect
+Type=notify
 ExecStart=/usr/libexec/amethystora-outbound serve
 # Guard cleanup so that a skipped start does not run nft to delete a table never loaded
-ExecStopPost=-/usr/bin/bash -c '[[ -e /run/amethystora-outbound.active ]] && { /usr/bin/rm -f /run/amethystora-outbound.active; /usr/sbin/nft delete table inet amethystora-outbound; } || true'
+ExecStopPost=-/usr/bin/bash -c '[[ -e /run/amethystora-outbound.active ]] && { /usr/bin/rm -f /run/amethystora-outbound.active /run/amethystora-outbound/socket; /usr/sbin/nft delete table inet amethystora-outbound; } || true'
+# Run at every stop, a skipped start among them: with CONNECT_ASK=off, what each app reached and the answers given are
+# deleted; always, what a deleted account left
+ExecStopPost=-/usr/libexec/amethystora-outbound tidy
 Restart=on-failure
 RestartSec=2
+# A service that hangs would hold every new connection: the main loop says it is alive, and one that stops saying so is
+# killed, which closes the queue (new connections pass) and takes the table away. The manager's watchdog rather than an
+# alarm() of the program's own, which cannot end one that was stopped while it slept; it runs only while the service
+# does, that is with CONNECT_ASK on. Ten seconds: a connection that waited is sent again and passes well within twenty.
+# Killed outright, so that no core dump keeps the hosts it had in memory.
+WatchdogSec=10
+WatchdogSignal=SIGKILL
+LimitCORE=0
 
 RuntimeDirectory=amethystora-outbound
 RuntimeDirectoryMode=0755

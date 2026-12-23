@@ -3,10 +3,11 @@
 # on ports the machine calls removable (Thunderbolt) are looked at; amethystora-adapter-hold says which are held,
 # and nothing is until the machine has started up (amethystora-adapter-hold-arm.service).
 SUBSYSTEM!="net", GOTO="amethystora_hold_end"
-ACTION=="remove", ENV{IFINDEX}=="?*", RUN+="/usr/bin/rm -f /run/amethystora/adapter-hold/held/$env{IFINDEX}"
+# Only an adapter the helper was asked about left a file, so nothing runs for any other interface that goes
+ACTION=="remove", ENV{IFINDEX}=="?*", TEST=="/run/amethystora/adapter-hold/here/$env{IFINDEX}", RUN+="/usr/libexec/amethystora-adapter-hold gone"
 ACTION=="remove", GOTO="amethystora_hold_end"
-# A held adapter stays held through the renaming and every later event
-ACTION!="add", IMPORT{db}="NM_UNMANAGED"
+# A held adapter stays held through the renaming and every later event, until it is let go
+ACTION!="add", TEST=="/run/amethystora/adapter-hold/held/$env{IFINDEX}", IMPORT{db}="NM_UNMANAGED"
 # ...and only one just plugged in is asked about: an IMPORT that finds nothing would skip a GOTO on its line
 ACTION!="add", GOTO="amethystora_hold_end"
 ENV{DEVTYPE}=="gadget", GOTO="amethystora_hold_end"
