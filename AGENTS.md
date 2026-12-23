@@ -798,6 +798,21 @@ in `amethystora-ips.nft`, and the fail-open, exception and stream settings
 `build_files/shared/ips-config.py` writes into the configuration it derives from the package's. Keep it
 that way: a failure must cost inspection, never the network.
 
+Ask before apps connect (`CONNECT_ASK` off, watch or ask; `apps/outbound`, `amethystora-outbound.service`,
+`modules/outbound.js`) holds these invariants. Only a connection's first packet is queued (`nft` table
+`inet amethystora-outbound`, output at filter + 15: after the tunnel's drops, before network protection at + 20,
+firewalld untouched), with `bypass` and fail-open, so established traffic costs nothing and a service that is
+gone blocks nothing; a packet waiting when it dies is dropped by the kernel and sent again (TCP) or lost (one
+datagram). An allowed flow is marked with conntrack label 127, never a conntrack mark, which is network
+protection's. A program in a terminal, a system account and loopback are never asked about; nothing waits with no
+shell listening (signed out, locked, the pill off) or past 30 s. Only GNOME Shell of the account asked about may
+answer (the kernel's peer credentials and `/proc/PID/exe`, which stops a mistake and a simple forgery, not a program of
+the same account that loads itself into a shell), only root forgets a rule, and the agent may watch and
+ask but never turn it off, answer or forget (`never.rs`). The card names an app as certain only for a Flatpak; no
+desktop file of the account's is read. No host or address goes to the journal. The rules and the unit are tested
+by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
+queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.
+
 **The locked session** (`plans/done/PLAN-locked-session.md`): the system disk cannot close while the
 session is only locked, so two things come close. `ame security usb locked`, USB protection's third state
 beside `off` and `on`, is GNOME's own lock-screen USB protection: gnome-settings-daemon's plugin, in every
