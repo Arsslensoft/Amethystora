@@ -133,4 +133,7 @@ done
 # image at hand): then this line becomes [[ "$UNEXPECTED" == 0 ]]
 [[ "$UNEXPECTED" == 0 ]] || echo "::warning::01-tests-dx.sh: the list of privileged programs is not complete"
 
+# The developer commands (ame dev ...): each helper against stand-ins of its own (their tests say what)
+bash /ctx/build_files/shared/test-dev-clean.sh
+
 echo "::endgroup::"

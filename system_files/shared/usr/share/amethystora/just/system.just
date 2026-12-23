@@ -470,6 +470,7 @@ free-space:
     apps="$(jq -r .apps <<<"${found}" | numfmt --to=iec)"
     trash="$(jq -r .trash <<<"${found}" | numfmt --to=iec)"
     echo "$(eval_gettext "Old app versions and caches: \${apps}")"
+    if [[ "$(jq -r .dev_clean <<<"${found}")" == true ]]; then echo "$(gettext "ame dev clean lists what your projects can build again.")"; fi
     days="$(jq -r .trash_days <<<"${found}")"
     if [[ "${days}" == null ]]; then
         echo "$(gettext "The trash stays until you empty it, so none of it counts.")"

@@ -16,3 +16,17 @@ ports *ARGS:
 [positional-arguments]
 gpu *ARGS:
     @/usr/libexec/amethystora-gpu-compute "$@"
+
+# Which folders count as your projects, for ame dev clean, doctor and the crash card: every folder under your home with a .git, or only those you add. ACTION: list, add PATH or remove PATH (developer image)
+[no-exit-message]
+[positional-arguments]
+projects *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-projects ]] || exec /usr/libexec/amethystora-dx-only "ame dev projects"
+    @/usr/libexec/amethystora-dev-projects "$@"
+
+# Room back from old builds: the folders in your projects that a build makes again (node_modules, target, .venv and the like), oldest project first; only the ones you tick are deleted, and each tool's own cache on a yes. PATH: one folder instead of all (--json to list for a program) (developer image)
+[no-exit-message]
+[positional-arguments]
+clean *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-clean ]] || exec /usr/libexec/amethystora-dx-only "ame dev clean"
+    @/usr/libexec/amethystora-dev-clean "$@"
