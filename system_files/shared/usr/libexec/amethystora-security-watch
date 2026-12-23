@@ -82,6 +82,8 @@ AUDIT_OWN=" exec-watch agent-clis credentials decoy injection "
 # The most different things one key says in a run; what comes past it is counted in one finding of its own
 AUDIT_CAP=300
 TEXT=/usr/libexec/amethystora-security-text
+# What tells a fire drill's findings from real ones; absent, nothing is taken for a drill
+[[ -r /usr/libexec/amethystora-drill-mark ]] && source /usr/libexec/amethystora-drill-mark
 
 [[ "${EUID}" -eq 0 || "${1:-}" == --keys ]] || { echo "${0##*/} needs root." >&2; exit 77; }
 
@@ -203,6 +205,10 @@ add() {
     done
     # What the owner allowed is kept, marked, and builds no chain of steps (CHAINS)
     [[ "${ALLOWED_HIT}" == 1 ]] && { facts+=(--arg allowed yes); step=""; }
+    # One of `ame security drill`'s own harmless stand-ins (amethystora-drill-mark): kept, labelled, never said
+    if [[ -e "${ROOT}/run/amethystora/drill" ]] && drill_labels "${key}" "${account}" "${text}" 2>/dev/null; then
+        facts+=(--arg drill "${level}"); level=quiet; step=""; text="Drill: ${text}"
+    fi
     ALLOWED_HIT=0 ROUTINE=0
     STEPS+=("${step}")
     FINDINGS+=("$(jq -nc --arg id "${NOW}-${#FINDINGS[@]}" --argjson time "${NOW}" --arg level "${level}" \

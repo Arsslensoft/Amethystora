@@ -73,6 +73,9 @@ if systemctl is-enabled incus-workaround.service 2>/dev/null | grep -q "^enabled
     exit 1
 fi
 
+# `ame security drill` against a stand-in machine with the real watcher
+bash /ctx/build_files/shared/test-drill.sh /usr
+
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
 ALLOWED_PRIVILEGED=(

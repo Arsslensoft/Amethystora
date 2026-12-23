@@ -65,6 +65,7 @@ integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
 integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
+integration	bash $CTX/build_files/shared/test-drill.sh $CTX/system_files/dx/usr
 integration	bash $CTX/build_files/shared/test-bookmarks.sh
 integration	bash $CTX/build_files/shared/test-boot-guard.sh
 integration	bash $CTX/build_files/shared/test-boot-perf.sh

@@ -1242,6 +1242,12 @@ events ACTION="":
     # Seen is seen: what was just shown stops being new, for the report and the next login
     sudo /usr/libexec/amethystora-security-watch --seen
 
+# The developer image's: set off each alarm with a harmless stand-in of the image's own, and say which spoke
+drill:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-drill ]] || exec /usr/libexec/amethystora-dx-only "ame security drill"
+    exec /usr/libexec/amethystora-drill run
+
 # Connections network protection blocked or noticed, and how to allow one again
 [positional-arguments]
 connections ACTION="" RULE="":
