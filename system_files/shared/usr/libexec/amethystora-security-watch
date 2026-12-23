@@ -157,8 +157,8 @@ forget_networks() {
     local names pairs file kept=("${HISTORY}" "${STATE}/net-guard.jsonl" "${STATE}/net-guard.jsonl.reading")
     names="$(jq -Rn '[inputs | select(length > 0)]')" || return
     [[ "${names}" != "[]" ]] || return 64
-    # A finding of the network's says which network it was on (net.sh): only its sentence is changed, never another
-    # that happens to hold the same word
+    # A finding of the network's says which network it was on (net.sh): its sentence is changed, and what the allowlist
+    # would take, which names it too, goes. Never another finding, that happens to hold the same word
     local hit='((.network? // "") as $n | $n != "" and ($names == ["all"] or ($names | index($n)) != null))'
     local scrub='def scrub: .network as $n | .text | split($n) | join("a forgotten network");'
     # Each sentence that names one, and the same sentence without: other files hold the sentence alone
@@ -178,7 +178,7 @@ forget_networks() {
     for file in "${kept[@]}"; do
         rewrite "${file}" ". as \$raw | (fromjson? // null) as \$f
             | if \$f == null then \$raw
-              else \$f | (if ${hit} then (if .text then .text = scrub else . end) | del(.network) else . end) | tojson
+              else \$f | (if ${hit} then (if .text then .text = scrub else . end) | del(.network, .allow) else . end) | tojson
               end" || return
     done
     for file in "${UNREAD}" "${STATE}"/held-*; do
@@ -3524,7 +3524,7 @@ read_accounts() {
 NET_CONFIG=/usr/libexec/amethystora-net-config
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET_CONFIG:-}" ]] && NET_CONFIG="${AMETHYSTORA_WATCH_NET_CONFIG}"
 read_net_machine() {
-    local key mode modes="" out seen first id level tactic text allow cut
+    local key mode modes="" out seen first id level tactic text allow network cut
     for key in NET_PROXY NET_TRUST NET_CHECKS; do
         mode="${READERS[${key}]}"
         if [[ "${SETTING[${key}]:-off}" == off ]]; then
@@ -3536,7 +3536,7 @@ read_net_machine() {
     [[ -n "${modes}" ]] || return 0
     out="$(timeout 60 "${NET_CONFIG}" machine "${modes}" 2>/dev/null | head -c 4194304 |
         jq -Rrc 'fromjson? | select(type == "object" and (.mode | type == "string"))
-            | [.mode, (.id // ""), (.level // "normal"), (.tactic // "-"), (.text // ""), (.allow // ""), (.done // "")]
+            | [.mode, (.id // ""), (.level // "normal"), (.tactic // "-"), (.text // ""), (.allow // ""), (.done // ""), (.network // "")]
             | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")')"
     for key in NET_PROXY NET_TRUST NET_CHECKS; do
         mode="${READERS[${key}]}"
@@ -3555,12 +3555,14 @@ read_net_machine() {
         first=false
         [[ -e "${seen}" ]] || first=true
         MODE="${SETTING[${key}]}"
-        while IFS=$'\x1f' read -r _ id level tactic text allow _; do
+        while IFS=$'\x1f' read -r _ id level tactic text allow _ network; do
             [[ -n "${id}" && "${first}" == false ]] && ! grep -qxF -- "${id}" "${seen}" || continue
             [[ "${level}" =~ ^(critical|normal|quiet)$ ]] || level=normal
             [[ "${ACCOUNT_TACTICS}" == *" ${tactic// /-} "* ]] || tactic=-
             [[ -n "${allow}" ]] && allowed "${mode}" "${allow}" && { level=quiet; ALLOWED_HIT=1; }
             add "${level}" "${mode}" - "${tactic}" "${text}" ${allow:+"allow=${allow}"}
+            # Beside it, as net.sh keeps the guard's: `ame security network forget` finds the finding by it
+            [[ -z "${network}" ]] || FINDINGS[-1]="$(jq -c --arg network "${network}" '. + {$network}' <<<"${FINDINGS[-1]}")"
         done < <(grep -F -- "${mode}"$'\x1f' <<<"${out}")
         MODE=on
         awk -F $'\x1f' -v m="${mode}" '$1 == m && $2 != "" { print $2 }' <<<"${out}" >"${seen}"

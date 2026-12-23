@@ -539,12 +539,15 @@ tunnel_apply() {
     } 9>&- &
 }
 
+# nmcli reads this one number as hexadecimal, with or without the 0x: 51873 would be written as 333939
+write_mark() { nm connection modify uuid "$1" wireguard.fwmark "$(printf '0x%x' "$2")"; }
+
 # The fwmark a profile had before it became the tunnel's, back in it
 restore_mark() {
     local uuid mark
     [[ -f "${NET_STATE}/tunnel-fwmark" ]] || return 0
     read -r uuid mark <"${NET_STATE}/tunnel-fwmark"
-    [[ "${uuid}" =~ ${UUID_SHAPE} && "${mark}" =~ ^[0-9]+$ ]] && nm connection modify uuid "${uuid}" wireguard.fwmark "${mark}" 2>/dev/null
+    [[ "${uuid}" =~ ${UUID_SHAPE} && "${mark}" =~ ^[0-9]+$ ]] && write_mark "${uuid}" "${mark}" 2>/dev/null
     rm -f "${NET_STATE}/tunnel-fwmark"
 }
 
@@ -554,7 +557,7 @@ set_mark() {
     [[ "${mark%% *}" =~ ^(0x[0-9a-fA-F]+|[0-9]+)$ ]] && mark=$((${mark%% *})) || mark=0
     ((mark != WIREGUARD_MARK)) || return 0
     store "${NET_STATE}/tunnel-fwmark" <<<"${uuid} ${mark}" || return 1
-    nm connection modify uuid "${uuid}" wireguard.fwmark "${WIREGUARD_MARK}"
+    write_mark "${uuid}" "${WIREGUARD_MARK}"
 }
 
 write_tunnel_conf() {

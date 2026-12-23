@@ -102,7 +102,9 @@ if [[ "${SUITE_PHASE}" == 2 ]]; then
     check "a file system is made on the stick" sh -c "mkfs.vfat --mbr=n -I '${DEV}' >/dev/null && udevadm settle && sleep 5 && mount '${DEV}' /run/vmlab-stick"
     echo vmlab-secret-words >/run/vmlab-stick/secret.txt
     sync
-    check "the words are on the stick" grep -q vmlab-secret-words "${DEV}"
+    # Read from the drive itself: the kernel's cache of it can hold what was there before
+    words() { dd if="${DEV}" bs=1M iflag=direct status=none | grep -c vmlab-secret-words; }
+    same "the words are on the stick" "$(words)" 1
     out="$(session_terminal 120 "${SUDO[@]}" -- ame security erase "${DEV}")"
     [[ "${out}" == *"is mounted at"* ]] && ok "a mounted drive is refused" || not_ok "a mounted drive" "${out}"
     # The session may have mounted it too
@@ -117,7 +119,7 @@ if [[ "${SUITE_PHASE}" == 2 ]]; then
     out="$(session_terminal 300 "${SUDO[@]}" "model to erase it: " "${MODEL}"$'\r' "serial number: " "SE-1"$'\r' -- ame security erase "${DEV}")"
     status=$?
     same "the stick is erased" "${status}" 0
-    same "its words are gone" "$(grep -c vmlab-secret-words "${DEV}")" 0
+    same "its words are gone" "$(words)" 0
     check "a record of an overwrite that passed is kept" jq -e '.method == "overwrite" and .result == "pass"' "${HOME_TEST}"/.local/share/amethystora/erase/*.json
     ((status == 0)) || not_ok "the erase" "${out}"
     rmdir /run/vmlab-stick

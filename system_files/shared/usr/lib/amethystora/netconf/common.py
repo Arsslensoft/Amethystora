@@ -181,8 +181,9 @@ class Report:
         self.found = {}
         self.cache = {}
 
-    def add(self, subject, text, level="normal", allow="", fix=None, where=""):
-        """SUBJECT is what makes this the same finding next time: it must not hold a credential."""
+    def add(self, subject, text, level="normal", allow="", fix=None, where="", network=""):
+        """SUBJECT is what makes this the same finding next time: it must not hold a credential. NETWORK is the network
+        the words name, so that forgetting it takes the name out of the history."""
         digest = sha256(f"{self.mode}\0{subject}".encode("utf-8", "backslashreplace")).hexdigest()[:16]
         ident = f"{self.mode}:{digest}"
         if ident in self.found or len(self.found) >= 500:
@@ -194,6 +195,8 @@ class Report:
             record["fix"] = fix
         if where:
             record["where"] = clean(where)
+        if network:
+            record["network"] = clean(network)
         self.found[ident] = record
 
     def skipped(self, path, why):

@@ -238,6 +238,14 @@ printf 'Canary-Cafe\n' | part --forget-network
 ! grep -rqF Canary-Cafe "${R}" || fail "forgotten, and still named in: $(grep -rlF Canary-Cafe "${R}")"
 grep -qF "The router of a forgotten network was replaced" "${HISTORY}" || fail "the finding itself is gone"
 grep -qF "The router of Office was replaced" "${HISTORY}" || fail "another network is forgotten too"
+# What a network offered names it as well, in its words and in what the allowlist would take
+stand_in net-config 'printf "%s\n" "{\"mode\":\"net-proxy\",\"id\":\"net-proxy:0123456789abcdef\",\"level\":\"normal\",\"tactic\":\"Command and Control\",\"text\":\"The network Canary-Bar offers a proxy script: http://192.0.2.1/wpad.dat\",\"allow\":\"NetworkManager/Canary-Bar wpad http://192.0.2.1/wpad.dat\",\"network\":\"Canary-Bar\"}" "{\"mode\":\"net-proxy\",\"done\":\"yes\"}"'
+: >"${STATE}/net-guard.readers"
+part >/dev/null
+grep -F 'NetworkManager/Canary-Bar' "${HISTORY}" | jq -e '.network == "Canary-Bar"' >/dev/null || fail "a network's proxy is not kept with its network"
+printf 'Canary-Bar\n' | part --forget-network
+! grep -rqF Canary-Bar "${R}" || fail "forgotten, and its proxy still names it in: $(grep -rlF Canary-Bar "${R}")"
+grep -qF "The network a forgotten network offers a proxy script" "${HISTORY}" || fail "the proxy finding itself is gone"
 echo all | part --forget-network
 ! grep -rqF Office "${R}" || fail "forget all leaves a name in: $(grep -rlF Office "${R}")"
 

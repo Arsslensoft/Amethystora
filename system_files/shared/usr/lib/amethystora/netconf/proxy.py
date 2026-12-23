@@ -32,7 +32,7 @@ class Proxy:
             return None
         return self.report.file(self.tree, rel, limit)
 
-    def found(self, where, key, value, words=None, level="normal", date="", known=True):
+    def found(self, where, key, value, words=None, level="normal", date="", known=True, network=""):
         value = redact(value)[:300]
         if value.removeprefix("http://") in self.policy:
             return
@@ -43,7 +43,7 @@ class Proxy:
             text += ", which cannot be worked out without running it"
         if date:
             text += f" (file of {date})"
-        self.report.add(f"{path}\0{key}\0{value}", text, level=level, allow=f"{path} {key} {value}", where=path)
+        self.report.add(f"{path}\0{key}\0{value}", text, level=level, allow=f"{path} {key} {value}", where=path, network=network)
 
     def environment(self):
         for rel in env_files(self.tree, self.system):
@@ -207,9 +207,9 @@ class Proxy:
         the addresses a lease offered."""
         for uuid, (name, pac) in sorted(profiles.items()):
             self.found(f"NetworkManager/{uuid}", "proxy.pac-url", pac or "auto",
-                       f"The network profile {name} takes a proxy from {redact(pac) if pac else 'the network'}")
+                       f"The network profile {name} takes a proxy from {redact(pac) if pac else 'the network'}", network=name)
         for name, url in sorted(wpad.items()):
-            self.found(f"NetworkManager/{name}", "wpad", url, f"The network {name} offers a proxy script: {redact(url)}")
+            self.found(f"NetworkManager/{name}", "wpad", url, f"The network {name} offers a proxy script: {redact(url)}", network=name)
 
     def system_files(self):
         self.keyed("etc/dnf/dnf.conf", {"proxy"})

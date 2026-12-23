@@ -67,7 +67,13 @@ case "$1 $2" in
         uuid="$4"; shift 4
         echo "modify ${uuid} $*" >>"${STATE}/calls"
         [[ -e "${STATE}/modify-fails" ]] && exit 1
-        while (($# > 1)); do printf '%s' "$2" >"${dir}/${uuid}/$1"; shift 2; done ;;
+        while (($# > 1)); do
+            value="$2"
+            # As nmcli does: read as hexadecimal whatever it looks like, and shown so
+            [[ "$1" != wireguard.fwmark ]] || printf -v value '0x%x' "$((16#${value#0x}))"
+            printf '%s' "${value}" >"${dir}/${uuid}/$1"
+            shift 2
+        done ;;
     "connection up")
         echo "up $4" >>"${STATE}/calls"
         [[ ! -e "${STATE}/up-fails" ]] ;;
@@ -341,7 +347,7 @@ printf '10.9.0.1' >"${STATE}/nm/${WG}/ipv4.dns"
 forget
 "${HOLD}" switch tunnel on "nm:Work" no >/dev/null || fail "tunnel on"
 grep -qx "tunnel=nm:${WG}" "${ROOT}/etc/amethystora/tunnel.conf" || fail "tunnel.conf: $(cat "${ROOT}/etc/amethystora/tunnel.conf")"
-[[ "$(property "${WG}" wireguard.fwmark)" == 51873 ]] || fail "the tunnel's mark was not set"
+[[ "$(property "${WG}" wireguard.fwmark)" == 0xcaa1 ]] || fail "the tunnel's mark was not set"
 grep -q '^systemctl enable amethystora-tunnel-early.service' <<<"$(calls)" || fail "the block is not loaded at start: $(calls)"
 grep -q '^systemctl --no-block restart amethystora-net-hold.service' <<<"$(calls)" || fail "the holder is not started: $(calls)"
 grep -q 'policy drop' "${STATE}/nft-last" || fail "tunnel on loaded no block"
@@ -359,7 +365,16 @@ forget
 "${HOLD}" switch tunnel off >/dev/null || fail "tunnel off"
 [[ ! -e "${ROOT}/etc/amethystora/tunnel.conf" ]] || fail "tunnel off left its settings"
 grep -q '^delete table inet amethystora-tunnel' "${STATE}/nft-last" && ! grep -q 'chain' "${STATE}/nft-last" || fail "tunnel off left the block"
-[[ "$(property "${WG}" wireguard.fwmark)" == 0 ]] || fail "tunnel off left the mark"
+[[ "$(property "${WG}" wireguard.fwmark)" == 0x0 ]] || fail "tunnel off left the mark"
+# A mark of the person's own comes back as it was
+printf 0x1234 >"${STATE}/nm/${WG}/wireguard.fwmark"
+"${HOLD}" switch tunnel on "nm:Work" no >/dev/null || fail "tunnel on over a mark"
+[[ "$(property "${WG}" wireguard.fwmark)" == 0xcaa1 ]] || fail "the tunnel's mark was not set over another"
+"${HOLD}" switch tunnel off >/dev/null || fail "tunnel off over a mark"
+[[ "$(property "${WG}" wireguard.fwmark)" == 0x1234 ]] || fail "the person's own mark came back as $(property "${WG}" wireguard.fwmark)"
+forget
+printf 0x0 >"${STATE}/nm/${WG}/wireguard.fwmark"
+"${HOLD}" switch tunnel off >/dev/null || fail "tunnel off twice"
 grep -q '^systemctl disable --now amethystora-net-hold.service' <<<"$(calls)" || fail "the holder stays on: $(calls)"
 "${HOLD}" in-use tunnel && fail "tunnel off is in use"
 
