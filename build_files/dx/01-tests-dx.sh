@@ -185,7 +185,8 @@ bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /usr/libexec /usr/share/
 test -x /usr/libexec/amethystora-dev-vm
 test -x /usr/libexec/virtiofsd
 for program in /usr/bin/qemu-system-x86_64 /usr/bin/qemu-img /usr/bin/genisoimage /usr/bin/passt /usr/share/edk2/ovmf/OVMF_CODE.fd \
-    /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_CODE.secboot.fd /usr/share/edk2/ovmf/OVMF_VARS.secboot.fd; do
+    /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_CODE.secboot.fd /usr/share/edk2/ovmf/OVMF_VARS.secboot.fd \
+    /usr/lib64/qemu/ui-sdl.so /usr/lib64/libdecor/plugins-1/libdecor-cairo.so; do
     test -e "${program}"
 done
 bash /ctx/build_files/shared/test-dev-vm.sh

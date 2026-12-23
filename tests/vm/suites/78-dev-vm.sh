@@ -47,6 +47,7 @@ runuser -u "${TEST_USER}" -- truncate -s 64M "${HOME_DIR}/empty.raw"
 # The helper makes it; `ame dev vm new` would also open it and hold until the window closes, so it is started on its own below
 check "a machine from a disk, with a shared folder" in_session /usr/libexec/amethystora-dev-vm new labbox \
     --disk "${HOME_DIR}/empty.raw" --share "${HOME_DIR}/vmshare"
+begun="$(date '+%F %T')"
 user_bus systemd-run --user --collect --unit=amethystora-test-vm --quiet -- /usr/libexec/amethystora-dev-vm start labbox
 if wait_for 60 pgrep -u "${TEST_USER}" -f 'qemu-system-x86_64 -name labbox'; then
     ok "the machine runs in a window"
@@ -57,6 +58,11 @@ if wait_for 60 pgrep -u "${TEST_USER}" -f 'qemu-system-x86_64 -name labbox'; the
     pgrep -u "${TEST_USER}" -af virtiofsd | grep -q -- '--readonly' && ok "the folder is shared read-only" || not_ok "the folder is shared read-only"
     in_session /usr/libexec/amethystora-dev-vm list --json | jq -e '.[] | select(.name == "labbox") | .running' >/dev/null &&
         ok "list says it runs" || not_ok "list says it runs"
+    # A program that crashed is still listed while its memory is written out, so the crash itself is looked for
+    sleep 10
+    crashed="$(coredumpctl --no-pager list --since "${begun}" /usr/bin/qemu-system-x86_64 2>/dev/null)"
+    [[ -z "${crashed}" ]] && user_bus systemctl --user is-active --quiet amethystora-test-vm && ok "its window stays open" ||
+        not_ok "its window stays open" "${crashed}" "$(user_bus journalctl --user -u amethystora-test-vm --no-pager -n 12 -o cat 2>&1)"
     check "stop ends it" in_session ame dev vm stop labbox
     wait_for 30 bash -c "! pgrep -u ${TEST_USER} -f 'qemu-system-x86_64|passt --foreground|--inside-network|virtiofsd --socket-path'" &&
         ok "nothing started for it stays" || not_ok "nothing started for it stays" "$(pgrep -u "${TEST_USER}" -af 'qemu|passt|virtiofsd')"

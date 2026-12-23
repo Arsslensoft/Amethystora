@@ -49,6 +49,7 @@ FEDORA_PACKAGES=(
     qemu-device-usb-redirect
     qemu-img
     qemu-system-x86-core
+    qemu-ui-sdl
     qemu-user-binfmt
     qemu-user-static
     rr
