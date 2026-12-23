@@ -328,7 +328,7 @@ impl Service {
             let open = self.sessions.iter_mut().map(|(uid, session)| (*uid, &mut session.vaults));
             return self.lookalike.answer(open, body);
         }
-        if !self.serves(uid) {
+        if crate::lookalike::may_ask(uid) && !self.serves(uid) {
             return Next::refuse(Refusal::Closed);
         }
         // Logged out and lingering (a night's backup, a routine): the key for such work, which needs no vault open and no one, and no other request
