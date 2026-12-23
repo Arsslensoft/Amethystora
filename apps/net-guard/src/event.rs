@@ -87,6 +87,8 @@ pub struct Link {
     pub routes6: Vec<Route>,
     /// When this link came up
     pub since: Instant,
+    /// The practice network of `ame security network drill`: nothing of it is learned, kept or reacted to
+    pub practice: bool,
     /// Whether the access point of this join was already known, set by the guard before any detector sees it
     pub known_ap: Option<bool>,
 }
@@ -116,6 +118,7 @@ impl Link {
             prefixes6: Vec::new(),
             routes6: Vec::new(),
             since: Instant::now(),
+            practice: false,
             known_ap: None,
         }
     }
