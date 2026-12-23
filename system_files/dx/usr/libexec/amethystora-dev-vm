@@ -1,0 +1,505 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-vm: a virtual machine of the account's own in one line, with QEMU and KVM started directly: no libvirt, no group,
+no daemon. Used by `ame dev vm`, by the security lab and by `ame system try-image`.
+
+    amethystora-dev-vm new NAME [--from fedora|debian|ubuntu] [--disk F] [--iso F] [--share-ro DIR] [--no-network]
+    amethystora-dev-vm start NAME [--share-ro DIR] [--no-network]     in a window; ends when the window is closed
+    amethystora-dev-vm stop NAME
+    amethystora-dev-vm remove NAME
+    amethystora-dev-vm list [--json]
+
+Every machine is an overlay on its base disk, which is never written. A shared folder is read-only, by virtiofsd's --readonly. The
+network is passt's, with the guest unable to reach this computer's own services; --no-network gives the guest no network card at all.
+When the window closes, everything that was started for the machine ends with it.
+
+--from uses a distribution's cloud image (fetched and checked by amethystora-fetch), with a login made for it. --iso installs a system
+you supply (Windows) on an empty disk. AMETHYSTORA_VM_BIN and AMETHYSTORA_LIBEXEC name stand-ins for build_files/shared/test-dev-vm.sh."""
+
+import ctypes
+import fcntl
+import gettext
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+BIN = os.environ.get("AMETHYSTORA_VM_BIN")
+LIBEXEC = os.environ.get("AMETHYSTORA_LIBEXEC", "/usr/libexec")
+STATE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "amethystora", "vm")
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "amethystora-vm")
+FIRMWARE = os.environ.get("AMETHYSTORA_VM_FIRMWARE", "/usr/share/edk2/ovmf")
+KVM = os.environ.get("AMETHYSTORA_VM_KVM", "/dev/kvm")
+DISTRIBUTIONS = ("fedora", "debian", "ubuntu")
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+MEMORY_MB, CORES = 4096, 2
+PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def program(name):
+    """A program of the image, by its path: never one found on the account's PATH"""
+    if BIN:
+        return os.path.join(BIN, name)
+    return "/usr/libexec/virtiofsd" if name == "virtiofsd" else "/usr/bin/" + name
+
+
+def fail(text, status=1):
+    print(text, file=sys.stderr)
+    sys.exit(status)
+
+
+def say(text):
+    print(text, flush=True)
+
+
+# --- What the machines are ----------------------------------------------------------------------------------------
+
+def folder(name):
+    if not NAME.match(name):
+        fail(_("A machine's name has lower-case letters, digits and - only, at most 31."), 64)
+    return os.path.join(STATE, name)
+
+
+def config_of(name):
+    try:
+        with open(os.path.join(folder(name), "config.json"), encoding="utf-8") as handle:
+            found = json.loads(handle.read(65536))
+    except (OSError, ValueError):
+        return None
+    ok = (isinstance(found, dict) and isinstance(found.get("disk"), str) and found.get("kind") in ("cloud", "disk", "windows")
+          and isinstance(found.get("network"), bool) and isinstance(found.get("share"), str))
+    return found if ok else None
+
+
+def names():
+    try:
+        return sorted(n for n in os.listdir(STATE) if NAME.match(n) and os.path.isdir(os.path.join(STATE, n)))
+    except OSError:
+        return []
+
+
+def lock(name, create=False):
+    """The machine's lock, held while it runs: its descriptor, or None when another process holds it"""
+    handle = os.open(os.path.join(folder(name), "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(handle)
+        return None
+    return handle
+
+
+def running(name):
+    if not os.path.isdir(folder(name)):
+        return False
+    held = lock(name)
+    if held is None:
+        return True
+    os.close(held)
+    return False
+
+
+# --- What it may share --------------------------------------------------------------------------------------------
+
+def share_folder(path):
+    """The folder a guest may read, or a refusal. The home itself and every hidden folder of it hold keys and tokens"""
+    real = os.path.realpath(path)
+    home = os.path.realpath(os.path.expanduser("~"))
+    if not os.path.isdir(real):
+        fail(_("{path} is not a folder.").format(path=path))
+    if real == home or home.startswith(real.rstrip("/") + "/"):
+        fail(_("The home folder is not shared whole: share a folder inside it."))
+    if real.startswith(home + "/"):
+        if any(part.startswith(".") for part in real[len(home) + 1:].split("/")):
+            fail(_("{path} is a hidden folder, where keys and settings live, so it is not shared.").format(path=path))
+    elif not any(real.startswith(root) for root in ("/tmp/", "/var/tmp/", "/run/media/", "/media/", "/mnt/", "/var/mnt/")):
+        fail(_("Only a folder of your own or of a drive you plugged in can be shared."))
+    return real
+
+
+# --- Disks --------------------------------------------------------------------------------------------------------
+
+def disk_format(path):
+    """qcow2 or raw, by its first bytes, and never guessed by QEMU: a raw disk that looks like qcow2 could name any file of the account's
+    as its backing file, which the guest would then read"""
+    try:
+        handle = os.open(path, os.O_RDONLY)
+        with os.fdopen(handle, "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                fail(_("{path} is not an ordinary file.").format(path=path))
+            magic = file.read(4)
+    except OSError as error:
+        fail(_("{path} could not be read: {why}").format(path=path, why=error.strerror))
+    return "qcow2" if magic == b"QFI\xfb" else "raw"
+
+
+def disk_info(path, kind):
+    done = subprocess.run([program("qemu-img"), "info", "-f", kind, "--output=json", "--", path], capture_output=True, text=True, check=False)
+    try:
+        found = json.loads(done.stdout)
+        size = int(found["virtual-size"])
+    except (ValueError, KeyError, TypeError):
+        fail(_("{path} is not a disk image.").format(path=path))
+    extra = found.get("format-specific", {}).get("data", {})
+    if found.get("backing-filename") or extra.get("data-file"):
+        fail(_("{path} points at another file, so it is not used: a guest could read that file through it.").format(path=path))
+    return size
+
+
+def qemu_img(*arguments):
+    if subprocess.run([program("qemu-img"), *arguments], stdout=subprocess.DEVNULL, check=False).returncode:
+        fail(_("The disk could not be made."))
+
+
+# --- new ----------------------------------------------------------------------------------------------------------
+
+def fetched_base(distribution):
+    name = "vm-" + distribution
+    fetch = os.path.join(LIBEXEC, "amethystora-fetch")
+    done = subprocess.run([fetch, "binary", name], check=False)
+    if done.returncode:
+        sys.exit(done.returncode)
+    path = subprocess.run([fetch, "--path", name], capture_output=True, text=True, check=False).stdout.strip()
+    if not path:
+        fail(_("The base disk is not there."))
+    return path
+
+
+def seed(target, name, password, share):
+    """The first-boot settings a cloud image reads from a disk labelled cidata. JSON is YAML, so nothing can break out of it"""
+    user_data = {
+        "users": [{"name": "dev", "sudo": "ALL=(ALL) NOPASSWD:ALL", "shell": "/bin/bash", "lock_passwd": False,
+                   "plain_text_passwd": password}],
+        "chpasswd": {"expire": False},
+        "ssh_pwauth": False,
+    }
+    if share:
+        user_data["mounts"] = [["share", "/mnt/share", "virtiofs", "ro,nofail", "0", "0"]]
+    meta = {"instance-id": f"amethystora-{name}-{secrets.token_hex(4)}", "local-hostname": name}
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(target)) as work:
+        for file, text in (("user-data", "#cloud-config\n" + json.dumps(user_data)), ("meta-data", json.dumps(meta))):
+            with open(os.open(os.path.join(work, file), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        done = subprocess.run([program("genisoimage"), "-quiet", "-volid", "cidata", "-joliet", "-rock", "-output", target,
+                               os.path.join(work, "user-data"), os.path.join(work, "meta-data")], check=False)
+        if done.returncode:
+            fail(_("The first-boot settings could not be written."))
+    os.chmod(target, 0o600)
+
+
+def make(name, options):
+    disk, iso, distribution = options.get("--disk"), options.get("--iso"), options.get("--from")
+    if sum(x is not None for x in (disk, iso, distribution)) > 1:
+        fail("--from, --disk and --iso exclude each other", 64)
+    if disk is None and iso is None and distribution is None:
+        if name not in DISTRIBUTIONS:
+            fail(_("Say what it starts from: --from fedora, debian or ubuntu, or --disk FILE, or --iso FILE."), 64)
+        distribution = name
+    if distribution is not None and distribution not in DISTRIBUTIONS:
+        fail(_("The distributions are: {names}.").format(names=", ".join(DISTRIBUTIONS)), 64)
+    share = share_folder(options["--share-ro"]) if "--share-ro" in options else ""
+    if iso is not None and share:
+        fail(_("A system you install from an ISO has no shared folder."))
+    for given in (disk, iso):
+        if given is not None and (not os.path.isfile(given) or "," in os.path.realpath(given)):
+            fail(_("{path} is not a file this can use (a comma cannot be in its name).").format(path=given))
+    target = folder(name)
+    if os.path.exists(target):
+        fail(_("There is a machine called {name} already. Start it, or remove it first.").format(name=name))
+    base = fetched_base(distribution) if distribution else None
+    os.makedirs(target, mode=0o700)
+    made = False
+    try:
+        config = {"kind": "cloud" if distribution else ("windows" if iso else "disk"), "from": distribution or "",
+                  "network": "--no-network" not in options, "share": share, "iso": os.path.realpath(iso) if iso else "", "password": ""}
+        overlay = os.path.join(target, "disk.qcow2")
+        if distribution:
+            # A copy of the base in the machine's own folder (a reflink on btrfs, so it takes no space): a newer base fetched later
+            # never changes the disk under a machine that exists
+            own = os.path.join(target, "base.qcow2")
+            copy(base, own)
+            disk = own
+        if iso:
+            qemu_img("create", "-q", "-f", "qcow2", overlay, "64G")
+        else:
+            disk = os.path.realpath(disk)
+            kind = disk_format(disk)
+            size = max(disk_info(disk, kind), 20 * 2**30)
+            qemu_img("create", "-q", "-f", "qcow2", "-F", kind, "-b", disk, overlay, str(size))
+        config["disk"] = overlay
+        if distribution:
+            config["password"] = "".join(secrets.choice(PASSWORD_LETTERS) for _letter in range(16))
+            seed(os.path.join(target, "seed.iso"), name, config["password"], share)
+        with open(os.open(os.path.join(target, "config.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        made = True
+    finally:
+        if not made:
+            shutil.rmtree(target, ignore_errors=True)
+    say(_("Made the machine {name}. Start it with: ame dev vm open {name}").format(name=name))
+
+
+def copy(source, target):
+    with open(source, "rb") as origin, open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as made:
+        left = os.fstat(origin.fileno()).st_size
+        while left:
+            try:
+                copied = os.copy_file_range(origin.fileno(), made.fileno(), left)
+            except OSError:
+                shutil.copyfileobj(origin, made)
+                return
+            if not copied:
+                return
+            left -= copied
+
+
+# --- start --------------------------------------------------------------------------------------------------------
+
+def die_with_us():
+    """A helper never outlives the process that started it, however that ends"""
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0)  # PR_SET_PDEATHSIG
+
+
+def begin(argv):
+    return subprocess.Popen(argv, stdin=subprocess.DEVNULL, preexec_fn=die_with_us)
+
+
+def wait_for(path, process, what):
+    for _turn in range(200):
+        if os.path.exists(path):
+            return
+        if process.poll() is not None:
+            break
+        time.sleep(0.05)
+    fail(_("{what} did not start.").format(what=what))
+
+
+def passt_command(sock):
+    # No address of the guest's reaches this computer (--map-host-loopback none, --map-guest-addr none), no port of it is forwarded in,
+    # and the guest's name lookups go to this computer's resolver through an address of passt's own
+    return [program("passt"), "--foreground", "--one-off", "--quiet", "--socket", sock, "--map-host-loopback", "none",
+            "--map-guest-addr", "none", "--dns", "169.254.1.1", "--dns-forward", "169.254.1.1", "-t", "none", "-u", "none"]
+
+
+def virtiofsd_command(sock, share):
+    return [program("virtiofsd"), "--socket-path", sock, "--shared-dir", share, "--readonly", "--sandbox", "namespace",
+            "--inode-file-handles=never", "--log-level", "error"]
+
+
+def qemu_command(name, config, sockets, share, network):
+    target = folder(name)
+    windows = config["kind"] == "windows"
+    suffix = ".secboot" if windows else ""
+    memory = f"{MEMORY_MB}M"
+    machine = "q35,accel=kvm" + (",memory-backend=mem" if share else "") + (",smm=on" if windows else "")
+    argv = [program("qemu-system-x86_64"), "-name", name, "-nodefaults", "-no-user-config", "-machine", machine, "-cpu", "host",
+            "-smp", str(CORES), "-m", memory,
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={FIRMWARE}/OVMF_CODE{suffix}.fd",
+            "-drive", f"if=pflash,format=raw,unit=1,file={target}/vars.fd",
+            "-drive", f"file={config['disk']},if=none,id=disk0,format=qcow2,discard=unmap",
+            "-device", ("ide-hd" if windows else "virtio-blk-pci") + ",drive=disk0,bootindex=1"]
+    if windows:
+        argv += ["-global", "driver=cfi.pflash01,property=secure,value=on",
+                 "-drive", f"file={config['iso']},if=none,id=cd0,format=raw,media=cdrom,readonly=on",
+                 "-device", "ide-cd,drive=cd0,bootindex=2"]
+    if config["kind"] == "cloud":
+        argv += ["-drive", f"file={target}/seed.iso,if=none,id=seed,format=raw,readonly=on", "-device", "virtio-blk-pci,drive=seed"]
+    if share:
+        argv += ["-object", f"memory-backend-memfd,id=mem,size={memory},share=on",
+                 "-chardev", f"socket,id=fs0,path={sockets['fs']}", "-device", "vhost-user-fs-pci,chardev=fs0,tag=share"]
+    if network:
+        argv += ["-netdev", f"stream,id=net0,server=off,addr.type=unix,addr.path={sockets['net']}",
+                 "-device", ("e1000e" if windows else "virtio-net-pci") + ",netdev=net0"]
+    if "tpm" in sockets:
+        argv += ["-chardev", f"socket,id=tpm,path={sockets['tpm']}", "-tpmdev", "emulator,id=tpm0,chardev=tpm",
+                 "-device", "tpm-crb,tpmdev=tpm0"]
+    argv += ["-device", "VGA" if windows else "virtio-vga", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+             "-device", "virtio-rng-pci", "-display", "gtk,zoom-to-fit=on", "-serial", "none", "-monitor", "none", "-parallel", "none",
+             "-qmp", f"unix:{sockets['qmp']},server=on,wait=off", "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny"]
+    return argv
+
+
+def start(name, options):
+    if not os.path.isdir(folder(name)):
+        if any(k in options for k in ("--disk", "--from", "--iso")) or name in DISTRIBUTIONS:
+            make(name, options)
+        else:
+            fail(_("There is no machine called {name}. ame dev vm list names them.").format(name=name))
+    config = config_of(name)
+    if config is None:
+        fail(_("The machine {name} cannot be read. Remove it with: ame dev vm remove {name}").format(name=name))
+    if not os.access(KVM, os.R_OK | os.W_OK):
+        fail(_("This computer's processor virtualization is not available ({device}). Turn it on in the firmware settings.").format(device=KVM))
+    held = lock(name)
+    if held is None:
+        fail(_("{name} is running already.").format(name=name))
+    share = share_folder(options["--share-ro"]) if "--share-ro" in options else config["share"]
+    if share and "," in share:
+        fail(_("A folder with a comma in its name cannot be shared."))
+    network = config["network"] and "--no-network" not in options
+    target = folder(name)
+    variables = os.path.join(target, "vars.fd")
+    if not os.path.exists(variables):
+        suffix = ".secboot" if config["kind"] == "windows" else ""
+        shutil.copyfile(f"{FIRMWARE}/OVMF_VARS{suffix}.fd", variables)
+    os.makedirs(RUNTIME, mode=0o700, exist_ok=True)
+    helpers, machine = [], None
+    with tempfile.TemporaryDirectory(prefix=name + "-", dir=RUNTIME) as run:
+        sockets = {"qmp": os.path.join(RUNTIME, name + ".qmp"), "net": os.path.join(run, "net"), "fs": os.path.join(run, "fs")}
+        try:
+            if network:
+                helpers.append(begin(passt_command(sockets["net"])))
+                wait_for(sockets["net"], helpers[-1], "passt")
+            if share:
+                helpers.append(begin(virtiofsd_command(sockets["fs"], share)))
+                wait_for(sockets["fs"], helpers[-1], "virtiofsd")
+            if config["kind"] == "windows" and os.path.exists(program("swtpm")):
+                sockets["tpm"] = os.path.join(run, "tpm")
+                os.makedirs(os.path.join(target, "tpm"), mode=0o700, exist_ok=True)
+                helpers.append(begin([program("swtpm"), "socket", "--tpm2", "--terminate", "--tpmstate", "dir=" + os.path.join(target, "tpm"),
+                                      "--ctrl", "type=unixio,path=" + sockets["tpm"]]))
+                wait_for(sockets["tpm"], helpers[-1], "swtpm")
+            if os.path.exists(sockets["qmp"]):
+                os.unlink(sockets["qmp"])
+            machine = begin(qemu_command(name, config, sockets, share, network))
+
+            def close(*_signal):
+                if machine.poll() is None:
+                    machine.terminate()
+
+            for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, close)
+            say(_("{name} is starting in a window. Closing the window ends it, and so does Ctrl+C here.").format(name=name))
+            if config["password"]:
+                say(_("Log in as dev with the password {password}.").format(password=config["password"]))
+            if share:
+                say(_("{path} is at /mnt/share inside, read-only.").format(path=share))
+            status = machine.wait()
+        finally:
+            for process in ([machine] if machine else []) + helpers:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+            if os.path.exists(sockets["qmp"]):
+                os.unlink(sockets["qmp"])
+            os.close(held)
+    return 0 if status == 0 else 1
+
+
+# --- stop, remove, list --------------------------------------------------------------------------------------------
+
+def ask_qemu(name, command):
+    path = os.path.join(RUNTIME, name + ".qmp")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as line:
+        line.settimeout(5)
+        line.connect(path)
+        reader = line.makefile("rb")
+        reader.readline(65536)
+        for what in ("qmp_capabilities", command):
+            line.sendall(json.dumps({"execute": what}).encode() + b"\n")
+            reader.readline(65536)
+
+
+def stop(name, patience=30.0):
+    if not running(name):
+        say(_("{name} is not running.").format(name=name))
+        return 0
+    for command in ("system_powerdown", "quit"):
+        try:
+            ask_qemu(name, command)
+        except OSError:
+            pass
+        deadline = time.monotonic() + (patience if command == "system_powerdown" else 10)
+        while time.monotonic() < deadline:
+            if not running(name):
+                say(_("Stopped {name}.").format(name=name))
+                return 0
+            time.sleep(0.25)
+    fail(_("{name} did not stop. Close its window.").format(name=name))
+
+
+def remove(name):
+    target = folder(name)
+    if not os.path.isdir(target):
+        fail(_("There is no machine called {name}. ame dev vm list names them.").format(name=name))
+    held = lock(name)
+    if held is None:
+        fail(_("{name} is running. Stop it first.").format(name=name))
+    shutil.rmtree(target)
+    os.close(held)
+    say(_("Removed {name} and its disk.").format(name=name))
+
+
+def listing(as_json):
+    rows = []
+    for name in names():
+        config = config_of(name) or {}
+        rows.append({"name": name, "from": config.get("from") or config.get("kind", "?"), "running": running(name),
+                     "network": config.get("network", False), "share": config.get("share", "")})
+    if as_json:
+        print(json.dumps(rows))
+        return
+    if not rows:
+        say(_("No machines. Make one with: ame dev vm new fedora"))
+        return
+    for row in rows:
+        state = _("running") if row["running"] else _("off")
+        print(f"{row['name']:<20} {row['from']:<10} {state:<10} {row['share']}")
+
+
+def options_of(arguments, allowed):
+    found = {}
+    while arguments:
+        flag = arguments.pop(0)
+        # ame dev vm says --share: a shared folder is read-only either way
+        flag = "--share-ro" if flag == "--share" else flag
+        if flag not in allowed:
+            fail(f"amethystora-dev-vm: unknown option {flag}", 64)
+        if flag == "--no-network":
+            found[flag] = True
+        elif not arguments:
+            fail(f"amethystora-dev-vm: {flag} needs a value", 64)
+        else:
+            found[flag] = arguments.pop(0)
+    return found
+
+
+def main(argv):
+    args = argv[1:]
+    if not args:
+        args = [""]
+    verb, rest = args[0], args[1:]
+    try:
+        if verb == "list" and rest in ([], ["--json"]):
+            listing(bool(rest))
+        elif verb == "new" and rest:
+            make(rest[0], options_of(rest[1:], ("--from", "--disk", "--iso", "--share-ro", "--no-network")))
+        elif verb in ("start", "open") and rest:
+            return start(rest[0], options_of(rest[1:], ("--from", "--disk", "--iso", "--share-ro", "--no-network")))
+        elif verb == "stop" and len(rest) == 1:
+            return stop(rest[0])
+        elif verb == "remove" and len(rest) == 1:
+            remove(rest[0])
+        else:
+            fail("usage: amethystora-dev-vm new|start|stop|remove|list NAME [--from D] [--disk F] [--iso F] [--share-ro DIR] [--no-network]", 64)
+    except OSError as error:
+        fail(f"amethystora-dev-vm: {error.strerror}: {error.filename or ''}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -32,3 +32,21 @@ account's port is a number and nothing more. Use it for "address already in use"
 `ame dev gpu --json` goes from the cards to the host to a container and stops at the first step that fails; each step has
 a sentence in `text` and, when there is one, the command in `fix`. It changes nothing. Plain `ame dev gpu` fetches
 nothing; `--pull` and `--deep` fetch an image and are the person's. The playbook is `gpu-compute`.
+
+## Another system in a virtual machine (developer image)
+
+`ame dev vm new fedora|debian|ubuntu [--share DIR]` makes a machine from that distribution's cloud image and opens it in a
+window; `new windows --iso FILE` installs a system the person supplies; `open NAME`, `stop NAME`, `remove NAME`, `list
+--json`. Only `list` is yours to run; the rest download, open windows or delete disks: hand the command over with `run`.
+No libvirt and no group: QEMU runs as the person. A shared folder is read-only at `/mnt/share`; the home folder whole and
+hidden folders are refused. The guest reaches the network but not this computer's own services. Closing the window ends
+it. "Cannot start: virtualization is not available" means it is off in the firmware settings. On the base image the
+command answers that it belongs to the developer image.
+
+## Programs fetched on first use
+
+A feature that needs a program the image lacks asks before it downloads it (`amethystora-fetch`), and checks it: a
+pinned digest or checksum, or the project's signature for its own tools container. `ame dev tools` lists them, `ame dev
+tools remove NAME` takes one away. "Nobody can be asked here" means it was started without a terminal: the person runs
+`ame dev tools fetch NAME` in one.
+
