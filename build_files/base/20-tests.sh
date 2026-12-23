@@ -4713,6 +4713,40 @@ cp /usr/share/amethystora/hardening/dconf-automount /usr/share/amethystora/harde
 dconf compile "${DCONF_TEST}.db" "${DCONF_TEST}"
 rm -rf "${DCONF_TEST}" "${DCONF_TEST}.db"
 grep -qx "ExecStart=/usr/bin/gnome-shell --mode=%i" /usr/lib/systemd/user/org.gnome.Shell@.service
+# Every module the image blocks, by the file of its own or by a switch's, is one this kernel has, as a module or
+# built in, or is named below with why it is not: a name that matches nothing blocks nothing, which is how
+# af_802154 stood for years while the real module, ieee802154_socket, loaded.
+declare -A BLOCKED_ABSENT=(
+    [appletalk]="AppleTalk: not built by Fedora's kernel"
+    [ax25]="amateur radio: not built by Fedora's kernel"
+    [netrom]="amateur radio: not built by Fedora's kernel"
+    [rose]="amateur radio: not built by Fedora's kernel"
+    [x25]="CONFIG_X25 is not set"
+    [cramfs]="CONFIG_CRAMFS is not set"
+    [dccp]="removed from Linux"
+    [decnet]="removed from Linux"
+    [econet]="removed from Linux"
+    [ipx]="removed from Linux"
+    [freevxfs]="not built by Fedora's kernel"
+    [p8022]="not built as a module of its own"
+    [p8023]="not built as a module of its own"
+)
+BLOCKING_FILES=(/usr/lib/modprobe.d/6*-amethystora-*.conf /usr/share/amethystora/hardening/6*-amethystora-*.conf)
+BLOCKED_NAMES="$(awk '$1 == "install" && $3 == "/usr/bin/false" { print $2 } $1 == "blacklist" { print $2 }' "${BLOCKING_FILES[@]}" | sort -u)"
+[[ "$(wc -l <<<"${BLOCKED_NAMES}")" -ge 60 ]]
+grep -qx ieee802154_socket <<<"${BLOCKED_NAMES}"
+for kernel in /usr/lib/modules/*/; do
+    kernel="${kernel%/}"; kernel="${kernel##*/}"
+    for module in ${BLOCKED_NAMES}; do
+        if modinfo -k "${kernel}" "${module}" >/dev/null 2>&1; then
+            [[ -z "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is in ${kernel} now: take it off BLOCKED_ABSENT" >&2; exit 1; }
+        else
+            [[ -n "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is blocked, but ${kernel} has no such module: a name that blocks nothing" >&2; exit 1; }
+        fi
+    done
+done
 # modprobe reports module names with underscores, whichever spelling the config file uses
 MODPROBE_CONFIG="$(modprobe --showconfig)"
 for module in dccp sctp rds tipc n_hdlc firewire_core firewire_sbp2 cramfs hfs vivid f2fs nilfs2; do
