@@ -133,4 +133,28 @@ done
 # image at hand): then this line becomes [[ "$UNEXPECTED" == 0 ]]
 [[ "$UNEXPECTED" == 0 ]] || echo "::warning::01-tests-dx.sh: the list of privileged programs is not complete"
 
+# Security tools of the developer image: erase a drive, freeze what happened, a record of your work, ame dev audit. Each
+# helper against stand-ins; no drive is touched and nothing is fetched
+for helper in amethystora-erase amethystora-freeze amethystora-evidence-record amethystora-vault-sign amethystora-dev-audit amethystora-while-away; do
+    test -x "/usr/libexec/${helper}"
+done
+ame --show security erase | grep -F /usr/libexec/amethystora-erase >/dev/null
+ame --show security freeze | grep -F /usr/libexec/amethystora-freeze >/dev/null
+ame --show security record | grep -F /usr/libexec/amethystora-evidence-record >/dev/null
+ame --show dev audit | grep -F /usr/libexec/amethystora-dev-audit >/dev/null
+jq -e '.sha256 | test("^[0-9a-f]{64}$")' /usr/share/amethystora/fetch/avml.json /usr/share/amethystora/fetch/osv-scanner.json >/dev/null
+# The weekly refresh of the audit's lists is off until asked for
+test ! -e /etc/systemd/user/timers.target.wants/amethystora-audit-lists.timer
+bash /ctx/build_files/shared/test-erase.sh
+bash /ctx/build_files/shared/test-freeze.sh
+bash /ctx/build_files/shared/test-evidence-record.sh
+bash /ctx/build_files/shared/test-dev-audit.sh
+# While you were away: off as shipped, its start measurement a timer whose service is skipped while off
+[[ "$(/usr/libexec/amethystora-security-config WHILE_AWAY)" == off ]]
+systemctl is-enabled --quiet amethystora-boot-measure.timer
+grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is WHILE_AWAY on$" \
+    /usr/lib/systemd/system/amethystora-boot-measure.service
+ame --show security while-away | grep -F /usr/libexec/amethystora-while-away >/dev/null
+bash /ctx/build_files/shared/test-while-away.sh
+
 echo "::endgroup::"

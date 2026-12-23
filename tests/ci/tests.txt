@@ -114,6 +114,11 @@ integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amet
 integration	bash $CTX/build_files/shared/test-notify-users.sh
 integration	bash $CTX/build_files/shared/test-open-safely.sh
 integration	bash $CTX/build_files/shared/test-advisories.sh
+integration	bash $CTX/build_files/shared/test-erase.sh $CTX/system_files/dx/usr/libexec/amethystora-erase
+integration	bash $CTX/build_files/shared/test-freeze.sh $CTX/system_files/dx/usr/libexec/amethystora-freeze
+integration	bash $CTX/build_files/shared/test-evidence-record.sh $CTX/system_files/dx/usr/libexec/amethystora-evidence-record
+integration	bash $CTX/build_files/shared/test-dev-audit.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-audit
+integration	bash $CTX/build_files/shared/test-while-away.sh $CTX/system_files/dx/usr/libexec/amethystora-while-away
 integration	bash $CTX/build_files/shared/test-pdf-sign.sh
 integration	bash $CTX/build_files/shared/test-photos.sh
 integration	bash $CTX/build_files/shared/test-plugins.sh $CTX
