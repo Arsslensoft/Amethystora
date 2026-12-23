@@ -6,7 +6,7 @@
 #   its own; no lab container holds a capability over the network, and nothing of the lab stays when removed.
 # The image comes from Docker Hub and the tools from Kali Linux's mirrors: where the lab cannot reach them, the suite says
 # so and ends there.
-# vmlab-paths: system_files/dx/usr/libexec/amethystora-lab system_files/dx/usr/share/amethystora/pkg/templates/* system_files/dx/usr/share/amethystora/fetch/kali-linux.json @sf/*just/lab.just tests/vm/suites/security-lab-room.sh
+# vmlab-paths: system_files/dx/usr/libexec/amethystora-lab system_files/dx/usr/libexec/amethystora-verify system_files/dx/usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh system_files/dx/usr/share/amethystora/pkg/templates/* system_files/dx/usr/share/amethystora/fetch/kali-linux.json @sf/*just/lab.just tests/vm/suites/security-lab-room.sh
 source "$(dirname "$0")/lib.sh"
 
 same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }
@@ -26,6 +26,13 @@ fi
 NO_BOX=/var/lib/vmlab-tests/security-lab-no-box
 if [[ "${SUITE_PHASE}" == 1 ]]; then
     rm -f "${NO_BOX}"
+    # Check this download (ame security verify) and its Files entry, on the developer image
+    check "Files offers Check this download" in_session 'test -x ~/.local/share/nautilus/scripts/"Check this download"'
+    in_session 'mkdir -p ~/verify && cd ~/verify && echo payload >app.tar && sha256sum app.tar >SHA256SUMS' >/dev/null
+    check "a download that matches its checksum passes" in_session "ame security verify ~/verify/app.tar"
+    in_session 'echo changed >>~/verify/app.tar' >/dev/null
+    same "a changed one fails" "$(in_session "ame security verify ~/verify/app.tar" >/dev/null 2>&1; echo $?)" 1
+    in_session 'rm -rf ~/verify' >/dev/null
     usb_next '{"plug": ["serial"]}'
     continue_phase
 fi
