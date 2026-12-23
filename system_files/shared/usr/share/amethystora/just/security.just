@@ -804,7 +804,7 @@ profile NAME="":
     # fetched, or taken away, at once
     sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
-        amethystora-behaviour.service amethystora-security-watch.timer || true
+        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
     sudo systemctl restart --no-block amethystora-ips-rules.service amethystora-yara.service || true
     sudo systemctl start --no-block amethystora-security-watch.service || true
@@ -973,6 +973,60 @@ firewall-away ACTION="":
 # Which saved networks are home: the only ones phone pairing is open on
 home-networks:
     @/usr/libexec/amethystora-hardening ask-home
+
+# The network guard: on or off, the networks it learned, the proof it kept, a check of a network, a drill
+[positional-arguments]
+network VERB="" *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    helper=/usr/libexec/amethystora-network
+    verb="${1:-}"
+    [[ $# -eq 0 ]] || shift
+    case "${verb}" in
+        "")
+            echo "$(gettext "The network guard says when a network looks like someone is in the middle. It is made of these switches:")"
+            for key in NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP NET_EVIDENCE NET_RESPONSE; do
+                printf '  %-14s %s\n' "$(tr 'A-Z_' 'a-z-' <<<"${key}")" "$(/usr/libexec/amethystora-security-config "${key}")"
+            done
+            echo
+            echo "ame security network guard on|off   $(gettext "Turn every network switch on, or off")"
+            echo "ame security network list           $(gettext "The networks it learned")"
+            echo "ame security network forget NAME    $(gettext "Forget a network, or all")"
+            echo "ame security network evidence list  $(gettext "The proof it kept")"
+            echo "ame security network evidence export ID FILE  $(gettext "Copy one file of proof, for Wireshark")"
+            echo "ame security network check          $(gettext "Check this network now")"
+            ;;
+        guard)
+            sudo "${helper}" guard "$@"
+            [[ "${1:-}" != on ]] || echo "$(gettext "The network guard is on. Its first joins of each network only learn what it is.")"
+            ;;
+        list | forget)
+            sudo "${helper}" "${verb}" "$@"
+            ;;
+        evidence)
+            if [[ "${1:-}" == export ]]; then
+                [[ $# -eq 3 ]] || { echo "ame security network evidence export ID FILE"; exit 64; }
+                file="$3"
+                [[ ! -e "${file}" ]] || { echo "$(eval_gettext "\${file} is there already.")"; exit 1; }
+                # Written as the person asking, private: it holds other devices' addresses
+                (umask 077; sudo "${helper}" evidence cat "$2" >"${file}") || { rm -f -- "${file}"; exit 1; }
+                echo "$(eval_gettext "Copied to \${file}.")"
+            else
+                sudo "${helper}" evidence "$@"
+            fi
+            ;;
+        check)
+            "${helper}" check "$@"
+            ;;
+        drill)
+            sudo "${helper}" drill "$@"
+            ;;
+        *)
+            "${helper}" "${verb}" "$@"
+            ;;
+    esac
 
 # Avahi, ModemManager and passim off: no printer or device discovery, no mobile broadband, no firmware sharing
 [positional-arguments]
