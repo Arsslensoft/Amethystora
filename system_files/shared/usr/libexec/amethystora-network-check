@@ -381,6 +381,10 @@ def computer_settings(result):
 
 
 def main():
+    # `ame security network check` hands on whatever follows it: there is nothing it takes
+    if len(sys.argv) > 1:
+        print("usage: ame security network check", file=sys.stderr)
+        return 64
     try:
         info = connection()
     except Exception as error:

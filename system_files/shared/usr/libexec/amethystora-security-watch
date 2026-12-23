@@ -3293,7 +3293,7 @@ READER=/usr/libexec/amethystora-security-reader
 # Each switch read this way, and the reader's mode for it
 declare -A READERS=([APP_PERMISSIONS]=app-permissions [DEV_HOOKS]=dev-hooks [AGENT_CONFIG]=agent-config [NET_PROXY]=net-proxy [NET_TRUST]=net-trust [NET_CHECKS]=net-checks)
 ACTIVE_FOR=86400
-ACCOUNT_TACTICS=" Persistence Execution Collection Credential-Access Privilege-Escalation Defense-Evasion Command-and-Control Defense-Impairment "
+ACCOUNT_TACTICS=" Persistence Execution Collection Credential-Access Privilege-Escalation Defense-Evasion Command-and-Control "
 
 # The accounts with a session now are marked, and those marked in the last day are printed, by UID
 active_accounts() {
@@ -3453,7 +3453,7 @@ read_net_machine() {
             [[ "${cut}" =~ ^[0-9]+$ ]] || cut=0
             echo "$((cut + 1))" >"${STATE}/machine-${mode}.cut"
             [[ "${cut}" -eq 1 ]] &&
-                add normal "${mode}" - "Defense Evasion" "The system's half of the ${mode} check did not finish twice running, so what it reads is not being checked"
+                add normal "${mode}" - "Defense Impairment" "The system's half of the ${mode} check did not finish twice running, so what it reads is not being checked"
             continue
         fi
         rm -f "${STATE}/machine-${mode}.cut"

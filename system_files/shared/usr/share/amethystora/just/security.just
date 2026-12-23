@@ -1001,10 +1001,6 @@ checks ACTION="" ID="":
 proxy:
     @/usr/libexec/amethystora-net-config list net-proxy
 
-# Test the network you are on: ame security network check
-[positional-arguments]
-network ACTION="":
-    @case "${1:-}" in check) /usr/libexec/amethystora-network-check ;; *) echo "usage: ame security network check" >&2; exit 64 ;; esac
 
 # Fedora's count of its machines: once a week, no identifier
 [positional-arguments]
