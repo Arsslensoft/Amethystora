@@ -6290,6 +6290,10 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
         [[ "${image}" =~ ^\"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}\"$ ]] || { echo "an image of ame dev is not pinned by digest: ${image}"; exit 1; }
     done
 bash /ctx/build_files/shared/test-dev-services.sh
+# The developer image's commands (dev-security): on this image each of them answers with one line that names that image
+for recipe in share; do
+    grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
+done
 bash /ctx/build_files/shared/test-gpu-compute.sh
 # Looking for updates without installing them (amethystora-update-check): what it finds against stand-ins, an update
 # that waits for the look rather than failing beside it, and a look the person at the machine starts without a password

@@ -16,3 +16,11 @@ ports *ARGS:
 [positional-arguments]
 gpu *ARGS:
     @/usr/libexec/amethystora-gpu-compute "$@"
+
+# See the site you are building on your phone while this runs: a port of this computer (PORT, the one your server listens on) is shown to the paired phone, or with --network to any device of this network, over plain HTTP. An administrator opens the firewall, and it closes when you press Enter
+[positional-arguments]
+share *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-names ]] || exec /usr/libexec/amethystora-dx-only "ame dev share"
+    exec /usr/libexec/amethystora-dev-names share "$@"

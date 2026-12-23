@@ -1,0 +1,31 @@
+//! amethystora-dev-names: `ame dev share` (dev-security D11), the developer image's.
+//!
+//! ```text
+//! amethystora-dev-names share [--network] PORT   one loopback port shown to a phone on this network while this runs
+//! ```
+
+mod share;
+
+use amethystora_dev_names::{names, relay, text};
+
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: amethystora-dev-names share [--network] PORT";
+
+fn main() -> ExitCode {
+    // SAFETY: a broken pipe is then an error the writer sees, not a signal that kills the program
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match words.as_slice() {
+        ["share", ..] => share::run(&args[1..]),
+        _ => Err(USAGE.to_string()),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(said) => {
+            eprintln!("{said}");
+            ExitCode::FAILURE
+        }
+    }
+}
