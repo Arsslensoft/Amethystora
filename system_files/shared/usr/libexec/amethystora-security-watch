@@ -3430,7 +3430,7 @@ read_accounts() {
 NET_CONFIG=/usr/libexec/amethystora-net-config
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET_CONFIG:-}" ]] && NET_CONFIG="${AMETHYSTORA_WATCH_NET_CONFIG}"
 read_net_machine() {
-    local key mode modes="" out seen first id level tactic text allow
+    local key mode modes="" out seen first id level tactic text allow cut
     for key in NET_PROXY NET_TRUST NET_CHECKS; do
         mode="${READERS[${key}]}"
         if [[ "${SETTING[${key}]:-off}" == off ]]; then
@@ -3448,9 +3448,15 @@ read_net_machine() {
         mode="${READERS[${key}]}"
         [[ ",${modes}," == *",${mode},"* ]] || continue
         if ! awk -F $'\x1f' -v m="${mode}" '$1 == m && $7 == "yes" { found = 1 } END { exit !found }' <<<"${out}"; then
-            add normal "${mode}" - "Defense Evasion" "The system's half of the ${mode} check did not finish, so what it reads is not being checked"
+            # As for an account's reader: the second run in a row that did not finish is said, once
+            cut="$(cat "${STATE}/machine-${mode}.cut" 2>/dev/null)"
+            [[ "${cut}" =~ ^[0-9]+$ ]] || cut=0
+            echo "$((cut + 1))" >"${STATE}/machine-${mode}.cut"
+            [[ "${cut}" -eq 1 ]] &&
+                add normal "${mode}" - "Defense Evasion" "The system's half of the ${mode} check did not finish twice running, so what it reads is not being checked"
             continue
         fi
+        rm -f "${STATE}/machine-${mode}.cut"
         seen="${STATE}/machine-${mode}.seen"
         first=false
         [[ -e "${seen}" ]] || first=true

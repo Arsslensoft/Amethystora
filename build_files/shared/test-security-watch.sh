@@ -370,6 +370,50 @@ rm -rf "${R}/var/home/alice/a" "${R}/var/home/alice/b" "${R}/var/home/alice/hook
 sed -i '/^AGENT_CONFIG=on$/d' "${AMETHYSTORA_SECURITY_CONF}"
 cp "${T}/reader.ok" "${T}/reader"
 
+# The network settings of the system (N12 to N14), which amethystora-net-config reads as root: the first run records, a
+# new one is said, `record` keeps it quiet, and a half that does not finish is said on its second run in a row, once
+if /usr/libexec/amethystora-security-config --all | grep '^NET_PROXY=' >/dev/null; then
+echo "NET_PROXY=on" >>"${AMETHYSTORA_SECURITY_CONF}"
+# The accounts' half finds nothing here
+printf '#!/usr/bin/bash\nexit 0\n' >"${T}/reader"
+export AMETHYSTORA_WATCH_NET_CONFIG="${T}/net-config"
+printf '#!/usr/bin/bash\ncat "%s"\n' "${T}/net-found" >"${T}/net-config"
+chmod 0755 "${T}/net-config"
+net_found() {
+    local id
+    for id in "$@"; do
+        printf '{"mode":"net-proxy","id":"net-proxy:%s","level":"normal","tactic":"Command and Control","text":"/etc/x sets proxy %s"}\n' "${id}" "${id}"
+    done
+    echo '{"mode":"net-proxy","done":"yes"}'
+}
+net_run() {
+    before="$(wc -l <"${HISTORY}")"
+    timeout 120 "${WATCH}" >/dev/null || fail "a run reading the system's network settings failed"
+    FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "net-proxy")')"
+}
+net_found a >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "the first run of the network settings said something: ${FOUND}"
+net_found a b >"${T}/net-found"; net_run
+jq -se 'length == 1 and .[0].level == "normal" and (.[0].text | test("proxy b"))' <<<"${FOUND}" >/dev/null || fail "a new system proxy: ${FOUND}"
+sed -i 's/^NET_PROXY=on$/NET_PROXY=record/' "${AMETHYSTORA_SECURITY_CONF}"
+net_found a b c >"${T}/net-found"; net_run
+jq -se 'length == 1 and .[0].level == "quiet"' <<<"${FOUND}" >/dev/null || fail "record did not keep a new proxy quiet: ${FOUND}"
+sed -i 's/^NET_PROXY=record$/NET_PROXY=on/' "${AMETHYSTORA_SECURITY_CONF}"
+: >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "one run that did not finish was said: ${FOUND}"
+net_run
+jq -se 'length == 1 and (.[0].text | test("did not finish"))' <<<"${FOUND}" >/dev/null || fail "a system half that keeps failing: ${FOUND}"
+net_run
+[[ -z "${FOUND}" ]] || fail "the failure was said again: ${FOUND}"
+net_found a b c >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "what was known before the failure was said again: ${FOUND}"
+sed -i '/^NET_PROXY=on$/d' "${AMETHYSTORA_SECURITY_CONF}"
+unset AMETHYSTORA_WATCH_NET_CONFIG
+cp "${T}/reader.ok" "${T}/reader"
+else
+    echo "test-security-watch: skipped: this image has no NET_PROXY key"
+fi
+
 # --- What the app integrity check found ------------------------------------------------------------------------
 
 # Its findings, in the readers' form, are said when new: one about the system's apps to the administrators, one
