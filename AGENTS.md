@@ -1139,7 +1139,8 @@ are readable in /proc. The network drill's attacker lives in a namespace holding
 checked before anything is sent (no bridge, NAT, route or forwarding), on 198.18.0.0/15, in a NetworkManager profile
 kept in memory with no DNS and a last-ranked route; the guard labels what it finds there from
 `/run/amethystora-net-guard/drill/IFNAME`. A new detection switch or watcher key gets a row in `coverage.tsv`
-(`test-coverage.sh` fails without one for the listed switches), with what it does not catch. ATT&CK is Enterprise 20
+(`test-coverage.sh` fails without one, or without its name in NO_ALARM), with where it ends. What nothing covers is not
+published: no row without a switch. ATT&CK is Enterprise 20
 (Defense Evasion is Stealth and Defense Impairment); its copyright stays in the table and NOTICE. Tests:
 `test-drill.sh`, `test-coverage.sh`, `test-network-drill.sh`, VM suites 35 and 46-network-hostile.
 

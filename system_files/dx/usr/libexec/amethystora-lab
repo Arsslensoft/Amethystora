@@ -14,7 +14,7 @@ the rules: the tools container has no way to reach, see or change them. The rule
 failure leaves the room with no way out. The scope is kept outside the folder the room can write to.
 
 The lab's container is Kali Linux's official image, pinned by digest; its tools are installed into it and never into this
-system. KALI LINUX is a trademark of OffSec.
+system. KALI LINUX ™ is a trademark of OffSec.
 
 AMETHYSTORA_LAB_IMAGE (an image to use as it is), AMETHYSTORA_LAB_UPLINK (the podman network a room's outside is, in place of
 pasta), AMETHYSTORA_LIBEXEC, AMETHYSTORA_LAB_SHARE and AMETHYSTORA_LAB_PODMAN are for the build's tests."""
@@ -245,7 +245,7 @@ def lab_image(extra, yes):
         fetch = os.path.join(LIBEXEC, "amethystora-fetch")
         if not os.access(fetch, os.X_OK):
             raise Refused(_("The lab's image is fetched by amethystora-fetch, which is not on this system yet."))
-        say(_("The lab runs Kali Linux's official image. KALI LINUX is a trademark of OffSec."))
+        say(_("The lab runs Kali Linux's official image. KALI LINUX ™ is a trademark of OffSec."))
         done = run([fetch, "container", TEMPLATE], check=False, capture=False)
         if done.returncode != 0:
             raise Refused(_("Kali Linux was not fetched."), 3 if done.returncode == 3 else 1)

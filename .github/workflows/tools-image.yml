@@ -22,10 +22,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tools-image:
+  build:
     name: Tools container
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build, and try every program
+        run: bash containers/tools/build.sh amethystora-tools:45
+
+  publish:
+    name: Publish the tools container
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    # The signing key is the release environment's, which admits main
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -35,22 +52,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Build
-        run: podman build --pull=always -t "${IMAGE}:45" containers/tools
-      - name: Every program amethystora-dev-tools runs is there
-        run: |
-          podman run --rm --network=none "${IMAGE}:45" bash -ec \
-            'for t in shellcheck yara yarac binwalk ssdeep olevba oleid olemeta oletimes olemap mraptor msodde rtfobj qpdf minisign signify python3 forgejo-runner; do command -v "$t" >/dev/null || { echo "missing: $t"; exit 1; }; done'
+      - name: Build, and try every program
+        run: bash containers/tools/build.sh "${IMAGE}:45"
       - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
       - name: Push and sign
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COSIGN_EXPERIMENTAL: false
           COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
         run: |
           set -euo pipefail
+          # Nothing is pushed that could not be signed
+          [[ -n "${COSIGN_PRIVATE_KEY}" ]] || { echo "::error::The signing key is not here"; exit 1; }
           printenv GITHUB_TOKEN | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           printenv GITHUB_TOKEN | cosign login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
           podman push --compression-format gzip --digestfile digest "${IMAGE}:45"

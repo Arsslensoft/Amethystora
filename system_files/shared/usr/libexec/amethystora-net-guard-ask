@@ -38,7 +38,7 @@ N_() { printf '%s' "$1"; }
 ask() {
     "${NOTIFY}" --user "${user}" --action "on=$(N_ 'Turn on')" --action "no=$(N_ 'Not now')" "$@" --msgid \
         "$(N_ 'Watch the networks this computer joins?')" \
-        "$(N_ 'A notice when a network looks like someone is in the middle: a fake copy of your Wi-Fi, a replaced router, forged disconnections. Nothing is sent anywhere.')"
+        "$(N_ 'A notice when a network looks like someone is in the middle: a fake copy of your Wi-Fi, a replaced router, forged disconnections. To find them it asks the network for made-up names, which say nothing about you.')"
 }
 answer="$(ask --action "what=$(N_ 'What it does')")" || exit 0
 answer="${answer##* }"

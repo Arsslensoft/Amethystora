@@ -6,7 +6,14 @@ FROM registry.fedoraproject.org/fedora:45@sha256:6cda55b92dd85975f68361e6be124ba
 LABEL org.opencontainers.image.title="amethystora-tools" \
       org.opencontainers.image.description="Programs that Amethystora's developer tools run on a file with no network" \
       org.opencontainers.image.source="https://github.com/arsslensoft/amethystora" \
-      org.opencontainers.image.licenses="Apache-2.0 AND GPL-2.0-or-later AND GPL-3.0-or-later AND BSD-3-Clause AND ISC AND MIT"
+      org.opencontainers.image.url="https://github.com/arsslensoft/amethystora" \
+      org.opencontainers.image.vendor="Arsslensoft" \
+      org.opencontainers.image.version="45" \
+      org.opencontainers.image.licenses="" \
+      name="amethystora-tools" \
+      vendor="Arsslensoft" \
+      version="45" \
+      license="Each package's own: /usr/share/licenses/amethystora/SOURCES"
 
 # Weak dependencies off: nothing comes along that no tool here was asked for
 RUN dnf5 -y install --setopt=install_weak_deps=False \
@@ -26,7 +33,7 @@ RUN dnf5 -y install --setopt=install_weak_deps=False \
 # A program in here runs as the account that starts it, with no capability and no network: no file of it needs more
 RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 
-# Where the source of every package here is, which the GPL asks of whoever passes a program on (the image's own NOTICE carries the offer):
+# Where the source of every package here is, which the GPL asks of whoever passes a program on (OFFER, beside it, is the written offer NOTICE makes):
 # Fedora keeps each build's source package in Koji, at an address its name, version and release give
 RUN mkdir -p /usr/share/licenses/amethystora \
     && { echo "# package<TAB>licence<TAB>source package address"; \
@@ -35,6 +42,7 @@ RUN mkdir -p /usr/share/licenses/amethystora \
              printf "%s\t%s\thttps://kojipkgs.fedoraproject.org/packages/%s/%s/%s/src/%s\n", $1, $2, s, v, r, $3 }'; \
        } >/usr/share/licenses/amethystora/SOURCES \
     && test "$(wc -l </usr/share/licenses/amethystora/SOURCES)" -gt 50
+COPY OFFER /usr/share/licenses/amethystora/OFFER
 
 # The tools read a file at /in and write what they find to the terminal
 WORKDIR /tmp
