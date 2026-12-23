@@ -129,6 +129,15 @@ def podman(*argv, **kwargs):
     return run([PODMAN, *argv], **kwargs)
 
 
+def start(*argv):
+    """Starts a container in a scope of its own: what a terminal, an agent or a unit started is stopped as that ends, and a
+    room whose pasta was stopped looks open and reaches nothing"""
+    scope = []
+    if os.path.exists(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "systemd", "private")):
+        scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--"]
+    return run([*scope, PODMAN, *argv])
+
+
 # --- Files --------------------------------------------------------------------------------------------------------------------
 
 def private(folder):
@@ -340,7 +349,7 @@ def box_start(state, name, yes):
     drop(box_name(name))
     argv = common_run(box_name(name), "box") + [f"--network={NETWORK}", "--dns=none", "--hostname=box", "--volume", f"{folder}:/box:Z"]
     argv += [f"--cap-add={cap}" for cap in BOX_CAPS]
-    podman(*argv, image, "sleep", "infinity")
+    start(*argv, image, "sleep", "infinity")
 
 
 def serial_device(text):
@@ -661,6 +670,19 @@ def gate_holds(name):
     return all(chains.get(c) == "drop" for c in ("input", "output", "forward"))
 
 
+def gate_has_uplink(name):
+    """The gate still has a way out: pasta takes its interface, and the routes over it, with it when it ends"""
+    path = netns(gate_name(name))[0]
+    for flag in ("-4", "-6"):
+        done = inside(path, "ip", flag, "-j", "route", "show", check=False)
+        try:
+            if any(route["dev"] not in (ROOM_IF, TUNNEL_IF) for route in json.loads(done.stdout or "[]")):
+                return True
+        except (ValueError, KeyError, TypeError):
+            return False
+    return False
+
+
 def close_room(name):
     drop(room_name(name))
     drop(gate_name(name))
@@ -701,7 +723,7 @@ def open_room(name, state, yes):
         gate = common_run(gate_name(name), "gate") + [
             f"--network={uplink}", "--dns=none", "--read-only", "--hostname=gate", "--sysctl=net.ipv4.ip_forward=1",
             "--sysctl=net.ipv6.conf.all.forwarding=1"]
-        podman(*gate, image, "sleep", "infinity")
+        start(*gate, image, "sleep", "infinity")
         gate_ns, gate_id, gate_pid = netns(gate_name(name))
         # The rules first, then the cable: a failure anywhere leaves no way out
         inside(gate_ns, "nft", "-f", "-", stdin_text=rules(nets, state["from_time"], state["until_time"], tunnel))
@@ -710,7 +732,7 @@ def open_room(name, state, yes):
             "--network=none", "--volume=/dev/null:/etc/resolv.conf:ro", "--hostname=room", "--volume", f"{work}:/room:Z"]
         tools += [f"--cap-add={cap}" for cap in ROOM_CAPS]
         tools += [f"--add-host={host}:{address}" for host, addresses in names for address in addresses]
-        podman(*tools, image, "sleep", "infinity")
+        start(*tools, image, "sleep", "infinity")
         room_ns, _room_id, _room_pid = netns(room_name(name))
         with_v6 = bool(nets[6])
         inside(gate_ns, "ip", "link", "add", ROOM_IF, "type", "veth", "peer", "name", "eth0", "netns", room_ns)
@@ -874,8 +896,8 @@ def room(args, yes):
             say(_("Only through the VPN of %s") % clean(state["vpn"]))
         return 0
     if verb == "enter":
-        # Every time: the rules are there, or nothing is run in it
-        if not (running(inspect(room_name(name))) and gate_holds(name)):
+        # Every time: the rules are there and so is the way out, or nothing is run in it
+        if not (running(inspect(room_name(name))) and gate_holds(name) and gate_has_uplink(name)):
             code = open_room(name, state, yes)
             if code:
                 return code

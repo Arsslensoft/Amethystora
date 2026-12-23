@@ -51,6 +51,9 @@ elif argv[0] == "unshare":
     if command[:2] == ["nft", "-j"]:
         policy = os.environ.get("STAND_IN_POLICY", "drop")
         print(json.dumps({"nftables": [{"chain": {"name": n, "policy": policy}} for n in ("input", "output", "forward")]}))
+    if command[:1] == ["ip"] and "route" in command and "show" in command:
+        uplink = [] if os.path.exists(os.environ["PODMAN_LOG"] + ".no-uplink") else [{"dst": "default", "dev": "eth0"}]
+        print(json.dumps([{"dst": "198.18.255.252/30", "dev": "ame-room"}, *uplink]))
 elif argv[0] == "exec":
     pass
 EOF
@@ -120,6 +123,23 @@ assert "--network=none" in r and "--cap-drop=all" in r and "--security-opt=no-ne
 assert not any(a.startswith("--cap-add=net_admin") or a.startswith("--cap-add=sys_admin") or a == "--privileged" for a in r)
 assert [r[i + 1] for i, a in enumerate(r) if a == "--volume"] and all("/work:/room:Z" in r[i + 1] for i, a in enumerate(r) if a == "--volume")
 EOF
+
+# Entering looks at the way out as well as the rules: a gate whose pasta was stopped reaches nothing, so the room is opened again
+: >"${PODMAN_LOG}"
+"${LAB}" room enter acme --yes -- true >/dev/null
+grep -q '^\["run"' "${PODMAN_LOG}" && bad "a room that is whole is entered as it is" || ok "a room that is whole is entered as it is"
+touch "${PODMAN_LOG}.no-uplink"
+"${LAB}" room enter acme --yes -- true >/dev/null
+[[ "$(grep -c '^\["run"' "${PODMAN_LOG}")" == 2 ]] && ok "one whose way out is gone is opened again" || bad "one whose way out is gone is opened again"
+rm "${PODMAN_LOG}.no-uplink"
+# With the account's systemd there, each container starts in a scope of its own
+mkdir -p "${WORK}/bin" "${WORK}/run/systemd"
+touch "${WORK}/run/systemd/private"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' "${WORK}/scopes" >"${WORK}/bin/systemd-run"
+chmod +x "${WORK}/bin/systemd-run"
+PATH="${WORK}/bin:${PATH}" XDG_RUNTIME_DIR="${WORK}/run" "${LAB}" room open acme --yes >/dev/null
+[[ "$(grep -c '^--user --scope .* run --detach ' "${WORK}/scopes")" == 2 ]] && ok "the gate and the room outlive what opened them" ||
+    bad "the gate and the room outlive what opened them"
 
 : >"${PODMAN_LOG}"
 STAND_IN_NFT=1 refused "a room whose rules do not load is not opened" "${LAB}" room open acme --yes

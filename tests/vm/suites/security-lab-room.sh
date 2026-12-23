@@ -160,15 +160,15 @@ check "inside: the only link is the cable to the gate" "eth0 lo" "$(room sh -c '
 echo "- ${OUT}" >>"${WORK}/home/Engagements/${ROOM}/scope.md"
 check "editing scope.md does not widen the room" blocked "$(probe tcp "${OUT}")"
 
-# The end: a room opened 25 seconds before it, with a connection held across it
+# The end: a room opened 90 seconds before it, with a connection held across it
 record="${WORK}/home/state/amethystora/lab/rooms/${ROOM}.json"
 edit() { python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d[sys.argv[2]]=int(sys.argv[3]); json.dump(d,open(p,"w"))' "${record}" "$1" "$2"; }
-end=$(($(date +%s) + 25))
+end=$(($(date +%s) + 90))
 edit until_time "${end}"
 lab room open "${ROOM}" --yes >/dev/null
 check "before the end the scope is reached" reached "$(probe tcp "${IN}")"
-last="$(probe hold "${IN}" 40)"
-check "a connection held across the end stops at it" yes "$([[ "${last}" -le "${end}" && "${last}" -ge $((end - 10)) ]] && echo yes || echo "no (${last} vs ${end})")"
+last="$(probe hold "${IN}" $((end + 8 - $(date +%s))) || true)"
+check "a connection held across the end stops at it" yes "$([[ "${last}" =~ ^[0-9]+$ && "${last}" -le "${end}" && "${last}" -ge $((end - 10)) ]] && echo yes || echo "no (${last} vs ${end})")"
 check "after the end nothing is reached" blocked "$(probe tcp "${IN}")"
 check "after the end the room does not open again" refused "$(lab room open "${ROOM}" --yes >/dev/null 2>&1 && echo opened || echo refused)"
 
