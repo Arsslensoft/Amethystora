@@ -310,7 +310,7 @@ def parent_of(pid):
 
 
 def command_under(shell):
-    """The shell's child this command runs in (ame and its recipe, or this program itself), or None."""
+    """The shell's child this command runs in (`ame` and its recipe, or this program itself), or None."""
     pid = os.getpid()
     try:
         while pid > 1:

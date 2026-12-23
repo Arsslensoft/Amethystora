@@ -62,7 +62,7 @@ fn gather() -> Read {
 
 pub fn topic() -> String {
     if !std::path::Path::new(DEVELOPER).exists() {
-        return "Base image: ame dev service, ports and gpu work here; the rest of ame dev and ame lab need the developer image (ame system devmode on).".into();
+        return "Base image: `ame dev service`, `ports` and `gpu` work here; the rest of `ame dev` and `ame lab` need the developer image (`ame system devmode on`).".into();
     }
     render(&gather())
 }

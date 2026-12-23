@@ -232,7 +232,7 @@ def start_lines(boot, this_boot):
         "secureboot": _("Secure Boot is not as it was at the last start"),
         "firmware": _("The firmware's measurements changed since the last start: a firmware update does this, and so does a change in its settings"),
         "loader": _("The boot loader or what it loads changed, with no update of the system"),
-        "protections": _("A firmware protection that held at the last start no longer does (ame security report)"),
+        "protections": _("A firmware protection that held at the last start no longer does (ame security status)"),
     }
     lines = [words[c] for c in boot.get("changes", []) if c in words]
     if lines and boot.get("updated"):
