@@ -1256,6 +1256,10 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   all holds nothing, a lock state that cannot be read holds nothing (and the report says so), the shell's
   `adapters` module releases a known adapter at unlock with `nmcli`, replugging while unlocked uses it, and
   turning the switch off releases all. `hold-release NAME` is the net guard's verb for it.
+  One exception: an adapter in use when it went, back within 15 s (`BASH_MONOSECONDS`, so suspend does not count) on
+  the same port with the same maker, model and address, is not held, or a driver reset would cut off SSH; do not
+  widen it. NM_UNMANAGED is kept on later events only while the record in `held/` exists, and `release` triggers a
+  change event to drop it.
   The list of adapters used (`/var/lib/amethystora/adapter-hold/known`, `ID DAY` a line) holds hardware addresses:
   0600 in a 0700 folder, dropped a year after last seen, deleted when the switch goes off.
 - **Both rest on `amethystora-pam.cil`**, an SELinux module `08-hardening.sh` installs. Fedora's policy lets

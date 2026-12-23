@@ -4,12 +4,16 @@
 # screen is locked (run.mjs's "nic"): held, asked about once unlocked, let go, used at once by the shell the next
 # time, not held when plugged in while unlocked, and let go by the switch going off. Each way back needs no terminal.
 #   Phase 1: the switches with no adapter; the screen locked and the adapter plugged in
-#   Phase 2: held, as a new one; unlocked, it stays held and asked about; let go as "Use it" does; locked, replugged
-#   Phase 3: held, as a known one; unlocked, the shell lets it go by itself; unplugged
-#   Phase 4: gone, its record with it; plugged in while unlocked
-#   Phase 5: used at once; locked, replugged
-#   Phase 6: held; the switch turned off lets it go; on again; unlocked and unplugged
-#   Phase 7: nothing left switched
+#   Phase 2: held, as a new one; unlocked, it stays held and asked about; let go as "Use it" does, and NetworkManager
+#            restarted; locked, replugged at once
+#   Phase 3: in use when it went and back on its port within seconds: not held, though locked; unplugged
+#   Phase 4: gone, no record left; plugged in again after longer than the 15 seconds
+#   Phase 5: held, as a known one; unlocked, the shell lets it go by itself; unplugged
+#   Phase 6: plugged in while unlocked
+#   Phase 7: used at once; locked, unplugged
+#   Phase 8: plugged in again after longer than the 15 seconds
+#   Phase 9: held; the switch turned off lets it go; on again; unlocked and unplugged
+#   Phase 10: nothing left switched
 # vmlab-paths: @sf/usr/libexec/amethystora-hardening @sf/usr/libexec/amethystora-adapter-hold @sf/usr/libexec/amethystora-known-hosts @sf/usr/lib/udev/rules.d/86-amethystora-adapter-hold.rules @sf/usr/lib/systemd/system/amethystora-adapter-hold-arm.service @sf/usr/lib/systemd/resolved.conf.d/* @sf/etc/sysconfig/network @sf/etc/ssh/ssh_config.d/* @ui/modules/adapters.js
 source "$(dirname "$0")/lib.sh"
 
@@ -98,28 +102,49 @@ case "${PHASE}" in
     # "Use it": the release the shell asks for
     check "it can be let go" /usr/libexec/amethystora-adapter-hold release "$(adapter)"
     check "used once let go" wait_for 30 managed
+    systemctl restart NetworkManager
+    nm-online -q -t 30
+    sleep 5
+    check "a restarted NetworkManager uses a released adapter too" managed
     lock
     next '{"unplug": ["nic"], "plug": ["nic"]}'
     ;;
 3)
-    check "held again while locked" wait_for 30 held
+    check "the adapter is back" wait_for 30 adapter
+    check "in use when it went and back at once: used, though the screen is locked" wait_for 30 managed
+    check "with no record of holding it" test -z "$(record)"
+    check "the screen is still locked" locked
+    same "SELinux let udev see it go" "$(denials)" ""
+    next '{"unplug": ["nic"]}'
+    ;;
+4)
+    check "the adapter is gone" bash -c '! grep -qs '"${MAC}"' /sys/class/net/*/address'
+    check "no record of a held adapter" bash -c '! compgen -G "/run/amethystora/adapter-hold/held/*"'
+    # Longer than the 15 seconds an adapter in use may be away
+    sleep 20
+    next '{"plug": ["nic"]}'
+    ;;
+5)
+    check "held again while locked, after longer away" wait_for 30 held
     same "recorded as a known one" "$(record | cut -c1)" 1
     same "only root reads the list of adapters used" "$(stat -c %a /var/lib/amethystora/adapter-hold/known)" 600
     unlock
     check "the shell lets a known adapter go by itself at the unlock" wait_for 60 managed
     next '{"unplug": ["nic"]}'
     ;;
-4)
-    check "the adapter is gone" bash -c '! grep -qs '"${MAC}"' /sys/class/net/*/address'
-    check "its record went with it" bash -c '! compgen -G "/run/amethystora/adapter-hold/held/*"'
+6)
     next '{"plug": ["nic"]}'
     ;;
-5)
+7)
     check "used at once when plugged in while unlocked" wait_for 30 managed
     lock
-    next '{"unplug": ["nic"], "plug": ["nic"]}'
+    next '{"unplug": ["nic"]}'
     ;;
-6)
+8)
+    sleep 20
+    next '{"plug": ["nic"]}'
+    ;;
+9)
     check "held while locked" wait_for 30 held
     "${H}" set adapter-hold off
     check "the switch turned off lets it go" wait_for 30 managed
