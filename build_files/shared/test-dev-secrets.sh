@@ -43,8 +43,8 @@ cd "${repo}" || exit 1
 printf '#!/bin/sh\ntouch "%s/own-hook-ran"\n' "${ROOT}" >.git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 
-"${HELPER}" | grep -q '^Off' || fail "it says it is on before it was turned on"
-"${HELPER}" on | grep -q '^On' || fail "on did not turn it on"
+"${HELPER}" | grep '^Off' >/dev/null || fail "it says it is on before it was turned on"
+"${HELPER}" on | grep '^On' >/dev/null || fail "on did not turn it on"
 [[ "$(git config --global --get hook.amethystora-secrets.event)" == pre-commit ]] || fail "no event"
 "${HELPER}" on >/dev/null || fail "on twice"
 (($(git config --global --get-all hook.amethystora-secrets.command | wc -l) == 1)) || fail "on twice wrote two commands"
@@ -183,13 +183,13 @@ told "a compressed file" "a.gz: compressed"
 for setting in amethystora-secrets.enabled=false amethystora-secrets.command=true pre-commit.enabled=false; do
     new_repo
     git config "hook.${setting%%=*}" "${setting#*=}"
-    "${HELPER}" | grep -q "turn the check off here" || fail "status does not say hook ${setting} switches it off here"
+    "${HELPER}" | grep "turn the check off here" >/dev/null || fail "status does not say hook ${setting} switches it off here"
 done
 new_repo
-"${HELPER}" | grep -q '^On: ' || fail "status says more than On in an ordinary repository: $("${HELPER}")"
+"${HELPER}" | grep '^On: ' >/dev/null || fail "status says more than On in an ordinary repository: $("${HELPER}")"
 cd "${repo}" || exit 1
 
-"${HELPER}" off | grep -q '^Off' || fail "off did not turn it off"
+"${HELPER}" off | grep '^Off' >/dev/null || fail "off did not turn it off"
 git config --global --get-regexp '^hook\.' >/dev/null && fail "off left the hook in the settings"
 printf 'k = "%sQ"\n' "${token:0:39}" >after.py
 git add after.py

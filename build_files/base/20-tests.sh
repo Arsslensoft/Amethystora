@@ -2707,7 +2707,7 @@ bash /ctx/build_files/shared/test-usb.sh
 bash /ctx/build_files/shared/test-net-tunnel.sh
 for unit in amethystora-net-hold amethystora-tunnel-early amethystora-lookalike-hold; do
     systemd-analyze verify --man=no --recursive-errors=no "/usr/lib/systemd/system/${unit}.service"
-    systemctl is-enabled "${unit}.service" 2>/dev/null | grep -qx enabled && false
+    systemctl is-enabled "${unit}.service" 2>/dev/null | grep -x enabled >/dev/null && false
 done
 test ! -e /etc/amethystora/tunnel.conf
 test ! -e /etc/amethystora/lookalike-hold

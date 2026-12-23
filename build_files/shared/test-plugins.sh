@@ -136,7 +136,7 @@ for flag in --unshare-all --unshare-user --disable-userns --new-session --die-wi
     grep -qF -- "${flag}" "${SRC}/plugin-host/src/sandbox.rs" || fail "the sandbox recipe lacks ${flag}"
 done
 # Only one place builds the command line a plugin runs under (`ame dev ci`'s is a repository's workflow, never a plugin)
-if grep -rn --include=*.rs '"--unshare-all"' "${SRC}" | grep -vE '(plugin-host/src/sandbox|dev-project/src/ci)\.rs:' | grep -q .; then
+if grep -rn --include=*.rs '"--unshare-all"' "${SRC}" | grep -vE '(plugin-host/src/sandbox|dev-project/src/ci)\.rs:' | grep . >/dev/null; then
     fail "a second place builds a sandbox command line"
 fi
 

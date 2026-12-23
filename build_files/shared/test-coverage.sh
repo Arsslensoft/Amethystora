@@ -57,10 +57,10 @@ section() { awk -v from="$1" -v to="$2" 'index($0, from) == 1 { on = 1; next } i
 covered="$(section "Covered and on:" "Covered but off:")"
 off="$(section "Covered but off:" "A technique listed")"
 grep -q "T1014 " <<<"${covered}" || fail "a switch that is on is not listed as on"
-grep -A3 "T1546.018 " <<<"${covered}" | grep -q "Recorded only" || fail "a switch set to record is not said to record only"
+grep -A3 "T1546.018 " <<<"${covered}" | grep "Recorded only" >/dev/null || fail "a switch set to record is not said to record only"
 # PERSISTENCE is on but the audit log it reads is off: not on, and the command names the audit log
-grep -A3 "T1547.013 " <<<"${off}" | grep -q "ame security settings audit-log on" || fail "a switch without its audit log: ${off}"
-grep -A3 "T1620 " <<<"${off}" | grep -q "ame security settings processes on" || fail "a switch that is off names no command"
+grep -A3 "T1547.013 " <<<"${off}" | grep "ame security settings audit-log on" >/dev/null || fail "a switch without its audit log: ${off}"
+grep -A3 "T1620 " <<<"${off}" | grep "ame security settings processes on" >/dev/null || fail "a switch that is off names no command"
 grep -q "Not covered" <<<"${out}" && fail "what nothing covers is listed"
 grep -q "T1014 " <<<"${off}" && fail "a technique is in two lists"
 

@@ -116,7 +116,7 @@ copy="$(grep -n 'unshare /usr/bin/cp' "${CALLS}" | head -1 | cut -d: -f1)"
 start="$(grep -n 'systemctl --user start' "${CALLS}" | head -1 | cut -d: -f1)"
 [[ -n "${stop}" && -n "${copy}" && -n "${start}" ]] && ((stop < copy && copy < start)) || fail "not stopped around the copy: $(cat "${CALLS}")"
 grep -q -- '--reflink=auto' "${CALLS}" || fail "no reflink copy"
-"${HELPER}" states db | grep -q '^one ' || fail "the state is not listed"
+"${HELPER}" states db | grep '^one ' >/dev/null || fail "the state is not listed"
 
 # A copy that fails halfway: nothing changes, no half state left, the service runs again
 echo second >"${data}/rows"
@@ -167,7 +167,7 @@ git init -q "${ROOT}/project"
 cd "${ROOT}/project" || exit 1
 git commit -q --allow-empty -m start
 "${SERVICES}" branch db on >"${ROOT}/out" || fail "branch on failed: $(cat "${ROOT}/out")"
-git config --global --get hook.amethystora-states.command | grep -q ' hook$' || fail "no checkout hook"
+git config --global --get hook.amethystora-states.command | grep ' hook$' >/dev/null || fail "no checkout hook"
 git checkout -q -b feature >"${ROOT}/out" 2>&1 || fail "the checkout failed: $(cat "${ROOT}/out")"
 [[ "$(held)" == first ]] || fail "a new branch did not keep the data: $(held) $(cat "${ROOT}/out")"
 echo on-feature >"${data}/rows"

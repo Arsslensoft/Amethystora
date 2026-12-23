@@ -67,18 +67,18 @@ expected="dev-bind-label:1 dev-cpuset:1 dev-docker-socket:1 dev-files:1 dev-head
 [[ "${ids}" == "${expected}" ]] || fail "found ${ids}
 ${out}"
 jq -e 'all(.findings[]; .playbook == "playbook/wont-work-here")' <<<"${out}" >/dev/null || fail "a finding names no playbook"
-jq -r '.findings[] | select(.id == "dev-bind-label").evidence' <<<"${out}" | grep -q ' 1 folder' || fail "the labelled, named or socket mount was counted"
-jq -r '.findings[] | select(.id == "dev-headers").evidence' <<<"${out}" | grep -q 'openssl/ssl.h.*libpq-fe.h' || fail "the headers are not named"
+jq -r '.findings[] | select(.id == "dev-bind-label").evidence' <<<"${out}" | grep ' 1 folder' >/dev/null || fail "the labelled, named or socket mount was counted"
+jq -r '.findings[] | select(.id == "dev-headers").evidence' <<<"${out}" | grep 'openssl/ssl.h.*libpq-fe.h' >/dev/null || fail "the headers are not named"
 run "${project}" --only dev-tmp >/dev/null && fail "--only says nothing is wrong while something is"
 
 clean="$(run "${HOME}/clean" --dev --json)"
-jq -r '.findings[].id' <<<"${clean}" | grep -qE 'dev-(ports|low-port|bind-label|docker-socket|headers|cpuset)' &&
+jq -r '.findings[].id' <<<"${clean}" | grep -E 'dev-(ports|low-port|bind-label|docker-socket|headers|cpuset)' >/dev/null &&
     fail "a project with nothing wrong was blamed: ${clean}"
 
 # A link in the project is not read
 mkdir -p "${HOME}/linked/.git"
 ln -s "${project}/compose.yaml" "${HOME}/linked/compose.yaml"
-run "${HOME}/linked" --dev --json | jq -r '.findings[].id' | grep -qE 'dev-(low-port|bind-label)' && fail "a linked file was read"
+run "${HOME}/linked" --dev --json | jq -r '.findings[].id' | grep -E 'dev-(low-port|bind-label)' >/dev/null && fail "a linked file was read"
 
 run "${project}" --only dev-nothing --json | jq -e '.findings == []' >/dev/null || fail "an unknown check found something"
 run "${project}" --json | jq -e '[.findings[] | select(.id | startswith("dev-"))] == []' >/dev/null ||

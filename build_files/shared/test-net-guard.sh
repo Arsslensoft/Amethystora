@@ -268,7 +268,7 @@ if [[ "${EUID}" -eq 0 ]]; then
     jq -e '.networks | keys == ["u2"]' "${N}/networks.json" >/dev/null || fail "forget did not forget"
     said "systemctl stop amethystora-net-guard.service" && said "systemctl start amethystora-net-guard.service" ||
         fail "the guard is not stopped while its file changes"
-    net evidence list | grep -q '^100-1' || fail "the proof is not listed"
+    net evidence list | grep '^100-1' >/dev/null || fail "the proof is not listed"
     net evidence cat ../../x >/dev/null 2>&1 && fail "a path is taken for an ID"
     net evidence forget >/dev/null
     [[ ! -e "${N}/evidence/100-1.pcapng" ]] || fail "the proof is not deleted"

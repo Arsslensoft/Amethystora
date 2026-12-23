@@ -118,7 +118,7 @@ grep -q "^connection add save no .*connection.autoconnect no connection.zone ame
 grep -q "^connection delete uuid 0f0e0d0c-" "${T}/nmcli.log" || fail "the connection was left"
 
 ip link show amdrill0 >/dev/null 2>&1 && fail "the cable was left"
-ip netns list | grep -qw "${NS}" && fail "the namespace was left"
+ip netns list | grep -w "${NS}" >/dev/null && fail "the namespace was left"
 [[ ! -e "${T}/root/run/amethystora-net-guard/drill/amdrill0" ]] || fail "the mark was left"
 pgrep -f "dnsmasq.*--interface=amdrill1" >/dev/null && fail "the address server was left"
 
@@ -130,6 +130,6 @@ grep -q "ame security settings net-routes on" "${T}/out" || fail "a switch that 
 ip addr add 198.18.7.1/24 dev tdwire0
 run && fail "the drill ran over addresses in use"
 grep -q "already routes" "${T}/out" || fail "no word on why it did not run"
-ip netns list | grep -qw "${NS}" && fail "a namespace was made all the same"
+ip netns list | grep -w "${NS}" >/dev/null && fail "a namespace was made all the same"
 
 echo "test-network-drill: ok"

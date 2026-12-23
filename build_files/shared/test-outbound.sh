@@ -18,7 +18,7 @@ grep -qx '        meta skuid < 1000 accept' "${NFT}" || fail "system accounts re
 grep -qx '        oif "lo" accept' "${NFT}" || fail "loopback reaches the queue"
 # The order: firewalld (10), this (15), network protection (20)
 grep -q 'hook output priority filter + 15;' "${NFT}" || fail "not between the firewall and network protection"
-grep -A1 'chain output {' "${IPS}" | grep -q 'priority filter + 20;' || fail "network protection moved"
+grep -A1 'chain output {' "${IPS}" | grep 'priority filter + 20;' >/dev/null || fail "network protection moved"
 # The tunnel's kill switch (inet amethystora-tunnel, written by net-guard/lib.sh) drops at priority filter, before anything
 # is asked about. Checked once that file is in the tree.
 TUNNEL="${ROOT}/usr/lib/amethystora/net-guard/lib.sh"

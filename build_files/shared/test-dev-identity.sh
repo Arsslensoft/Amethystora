@@ -37,7 +37,7 @@ git config --global init.defaultBranch main
 grep -qx "${ROOT}/vault-ssh.sock" "${ROOT}/asked" || fail "the key was not asked of the Vault's agent"
 inc="${HOME}/.config/git/identities/work.inc"
 [[ "$(git config --file "${inc}" user.signingkey)" == "key::${KEY}" ]] || fail "the signing key is not the Vault's public key"
-git config --file "${inc}" core.sshCommand | grep -q 'IdentitiesOnly=yes' || fail "ssh may offer other keys"
+git config --file "${inc}" core.sshCommand | grep 'IdentitiesOnly=yes' >/dev/null || fail "ssh may offer other keys"
 [[ "$(git config --file "${inc}" gpg.format)" == ssh ]] || fail "not signing with ssh"
 
 git init -q "${HOME}/work/project"
@@ -51,8 +51,8 @@ if git version | awk '{split($3, v, "."); exit !(v[1] > 2 || v[2] >= 56)}'; then
 fi
 cd "${HOME}/work/project" && "${HELPER}" >"${ROOT}/out" && grep -q 'work@example.org.*identity work' "${ROOT}/out" &&
     grep -q "${inc}" "${ROOT}/out" || fail "the identity in force and its file are not shown: $(cat "${ROOT}/out")"
-"${HELPER}" list | grep -q 'work@example.org' || fail "list does not show it"
-git config --global gpg.ssh.allowedSignersFile | grep -q allowed_signers || fail "no allowed-signers file"
+"${HELPER}" list | grep 'work@example.org' >/dev/null || fail "list does not show it"
+git config --global gpg.ssh.allowedSignersFile | grep allowed_signers >/dev/null || fail "no allowed-signers file"
 grep -q "^work@example.org namespaces=\"git\" ${KEY}$" "${HOME}/.config/git/identities/allowed_signers" || fail "not in allowed signers"
 
 # Refusals

@@ -109,8 +109,9 @@ bash /ctx/build_files/shared/test-sec-lab.sh
 for program in amethystora-dev-names amethystora-dev-project amethystora-dev-names-setup amethystora-dev-container-open; do
     test -x "/usr/libexec/${program}"
 done
-{ /usr/libexec/amethystora-dev-names || true; } 2>&1 | grep -q '^usage:'
-{ /usr/libexec/amethystora-dev-project || true; } 2>&1 | grep -q '^usage:\|never runs as root'
+# Not grep -q: it stops at the first match, and what still writes (this script's own trace too) then dies of SIGPIPE
+{ /usr/libexec/amethystora-dev-names || true; } 2>&1 | grep '^usage:' >/dev/null
+{ /usr/libexec/amethystora-dev-project || true; } 2>&1 | grep '^usage:\|never runs as root' >/dev/null
 bash /ctx/build_files/shared/test-dev-names.sh
 [[ "$(systemctl is-enabled amethystora-dev-names.socket 2>/dev/null)" != enabled ]]
 [[ "$(systemctl --global is-enabled amethystora-dev-names-proxy.socket 2>/dev/null)" != enabled ]]

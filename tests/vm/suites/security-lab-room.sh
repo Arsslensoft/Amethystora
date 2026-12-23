@@ -131,7 +131,7 @@ EOF
 
 room() { lab room enter "${ROOM}" -- "$@" </dev/null; }
 probe() { room python3 /room/probe.py "$@" 2>&1 | tail -1; }
-udp_seen() { sleep 1; podman exec "${ID}-$1" cat /tmp/udp 2>/dev/null | grep -qx "$2" && echo yes || echo no; }
+udp_seen() { sleep 1; podman exec "${ID}-$1" cat /tmp/udp 2>/dev/null | grep -x "$2" >/dev/null && echo yes || echo no; }
 
 check "a target in the scope is reached" reached "$(probe tcp "${IN}")"
 check "an address outside the scope is not" blocked "$(probe tcp "${OUT}")"
@@ -142,7 +142,7 @@ check "a hand-made frame reaches the scope (the check below means something)" ye
 probe raw "${OUT}" rawout >/dev/null
 check "a hand-made frame past the room's own filters does not leave the scope" no "$(udp_seen out rawout)"
 check "nmap runs in the room and finds the target's port" yes \
-    "$(room nmap -Pn -n -sT -p 8000 "${IN}" 2>/dev/null | grep -q '^8000/tcp open' && echo yes || echo no)"
+    "$(room nmap -Pn -n -sT -p 8000 "${IN}" 2>/dev/null | grep '^8000/tcp open' >/dev/null && echo yes || echo no)"
 # Its answers are read off the wire, and a busy machine can miss one: three tries, and what the last one said
 raw=no
 for _ in 1 2 3; do
@@ -193,7 +193,7 @@ check "without its gate the room reaches nothing" blocked \
 
 lab room close "${ROOM}" >/dev/null
 check "close removes both containers" none \
-    "$(podman ps -a --format '{{.Names}}' | grep -qE "^amethystora-lab-(room|gate)-${ROOM}\$" && echo left || echo none)"
+    "$(podman ps -a --format '{{.Names}}' | grep -E "^amethystora-lab-(room|gate)-${ROOM}\$" >/dev/null && echo left || echo none)"
 
 if ((failures)); then
     echo "${failures} failed"
