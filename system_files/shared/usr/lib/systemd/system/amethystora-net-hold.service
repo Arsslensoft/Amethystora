@@ -1,6 +1,6 @@
 [Unit]
 Description=Amethystora's pinned router and tunnel, kept in step with the network
-Documentation=file:///usr/share/amethystora/manual/network-guard-prevent.md
+Documentation=file:///usr/share/amethystora/manual/network-security.md
 # Enabled only while the router is pinned or the tunnel is on (amethystora-net-hold): off, nothing runs
 After=NetworkManager.service
 Wants=NetworkManager.service

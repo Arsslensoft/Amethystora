@@ -52,7 +52,9 @@ tunnel_on() { [[ -f "${TUNNEL_CONF}" ]]; }
 # The service runs only while there is something to hold, so that off runs nothing
 holder() {
     if pins_kept || tunnel_on; then
-        systemctl enable --now amethystora-net-hold.service >/dev/null 2>&1 ||
+        # Restarted, so that it looks at what changed now. It alone brings the tunnel up: a command run from a terminal
+        # or a timer's unit would take what it started down with it when it ends.
+        { systemctl enable amethystora-net-hold.service && systemctl --no-block restart amethystora-net-hold.service; } >/dev/null 2>&1 ||
             { echo "The service that holds it could not be started." >&2; return 1; }
     else
         systemctl disable --now amethystora-net-hold.service >/dev/null 2>&1 || true
@@ -67,7 +69,7 @@ in_session() {
     shift
     uid="$(id -u "${user}" 2>/dev/null)" || return 1
     runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
-        systemd-run --user --collect --quiet --expand-environment=no -- "$@"
+        systemd-run --user --collect --quiet --expand-environment=no -p StandardOutput=null -p StandardError=null -- "$@"
 }
 
 # What one person answered. A program of the same account can forge an answer (notify-send's pipe is its own), so
@@ -314,7 +316,8 @@ tunnel_stop() {
 tunnel_reconnect() {
     rm -f "${NET_RUN}/tried" "${NET_RUN}/pause-until" "${NET_RUN}/login-cgroups"
     systemctl stop "${RESUME}.timer" >/dev/null 2>&1
-    tunnel_apply
+    tunnel_load "$(tunnel_state)"
+    holder
 }
 
 # The one look, 20 seconds after an away network was joined: up, and (WireGuard) a handshake with the other end
@@ -400,15 +403,17 @@ switch_tunnel() {
             fi
         fi
         mkdir -p "${TUNNEL_CONF%/*}"
-        printf 'tunnel=%s\nlocal=%s\n' "${spec}" "${local_network}" >"${TUNNEL_CONF}.new" && mv -f "${TUNNEL_CONF}.new" "${TUNNEL_CONF}" || return 1
+        printf 'tunnel=%s\nlocal=%s\n' "${spec}" "${local_network}" >"${TUNNEL_CONF}.new" && sync "${TUNNEL_CONF}.new" &&
+            mv -f "${TUNNEL_CONF}.new" "${TUNNEL_CONF}" || return 1
         chmod 0644 "${TUNNEL_CONF}"
         note tunnel on
         systemctl enable amethystora-tunnel-early.service >/dev/null 2>&1 ||
             { echo "The block could not be set to load at start." >&2; switch_tunnel off >/dev/null; return 1; }
         mkdir -p -m 0700 "${NET_RUN}"
         rm -f "${NET_RUN}/tried" "${NET_RUN}/was-up"
+        # The block first, at once; the service then brings the tunnel up
+        tunnel_load "$(tunnel_state)" || { switch_tunnel off >/dev/null; return 1; }
         holder || { switch_tunnel off >/dev/null; return 1; }
-        tunnel_apply
     else
         # The way back needs nothing but this machine: the settings go first, so that nothing loads the block again
         note tunnel off
@@ -490,7 +495,8 @@ watch() {
     local lines n
     mkdir -p -m 0700 "${NET_RUN}"
     # What NetworkManager and the kernel say changed. A monitor that ends ends the service, which systemd starts again
-    exec {lines}< <(nm monitor & ip monitor link address & wait -n; kill "$!" 2>/dev/null)
+    # shellcheck disable=SC2046 # one job number a word
+    exec {lines}< <(nm monitor & ip monitor link address & wait -n; kill $(jobs -p) 2>/dev/null)
     locked apply
     while IFS= read -r -u "${lines}" _; do
         # A change says many lines: take them all, up to 2 s of them, then look once

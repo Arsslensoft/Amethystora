@@ -320,7 +320,7 @@ forget
 grep -qx "tunnel=nm:${WG}" "${ROOT}/etc/amethystora/tunnel.conf" || fail "tunnel.conf: $(cat "${ROOT}/etc/amethystora/tunnel.conf")"
 [[ "$(property "${WG}" wireguard.fwmark)" == 51873 ]] || fail "the tunnel's mark was not set"
 grep -q '^systemctl enable amethystora-tunnel-early.service' <<<"$(calls)" || fail "the block is not loaded at start: $(calls)"
-grep -q '^systemctl enable --now amethystora-net-hold.service' <<<"$(calls)" || fail "the holder is not enabled: $(calls)"
+grep -q '^systemctl --no-block restart amethystora-net-hold.service' <<<"$(calls)" || fail "the holder is not started: $(calls)"
 grep -q 'policy drop' "${STATE}/nft-last" || fail "tunnel on loaded no block"
 "${HOLD}" in-use tunnel || fail "tunnel on is not in use"
 
@@ -367,7 +367,7 @@ grep -q 'pkexec /usr/libexec/amethystora-net-hold off' <<<"$(calls)" || fail "tu
 
 # A stand-in Vault and a stand-in resolved: what is held, what passes, and how long it takes
 cat >"${T}/hold.py" <<'EOF'
-import json, os, socket, subprocess, sys, threading, time
+import atexit, json, os, socket, subprocess, sys, threading, time
 
 root, helper, state = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(root + "/run/amethystora", exist_ok=True)
@@ -395,6 +395,8 @@ threading.Thread(target=vault_serve, daemon=True).start()
 env = dict(os.environ, AMETHYSTORA_NET_ROOT=root, AMETHYSTORA_NET_SYSTEMCTL=os.path.join(os.path.dirname(state), "bin", "systemctl"))
 hook = root + "/run/systemd/resolve.hook/io.amethystora.Lookalike"
 server = subprocess.Popen([sys.executable, "-I", helper, "serve"], env=env)
+# Whatever goes wrong here, nothing is left running
+atexit.register(server.kill)
 
 def fail(text):
     server.kill()

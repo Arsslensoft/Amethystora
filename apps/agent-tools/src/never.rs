@@ -322,7 +322,7 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     }
     // ...and the guest login's own helper (ame security guest-login), which makes an account with no password
     if program.starts_with("amethystora-security")
-        || matches!(program, "amethystora-hardening" | "amethystora-guest" | "amethystora-net-hold")
+        || matches!(program, "amethystora-hardening" | "amethystora-guest" | "amethystora-net-hold" | "amethystora-lookalike-hold")
     {
         return Some("security switches are changed only through ame security, and only to turn protection on".into());
     }

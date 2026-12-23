@@ -209,9 +209,16 @@ def serve():
     except FileNotFoundError:
         pass
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(HOOK)
-    os.chmod(HOOK, 0o666)
+    # Under another name until it listens, so that resolved never finds a socket that refuses it
+    made = HOOK + ".new"
+    try:
+        os.unlink(made)
+    except FileNotFoundError:
+        pass
+    server.bind(made)
+    os.chmod(made, 0o666)
     server.listen(32)
+    os.rename(made, HOOK)
     server.setblocking(False)
     stop_read, stop_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     signal.set_wakeup_fd(stop_write)
