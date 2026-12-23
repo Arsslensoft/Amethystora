@@ -32,7 +32,9 @@ slows down at certain times (an hour after start, at night, once a week).
    `amethystora-integrity.service` (its first check reads every app), `flatpak-preinstall.service` on a
    new machine. Tell: one of them active now.
 5. **Memory.** zram swap fills and memory pressure rises; `amethystora-zram-recompress.timer` repacks
-   hourly on mains power. Tell: `free -h`, `zramctl`, the memory pressure line.
+   hourly on mains power. Before the desktop stops answering, the freeze guard pauses the program that takes the most.
+   Tell: `free -h`, `zramctl`, the memory pressure line, `ame system freeze-guard` (what is paused now), `logs` with unit
+   `amethystora-freeze-guard.service` (what was).
 6. **Stricter kernel arguments** (`init_on_free=1`, `iommu.strict=1`), turned on with
    `ame security kernel-args`. Tell: the `stricter` check.
 7. **Heat or the power mode.** Tell: `sensors`, `journalctl -k -b -g 'throttl|temperature'`, Power
@@ -53,7 +55,8 @@ slows down at certain times (an hour after start, at night, once a week).
    stop. A kernel that will not run the sensor: `ame report`.
 4. Wait for it to finish; uupd itself skips a run while the machine is busy or on low battery.
 5. `change` the Control entry `zram` to `fast` (no hourly repacking, more memory used) (root) (restart).
-   Close what holds memory. Do not raise `vm.swappiness` or change `vm.page-cluster` or the watermarks
+   Close what holds memory. A paused program keeps its own: its notification, or the user runs `ame system freeze-guard resume` once there
+   is room. Do not raise `vm.swappiness` or change `vm.page-cluster` or the watermarks
    for zram: measured on this image, swappiness 180 made the desktop slower and none of them helped.
 6. The user may run `ame security kernel-args init_on_free=1 off` (or `iommu.strict=1`) (root)
    (restart).
