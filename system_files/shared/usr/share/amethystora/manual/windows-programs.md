@@ -8,9 +8,9 @@ with Bottles.
 
 ### Checked first
 
-The file is scanned for viruses, and the terminal says who signed it: a name is only given as the
-publisher's when the signature checks out, since anyone can sign a program in any name. Nothing is run if
-the file matches known malware, or was changed after it was signed.
+The file is scanned for viruses, and the terminal says who signed it: a name is given as the publisher's only when the
+signature checks out, since anyone can sign a program in any name. Nothing is run if the file matches known malware, or
+was changed after it was signed.
 
 ### Better ways, offered first
 
@@ -26,32 +26,33 @@ For some sixty well-known programs:
 
 ### Running it with Bottles
 
-Otherwise, or if you want the Windows program itself, **Run the Windows program, with Bottles** installs
-[Bottles](https://usebottles.com) from Flathub, makes a bottle named Windows the first time, and hands it
-the file. Bottles runs Windows programs with Wine, and asks which bottle each one goes in.
+For the Windows program itself, choose **Run the Windows program, with Bottles**. It installs
+[Bottles](https://usebottles.com) from Flathub, makes a bottle named Windows the first time, and hands it the file.
+Bottles runs it with Wine, and asks which bottle each program goes in.
 
-- **X11, for Bottles alone.** Wine draws through X11, which every app is refused here (an app on X11 can
-  read what you type into other X11 apps), so X11 is granted back to Bottles alone, for your account. The
-  Security app's **Apps** page lists it, and `flatpak override --user --reset com.usebottles.bottles`
-  takes it back.
-- **Only the file you opened.** Bottles does not see your home folder: a program that needs the files next
-  to it (an installer unpacked from a CD) has to be opened from Bottles itself, after you give it that
-  folder in Flatseal.
+![The program runs in its bottle](media/windows-bottle.webm)
+
+- **X11, for Bottles alone.** Wine needs X11, which every app is refused here (an app on X11 can read what you type into
+  other X11 apps), so Bottles alone gets it back, for your account. The Security app's **Apps** page lists it, and
+  `flatpak override --user --reset com.usebottles.bottles` takes it back.
+- **Only the file you opened.** Bottles does not see your home folder. A program that needs the files next to it (an
+  installer unpacked from a CD) has to be opened from Bottles itself, after you give it that folder in Flatseal.
 
 ### What will not run
 
-Games whose anti-cheat runs in the Windows kernel (Valorant, League of Legends, FACEIT), Microsoft 365's
-desktop apps and Adobe's Creative Cloud never run with Wine, and the handler says so. It says so for a
-Windows driver too: Linux brings its own, and `ame system drivers` says which one each device uses. A
-package from the Microsoft Store (`.msix`, `.appx`) is only matched against the list, since Wine cannot
-install it.
+The handler says so when Wine can never run it:
 
-For a game that a community list of anti-cheats knows (Valorant, League of Legends, Roblox), the handler says what the
-list says of it, and the day, before it offers anything ([Will it run?](games.md#will-it-run)).
+- **Games whose anti-cheat runs in the Windows kernel:** Valorant, League of Legends, FACEIT. For a game that a
+  community list of anti-cheats knows (Roblox too), it says what the list says and the day, before it offers anything
+  ([Will it run?](games.md#will-it-run)).
+- **Microsoft 365's desktop apps and Adobe's Creative Cloud.**
+- **Windows drivers.** Linux brings its own: `ame system drivers` says which one each device uses.
 
-For the rest, a Windows virtual machine runs nearly everything: the [developer image](developer.md) comes
-with virtual machines, and WinBoat, which you install yourself, shows Windows apps from one as windows of
-their own (the Windows licence is yours to bring).
+A package from the Microsoft Store (`.msix`, `.appx`) is only matched against the list, since Wine cannot install it.
+
+For the rest, a Windows virtual machine runs nearly everything. The [developer image](developer.md) comes with virtual
+machines, and WinBoat, which you install yourself, shows Windows apps from one as windows of their own (the Windows
+licence is yours to bring).
 
 ### Finding a replacement
 

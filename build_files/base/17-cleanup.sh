@@ -69,6 +69,9 @@ systemctl enable amethystora-disk-health.timer
 systemctl enable amethystora-raid-boot.service
 # An update that does not start goes back by itself (ame update boot-guard). Both are skipped until it is turned on.
 systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.service
+
+# Clears the clock program's count once Linux is up (ame system clock-sync). Skipped until it is turned on.
+systemctl enable amethystora-clock-sync.service
 # A folder an earlier version's snapshot exclusion left in its folder of root's goes back to its owner at the next start
 # (amethystora-snapshot-exclude recover). Skipped on every machine where none was left.
 systemctl enable amethystora-snapshot-exclude-recover.service

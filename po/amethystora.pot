@@ -11445,7 +11445,8 @@ msgstr ""
 msgid "The desktop mounted this disk so that it can be written to. To be sure nothing is written, it is unmounted and mounted again read-only for the copy, and mounted as it was when this is done. If something is using it, it is left as it is."
 msgstr ""
 
-#: usr/libexec/amethystora-move-in
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/libexec/amethystora-move-in usr/share/amethystora/just/system.just
 msgid "Go on?"
 msgstr ""
 
@@ -17692,6 +17693,32 @@ msgstr ""
 #: usr/share/amethystora/just/security.just
 #, sh-format
 msgid "Delete ${path} for good? Nothing can bring it back."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+#, sh-format
+msgid "This cannot be used on this computer (${why})."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "This computer opens its disk with the TPM. The next start asks for the disk passphrase instead, because one more signed program runs before Linux: have it at hand. To use the TPM again, run `ame security disk-unlock on-pin` after that start."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "From the next start on, the processor's clocks are put right before Linux starts. If that ever hangs, turn the computer off and on once: it is skipped and turned off."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "The next start measures the clocks once and changes nothing. `ame system clock-sync` then shows what it found."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "The processor's clocks are left as the firmware starts them."
 msgstr ""
 
 #: usr/share/amethystora/just/system.just

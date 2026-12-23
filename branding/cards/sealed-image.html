@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A sealed image: its files are checked against the seal, one is changed, and the system refuses it */
+.art { --loop: 4.4s; --poster: 0.74; }
+.bad { animation-name: bad; }
+@keyframes bad { 0%, 26% { background: #dcbcff; transform: none; } 32% { background: #ff6b81; transform: rotate(9deg); } 36%, 88% { background: #ff6b81; transform: none; } 96%, 100% { background: #dcbcff; transform: none; } }
+.scan { animation-name: scan; }
+@keyframes scan { 0%, 38% { transform: none; opacity: 0; } 42% { transform: none; opacity: 1; } 58% { transform: translateY(56px); opacity: 1; } 62% { transform: translateY(56px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.seal { animation-name: seal; }
+@keyframes seal { 0%, 58% { transform: scale(1); } 62%, 90% { transform: scale(0); } 96%, 100% { transform: scale(1); } }
+.refuse { animation-name: refuse; }
+@keyframes refuse { 0%, 61% { transform: scale(0); } 67%, 89% { transform: scale(1); } 94%, 100% { transform: scale(0); } }
+.veil { animation-name: veil; }
+@keyframes veil { 0%, 60% { opacity: 1; } 67%, 89% { opacity: 0.4; } 96%, 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 41px; top: 14px; width: 68px; height: 72px; border-radius: 9px; background: #2b2140; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.25);"><div class="veil"><div class="" style="position: absolute; left: 8px; top: 12px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 26px; top: 12px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 44px; top: 12px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 8px; top: 30px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 26px; top: 30px; width: 14px; height: 14px; border-radius: 3px; background: none; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 44px; top: 30px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 8px; top: 48px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 26px; top: 48px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 44px; top: 48px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div><div class="bad" style="position: absolute; left: 26px; top: 30px; width: 14px; height: 14px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "></div></div></div>
+  <div class="scan" style="position: absolute; left: 43px; top: 20px; width: 64px; height: 3px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; box-shadow: 0 0 8px #6fd3e0;"></div>
+  <svg class="seal" style="position: absolute; left: 94px; top: 72px; width: 28px; height: 28px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="refuse" style="position: absolute; left: 94px; top: 72px; width: 28px; height: 28px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#ff6b81"/><path d="M6.5 6.5l7 7m0-7l-7 7" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

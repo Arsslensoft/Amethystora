@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Look it up: a word is selected, the keys are pressed, and a small card by the pointer gives its meaning */
+.art { --loop: 4.2s; --poster: 0.6; }
+.pointer { position: absolute; width: 14px; height: 18px; }.keys { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 29% { transform: none; background: rgba(255, 255, 255, 0.14); } 32%, 40% { transform: translateY(2px); background: #9148f0; } 44%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.win { left: 10px; top: 8px; width: 130px; height: 74px; }
+.sel { position: absolute; left: 38px; top: 27px; width: 34px; height: 10px; border-radius: 3px; background: #9148f0; transform-origin: 0 0; animation-name: sel; }
+@keyframes sel { 0%, 8% { transform: scaleX(0); } 24%, 90% { transform: none; } 96%, 100% { transform: scaleX(0); } }
+.word { background: #efe4ff; }
+.pointer { left: 0; top: 0; animation-name: hand; }
+@keyframes hand { 0%, 8% { transform: translate(37px, 30px); } 24%, 90% { transform: translate(71px, 30px); } 100% { transform: translate(37px, 30px); } }
+.card { left: 62px; top: 42px; width: 80px; height: 40px; background: #3a2a5c; border: 1.5px solid #b37df9; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.7); animation-name: card; }
+@keyframes card { 0%, 38% { transform: translateY(5px) scale(0.92); opacity: 0; } 46%, 86% { transform: none; opacity: 1; } 93%, 100% { transform: translateY(5px) scale(0.92); opacity: 0; } }
+.book { position: absolute; left: 7px; top: 8px; width: 22px; height: 20px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win"><i class="line" style="left: 9px; top: 16px; width: 104px"></i><i class="line" style="left: 9px; top: 29px; width: 22px"></i><i class="sel" style="top: 26px"></i><i class="line word" style="left: 41px; top: 29px; width: 28px"></i><i class="line" style="left: 78px; top: 29px; width: 36px"></i><i class="line" style="left: 9px; top: 42px; width: 96px"></i><i class="line" style="left: 9px; top: 55px; width: 70px"></i></div>
+<div class="pane card"><svg class="book" viewBox="0 0 24 22"><path d="M12 4C9 1.5 5 1.5 2 2.5V18c3-1 7-1 10 1.500 3-2.500 7-2.500 10-1.500V2.500C19 1.500 15 1.500 12 4ZM12 4V19" fill="none" stroke="#e8c06a" stroke-width="2.200" stroke-linejoin="round"/></svg><i class="line" style="left: 36px; top: 9px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 36px; top: 18px; width: 36px"></i><i class="line" style="left: 36px; top: 27px; width: 30px"></i></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+<div class="keys"><span class="cap">Super</span><span class="cap">Alt</span><span class="cap">U</span></div>
+</div>
+</body>
+</html>

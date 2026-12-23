@@ -1,9 +1,8 @@
 # The phone link
 
-The phone link ties an Android phone to this computer: its notifications show here, you read and write its texts in
-a window, files and links go both ways, pictures land in Pictures, and the top bar shows its battery and signal. The
-phone needs only the **KDE Connect** app (Play Store or F-Droid). Off until you turn it on, and it reaches your phone
-only on [networks you named home](security.md#on-from-the-start).
+The phone link brings an Android phone's notifications, texts, pictures, battery and signal to this computer, and sends
+files and links both ways. The phone needs only the **KDE Connect** app (Play Store or F-Droid). It is off until you turn
+it on, and reaches your phone only on [networks you named home](security.md#on-from-the-start).
 
 ## Turn it on
 
@@ -12,12 +11,14 @@ ame desktop phone on     # or off: it stops, and does not start at the next logi
 ```
 
 Or the **Phone pairing** switch on [Control](control.md)'s **Desktop** page. It listens for phones only while it is on.
-On the phone, install KDE Connect and give it the permissions you want: notifications, texts, contacts (for names in
-your texts) and the phone state (for calls).
 
-The phone has to be on a network you named home (`ame security home-networks`, see
-[Security](security.md#on-from-the-start)): the firewall keeps it out everywhere else, and this computer announces
-itself only there. The link is Amethystora's own program, in place of GSConnect.
+- **On the phone**, install KDE Connect and give it the permissions you want: notifications, texts, contacts (for names in
+  your texts) and the phone state (for calls).
+- **The phone has to be on a network you named home** (`ame security home-networks`, see
+  [Security](security.md#on-from-the-start)). The firewall keeps it out everywhere else, and this computer announces
+  itself only there.
+
+The link is Amethystora's own program, in place of GSConnect.
 
 ## Pair a phone
 
@@ -26,15 +27,14 @@ paired yet. Pairing shows the same key on both screens; accept only if they matc
 
 ![Pairing a phone](media/phone-pair.webm)
 
-1. Open KDE Connect on the phone, where this computer is listed, and ask to pair from there; or press **Pair** on a
-   nearby phone on the **Phones** page.
+1. Ask to pair from KDE Connect on the phone, where this computer is listed, or press **Pair** on a nearby phone here.
 2. A **verification key** of eight characters shows on this computer (in a notification too) and on the phone.
    **Compare them.** If they are the same, the phone in your hand is the one asking: accept on both sides.
-3. The request lapses after thirty seconds, with a count beside the key. Nothing here answers for you, and a phone
-   you do not recognise has **Reject**.
-4. A phone whose app is too old to pair safely, or whose clock is more than two minutes off this computer's, is not
-   paired; a notification says which. Update the app, or set the clock, and ask again. A phone already paired keeps
-   working.
+3. The request lapses after thirty seconds. Nothing here answers for you, and a phone you do not recognise has
+   **Reject**.
+
+A phone whose app is too old to pair safely, or whose clock is more than two minutes off this computer's, is not paired;
+a notification says which. Update the app, or set the clock, and ask again. A phone already paired keeps working.
 
 ### Unpairing and looking again
 
@@ -53,20 +53,26 @@ when it has said neither. Its menu has **Send files…**, **Send a link**, **Pin
 ## Battery and signal
 
 With one phone connected, a small capsule after the [privacy dots](notifications.md#privacy-dots) shows its battery
-(a bolt while it charges) and four signal bars, the faint ones above the signal there is. A screen reader reads, say,
-"Phone: battery 54 per cent, signal 3 of 4 bars". With two or more phones, the bar shows the phone icon, and each
-phone's battery, signal and network ("LTE", "5G") are in its part of the menu.
+(a bolt while it charges) and four signal bars, the faint ones above the signal there is.
 
-The signal shows only when the phone tells it: KDE Connect needs permission to read the phone's state, and a phone
-without a SIM has none to tell. A phone that goes away takes its battery and signal with it until it connects again.
+![Battery and signal in the bar](media/phone-battery.webm)
+
+- **With two or more phones**, the bar shows the phone icon, and each phone's battery, signal and network ("LTE", "5G")
+  are in its part of the menu.
+- **The signal shows only when the phone tells it**: KDE Connect needs permission to read the phone's state, and a phone
+  without a SIM has none to tell.
+- **A phone that goes away** takes its battery and signal with it until it connects again.
+- **A screen reader** reads, say, "Phone: battery 54 per cent, signal 3 of 4 bars".
 
 ## What it does not do
 
-The link is deliberately small. A phone cannot run commands here, type on this computer (the
-[slide clicker](phone-calls.md#the-phone-as-a-slide-clicker)'s three keys aside, while presenting), control its volume
-or mount its storage, and this computer's notifications are not sent to the phone. Players are shared only while
-[music from either side](phone-calls.md#music-from-either-side) is on. This computer does not advertise the rest, so
-KDE Connect on the phone shows them as unavailable.
+- **A phone cannot** run commands here, type on this computer (the
+  [slide clicker](phone-calls.md#the-phone-as-a-slide-clicker)'s three keys aside, while presenting), control its volume
+  or mount its storage.
+- **This computer's notifications** are not sent to the phone.
+- **Players are shared** only while [music from either side](phone-calls.md#music-from-either-side) is on.
+
+KDE Connect on the phone shows the rest as unavailable.
 
 ## When something does not work
 

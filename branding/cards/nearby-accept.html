@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Files that wait: a file from another computer stops at a card, and lands in the folder only after Accept */
+.art { --loop: 4.6s; --poster: 0.42; }
+.lp { position: absolute; top: 30px; width: 40px; height: 28px; border-radius: 4px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.bs { position: absolute; top: 59px; width: 48px; height: 4px; border-radius: 0 0 4px 4px; background: rgba(255, 255, 255, 0.25); }
+.cd { position: absolute; left: 66px; top: 10px; width: 78px; height: 46px; border-radius: 9px; background: #3b2a5c; animation-name: cd; }
+@keyframes cd { 0%, 22% { opacity: 0; transform: scale(0.6); } 28%, 58% { opacity: 1; transform: none; } 64%, 100% { opacity: 0; transform: scale(0.6); } }
+.y, .no { position: absolute; top: 27px; width: 30px; height: 13px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.y { left: 6px; background: #7fd99a; animation-name: y; } .no { left: 41px; background: rgba(255, 255, 255, 0.2); }
+@keyframes y { 0%, 48% { transform: none; } 52% { transform: scale(0.85); } 58%, 100% { transform: none; } }
+.f { position: absolute; left: 18px; top: 35px; width: 14px; height: 18px; border-radius: 3px; background: #e8c06a; animation-name: f; }
+@keyframes f { 0%, 6% { transform: none; opacity: 1; } 22%, 60% { transform: translateX(34px); opacity: 1; } 76% { transform: translate(80px, 40px); opacity: 1; } 80%, 92% { transform: translate(80px, 50px) scale(0.6); opacity: 0; } 93% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.ok { position: absolute; left: 118px; top: 70px; animation-name: ok; }
+@keyframes ok { 0%, 78% { opacity: 0; transform: scale(0.3); } 83%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: scale(0.3); } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 26% { transform: translate(130px, 80px) scale(1); opacity: 0; } 34% { transform: translate(120px, 70px) scale(1); opacity: 1; } 47% { transform: translate(86px, 44px) scale(1); opacity: 1; } 52% { transform: translate(86px, 44px) scale(0.82); opacity: 1; } 57% { transform: translate(86px, 44px) scale(1); opacity: 1; } 68%, 100% { transform: translate(100px, 70px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<i class="lp" style="left: 6px"></i><i class="bs" style="left: 2px"></i><i class="f"></i>
+<div class="cd"><i class="line" style="left: 9px; top: 9px; width: 50px; background: #efe4ff"></i><i class="line" style="left: 9px; top: 17px; width: 36px"></i><b class="y"><svg class="" style="" width="10" height="9" viewBox="0 0 10 9"><path d="M1.500 4.500L4 7 8.500 1.500" stroke="#1a1226" stroke-width="2" fill="none"/></svg></b><b class="no"><svg class="" style="" width="9" height="9" viewBox="0 0 9 9"><path d="M1.500 1.500L7.500 7.500M7.500 1.500L1.500 7.500" stroke="#efe4ff" stroke-width="1.800"/></svg></b></div>
+<svg style="position: absolute; left: 82px; top: 74px" width="44" height="34" viewBox="0 0 40 32"><path d="M3 6a3 3 0 0 1 3-3h9l4 4h15a3 3 0 0 1 3 3v3H3Z" fill="#9148f0"/><rect x="2" y="10" width="36" height="20" rx="3.500" fill="#b37df9"/></svg><svg class="ok" viewBox="0 0 14 14" width="14" height="14"><circle cx="7" cy="7" r="7" fill="#7fd99a"/><path d="M4 7.4L6.2 9.6 10.2 4.8" fill="none" stroke="#1a1226" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

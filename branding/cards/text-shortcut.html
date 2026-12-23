@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Text shortcuts: a few characters and a space become a whole address */
+.art { --loop: 4s; --poster: 0.66; }
+.w { left: 12px; top: 10px; width: 126px; height: 66px; }
+.s { position: absolute; left: 22px; top: 28px; height: 8px; border-radius: 3px; background: #e8c06a; animation-name: s; }
+@keyframes s { 0%, 4% { width: 0; opacity: 1; animation-timing-function: steps(4); } 24%, 38% { width: 24px; opacity: 1; } 43%, 99% { width: 24px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+.l { position: absolute; left: 22px; height: 6px; border-radius: 3px; background: #b37df9; }
+.l1 { top: 29px; animation-name: l1; } .l2 { top: 41px; animation-name: l2; } .l3 { top: 53px; animation-name: l3; }
+@keyframes l1 { 0%, 41% { width: 0; opacity: 1; } 50%, 90% { width: 96px; opacity: 1; } 97% { width: 96px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes l2 { 0%, 44% { width: 0; opacity: 1; } 53%, 90% { width: 70px; opacity: 1; } 97% { width: 70px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes l3 { 0%, 47% { width: 0; opacity: 1; } 56%, 90% { width: 84px; opacity: 1; } 97% { width: 84px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 32% { transform: none; background: rgba(255, 255, 255, 0.14); } 35%, 39% { transform: translateY(2px); background: #9148f0; } 45%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.keys .cap { width: 70px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"></div><i class="s"></i><i class="l l1"></i><i class="l l2"></i><i class="l l3"></i><div class="keys"><span class="cap">Space</span></div>
+</div>
+</body>
+</html>

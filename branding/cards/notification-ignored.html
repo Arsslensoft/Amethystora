@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Quiet what you always ignore: an app's banners are closed again and again, and from then on they go straight to the list */
+.art { --loop: 5.2s; --poster: 0.84; }
+.list { left: 24px; top: 66px; width: 102px; height: 40px; background: #2a2040; }
+.bell { position: absolute; left: 8px; top: 12px; }
+.row { position: absolute; left: 32px; top: 13px; width: 62px; height: 14px; border-radius: 5px; background: rgba(232, 192, 106, 0.3); animation-name: row; }
+.row b { position: absolute; left: 4px; top: 3px; width: 8px; height: 8px; border-radius: 3px; background: #e8c06a; } .row u { position: absolute; left: 17px; top: 5px; width: 36px; height: 4px; border-radius: 2px; background: #efe4ff; }
+@keyframes row { 0%, 74% { opacity: 0; transform: translateY(-8px); } 82%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.dotb { left: 18px; top: 10px; width: 7px; height: 7px; background: #ff6b81; animation-name: dotb; }
+@keyframes dotb { 0%, 74% { transform: scale(0); } 80% { transform: scale(1.4); } 85%, 94% { transform: scale(1); } 100% { transform: scale(0); } }
+.n { position: absolute; left: 24px; top: 8px; width: 102px; height: 26px; border-radius: 9px; background: #46366a; animation-name: n; }
+@keyframes n { 0% { transform: translateY(-36px); opacity: 1; } 5%, 11% { transform: none; opacity: 1; } 16% { transform: translateX(110px); opacity: 0; } 17% { transform: translateY(-36px); opacity: 0; } 18% { transform: translateY(-36px); opacity: 1; } 23%, 28% { transform: none; opacity: 1; } 33% { transform: translateX(110px); opacity: 0; } 34% { transform: translateY(-36px); opacity: 0; } 35% { transform: translateY(-36px); opacity: 1; } 40%, 45% { transform: none; opacity: 1; } 50% { transform: translateX(110px); opacity: 0; } 51%, 99% { transform: translateY(-36px); opacity: 0; } 100% { transform: translateY(-36px); opacity: 1; } }
+.sum { position: absolute; left: 45px; top: 47px; width: 60px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); }
+.sum b { position: absolute; left: 0; top: 0; height: 7px; border-radius: 4px; background: #e8c06a; animation-name: sum; }
+@keyframes sum { 0%, 12% { width: 0; } 17%, 29% { width: 20px; } 34%, 46% { width: 40px; } 51%, 92% { width: 60px; } 100% { width: 0; } }
+.fly { position: absolute; left: 68px; top: 0; width: 14px; height: 14px; border-radius: 4px; background: #e8c06a; animation-name: fly; }
+@keyframes fly { 0%, 58% { transform: translateY(-16px); opacity: 0; } 61% { opacity: 1; } 75% { transform: translateY(76px); opacity: 1; } 78%, 100% { transform: translateY(76px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane list"><svg class="bell" width="16" height="16" fill="none"><path d="M8 2A4.500 4.500 0 0 0 3.500 6.500V10L2 12H14L12.500 10V6.500A4.500 4.500 0 0 0 8 2Z" fill="#dcbcff"/><path d="M6.500 14H9.500" stroke="#dcbcff" stroke-width="2" stroke-linecap="round"/></svg><i class="dot dotb"></i><i class="row"><b></b><u></u></i></div>
+  <i class="sum"><b></b></i><i class="fly"></i><div class="n"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #e8c06a"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i></div>
+</div>
+</body>
+</html>

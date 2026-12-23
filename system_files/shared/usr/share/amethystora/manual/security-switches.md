@@ -1,28 +1,34 @@
 # Switches and settings
 
-Every security feature here is a switch you can turn off or on, in the Security app or with an `ame security`
-command. Off costs nothing.
+Every security feature is a switch, in the Security app or as an `ame security` command.
 
 ## Switches
 
-Every security feature is a switch, so that you can take back any of it if it makes this machine slower
-or gets in your way. Off costs nothing: nothing runs, nothing is downloaded and nothing is said. The
-audit log's rules are locked until the next restart, so a part of it you turn off stops being read at
-once and stops being recorded from the next restart.
+Take back any security feature that makes this machine slower or gets in your way. Off costs nothing: nothing runs,
+nothing is downloaded and nothing is said.
+
+The audit log's rules are locked until the next restart: a part of it you turn off stops being read at once, and stops
+being recorded from the next restart.
 
 ### Everything at once
 
-`ame security profile off` turns off everything that can be: the watcher, the virus scanner, the settings
-audit, real-time watching, network protection and the audit log. `ame security profile default` puts every
-switch back as the image ships it, which also turns off the ones that send something away (site checking,
-asking the agent about events, hash reputation). The Settings page has both as buttons.
+The Settings page has both of these as buttons:
+
+- `ame security profile off` turns off everything that can be: the watcher, the virus scanner, the settings audit,
+  real-time watching, network protection and the audit log.
+- `ame security profile default` puts every switch back as the image ships it, which also turns off the ones that send
+  something away (site checking, asking the agent about events, hash reputation).
 
 ### Profiles for new threats
 
-Each profile sets [what looks for new threats](new-threats.md), sets every
-other switch to its default, and never turns on what sends something to somebody else. The Settings page
-offers the three as one choice. Every switch can still be changed alone afterwards; the page then says the
-switches are changed from the profile.
+One choice sets everything that [looks for new threats](new-threats.md). Each profile also turns on the watcher, the
+audit log, the weekly virus scan and the monthly settings audit, which are off as shipped, and sets every other switch to
+its default.
+
+![Three profiles, each watching more](media/security-profiles.webm)
+
+None turns on what sends something to somebody else. Every switch can still be changed alone afterwards; the Settings
+page then says the switches are changed from the profile.
 
 | Profile | What it does |
 | --- | --- |
@@ -37,12 +43,10 @@ such as `VIRUS_SCAN=off`, takes effect at the next restart even when the desktop
 
 ### Off is not a warning
 
-A feature you switched off is shown in the report as turned off, with the command that turns it back on.
-Turned off some other way, such as a service disabled with `systemctl`, it is still a warning, because
-that is what it would look like if something else did it.
-
-A change made through a switch is recorded by the watcher and not said. A change made any other way is
-said.
+- **Switched off by you**, a feature is shown in the report as turned off, with the command that turns it back on.
+- **Turned off some other way**, such as a service disabled with `systemctl`, it is still a warning, since something
+  else could have done it.
+- **The watcher** records a change made through a switch and does not say it. A change made any other way is said.
 
 ### A warning you cannot fix
 
@@ -54,8 +58,10 @@ information, out of the count, and is never said, until it turns worse. **Show i
 ### Something you know is fine
 
 An event on the **Events** page that names a file or a program has **Allow…**: what matches it is
-recorded from then on, and no longer said. Allow only what you know: whatever matches, malware included,
+recorded from then on, and no longer said. **Allow only what you know**: whatever matches, malware included,
 goes unannounced from then on.
+
+![Allowed: recorded, no longer said](media/security-allow.webm)
 
 ```bash
 ame security allow persistence '~/.local/share/gnome-shell/extensions/*'   # a path or glob; ~/ is every home
@@ -65,8 +71,9 @@ ame security allow FEATURE ENTRY remove                                    # tak
 
 The image allows a few of its own the same way, such as Fedora's sssd and tuned rewriting their settings
 at every start: `ame security allow hardening` and `ame security allow listeners` list them (and fwupd's passim, which is
-off in the image, if it is turned on again). Most features take a path or a program, or a glob of them; a few
-take two parts, in quotes:
+off in the image, if it is turned on again).
+
+Most features take a path or a program, or a glob of them; a few take two parts, in quotes:
 
 | Feature | An entry |
 | --- | --- |
@@ -83,10 +90,12 @@ take two parts, in quotes:
 
 ### What the image enforces
 
-What the image enforces from the start has switches of its own, each on until you turn it off, each in the
-Settings page and as a command that says what it changes before it does. `ame security lockdown` and the
-[stricter settings](#stricter-settings) are switches already. Something with root can change any of this,
-but not quietly: each change is recorded by the audit log, until you turn that off too.
+What the image enforces from the start has switches of its own, each on until you turn it off, in the Settings page and
+as a command that says what it changes before it does. `ame security lockdown` and the
+[stricter settings](#stricter-settings) are switches already.
+
+Something with root can change any of this, but not quietly while the audit log is on (it is off as shipped): each change
+is recorded by it.
 
 | Command | What it switches | Turned off |
 | --- | --- | --- |

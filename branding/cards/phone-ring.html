@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Ringing the phone: a press here, and the lost phone rings under its cushion until it is found */
+.art { --loop: 4.6s; --poster: 0.5; }
+.phone { position: absolute; width: 36px; height: 68px; border-radius: 8px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.bt { position: absolute; left: 8px; top: 40px; width: 40px; height: 26px; border-radius: 9px; background: #9148f0; display: flex; align-items: center; justify-content: center; animation-name: bt; }
+@keyframes bt { 0%, 14% { transform: none; background: #9148f0; } 18% { transform: scale(0.86); background: #dcbcff; } 24%, 100% { transform: none; background: #9148f0; } }
+.lost { animation-name: lost; }
+@keyframes lost { 0%, 24% { transform: none; } 27% { transform: rotate(9deg); } 30% { transform: rotate(-9deg); } 33% { transform: rotate(9deg); } 36% { transform: rotate(-9deg); } 39% { transform: rotate(9deg); } 42% { transform: rotate(-9deg); } 45% { transform: rotate(9deg); } 48% { transform: rotate(-9deg); } 51% { transform: rotate(9deg); } 54% { transform: rotate(-9deg); } 57% { transform: rotate(9deg); } 60% { transform: rotate(-9deg); } 63% { transform: rotate(9deg); } 66% { transform: rotate(-9deg); } 69% { transform: rotate(9deg); } 74%, 100% { transform: none; } }
+.cu { position: absolute; left: 74px; top: 58px; animation-name: cu; }
+@keyframes cu { 0%, 60% { transform: none; } 70%, 88% { transform: translateY(40px); } 98%, 100% { transform: none; } }
+.rg { position: absolute; left: 62px; top: 6px; animation-name: rg; }
+@keyframes rg { 0%, 24% { opacity: 0; } 28% { opacity: 1; } 33% { opacity: 0.2; } 38% { opacity: 1; } 43% { opacity: 0.2; } 48% { opacity: 1; } 53% { opacity: 0.2; } 58% { opacity: 1; } 63% { opacity: 0.2; } 68% { opacity: 1; } 74%, 100% { opacity: 0; } }
+.ok { position: absolute; left: 98px; top: 30px; animation-name: ok; }
+@keyframes ok { 0%, 74% { opacity: 0; transform: scale(0.3); } 80%, 88% { opacity: 1; transform: none; } 94%, 100% { opacity: 0; transform: scale(0.3); } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0% { transform: translate(30px, 90px) scale(1); opacity: 0; } 6% { transform: translate(32px, 82px) scale(1); opacity: 1; } 14% { transform: translate(32px, 54px) scale(1); opacity: 1; } 18% { transform: translate(32px, 54px) scale(0.82); opacity: 1; } 24% { transform: translate(32px, 54px) scale(1); opacity: 1; } 34%, 100% { transform: translate(36px, 80px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="bt"><svg class="" style="" width="18" height="18" viewBox="0 0 18 18"><path d="M4 13V8a5 5 0 0 1 10 0V13L16 14.500H2Z" fill="#fff"/><circle cx="9" cy="16" r="1.800" fill="#fff"/></svg></div><div class="phone lost" style="left: 87px; top: 18px; background: #46306e; border-color: #dcbcff"></div><svg class="rg" style="" width="86" height="40" viewBox="0 0 86 40"><path d="M18 34Q8 22 16 8" stroke="#e8c06a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M8 38Q-3 20 6 2" stroke="#e8c06a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M68 34Q78 22 70 8" stroke="#e8c06a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M78 38Q89 20 80 2" stroke="#e8c06a" stroke-width="3" fill="none" stroke-linecap="round"/></svg><svg class="ok" viewBox="0 0 14 14" width="16" height="16"><circle cx="7" cy="7" r="7" fill="#7fd99a"/><path d="M4 7.4L6.2 9.6 10.2 4.8" fill="none" stroke="#1a1226" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="cu" style="" width="64" height="48" viewBox="0 0 64 48"><path d="M6 8Q32 0 58 8 66 28 58 46 32 52 6 46 -2 28 6 8Z" fill="#6d4aa8"/><path d="M14 16Q32 10 50 16" stroke="#b37df9" stroke-width="2" fill="none"/></svg><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

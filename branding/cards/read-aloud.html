@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Reading aloud: text is selected, the keys pressed, and it is spoken line by line */
+.art { --loop: 4.6s; --poster: 0.6; }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; }
+.sel { animation-name: sel; }
+@keyframes sel { 0%, 8% { width: 0; } 22%, 88% { width: 74px; } 95%, 100% { width: 0; } }
+.press { animation-name: press; }
+@keyframes press { 0%, 24% { transform: none; background: rgba(255,255,255,0.14); } 28%, 33% { transform: translateY(2px); background: #9148f0; } 38%, 100% { transform: none; background: rgba(255,255,255,0.14); } }
+.r0 { animation-name: r0; }
+@keyframes r0 { 0%, 40% { opacity: 0; } 42%, 54% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.r1 { animation-name: r1; }
+@keyframes r1 { 0%, 54% { opacity: 0; } 56%, 68% { opacity: 1; } 70%, 100% { opacity: 0; } }
+.r2 { animation-name: r2; }
+@keyframes r2 { 0%, 68% { opacity: 0; } 70%, 84% { opacity: 1; } 88%, 100% { opacity: 0; } }
+.say { animation-name: say; }
+@keyframes say { 0%, 38% { opacity: 0; } 43%, 84% { opacity: 1; } 90%, 100% { opacity: 0; } }
+.v0 { animation-name: v0; }
+@keyframes v0 { 0%, 40% { transform: scaleY(0.4); } 47% { transform: scaleY(1); } 53% { transform: scaleY(0.4); } 60% { transform: scaleY(1); } 67% { transform: scaleY(0.4); } 74% { transform: scaleY(1); } 82%, 100% { transform: scaleY(0.4); } }
+.v1 { animation-name: v1; }
+@keyframes v1 { 0%, 40% { transform: scaleY(1); } 47% { transform: scaleY(0.4); } 53% { transform: scaleY(1); } 60% { transform: scaleY(0.4); } 67% { transform: scaleY(1); } 74% { transform: scaleY(0.4); } 82%, 100% { transform: scaleY(1); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win " style="left: 8px; top: 8px; width: 90px; height: 72px; "><div class="sel" style="position: absolute; left: 7px; top: 14px; width: 0px; height: 11px; border-radius: 3px; background: rgba(179,125,249,0.4); box-sizing: border-box; "></div><div class="sel" style="position: absolute; left: 7px; top: 30px; width: 0px; height: 11px; border-radius: 3px; background: rgba(179,125,249,0.4); box-sizing: border-box; "></div><div class="sel" style="position: absolute; left: 7px; top: 46px; width: 0px; height: 11px; border-radius: 3px; background: rgba(179,125,249,0.4); box-sizing: border-box; "></div><i class="line" style="left: 10px; top: 17.5px; width: 66px"></i><div class="r0" style="position: absolute; left: 10px; top: 17.5px; width: 66px; height: 4px; border-radius: 2px; background: #fff; box-sizing: border-box; "></div><i class="line" style="left: 10px; top: 33.5px; width: 58px"></i><div class="r1" style="position: absolute; left: 10px; top: 33.5px; width: 58px; height: 4px; border-radius: 2px; background: #fff; box-sizing: border-box; "></div><i class="line" style="left: 10px; top: 49.5px; width: 62px"></i><div class="r2" style="position: absolute; left: 10px; top: 49.5px; width: 62px; height: 4px; border-radius: 2px; background: #fff; box-sizing: border-box; "></div></div>
+  <div class="say"><div class="v0" style="position: absolute; left: 108px; top: 40px; width: 3px; height: 8px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><div class="v1" style="position: absolute; left: 114px; top: 36px; width: 3px; height: 16px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><div class="v0" style="position: absolute; left: 120px; top: 34px; width: 3px; height: 20px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><div class="v1" style="position: absolute; left: 126px; top: 37px; width: 3px; height: 14px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><div class="v0" style="position: absolute; left: 132px; top: 41px; width: 3px; height: 6px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div></div>
+  <div class="keys" style=""><span class="cap press">Super</span><span class="cap press">Ctrl</span><span class="cap press">S</span></div>
+</div>
+</body>
+</html>

@@ -16,6 +16,8 @@ At the next restart a blue screen appears, the MOK manager. Choose **Enroll MOK*
 and type the password `amethystora`, on a US (QWERTY) keyboard layout.
 [Hardware](hardware.md#secure-boot) has the details.
 
+![The key trusted at the blue screen](media/secure-boot-enroll.webm)
+
 ## 2. Check that everything is on
 
 ```bash

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The wallpaper follows the strip: windows glide past, and the hills behind move a little the same way */
+.art { --loop: 4.4s; --poster: 0.3; }
+.sky { position: absolute; inset: 0; background: linear-gradient(#2c1b4f, #5b2f86 60%, #b7659a); }
+.wall { position: absolute; left: -14px; top: 0; width: 178px; height: 112px; animation-name: wall; }
+@keyframes wall { 0%, 14% { transform: translateX(12px); } 46%, 62% { transform: translateX(-12px); } 94%, 100% { transform: translateX(12px); } }
+.strip { position: absolute; left: 0; top: 26px; width: 330px; height: 50px; animation-name: strip; }
+.strip .win { top: 0; height: 50px; width: 58px; background: rgba(43, 33, 64, 0.94); }
+@keyframes strip { 0%, 14% { transform: translateX(10px); } 46%, 62% { transform: translateX(-122px); } 94%, 100% { transform: translateX(10px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="sky"></div>
+  <svg class="wall" viewBox="0 0 178 112"><circle cx="122" cy="22" r="9" fill="#ffe0b0"/><path d="M0 84L34 46 62 80 96 38 132 82 158 56 178 78V112H0Z" fill="#3a1f66"/><path d="M0 98L40 78 84 98 128 80 178 100V112H0Z" fill="#241243"/></svg>
+  <div class="strip"><div class="win" style="left: 0px"><i class="line" style="left: 6px; top: 14px; width: 42px"></i><i class="line" style="left: 6px; top: 22px; width: 35px"></i><i class="line" style="left: 6px; top: 30px; width: 41px"></i><i class="line" style="left: 6px; top: 38px; width: 34px"></i></div><div class="win" style="left: 66px"><i class="line" style="left: 6px; top: 14px; width: 42px"></i><i class="line" style="left: 6px; top: 22px; width: 35px"></i><i class="line" style="left: 6px; top: 30px; width: 41px"></i><i class="line" style="left: 6px; top: 38px; width: 34px"></i></div><div class="win" style="left: 132px"><i class="line" style="left: 6px; top: 14px; width: 42px"></i><i class="line" style="left: 6px; top: 22px; width: 35px"></i><i class="line" style="left: 6px; top: 30px; width: 41px"></i><i class="line" style="left: 6px; top: 38px; width: 34px"></i></div><div class="win" style="left: 198px"><i class="line" style="left: 6px; top: 14px; width: 42px"></i><i class="line" style="left: 6px; top: 22px; width: 35px"></i><i class="line" style="left: 6px; top: 30px; width: 41px"></i><i class="line" style="left: 6px; top: 38px; width: 34px"></i></div></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Install a web app: the page leaves its browser, with its tabs and address bar, for a window and a dock icon of its own */
+.art { --loop: 4.4s; --poster: 0.66; }
+.b { left: 12px; top: 6px; width: 126px; height: 74px; animation-name: b; }
+@keyframes b { 0%, 24% { left: 12px; top: 6px; width: 126px; height: 74px; border-color: rgba(255, 255, 255, 0.16); } 42%, 88% { left: 30px; top: 6px; width: 90px; height: 74px; border-color: #6fd3e0; } 98%, 100% { left: 12px; top: 6px; width: 126px; height: 74px; border-color: rgba(255, 255, 255, 0.16); } }
+.ch { position: absolute; left: 0; top: 0; right: 0; height: 24px; background: #46306e; border-radius: 5px 5px 0 0; overflow: hidden; animation-name: ch; }
+.ch b { position: absolute; top: 3px; width: 26px; height: 8px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, 0.2); }
+.ch i { position: absolute; left: 6px; right: 6px; top: 13px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.3); }
+@keyframes ch { 0%, 24% { height: 24px; opacity: 1; } 40%, 88% { height: 0; opacity: 0; } 98%, 100% { height: 24px; opacity: 1; } }
+.pg { position: absolute; left: 0; right: 0; top: 28px; height: 40px; animation-name: pg; }
+.pg i { position: absolute; border-radius: 3px; }
+@keyframes pg { 0%, 24% { top: 28px; } 40%, 88% { top: 14px; } 98%, 100% { top: 28px; } }
+.dock { left: 40px; top: 87px; width: 70px; height: 20px; border-radius: 8px; animation-name: dock; }
+@keyframes dock { 0%, 40% { left: 47px; width: 56px; } 50%, 88% { left: 40px; width: 74px; } 98%, 100% { left: 47px; width: 56px; } }
+.dock .sq { position: absolute; top: 2px; }
+.new { left: 56px; background: #6fd3e0; animation-name: new; }
+@keyframes new { 0%, 44% { transform: scale(0); } 54% { transform: scale(1.25); } 60%, 88% { transform: none; } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win b"><div class="pg"><i style="left: 8px; top: 0; width: 22px; height: 40px; background: rgba(111, 211, 224, 0.4)"></i><i style="left: 36px; right: 8px; top: 0; height: 10px; background: #6fd3e0"></i><i style="left: 36px; right: 16px; top: 16px; height: 5px; background: rgba(239, 228, 255, 0.5)"></i><i style="left: 36px; right: 8px; top: 26px; height: 5px; background: rgba(239, 228, 255, 0.5)"></i><i style="left: 36px; right: 24px; top: 36px; height: 5px; background: rgba(239, 228, 255, 0.5)"></i></div><div class="ch"><b style="left: 6px; background: rgba(255, 255, 255, 0.4)"></b><b style="left: 35px"></b><b style="left: 64px"></b><i></i></div></div>
+<div class="pane dock"><i class="sq" style="left: 5px; background: #b37df9"></i><i class="sq" style="left: 22px; background: #e8c06a"></i><i class="sq" style="left: 39px; background: #dcbcff"></i><i class="sq new"></i></div>
+</div>
+</body>
+</html>

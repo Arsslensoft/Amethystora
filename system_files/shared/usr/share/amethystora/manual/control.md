@@ -1,7 +1,7 @@
 # Control
 
-Most of what you can change about Amethystora is a command in the terminal, and a command nobody tells you about is one
-you never use. **Control** puts those settings in one window.
+**Control** puts most of what you can change about Amethystora in one window, settings that are otherwise commands in
+the terminal.
 
 ## Opening Control
 
@@ -18,18 +18,27 @@ a preview of the desktop as you pick.
 
 ## How a change works
 
-Each setting says what it is now, what it changes, and the page of this manual it is on. A change runs the same `ame`
-command you could type yourself, shown under the card, so nothing in Control is out of reach of a terminal.
+Each setting says what it is now, what it changes, and the page of this manual it is on.
 
-A change that asks something, explains a risk first or needs your password opens in a terminal, marked **Terminal** on
-its card; Control reads everything again when you come back to it.
+![A switch runs a command](media/control-same-command.webm)
+
+- **A change runs the same `ame` command** you could type yourself, shown under the card.
+- **One that asks something**, explains a risk first or needs your password opens in a terminal, marked **Terminal**
+  on its card. Control reads everything again when you come back to it.
 
 ## Why is this off?
 
 A setting that cannot be changed here is greyed, and says why on a line under it: this machine has no such device, the
-image does not have it, or it waits for another setting. Where one step turns it on, that step is beside the reason:
-**Go to** another setting (Control shows its page and the card), or **Open Security** for a switch that only Security
-changes. Control never changes a security setting itself. `ame control` prints the same reasons in a terminal.
+image does not have it, or it waits for another setting.
+
+![The step beside the reason](media/control-why-off.webm)
+
+Where one step turns it on, that step is beside the reason:
+
+- **Go to** another setting: Control shows its page and the card.
+- **Open Security**, for a switch that only Security changes. Control never changes a security setting itself.
+
+`ame control` prints the same reasons in a terminal.
 
 ## What is where
 
@@ -48,18 +57,25 @@ The search box finds a setting on any page by what it is called or what it does.
 
 ## Settings with a past
 
-Something changed last week, and you do not know which setting did it: **History** lists every change Control, an `ame`
-command, the AI agent or your [setup file](setup.md) made to the desktop's settings, newest first, with its time, what it
-was before and what changed it. **Put back** sets the value it had before, and that is kept in the list too.
+Something changed last week, and you do not know which setting did it: **History** lists every change to the desktop's
+settings, newest first, with its time, what it was before and what changed it. **Put back** sets the value it had
+before, and that is kept in the list too.
 
-It keeps Amethystora's own settings and the GNOME ones Control changes, and nothing else: only switches, numbers, a
-choice from a list, keyboard shortcuts and the apps in the dock. Never a name, a folder, a picture's place, a command, a
-font's name or anything you typed, and no security setting (Security keeps its own). A change made in GNOME's Settings
-or by an app is not in it. How letters are drawn is one line, "Sharp → Like print", and **Put back** goes through the
-same command as Control's choice, so its file and the session follow. A long command (a menu you answered, a download)
-says "while it ran" instead of "by" it, since another program may have changed a setting meanwhile. It stays on this
-computer for 90 days, at most 300 changes, in `~/.local/state/amethystora/settings-history.json`, which only you can
-read. With the history off, nothing is written, and the command runs as it always did.
+![Put it back as it was](media/control-put-back.webm)
+
+- **Who is listed**: Control, an `ame` command, the AI agent and your [setup file](setup.md). A change made in GNOME's
+  Settings or by an app is not in it. A long command (a menu you answered, a download) says "while it ran" instead of
+  "by" it, since another program may have changed a setting meanwhile.
+- **What is kept**: Amethystora's own settings and the GNOME ones Control changes, and of those only switches,
+  numbers, a choice from a list, keyboard shortcuts and the apps in the dock.
+- **Never kept**: a name, a folder, a picture's place, a command, a font's name or anything you typed, and no security
+  setting (Security keeps its own).
+- **Where, and how long**: on this computer for 90 days, at most 300 changes, in
+  `~/.local/state/amethystora/settings-history.json`, which only you can read. With the history off, nothing is
+  written.
+
+How letters are drawn is one line, "Sharp → Like print", and **Put back** changes its file and the session together,
+as Control's choice does.
 
 ```bash
 ame setup history                 # the list, in a terminal
@@ -70,13 +86,15 @@ ame setup history off             # keep nothing more (on to start again)
 
 ## What is not here
 
-- **Security settings** are in Amethystora Security, whose report says what each protection does and
-  turns it on ([Security](security.md#see-where-you-stand)). Control's sidebar opens it. The one exception
-  is the AI agent's root commands and lock, which govern the agent rather than protect the machine.
-- **Automatic updates** are switched in Updates, which shows when the next one comes
-  ([Updates](updates.md)). Control's sidebar says whether they are on, and opens it.
-- **Backups**, setting one up, backing up now and the daily run, are in Backups, which also puts files
-  back ([Backups](backups.md)). Control's sidebar opens it.
+Control's sidebar opens the first three:
+
+- **Security settings** are in Amethystora Security, whose report says what each protection does and turns it on
+  ([Security](security.md#see-where-you-stand)). The one exception is the AI agent's root commands and lock, which
+  govern the agent rather than protect the machine.
+- **Automatic updates** are switched in Updates, which shows when the next one comes ([Updates](updates.md)). The
+  sidebar says whether they are on.
+- **Backups**, setting one up, backing up now, the daily run and putting files back, are in Backups
+  ([Backups](backups.md)).
 - **GNOME's own settings**, such as displays, sound, networks and accounts, are in GNOME's Settings.
 
 ## In a terminal
