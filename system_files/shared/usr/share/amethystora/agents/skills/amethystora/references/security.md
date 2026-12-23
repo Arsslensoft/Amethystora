@@ -53,6 +53,10 @@
   lists them, or read `/var/lib/amethystora/security/network.json` (readable by wheel).
   `ame security connections allow <rule>` leaves one rule out; rules allowed are in
   `/etc/amethystora/ips-allowed`.
+- Ask before apps connect (`ame security ask-before-connect`, off; `CONNECT_ASK` `watch` or `ask`;
+  `amethystora-outbound.service`): records each app's first connection to each host, or holds it until the
+  person answers in the pill (it passes after 30 s). `ame security ask-before-connect list` reads; turning it
+  off, answering and forgetting a rule are the user's.
 - Encrypted DNS (`ame security dns`, off by default; `/usr/libexec/amethystora-dns status` and `name`)
   sends every lookup to one resolver over DNS-over-TLS, through a drop-in in
   `/etc/systemd/resolved.conf.d` and one in `/etc/NetworkManager/conf.d`; `resolvectl status` shows it.

@@ -94,6 +94,8 @@ systemctl disable clamav-freshclam.service
 systemctl enable amethystora-freshclam.timer
 # Fedora's advisories against what is installed, daily; its unit does nothing until ADVISORIES is on
 systemctl enable amethystora-advisories.timer
+# Ask before connect: nothing runs until CONNECT_ASK is watch or ask
+systemctl enable amethystora-outbound.service
 # nfs-client.target pulls gssproxy and remote-fs-pre.target into every boot even when no NFS mounts exist;
 # systemd-fstab-generator handles /etc/fstab NFS mounts dynamically when configured.
 systemctl disable nfs-client.target || true

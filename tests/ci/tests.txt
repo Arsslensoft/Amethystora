@@ -29,6 +29,7 @@ unit	$NODE $CTX/build_files/shared/test-key-collisions.mjs
 unit	$NODE $CTX/build_files/shared/test-keylayout.mjs
 unit	$NODE $CTX/build_files/shared/test-keys-letters.mjs
 unit	$NODE $CTX/build_files/shared/test-keys-lookup.mjs
+unit	$NODE $CTX/build_files/shared/test-outbound-model.mjs
 unit	$NODE $CTX/build_files/shared/test-pill-logic.mjs
 unit	$NODE $CTX/build_files/shared/test-plugins-clamp.mjs $CTX
 unit	$NODE $CTX/build_files/shared/test-put-away.mjs
@@ -133,6 +134,7 @@ integration	bash $CTX/build_files/shared/test-repo-pin.sh
 integration	bash $CTX/build_files/shared/test-reset-settings.sh
 integration	bash $CTX/build_files/shared/test-security-reader.sh
 integration	bash $CTX/build_files/shared/test-security-switches.sh
+integration	bash $CTX/build_files/shared/test-outbound.sh
 integration	bash $CTX/build_files/shared/test-security-watch.sh
 integration	bash $CTX/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-anyone
 integration	bash $CTX/build_files/shared/test-sensor-records.sh

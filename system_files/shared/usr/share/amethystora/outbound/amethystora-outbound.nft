@@ -1,0 +1,38 @@
+#!/usr/sbin/nft -f
+# Ask before connect (amethystora-outbound.service) loads this as it starts and deletes it as it stops. It hands the
+# first packet of each new connection an account's program opens to the service, and nothing else: an established
+# connection passes on the first two lines.
+#
+# It fails open at every step. `bypass` lets the packet through while nothing reads the queue (the service is starting,
+# stopped or crashed), and the service tells the queue to do the same when it is full.
+#
+# The order of the tables on the output hook, kept by test-outbound.sh: firewalld (filter + 10), the tunnel's
+# kill switch before all of these where it is on, this (filter + 15), then network protection (filter + 20). A drop in
+# any of them is final; an accept here only hands the packet on to the next.
+
+# Whatever an earlier start left behind, so that loading this twice is the same as loading it once
+table inet amethystora-outbound
+delete table inet amethystora-outbound
+
+table inet amethystora-outbound {
+    chain output {
+        type filter hook output priority filter + 15; policy accept;
+        oif "lo" accept
+        # Only the first packet of a connection: a connection with an answer never comes back here
+        ct state != new accept
+        # A UDP flow already let through, whose other end has not answered
+        ct label 127 accept
+        # Root and system services are never held: an update must always work. 61184 to 65534 are the accounts
+        # systemd makes up for a service (DynamicUser) and nobody
+        meta skuid < 1000 accept
+        meta skuid 61184-65534 accept
+        meta l4proto { tcp, udp } queue flags bypass to 40
+    }
+
+    # What the service answered, as a mark on the packet
+    chain verdict {
+        type filter hook output priority filter + 16; policy accept;
+        meta mark & 0x08000000 != 0 reject with icmpx admin-prohibited
+        meta mark & 0x04000000 != 0 ct label set 127 meta mark set meta mark & 0xfbffffff
+    }
+}

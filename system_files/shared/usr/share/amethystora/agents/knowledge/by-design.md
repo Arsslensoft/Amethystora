@@ -182,6 +182,12 @@ on the machine.
 Symptom: a server that allows by IPv6 address sees a new one; a Bluetooth device is visible for 30 seconds
 only. Confirm: `ame security ipv6-privacy`, `ame security bluetooth-privacy`. Change: their `off` (the user's).
 
+### An app's connection hangs for half a minute, or is refused (only with ask before connect)
+
+Symptom: the first connection of an app takes 30 seconds, or an app cannot connect while others can. Confirm:
+`ame security ask-before-connect list` shows a block for it, or the pill showed a question nobody answered. Change:
+`ame security ask-before-connect forget KEY` or `off` (the user's to run).
+
 ## Logins
 
 ### Ten wrong passwords lock an account for ten minutes

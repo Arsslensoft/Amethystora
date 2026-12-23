@@ -1242,6 +1242,33 @@ events ACTION="":
     # Seen is seen: what was just shown stops being new, for the report and the next login
     sudo /usr/libexec/amethystora-security-watch --seen
 
+# Ask before apps connect (CONNECT_ASK in security.conf, off as the image ships): off, watch or ask sets it, list
+# shows what each app reached and your answers, forget KEY takes an answer back (--all: everything)
+[positional-arguments]
+ask-before-connect ACTION="" APP="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    action="${1:-}" key="${2:-}"
+    program=/usr/libexec/amethystora-outbound
+    case "${action}" in
+        "" | off | watch | ask) exec ame security settings connect-ask "${action}" ;;
+        list)
+            reply="$("${program}" list)" || { echo "$(gettext "It is off. ame security ask-before-connect watch records, ask asks.")"; exit 0; }
+            jq -r --arg answers "$(gettext "Your answers:")" --arg reached "$(gettext "Reached:")" \
+                --arg allow "$(gettext "always")" --arg block "$(gettext "blocked")" --arg gone "$(gettext "a program that had already closed")" '
+                $answers, (.rules[] | "  \(if .allow then $allow else $block end)  \(.name)  [\(.key)]"),
+                "", $reached, (.records | sort_by(-.last)[] |
+                    "  \(.last | localtime | strftime("%Y-%m-%d %H:%M"))  \(if .name == "" then $gone else .name end)  \(.host):\(.port)  \(.outcome)")' <<<"${reply}"
+            ;;
+        forget)
+            [[ -n "${key}" ]] || { echo "$(gettext "Which one? The key in brackets from ame security ask-before-connect list, or --all.")" >&2; exit 64; }
+            exec sudo "${program}" forget "${key}"
+            ;;
+        *) echo "usage: ame security ask-before-connect [off|watch|ask|list|forget KEY|--all]" >&2; exit 64 ;;
+    esac
+
 # Connections network protection blocked or noticed, and how to allow one again
 [positional-arguments]
 connections ACTION="" RULE="":
