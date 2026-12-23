@@ -19,7 +19,7 @@ each are in the knowledge page `dev.md` and the manual (`search` them).
 | the right name on commits | `ame dev identity`, `identity list` | reading only |
 | holes in a project's dependencies | `ame dev audit` | yes, without `--yes` (it asks before downloading lists) |
 | npm, pip, cargo kept from their keys | `ame dev install-guard on` | `on`, `status`; not `off` |
-| to run untrusted code | `ame dev run-closed -- CMD` | yes: folder writable, keys hidden, no network |
+| to run untrusted code | `ame dev run-closed -- CMD` | yes with no option: folder writable, keys hidden, no network |
 | to try a pull request | `ame dev try URL`, `try run -- CMD`, `try end` | theirs; `list` is yours |
 | the requests a program sends | `ame dev https -- CMD` | theirs |
 | a slow network | `ame dev slow 3g -- CMD` | theirs |
