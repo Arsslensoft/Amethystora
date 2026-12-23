@@ -9,6 +9,30 @@ use std::process::{Command, Stdio};
 
 pub use amethystora_dev_names::text::{clean, tr, trf};
 
+/// The account's name as the system's list of accounts has it
+pub fn username() -> Option<String> {
+    let mut buffer = vec![0u8; 16 * 1024];
+    // SAFETY: an all-zero passwd is one getpwuid_r writes over
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is to a live value of the size given
+    let code = unsafe {
+        libc::getpwuid_r(
+            libc::getuid(),
+            &mut entry,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            &mut found,
+        )
+    };
+    if code != 0 || found.is_null() {
+        return None;
+    }
+    // SAFETY: the entry was found, so its name is a C string in the buffer
+    let name = unsafe { std::ffi::CStr::from_ptr(entry.pw_name) };
+    name.to_str().ok().map(str::to_string)
+}
+
 pub fn say(text: &str) {
     println!("{text}");
     let _ = io::stdout().flush();

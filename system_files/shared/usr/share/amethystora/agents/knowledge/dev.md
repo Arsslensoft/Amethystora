@@ -97,7 +97,7 @@ the command over with `run`. On the base image each answers one line.
 - `ame dev container up|shell|editor [FOLDER]` runs a devcontainer.json with rootless podman, after showing what it runs or
   reaches on the computer. `initializeCommand` runs on the computer: warn about it.
 - `ame dev ci [WORKFLOW] [JOB]` runs GitHub workflows (act) or the GitLab pipeline here in containers;
-  `--secret NAME` passes a vault password for one run. Jobs get no host folders, no privilege and no container socket, so
+  `--secret NAME` passes a vault password for one run, to GitHub workflows only (refused with GitLab). Jobs get no host folders, no privilege and no container socket, so
   a job that needs Docker inside Docker fails here.
 - `ame dev names on` once (administrator), then `ame dev name shop 5174` for https://shop.localhost; the browser trusts it
   after `ame vault tls trust browsers on`. Go does not resolve `*.localhost`.

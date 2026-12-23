@@ -272,3 +272,74 @@ fn end_to_end_against_a_stand_in_engine() {
     );
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// At the end of a run with a secret, what the run made is removed, so that nothing a job was given stays in the engine's files;
+/// a container the run only saw in a list is another's and stays
+#[test]
+fn what_the_run_made_is_removed_and_nothing_else() {
+    let folder = std::env::temp_dir().join(format!("dev-ci-sweep-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let engine = UnixListener::bind(folder.join("engine.sock")).unwrap();
+    let front = UnixListener::bind(folder.join("api.sock")).unwrap();
+    let filter = Filter::new(folder.join("engine.sock"));
+    let serving = filter.clone();
+    thread::spawn(move || serving.listen(front));
+    let listed = r#"[{"Id":"other","Names":["/act-from-an-earlier-run"]}]"#;
+    let replies = [
+        "HTTP/1.1 201 Created\r\nContent-Length: 13\r\n\r\n{\"Id\":\"c123\"}".to_string(),
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{listed}",
+            listed.len()
+        ),
+        "HTTP/1.1 204 No Content\r\n\r\n".to_string(),
+        "HTTP/1.1 500 Internal Server Error\r\n\r\n".to_string(),
+    ];
+    let stand_in = thread::spawn(move || {
+        replies
+            .iter()
+            .map(|reply| {
+                let (mut stream, _) = engine.accept().unwrap();
+                let mut got = [0u8; 4096];
+                let mut text = String::new();
+                while !text.contains("\r\n\r\n")
+                    || (text.starts_with("POST") && !text.ends_with('}'))
+                {
+                    let n = stream.read(&mut got).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    text.push_str(&String::from_utf8_lossy(&got[..n]));
+                }
+                stream.write_all(reply.as_bytes()).unwrap();
+                text
+            })
+            .collect::<Vec<_>>()
+    });
+    let ask = |raw: String| {
+        let mut client = UnixStream::connect(folder.join("api.sock")).unwrap();
+        client.write_all(raw.as_bytes()).unwrap();
+        let mut back = String::new();
+        client.read_to_string(&mut back).unwrap();
+        back
+    };
+    let body = r#"{"Image":"node","Env":["TOKEN=x"]}"#;
+    ask(format!(
+        "POST /containers/create HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    ));
+    assert!(
+        ask("GET /containers/json?all=1 HTTP/1.1\r\nHost: x\r\n\r\n".into())
+            .contains("earlier-run")
+    );
+    assert!(filter.sweep());
+    // An engine that does not remove it is said, not passed over
+    assert!(!filter.sweep());
+    let seen = stand_in.join().unwrap();
+    for removal in &seen[2..] {
+        assert!(
+            removal.starts_with("DELETE /containers/c123?force=1&v=1 HTTP/1.1"),
+            "{removal}"
+        );
+    }
+    std::fs::remove_dir_all(folder).unwrap();
+}

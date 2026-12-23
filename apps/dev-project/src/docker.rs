@@ -40,6 +40,8 @@ type Check = fn(&str) -> bool;
 #[derive(Default)]
 pub struct Made {
     containers: HashSet<String>,
+    /// The containers this run created itself, by id: not those a list showed under a runner's name
+    created: HashSet<String>,
     execs: HashSet<String>,
     networks: HashSet<String>,
 }
@@ -1091,6 +1093,29 @@ impl Filter {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Removes what is left of the containers this run made: what a job was given, a secret among it, is in the engine's files
+    /// for as long as its container is there. False when one may still be there.
+    pub fn sweep(&self) -> bool {
+        let left: Vec<String> = self.made().created.iter().cloned().collect();
+        let mut gone = true;
+        for id in left {
+            gone &= self.remove(&id).unwrap_or(false);
+        }
+        gone
+    }
+
+    fn remove(&self, id: &str) -> io::Result<bool> {
+        let mut up = UnixStream::connect(&self.engine)?;
+        up.set_read_timeout(Some(SENDING))?;
+        write!(
+            up,
+            "DELETE /containers/{id}?force=1&v=1 HTTP/1.1\r\nHost: d\r\nConnection: close\r\n\r\n"
+        )?;
+        let (_, status, _, _) = answer_head(&mut up)?;
+        // 404: the program removed it itself
+        Ok(matches!(status, 200 | 204 | 404))
+    }
+
     /// Serves one connection: one request, one answer
     pub fn serve(&self, mut client: UnixStream) {
         let _ = client.set_read_timeout(Some(SENDING));
@@ -1175,6 +1200,7 @@ impl Filter {
                         let mut made = self.made();
                         match kind {
                             Kind::Container => {
+                                made.created.insert(id.to_string());
                                 made.containers.insert(id.to_string());
                                 made.containers.extend(
                                     request

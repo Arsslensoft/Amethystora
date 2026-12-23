@@ -49,6 +49,40 @@ fn a_changed_file_asks_again_and_a_link_out_is_refused() {
     fs::remove_dir_all(folder).unwrap();
 }
 
+/// `devcontainer` asks containers.dev for its list unless a copy in TMPDIR is under five minutes old: it is given one dated ahead
+#[test]
+fn the_reference_program_is_given_a_list_it_does_not_fetch_again() {
+    let tmp = std::env::temp_dir().join(format!("dev-container-tmp-{}", std::process::id()));
+    let features = tmp.join("devcontainercli-tester/container-features/0.93.0-1");
+    fs::create_dir_all(&features).unwrap();
+    no_fetch(&tmp, "tester").unwrap();
+    let list = tmp.join("devcontainercli-tester/control-manifest.json");
+    let read: Value = serde_json::from_str(&fs::read_to_string(&list).unwrap()).unwrap();
+    assert_eq!(
+        read,
+        json!({"disallowedFeatures": [], "featureAdvisories": []})
+    );
+    let at = fs::metadata(&list).unwrap().modified().unwrap();
+    assert!(at > SystemTime::now() + Duration::from_secs(365 * 24 * 3600));
+    // What an earlier build left stays while it is new
+    assert!(features.is_dir());
+    let found = Found {
+        folder: tmp.clone(),
+        config: list,
+        json: json!({}),
+    };
+    for verb in ["build", "up"] {
+        let command = devcontainer("devcontainer", verb, &found, None, &tmp);
+        assert!(
+            command
+                .get_envs()
+                .any(|(name, value)| name == "TMPDIR" && value == Some(tmp.as_os_str())),
+            "{verb}"
+        );
+    }
+    fs::remove_dir_all(tmp).unwrap();
+}
+
 #[test]
 fn nothing_odd_is_put_into_a_command() {
     let good = json!({"id": "ab12", "user": "vscode", "workspace": "/workspaces/p"});

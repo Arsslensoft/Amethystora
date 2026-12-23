@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -331,7 +332,46 @@ fn consent(found: &Found, files: &str) -> Result<(), String> {
 
 /// `up` reads the copy of the configuration that was shown (`overridden`); `build` takes no such copy and runs nothing on this
 /// computer, so the files are looked at again after it
-fn devcontainer(program: &str, verb: &str, found: &Found, overridden: Option<&Path>) -> Command {
+/// The reference program asks containers.dev for a list (Features reported as harmful) whenever the copy in its folder under
+/// TMPDIR is over five minutes old, and has no switch for that. It is given a TMPDIR of its own, `tmp`, holding an empty list
+/// dated years ahead, so nothing is asked of that server.
+pub fn no_fetch(tmp: &Path, user: &str) -> std::io::Result<()> {
+    let folder = tmp.join(format!("devcontainercli-{user}"));
+    let list = folder.join("control-manifest.json");
+    util::write_new(
+        &list,
+        br#"{"disallowedFeatures":[],"featureAdvisories":[]}"#,
+    )?;
+    fs::File::options()
+        .write(true)
+        .open(&list)?
+        .set_modified(SystemTime::now() + Duration::from_secs(10 * 365 * 24 * 3600))?;
+    // What the program unpacked for earlier builds: /tmp would have been emptied at a restart, this folder is not
+    let day = Duration::from_secs(24 * 3600);
+    for entry in fs::read_dir(folder.join("container-features"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let old = entry.metadata().is_ok_and(|m| {
+            m.is_dir()
+                && m.modified()
+                    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > day))
+        });
+        if old {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(())
+}
+
+pub fn devcontainer(
+    program: &str,
+    verb: &str,
+    found: &Found,
+    overridden: Option<&Path>,
+    tmp: &Path,
+) -> Command {
     let mut command = Command::new(program);
     command
         .arg(verb)
@@ -341,7 +381,8 @@ fn devcontainer(program: &str, verb: &str, found: &Found, overridden: Option<&Pa
         .arg("--config")
         .arg(&found.config)
         // The folder's files stay the person's inside a rootless container
-        .env("PODMAN_USERNS", "keep-id");
+        .env("PODMAN_USERNS", "keep-id")
+        .env("TMPDIR", tmp);
     if let Some(overridden) = overridden {
         command.arg("--override-config").arg(overridden);
     }
@@ -425,9 +466,12 @@ fn up(folder: &Path) -> Result<(), String> {
     let _temporary = Temporary(vec![overridden.clone()]);
     util::write_new(&overridden, labelled(&found.json).to_string().as_bytes())
         .map_err(|e| e.to_string())?;
+    let tmp = util::cache().join("container-tmp");
+    let user = util::username().ok_or_else(|| tr("The container could not be made."))?;
+    no_fetch(&tmp, &user).map_err(|e| e.to_string())?;
     let mut added = String::new();
     if found.json["dockerComposeFile"].is_null() {
-        let built = outcome(&mut devcontainer(&program, "build", &found, None))?;
+        let built = outcome(&mut devcontainer(&program, "build", &found, None, &tmp))?;
         let names: Vec<&str> = list(&built["imageName"])
             .iter()
             .filter_map(|n| n.as_str())
@@ -465,7 +509,13 @@ fn up(folder: &Path) -> Result<(), String> {
             "The files changed while the image was built, so nothing is started. Run it again.",
         ));
     }
-    let started = outcome(&mut devcontainer(&program, "up", &found, Some(&overridden)))?;
+    let started = outcome(&mut devcontainer(
+        &program,
+        "up",
+        &found,
+        Some(&overridden),
+        &tmp,
+    ))?;
     approve(&found.folder, &files, &added);
     let state = json!({
         "id": started["containerId"], "user": started["remoteUser"], "workspace": started["remoteWorkspaceFolder"],
