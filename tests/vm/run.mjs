@@ -83,6 +83,9 @@ const SCREEN_PNG = '/var/lib/vmlab-tests/screen.png';
 // device it is.
 const USB_DEVICES = {
   stick: { driver: 'usb-storage', serial: 'VMLAB-STICK-1', port: '2' },
+  // A stick that keeps what is written to it, on a file made anew at each plug (36-evidence.sh formats and erases it), on
+  // the first stick's port: no suite plugs both
+  'stick-kept': { driver: 'usb-storage', serial: 'VMLAB-ERASE-1', port: '2', kept: true },
   keyboard: { driver: 'usb-kbd', port: '3' },
   stick2: { driver: 'usb-storage', serial: 'VMLAB-STICK-2', port: '4' },
   // An FTDI serial adapter (0403:6001, ttyUSB0 in the guest), its other end nowhere (78-lab-devices.sh)
@@ -472,7 +475,16 @@ async function usb(vm) {
     const args = { driver: device.driver, id: `vmlab-${name}`, port: device.port };
     if (device.serial) {
       const node = `vmlab-drive-${++drives}`;
-      await qmp(vm, 'blockdev-add', { driver: 'null-co', 'node-name': node, size: 64 * 1024 * 1024, 'read-zeroes': true });
+      const size = 64 * 1024 * 1024;
+      if (device.kept) {
+        const filename = `${RUN}/${vm}-${name}.usb`;
+        fs.rmSync(filename, { force: true });
+        fs.writeFileSync(filename, '');
+        fs.truncateSync(filename, size);
+        await qmp(vm, 'blockdev-add', { driver: 'raw', 'node-name': node, file: { driver: 'file', filename } });
+      } else {
+        await qmp(vm, 'blockdev-add', { driver: 'null-co', 'node-name': node, size, 'read-zeroes': true });
+      }
       Object.assign(args, { drive: node, serial: device.serial });
     }
     if (device.chardev) {

@@ -5,8 +5,8 @@
 #   1.   Off as shipped: the units skip themselves and the report says so. Freeze: a bundle that is root's alone, its hashes
 #        holding, no environments. A record made in a terminal checks out, and a changed line shows. While you were away on:
 #        the start is measured, the helper answers. A stick is plugged in.
-#   2.   The stick, mounted, is refused; unmounted, `ame security erase` asks for its model and serial, overwrites it and
-#        keeps a record; what was written on it is gone. The system's disk is refused.
+#   2.   The stick, mounted, is refused, and so is the system's disk; unmounted, `ame security erase` asks for its model and
+#        serial, overwrites it and keeps a record; what was written on it is gone. It is then unplugged.
 #
 # Not here: what needs the network (the advisories' download, ame dev audit's lists and scanner, AVML), a real NVMe or ATA
 # drive, a TPM's measurements where the VM has none, and Open safely's window (tests/real/checklist/46-dev-security-evidence.md).
@@ -69,6 +69,8 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
         '.failed == [] or ($homes != "btrfs" and .failed == ["no snapshot of the homes was taken"])' "${BUNDLE}/summary.json" >/dev/null &&
         ok "everything was collected" || not_ok "parts were not collected" "$(cat "${BUNDLE}/summary.json")"
 
+    # A record left by an earlier run would take this one's session as its second
+    rm -rf "${HOME_TEST}/.local/share/amethystora/records/vmlab"
     out="$(session_terminal 120 'Recording into' $'echo vmlab-record\rame security record stop\r' -- ame security record start vmlab)"
     same "a recording ends from inside" "$?" 0
     check "it checks out" runuser -u "${TEST_USER}" -- env HOME="${HOME_TEST}" /usr/libexec/amethystora-evidence-record verify vmlab
@@ -81,30 +83,45 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     jq -e '.lines | type == "array"' <<<"${out}" >/dev/null && ok "what happened is read" || not_ok "the helper" "${out}"
     "${CONFIG}" set WHILE_AWAY off
 
-    usb_next '{"plug": ["stick"]}'
+    usb_next '{"plug": ["stick-kept"]}'
     continue_phase
 fi
 
 if [[ "${SUITE_PHASE}" == 2 ]]; then
-    stick() { lsblk -dno PATH,SERIAL | awk '/VMLAB-STICK-1/ {print $1; exit}'; }
-    wait_for 60 bash -c 'lsblk -dno SERIAL | grep -q VMLAB-STICK-1' || not_ok "the stick did not show up"
+    # The one drive this suite erases: the lab's stick that keeps what is written (run.mjs), known by its serial and size
+    stick() { lsblk -dno PATH,SERIAL | awk '$2 == "VMLAB-ERASE-1" {print $1}'; }
+    wait_for 60 bash -c 'lsblk -dno SERIAL | grep -qx VMLAB-ERASE-1'
     DEV="$(stick)"
+    if [[ ! -b "${DEV}" || "$(blockdev --getsize64 "${DEV}")" != 67108864 ]]; then
+        not_ok "the stick to erase did not show up: nothing is formatted or erased" "$(lsblk -o PATH,SERIAL,SIZE,TRAN)"
+        finish
+    fi
     MODEL="$(lsblk -dno MODEL "${DEV}" | sed 's/ *$//')"
-    mkfs.vfat -I "${DEV}" >/dev/null && mkdir -p /run/vmlab-stick && mount "${DEV}" /run/vmlab-stick
+    mkdir -p /run/vmlab-stick
+    check "a file system is made on the stick" sh -c "mkfs.vfat -I '${DEV}' >/dev/null && udevadm settle && sleep 5 && mount '${DEV}' /run/vmlab-stick"
     echo vmlab-secret-words >/run/vmlab-stick/secret.txt
     sync
-    out="$(session_terminal "${SUDO[@]}" -- ame security erase "${DEV}")"
-    [[ "${out}" == *mounted* ]] && ok "a mounted drive is refused" || not_ok "a mounted drive" "${out}"
-    umount /run/vmlab-stick
-    SYSTEM="$(lsblk -no PKNAME "$(findmnt -no SOURCE /sysroot | sed 's/\[.*//')" | head -n 1)"
-    out="$(session_terminal "${SUDO[@]}" -- ame security erase "/dev/${SYSTEM}")"
-    same "the system's drive is refused" "$([[ "${out}" == *"Type the drive"* ]] && echo asked || echo refused)" refused
-    out="$(session_terminal "${SUDO[@]}" "model to erase it: " "${MODEL}"$'\r' "serial number: " "CK-1"$'\r' -- ame security erase "${DEV}")"
+    check "the words are on the stick" grep -q vmlab-secret-words "${DEV}"
+    out="$(session_terminal 120 "${SUDO[@]}" -- ame security erase "${DEV}")"
+    [[ "${out}" == *"is mounted at"* ]] && ok "a mounted drive is refused" || not_ok "a mounted drive" "${out}"
+    # The session may have mounted it too
+    umount --all-targets "${DEV}"
+    same "the stick is mounted nowhere" "$(findmnt -rno TARGET -S "${DEV}")" ""
+
+    SYSTEM="$(lsblk -snlo NAME,TYPE "$(findmnt -no SOURCE /sysroot | sed 's/\[.*//')" | awk '$2 == "disk" {print $1; exit}')"
+    out="$(session_terminal 120 "${SUDO[@]}" -- ame security erase "/dev/${SYSTEM}")"
+    [[ -n "${SYSTEM}" && "${out}" == *"it holds the running system"* ]] && ok "the system's drive is refused" || not_ok "the system's drive" "${out}"
+
+    rm -f "${HOME_TEST}"/.local/share/amethystora/erase/*.json
+    out="$(session_terminal 300 "${SUDO[@]}" "model to erase it: " "${MODEL}"$'\r' "serial number: " "SE-1"$'\r' -- ame security erase "${DEV}")"
     status=$?
     same "the stick is erased" "${status}" 0
     same "its words are gone" "$(grep -c vmlab-secret-words "${DEV}")" 0
-    check "a record is kept" jq -e '.method == "overwrite"' "${HOME_TEST}"/.local/share/amethystora/erase/*.json
+    check "a record of an overwrite that passed is kept" jq -e '.method == "overwrite" and .result == "pass"' "${HOME_TEST}"/.local/share/amethystora/erase/*.json
     ((status == 0)) || not_ok "the erase" "${out}"
     rmdir /run/vmlab-stick
+    # Unplugged again: a later suite plugs a stick on the same port
+    usb_next '{"unplug": ["stick-kept"]}'
+    continue_phase
 fi
 finish
