@@ -7,9 +7,9 @@ image runs them held: they can work in their own folder and nothing else of your
 ame dev run-closed -- npm test
 ```
 
-## What a held program can reach
+## A stranger's project cannot read your SSH keys
 
-Run a stranger's project this way and it cannot read your SSH keys, your tokens or your passwords.
+Run it this way and your SSH keys, tokens and passwords are not there for it.
 
 - **Its folder.** The one you are in (or `--project DIR`) is writable. The rest of your home is not there: no SSH or
   signing keys, no browsers, no tokens, no other project.
@@ -71,14 +71,14 @@ ame security capture -- curl example.org   # only this program's packets, for Wi
 
 `watch-run` marks the secrets it asked for and did not get. `capture` records nothing of your other programs.
 
-## Read your own program's HTTPS
+## See the requests your program sends
 
 ```bash
 ame dev https -- node app.js               # a proxy made for this run, with a page of requests
 ame dev https --keys -- curl example.org   # no proxy: the capture with the TLS keys in it
 ```
 
-The proxy's certificate authority is made in memory, trusted by that one program, and gone when the run ends; the
+The proxy signs with an authority made in memory, trusted by that one program, and gone when the run ends; the
 system and your browsers never learn it. With `--keys`, the file in `~/Captures` can be read by whoever gets it.
 The proxy is downloaded on first use, after asking.
 
