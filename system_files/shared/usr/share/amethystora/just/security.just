@@ -1055,7 +1055,6 @@ checks ACTION="" ID="":
 proxy:
     @/usr/libexec/amethystora-net-config list net-proxy
 
-
 # Fedora's count of its machines: once a week, no identifier
 [positional-arguments]
 countme ACTION="":
