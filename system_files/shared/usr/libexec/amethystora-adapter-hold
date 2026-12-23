@@ -127,6 +127,8 @@ add() {
     [[ -d "${STATE}/held" ]] || mkdir -p "${STATE}/held" || return 0
     printf '%s %s %s\n' "${known}" "${id}" "${label}" >"${STATE}/held/${index}.tmp" &&
         mv "${STATE}/held/${index}.tmp" "${STATE}/held/${index}" || return 0
+    # What the "while you were away" notice lists (amethystora-while-away): the name, never the address
+    logger -t amethystora-adapter-hold -- "${label:-network adapter}" 2>/dev/null || true
     echo "NM_UNMANAGED=1"
 }
 

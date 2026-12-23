@@ -27,13 +27,17 @@ cat >"${T}/bin/nmcli" <<'STUB'
 #!/usr/bin/sh
 echo "$*" >>"${T_LOG}"
 STUB
+cat >"${T}/bin/logger" <<'STUB'
+#!/usr/bin/sh
+echo "$*" >>"${T_JOURNAL}"
+STUB
 cat >"${T}/bin/udevadm" <<'STUB'
 #!/usr/bin/sh
 for a in "$@"; do case "$a" in --path=*) p="${a#--path=}" ;; esac; done
 cat "$p/properties" 2>/dev/null
 STUB
 chmod +x "${T}/bin/"*
-export PATH="${T}/bin:${PATH}" T_LOCKS="${T}/locks" T_LOG="${T}/nmcli.log"
+export PATH="${T}/bin:${PATH}" T_LOCKS="${T}/locks" T_LOG="${T}/nmcli.log" T_JOURNAL="${T}/journal"
 mkdir -p "${T_LOCKS}"
 
 session() { # ID CLASS TYPE REMOTE [STATE]
@@ -103,6 +107,9 @@ lock _32 true
 MODEL=$'\e]0;x\a$(reboot)<b>'"$(printf 'A%.0s' {1..200})" add >/dev/null
 read -r _ _ label <"${T}/run/held/7"
 [[ "${label}" =~ ^[A-Za-z0-9\ .()+-]{1,60}$ ]] || fail "the label: ${label@Q}"
+# The journal gets the name of a held adapter, for the "while you were away" notice, and never its address
+grep -q '^-t amethystora-adapter-hold -- ' "${T_JOURNAL}" || fail "a held adapter is not in the journal"
+grep -q "${ADDRESS}" "${T_JOURNAL}" && fail "the journal has the adapter's address"
 
 # Letting go: only a held adapter, by a plain name, and it is remembered
 mkdir -p "${T}/net/enx7" "${T}/net/enp2s0"
