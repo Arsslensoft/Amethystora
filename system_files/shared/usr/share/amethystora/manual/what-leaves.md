@@ -79,3 +79,5 @@ These run only when you start them, and the ones that download ask first.
 
 Homebrew's analytics are off for every account, and Tailscale talks to its servers and relays only where
 you turned it on. Firefox has its own settings for what it sends, under **Privacy & Security**.
+
+See also: [Is this network safe?](network-check.md).

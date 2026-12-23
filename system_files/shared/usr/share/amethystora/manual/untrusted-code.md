@@ -89,3 +89,6 @@ ame dev slow 3g --port 5432 -- npm test
 ```
 
 Only that program is slow. `--port` names a service of this computer it should reach, slowly too.
+
+See also: [Developer mode](developer.md), [Untrusted files and known holes](security-tools.md),
+[Checking a download](security-downloads.md), [The security lab](security-lab.md).

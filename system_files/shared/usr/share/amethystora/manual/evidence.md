@@ -76,3 +76,5 @@ the times and the result of the samples.
 
 On a USB stick or memory card it can only overwrite, and wear levelling may keep old blocks no program can reach. For
 those, encrypt before you write anything, or destroy them.
+
+See also: [Untrusted files and known holes](security-tools.md), [Do the alarms work?](alarm-drills.md).

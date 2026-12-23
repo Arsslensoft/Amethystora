@@ -48,3 +48,5 @@ it again with `--keep`. The proxy is your choice; the [security lab kit](kits.md
 over a connection you trust, and compare all of it.
 
 **Nothing was checked.** The command says so, and prints the file's SHA-256 to compare with the maker's page.
+
+See also: [Running code you do not trust](untrusted-code.md), [Untrusted files and known holes](security-tools.md).

@@ -338,4 +338,7 @@ ame security lookalike hold   # and the lookup is refused before anything is sen
 ```
 
 Held, such a lookup is refused before anything is sent, and you are told which site it resembles; if it is a name you
-want, allow it. Without holding, it is only said. With the Vault closed, nothing is compared.
+want, press **Allow this name** on the notice, or run `ame security lookalike allow NAME` (it asks for an
+administrator's password). Without holding, it is only said. With the Vault closed, nothing is compared.
+
+See also: [The network guard](network-guard.md).

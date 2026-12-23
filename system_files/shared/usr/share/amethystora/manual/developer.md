@@ -153,3 +153,5 @@ Your SSH keys, Git and Docker logins, AWS and Kubernetes credentials and an AI a
 
 `ame dev run-closed`, `ame dev try` and `ame dev install-guard` run a program with its own folder and none of your
 keys: [Running code you do not trust](untrusted-code.md).
+
+See also: [Virtual machines and tools on demand](dev-tools.md), [The security lab](security-lab.md).

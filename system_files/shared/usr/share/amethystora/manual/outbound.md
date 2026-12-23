@@ -64,3 +64,5 @@ knowing.
 - A service that hangs is ended after 10 seconds and started again; what waited for it then connects.
 - If the service stops unexpectedly, nothing is blocked. A connection that was waiting at that moment tries again by
   itself; a single datagram that was waiting is lost.
+
+See also: [The network guard](network-guard.md), [On the network](network-security.md).

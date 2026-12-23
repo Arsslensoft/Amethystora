@@ -53,6 +53,10 @@ The tools only work while the agent was started from here (`Super+Ctrl+Shift+A`,
 features are on. An agent started with its own checks turned off (such as `--dangerously-skip-permissions`)
 gets no tool that changes anything.
 
+Ask in your own words, for example: *Why can this app not connect?*, *Is somebody in the middle of this network?*,
+*I think this computer was broken into*, *Is this repository safe to run?*, *Which dev services do I have?* It looks
+before it answers, and what loosens a protection stays a command you run yourself.
+
 ## Turning it on and off
 
 The agent features are off on a new machine and for every new account; an update turned them off for every account

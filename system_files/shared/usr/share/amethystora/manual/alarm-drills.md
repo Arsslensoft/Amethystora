@@ -46,3 +46,6 @@ Covered is not the same as caught: an attacker who knows an alarm can go around 
 where it ends.
 
 On another image, the developer image's commands say so and do nothing.
+
+See also: [The watcher](security-watcher.md), [The network guard](network-guard.md),
+[Records and erasing](evidence.md).

@@ -83,3 +83,5 @@ address is never shown.
 With `net-proxy`, `net-trust` and `net-checks` on (`ame security settings`, or a security profile), the
 [security watcher](security-watcher.md) says when one of these appears. A file that is a link is not followed; the
 watcher says when one becomes a link.
+
+See also: [The network guard](network-guard.md), [On the network](network-security.md).

@@ -60,3 +60,5 @@ ame dev tools remove tools   # take one away
 ```
 
 `ame security sends` lists where each one comes from. [What leaves this computer](what-leaves.md) explains that list.
+
+See also: [Developer mode](developer.md), [Running code you do not trust](untrusted-code.md).

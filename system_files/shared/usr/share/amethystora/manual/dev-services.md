@@ -86,3 +86,5 @@ Each is the maker's own image from Docker Hub, pulled by digest on your computer
 PostgreSQL, MariaDB, Valkey (the open fork of Redis, under the BSD licence) and Mailpit (MIT). They are brought up to date
 with the system's own updates, to the newest build of the same version. Moving to a new major version, PostgreSQL 19 for
 instance, is a change of the system's, since it changes what the data on disk is.
+
+See also: [The developer image's tools](developer-tools.md), [Developer mode](developer.md).
