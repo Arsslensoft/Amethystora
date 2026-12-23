@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Accents: one swatch is chosen after another, and every button, switch, box and slider takes it at once */
+.art { --loop: 4.8s; --poster: 0.36; }
+.c { animation-name: c; }
+@keyframes c { 0%, 20% { background: #b37df9; } 26%, 44% { background: #6fd3e0; } 50%, 68% { background: #7fd99a; } 74%, 92% { background: #e8c06a; } 100% { background: #b37df9; } }
+.r { animation-name: r; }
+@keyframes r { 0%, 20% { border-color: #b37df9; } 26%, 44% { border-color: #6fd3e0; } 50%, 68% { border-color: #7fd99a; } 74%, 92% { border-color: #e8c06a; } 100% { border-color: #b37df9; } }
+.ring { animation-name: ring; }
+@keyframes ring { 0%, 20% { transform: none; } 26%, 44% { transform: translateX(26px); } 50%, 68% { transform: translateX(52px); } 74%, 92% { transform: translateX(78px); } 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win r" style="left: 20px; top: 8px; width: 110px; height: 72px; border-width: 1.5px;"><div class="c" style="position: absolute; left: 10px; top: 17px; width: 44px; height: 15px; border-radius: 6px; background: none; box-sizing: border-box; "></div><div class="c" style="position: absolute; left: 66px; top: 17px; width: 28px; height: 15px; border-radius: 8px; background: none; box-sizing: border-box; "><div class="" style="position: absolute; left: 15px; top: 2px; width: 11px; height: 11px; border-radius: 6px; background: #fff; box-sizing: border-box; "></div></div><div class="c" style="position: absolute; left: 10px; top: 42px; width: 12px; height: 12px; border-radius: 3px; background: none; box-sizing: border-box; "></div><i class="line" style="left: 28px; top: 46px; width: 26px; "></i><div class="" style="position: absolute; left: 66px; top: 46px; width: 30px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); box-sizing: border-box; "></div><div class="c" style="position: absolute; left: 66px; top: 46px; width: 18px; height: 4px; border-radius: 2px; background: none; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 80px; top: 43px; width: 10px; height: 10px; border-radius: 5px; background: #fff; box-sizing: border-box; "></div></div>
+  <div class="" style="position: absolute; left: 29px; top: 90px; width: 14px; height: 14px; border-radius: 7px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 55px; top: 90px; width: 14px; height: 14px; border-radius: 7px; background: #6fd3e0; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 81px; top: 90px; width: 14px; height: 14px; border-radius: 7px; background: #7fd99a; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 107px; top: 90px; width: 14px; height: 14px; border-radius: 7px; background: #e8c06a; box-sizing: border-box; "></div>
+  <div class="ring" style="position: absolute; left: 26px; top: 87px; width: 20px; height: 20px; border-radius: 10px; background: none; box-sizing: border-box; border: 2px solid #efe4ff;"></div>
+</div>
+</body>
+</html>

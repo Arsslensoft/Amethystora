@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Dictation: the keys are pressed, the pill listens, and what is said is typed into the field */
+.art { --loop: 4.6s; --poster: 0.66; }
+.w { left: 12px; top: 6px; width: 126px; height: 48px; }
+.t { position: absolute; left: 22px; height: 5px; border-radius: 3px; background: #efe4ff; }
+.t1 { top: 21px; animation-name: t1; } .t2 { top: 33px; animation-name: t2; }
+@keyframes t1 { 0%, 38% { width: 0; opacity: 1; } 46%, 90% { width: 92px; opacity: 1; } 96% { width: 92px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes t2 { 0%, 66% { width: 0; opacity: 1; } 74%, 90% { width: 64px; opacity: 1; } 96% { width: 64px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+.pill { position: absolute; left: 41px; top: 60px; width: 68px; height: 22px; border-radius: 11px; background: #3b2a5c; animation-name: pill; }
+@keyframes pill { 0%, 12% { opacity: 0; transform: scale(0.5); } 18%, 82% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; transform: scale(0.5); } }
+.pill svg { position: absolute; left: 9px; top: 3px; }
+.e { position: absolute; left: 25px; top: 4px; height: 14px; }
+.b { position: absolute; bottom: 0; width: 3px; border-radius: 2px; animation-name: b0; }
+.b0 { animation-name: b0; }
+@keyframes b0 { 0% { height: 4px; } 5% { height: 14px; } 10% { height: 8px; } 15% { height: 4px; } 20% { height: 14px; } 25% { height: 8px; } 30% { height: 4px; } 35% { height: 14px; } 40% { height: 8px; } 45% { height: 4px; } 50% { height: 14px; } 55% { height: 8px; } 60% { height: 4px; } 65% { height: 14px; } 70% { height: 8px; } 75% { height: 4px; } 80% { height: 14px; } 85% { height: 8px; } 90% { height: 4px; } 95% { height: 14px; } 100% { height: 4px; } }
+.b1 { animation-name: b1; }
+@keyframes b1 { 0% { height: 14px; } 5% { height: 8px; } 10% { height: 4px; } 15% { height: 14px; } 20% { height: 8px; } 25% { height: 4px; } 30% { height: 14px; } 35% { height: 8px; } 40% { height: 4px; } 45% { height: 14px; } 50% { height: 8px; } 55% { height: 4px; } 60% { height: 14px; } 65% { height: 8px; } 70% { height: 4px; } 75% { height: 14px; } 80% { height: 8px; } 85% { height: 4px; } 90% { height: 14px; } 95% { height: 8px; } 100% { height: 14px; } }
+.b2 { animation-name: b2; }
+@keyframes b2 { 0% { height: 8px; } 5% { height: 4px; } 10% { height: 14px; } 15% { height: 8px; } 20% { height: 4px; } 25% { height: 14px; } 30% { height: 8px; } 35% { height: 4px; } 40% { height: 14px; } 45% { height: 8px; } 50% { height: 4px; } 55% { height: 14px; } 60% { height: 8px; } 65% { height: 4px; } 70% { height: 14px; } 75% { height: 8px; } 80% { height: 4px; } 85% { height: 14px; } 90% { height: 8px; } 95% { height: 4px; } 100% { height: 8px; } }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 5% { transform: none; background: rgba(255, 255, 255, 0.14); } 8%, 12% { transform: translateY(2px); background: #9148f0; } 18%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"></div><i class="t t1"></i><i class="t t2"></i><div class="pill"><svg class="" style="" width="11" height="16" viewBox="0 0 14 20"><rect x="4" y="0" width="6" height="11" rx="3" fill="#b37df9"/><path d="M1 8a6 6 0 0 0 12 0M7 14V19M3.500 19H10.500" stroke="#b37df9" stroke-width="1.600" fill="none"/></svg><div class="e"><i class="b b0" style="left: 0px; background: #6fd3e0"></i><i class="b b1" style="left: 5px; background: #6fd3e0"></i><i class="b b2" style="left: 10px; background: #6fd3e0"></i><i class="b b0" style="left: 15px; background: #6fd3e0"></i><i class="b b1" style="left: 20px; background: #6fd3e0"></i><i class="b b2" style="left: 25px; background: #6fd3e0"></i><i class="b b0" style="left: 30px; background: #6fd3e0"></i></div></div><div class="keys"><span class="cap">Super</span><span class="cap">Ctrl</span><span class="cap">Shift</span><span class="cap">D</span></div>
+</div>
+</body>
+</html>

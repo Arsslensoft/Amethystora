@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Encrypted DNS: the name travels locked through the network to the resolver you chose, and the network sees nothing of it */
+.art { --loop: 4.2s; --poster: 0.24; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.pk { animation-name: pk; }
+@keyframes pk { 0%, 6% { transform: translate(0px, 0px); opacity: 0; } 10% { transform: translate(0px, 0px); opacity: 1; } 42% { transform: translate(86px, 0px); opacity: 1; } 46%, 100% { transform: translate(90px, 0px); opacity: 0; } }
+.bk { animation-name: bk; }
+@keyframes bk { 0%, 54% { transform: translate(0px, 0px); opacity: 0; } 58% { transform: translate(0px, 0px); opacity: 1; } 82% { transform: translate(-86px, 0px); opacity: 1; } 86%, 100% { transform: translate(-88px, 0px); opacity: 0; } }
+.ey { animation-name: ey; }
+@keyframes ey { 0%, 14% { transform: none; } 24% { transform: translateX(3px); } 34% { transform: translateX(-3px); } 44%, 100% { transform: none; } }
+.sv { animation-name: sv; }
+@keyframes sv { 0%, 42% { opacity: 0; } 47%, 54% { opacity: 1; } 62%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="28" y="60" width="94" height="22" rx="11" fill="rgba(179,125,249,.18)" stroke="#b37df9" stroke-width="2"/>
+  <g transform="translate(6 56)"><rect x="0" y="0" width="26" height="24" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 25H32L29 30H-3Z" fill="#6c5f86"/></g>
+  <rect x="116" y="50" width="26" height="42" rx="4" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <circle cx="123" cy="59" r="2" fill="#7fd99a"/>
+  <circle cx="123" cy="70" r="2" fill="#7fd99a"/>
+  <circle cx="123" cy="81" r="2" fill="#7fd99a"/>
+  <path d="M129 59H136M129 70H136M129 81H136" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="sv"><rect x="113" y="47" width="32" height="48" rx="6" fill="none" stroke="#7fd99a" stroke-width="2.6"/></g>
+  <path d="M60 34C66 24 84 24 90 34C84 44 66 44 60 34Z" fill="none" stroke="#dcbcff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="ey"><circle cx="75" cy="34" r="4.4" fill="#dcbcff"/></g>
+  <path d="M61 47L89 21" fill="none" stroke="#ff6b81" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M75 58V50" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="pk"><g transform="translate(34 70) scale(0.85)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#e8c06a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#e8c06a"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g></g>
+  <g class="bk"><g transform="translate(120 70) scale(0.85)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#7fd99a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#7fd99a"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

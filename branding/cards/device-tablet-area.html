@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The tablet covers one part of the screen: a stroke of the pen on it draws the same stroke there */
+.art { --loop: 4s; --poster: 0.6; }
+.scr { position: absolute; left: 38px; top: 6px; width: 76px; height: 50px; box-sizing: border-box; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.3); background: #2b2140; }
+.ar { position: absolute; left: 67px; top: 12px; width: 41px; height: 31px; box-sizing: border-box; border-radius: 4px; border: 1.5px dashed #6fd3e0; background: rgba(111, 211, 224, 0.12); }
+.tab { position: absolute; left: 24px; top: 64px; width: 104px; height: 42px; box-sizing: border-box; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.25); background: #35284f; }
+.act { position: absolute; left: 50px; top: 68px; width: 50px; height: 34px; box-sizing: border-box; border-radius: 4px; border: 1.5px dashed #6fd3e0; }
+.tab b { position: absolute; left: 6px; width: 10px; height: 5px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); }
+.dr { position: absolute; left: 0; top: 0; width: 150px; height: 112px; }
+.dr path { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 100; animation-name: dr; animation-timing-function: linear; }
+@keyframes dr { 0%, 10% { stroke-dashoffset: 100; opacity: 1; } 60%, 86% { stroke-dashoffset: 0; opacity: 1; } 94% { stroke-dashoffset: 0; opacity: 0; } 95%, 100% { stroke-dashoffset: 100; opacity: 0; } }
+.pen { position: absolute; left: 55px; top: 62px; width: 32px; height: 32px; animation-name: pen; animation-timing-function: linear; }
+@keyframes pen { 0%, 10% { transform: translate(0, 0); } 23.2% { transform: translate(10px, -13px); } 35.9% { transform: translate(19px, 0); } 44.6% { transform: translate(28px, 6px); } 60%, 86% { transform: translate(37px, -11px); } 98%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="scr"></div><i class="ar"></i><div class="tab"><b style="top: 8px"></b><b style="top: 16px"></b><b style="top: 24px"></b></div><i class="act"></i><svg class="dr" viewBox="0 0 150 112"><path pathLength="100" stroke="#e8c06a" d="M71 36L79 25 87 36 94 41 102 27"/><path pathLength="100" stroke="#e8c06a" d="M55 94L65 81 74 94 83 100 92 83"/></svg><svg class="pen" viewBox="0 0 32 32"><path d="M0 32L3 24 24 3 29 8 8 29Z" fill="#efe4ff" stroke="#9148f0" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

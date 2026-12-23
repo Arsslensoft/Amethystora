@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The firewall: strangers from the network bounce off the wall, the printer gets through */
+.art { --loop: 4s; --poster: 0.3; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.s1 { animation-name: s1; }
+@keyframes s1 { 0% { transform: translate(0px, 0px); opacity: 0; } 4% { transform: translate(0px, 0px); opacity: 1; } 20% { transform: translate(52px, 8px); opacity: 1; } 34% { transform: translate(10px, -6px); opacity: 0; } 99% { transform: translate(0px, 0px); opacity: 0; } 100% { transform: translate(0px, 0px); opacity: 0; } }
+.s2 { animation-name: s2; }
+@keyframes s2 { 0%, 12% { transform: translate(0px, 0px); opacity: 0; } 16% { transform: translate(0px, 0px); opacity: 1; } 32% { transform: translate(52px, -6px); opacity: 1; } 46% { transform: translate(8px, 10px); opacity: 0; } 99% { transform: translate(0px, 0px); opacity: 0; } 100% { transform: translate(0px, 0px); opacity: 0; } }
+.hit { animation-name: hit; }
+@keyframes hit { 0%, 18% { opacity: 0; } 21% { opacity: 1; } 28% { opacity: 0.2; } 33% { opacity: 1; } 44%, 100% { opacity: 0; } }
+.pr { animation-name: pr; }
+@keyframes pr { 0%, 44% { opacity: 0.25; } 52%, 92% { opacity: 1; } 100% { opacity: 0.25; } }
+.go { animation-name: go; }
+@keyframes go { 0%, 52% { transform: translate(0px, 0px); opacity: 0; } 55% { transform: translate(0px, 0px); opacity: 1; } 74% { transform: translate(78px, 0px); opacity: 1; } 78%, 100% { transform: translate(78px, 0px); opacity: 0; } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 74% { opacity: 0; transform: scale(0.5); } 80%, 92% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(92 36)"><rect x="0" y="0" width="50" height="36" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 37H56L53 42H-3Z" fill="#6c5f86"/></g>
+  <g transform="translate(117 52) scale(0.8)"><path d="M0 -14L12 -9V0C12 8 6 12 0 15C-6 12 -12 8 -12 0V-9Z" fill="#b37df9"/><path d="M-5 0L-1.4 3.6L5.4 -4" fill="none" stroke="#1a1226" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="70" y="14" width="7" height="84" rx="3.5" fill="#b37df9"/>
+  <g class="hit"><rect x="67" y="11" width="13" height="90" rx="6" fill="none" stroke="#ff6b81" stroke-width="2.5"/></g>
+  <g class="s1"><circle cx="14" cy="28" r="5.5" fill="#ff6b81"/></g>
+  <g class="s2"><circle cx="14" cy="50" r="5.5" fill="#ff6b81"/></g>
+  <g class="pr"><g transform="translate(18 86)"><rect x="-7" y="-13" width="14" height="8" rx="1.5" fill="#efe4ff"/><rect x="-12" y="-6" width="24" height="13" rx="3" fill="#6fd3e0"/><rect x="-7" y="2" width="14" height="9" rx="1.5" fill="#efe4ff"/></g></g>
+  <rect x="70" y="80" width="7" height="12" fill="#1a1226"/>
+  <g class="go"><circle cx="36" cy="86" r="4" fill="#7fd99a"/></g>
+  <g class="ok"><g transform="translate(138 34) scale(0.95)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

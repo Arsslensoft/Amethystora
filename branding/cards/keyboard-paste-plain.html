@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Paste as plain text: coloured, large and linked text is copied, and arrives in the other window plain */
+.art { --loop: 3.8s; --poster: 0.65; }
+.keys { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 27% { transform: none; background: rgba(255, 255, 255, 0.14); } 30%, 40% { transform: translateY(2px); background: #9148f0; } 44%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.win { top: 10px; height: 68px; }
+.fly { position: absolute; left: 8px; top: 10px; width: 60px; height: 60px; animation-name: fly; }
+@keyframes fly { 0%, 36% { transform: none; opacity: 0; } 37% { opacity: 1; transform: none; } 52% { transform: translateX(72px); opacity: 0.8; } 57%, 100% { transform: translateX(72px); opacity: 0; } }
+.plain { background: #efe4ff; animation-name: plain; }
+@keyframes plain { 0%, 50% { opacity: 0; } 57%, 90% { opacity: 1; } 97%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win " style="left: 8px; width: 62px"><i class="line " style="left: 7px; top: 14px; width: 42px; height: 8px; background: #e8c06a"></i><i class="line " style="left: 7px; top: 27px; width: 46px; height: 4px; background: #6fd3e0"></i><i class="line " style="left: 7px; top: 36px; width: 34px; height: 6px; background: #ff6b81"></i><i class="line " style="left: 7px; top: 47px; width: 42px; height: 4px; background: #b37df9"></i></div><div class="win " style="left: 80px; width: 62px; border-color: #b37df9"><i class="line plain" style="left: 7px; top: 16px; width: 42px"></i><i class="line plain" style="left: 7px; top: 26px; width: 46px"></i><i class="line plain" style="left: 7px; top: 36px; width: 34px"></i><i class="line plain" style="left: 7px; top: 46px; width: 42px"></i></div>
+<div class="fly"><i class="line " style="left: 7px; top: 14px; width: 42px; height: 8px; background: #e8c06a"></i><i class="line " style="left: 7px; top: 27px; width: 46px; height: 4px; background: #6fd3e0"></i><i class="line " style="left: 7px; top: 36px; width: 34px; height: 6px; background: #ff6b81"></i><i class="line " style="left: 7px; top: 47px; width: 42px; height: 4px; background: #b37df9"></i></div>
+<div class="keys"><span class="cap">Super</span><span class="cap">Alt</span><span class="cap">V</span></div>
+</div>
+</body>
+</html>

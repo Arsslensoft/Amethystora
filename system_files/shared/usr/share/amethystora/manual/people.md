@@ -4,17 +4,22 @@ Lending the computer for a moment, and a simpler desktop for someone who wants o
 
 ## Hand it over
 
-Someone asks to look something up on your computer, or a child wants one game. **Hand this over…**, in a window's
-menu, keeps that window alone on the screen: full screen, no other apps, no notifications, the other screens covered,
-and the shortcuts that would leave it go to the app instead. A chip at the top says how to end it.
+Someone asks to look something up on your computer, or a child wants one game. **Hand this over…**, in a window's menu,
+keeps that window alone on the screen until you unlock it again.
+
+![One window, and nothing else](media/hand-over.webm)
+
+The window is full screen, with no other apps and no notifications, the other screens are covered, and the shortcuts that
+would leave it go to the app instead. A chip at the top says how to end it.
 
 ### Getting it back
 
-Lock the screen, from the chip or with `Super+L`, and unlock it with your password: the window goes back to how it
-was. If the app's last window closes, the screen locks. The bar at the top, with the notifications and the power menu,
-does not come down meanwhile. An app that takes over the keyboard, such as a virtual machine or a remote desktop, can
-keep `Super+L` from reaching the desktop: `Super+Esc` gives the shortcuts back, and the chip, the screen locking by
-itself and the power button always work.
+Lock the screen, from the chip or with `Super+L`, and unlock it with your password: the window goes back to how it was.
+If the app's last window closes, the screen locks. The bar at the top does not come down meanwhile.
+
+An app that takes over the keyboard, such as a virtual machine or a remote desktop, can keep `Super+L` from reaching the
+desktop. `Super+Esc` gives the shortcuts back, and the chip, the screen locking by itself and the power button always
+work.
 
 ### What it is not
 
@@ -24,17 +29,29 @@ do not trust, use a [guest login](logins.md#guest-login). `ame desktop windows h
 
 ## A simple desktop
 
-For someone who wants the computer to be simple, set up once by the family's technical one: `ame desktop windows
-simple-desktop on`, or **A simple desktop** in [Control](control.md), gives this account big tiles on the wallpaper for
-the internet, email, photos and files, large text, a larger pointer, one window at a time, and a plain top bar with a
-**Home** button that puts the windows down and shows the tiles.
+For someone who wants the computer to be simple, set up once by the family's technical one. This account gets big tiles
+on the wallpaper for the internet, email, photos and files, large text, a larger pointer and one window at a time.
+
+![Big tiles, and a Home button](media/simple-desktop.webm)
+
+A **Home** button in the plain top bar puts the windows down and shows the tiles. Turn it on with **A simple desktop** in
+[Control](control.md), or:
+
+```bash
+ame desktop windows simple-desktop on
+```
 
 ### The tiles
 
-Choose them yourself, six at most, by their launchers: `ame desktop windows simple-tiles org.gnome.Calculator.desktop
-firefox.desktop`. With none, it picks the apps this account opens those four kinds of thing with. `ame desktop windows
-simple-tiles` on its own asks for them, as **The simple desktop's tiles** in Control does. The switch and the tiles
-travel in [your setup file](setup.md).
+With none chosen, it picks the apps this account opens those four kinds of thing with. Choose your own, six at most, by
+their launchers:
+
+```bash
+ame desktop windows simple-tiles org.gnome.Calculator.desktop firefox.desktop
+ame desktop windows simple-tiles         # asks for them, as The simple desktop's tiles in Control does
+```
+
+The switch and the tiles travel in [your setup file](setup.md).
 
 ### Going back
 

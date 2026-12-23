@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Android apps: one leaves the container, joins the app grid, and opens in a window of its own */
+.art { --loop: 4.2s; --poster: 0.78; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes app { 0%, 10%, 100% { transform: none; opacity: 1; } 30%, 90% { transform: translate(46px, 35px); opacity: 1; } 96% { transform: translate(46px, 35px); opacity: 0; } 97% { transform: none; opacity: 0; } }
+@keyframes tap { 0%, 40%, 100% { transform: scale(1); } 46% { transform: scale(0.85); } 52% { transform: scale(1); } }
+@keyframes open { 0%, 48%, 100% { transform: translate(-14px, 40px) scale(0.15); opacity: 0; } 58%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes hand { 0%, 32%, 100% { transform: translate(14px, 14px); opacity: 0; } 40%, 50% { transform: none; opacity: 1; } 60% { transform: translate(12px, 8px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="left: 10px; top: 8px; width: 44px; height: 68px; border: 1.5px dashed #7fd99a; border-radius: 9px"><i class="b" style="left: 8px; top: 30px; width: 10px; height: 10px; background: #9148f0; border-radius: 3px"></i><i class="b" style="left: 23px; top: 30px; width: 10px; height: 10px; background: #e8c06a; border-radius: 3px"></i><i class="b" style="left: 8px; top: 46px; width: 10px; height: 10px; background: #dcbcff; border-radius: 3px"></i><i class="line" style="left: 10px; top: 8px; width: 20px"></i></div>
+  <div class="pane" style="left: 24px; top: 84px; width: 102px; height: 24px"><i class="b" style="left: 10px; top: 4px; width: 15px; height: 15px; background: #9148f0; border-radius: 4px"></i><i class="b" style="left: 32px; top: 4px; width: 15px; height: 15px; background: #dcbcff; border-radius: 4px"></i><i class="b" style="left: 76px; top: 4px; width: 15px; height: 15px; background: #e8c06a; border-radius: 4px"></i></div>
+  <div class="b" style="left: 33px; top: 54px; width: 15px; height: 15px; animation-name: app"><i class="b" style="left: 0px; top: 0px; width: 15px; height: 15px; background: #7fd99a; border-radius: 4px; animation-name: tap"><svg class="b" style="left: 4px; top: 3.5px; width: 8px; height: 8px" viewBox="0 0 24 24"><path d="M6 3L21 12 6 21Z" fill="#1a1226"/></svg></i></div>
+  <div class="win" style="left: 92px; top: 8px; width: 44px; height: 68px; border-color: #7fd99a; animation-name: open"><i class="b" style="left: 6px; top: 13px; width: 30px; height: 22px; background: #7fd99a; border-radius: 4px"><svg class="b" style="left: 9px; top: 5px; width: 12px; height: 12px" viewBox="0 0 24 24"><path d="M6 3L21 12 6 21Z" fill="#1a1226"/></svg></i><i class="line" style="left: 6px; top: 42px; width: 30px"></i><i class="line" style="left: 6px; top: 50px; width: 22px"></i></div>
+  <svg class="b" style="left: 88px; top: 97px; width: 14px; height: 14px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

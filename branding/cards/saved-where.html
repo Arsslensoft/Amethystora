@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Saved, and where: a file is saved, the pill names its folder, and Show opens the folder with the file picked out */
+.art { --loop: 4.8s; --poster: 0.4; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 26px; background: rgba(255, 255, 255, 0.07); }
+.doc { left: 30px; top: 34px; width: 90px; height: 72px; }
+.file { position: absolute; left: 67px; top: 60px; width: 16px; height: 20px; border-radius: 3px; background: #e8c06a; animation-name: file; }
+@keyframes file { 0%, 6% { transform: scale(0); opacity: 1; } 14%, 18% { transform: none; opacity: 1; } 30% { transform: translate(-34px, -56px) scale(0.5); opacity: 1; } 33%, 100% { transform: translate(-34px, -56px) scale(0); opacity: 0; } }
+.pill { position: absolute; top: 3px; height: 20px; border-radius: 10px; background: #3b2a5c; overflow: hidden; animation-name: pill; }
+@keyframes pill { 0%, 22% { left: 57px; width: 36px; } 32%, 58% { left: 27px; width: 96px; } 68%, 100% { left: 57px; width: 36px; } }
+.in { animation-name: in; }
+@keyframes in { 0%, 28% { opacity: 0; } 34%, 56% { opacity: 1; } 62%, 100% { opacity: 0; } }
+.pill svg { position: absolute; left: 7px; top: 2.500px; } .pill .line { left: 28px; top: 8px; width: 34px; background: #efe4ff; } .pill b { position: absolute; left: 68px; top: 4px; width: 22px; height: 12px; border-radius: 6px; background: #b37df9; }
+.files { left: 14px; top: 34px; width: 122px; height: 72px; background: #221836; border-color: #6fd3e0; animation-name: files; }
+@keyframes files { 0%, 56% { opacity: 0; transform: translateY(-14px) scale(0.7); } 66%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.files i.g { position: absolute; width: 16px; height: 20px; border-radius: 3px; background: #6b5a8c; }
+.pick { position: absolute; left: 50px; top: 22px; width: 24px; height: 28px; border-radius: 6px; box-shadow: 0 0 0 2px #b37df9; background: rgba(179, 125, 249, 0.3); animation-name: pick; }
+@keyframes pick { 0%, 66% { transform: scale(1.5); opacity: 0; } 74%, 100% { transform: none; opacity: 1; } }
+@keyframes hand { 0%, 30% { transform: translate(110px, 70px); opacity: 0; } 36% { opacity: 1; } 47% { transform: translate(104px, 12px); } 52% { transform: translate(104px, 12px) scale(0.8); } 57% { transform: translate(104px, 12px); opacity: 1; } 66%, 100% { transform: translate(118px, 26px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div><div class="win doc"><i class="line" style="left: 8px; top: 15px; width: 72px"></i><i class="line" style="left: 8px; top: 23px; width: 65px"></i><i class="line" style="left: 8px; top: 31px; width: 68px"></i><i class="line" style="left: 8px; top: 39px; width: 72px"></i><i class="line" style="left: 8px; top: 47px; width: 65px"></i><i class="line" style="left: 8px; top: 55px; width: 68px"></i><i class="line" style="left: 8px; top: 63px; width: 72px"></i></div><i class="file"></i>
+  <div class="pill"><svg class="in" width="16" height="15"><path d="M1 3.500A1.500 1.500 0 0 1 2.500 2H6L8 4H13.500A1.500 1.500 0 0 1 15 5.500V12A1.500 1.500 0 0 1 13.500 13.500H2.500A1.500 1.500 0 0 1 1 12Z" fill="#6fd3e0"/></svg><i class="line in"></i><b class="in"></b></div>
+  <div class="win files"><i class="g" style="left: 18px; top: 26px"></i><i class="pick"></i><i class="g" style="left: 54px; top: 26px; background: #e8c06a"></i><i class="g" style="left: 90px; top: 26px"></i><i class="line" style="left: 16px; top: 56px; width: 20px"></i><i class="line" style="left: 52px; top: 56px; width: 20px"></i><i class="line" style="left: 88px; top: 56px; width: 20px"></i></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

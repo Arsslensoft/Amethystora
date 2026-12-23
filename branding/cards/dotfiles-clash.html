@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A key two actions want: both are shown, you choose one, and the key is its */
+.art { --loop: 4s; --poster: 0.66; }
+.q { animation-name: q; }
+@keyframes q { 0%, 8% { transform: scale(0); } 16%, 44% { transform: scale(1); } 50%, 100% { transform: scale(0); } }
+.a { animation-name: a; }
+@keyframes a { 0%, 48% { border-color: rgba(255,255,255,0.2); opacity: 1; } 54%, 90% { border-color: rgba(255,255,255,0.2); opacity: 0.3; } 98%, 100% { border-color: rgba(255,255,255,0.2); opacity: 1; } }
+.z { animation-name: z; }
+@keyframes z { 0%, 48% { border-color: rgba(255,255,255,0.2); box-shadow: none; } 54%, 90% { border-color: #b37df9; box-shadow: 0 0 0 2px rgba(179,125,249,0.4); } 98%, 100% { border-color: rgba(255,255,255,0.2); box-shadow: none; } }
+.hand { animation-name: hand; }
+@keyframes hand { 0%, 24% { transform: translate(0, 24px); opacity: 0; } 30% { opacity: 1; transform: translate(0, 16px); } 42%, 56% { transform: none; opacity: 1; } 66% { transform: none; opacity: 0; } 100% { transform: translate(0, 24px); opacity: 0; } }
+.g { animation-name: g; }
+@keyframes g { 0%, 56% { transform: scale(0); } 63%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <span class="cap" style="left: 38px; top: 9px">Super</span><span class="cap" style="left: 97px; top: 9px">E</span>
+  <div class="a" style="position: absolute; left: 16px; top: 48px; width: 52px; height: 46px; border-radius: 8px; background: #2b2140; box-sizing: border-box; border: 1.5px solid;"><div class="" style="position: absolute; left: 12px; top: 13px; width: 12px; height: 18px; border-radius: 2px; background: #dcbcff; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 27px; top: 13px; width: 12px; height: 18px; border-radius: 2px; background: #dcbcff; box-sizing: border-box; "></div></div>
+  <div class="z" style="position: absolute; left: 82px; top: 48px; width: 52px; height: 46px; border-radius: 8px; background: #2b2140; box-sizing: border-box; border: 1.5px solid;"><div class="" style="position: absolute; left: 11px; top: 12px; width: 28px; height: 20px; border-radius: 3px; background: #6fd3e0; box-sizing: border-box; "></div></div>
+  <div class="q" style="position: absolute; left: 66px; top: 40px; width: 18px; height: 18px; border-radius: 9px; background: #e8c06a; box-sizing: border-box; color: #1a1226; font-size: 13px; font-weight: 700; text-align: center; line-height: 18px; z-index: 2;">?</div>
+  <svg class="g" style="position: absolute; left: 122px; top: 84px; width: 18px; height: 18px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="hand" style="position: absolute; left: 104px; top: 74px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

@@ -41,20 +41,25 @@ with `sudo faillock --user <name> --reset`.
 
 ## A DisplayLink dock shows nothing
 
-A DisplayLink dock or adapter needs its driver, evdi, which the image carries, and `displaylink.service`,
-which starts when the dock is plugged in.
+The image carries what it needs: its driver, evdi, and `displaylink.service`, which starts when the dock is plugged
+in.
 
-- **With Secure Boot on,** the driver loads only once Amethystora's key is enrolled:
-  `ame security secure-boot`, then restart ([Hardware](hardware.md#secure-boot)). Until then the screens
-  stay dark, and `systemctl status displaylink.service` says the service was skipped because its condition
-  failed.
-- **With Secure Boot off,** the key cannot help: `ame system drivers` says what stands in the way on this
-  machine, and what to run.
-- **With the driver loaded,** the dock's program runs in a sandbox, since any USB device can claim to be a
-  DisplayLink dock. It was tried with one dock only: if the screens stay dark, `sudo ln -s /dev/null
-  /etc/systemd/system/displaylink.service.d/20-amethystora-sandbox.conf`, `sudo systemctl daemon-reload` and
-  plug the dock in again. If that helps, report it with `journalctl -u displaylink.service`, and remove the link
-  afterwards.
+- **With Secure Boot on,** the driver loads only once Amethystora's key is enrolled: `ame security secure-boot`, then
+  restart ([Hardware](hardware.md#secure-boot)). Until then the screens stay dark, and `systemctl status
+  displaylink.service` says the service was skipped because its condition failed.
+- **With Secure Boot off,** the key cannot help: `ame system drivers` says what stands in the way on this machine, and
+  what to run.
+- **With the driver loaded,** the sandbox around the dock's program may be in the way: it was tried with one dock
+  only. Turn it off as below and plug the dock in again.
+
+```bash
+sudo mkdir -p /etc/systemd/system/displaylink.service.d
+sudo ln -s /dev/null /etc/systemd/system/displaylink.service.d/20-amethystora-sandbox.conf
+sudo systemctl daemon-reload
+```
+
+If that helps, report it with `journalctl -u displaylink.service`, and remove the link afterwards: any USB device can
+claim to be a DisplayLink dock, and the sandbox is what keeps it in.
 
 ## Switching keyboard layouts
 
@@ -74,20 +79,43 @@ Homebrew no longer needs, with its download cache. It removes no container and n
 
 ### When the disk runs low
 
-GNOME's notice says it for you: **Nearly out of room**, how much can be cleared and that none of it is your
-work, with **Show me first** and **Clear**. `ame system free-space` does the same in a terminal, whenever
-you like.
+A notice says **Nearly out of room**, how much can be cleared and that none of it is your work, with **Show me first**
+and **Clear**. `ame system free-space` does the same in a terminal, whenever you like.
 
-- **What it clears:** runtimes no app uses, Homebrew's old versions, container layers without a name, the
-  caches of Flatpak apps that are not running, thumbnails, and trash older than the days your Privacy
-  settings chose, never younger than 30. With removing old trash turned off there, it takes nothing from
-  the trash.
+![Leftovers go, your work stays](media/low-space-clear.webm)
+
+- **What it clears:** runtimes no app uses, Homebrew's old versions, container layers without a name, the caches of
+  Flatpak apps that are not running, and thumbnails.
+- **Old trash too:** what is older than the days your Privacy settings chose, never younger than 30. With removing old
+  trash turned off there, it takes nothing from the trash.
 - **What it never takes:** a document, a container's volume or a named image.
-- **With the hourly snapshots on,** what was in your home folder comes free only as they expire, within 14
-  days, and the notice says so.
+- **With the hourly snapshots on,** what was in your home folder comes free only as they expire, within 14 days, and
+  the notice says so.
 
-`ame desktop low-space off`, or **Offer to clear space when the disk runs low** in [Control](control.md),
-leaves GNOME's own notice.
+`ame desktop low-space off`, or **Offer to clear space when the disk runs low** in [Control](control.md), leaves
+GNOME's own notice.
+
+## Everything is a little slow, and the clock is why
+
+On some AMD laptops the firmware starts the processor's cores with clocks that disagree. Linux then reads the time
+from a much slower timer, which every program pays for. `ame system doctor` says when that is so.
+
+![Put right before the start](media/clock-sync.webm)
+
+```bash
+ame system clock-sync check   # measures at the next start, and changes nothing
+ame system clock-sync on      # puts the clocks right before Linux, at every start
+ame system clock-sync         # how it stands
+ame system clock-sync off
+```
+
+It is off unless you turn it on.
+
+- **If the TPM opens your disk, the next start asks for the disk passphrase**, because one more signed program runs
+  before Linux: have it at hand. Then run `ame security disk-unlock on-pin` to use the TPM again. Turning clock-sync
+  off asks for the same.
+- **If it ever hangs a start**, turn the computer off and on once: that start skips it, and it stays off.
+- **Some laptops lose the correction in deep sleep**, and are slow again until the next restart.
 
 ## Everything is a little slow, and the clock is why
 
@@ -109,11 +137,12 @@ have it at hand. Then run `ame security disk-unlock on-pin` to use the TPM again
 
 ## A disk of a pool failed
 
-The notification names the pool and the disk, and says whether every file is still there. **Open
-Control**, or run `ame system raid`, and replace the disk with a spare one at least as large; a pool that did
-not open at all can be opened with a disk missing first. [When a disk fails](disks.md#when-a-disk-fails)
-explains each step. For the reason, `journalctl -k -g btrfs` shows what the kernel said about the disk, and
-`ame system raid status` what each disk is counting.
+The notification names the pool and the disk, and says whether every file is still there. **Open Control**, or run
+`ame system raid`, and replace the disk with a spare one at least as large; a pool that did not open at all can be
+opened with a disk missing first. [When a disk fails](disks.md#when-a-disk-fails) explains each step.
+
+For the reason, `journalctl -k -g btrfs` shows what the kernel said about the disk, and `ame system raid status` what
+each disk is counting.
 
 ## The machine waits at the start with a disk dead
 

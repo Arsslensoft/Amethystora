@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Hourly snapshots: files are scrambled, a time from before is chosen on the locked rail, and the files are back */
+.art { --loop: 4.6s; --poster: 0.3; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.sel { animation-name: sel; }
+@keyframes sel { 0%, 46% { transform: translate(0px, 0px); } 56%, 90% { transform: translate(0px, -24px); } 100% { transform: translate(0px, 0px); } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 66% { opacity: 0; transform: scale(0.5); } 72%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.pt { animation-name: pt; }
+@keyframes pt { 0%, 38% { transform: translate(16px, 34px); opacity: 0; } 48%, 52% { transform: translate(0px, 0px); opacity: 1; } 55% { transform: translate(0px, 0px) scale(.8); opacity: 1; } 59% { transform: translate(0px, 0px); opacity: 1; } 70%, 100% { transform: translate(14px, 20px); opacity: 0; } }
+.z0 { animation-name: z0; }
+@keyframes z0 { 0%, 8% { opacity: 0; } 11%, 58% { opacity: 1; } 63%, 100% { opacity: 0; } }
+.z1 { animation-name: z1; }
+@keyframes z1 { 0%, 12% { opacity: 0; } 15%, 59% { opacity: 1; } 64%, 100% { opacity: 0; } }
+.z2 { animation-name: z2; }
+@keyframes z2 { 0%, 16% { opacity: 0; } 19%, 60% { opacity: 1; } 65%, 100% { opacity: 0; } }
+.z3 { animation-name: z3; }
+@keyframes z3 { 0%, 20% { opacity: 0; } 23%, 61% { opacity: 1; } 66%, 100% { opacity: 0; } }
+.z4 { animation-name: z4; }
+@keyframes z4 { 0%, 24% { opacity: 0; } 27%, 62% { opacity: 1; } 67%, 100% { opacity: 0; } }
+.z5 { animation-name: z5; }
+@keyframes z5 { 0%, 28% { opacity: 0; } 31%, 63% { opacity: 1; } 68%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="10" y="10" width="84" height="80" rx="8" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <g transform="translate(26 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z0"><g transform="translate(26 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <g transform="translate(52 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z1"><g transform="translate(52 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <g transform="translate(78 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z2"><g transform="translate(78 32) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <g transform="translate(26 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z3"><g transform="translate(26 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <g transform="translate(52 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z4"><g transform="translate(52 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <g transform="translate(78 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#efe4ff"/><path d="M-5 -6H5M-5 -1H5M-5 4H2" fill="none" stroke="rgba(43,33,64,0.55)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="z5"><g transform="translate(78 68) scale(1.05)"><rect x="-9" y="-12" width="18" height="24" rx="3" fill="#ff6b81"/><rect x="-6" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-9" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="-5" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="-1" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-3" y="3" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="-6" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/><rect x="0" y="7" width="3" height="3" rx="0.5" fill="#1a1226"/></g></g>
+  <path d="M120 22V86" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="120" cy="22" r="6" fill="#efe4ff"/>
+  <circle cx="120" cy="43.3" r="6" fill="#efe4ff"/>
+  <circle cx="120" cy="64.6" r="6" fill="#efe4ff"/>
+  <g class="sel"><circle cx="120" cy="64.6" r="10" fill="none" stroke="#b37df9" stroke-width="3"/></g>
+  <g transform="translate(120 97) scale(0.78)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#e8c06a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#e8c06a"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g>
+  <g class="pt"><g transform="translate(123 44) scale(0.62)"><path d="M0 0L16 13 8.6 14.3 4.7 21Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="ok"><g transform="translate(92 88) scale(1.35)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

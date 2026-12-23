@@ -1,8 +1,9 @@
 # An agent held to its project
 
-A sandbox keeps an [agent](ai-agent.md) inside its project and away from your SSH keys and logins. Started in a folder with a rule, the agent and
-everything it runs can write in the project and nothing else, never see your SSH keys, tokens and logins, and cannot become root. It is off until you
-turn it on for a folder, and it costs nothing while off.
+Started in a folder with a rule, an [agent](ai-agent.md) and everything it runs can write in the project and nothing
+else, never see your SSH keys, tokens and logins, and cannot become root. It is off until you turn it on for a folder.
+
+![It writes in the project, and your keys stay out of sight](media/agent-sandbox-walls.webm)
 
 ## Turning it on
 
@@ -21,72 +22,82 @@ hidden from it, and that the network is open. **A project never picks its own sa
 
 ## What it can write
 
-- The project: the top of the git repository it was started in, else the folder. A worktree's repository folder too.
-- The agent's own folder (the [profile](agent-profiles.md)'s), but for what a later session outside the sandbox would run or
-  read, below.
-- A `/tmp` and `/var/tmp` of its own, removed when it ends.
+- **The project:** the top of the git repository it was started in, else the folder. A worktree's repository folder too.
+- **The agent's own folder** (the [profile](agent-profiles.md)'s), but for what a later session outside the sandbox
+  would run or read, below.
+- **A `/tmp` and `/var/tmp` of its own,** removed when it ends.
 
-**The build caches** that exist (Cargo's, npm's, Go's, pip's, uv's, Maven's, Gradle's, Playwright's browsers) it reads and
-writes through a layer of its own, kept on disk in `~/.cache/amethystora/agent-sandbox` and removed when it ends. Nothing it
-writes there reaches your cache, since a build script or a package changed there would run at your next `cargo build`,
-`npx` or test, with no diff to read. The cost: what it downloads is downloaded again at each launch, and takes disk space
-while it runs.
+Everything else of the machine and your home that is not [hidden](#what-it-cannot-see) can be read and not written.
+
+**The build caches** (Cargo's, npm's, Go's, pip's, uv's, Maven's, Gradle's, Playwright's browsers) it reads and writes
+through a layer of its own, in `~/.cache/amethystora/agent-sandbox`, removed when it ends:
+
+- **Nothing it writes there reaches your cache,** where a changed build script would run at your next `cargo build`,
+  `npx` or test with no diff to read.
+- **The cost:** its downloads are repeated at each launch, and take disk space while it runs.
+- **A project inside a build cache** (one under `~/go/pkg`) is refused, since its changes would be thrown away with the
+  layer.
 
 **In its own folder**, what a session started later outside the sandbox would run or read stays as it is:
 
-- Read-only: its settings, hooks, commands, skills and plugins, its `CLAUDE.md` or `AGENTS.md`, every script its settings
-  run (the status line's, a hook's, an MCP server's, a key helper) and every file its instructions bring in (`@file`).
-  Changing them fails with "Read-only file system". One its settings name that is not there yet (and each folder of a
-  `PATH` they set) is held by an empty file while it runs, so that it cannot make one, and taken away again when it ends.
-- Thrown away when it ends: Claude Code's memory (`~/.claude/projects/*/memory`), its shell's snapshots and the variables
-  its hooks set, and Antigravity CLI's `GEMINI.md`. It can write them while it runs, as it writes a cache. This project's
-  transcripts are kept, so a sandboxed session can be resumed.
-- A link there, such as a `settings.json` that leads to your dotfiles, or a hook that leads to a script it can change, cannot
-  be held read-only: the launch stops and says which. Put the file itself in its place.
-- A project inside a build cache (one under `~/go/pkg`) is refused, since every change to it would be thrown away with the
-  cache's layer.
-
-Everything else of the machine and your home is there to read and cannot be written.
+- **Read-only:** its settings, hooks, commands, skills and plugins, its `CLAUDE.md` or `AGENTS.md`, every script its
+  settings run (the status line's, a hook's, an MCP server's, a key helper) and every file its instructions bring in
+  (`@file`). Changing them fails with "Read-only file system".
+- **Not there yet:** a file its settings name (and each folder of a `PATH` they set) is held by an empty file while it
+  runs, so that it cannot make one.
+- **Thrown away when it ends:** Claude Code's memory (`~/.claude/projects/*/memory`), its shell's snapshots and the
+  variables its hooks set, and Antigravity CLI's `GEMINI.md`. This project's transcripts are kept, so a sandboxed
+  session can be resumed.
+- **A link stops the launch,** which says which one: a `settings.json` that leads to your dotfiles, or a hook that leads
+  to a script it can change, cannot be held read-only. Put the file itself in its place.
 
 ## What it cannot see
 
-An empty folder or file stands in its place for your logins and keys (`~/.ssh`, `~/.gnupg`, the cloud tools' settings
-(AWS, Azure, Google Cloud, Oracle, DigitalOcean, Hetzner, Fly), `gh`'s, `glab`'s and `hub`'s, the container tools' logins,
-keyrings, `.npmrc`, `.yarnrc.yml`, `.netrc`, git's credentials files, Cargo's, RubyGems', Composer's and Poetry's tokens,
-`.pgpass`, `.my.cnf`, `.vault-token`, Terraform's, ngrok's and Stripe's, SOPS's keys, 1Password's and Bitwarden's command
-lines), browsers' profiles, other apps' data, the Notes data, `~/Private`, the shells' histories, every other agent's folder
-and every other profile, and the hourly snapshots of your home, which hold copies of `~/.ssh`. There is no session, no
-keyring, no ssh agent, no [Vault](vault.md), no display and no container socket. Claude Code sees none of the other running
-sessions' files and not the editor's connection (`~/.claude/ide`, whose key would let it drive your editor). It sees only its
-own processes, no graphics card, USB or camera, and `sudo`, `pkexec` and rootless containers do not work.
+An empty folder or file stands in the place of each of these:
 
-Inside the project, the repository's hooks and settings (`.git/hooks`, `.git/config`) and every agent's settings
-(`.claude`, `.mcp.json`, `.codex`, `.cursor`, `.gemini`, `.opencode`, `opencode.json`, `.copilot`) are read-only. Its
-environment is yours, less the session's sockets, every variable whose name says secret (`TOKEN`, `PASSWORD`, `*_KEY`,
-`MYSQL_PWD`, `DATABASE_URL`, `BW_SESSION`, `OP_SESSION_*`...) and every variable whose value is an address with a password
-in it (`postgres://app:password@db`), except the agent's own key and a proxy's address, which it needs to reach anything.
+- **Your keys and logins:** `~/.ssh`, `~/.gnupg`, keyrings, `.netrc`, git's credentials files, `gh`'s, `glab`'s and
+  `hub`'s, the container tools', 1Password's and Bitwarden's command lines.
+- **Cloud tools' settings:** AWS, Azure, Google Cloud, Oracle, DigitalOcean, Hetzner, Fly.
+- **Developer tokens:** `.npmrc`, `.yarnrc.yml`, Cargo's, RubyGems', Composer's and Poetry's, `.pgpass`, `.my.cnf`,
+  `.vault-token`, Terraform's, ngrok's and Stripe's, SOPS's keys.
+- **Your own things:** browsers' profiles, other apps' data, the Notes data, `~/Private`, the shells' histories, and the
+  hourly snapshots of your home, which hold copies of `~/.ssh`.
+- **Other agents:** every other agent's folder and every other profile. Claude Code sees none of the other running
+  sessions' files and not the editor's connection (`~/.claude/ide`, whose key would let it drive your editor).
+
+**Out of reach too:** the session, the keyring, the ssh agent, the [Vault](vault.md), the display, the container socket,
+the graphics card, USB and the camera. It sees only its own processes, and `sudo`, `pkexec` and rootless containers do
+not work.
+
+**Read-only inside the project:** the repository's hooks and settings (`.git/hooks`, `.git/config`) and every agent's
+settings (`.claude`, `.mcp.json`, `.codex`, `.cursor`, `.gemini`, `.opencode`, `opencode.json`, `.copilot`).
+
+**Left out of its environment:** the session's sockets, every variable whose name says secret (`TOKEN`, `PASSWORD`,
+`*_KEY`, `MYSQL_PWD`, `DATABASE_URL`, `BW_SESSION`, `OP_SESSION_*`...) and every variable whose value is an address with
+a password in it (`postgres://app:password@db`). The agent's own key and a proxy's address stay, since it needs them to
+reach anything.
 
 If a sandbox cannot be made, nothing starts, and the sentence says why.
 
 ## What it is not
 
-- It is not a virtual machine: the kernel is shared.
+- **It is not a virtual machine:** the kernel is shared.
 - **It does not make what the agent wrote safe.** A build script or a test it changed runs as you when you run it: read
-  the diff first. When the agent ends, you are told if it made a settings file such as `.mcp.json`, which an agent reads
-  when it next starts outside a sandbox.
+  the diff first.
+- **The agent can still leave settings behind.** When it ends, you are told if it made a settings file such as
+  `.mcp.json`, which an agent reads when it next starts outside a sandbox.
+- **It can still make git hooks and settings of its own,** which git would use at your next command, or at your prompt's
+  git status: a `.git` in a subfolder, a `.git/commondir` naming a folder of its own, a repository under `.git/modules`.
+  When it ends, you are told the path of each one it made or changed, and nothing is removed: **read it before you run
+  git there**. The look goes 12 folders deep and leaves out `node_modules`, `target`, `vendor` and `.venv`.
+- **It does not hide the project's own secrets,** such as a `.env` in it.
+- **It does not hold an agent that an editor's extension starts.**
+- **It can still send what it can read:** the network is the machine's unless you [hold it to a list](#the-network).
+- **It can still talk to programs of yours that listen** on a socket in your home, such as an editor's server. While the
+  network is the machine's it can also reach what listens on this computer (`localhost`) and the display server of older
+  apps (X11), which can watch and type into those apps. Holding the network to a list closes the last two.
 
-  The same goes for git. The repository's hooks and settings are read-only, but the agent can still make new ones that git
-  would use at your next command, or at your prompt's git status: a `.git` in a subfolder, a `.git/commondir` naming a
-  folder of its own, a repository under `.git/modules`. When the agent ends, you are told of each one it made or changed,
-  by its path, and nothing is removed: read it before you run git there. The look goes 12 folders deep and leaves out
-  `node_modules`, `target`, `vendor` and `.venv`. Inside, moving, removing or pruning a worktree that is already there fails.
-- It does not hide the project's own secrets, such as a `.env` in it.
-- It does not hold an agent that an editor's extension starts.
-- The network is the machine's unless you [hold it to a list](#the-network): it can still send what it can read.
-- **It can still talk to programs of yours that listen.** A program that listens on a socket in your home, such as an editor's
-  server, can be reached there, since connecting needs no writing. While the network is the machine's it can also reach
-  what listens on this computer (`localhost`) and the display server of older apps (X11), which can watch and type into
-  those apps. Holding the network to a list closes the last two.
+Inside, moving, removing or pruning a worktree that is already there fails.
 
 ## Allowing more
 
@@ -113,16 +124,19 @@ ame agent sandbox network ~/code/api open   # the computer's network again
 ame agent sandbox show ~/code/api           # says which hosts
 ```
 
+![Only the hosts on the list](media/agent-sandbox-network.webm)
+
 The list is the agent's own maker, the package registries (npm, PyPI, crates.io, Go, Maven) and the code hosts (GitHub,
 GitLab, Bitbucket, Codeberg), plus what you allow with `network=HOST`. Only HTTPS, and only by name. Everything else is
 refused: another site, an address, plain HTTP, and anything on this computer or your home network.
 
-It works through a proxy, which most tools use by themselves (the agents, `git` over HTTPS, `npm`, `pip`, `cargo`,
-`curl`). **A program that ignores the proxy reaches nothing**, and `git` over SSH is one: use an HTTPS address for the
-remote. A development server or database on `localhost` outside the sandbox cannot be reached; one started inside can.
-**A list narrows where things can go; it does not stop them.** The proxy sees a host's name and nothing of what is sent, so
-an agent that was talked into it can still send what it reads to its maker, or to somebody's account on a code host or a
-package registry on the list.
+- **A list narrows where things can go; it does not stop them.** The proxy sees a host's name and nothing of what is
+  sent, so an agent that was talked into it can still send what it reads to its maker, or to somebody's account on a
+  code host or a package registry on the list.
+- **A program that ignores the proxy reaches nothing.** Most tools use it by themselves (the agents, `git` over HTTPS,
+  `npm`, `pip`, `cargo`, `curl`). `git` over SSH does not: use an HTTPS address for the remote.
+- **`localhost` outside the sandbox cannot be reached,** such as a development server or database; one started inside
+  can.
 
 ## A closed sandbox
 
@@ -149,10 +163,12 @@ has the same limits as above.
 
 ## On every machine
 
-`ame agent sandbox always on` is an administrator's setting (it asks for a password): every agent started in a project is
-sandboxed and `--no-sandbox` is refused. It binds the launcher and the shell's hook only, since an agent is a file in your
-home that anyone can run. `ame agent sandbox hook on` makes your shell send `claude`, `codex` and the rest through the
-folder's profile and sandbox (see [Several accounts](agent-profiles.md#in-your-shell)).
+`ame agent sandbox always on` is an administrator's setting (it asks for a password): every agent started in a project
+is sandboxed and `--no-sandbox` is refused. It binds the launcher and the shell's hook only, since an agent is a file in
+your home that anyone can run.
+
+`ame agent sandbox hook on` makes your shell send `claude`, `codex` and the rest through the folder's profile and
+sandbox (see [Several accounts](agent-profiles.md#in-your-shell)).
 
 ## When the agent says "Read-only file system"
 

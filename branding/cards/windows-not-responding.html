@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* An app that stops responding: its window greys and a chip counts over it, while the window beside it works on; then it comes back */
+.art { --loop: 4.6s; --poster: 0.5; }
+.win { top: 26px; height: 74px; }
+.s { animation-name: s; }
+@keyframes s { 0%, 10% { filter: none; opacity: 1; } 20%, 70% { filter: grayscale(1); opacity: 0.5; } 80%, 100% { filter: none; opacity: 1; } }
+.p { position: absolute; border-radius: 4px; }
+.go { transform-origin: 0 0; background: #efe4ff; }
+.g1 { animation-name: g1; } .g2 { animation-name: g2; } .g3 { animation-name: g3; } .g4 { animation-name: g4; }
+@keyframes g1 { 0%, 4% { transform: scaleX(0); } 24%, 96% { transform: none; } 100% { transform: scaleX(0); } }
+@keyframes g2 { 0%, 24% { transform: scaleX(0); } 44%, 96% { transform: none; } 100% { transform: scaleX(0); } }
+@keyframes g3 { 0%, 44% { transform: scaleX(0); } 64%, 96% { transform: none; } 100% { transform: scaleX(0); } }
+@keyframes g4 { 0%, 64% { transform: scaleX(0); } 84%, 96% { transform: none; } 100% { transform: scaleX(0); } }
+.chip { position: absolute; left: 12px; top: 8px; width: 56px; height: 24px; box-sizing: border-box; border-radius: 12px; background: #3a2a5c; border: 1.5px solid #e8c06a; animation-name: chip; }
+@keyframes chip { 0%, 20% { transform: translateY(6px); opacity: 0; } 27%, 68% { transform: none; opacity: 1; } 75%, 100% { transform: translateY(6px); opacity: 0; } }
+.chip svg { position: absolute; left: 4px; top: 3px; width: 15px; height: 15px; transform: rotate(-90deg); }
+.chip circle { fill: none; stroke: #e8c06a; stroke-width: 3; stroke-dasharray: 38; animation-name: count; animation-timing-function: linear; }
+@keyframes count { 0%, 24% { stroke-dashoffset: 38; } 68% { stroke-dashoffset: 12; } 75%, 100% { stroke-dashoffset: 38; } }
+.chip .line { left: 24px; top: 8.5px; width: 22px; background: #efe4ff; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win s" style="left: 6px; width: 68px"><i class="p" style="left: 8px; top: 16px; width: 50px; height: 30px; background: #6fd3e0"></i><i class="p" style="left: 8px; top: 52px; width: 22px; height: 12px; background: #e8c06a"></i><i class="p" style="left: 35px; top: 52px; width: 22px; height: 12px; background: #b37df9"></i></div><div class="win " style="left: 80px; width: 64px; border-color: #b37df9"><i class="line go g1" style="left: 8px; top: 17px; width: 46px"></i><i class="line go g2" style="left: 8px; top: 30px; width: 38px"></i><i class="line go g3" style="left: 8px; top: 43px; width: 46px"></i><i class="line go g4" style="left: 8px; top: 56px; width: 30px"></i></div>
+<div class="chip"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg><i class="line"></i></div>
+</div>
+</body>
+</html>

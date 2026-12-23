@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A reset puts every setting back as it came; the undo arrow brings your own settings back */
+.art { --loop: 4.4s; --poster: 0.46; }
+.pn { left: 24px; top: 6px; width: 102px; height: 70px; }
+.t { position: absolute; left: 12px; width: 76px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); }
+.k { position: absolute; left: 0; top: -4px; width: 13px; height: 13px; border-radius: 50%; }
+.k0 { animation-name: k0; }
+@keyframes k0 { 0%, 20% { transform: translateX(46px); background: #e8c06a; } 32%, 60% { transform: translateX(32px); background: #dcbcff; } 74%, 100% { transform: translateX(46px); background: #e8c06a; } }
+.k1 { animation-name: k1; }
+@keyframes k1 { 0%, 20% { transform: translateX(8px); background: #6fd3e0; } 32%, 60% { transform: translateX(32px); background: #dcbcff; } 74%, 100% { transform: translateX(8px); background: #6fd3e0; } }
+.k2 { animation-name: k2; }
+@keyframes k2 { 0%, 20% { transform: translateX(60px); background: #ff6b81; } 32%, 60% { transform: translateX(32px); background: #dcbcff; } 74%, 100% { transform: translateX(60px); background: #ff6b81; } }
+
+.b { position: absolute; top: 84px; width: 36px; height: 22px; border-radius: 7px; background: rgba(255, 255, 255, 0.16); }
+.b svg { position: absolute; left: 9px; top: 2px; width: 18px; height: 18px; }
+.r { left: 34px; animation-name: r; } .u { left: 80px; animation-name: u; }
+@keyframes r { 0%, 10% { transform: none; background: rgba(255, 255, 255, 0.16); } 15%, 21% { transform: translateY(2px); background: #9148f0; } 30%, 100% { transform: none; background: rgba(255, 255, 255, 0.16); } }
+@keyframes u { 0%, 52% { transform: none; background: rgba(255, 255, 255, 0.16); } 57%, 63% { transform: translateY(2px); background: #9148f0; } 72%, 100% { transform: none; background: rgba(255, 255, 255, 0.16); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pane pn"><div class="t" style="top: 12px"><b class="k k0"></b></div><div class="t" style="top: 32px"><b class="k k1"></b></div><div class="t" style="top: 52px"><b class="k k2"></b></div></div><div class="b r"><svg viewBox="0 0 24 24"><path d="M19.5 9A8.5 8.5 0 1 0 20.5 13.5M20 3.5V9.5H14" fill="none" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="b u"><svg viewBox="0 0 24 24"><path d="M9 5L4 10 9 15M4 10H14a5.5 5.5 0 0 1 0 11H10" fill="none" stroke="#efe4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Adding a plugin: each thing it asks for is answered on its own, yes or no, then an administrator approves and it goes in */
+.art { --loop: 4.8s; --poster: 0.58; }
+.m0 { animation-name: m0; }
+@keyframes m0 { 0%, 12% { transform: scale(0); } 18%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+.m1 { animation-name: m1; }
+@keyframes m1 { 0%, 26% { transform: scale(0); } 32%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+.m2 { animation-name: m2; }
+@keyframes m2 { 0%, 40% { transform: scale(0); } 46%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+.hl { animation-name: hl; }
+@keyframes hl { 0%, 10% { transform: none; opacity: 0; } 13%, 20% { transform: none; opacity: 1; } 27%, 34% { transform: translateY(20px); opacity: 1; } 41%, 48% { transform: translateY(40px); opacity: 1; } 54% { transform: translateY(40px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.lk { animation-name: lk; }
+@keyframes lk { 0%, 52% { transform: none; opacity: 1; } 60% { transform: scale(1.25); opacity: 1; } 66% { transform: scale(0.6); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.in { animation-name: in; }
+@keyframes in { 0%, 62% { transform: scale(0); } 70%, 90% { transform: scale(1); } 97%, 100% { transform: scale(0); } }
+.slot { animation-name: slot; }
+@keyframes slot { 0%, 62% { border-color: rgba(255,255,255,0.3); } 70%, 90% { border-color: #7fd99a; } 98%, 100% { border-color: rgba(255,255,255,0.3); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 10px; top: 14px; width: 74px; height: 84px; border-radius: 8px; background: #2b2140; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.25);"><svg class="" style="position: absolute; left: 6px; top: 6px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><path d="M3 6h4.2a2.4 2.4 0 1 1 4.6 0H16v4.2a2.4 2.4 0 1 1 0 4.6V18H3z" fill="#b37df9"/></svg><i class="line" style="left: 26px; top: 12px; width: 34px; "></i></div>
+  <div class="hl" style="position: absolute; left: 14px; top: 38px; width: 66px; height: 17px; border-radius: 5px; background: rgba(179,125,249,0.35); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 20px; top: 43px; width: 7px; height: 7px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><i class="line" style="left: 32px; top: 45px; width: 24px"></i>
+  <div class="" style="position: absolute; left: 20px; top: 63px; width: 7px; height: 7px; border-radius: 2px; background: #e8c06a; box-sizing: border-box; "></div><i class="line" style="left: 32px; top: 65px; width: 28px"></i>
+  <div class="" style="position: absolute; left: 20px; top: 83px; width: 7px; height: 7px; border-radius: 2px; background: #dcbcff; box-sizing: border-box; "></div><i class="line" style="left: 32px; top: 85px; width: 20px"></i>
+  <svg class="m0" style="position: absolute; left: 64px; top: 39.5px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <svg class="m1" style="position: absolute; left: 64px; top: 59.5px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#ff6b81"/><path d="M6.5 6.5l7 7m0-7l-7 7" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round"/></svg>
+  <svg class="m2" style="position: absolute; left: 64px; top: 79.5px; width: 14px; height: 14px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="slot" style="position: absolute; left: 94px; top: 34px; width: 46px; height: 46px; border-radius: 10px; background: none; box-sizing: border-box; border: 2px dashed;"></div>
+  <svg class="lk" style="position: absolute; left: 105px; top: 45px; width: 24px; height: 24px; " viewBox="0 0 20 20" fill="none"><path d="M6 9V6.5a4 4 0 0 1 8 0V9" stroke="#e8c06a" stroke-width="2.2"/><rect x="3.5" y="9" width="13" height="9.5" rx="2.5" fill="#e8c06a"/></svg>
+  <svg class="in" style="position: absolute; left: 103px; top: 43px; width: 28px; height: 28px; " viewBox="0 0 20 20" fill="none"><path d="M3 6h4.2a2.4 2.4 0 1 1 4.6 0H16v4.2a2.4 2.4 0 1 1 0 4.6V18H3z" fill="#b37df9"/></svg>
+</div>
+</body>
+</html>

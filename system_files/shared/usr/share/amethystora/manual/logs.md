@@ -15,17 +15,17 @@ how many there have been since the machine started. `amethystora-logs` followed 
 
 ### Finding an entry
 
-- **Search** (`Ctrl+F` or `/`) looks through what the messages say as you type, whatever their case. The
-  `.*` button takes the search as a regular expression.
-- **Time** goes back to the previous boot, any boot the journal still keeps, the last hour, day or week,
-  or everything. **Level** hides what is less serious than you pick.
-- **Apps and services** lists everything that has written to the journal. Pick an app to read what it said
-  each time it ran, or a service of the system or of your session; the field at the top finds one, and the
-  foot says how much room the journal takes on disk.
-- The newest 400 entries show first; **Show older** reads further back. A view with nothing in it offers
-  **Look further back** and **Every level**.
-- `Up` and `Down`, or `j` and `k`, go from entry to entry; `Esc` empties the search, then closes the open
-  entry.
+- **Search** (`Ctrl+F` or `/`) looks through what the messages say as you type, whatever their case. The `.*` button
+  takes the search as a regular expression.
+- **Time** goes back to the previous boot, any boot the journal still keeps, the last hour, day or week, or
+  everything.
+- **Level** hides what is less serious than you pick.
+- **Apps and services** lists everything that has written to the journal: pick one to read what it said each time it
+  ran. The field at the top finds one, and the foot says how much room the journal takes on disk.
+- **Show older** reads past the newest 400 entries. A view with nothing in it offers **Look further back** and **Every
+  level**.
+
+`Up` and `Down`, or `j` and `k`, go from entry to entry; `Esc` empties the search, then closes the open entry.
 
 ### Reading an entry
 

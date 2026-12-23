@@ -59,17 +59,16 @@ own; the others use adw-gtk3, GNOME's own look, in the theme's colours.
 
 The theme's colours reach every application, not only Amethystora's own, at a contrast that reads:
 
-- **GNOME's and libadwaita's applications** (Files, Settings, Text Editor, Calendar and most Flatpaks) take the
-  theme's surfaces, text, accent and status colours in place of Adwaita's grey. The accent is the theme's own, not
-  the nearest of GNOME's nine. Text on it, links, dimmed labels, errors and field outlines are moved in lightness
-  until they read (4.5 to 1 for text, 3 to 1 for a line) on every surface; the hue stays the theme's.
-- **GTK 3 applications** that draw with adw-gtk3 take the same palette.
-- **KDE and Qt applications** take it from `~/.config/kdeglobals` (a KDE Flatpak too). A `kdeglobals` with colours
-  of your own, which this did not write, is left alone.
-- **VSCodium**, on the developer image, takes the editor, sidebar, status bar, terminal and syntax colours, merged
-  into your settings over Default Dark Modern or Default Light Modern. A colour of yours the theme does not name stays.
-- **The terminal, the prompt, btop and the pointer** follow too: Halo on a dark theme, Ink on a light one (see
-  [Pointers](styles.md#pointers)).
+| Applications | What they take |
+| --- | --- |
+| **GNOME's and libadwaita's** (Files, Settings, Text Editor, Calendar and most Flatpaks) | The theme's surfaces, text, status colours and its own accent, not the nearest of GNOME's nine |
+| **GTK 3** ones that draw with adw-gtk3 | The same palette |
+| **KDE and Qt** (a KDE Flatpak too) | The palette, from `~/.config/kdeglobals`. One with colours of your own, which this did not write, is left alone |
+| **VSCodium**, on the developer image | The editor, sidebar, status bar, terminal and syntax colours, merged into your settings over Default Dark Modern or Default Light Modern. A colour of yours the theme does not name stays |
+| **The terminal, the prompt, btop and the pointer** | The palette; the pointer is Halo on a dark theme, Ink on a light one (see [Pointers](styles.md#pointers)) |
+
+Text on the accent, links, dimmed labels, errors and field outlines are made lighter or darker until they read (4.5 to 1
+for text, 3 to 1 for a line) on every surface; the hue stays the theme's.
 
 ### When applications change
 
@@ -82,10 +81,13 @@ and the palette steps aside until it is off.
 ## Accents
 
 Any theme can take one of twelve accents in place of its own: Amethyst, Iris, Sky, Lagoon, Jade, Moss, Amber, Ember,
-Coral, Rose, Orchid and Slate. The accent colours primary buttons, switches that are on, checked boxes, selected
-rows, the current workspace in the top bar, sliders and the focus ring, in the shell, the applications, the prompt
-and Amethystora's apps. Each is checked against every surface of every theme, so text on it reads at the contrast
-WCAG asks.
+Coral, Rose, Orchid and Slate.
+
+![One accent, everywhere at once](media/theme-accent.webm)
+
+It colours primary buttons, switches that are on, checked boxes, selected rows, the current workspace in the top bar,
+sliders and the focus ring, in the shell, the applications, the prompt and Amethystora's apps. Text on it reads at the
+contrast WCAG asks, on every surface of every theme.
 
 ```bash
 ame desktop accent jade     # or choose in Control, Appearance, Accent
@@ -111,16 +113,21 @@ ame desktop colours soft    # vivid, mono, or off for the theme's own
 ```
 
 Or Control, Appearance, **Colours from the wallpaper**. It works with every theme: light stays light, dark stays dark,
-and the theme's fonts, style, icons, pointer and terminal colours stay. The colours are worked out again when the
-wallpaper or theme changes, from the picture of the theme's own time when [Daylight](wallpapers.md#daylight) shows it,
-so they do not change through the day. A plain-colour wallpaper leaves the theme's own colours.
+and the theme's fonts, style, icons, pointer and terminal colours stay.
+
+The colours are worked out again when the wallpaper or theme changes, not through the day: with
+[Daylight](wallpapers.md#daylight), they come from the picture of the theme's own time. A plain-colour wallpaper leaves the
+theme's own colours.
 
 ## An accent per workspace
 
-Off unless you turn it on: each workspace has an accent of its own, and the shell and Amethystora's apps take it once
-the workspace has slid into place (once per change, not while it slides). Other applications read the accent when
-they start, so they keep the theme's. The first workspace follows the theme; the others are Sky, Coral, Jade, Amber
-and Orchid until you choose.
+Each workspace has an accent of its own, so you see at a glance where you are. Off unless you turn it on.
+
+![Each workspace, its own accent](media/workspace-accent.webm)
+
+The first workspace follows the theme; the others are Sky, Coral, Jade, Amber and Orchid until you choose. The shell and
+Amethystora's apps take it once the workspace has slid into place. Other applications read the accent when they start, so
+they keep the theme's.
 
 ```bash
 ame desktop accent-per-workspace on        # or Control, Appearance, An accent per workspace

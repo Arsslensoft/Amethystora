@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Once a day each container is upgraded in turn, and gets its tick */
+.art { --loop: 4.4s; --poster: 0.6; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes tick { 0% { transform: none; } 90%, 100% { transform: rotate(360deg); } }
+@keyframes u0 { 0%, 12%, 100% { opacity: 0; transform: translateY(16px); } 16% { opacity: 1; transform: translateY(10px); } 28% { opacity: 1; transform: translateY(-8px); } 31% { opacity: 0; transform: translateY(-14px); } }
+@keyframes k0 { 0%, 29%, 100% { transform: scale(0); } 35%, 93% { transform: none; } 99% { transform: scale(0); } }
+@keyframes c0 { 0%, 12%, 100% { border-color: rgba(179, 125, 249, 0.6); } 16%, 29% { border-color: #6fd3e0; } 34%, 93% { border-color: #7fd99a; } }
+@keyframes u1 { 0%, 34%, 100% { opacity: 0; transform: translateY(16px); } 38% { opacity: 1; transform: translateY(10px); } 50% { opacity: 1; transform: translateY(-8px); } 53% { opacity: 0; transform: translateY(-14px); } }
+@keyframes k1 { 0%, 51%, 100% { transform: scale(0); } 57%, 93% { transform: none; } 99% { transform: scale(0); } }
+@keyframes c1 { 0%, 34%, 100% { border-color: rgba(179, 125, 249, 0.6); } 38%, 51% { border-color: #6fd3e0; } 56%, 93% { border-color: #7fd99a; } }
+@keyframes u2 { 0%, 56%, 100% { opacity: 0; transform: translateY(16px); } 60% { opacity: 1; transform: translateY(10px); } 72% { opacity: 1; transform: translateY(-8px); } 75% { opacity: 0; transform: translateY(-14px); } }
+@keyframes k2 { 0%, 73%, 100% { transform: scale(0); } 79%, 93% { transform: none; } 99% { transform: scale(0); } }
+@keyframes c2 { 0%, 56%, 100% { border-color: rgba(179, 125, 249, 0.6); } 60%, 73% { border-color: #6fd3e0; } 78%, 93% { border-color: #7fd99a; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="b" style="left: 64px; top: 6px; width: 22px; height: 22px; background: transparent; border-radius: 12px; border: 2.5px solid #dcbcff"></i>
+  <i class="b" style="left: 74px; top: 10px; width: 2px; height: 7.5px; background: #dcbcff; border-radius: 1px; transform-origin: 1px 7px; animation-timing-function: linear; animation-name: tick"></i>
+  <div class="b" style="left: 8px; top: 40px; width: 40px; height: 56px; border: 1.5px dashed #b37df9; border-radius: 8px; animation-name: c0"><i class="b" style="left: 11.5px; top: 33px; width: 14px; height: 14px; background: #e8c06a; border-radius: 4px"></i><i class="line" style="left: 8.5px; top: 8px; width: 20px"></i></div>
+  <svg class="b" style="left: 18px; top: 56px; width: 20px; height: 20px; animation-name: u0" viewBox="0 0 24 24"><path d="M12 20V5M5 11L12 4 19 11" fill="none" stroke="#6fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <i class="b" style="left: 19px; top: 53px; width: 18px; height: 18px; background: #3f9d61; border-radius: 18px; animation-name: k0"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+  <div class="b" style="left: 55px; top: 40px; width: 40px; height: 56px; border: 1.5px dashed #b37df9; border-radius: 8px; animation-name: c1"><i class="b" style="left: 11.5px; top: 33px; width: 14px; height: 14px; background: #9148f0; border-radius: 4px"></i><i class="line" style="left: 8.5px; top: 8px; width: 20px"></i></div>
+  <svg class="b" style="left: 65px; top: 56px; width: 20px; height: 20px; animation-name: u1" viewBox="0 0 24 24"><path d="M12 20V5M5 11L12 4 19 11" fill="none" stroke="#6fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <i class="b" style="left: 66px; top: 53px; width: 18px; height: 18px; background: #3f9d61; border-radius: 18px; animation-name: k1"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+  <div class="b" style="left: 102px; top: 40px; width: 40px; height: 56px; border: 1.5px dashed #b37df9; border-radius: 8px; animation-name: c2"><i class="b" style="left: 11.5px; top: 33px; width: 14px; height: 14px; background: #6fd3e0; border-radius: 4px"></i><i class="line" style="left: 8.5px; top: 8px; width: 20px"></i></div>
+  <svg class="b" style="left: 112px; top: 56px; width: 20px; height: 20px; animation-name: u2" viewBox="0 0 24 24"><path d="M12 20V5M5 11L12 4 19 11" fill="none" stroke="#6fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <i class="b" style="left: 113px; top: 53px; width: 18px; height: 18px; background: #3f9d61; border-radius: 18px; animation-name: k2"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+</div>
+</body>
+</html>

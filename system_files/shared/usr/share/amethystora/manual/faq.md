@@ -4,12 +4,13 @@ Short answers to what people ask most, each with the page that says more.
 
 ## Why can I not use `dnf install`?
 
-Because the system is an image, the same on every machine: that is what makes updates safe and rollbacks
-instant. Apps come from Flathub, tools from Homebrew, and anything else from a container
-([Installing software](software.md)). In a Fedora container (`amepkg containers new --template fedora`),
-`dnf install` works exactly as you know it. On the system itself `dnf` has no package database it can write
-to; `rpm-ostree install` can add a package to the image on this machine, but it is the
-[last resort](software.md#layering-the-last-resort): every layered package makes every update slower.
+Because the system is an image, the same on every machine: that is what makes updates safe and rollbacks instant. Apps
+come from Flathub, tools from Homebrew, and anything else from a container ([Installing software](software.md)).
+
+- **In a Fedora container** (`amepkg containers new --template fedora`), `dnf install` works exactly as you know it.
+- **On the system itself** `dnf` has no package database it can write to. `rpm-ostree install` can add a package to
+  the image on this machine, as the [last resort](software.md#layering-the-last-resort): every layered package makes
+  every update slower.
 
 ## Can I use another browser?
 
@@ -95,9 +96,10 @@ takes the machine out of the domain.
 
 ## Why six workspaces, always?
 
-So that a number always means the same place. With workspaces that come and go, `Super+3` depends on what
-you had open an hour ago; with six fixed ones, the browser on 1 and the terminal on 2 are always where your
-fingers expect them.
+So that a number always means the same place: the browser on 1 and the terminal on 2 are always where your fingers
+expect them. With workspaces that come and go, `Super+3` would depend on what you had open an hour ago.
+
+![Go to a workspace](media/workspace-super-number.webm)
 
 ## Why can I not change files in `/usr`?
 

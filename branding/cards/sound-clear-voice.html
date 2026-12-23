@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Clear voice: speech and noise go into the filter together, and only the voice comes out */
+.art { --loop: 4s; --poster: 0.4; }
+.f { left: 63px; top: 24px; width: 24px; height: 64px; border-radius: 12px; background: #9148f0; }
+.f svg { position: absolute; left: 5px; top: 22px; }
+.in, .out { position: absolute; top: 40px; height: 30px; }
+.in { left: 8px; } .out { left: 94px; }
+.v { position: absolute; bottom: 0; width: 3px; border-radius: 2px; animation-name: v0; }
+.v0 { animation-name: v0; }
+@keyframes v0 { 0% { height: 8px; } 5% { height: 28px; } 10% { height: 16px; } 15% { height: 8px; } 20% { height: 28px; } 25% { height: 16px; } 30% { height: 8px; } 35% { height: 28px; } 40% { height: 16px; } 45% { height: 8px; } 50% { height: 28px; } 55% { height: 16px; } 60% { height: 8px; } 65% { height: 28px; } 70% { height: 16px; } 75% { height: 8px; } 80% { height: 28px; } 85% { height: 16px; } 90% { height: 8px; } 95% { height: 28px; } 100% { height: 8px; } }
+.v1 { animation-name: v1; }
+@keyframes v1 { 0% { height: 28px; } 5% { height: 16px; } 10% { height: 8px; } 15% { height: 28px; } 20% { height: 16px; } 25% { height: 8px; } 30% { height: 28px; } 35% { height: 16px; } 40% { height: 8px; } 45% { height: 28px; } 50% { height: 16px; } 55% { height: 8px; } 60% { height: 28px; } 65% { height: 16px; } 70% { height: 8px; } 75% { height: 28px; } 80% { height: 16px; } 85% { height: 8px; } 90% { height: 28px; } 95% { height: 16px; } 100% { height: 28px; } }
+.v2 { animation-name: v2; }
+@keyframes v2 { 0% { height: 16px; } 5% { height: 8px; } 10% { height: 28px; } 15% { height: 16px; } 20% { height: 8px; } 25% { height: 28px; } 30% { height: 16px; } 35% { height: 8px; } 40% { height: 28px; } 45% { height: 16px; } 50% { height: 8px; } 55% { height: 28px; } 60% { height: 16px; } 65% { height: 8px; } 70% { height: 28px; } 75% { height: 16px; } 80% { height: 8px; } 85% { height: 28px; } 90% { height: 16px; } 95% { height: 8px; } 100% { height: 16px; } }
+.z { position: absolute; border-radius: 50%; background: #ff6b81; }
+.z0 { left: 10px; top: 24px; width: 5px; height: 5px; animation-name: z0; }
+@keyframes z0 { 0% { transform: none; opacity: 0; } 8%, 30% { transform: none; opacity: 1; } 48% { transform: translate(46px, 16px); opacity: 1; } 53%, 100% { transform: translate(50px, 16px); opacity: 0; } }
+.z1 { left: 26px; top: 30px; width: 4px; height: 4px; animation-name: z1; }
+@keyframes z1 { 0% { transform: none; opacity: 0; } 8%, 37% { transform: none; opacity: 1; } 55% { transform: translate(30px, 13px); opacity: 1; } 60%, 100% { transform: translate(34px, 13px); opacity: 0; } }
+.z2 { left: 42px; top: 22px; width: 6px; height: 6px; animation-name: z2; }
+@keyframes z2 { 0% { transform: none; opacity: 0; } 8%, 44% { transform: none; opacity: 1; } 62% { transform: translate(14px, 17px); opacity: 1; } 67%, 100% { transform: translate(18px, 17px); opacity: 0; } }
+.z3 { left: 14px; top: 84px; width: 6px; height: 6px; animation-name: z3; }
+@keyframes z3 { 0% { transform: none; opacity: 0; } 8%, 51% { transform: none; opacity: 1; } 69% { transform: translate(42px, -14px); opacity: 1; } 74%, 100% { transform: translate(46px, -14px); opacity: 0; } }
+.z4 { left: 32px; top: 78px; width: 4px; height: 4px; animation-name: z4; }
+@keyframes z4 { 0% { transform: none; opacity: 0; } 8%, 58% { transform: none; opacity: 1; } 76% { transform: translate(24px, -11px); opacity: 1; } 81%, 100% { transform: translate(28px, -11px); opacity: 0; } }
+.z5 { left: 46px; top: 88px; width: 5px; height: 5px; animation-name: z5; }
+@keyframes z5 { 0% { transform: none; opacity: 0; } 8%, 65% { transform: none; opacity: 1; } 83% { transform: translate(10px, -16px); opacity: 1; } 88%, 100% { transform: translate(14px, -16px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="in"><i class="v v0" style="left: 0px; background: #efe4ff"></i><i class="v v1" style="left: 5.5px; background: #efe4ff"></i><i class="v v2" style="left: 11px; background: #efe4ff"></i><i class="v v0" style="left: 16.5px; background: #efe4ff"></i><i class="v v1" style="left: 22px; background: #efe4ff"></i><i class="v v2" style="left: 27.5px; background: #efe4ff"></i><i class="v v0" style="left: 33px; background: #efe4ff"></i><i class="v v1" style="left: 38.5px; background: #efe4ff"></i><i class="v v2" style="left: 44px; background: #efe4ff"></i></div>
+<i class="z z0"></i><i class="z z1"></i><i class="z z2"></i><i class="z z3"></i><i class="z z4"></i><i class="z z5"></i>
+<div class="pane f"><svg class="" style="" width="14" height="20" viewBox="0 0 14 20"><rect x="4" y="0" width="6" height="11" rx="3" fill="#fff"/><path d="M1 8a6 6 0 0 0 12 0M7 14V19M3.500 19H10.500" stroke="#fff" stroke-width="1.600" fill="none"/></svg></div><div class="out"><i class="v v0" style="left: 0px; background: #7fd99a"></i><i class="v v1" style="left: 5.5px; background: #7fd99a"></i><i class="v v2" style="left: 11px; background: #7fd99a"></i><i class="v v0" style="left: 16.5px; background: #7fd99a"></i><i class="v v1" style="left: 22px; background: #7fd99a"></i><i class="v v2" style="left: 27.5px; background: #7fd99a"></i><i class="v v0" style="left: 33px; background: #7fd99a"></i><i class="v v1" style="left: 38.5px; background: #7fd99a"></i><i class="v v2" style="left: 44px; background: #7fd99a"></i></div>
+</div>
+</body>
+</html>

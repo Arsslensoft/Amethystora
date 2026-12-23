@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A kit: the box opens once, and every app in it lands in the app grid */
+.art { --loop: 4s; --poster: 0.66; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes lidl { 0%, 10%, 100% { transform: none; } 20%, 90% { transform: rotate(-215deg); } }
+@keyframes lidr { 0%, 10%, 100% { transform: none; } 20%, 90% { transform: rotate(215deg); } }
+@keyframes a0 { 0%, 16%, 100% { transform: translate(40px, 64px) scale(0.3); opacity: 0; } 19% { transform: translate(40px, 48px) scale(0.6); opacity: 1; } 32%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes a1 { 0%, 21%, 100% { transform: translate(-1px, 64px) scale(0.3); opacity: 0; } 24% { transform: translate(-1px, 48px) scale(0.6); opacity: 1; } 37%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes a2 { 0%, 26%, 100% { transform: translate(-42px, 64px) scale(0.3); opacity: 0; } 29% { transform: translate(-42px, 48px) scale(0.6); opacity: 1; } 42%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes a3 { 0%, 31%, 100% { transform: translate(40px, 36px) scale(0.3); opacity: 0; } 34% { transform: translate(40px, 20px) scale(0.6); opacity: 1; } 47%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes a4 { 0%, 36%, 100% { transform: translate(-1px, 36px) scale(0.3); opacity: 0; } 39% { transform: translate(-1px, 20px) scale(0.6); opacity: 1; } 52%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+@keyframes a5 { 0%, 41%, 100% { transform: translate(-42px, 36px) scale(0.3); opacity: 0; } 44% { transform: translate(-42px, 20px) scale(0.6); opacity: 1; } 57%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane" style="left: 10px; top: 4px; width: 130px; height: 62px"></div>
+  <i class="b" style="left: 23px; top: 10px; width: 22px; height: 22px; background: #9148f0; border-radius: 6px; animation-name: a0"></i>
+  <i class="b" style="left: 64px; top: 10px; width: 22px; height: 22px; background: #6fd3e0; border-radius: 6px; animation-name: a1"></i>
+  <i class="b" style="left: 105px; top: 10px; width: 22px; height: 22px; background: #e8c06a; border-radius: 6px; animation-name: a2"></i>
+  <i class="b" style="left: 23px; top: 38px; width: 22px; height: 22px; background: #7fd99a; border-radius: 6px; animation-name: a3"></i>
+  <i class="b" style="left: 64px; top: 38px; width: 22px; height: 22px; background: #dcbcff; border-radius: 6px; animation-name: a4"></i>
+  <i class="b" style="left: 105px; top: 38px; width: 22px; height: 22px; background: #ff9bb0; border-radius: 6px; animation-name: a5"></i>
+  <i class="b" style="left: 50px; top: 84px; width: 50px; height: 22px; background: #9148f0; border-radius: 4px"><i class="b" style="left: 21px; top: 5px; width: 8px; height: 7px; background: #e8c06a; border-radius: 2px"></i></i>
+  <i class="b" style="left: 49px; top: 78px; width: 26px; height: 7px; background: #b37df9; border-radius: 3px; transform-origin: 2px 50%; animation-name: lidl"></i>
+  <i class="b" style="left: 75px; top: 78px; width: 26px; height: 7px; background: #b37df9; border-radius: 3px; transform-origin: 24px 50%; animation-name: lidr"></i>
+</div>
+</body>
+</html>

@@ -5,10 +5,9 @@ first one on the desktop. `Super+Ctrl+Space` cycles through them.
 
 ### The theme's pictures
 
-A neon city in the rain for Tokyo Night, an aurora over a mountain lake for Nord, misty pines for Everforest, a
-desert sunset for Gruvbox, peaks under a pastel moon for Catppuccin, an eclipse for Matte Black, and so on. The two
-Amethystora themes open on a cut stone's facets, and also have the crystal field and a night sky of violet smoke;
-GNOME's Settings offers those under Appearance.
+A neon city in the rain for Tokyo Night, an aurora over a mountain lake for Nord, misty pines for Everforest, a desert
+sunset for Gruvbox, and so on. The two Amethystora themes open on a cut stone's facets, and also have the crystal field and
+a night sky of violet smoke; GNOME's Settings offers those under Appearance.
 
 ### Your own pictures
 
@@ -28,10 +27,15 @@ A theme's first wallpaper follows the time of day: the same place at **dawn**, b
 
 ![Dawn to night](media/daylight.webm)
 
-Dawn is fully shown at 06:30, day at 12:00, dusk at 18:45 and night at 22:00, and GNOME fades from one to the next over
-the three quarters of an hour to an hour and a half before each. The lock screen shows the same picture. Only the
-wallpaper changes: the theme stays light or dark. The Amethystora theme's day is still a dark amethyst; Amethystora
-Light stays lilac through a peach dawn, a rose dusk and a pale moonlit night.
+| Picture | Fully shown at |
+| --- | --- |
+| **Dawn** | 06:30 |
+| **Day** | 12:00 |
+| **Dusk** | 18:45 |
+| **Night** | 22:00 |
+
+GNOME fades from one to the next over the three quarters of an hour to an hour and a half before each. The lock screen
+shows the same picture. Only the wallpaper changes: the theme stays light or dark.
 
 ### Daylight and Night Light
 
@@ -51,19 +55,22 @@ to Daylight.
 A slow movement over your wallpaper, in the theme's colours: **Aurora** (bands of light swaying across the sky),
 **Drifting facets**, **Rain on glass** or **Slow dusk**. Off until you pick one, since each frame costs a little power.
 
+![An aurora over the wallpaper](media/living-wallpaper.webm)
+
 ```bash
 ame desktop living-wallpaper aurora     # or facets, rain, dusk; off for the wallpaper as it is
 ```
 
-Or Control, Appearance, **Living wallpaper**. It moves only while you can see it: it is not drawn while a window fills
-the screen, and holds still in the overview, on battery, in the power saver, while a game is in front (Games) and with
-reduced motion. A workspace with a wallpaper of its own shows that instead, and the glass is still cut from the
-wallpaper under it.
+Or Control, Appearance, **Living wallpaper**.
+
+- **It moves only while you can see it**: it is not drawn while a window fills the screen.
+- **It holds still** in the overview, on battery, in the power saver, while a game is in front (Games) and with reduced
+  motion.
+- **A workspace with a wallpaper of its own** shows that instead, and the glass is still cut from the wallpaper under it.
 
 ## Transitions
 
-A new theme or wallpaper is revealed, not swapped: the screen holds still while everything changes underneath, then
-the new desktop opens out in a circle from the pointer, with a glow in the accent colour along the edge. It works
+A new theme or wallpaper opens out in a circle from the pointer, with a glow in the accent colour along the edge. It works
 whichever way you make the change: the keys, GNOME's Settings, or the Dark Style button in the quick settings.
 
 ![The next theme](media/theme-cycle.webm)
@@ -90,7 +97,11 @@ Settings, Accessibility. They come from the Amethystora Transitions extension, w
 ## Drawn wallpapers
 
 Seven patterns drawn in the theme's own colours: **Facets**, **Waves**, **Contour**, **Mesh**, **Grain**, **Dots**
-and **Bands**. Pick one in Control (Appearance, **Drawn wallpapers**) or:
+and **Bands**.
+
+![Another pattern, drawn afresh](media/drawn-wallpapers.webm)
+
+Pick one in Control (Appearance, **Drawn wallpapers**) or:
 
 ```bash
 ame desktop pattern facets
@@ -115,10 +126,10 @@ ame desktop day-night hours 7 19  # your own hours
 ame desktop day-night off
 ```
 
-With `on`, day and night start with Night Light: its own hours, or sunrise and sunset when it follows them; with Night
-Light off, at 07:00 and 19:00. Switching by hand (`Super+Ctrl+D`) is kept until the next start of day or night. Open
-applications take the new colours when they next start.
-
-Amethystora and Amethystora Light, and Catppuccin Mocha and Latte, have both sides. Everforest, Gruvbox, Matte Black,
-Nord, Rosé Pine Dawn and Tokyo Night have one, and stay as they are. A theme of your own has a pair when its
-`pair.theme` names one.
+- **With `on`,** day and night start with Night Light: its own hours, or sunrise and sunset when it follows them. With
+  Night Light off, at 07:00 and 19:00.
+- **Switching by hand** (`Super+Ctrl+D`) is kept until the next start of day or night.
+- **Open applications** take the new colours when they next start.
+- **Themes with both sides:** Amethystora and Amethystora Light, and Catppuccin Mocha and Latte. Everforest, Gruvbox, Matte
+  Black, Nord, Rosé Pine Dawn and Tokyo Night have one, and stay as they are. A theme of your own has a pair when its
+  `pair.theme` names one.

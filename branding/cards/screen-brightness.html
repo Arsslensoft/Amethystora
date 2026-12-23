@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A slider for each external screen: one is moved up and its screen brightens, the other down and it dims */
+.art { --loop: 4.4s; --poster: 0.7; }
+.s { position: absolute; top: 9px; width: 60px; height: 42px; box-sizing: border-box; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.35); background: linear-gradient(135deg, #dcbcff, #9148f0); overflow: hidden; }
+.s i { position: absolute; inset: 0; background: #0d0815; }
+.v1 { animation-name: v1; } .v2 { animation-name: v2; }
+@keyframes v1 { 0%, 14% { opacity: 0.75; } 36%, 90% { opacity: 0.02; } 99%, 100% { opacity: 0.75; } }
+@keyframes v2 { 0%, 46% { opacity: 0.02; } 66%, 90% { opacity: 0.68; } 99%, 100% { opacity: 0.02; } }
+.st { position: absolute; top: 51px; width: 16px; height: 6px; background: rgba(255, 255, 255, 0.2); }
+.tr { position: absolute; left: 34px; width: 100px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); }
+.kn { position: absolute; left: 0; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: #efe4ff; }
+.k1 { animation-name: k1; } .k2 { animation-name: k2; }
+@keyframes k1 { 0%, 14% { transform: translateX(18px); } 36%, 90% { transform: translateX(80px); } 99%, 100% { transform: translateX(18px); } }
+@keyframes k2 { 0%, 46% { transform: translateX(80px); } 66%, 90% { transform: translateX(22px); } 99%, 100% { transform: translateX(80px); } }
+.sun { position: absolute; left: 12px; width: 15px; height: 15px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="s" style="left: 10px"><i class="v1"></i></div><div class="s" style="left: 80px"><i class="v2"></i></div><i class="st" style="left: 32px"></i><i class="st" style="left: 102px"></i><svg class="sun" style="top: 67px" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="9" rx="2" fill="none" stroke="#dcbcff" stroke-width="1.8"/><path d="M5 14H11" stroke="#dcbcff" stroke-width="1.8" stroke-linecap="round"/></svg><div class="tr" style="top: 71px"><b class="kn k1"></b></div><svg class="sun" style="top: 89px" viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="9" rx="2" fill="none" stroke="#dcbcff" stroke-width="1.8"/><path d="M5 14H11" stroke="#dcbcff" stroke-width="1.8" stroke-linecap="round"/></svg><div class="tr" style="top: 93px"><b class="kn k2"></b></div>
+</div>
+</body>
+</html>

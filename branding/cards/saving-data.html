@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Saving data: on a phone's connection the big downloads wait, and on Wi-Fi they come down */
+.art { --loop: 4.6s; --poster: 0.78; }
+.mob { animation-name: mob; }
+@keyframes mob { 0%, 40% { opacity: 1; } 46%, 92% { opacity: 0; } 99%, 100% { opacity: 1; } }
+.wf { animation-name: wf; }
+@keyframes wf { 0%, 42% { opacity: 0; transform: scale(0.7); } 49%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: scale(0.7); } }
+.pau { animation-name: pau; }
+@keyframes pau { 0%, 8% { transform: scale(0); } 14%, 42% { transform: scale(1); } 47%, 100% { transform: scale(0); } }
+.q0 { animation-name: q0; }
+@keyframes q0 { 0%, 52% { transform: none; opacity: 1; } 62%, 90% { transform: translateY(46px); opacity: 1; } 95% { transform: translateY(46px); opacity: 0; } 96% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.q1 { animation-name: q1; }
+@keyframes q1 { 0%, 58% { transform: none; opacity: 1; } 68%, 90% { transform: translateY(46px); opacity: 1; } 95% { transform: translateY(46px); opacity: 0; } 96% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.q2 { animation-name: q2; }
+@keyframes q2 { 0%, 64% { transform: none; opacity: 1; } 74%, 90% { transform: translateY(46px); opacity: 1; } 95% { transform: translateY(46px); opacity: 0; } 96% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.g { animation-name: g; }
+@keyframes g { 0%, 74% { transform: scale(0); } 80%, 90% { transform: scale(1); } 95%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg class="mob" style="position: absolute; left: 14px; top: 17px; width: 28px; height: 24px; " viewBox="0 0 28 24" fill="none"><rect x="2" y="17" width="4.5" height="5" rx="1.4" fill="#e8c06a"/><rect x="9" y="12" width="4.5" height="10" rx="1.4" fill="#e8c06a"/><rect x="16" y="7" width="4.5" height="15" rx="1.4" fill="#e8c06a"/><rect x="23" y="2" width="4.5" height="20" rx="1.4" fill="#e8c06a"/></svg>
+  <svg class="wf" style="position: absolute; left: 12px; top: 14px; width: 32px; height: 32px; " viewBox="0 0 24 24" fill="none"><path d="M3 10a13 13 0 0 1 18 0M6.5 14a8 8 0 0 1 11 0" stroke="#7fd99a" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.5" r="2.2" fill="#7fd99a"/></svg>
+  <div class="" style="position: absolute; left: 52px; top: 52px; width: 82px; height: 42px; border-radius: 6px; background: #2b2140; box-sizing: border-box; border: 2px solid #4a3c66; overflow: hidden;"></div><div class="" style="position: absolute; left: 46px; top: 94px; width: 94px; height: 4px; border-radius: 0 0 6px 6px; background: #4a3c66; box-sizing: border-box; "></div>
+  <div class="q0" style="position: absolute; left: 62px; top: 20px; width: 17px; height: 17px; border-radius: 5px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="q1" style="position: absolute; left: 84px; top: 20px; width: 17px; height: 17px; border-radius: 5px; background: #6fd3e0; box-sizing: border-box; "></div>
+  <div class="q2" style="position: absolute; left: 106px; top: 20px; width: 17px; height: 17px; border-radius: 5px; background: #dcbcff; box-sizing: border-box; "></div>
+  <div class="pau" style="position: absolute; left: 80px; top: 8px; width: 26px; height: 40px; border-radius: 0px; background: none; box-sizing: border-box; "><div class="" style="position: absolute; left: 2px; top: 8px; width: 22px; height: 24px; border-radius: 12px; background: #1a1226; box-sizing: border-box; border: 2px solid #e8c06a; box-sizing: content-box; width: 22px; height: 22px; left: 0;"><div class="" style="position: absolute; left: 6px; top: 6px; width: 4px; height: 12px; border-radius: 1px; background: #e8c06a; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 12px; top: 6px; width: 4px; height: 12px; border-radius: 1px; background: #e8c06a; box-sizing: border-box; "></div></div></div>
+  <svg class="g" style="position: absolute; left: 118px; top: 82px; width: 20px; height: 20px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

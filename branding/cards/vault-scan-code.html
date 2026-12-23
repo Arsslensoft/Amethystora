@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A square code is scanned and the account appears with its six-digit code */
+.art { --loop: 4.2s; --poster: 0.76; }
+.q { position: absolute; left: 45px; top: 26px; width: 60px; height: 60px; border-radius: 6px; background: #efe4ff; animation-name: q; }
+.q svg { position: absolute; left: 6px; top: 6px; width: 48px; height: 48px; }
+@keyframes q { 0%, 40% { opacity: 1; transform: none; } 50%, 94% { opacity: 0; transform: scale(0.7); } 100% { opacity: 1; transform: none; } }
+.fr { position: absolute; left: 36px; top: 17px; width: 78px; height: 78px; animation-name: fr; }
+@keyframes fr { 0% { opacity: 1; transform: scale(1.12); } 14%, 40% { opacity: 1; transform: none; } 48%, 93% { opacity: 0; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1.12); } }
+.beam { position: absolute; left: 38px; top: 26px; width: 74px; height: 3px; border-radius: 2px; background: #9148f0; animation-name: beam; }
+@keyframes beam { 0%, 12% { transform: none; opacity: 0; } 15% { transform: none; opacity: 1; } 36% { transform: translateY(58px); opacity: 1; } 40%, 100% { transform: translateY(58px); opacity: 0; } }
+.r { left: 12px; top: 32px; width: 126px; height: 48px; animation-name: r; }
+@keyframes r { 0%, 44% { opacity: 0; transform: scale(0.85); } 54%, 88% { opacity: 1; transform: none; } 94%, 100% { opacity: 0; transform: none; } }
+.r b { position: absolute; top: 11px; font-size: 20px; line-height: 24px; color: #efe4ff; }
+.ring { position: absolute; left: 98px; top: 13px; width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="q"><svg viewBox="0 0 9 9" fill="#1a1226" shape-rendering="crispEdges"><rect x="0" y="4" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/><rect x="4" y="5" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="4" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/><rect x="6" y="5" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><path d="M0 0h3v3h-3z M1 1v1h1v-1z" fill-rule="evenodd"/><path d="M6 0h3v3h-3z M7 1v1h1v-1z" fill-rule="evenodd"/><path d="M0 6h3v3h-3z M1 7v1h1v-1z" fill-rule="evenodd"/></svg></div><svg class="fr" viewBox="0 0 78 78"><path d="M2 18V8a6 6 0 0 1 6-6H18M60 2H70a6 6 0 0 1 6 6V18M76 60V70a6 6 0 0 1-6 6H60M18 76H8a6 6 0 0 1-6-6V60" fill="none" stroke="#b37df9" stroke-width="3.5" stroke-linecap="round"/></svg><i class="beam"></i><div class="pane r"><b style="left: 12px">287</b><b style="left: 52px">082</b><svg class="ring" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="3"/><path d="M10 2a8 8 0 1 1-8 8" fill="none" stroke="#6fd3e0" stroke-width="3" stroke-linecap="round"/></svg></div>
+</div>
+</body>
+</html>
