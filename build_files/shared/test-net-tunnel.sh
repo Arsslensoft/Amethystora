@@ -42,6 +42,7 @@ while true; do
     esac
 done
 dir="${STATE}/nm"
+[[ "$1" != monitor ]] || exec sleep 60
 case "$1 $2" in
     "connection show")
         if [[ "${3:-}" == uuid ]]; then
@@ -52,6 +53,7 @@ case "$1 $2" in
             for c in "${dir}"/*; do [[ "$(cat "${c}/connection.id")" == "$4" ]] && echo "${c##*/}"; done
             exit 0
         elif [[ "${3:-}" == --active ]]; then
+            echo read >>"${STATE}/reads"
             cat "${STATE}/active" 2>/dev/null
             exit 0
         fi
@@ -77,6 +79,8 @@ esac
 EOF
 cat >"${T}/bin/security-config" <<'EOF'
 #!/usr/bin/bash
+# Asked for a key, it says what the test set
+[[ "$*" != NET_LOOKALIKE ]] || { cat "${STATE}/net-lookalike" 2>/dev/null; exit 0; }
 echo "note $*" >>"${STATE}/notes"
 EOF
 # What would change the machine only says that it was asked to
@@ -84,10 +88,17 @@ for command in systemctl systemd-run runuser gdbus tailscale wg ping arping; do
     printf '#!/usr/bin/bash\necho "%s $*" >>"${STATE}/calls"\n[[ ! -e "${STATE}/%s-fails" ]] || exit 1\ncat "${STATE}/%s-says" 2>/dev/null\nexit 0\n' \
         "${command}" "${command}" "${command}" >"${T}/bin/${command}"
 done
+# Waiting for a login is a read from a fifo the test writes to
+cat >"${T}/bin/gdbus" <<'EOF'
+#!/usr/bin/bash
+[[ "$1" != monitor ]] || { [[ -p "${STATE}/login" ]] && exec cat "${STATE}/login"; exec sleep 60; }
+echo "gdbus $*" >>"${STATE}/calls"
+EOF
 cat >"${T}/bin/notify" <<'EOF'
 #!/usr/bin/bash
 echo "notify $*" >>"${STATE}/calls"
 cat "${STATE}/answer" 2>/dev/null
+exit "$(cat "${STATE}/notify-rc" 2>/dev/null || echo 0)"
 EOF
 cat >"${T}/bin/iw" <<'EOF'
 #!/usr/bin/bash
@@ -223,6 +234,9 @@ args="$*"
 dev="" prev=""
 for a in "$@"; do [[ "${prev}" == dev ]] && dev="$a"; prev="$a"; done
 case "${args}" in
+    *monitor*) exec sleep 60 ;;
+    "-o addr show scope global") cat "${STATE}"/addr-* 2>/dev/null ;;
+    "-4 route show default dev "*) cat "${STATE}/route-default-${dev}" 2>/dev/null ;;
     *"addr show dev ${dev} scope global"*) cat "${STATE}/addr-${dev}" 2>/dev/null ;;
     "-o -4 route show dev"*) cat "${STATE}/route4-${dev}" 2>/dev/null ;;
     "-o -6 route show dev"*) cat "${STATE}/route6-${dev}" 2>/dev/null ;;
@@ -244,7 +258,7 @@ grep -q 'hook output priority filter; policy drop;' <<<"${away}" || fail "no dro
 grep -q 'hook forward priority filter; policy drop;' <<<"${away}" || fail "forwarding is not blocked"
 grep -q 'oifname "wg0" accept' <<<"${away}" || fail "the tunnel is not let through"
 grep -q 'meta mark 51873 accept' <<<"${away}" || fail "the tunnel's own packets are not let through"
-grep -q 'oifname "virbr0" accept' <<<"${away}" || fail "a virtual bridge is not let through"
+grep -q 'elements = { .*"virbr0"' <<<"${away}" && grep -q 'oifname @virtual accept' <<<"${away}" || fail "a virtual bridge is not let through"
 grep -qE 'oifname "(eth0|br0)"' <<<"${away}" && fail "a physical link is open away: ${away}"
 grep -q 'udp sport 68 udp dport 67 accept' <<<"${away}" || fail "DHCP is blocked"
 
@@ -303,8 +317,17 @@ grep -q 'policy drop' <<<"${closed}" && ! grep -q 'wg0\|eth0\|mark' <<<"${closed
 
 cat >"${T}/bin/nft" <<'EOF'
 #!/usr/bin/bash
+case "$1" in
+    list)
+        [[ "$2" != counter ]] || cat "${STATE}/nft-counter" 2>/dev/null
+        [[ "$2" != table || ! -e "${STATE}/nft-lacks" ]]
+        exit ;;
+    reset) echo "nft $*" >>"${STATE}/calls"; exit 0 ;;
+esac
 [[ -e "${STATE}/nft-fails" && ! -e "${STATE}/nft-failed" ]] && { touch "${STATE}/nft-failed"; cat >/dev/null; exit 1; }
 { echo "nft $*"; cat; } >"${STATE}/nft-last"
+mkdir -p "${STATE}/loads"
+sed 1d "${STATE}/nft-last" >"${STATE}/loads/$(find "${STATE}/loads" -type f | wc -l)"
 EOF
 chmod +x "${T}/bin/nft"
 rm "${ROOT}/etc/amethystora/tunnel.conf"
@@ -325,6 +348,7 @@ grep -q 'policy drop' "${STATE}/nft-last" || fail "tunnel on loaded no block"
 "${HOLD}" in-use tunnel || fail "tunnel on is not in use"
 
 # A rule set that will not load still closes
+rm -f "${ROOT}/run/amethystora/net-hold/tunnel-loaded"
 touch "${STATE}/nft-fails"
 "${HOLD}" apply >/dev/null 2>&1
 grep -q 'policy drop' "${STATE}/nft-last" && ! grep -q 'wg0' "${STATE}/nft-last" || fail "a failed load did not fall back to the closed table: $(cat "${STATE}/nft-last")"
@@ -373,9 +397,296 @@ AMETHYSTORA_NET_APPLY="${T}/bin/apply" bash -c '
     mkdir -p "${NET_RUN}"; offer_tunnel; wait'
 grep -q '^apply disconnect ' <<<"$(calls)" || fail "leaving from a notice did not go through the guard's helper: $(calls)"
 
+# --- What the reviews found: each of these fails without its fix -----------------------------------------------------
+
+export AMETHYSTORA_NET_WAIT=0
+RUN="${ROOT}/run/amethystora/net-hold"
+NG="${ROOT}/var/lib/amethystora/net-guard"
+TCONF="${ROOT}/etc/amethystora/tunnel.conf"
+WG2=44444444-4444-4444-4444-444444444444
+connection "${WG2}" "Other" wireguard connection.interface-name=wg1 ipv4.dns=10.8.0.1
+# How much the other end has sent: more each time it is asked, when it answers
+cat >"${T}/bin/wg" <<'EOF'
+#!/usr/bin/bash
+echo "wg $*" >>"${STATE}/calls"
+[[ "${3:-}" == transfer ]] || exit 0
+n="$(cat "${STATE}/wg-rx" 2>/dev/null || echo 1000)"
+[[ ! -e "${STATE}/wg-answers" ]] || echo $((n + 100)) >"${STATE}/wg-rx"
+printf 'peer\t%s\t5\n' "${n}"
+EOF
+printf '#!/usr/bin/bash\n[[ "$*" != "-nu 1000" ]] || { echo tester; exit 0; }\nexec /usr/bin/id "$@"\n' >"${T}/bin/id"
+chmod +x "${T}/bin/wg" "${T}/bin/id"
+
+said() { grep -qF -- "$1" <<<"$(calls)"; }
+await() { local i; for ((i = 0; i < 100; i++)); do said "$1" && return 0; sleep 0.1; done; return 1; }
+# A machine just started, as far as /run goes
+fresh() {
+    sleep 0.3
+    rm -rf "${RUN}" "${STATE}/loads" "${STATE}/nft-failed" "${STATE}/nft-fails" "${STATE}/answer" "${STATE}/reads" "${STATE}/wg-answers"
+    forget
+}
+downs_and_ups() { calls | grep -E '^(down|up) ' | tr '\n' ' '; }
+# No load that only takes the tunnel's table away
+never_lifted() {
+    local load
+    for load in "${STATE}"/loads/*; do
+        [[ -f "${load}" ]] || continue
+        ! grep -q '^delete table inet amethystora-tunnel' "${load}" || grep -q 'chain output' "${load}" || fail "$1: the block was lifted"
+    done
+}
+
+# One check at each new network, whoever brought the profile up: here it was up before the network was looked at
+fresh
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
+printf 'activated' >"${STATE}/nm/${WG}/GENERAL.STATE"
+echo "${PLAIN}:eth0" >"${STATE}/active"
+"${HOLD}" apply
+await 'Your tunnel is not connected' || fail "a tunnel that was up already, whose other end says nothing, is not checked: $(calls)"
+said "up ${WG}" && fail "a tunnel that is up was brought up again"
+forget
+"${HOLD}" apply
+sleep 0.5
+said 'wg show' && fail "checked twice on one network: $(calls)"
+fresh
+touch "${STATE}/wg-answers"
+"${HOLD}" apply
+await 'wg show wg0 transfer' || fail "an answering tunnel is not checked"
+sleep 0.5
+said 'not connected' && fail "an answering tunnel is said to be down: $(calls)"
+
+# A "Reconnect" from before the tunnel was turned off changes nothing
+fresh
+rm "${TCONF}"
+"${HOLD}" reconnect || fail "reconnect with the tunnel off"
+[[ ! -e "${STATE}/loads" && -z "$(downs_and_ups)" ]] || fail "reconnect with the tunnel off loaded a block: $(calls)"
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
+
+# Reconnect takes a profile that is up down and up again
+fresh
+"${HOLD}" reconnect || fail "reconnect"
+[[ "$(downs_and_ups)" == "down ${WG} up ${WG} " ]] || fail "reconnect did: $(downs_and_ups)"
+
+# The login page's pause takes it down whoever brought it up
+fresh
+portal="${ROOT}/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Shell.PortalHelper@0.service"
+mkdir -p "${portal}"
+out="$(env -u PKEXEC_UID -u SUDO_UID "${HOLD}" pause 1000)" || fail "pause: ${out}"
+said "down ${WG}" || fail "the pause left a tunnel up that the person brought up: $(calls)"
+grep -q 'nothing else gets out\.$' <<<"${out}" && fail "the pause says nothing else gets out, though name lookups do"
+rm -rf "${ROOT}/sys/fs/cgroup/user.slice"
+
+# `tunnel on` takes a profile that is up down and up behind the block, so that it has the mark
+fresh
+rm -f "${TCONF}"
+"${HOLD}" switch tunnel on "nm:Work" no >/dev/null || fail "tunnel on with the profile up"
+[[ "$(downs_and_ups)" == "down ${WG} up ${WG} " ]] || fail "tunnel on with the profile up did: $(downs_and_ups)"
+rm "${STATE}/nm/${WG}/GENERAL.STATE"
+
+# `tunnel on` while it is on: the closed table first, and nothing is lifted in between
+fresh
+"${HOLD}" switch tunnel on "nm:Work" yes >/dev/null || fail "tunnel on again"
+never_lifted "tunnel on while on"
+grep -q 'policy drop' "${STATE}/loads/0" && ! grep -q 'wg0\|mark' "${STATE}/loads/0" || fail "the first load is not the closed table: $(cat "${STATE}/loads/0")"
+# ...and a change that fails leaves the tunnel that was on
+fresh
+touch "${STATE}/modify-fails"
+"${HOLD}" switch tunnel on "nm:Other" no >/dev/null 2>&1 && fail "a tunnel whose mark cannot be set"
+rm "${STATE}/modify-fails"
+grep -qx "tunnel=nm:${WG}" "${TCONF}" || fail "a failed change turned the tunnel off: $(cat "${TCONF}" 2>&1)"
+never_lifted "a failed change"
+
+# Rules that do not load are said
+fresh
+touch "${STATE}/nft-fails"
+"${HOLD}" apply >/dev/null 2>&1
+await 'The tunnel could not be set up' || fail "rules that did not load were not said: $(calls)"
+said 'tunnel-off=' || fail "no way back beside it: $(calls)"
+
+# Lookups leave only when the tunnel needs a name to come up
+mkdir -p "${ROOT}/etc/NetworkManager/system-connections"
+keyfile() {
+    printf '[connection]\nid=Work\nuuid=%s\ntype=wireguard\n\n[wireguard]\nfwmark=51873\n\n[wireguard-peer.abc=]\nendpoint=%s\nallowed-ips=0.0.0.0/0;\n' \
+        "${WG}" "$1" >"${ROOT}/etc/NetworkManager/system-connections/work.nmconnection"
+}
+for address in 192.0.2.7:51820 '[2001:db8::7]:51820'; do
+    keyfile "${address}"
+    grep -q 'dport { 53, 853 }' <<<"$(rules)" && fail "lookups leave though the server is written as an address: ${address}"
+done
+keyfile vpn.example.net:51820
+grep -q 'dport { 53, 853 }' <<<"$(rules)" || fail "a server written as a name cannot be looked up"
+
+# Virtual devices are one set, a cable that is part of a bridge is not in it, and a change of the set alone leaves the
+# table in place
+cable() { # NAME INDEX [master]
+    net_device "$1" virtual "$2"
+    echo 2 >"${ROOT}/sys/class/net/$1/iflink"
+    [[ -z "${3:-}" ]] || : >"${ROOT}/sys/class/net/$1/master"
+}
+cable veth7 30 master
+cable veth8 32
+set_rules="$(rules)"
+grep -q 'oifname @virtual accept' <<<"${set_rules}" && grep -q 'elements = { .*"veth8".*"virbr0"' <<<"${set_rules}" ||
+    fail "no set of virtual devices: ${set_rules}"
+grep -q veth7 <<<"${set_rules}" && fail "a cable in a bridge is in the rules"
+fresh
+bash -c 'source "${AMETHYSTORA_NET_LIB}"; tunnel_load' || fail "load"
+cable veth9 34
+bash -c 'source "${AMETHYSTORA_NET_LIB}"; tunnel_load' || fail "load again"
+grep -q '^flush set inet amethystora-tunnel virtual' "${STATE}/loads/1" && grep -q '"veth9"' "${STATE}/loads/1" &&
+    ! grep -q 'chain\|delete' "${STATE}/loads/1" || fail "a new virtual device reloaded the table: $(cat "${STATE}/loads/1")"
+
+# What the watcher compares before it looks again: a container's cable changes nothing, another device does
+print() { bash -c 'source "${AMETHYSTORA_NET_LIB}"; source <(sed -n "/^fingerprint()/,/^}/p" "${AMETHYSTORA_NET_HOLD}"); fingerprint'; }
+first="$(print)"
+cable veth10 36 master
+[[ -n "${first}" && "$(print)" == "${first}" ]] || fail "a container's cable makes the watcher look again"
+cable veth11 38
+[[ "$(print)" != "${first}" ]] || fail "a new device does not make the watcher look again"
+
+# One read of the active connections a look, however many devices there are
+fresh
+rm -f "${TCONF}"
+mkdir -p "${NG}/pins"
+printf 'v4 192.168.1.1 02:00:00:00:00:01\ndhcp 02:00:00:00:00:01\n' >"${NG}/pins/${HOMEWIFI}"
+echo "${HOMEWIFI}:eth0" >"${STATE}/active"
+for ((i = 0; i < 40; i++)); do cable "veth1${i}0" $((200 + i)) master; done
+"${HOLD}" apply
+(($(wc -l <"${STATE}/reads") <= 4)) || fail "apply read the active connections $(wc -l <"${STATE}/reads") times beside 40 cables"
+rm -rf "${ROOT}"/sys/class/net/veth*
+
+# The router's filters stay while the connection is down, and go only for another connection
+[[ -f "${RUN}/pinned/eth0" && -f "${NG}/pinned-on/eth0" ]] || fail "not pinned: $(calls)"
+: >"${STATE}/active"
+forget
+"${HOLD}" apply
+[[ -f "${RUN}/pinned/eth0" ]] || fail "the filters went with the connection, before the next is known"
+said 'nft reset counter netdev amethystora-guard dhcp_dropped' || fail "the count of dropped offers was not started again: $(calls)"
+# ...and loading the same filters again leaves them, and their count, alone
+rm -rf "${STATE}/loads"
+echo "${HOMEWIFI}:eth0" >"${STATE}/active"
+"${HOLD}" apply
+grep -qs 'amethystora-guard' "${STATE}"/loads/* && fail "the same filters were loaded again"
+touch "${STATE}/nft-lacks"
+"${HOLD}" apply
+grep -qs 'amethystora-guard' "${STATE}"/loads/* || fail "filters that are gone were not put back"
+rm "${STATE}/nft-lacks"
+echo "${PLAIN}:eth0" >"${STATE}/active"
+"${HOLD}" apply
+[[ ! -e "${RUN}/pinned/eth0" && ! -e "${NG}/pinned-on/eth0" ]] || fail "another connection kept the pin"
+
+# A replaced router's offers are dropped and no address comes: said
+echo "${HOMEWIFI}:eth0" >"${STATE}/active"
+echo 'counter dhcp_dropped { packets 3 bytes 900 }' >"${STATE}/nft-counter"
+fresh
+"${HOLD}" apply
+sleep 0.5
+said 'hardware address changed' && fail "said with an address there: $(calls)"
+mv "${STATE}/addr-eth0" "${STATE}/address-kept"
+fresh
+"${HOLD}" apply
+await 'hardware address changed' || fail "a replaced router leaves no address and no word: $(calls)"
+said 'pin-again=' || fail "no way to accept the new router"
+fresh
+echo 'counter dhcp_dropped { packets 0 bytes 0 }' >"${STATE}/nft-counter"
+"${HOLD}" apply
+sleep 0.5
+said 'hardware address changed' && fail "said with nothing dropped: $(calls)"
+
+# Pinning again works with no address: the connection is joined again, and the new router learned
+echo 'default via 192.168.1.1 dev eth0' >"${STATE}/route-default-eth0"
+echo 'Unicast reply from 192.168.1.1 [02:00:00:00:00:09]  1.0ms' >"${STATE}/arping-says"
+forget
+"${HOLD}" pin-again >/dev/null || fail "pin again with no address: $(calls)"
+said "up ${HOMEWIFI}" || fail "pin again did not join again: $(calls)"
+grep -qx 'v4 192.168.1.1 02:00:00:00:00:09' "${NG}/pins/${HOMEWIFI}" || fail "the new router was not pinned: $(cat "${NG}/pins/${HOMEWIFI}")"
+rm "${STATE}/arping-says" "${STATE}/route-default-eth0"
+mv "${STATE}/address-kept" "${STATE}/addr-eth0"
+
+# The filters are in place before the network comes up at the next start
+fresh
+"${HOLD}" early || fail "early"
+[[ -f "${RUN}/pinned/eth0" ]] && grep -qs 'table netdev amethystora-guard {' "${STATE}"/loads/* || fail "no filter before the network comes up"
+rm -rf "${NG}" "${RUN}"
+
+# A notice nobody was logged in to see is given at the next login
+fresh
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
+printf 'activated' >"${STATE}/nm/${WG}/GENERAL.STATE"
+echo "${PLAIN}:eth0" >"${STATE}/active"
+mkfifo "${STATE}/login"
+echo 1 >"${STATE}/notify-rc"
+setsid "${HOLD}" watch >/dev/null 2>&1 &
+watcher=$!
+trap 'kill -- "-${watcher}" 2>/dev/null; rm -rf "${T}"' EXIT
+await 'Your tunnel is not connected' || fail "the watcher checked nothing: $(calls)"
+sleep 0.5
+echo 0 >"${STATE}/notify-rc"
+forget
+timeout 5 bash -c 'echo "/org/freedesktop/login1: org.freedesktop.login1.Manager.SessionNew (xyz)" >"$1"' _ "${STATE}/login" ||
+    fail "the watcher does not wait for a login"
+await 'Your tunnel is not connected' || fail "a notice nobody saw was not given at the login: $(calls)"
+kill -- "-${watcher}" 2>/dev/null
+wait "${watcher}" 2>/dev/null
+trap 'rm -rf "${T}"' EXIT
+rm "${STATE}/nm/${WG}/GENERAL.STATE" "${STATE}/notify-rc" "${STATE}/login"
+unset AMETHYSTORA_NET_WAIT
+
+# The units: a start that hangs does not hold the network back, the holder and the hold are always started again, the
+# router's filters come back at boot, and a hold that hangs is ended
+units="${SRC}/usr/lib/systemd/system"
+grep -qx 'TimeoutStartSec=15' "${units}/amethystora-tunnel-early.service" || fail "the early unit may hold NetworkManager back"
+grep -qx 'ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on' "${units}/amethystora-tunnel-early.service" ||
+    fail "the early unit does not run for a pinned router"
+for unit in net-hold lookalike-hold; do
+    grep -qx 'StartLimitIntervalSec=0' "${units}/amethystora-${unit}.service" || fail "${unit} can be given up on"
+done
+for line in Type=notify WatchdogSec=30 WatchdogSignal=SIGKILL LimitCORE=0; do
+    grep -qx "${line}" "${units}/amethystora-lookalike-hold.service" || fail "the hold's unit lacks ${line}"
+done
+
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
+: >"${STATE}/active"
+
 "${HOLD}" switch pin-router sideways 2>/dev/null && fail "switch took sideways"
+# Holding turns the guard's detector on, which says what is not held; a person's own `record` is left alone
+echo off >"${STATE}/net-lookalike"
+: >"${STATE}/notes"
 "${HOLD}" switch lookalike on && [[ -f "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold on"
+grep -q '^note set NET_LOOKALIKE on$' "${STATE}/notes" || fail "holding did not turn the detector on: $(cat "${STATE}/notes")"
+echo record >"${STATE}/net-lookalike"
+: >"${STATE}/notes"
+"${HOLD}" switch lookalike on || fail "lookalike hold on again"
+grep -q 'set NET_LOOKALIKE' "${STATE}/notes" && fail "holding replaced the person's own setting of the detector"
+# ...and off forgets every name allowed past it, with what a notice still waited for
+mkdir -p "${ROOT}/var/lib/amethystora/net-guard" "${ROOT}/run/amethystora/lookalike"
+: >"${ROOT}/var/lib/amethystora/net-guard/lookalike-allowed"
+: >"${ROOT}/run/amethystora/lookalike/0123456789abcdef"
 "${HOLD}" switch lookalike off && [[ ! -e "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold off"
+[[ ! -e "${ROOT}/var/lib/amethystora/net-guard/lookalike-allowed" && ! -e "${ROOT}/run/amethystora/lookalike" ]] ||
+    fail "lookalike off kept the allowed names"
+
+# A name to allow or to forget goes to root on standard input: sudo writes its command line to the journal
+printf '#!/usr/bin/bash\necho "sudo $*" >>"${STATE}/calls"\ncat >"${STATE}/sudo-input"\n' >"${T}/bin/sudo"
+chmod +x "${T}/bin/sudo"
+for action in allow forget; do
+    forget
+    "${HOLD}" ask lookalike "${action}" canary-name.example >/dev/null || fail "lookalike ${action}"
+    grep -q "^sudo .*amethystora-net-hold lookalike-${action}-name$" <<<"$(calls)" || fail "lookalike ${action} asked: $(calls)"
+    grep -q canary <<<"$(calls)" && fail "lookalike ${action} put the name on sudo's command line: $(calls)"
+    [[ "$(cat "${STATE}/sudo-input")" == canary-name.example ]] || fail "lookalike ${action} did not pass the name"
+done
+forget
+"${HOLD}" ask lookalike forget all </dev/null >/dev/null || fail "lookalike forget all"
+grep -q '^sudo .*amethystora-net-hold lookalike-forget-all$' <<<"$(calls)" || fail "lookalike forget all asked: $(calls)"
+rm "${T}/bin/sudo"
+"${HOLD}" lookalike-allow-name canary-name.example 2>/dev/null </dev/null && fail "a name was taken from the command line"
+
+# The manual says what the notice does, and how a name is allowed and taken back
+manual="${SRC}/usr/share/amethystora/manual/network-security.md"
+grep -q 'which site it resembles' "${manual}" && fail "the manual says the notice names the site"
+for said in 'ame security lookalike allow NAME' 'ame security lookalike forget NAME' 'What holding still tells others'; do
+    grep -qF "${said}" "${manual}" || fail "the manual does not say: ${said}"
+done
 
 # `ame security wifi protect` goes through the guard's one helper, and takes "off" or nothing
 printf '#!/usr/bin/bash\necho "sudo $*" >>"${STATE}/calls"\n' >"${T}/bin/sudo"
@@ -409,7 +720,8 @@ def vault_serve():
         asked.append(name)
         if name.startswith("slow"):
             stuck.wait(2)
-        kind = {"paypa1.com": "strong", "paypall.com": "medium"}.get(name)
+        kind = {"paypa1.com": "strong", "paypall.com": "medium", "paypal.com.evil.example": "front",
+                "arnazon.com": "strong"}.get(name)
         try:
             client.sendall(json.dumps({"ok": True, "matches": [{"uid": 1000, "kind": kind}] if kind else []}).encode() + b"\n")
         except OSError:
@@ -417,7 +729,12 @@ def vault_serve():
         client.close()
 
 threading.Thread(target=vault_serve, daemon=True).start()
-env = dict(os.environ, AMETHYSTORA_NET_ROOT=root, AMETHYSTORA_NET_SYSTEMCTL=os.path.join(os.path.dirname(state), "bin", "systemctl"))
+# A stand-in for systemd's notification socket
+told = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+told.bind(root + "/notify.sock")
+told.settimeout(3)
+env = dict(os.environ, AMETHYSTORA_NET_ROOT=root, AMETHYSTORA_NET_SYSTEMCTL=os.path.join(os.path.dirname(state), "bin", "systemctl"),
+           NOTIFY_SOCKET=root + "/notify.sock", AMETHYSTORA_NET_IDLE="0.5")
 hook = root + "/run/systemd/resolve.hook/io.amethystora.Lookalike"
 server = subprocess.Popen([sys.executable, "-I", helper, "serve"], env=env)
 # Whatever goes wrong here, nothing is left running
@@ -433,6 +750,18 @@ for _ in range(200):
     time.sleep(0.02)
 else:
     fail("no socket")
+
+def watchdog(wanted):
+    try:
+        got = told.recv(256).decode()
+        while got == "WATCHDOG=1":
+            got = told.recv(256).decode()
+    except (socket.timeout, BlockingIOError):
+        got = "nothing"
+    if got != wanted:
+        fail("told systemd %r, not %r" % (got, wanted))
+
+watchdog("READY=1\nWATCHDOG_USEC=0")
 client = socket.socket(socket.AF_UNIX)
 client.connect(hook)
 client.settimeout(5)
@@ -451,6 +780,12 @@ def rcode(name):
 subscribed = call("io.systemd.Resolve.Hook.QueryFilter", more=True)
 if not subscribed.get("continues"):
     fail("the filter is not kept: %r" % subscribed)
+# The watchdog is on while lookups come, and off after a while without one: an idle hold wakes for nothing
+watchdog("WATCHDOG=1\nWATCHDOG_USEC=1000000")
+watchdog("WATCHDOG_USEC=0")
+told.settimeout(1)
+watchdog("nothing")
+told.setblocking(False)
 if rcode("paypa1.com") is not None or asked:
     fail("asked with no vault open")
 open(root + "/run/amethystora-vault/open", "w").close()
@@ -462,13 +797,6 @@ before = len(asked)
 rcode("paypa1.com")
 if len(asked) != before:
     fail("the same name asked twice at once")
-start = time.monotonic()
-if rcode("slow.example") is not None:
-    fail("a Vault that hangs did not let the lookup pass")
-waited = time.monotonic() - start
-stuck.set()
-if waited > 0.25:
-    fail("it waited %.0f ms for the Vault" % (waited * 1000))
 times = []
 for n in range(200):
     start = time.monotonic()
@@ -476,13 +804,81 @@ for n in range(200):
     times.append(time.monotonic() - start)
 times.sort()
 print("test-net-tunnel: the hold answers in %.2f ms (median), %.2f ms (99th) with a stand-in Vault" % (times[100] * 1000, times[198] * 1000))
-if subprocess.run([sys.executable, "-I", helper, "allow-name", "PayPa1.com"], env=env, stdout=subprocess.DEVNULL).returncode:
+start = time.monotonic()
+if rcode("slow.example") is not None:
+    fail("a Vault that hangs did not let the lookup pass")
+waited = time.monotonic() - start
+stuck.set()
+if waited > 0.25:
+    fail("it waited %.0f ms for the Vault" % (waited * 1000))
+# After a Vault that did not answer, it is left alone for two seconds and everything passes
+before = len(asked)
+start = time.monotonic()
+if rcode("fresh.example") is not None or len(asked) != before or time.monotonic() - start > 0.04:
+    fail("a Vault that just timed out was asked again")
+time.sleep(2.1)
+rcode("later.example")
+if len(asked) != before + 1:
+    fail("the Vault is never asked again after a timeout")
+# A site's name in front of another domain passes, whatever else: a refusal would tell its owner of the login
+if rcode("paypal.com.evil.example") is not None:
+    fail("a site's name in front of another domain was held")
+
+# Nothing is held while more than one person has a session; a greeter is nobody, and one account's manager is the same one
+sessions = root + "/run/systemd/sessions"
+os.makedirs(sessions)
+
+def logged_in(*listed):
+    for one in os.listdir(sessions):
+        os.unlink(os.path.join(sessions, one))
+    for number, session in enumerate(listed):
+        with open(os.path.join(sessions, str(number)), "w") as file:
+            file.write(session)
+
+logged_in("1000 user", "1000 manager", "42 greeter", "0 user", "61000 greeter")
+if rcode("paypa1.com") != 3:
+    fail("one person, a greeter and root were taken for two people")
+for second in ("1001 user", "1001 manager", "60123 user"):
+    logged_in("1000 user", second)
+    if rcode("paypa1.com") is not None:
+        fail("held with another person's session: " + second)
+logged_in("not a session")
+if rcode("paypa1.com") is not None:
+    fail("held though who is logged in cannot be told")
+logged_in("1000 user")
+if rcode("paypa1.com") != 3:
+    fail("not held again")
+
+def names(verb, name=None, *more):
+    return subprocess.run([sys.executable, "-I", helper, verb, *more], env=env, input=(name or "") + "\n", text=True,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+if names("allow-name", "PayPa1.com"):
     fail("allow-name")
+if names("allow-name", None, "arnazon.com") != 64:
+    fail("a name was taken from the command line")
 if rcode("paypa1.com") is not None:
     fail("an allowed name is still held")
 kept = open(root + "/var/lib/amethystora/net-guard/lookalike-allowed").read()
 if "paypa" in kept or len(kept.split()) != 2:
     fail("what is allowed is kept as a name: %r" % kept)
+# An allowed name passes after the same work as any other: the Vault is asked about it too
+if names("allow-name", "arnazon.com"):
+    fail("allow-name, a second")
+before = len(asked)
+if rcode("arnazon.com") is not None or len(asked) != before + 1:
+    fail("an allowed name was passed without the Vault being asked, which its timing would tell")
+# Taken back
+if names("forget-name", "paypa1.com"):
+    fail("forget-name")
+if names("forget-name", "never-allowed.example") != 1:
+    fail("forgetting a name that was not allowed said it did")
+if rcode("paypa1.com") != 3 or rcode("arnazon.com") is not None:
+    fail("forget-name did not take back that name alone")
+if names("forget-all") or os.path.exists(root + "/var/lib/amethystora/net-guard/lookalike-allowed"):
+    fail("forget-all")
+if rcode("arnazon.com") != 3:
+    fail("still allowed after forget-all")
 pending = root + "/run/amethystora/lookalike"
 if not os.listdir(pending) or any("paypa" in open(os.path.join(pending, f)).read() for f in os.listdir(pending)):
     fail("the notice's file")
@@ -572,12 +968,16 @@ python3 "${T}/packets.py" far0 arp 02:66:66:66:66:66 02:00:00:00:00:02
 python3 "${T}/packets.py" far0 dhcp 02:66:66:66:66:66 02:00:00:00:00:02
 python3 "${T}/packets.py" far0 dhcp 02:00:00:00:00:01 02:00:00:00:00:02
 sleep 0.3
-nft list table arp amethystora-guard | grep -q 'counter packets 1 ' || fail "a forged ARP reply was not dropped: $(nft list table arp amethystora-guard)"
-nft list counters table netdev amethystora-guard | grep -q 'packets 1 ' || fail "a forged DHCP offer was not counted: $(nft list ruleset)"
+grep -q 'counter packets 1 ' <<<"$(nft list table arp amethystora-guard)" || fail "a forged ARP reply was not dropped: $(nft list table arp amethystora-guard)"
+grep -q 'packets 1 ' <<<"$(nft list counters table netdev amethystora-guard)" || fail "a forged DHCP offer was not counted: $(nft list ruleset)"
+pin_load || fail "the pin's filters do not load a third time"
+grep -q 'packets 1 ' <<<"$(nft list counter netdev amethystora-guard dhcp_dropped)" || fail "loading the same filters set the count back"
+nft reset counter netdev amethystora-guard dhcp_dropped >/dev/null || fail "the count cannot be started again"
+grep -q 'packets 0 ' <<<"$(nft list counter netdev amethystora-guard dhcp_dropped)" || fail "the count did not start again"
 ip neigh replace 10.0.0.1 lladdr 02:00:00:00:00:01 nud permanent dev eth0
 python3 "${T}/packets.py" far0 arp 02:66:66:66:66:66 02:00:00:00:00:02
 sleep 0.3
-ip neigh show 10.0.0.1 dev eth0 | grep -q '02:00:00:00:00:01 PERMANENT' || fail "the pinned entry changed: $(ip neigh)"
+grep -q '02:00:00:00:00:01 PERMANENT' <<<"$(ip neigh show 10.0.0.1 dev eth0)" || fail "the pinned entry changed: $(ip neigh)"
 rm "${PINNED}/eth0"
 pin_load || fail "the filters do not go"
 [[ -z "$(nft list ruleset)" ]] || fail "filters left with nothing pinned: $(nft list ruleset)"
@@ -587,10 +987,19 @@ mkdir -p "${TUNNEL_CONF%/*}"
 printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TUNNEL_CONF}"
 : >"${STATE}/active"
 send() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b"x", (sys.argv[1], int(sys.argv[2])))' "$1" "$2" 2>/dev/null; }
-tunnel_ruleset away | grep -q 'socket ' && fail "a socket match would load a kernel module on this machine: not loaded"
+grep -q 'socket ' <<<"$(tunnel_ruleset away)" && fail "a socket match would load a kernel module on this machine: not loaded"
 tunnel_load away || fail "the block does not load"
 tunnel_load away || fail "the block does not load twice"
 send 10.0.0.1 53 && fail "a packet left beside the tunnel"
+# The set of virtual devices changes under the table that is in place
+mkdir -p "${NET_SYS}/far1"
+echo 9 >"${NET_SYS}/far1/ifindex"; echo 8 >"${NET_SYS}/far1/iflink"
+tunnel_load away || fail "the set of virtual devices cannot be changed"
+grep -q '"far1"' <<<"$(nft list set inet amethystora-tunnel virtual)" || fail "a new virtual device is not in the set: $(nft list ruleset)"
+send 10.0.0.1 53 && fail "a packet left beside the tunnel after the set changed"
+rm -rf "${NET_SYS}/far1"
+tunnel_load away || fail "a device cannot be taken out of the set"
+grep -q far1 <<<"$(nft list ruleset)" && fail "a device that is gone stays in the set"
 send 10.9.0.1 53 || fail "the tunnel is blocked"
 send 127.0.0.1 9 || fail "the loopback is blocked"
 # The home connection: only its own addresses lift

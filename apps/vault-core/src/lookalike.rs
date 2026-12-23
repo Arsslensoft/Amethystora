@@ -17,7 +17,10 @@ use crate::reports::domain::Psl;
 pub enum Kind {
     /// One edit away, or the site's name beside a word such as `login`
     Medium,
-    /// The same to the eye, or the site's whole name as the front of another
+    /// The site's whole name as the front of another domain. Said, and never held: anyone can put any site's name in front
+    /// of a domain of their own, and a refusal would tell them that there is a login for it.
+    Front,
+    /// The same to the eye
     Strong,
 }
 
@@ -25,6 +28,7 @@ impl Kind {
     pub fn name(self) -> &'static str {
         match self {
             Kind::Medium => "medium",
+            Kind::Front => "front",
             Kind::Strong => "strong",
         }
     }
@@ -89,23 +93,27 @@ impl Sites {
         }
         let registrable = psl.registrable(&name);
         // Under one of the sites' own domains, whether or not the machine has a suffix list to say which that is
-        if self.own.contains(&registrable) || name.match_indices('.').any(|(at, _)| self.own.contains(&name[at + 1..])) {
-            return None;
-        }
+        let own = self.own.contains(&registrable) || name.match_indices('.').any(|(at, _)| self.own.contains(&name[at + 1..]));
         let shown = unicode(&registrable);
         let eye = seen(&shown);
         let (label, suffix) = split(&shown);
         let label: Vec<char> = label.chars().collect();
+        // Every site is looked at, whatever was found already and whether or not the name is one of them: how long the
+        // answer takes says nothing about what was found
         let mut found = None;
         for site in &self.sites {
-            if site.seen == eye || fronts(&name, &registrable, site) {
-                return Some(Kind::Strong);
-            }
-            if found.is_none() && ((site.suffix == suffix && one_edit(&site.label, &label)) || beside_a_word(&site.label, &label)) {
-                found = Some(Kind::Medium);
-            }
+            let same = site.seen == eye;
+            let front = fronts(&name, &registrable, site);
+            let near = (site.suffix == suffix && one_edit(&site.label, &label)) | beside_a_word(&site.label, &label);
+            found = found.max(if same {
+                Some(Kind::Strong)
+            } else if front {
+                Some(Kind::Front)
+            } else {
+                near.then_some(Kind::Medium)
+            });
         }
-        found
+        found.filter(|_| !own)
     }
 }
 
@@ -265,10 +273,13 @@ mod tests {
     }
 
     #[test]
-    fn a_site_in_front_of_another_name_is_strong() {
-        assert_eq!(check("paypal.com.evil.example"), Some(Kind::Strong));
-        assert_eq!(check("mybank.co.uk.signin.attacker.net"), Some(Kind::Strong));
-        assert_eq!(check("accounts.larkspur.example.cdn.example"), Some(Kind::Strong));
+    fn a_site_in_front_of_another_name_is_its_own_kind() {
+        // Never "strong", which is held: whoever owns the domain behind could ask after any site this way
+        assert_eq!(check("paypal.com.evil.example"), Some(Kind::Front));
+        assert_eq!(check("mybank.co.uk.signin.attacker.net"), Some(Kind::Front));
+        assert_eq!(check("accounts.larkspur.example.cdn.example"), Some(Kind::Front));
+        // One of the sites in front of another of them is that other one
+        assert_eq!(check("paypal.com.github.com"), None);
         // A country's own address of the same name is not one
         let psl = Psl::parse("au\ncom.au\ncom\n");
         assert_eq!(Sites::new(["shop.com"], &psl).check("shop.com.au", &psl), None);

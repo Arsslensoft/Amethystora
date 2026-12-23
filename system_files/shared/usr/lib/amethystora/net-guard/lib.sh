@@ -37,6 +37,16 @@ nm() { LC_ALL=C nmcli "$@"; }
 connection_get() { nm --escape no -g "$2" connection show uuid "$1" 2>/dev/null; }
 connection_name() { clean "$(connection_get "$1" connection.id)"; }
 
+# The active connections, "UUID:DEVICE" a line. One look reads them once, into NET_ACTIVE, and every question of it is
+# answered from that.
+active_connections() {
+    if [[ -n "${NET_ACTIVE+read}" ]]; then
+        printf '%s\n' "${NET_ACTIVE}"
+    else
+        nm -t -f UUID,DEVICE connection show --active 2>/dev/null
+    fi
+}
+
 # The device an active saved connection is on, or nothing
 device_of() {
     local line
@@ -45,7 +55,7 @@ device_of() {
         line="${line#*:}"
         [[ "${line}" =~ ${IF_SHAPE} ]] && echo "${line}"
         return 0
-    done < <(nm -t -f UUID,DEVICE connection show --active 2>/dev/null)
+    done < <(active_connections)
 }
 
 # The saved connection active on a device, or nothing
@@ -53,7 +63,7 @@ connection_on() {
     local line
     while IFS= read -r line; do
         [[ "${line#*:}" == "$1" && "${line%%:*}" =~ ${UUID_SHAPE} ]] && { echo "${line%%:*}"; return 0; }
-    done < <(nm -t -f UUID,DEVICE connection show --active 2>/dev/null)
+    done < <(active_connections)
 }
 
 # The saved connection of that name, when exactly one has it
@@ -89,10 +99,12 @@ physical() {
     return 1
 }
 
-# Every device, but the loopback
-devices() {
+# Every device but the loopback and those that are part of another (a container's cable in a bridge), which no packet is
+# ever sent to by name
+own_devices() {
     local path dev
     for path in "${NET_SYS}"/*; do
+        [[ ! -e "${path}/master" ]] || continue
         dev="${path##*/}"
         [[ "${dev}" != lo && "${dev}" =~ ${IF_SHAPE} ]] && echo "${dev}"
     done
@@ -114,6 +126,8 @@ note() { "${SECURITY_CONFIG}" note "$1" "$2" >/dev/null 2>&1 || true; }
 
 PINS="${NET_STATE}/pins"
 PINNED="${NET_RUN}/pinned"
+# The same, kept over a restart: the filters are in place before the first offer of the next start
+PINNED_ON="${NET_STATE}/pinned-on"
 
 # The lines of a pin file that have a shape this program knows: v4 ADDRESS MAC, v6 ADDRESS MAC, dhcp MAC
 pin_lines() {
@@ -170,7 +184,27 @@ pin_ruleset() {
     [[ -z "${netdev}" ]] || printf 'table netdev amethystora-guard {\n    counter dhcp_dropped {}\n%s}\n' "${netdev}"
 }
 
-pin_load() { pin_ruleset | nft -f -; }
+# Loads the filters, and only when they differ from those in place: a reload would set the count of dropped offers back to
+# nothing. An interface made again has another number, and its ingress chain went with the old one.
+pin_load() {
+    local rules stamp file iface index family here=1
+    rules="$(pin_ruleset)" || return 1
+    stamp="${rules}"
+    for file in "${PINNED}"/*; do
+        iface="${file##*/}" index=""
+        [[ -f "${file}" ]] && { read -r index <"${NET_SYS}/${iface}/ifindex"; } 2>/dev/null
+        stamp+=$'\n'"${iface} ${index}"
+    done
+    if [[ -f "${NET_RUN}/pin-loaded" && "$(<"${NET_RUN}/pin-loaded")" == "${stamp}" ]]; then
+        for family in $(sed -n 's/^table \([a-z]*\) amethystora-guard {$/\1/p' <<<"${rules}"); do
+            nft list table "${family}" amethystora-guard >/dev/null 2>&1 || here=0
+        done
+        ((here == 0)) || return 0
+    fi
+    rm -f "${NET_RUN}/pin-loaded"
+    nft -f - <<<"${rules}" || return 1
+    mkdir -p -m 0700 "${NET_RUN}" && printf '%s\n' "${stamp}" >"${NET_RUN}/pin-loaded"
+}
 
 # --- The tunnel's block (N11): one table of its own, rebuilt whole from tunnel.conf and what is connected -----------
 
@@ -216,16 +250,17 @@ tunnel_up() {
 # Every physical interface that has an address beyond its link: "home DEVICE UUID" or "away DEVICE UUID"
 uplinks() {
     local dev uuid
-    for dev in $(devices); do
-        physical "${dev}" || continue
-        [[ -n "$(ip -o addr show dev "${dev}" scope global 2>/dev/null)" ]] || continue
+    # Asked of those that have an address, and not of every device there is
+    while read -r dev; do
+        dev="${dev%%@*}"
+        [[ "${dev}" =~ ${IF_SHAPE} ]] && physical "${dev}" || continue
         uuid="$(connection_on "${dev}")"
         if [[ -n "${uuid}" ]] && is_home "${uuid}"; then
             echo "home ${dev} ${uuid}"
         else
             echo "away ${dev} ${uuid:--}"
         fi
-    done
+    done < <(ip -o addr show scope global 2>/dev/null | awk '!seen[$2]++ { print $2 }')
 }
 
 # home only when something is connected and every physical connection is one named home; else away, no network
@@ -267,6 +302,26 @@ pause_left() {
     if [[ "${until}" =~ ^[0-9]+$ ]] && ((until > now && until - now <= 600)); then echo $((until - now)); else echo 0; fi
 }
 
+# Whether the tunnel needs a name looked up to come up: Tailscale does, and a WireGuard server written as a name. Read
+# from the profile's own file; one that is not found keeps the lookups, so that the tunnel still comes up.
+tunnel_needs_lookups() {
+    local tunnel file
+    tunnel="$(tunnel_setting tunnel)"
+    [[ "${tunnel}" == nm:* ]] || return 0
+    for file in "${NET_ROOT}"/{etc,run,usr/lib}/NetworkManager/system-connections/*.nmconnection; do
+        [[ -f "${file}" ]] && grep -qx "uuid=${tunnel#nm:}" "${file}" || continue
+        # A peer's endpoint that is not an address with a port is a name
+        awk -F= '/^\[/ { peer = /^\[wireguard-peer\./ }
+            peer && $1 ~ /^[ \t]*endpoint[ \t]*$/ {
+                sub(/^[^=]*=[ \t]*/, "")
+                if ($0 !~ /^(([0-9]+\.)+[0-9]+|\[[0-9a-fA-F:.]+(%[^]]*)?\]):[0-9]+[ \t]*$/) named = 1
+            }
+            END { exit !named }' "${file}"
+        return
+    done
+    return 0
+}
+
 # nft lines for the output chain that need a cgroup: written only when it exists, since nft takes none that does
 # not, and a rule left out keeps the traffic in
 cgroup_level() {
@@ -279,6 +334,7 @@ cgroup_level() {
 # reading fails.
 tunnel_ruleset() {
     local state="${1:-}" tunnel iface="" output="" forward="" dev kind list family local_ok resolved="" left elements="" logins="" cgroup
+    local virtual="" link index
     printf 'table %s\ndelete table %s\n' "${TUNNEL_TABLE}" "${TUNNEL_TABLE}"
     if [[ "${state}" != closed ]]; then
         [[ -n "${state}" ]] || state="$(tunnel_state)"
@@ -294,16 +350,19 @@ tunnel_ruleset() {
             forward+="        oifname \"${iface}\" accept"$'\n'"        iifname \"${iface}\" accept"$'\n'
         fi
         # What never leaves the machine by itself: a bridge with no hardware under it, a container's cable. At home
-        # every device with no hardware under it, a VPN of the person's own among them.
-        for dev in $(devices); do
-            physical "${dev}" && continue
+        # every device with no hardware under it, a VPN of the person's own among them. One that is part of another (a
+        # cable in a bridge) is never what a packet is sent to, and is left out: the set stays as small as what is used.
+        for dev in $(own_devices); do
             [[ "${dev}" != "${iface}" ]] || continue
-            if [[ "${state}" == home || -d "${NET_SYS}/${dev}/bridge" ]] ||
-                [[ "$(cat "${NET_SYS}/${dev}/iflink" 2>/dev/null)" != "$(cat "${NET_SYS}/${dev}/ifindex" 2>/dev/null)" ]]; then
-                output+="        oifname \"${dev}\" accept"$'\n'
-                forward+="        oifname \"${dev}\" accept"$'\n'
+            physical "${dev}" && continue
+            link="" index=""
+            { read -r link <"${NET_SYS}/${dev}/iflink"; read -r index <"${NET_SYS}/${dev}/ifindex"; } 2>/dev/null
+            if [[ "${state}" == home || -d "${NET_SYS}/${dev}/bridge" || "${link}" != "${index}" ]]; then
+                virtual+="${virtual:+, }\"${dev}\""
             fi
         done
+        output+="        oifname @virtual accept"$'\n'
+        forward+="        oifname @virtual accept"$'\n'
         if [[ "${state}" == home ]]; then
             while read -r kind dev _; do
                 [[ "${kind}" == home ]] || continue
@@ -315,7 +374,7 @@ tunnel_ruleset() {
                 forward+="        oifname \"${dev}\" accept"$'\n'
             done < <(uplinks)
         elif [[ "${local_ok}" == yes ]]; then
-            for dev in $(devices); do
+            for dev in $(own_devices); do
                 physical "${dev}" || continue
                 list="$(local_subnets "${dev}" 4 | paste -sd,)"
                 output+="        oifname \"${dev}\" ip daddr { 224.0.0.0/24${list:+,${list}} } accept"$'\n'
@@ -325,7 +384,7 @@ tunnel_ruleset() {
         fi
         if [[ -d "${CGROUPS}/${RESOLVED_CGROUP}" ]]; then
             resolved="socket cgroupv2 level $(cgroup_level "${RESOLVED_CGROUP}") \"${RESOLVED_CGROUP}\" meta l4proto { tcp, udp } th dport"
-            tunnel_up || output+="        ${resolved} { 53, 853 } accept"$'\n'
+            tunnel_up || ! tunnel_needs_lookups || output+="        ${resolved} { 53, 853 } accept"$'\n'
         fi
         left="$(pause_left)"
         if ((left > 0)); then
@@ -338,6 +397,8 @@ tunnel_ruleset() {
         fi
     fi
     printf 'table %s {\n' "${TUNNEL_TABLE}"
+    [[ -z "${virtual}" ]] || virtual="        elements = { ${virtual} }"$'\n'
+    printf '    set virtual {\n        type ifname\n%s    }\n' "${virtual}"
     printf '    set pause_ports {\n        type inet_service\n        flags timeout\n%s    }\n' "${elements}"
     [[ -z "${logins}" ]] || printf '    set login {\n        type cgroupsv2\n        flags timeout\n        elements = { %s }\n    }\n' "${logins}"
     cat <<NFT
@@ -356,13 +417,36 @@ ${forward}    }
 NFT
 }
 
-# Loads the table for the state now. When that fails, the closed one: the block never fails open.
-tunnel_load() {
-    local rules
-    rules="$(tunnel_ruleset "${1:-}")" && nft -f - <<<"${rules}" && return 0
-    echo "The tunnel's rules could not be loaded: everything but the loopback and address setup is blocked." >&2
+# The closed table: nothing but address setup and the loopback gets out
+tunnel_close() {
+    rm -f "${NET_RUN}/tunnel-loaded"
     tunnel_ruleset closed | nft -f -
+}
+
+# Loads the table for the state now. Where only the virtual devices differ from the one loaded, their set alone is
+# changed. When loading fails, the closed table: the block never fails open. 1: closed; 2: not even that loaded.
+tunnel_load() {
+    local rules rest elements
+    if rules="$(tunnel_ruleset "${1:-}")"; then
+        rest="$(sed '/^    set virtual {$/,/^    }$/{/elements =/d}' <<<"${rules}")"
+        elements="$(sed -n '/^    set virtual {$/,/^    }$/s/^ *elements = { \(.*\) }$/\1/p' <<<"${rules}")"
+        if [[ -f "${NET_RUN}/tunnel-loaded" && "$(<"${NET_RUN}/tunnel-loaded")" == "${rest}" ]]; then
+            {
+                echo "flush set ${TUNNEL_TABLE} virtual"
+                [[ -z "${elements}" ]] || echo "add element ${TUNNEL_TABLE} virtual { ${elements} }"
+            } | nft -f - 2>/dev/null && return 0
+        fi
+        if nft -f - <<<"${rules}"; then
+            mkdir -p -m 0700 "${NET_RUN}" && printf '%s\n' "${rest}" >"${NET_RUN}/tunnel-loaded"
+            return 0
+        fi
+    fi
+    echo "The tunnel's rules could not be loaded: everything but the loopback and address setup is blocked." >&2
+    tunnel_close || return 2
     return 1
 }
 
-tunnel_lift_all() { printf 'table %s\ndelete table %s\n' "${TUNNEL_TABLE}" "${TUNNEL_TABLE}" | nft -f -; }
+tunnel_lift_all() {
+    rm -f "${NET_RUN}/tunnel-loaded"
+    printf 'table %s\ndelete table %s\n' "${TUNNEL_TABLE}" "${TUNNEL_TABLE}" | nft -f -
+}

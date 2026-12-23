@@ -89,6 +89,8 @@ case "${PHASE}" in
     check "armed once started up" wait_for 60 test -e /run/amethystora/adapter-hold/armed
     # QEMU's adapter answers to two drivers: the first of them to load takes it, and cdc_subset gives it an address of its own
     modprobe cdc_ether
+    # An adapter a run before let go is a known one
+    rm -f /var/lib/amethystora/adapter-hold/known
     lock
     next '{"plug": ["nic"]}'
     ;;

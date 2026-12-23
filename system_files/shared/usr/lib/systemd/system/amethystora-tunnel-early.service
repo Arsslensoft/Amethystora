@@ -1,8 +1,10 @@
 [Unit]
-Description=Amethystora's tunnel block, before the network comes up
+Description=Amethystora's tunnel block and router pin, before the network comes up
 Documentation=file:///usr/share/amethystora/manual/network-security.md
-# Enabled only while the tunnel is on: the block is in place before NetworkManager brings anything up
-ConditionPathExists=/etc/amethystora/tunnel.conf
+# Enabled only while the router is pinned or the tunnel is on: the block and the router's filters are in place before
+# NetworkManager brings anything up
+ConditionPathExists=|/etc/amethystora/tunnel.conf
+ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on
 # No default dependencies: network-pre.target comes before basic.target on some machines, and this comes before it
 DefaultDependencies=no
 After=local-fs.target systemd-tmpfiles-setup.service systemd-resolved.service
@@ -12,6 +14,8 @@ Wants=network-pre.target
 
 [Service]
 Type=oneshot
+# NetworkManager waits for this: never for long
+TimeoutStartSec=15
 ExecStart=/usr/libexec/amethystora-net-hold early
 ProtectSystem=strict
 ReadWritePaths=/run

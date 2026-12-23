@@ -4,13 +4,23 @@
 systemd-resolved asks every socket in /run/systemd/resolve.hook/ about a name before it sends anything
 (io.systemd.Resolve.Hook). This one asks the open Vault, which alone compares, and refuses the lookup when the name is
 the same to the eye as one of its sites. It never waits longer than 50 ms, and whatever goes wrong lets the lookup pass:
-resolved passes it too when this is not there. No name is written or logged; "Allow this name" keeps a salted hash.
+resolved passes it too when this is not there. A Vault that did not answer is not asked again for two seconds. A hold
+that hangs is ended by systemd's watchdog after one second. No name is written or logged; "Allow this name" keeps a
+salted hash.
+
+A refusal can be seen by whoever caused the lookup, so it tells them there is a login for the site the name imitates.
+Two things keep that small: a site's name in front of another domain is never held (the guard's detector says it), and
+nothing is held while more than one person's account has a session. A name that passes is answered after the same work
+whether the Vault knew it or not.
 
   amethystora-lookalike-hold serve          the service
   amethystora-lookalike-hold allow ID       the name a notice was about
-  amethystora-lookalike-hold allow-name NAME
+  amethystora-lookalike-hold allow-name     the name on standard input: a command line goes to the journal with sudo
+  amethystora-lookalike-hold forget-name    the same, taken back
+  amethystora-lookalike-hold forget-all     every allowed name
 """
 
+import ctypes
 import hashlib
 import json
 import os
@@ -31,6 +41,8 @@ VAULT = ROOT + "/run/amethystora/vault.sock"
 MARKER = ROOT + "/run/amethystora-vault/open"
 ALLOWED = ROOT + "/var/lib/amethystora/net-guard/lookalike-allowed"
 PENDING = ROOT + "/run/amethystora/lookalike"
+# The tests' stand-in for logind: a file a session, holding "UID CLASS". The service itself asks libsystemd
+STAND_IN_SESSIONS = ROOT + "/run/systemd/sessions"
 SYSTEMCTL = os.environ.get("AMETHYSTORA_NET_SYSTEMCTL", "systemctl")
 
 DEADLINE = 0.05
@@ -39,6 +51,11 @@ MOST_CLIENTS = 64
 MOST_ALLOWED = 1000
 # A verdict is kept this long, so that the two or three lookups of one name ask the Vault once
 REMEMBER = 10.0
+# After the Vault did not answer, everything passes for this long, so that a slow one does not slow lookup after lookup
+QUIET = 2.0
+# The watchdog while lookups come, and how long without one before it is taken off
+WATCH = 1.0
+IDLE = float(os.environ.get("AMETHYSTORA_NET_IDLE") or 10) if ROOT else 10.0
 NAME = re.compile(r"[^\x00-\x20\x7f/\\]{1,253}")
 
 
@@ -79,6 +96,53 @@ def keep(salt, hashes):
     os.replace(temporary, ALLOWED)
 
 
+def logind_sessions():
+    """Every login session as (uid, class), from libsystemd's sd-login"""
+    logind = ctypes.CDLL("libsystemd.so.0")
+    free = ctypes.CDLL(None).free
+    free.argtypes, free.restype = [ctypes.c_void_p], None
+    logind.sd_get_sessions.argtypes = [ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))]
+    logind.sd_session_get_uid.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+    logind.sd_session_get_class.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+
+    def read():
+        listed = ctypes.POINTER(ctypes.c_void_p)()
+        count = logind.sd_get_sessions(ctypes.byref(listed))
+        if count < 0:
+            raise OSError(-count, "sd_get_sessions")
+        found = []
+        try:
+            for at in range(count):
+                uid, kind = ctypes.c_uint32(), ctypes.c_void_p()
+                # One that ended meanwhile answers neither
+                if logind.sd_session_get_uid(listed[at], ctypes.byref(uid)) >= 0 and \
+                        logind.sd_session_get_class(listed[at], ctypes.byref(kind)) >= 0:
+                    found.append((uid.value, ctypes.string_at(kind).decode("ascii", "replace")))
+                    free(kind)
+        finally:
+            for at in range(count):
+                free(listed[at])
+            free(listed)
+        return found
+
+    return read
+
+
+def stand_in_sessions():
+    found = []
+    for one in os.listdir(STAND_IN_SESSIONS) if os.path.isdir(STAND_IN_SESSIONS) else []:
+        with open(os.path.join(STAND_IN_SESSIONS, one), encoding="ascii") as file:
+            uid, kind = file.read(64).split()
+        found.append((int(uid), kind))
+    return found
+
+
+def persons(sessions):
+    """How many people's accounts have a session. A greeter is nobody's; a lingering account's manager is somebody's,
+    whose programs look names up as anyone's do"""
+    return len({uid for uid, kind in sessions if uid >= 1000 and uid != 65534 and not kind.startswith("greeter")})
+
+
 def ask_vault(name):
     """The accounts for which the name is a strong lookalike; none on any trouble or after 50 ms"""
     end = time.monotonic() + DEADLINE
@@ -106,7 +170,21 @@ def ask_vault(name):
 class Hold:
     def __init__(self):
         self.verdicts = {}
+        self.quiet_until = 0.0
         self.read_allowed()
+        try:
+            self.sessions = stand_in_sessions if ROOT else logind_sessions()
+        except (OSError, AttributeError):
+            # Who is logged in cannot be told: nothing is held
+            self.sessions = None
+
+    def crowded(self):
+        """Whether more than one person has a session, or it cannot be told: a refusal could then answer one person
+        about another's sites"""
+        try:
+            return self.sessions is None or persons(self.sessions()) > 1
+        except (OSError, ValueError):
+            return True
 
     def read_allowed(self):
         self.salt, self.allowed = salted()
@@ -128,19 +206,25 @@ class Hold:
             self.read_allowed()
             self.verdicts.clear()
         hashed = digest(self.salt, name)
-        if hashed in self.allowed:
-            return []
         now = time.monotonic()
         kept = self.verdicts.get(hashed)
-        if kept and now - kept[0] < REMEMBER:
-            return kept[1]
-        uids = ask_vault(name)
-        if uids is None:
+        fresh = not (kept and now - kept[0] < REMEMBER)
+        if fresh and now < self.quiet_until:
             return []
-        if len(self.verdicts) >= 1024:
-            self.verdicts.clear()
-        self.verdicts[hashed] = (now, uids)
-        if uids:
+        uids = ask_vault(name) if fresh else kept[1]
+        if uids is None:
+            self.quiet_until = time.monotonic() + QUIET
+            return []
+        if fresh:
+            if len(self.verdicts) >= 1024:
+                self.verdicts.clear()
+            self.verdicts[hashed] = (now, uids)
+        # Done for every name, whatever the Vault said: an allowed or crowded pass takes what any other pass takes
+        crowded = self.crowded()
+        allowed = hashed in self.allowed
+        if crowded or allowed or not uids:
+            return []
+        if fresh:
             self.say(uids, hashed)
         return uids
 
@@ -185,6 +269,50 @@ class Hold:
         return {"parameters": {}}
 
 
+class Watchdog:
+    """systemd's watchdog, armed only while lookups come. A hang while one is answered ends the service, and resolved then
+    passes the lookup; an idle service blocks without a timer"""
+
+    def __init__(self):
+        path = os.environ.get("NOTIFY_SOCKET", "")
+        self.path = "\0" + path[1:] if path.startswith("@") else path
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK) if path else None
+        self.armed = False
+        self.last = self.pinged = 0.0
+
+    def tell(self, state):
+        try:
+            if self.socket:
+                self.socket.sendto(state.encode(), self.path)
+        except OSError:
+            pass
+
+    def ready(self):
+        self.tell("READY=1\nWATCHDOG_USEC=0")
+
+    def busy(self):
+        """Something came: the watchdog is on before it is looked at"""
+        self.last = time.monotonic()
+        if not self.armed:
+            self.armed, self.pinged = True, self.last
+            self.tell(f"WATCHDOG=1\nWATCHDOG_USEC={int(WATCH * 1000000)}")
+        self.alive()
+
+    def alive(self):
+        now = time.monotonic()
+        if self.armed and now - self.pinged >= WATCH / 4:
+            self.pinged = now
+            self.tell("WATCHDOG=1")
+
+    def wait(self):
+        """How long the loop may wait: for ever when disarmed"""
+        if self.armed and time.monotonic() - self.last >= IDLE:
+            self.armed = False
+            self.tell("WATCHDOG_USEC=0")
+        self.alive()
+        return WATCH / 3 if self.armed else None
+
+
 def peer_uid(client):
     pid, uid, gid = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     return uid
@@ -219,6 +347,8 @@ def serve():
     os.chmod(made, 0o666)
     server.listen(32)
     os.rename(made, HOOK)
+    watchdog = Watchdog()
+    watchdog.ready()
     server.setblocking(False)
     stop_read, stop_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     signal.set_wakeup_fd(stop_write)
@@ -237,9 +367,10 @@ def serve():
 
     try:
         while True:
-            for key, _ in watched.select():
+            for key, _ in watched.select(watchdog.wait()):
                 if key.data == "stop":
                     return
+                watchdog.busy()
                 if key.data == "server":
                     try:
                         client, _ = server.accept()
@@ -287,6 +418,10 @@ def allow(hashed, salt, hashes):
         keep(salt, [*sorted(hashes), hashed])
 
 
+def name_from_input():
+    return normal(sys.stdin.readline(512).strip())
+
+
 def main(argv):
     if argv == ["serve"]:
         serve()
@@ -304,9 +439,25 @@ def main(argv):
         allow(hashed, salt, hashes)
         print("Allowed.")
         return 0
-    if len(argv) == 2 and argv[0] == "allow-name" and normal(argv[1]):
-        allow(digest(salt, normal(argv[1])), salt, hashes)
+    if argv == ["allow-name"] and (name := name_from_input()):
+        allow(digest(salt, name), salt, hashes)
         print("Allowed.")
+        return 0
+    if argv == ["forget-name"] and (name := name_from_input()):
+        hashed = digest(salt, name)
+        if hashed not in hashes:
+            print("That name was not allowed.", file=sys.stderr)
+            return 1
+        keep(salt, sorted(hashes - {hashed}))
+        print("Taken back.")
+        return 0
+    if argv == ["forget-all"]:
+        for file in (ALLOWED, ALLOWED + ".new"):
+            try:
+                os.unlink(file)
+            except FileNotFoundError:
+                pass
+        print("No name is allowed any more.")
         return 0
     print(__doc__, file=sys.stderr)
     return 64
