@@ -1,7 +1,9 @@
 # On the network
 
 What your browsers may install and send, who sees the names you look up, how networks tell this machine apart, and the
-inspection of its connections. Each section says whether its part is on or off as the image ships it.
+inspection of its connections. Each section says whether its part is on or off as the image ships it. To test the network
+you are on, and to see the proxies, certificate authorities and switched-off checks on this computer, see
+[Is this network safe to use?](network-check.md).
 
 Which hosts each app reaches, and asking before an app connects, have [a page of their own](outbound.md).
 

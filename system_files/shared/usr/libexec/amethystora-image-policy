@@ -21,6 +21,8 @@
 #                  login in it: the image can be read by anyone who can download it
 #   dns            servers=ADDRESS#NAME ...: every lookup over DNS-over-TLS to the company's resolvers, as
 #                  `ame security dns on custom` does it
+#   trust/NAME.pem certificate authorities the organisation trusts, one or more certificates each and nothing else:
+#                  trusted by the image, and expected by `ame security trust` and the security watcher
 #   flatpak-remotes/NAME.flatpakrepo, with NAME.fingerprint beside it: a system Flatpak remote of the company's,
 #                  https only, whose key has to be the fingerprint given; setup.json may then name its apps
 #   vpn/NAME.nmconnection, and the CA certificates it names in /etc/pki/amethystora-vpn: a NetworkManager VPN or
@@ -142,8 +144,8 @@ for file in "${DIR}"/* "${DIR}"/.[!.]*; do
             [[ "${file##*/}" == *.md || "${file##*/}" == .gitkeep || (-f "${file}" && ! -L "${file}") ]] ||
                 problems+=("${file##*/} is not a plain file")
             ;;
-        flatpak-remotes | vpn) [[ -d "${file}" && ! -L "${file}" ]] || problems+=("${file##*/} is not a folder") ;;
-        *) problems+=("${file##*/} is not one of agent.conf, security, hardening, desktop.json, updates, proxy, dns, flatpak-remotes and vpn") ;;
+        flatpak-remotes | vpn | trust) [[ -d "${file}" && ! -L "${file}" ]] || problems+=("${file##*/} is not a folder") ;;
+        *) problems+=("${file##*/} is not one of agent.conf, security, hardening, desktop.json, updates, proxy, dns, flatpak-remotes, vpn and trust") ;;
     esac
 done
 lines() { grep -vE '^[[:space:]]*(#|$)' "$1" | tr -d '\r'; }
@@ -261,6 +263,23 @@ if [[ -f "${DIR}/proxy" ]]; then
         esac
     done < <(lines "${DIR}/proxy")
     [[ -n "${PROXY_HTTP}${PROXY_HTTPS}" ]] || problems+=("proxy names no http= or https= proxy")
+fi
+
+AUTHORITIES=()
+if [[ -d "${DIR}/trust" ]]; then
+    for file in "${DIR}/trust"/*; do
+        [[ -e "${file}" ]] || continue
+        name="${file##*/}"
+        [[ "${name}" != *.md && "${name}" != .gitkeep ]] || continue
+        if [[ ! "${name}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(pem|crt)$ || ! -f "${file}" || -L "${file}" ]]; then
+            problems+=("trust: ${name} is not a .pem or .crt file with a plain name")
+        elif grep -q 'PRIVATE KEY' "${file}" || ! openssl x509 -noout -in "${file}" 2>/dev/null ||
+            tr -d '\015' <"${file}" | grep -qvE '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]*)$'; then
+            problems+=("trust: ${name} is not certificates alone")
+        else
+            AUTHORITIES+=("${name}")
+        fi
+    done
 fi
 
 declare -a DNS=()
@@ -522,6 +541,23 @@ if [[ -n "${PROXY_HTTP}${PROXY_HTTPS}" ]]; then
         [[ -z "${PROXY_IGNORE}" ]] || printf 'no_proxy=%s\nNO_PROXY=%s\n' "${PROXY_IGNORE}" "${PROXY_IGNORE}"
     } >"${ENVIRONMENT}"
     said+=("the proxy${PROXY_HTTP:+ ${PROXY_HTTP}}${PROXY_HTTPS:+ ${PROXY_HTTPS}}$([[ "${PROXY_LOCK}" == yes ]] && echo ", locked")")
+fi
+# The organisation's authorities: into the system's anchors, and their fingerprints where no running machine can
+# change them (amethystora-net-config and the reader treat them as expected)
+EXPECTED="${ROOT}/usr/share/amethystora/trust.d/policy"
+rm -f "${EXPECTED}" "${ROOT}"/etc/pki/ca-trust/source/anchors/image-policy-*
+if [[ ${#AUTHORITIES[@]} -gt 0 ]]; then
+    mkdir -p "${ROOT}/etc/pki/ca-trust/source/anchors" "${EXPECTED%/*}"
+    for name in "${AUTHORITIES[@]}"; do
+        install -m 0644 -- "${DIR}/trust/${name}" "${ROOT}/etc/pki/ca-trust/source/anchors/image-policy-${name}" ||
+            die "trust: ${name} could not be written."
+        while IFS= read -r block; do
+            printf '%s\n' "${block}" | tr '|' '\n' | openssl x509 -outform der 2>/dev/null | sha256sum | cut -d' ' -f1 >>"${EXPECTED}"
+        done < <(tr -d '\015' <"${DIR}/trust/${name}" | awk '/BEGIN CERTIFICATE/ { block = "" } { block = block $0 "|" }
+            /END CERTIFICATE/ { print block }')
+    done
+    [[ -n "${ROOT}" ]] || update-ca-trust || die "trust: the certificate bundles could not be rebuilt."
+    said+=("${#AUTHORITIES[@]} certificate authorities")
 fi
 glib-compile-schemas "${SCHEMAS}" || die "The image's schemas do not take the desktop's settings."
 # GNOME Shell reads an extension's own compiled schemas first (build-gnome-extensions.sh): none of the settings above

@@ -158,3 +158,5 @@ stop me committing an api key by mistake	manual/developer-tools#stop-a-secret-be
 my build fails here but works on the other computer	manual/developer-tools#why-wont-it-work-here|playbook/wont-work-here#*|ame/dev/doctor
 save the database before i run a migration	manual/dev-services#saved-states|manual/developer-tools#saved-states-of-a-database|knowledge/dev#the-developer-images-tools|ame/dev/service
 use my work email for commits in the work folder	manual/developer-tools#the-right-name-on-every-commit|ame/dev/identity
+is this wifi network safe to use	manual/network-check#*|skill/amethystora/security#the-network|ame/security/network
+who can read my https traffic with their own certificate	manual/network-check#*|ame/security/trust|skill/amethystora/security#the-network

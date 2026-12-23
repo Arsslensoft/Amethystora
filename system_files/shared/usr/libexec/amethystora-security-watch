@@ -3022,7 +3022,7 @@ network_status() {
 # next one that does not); "off" there means what it found is unread, which it has said already.
 WATCHED_CHECKS='["signed-updates","lockdown","automatic-updates","audit-log","audit-rules","fail2ban",
 "firewall","network","image-settings","rootkit","virus-scan-schedule","settings-audit","security-watcher","selinux",
-"duress-password","empower"]'
+"duress-password","empower","wifi-profiles"]'
 
 # Whether a switch's own command made a change since the last run (amethystora-security-config note), for any
 # of the names given: then that change was the person at the machine, and is recorded rather than said
@@ -3319,7 +3319,7 @@ duress_status() {
 READER=/usr/libexec/amethystora-security-reader
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_READER:-}" ]] && READER="${AMETHYSTORA_WATCH_READER}"
 # Each switch read this way, and the reader's mode for it
-declare -A READERS=([APP_PERMISSIONS]=app-permissions [DEV_HOOKS]=dev-hooks [AGENT_CONFIG]=agent-config)
+declare -A READERS=([APP_PERMISSIONS]=app-permissions [DEV_HOOKS]=dev-hooks [AGENT_CONFIG]=agent-config [NET_PROXY]=net-proxy [NET_TRUST]=net-trust [NET_CHECKS]=net-checks)
 ACTIVE_FOR=86400
 ACCOUNT_TACTICS=" Persistence Execution Collection Credential-Access Privilege-Escalation Stealth Defense-Impairment Command-and-Control "
 
@@ -3450,6 +3450,55 @@ read_accounts() {
         mkdir -p -m 0700 "${seen%/*}"
         cut -d$'\x1f' -f1 <<<"${out}" | grep . >"${seen}"
     done < <(accounts)
+}
+
+# The machine's half of the proxy, authority and switched-off checks (NET_PROXY, NET_TRUST, NET_CHECKS,
+# amethystora-net-config): the system's files, read as root and said to the administrators, as the readers' modes are
+# said to their account. A mode that did not finish keeps what it saw last.
+NET_CONFIG=/usr/libexec/amethystora-net-config
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET_CONFIG:-}" ]] && NET_CONFIG="${AMETHYSTORA_WATCH_NET_CONFIG}"
+read_net_machine() {
+    local key mode modes="" out seen first id level tactic text allow cut
+    for key in NET_PROXY NET_TRUST NET_CHECKS; do
+        mode="${READERS[${key}]}"
+        if [[ "${SETTING[${key}]:-off}" == off ]]; then
+            rm -f "${STATE}/machine-${mode}.seen"
+        else
+            modes+="${modes:+,}${mode}"
+        fi
+    done
+    [[ -n "${modes}" ]] || return 0
+    out="$(timeout 60 "${NET_CONFIG}" machine "${modes}" 2>/dev/null | head -c 4194304 |
+        jq -Rrc 'fromjson? | select(type == "object" and (.mode | type == "string"))
+            | [.mode, (.id // ""), (.level // "normal"), (.tactic // "-"), (.text // ""), (.allow // ""), (.done // "")]
+            | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")')"
+    for key in NET_PROXY NET_TRUST NET_CHECKS; do
+        mode="${READERS[${key}]}"
+        [[ ",${modes}," == *",${mode},"* ]] || continue
+        if ! awk -F $'\x1f' -v m="${mode}" '$1 == m && $7 == "yes" { found = 1 } END { exit !found }' <<<"${out}"; then
+            # As for an account's reader: the second run in a row that did not finish is said, once
+            cut="$(cat "${STATE}/machine-${mode}.cut" 2>/dev/null)"
+            [[ "${cut}" =~ ^[0-9]+$ ]] || cut=0
+            echo "$((cut + 1))" >"${STATE}/machine-${mode}.cut"
+            [[ "${cut}" -eq 1 ]] &&
+                add normal "${mode}" - "Defense Impairment" "The system's half of the ${mode} check did not finish twice running, so what it reads is not being checked"
+            continue
+        fi
+        rm -f "${STATE}/machine-${mode}.cut"
+        seen="${STATE}/machine-${mode}.seen"
+        first=false
+        [[ -e "${seen}" ]] || first=true
+        MODE="${SETTING[${key}]}"
+        while IFS=$'\x1f' read -r _ id level tactic text allow _; do
+            [[ -n "${id}" && "${first}" == false ]] && ! grep -qxF -- "${id}" "${seen}" || continue
+            [[ "${level}" =~ ^(critical|normal|quiet)$ ]] || level=normal
+            [[ "${ACCOUNT_TACTICS}" == *" ${tactic// /-} "* ]] || tactic=-
+            [[ -n "${allow}" ]] && allowed "${mode}" "${allow}" && { level=quiet; ALLOWED_HIT=1; }
+            add "${level}" "${mode}" - "${tactic}" "${text}" ${allow:+"allow=${allow}"}
+        done < <(grep -F -- "${mode}"$'\x1f' <<<"${out}")
+        MODE=on
+        awk -F $'\x1f' -v m="${mode}" '$1 == m && $2 != "" { print $2 }' <<<"${out}" >"${seen}"
+    done
 }
 
 # --- Installed apps against their updates ------------------------------------------------------------------------
@@ -3817,6 +3866,7 @@ for key in "${!READERS[@]}"; do
 done
 [[ "${SETTING[APP_INTEGRITY]:-off}" == off ]] && rm -f "${STATE}/integrity.seen"
 timed APP_INTEGRITY switched APP_INTEGRITY read_integrity
+timed NET_CONFIG read_net_machine
 [[ "${SETTING[PLUGINS]:-off}" == off ]] && rm -f "${STATE}/plugins.seen"
 timed PLUGINS switched PLUGINS read_plugins
 

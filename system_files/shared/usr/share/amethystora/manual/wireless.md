@@ -29,6 +29,9 @@ To join a network, open the menu at the top right and press the arrow beside Wi-
 
 Nearly every Wi-Fi card works without anything to install.
 
+`ame security wifi` lists the saved networks your computer joins by itself or calls out by name, and
+[Is this network safe to use?](network-check.md) tests the one you are on.
+
 ### Broadcom cards without a driver
 
 A few of Broadcom's (the BCM4360, 4352 and 43142, in older MacBooks and some laptops) have no driver on Amethystora. The

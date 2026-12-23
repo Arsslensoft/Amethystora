@@ -818,6 +818,18 @@ desktop file of the account's is read. No host or address goes to the journal. T
 by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
 queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.
 
+**What a network is trusted with** (`lib/amethystora/netconf`, `ame security wifi|trust|checks|proxy|network check`):
+the account's settings are read by `amethystora-security-reader.d/{net-proxy,net-trust,net-checks}` (keys `NET_PROXY`,
+`NET_TRUST`, `NET_CHECKS`), the system's by `amethystora-net-config machine`, which the watcher runs as root. Keep these:
+every file is opened without following a link at any step and a link is said; sizes and counts are bounded; nothing read
+is run; no login in an address is printed, hashed into an id or stored (`redact()`); NSS stores are read as bytes into
+memory with `_sqlite3`, never opened in place; the three modes together stay under 200 ms an account (no `json`, `hashlib`
+or `sqlite3` import on a run that finds nothing; the modules are compiled at build). `amethystora-network-check` contacts
+only the local network, fedoraproject.org and ghcr.io, only when a person starts it, and never says "safe". Its probe
+(`amethystora-network-probe`, pkexec, `org.amethystora.netcheck.probe`) takes no argument and becomes nobody before it
+sends or reads a byte. Saved networks' names are left out of the report run as root, so that none reaches the watcher's
+history. `test-net-config.sh`, `test-net-check.py`.
+
 **The locked session** (`plans/done/PLAN-locked-session.md`): the system disk cannot close while the
 session is only locked, so two things come close. `ame security usb locked`, USB protection's third state
 beside `off` and `on`, is GNOME's own lock-screen USB protection: gnome-settings-daemon's plugin, in every

@@ -89,6 +89,13 @@
   adapter plugged in while locked is held until the unlock (`ame security adapter-hold`). Turning any of
   these looser is the user's; never get past a refused host key by editing `known_hosts` or the SSH config.
 
+What the computer trusts a network with, read-only and safe to run: `ame security trust` (certificate authorities
+beyond the image's), `ame security checks` (tools told to skip certificate or host-key checks), `ame security proxy`
+(every proxy setting). `ame security wifi` lists saved networks joined anywhere or without a check of the server.
+`ame security network check` tests the network the machine is on and is the user's to start: it contacts
+fedoraproject.org and ghcr.io. Never call a network safe: repeat what it tested, found and could not test.
+`ame security wifi fix NAME` and `ame security checks fix ID` change settings, and are the user's to run.
+
 ## Logins
 
 - Fingerprint login is already on in the image's PAM setup: a finger enrolled with `ame security
