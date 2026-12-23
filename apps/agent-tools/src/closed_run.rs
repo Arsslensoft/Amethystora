@@ -786,6 +786,9 @@ fn say_phase(request: &Request, net: Net, options: &Options) -> String {
         Net::List => "HTTPS to code hosts and package registries only".into(),
         Net::Slow(name) => format!("a slow network ({name})"),
     };
+    // A port handed through is a service of this computer the program does reach: it is said
+    let ports: Vec<String> = options.local.iter().map(u16::to_string).collect();
+    let network = if ports.is_empty() { network } else { format!("{network}, and this computer's port {}", ports.join(", ")) };
     format!("Closed run: it can write {}; {home}; {network}.", clean(&folder, 200))
 }
 
