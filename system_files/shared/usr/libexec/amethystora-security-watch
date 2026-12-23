@@ -35,6 +35,8 @@
 # off, record (to the history, without a notification) or on. The watcher as a whole is WATCHER.
 #
 #   amethystora-security-watch           one run (amethystora-security-watch.service)
+#   amethystora-security-watch --part net
+#                                        the network part alone (amethystora-security-watch-net.service)
 #   amethystora-security-watch --show    what is unread, then the end of the history
 #   amethystora-security-watch --seen    mark everything read
 #   amethystora-security-watch --keys    the audit keys it reads, for `ame security events`
@@ -82,6 +84,8 @@ AUDIT_OWN=" exec-watch agent-clis credentials decoy injection "
 # The most different things one key says in a run; what comes past it is counted in one finding of its own
 AUDIT_CAP=300
 TEXT=/usr/libexec/amethystora-security-text
+# What tells a fire drill's findings from real ones; absent, nothing is taken for a drill
+[[ -r /usr/libexec/amethystora-drill-mark ]] && source /usr/libexec/amethystora-drill-mark
 
 [[ "${EUID}" -eq 0 || "${1:-}" == --keys ]] || { echo "${0##*/} needs root." >&2; exit 77; }
 
@@ -113,18 +117,31 @@ case "${1:-}" in
         (IFS='|'; echo "${AUDIT_KEYS[*]}")
         exit 0
         ;;
+    --part)
+        [[ "${2:-}" == net ]] || { echo "usage: ${0##*/} --part net" >&2; exit 64; }
+        ;;
     "") ;;
     *)
-        echo "usage: ${0##*/} [--show | --seen | --keys]" >&2
+        echo "usage: ${0##*/} [--show | --seen | --keys | --part net]" >&2
         exit 64
         ;;
 esac
+# The part run alone, or empty for a whole run
+PART="${2:-}"
 
 # Everything written here is root's alone, apart from status.json, which says so where it is written
 umask 077
 mkdir -p -m 0755 "${STATE}"
+# One run at a time, the whole or a part of it: two would write the same history and seen lists. flock keeps the lock
+# itself and closes it for the run (-o), so that no program the run starts as an account can hold it.
+if [[ -z "${AMETHYSTORA_WATCH_LOCKED:-}" ]]; then
+    wait=()
+    [[ -z "${PART}" ]] || wait=(-w 300 -E 0)
+    AMETHYSTORA_WATCH_LOCKED=1 exec flock -o "${wait[@]}" "${STATE}/run.lock" "${BASH}" "$0" "$@"
+fi
+unset AMETHYSTORA_WATCH_LOCKED
 # A run that was cut short left checkpoints it never committed: what it read is read again
-rm -f "${STATE}"/*.checkpoint.new
+[[ -n "${PART}" ]] || rm -f "${STATE}"/*.checkpoint.new
 NOW="$(date +%s)"
 LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 [[ "${LAST_RUN}" =~ ^[0-9]+$ ]] || LAST_RUN=""
@@ -132,17 +149,18 @@ LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 # runs in a row that did not finish are counted (UNFINISHED), said, and from the second the snapshots they could not get
 # through are passed over, so that the watcher cannot stay stuck on them and blind to what comes after
 UNFINISHED=0
-STARTED="$(cat "${STATE}/run-started" 2>/dev/null || true)"
+STARTED=""
+[[ -n "${PART}" ]] || STARTED="$(cat "${STATE}/run-started" 2>/dev/null || true)"
 FINISHED="$(cat "${STATE}/run-finished" 2>/dev/null || true)"
 if [[ "${STARTED}" =~ ^[0-9]+$ && ( ! "${FINISHED}" =~ ^[0-9]+$ || "${FINISHED}" -lt "${STARTED}" ) ]]; then
     UNFINISHED="$(cat "${STATE}/unfinished" 2>/dev/null || echo 0)"
     [[ "${UNFINISHED}" =~ ^[0-9]+$ ]] || UNFINISHED=0
     UNFINISHED=$((UNFINISHED + 1))
     echo "${UNFINISHED}" >"${STATE}/unfinished"
-else
+elif [[ -z "${PART}" ]]; then
     rm -f "${STATE}/unfinished"
 fi
-echo "${NOW}" >"${STATE}/run-started"
+[[ -n "${PART}" ]] || echo "${NOW}" >"${STATE}/run-started"
 
 # Every part of this is a switch in /etc/amethystora/security.conf, read once: off, it is not read at all;
 # record, what it finds goes to the history without a notification; on, it is said. WATCHER=off stops the
@@ -203,6 +221,12 @@ add() {
     done
     # What the owner allowed is kept, marked, and builds no chain of steps (CHAINS)
     [[ "${ALLOWED_HIT}" == 1 ]] && { facts+=(--arg allowed yes); step=""; }
+    # One of `ame security drill`'s own harmless stand-ins (amethystora-drill-mark): kept, labelled, never said
+    # The network guard labels its own, as `ame security network drill` told it to
+    if { [[ "${key}" == net-* && "${text}" == "Drill: "* ]] && text="${text#Drill: }"; } ||
+        { [[ -e "${ROOT}/run/amethystora/drill" ]] && drill_labels "${key}" "${account}" "${text}" 2>/dev/null; }; then
+        facts+=(--arg drill "${level}"); level=quiet; step=""; text="Drill: ${text}"
+    fi
     ALLOWED_HIT=0 ROUTINE=0
     STEPS+=("${step}")
     FINDINGS+=("$(jq -nc --arg id "${NOW}-${#FINDINGS[@]}" --argjson time "${NOW}" --arg level "${level}" \
@@ -280,7 +304,7 @@ NOTED="$(cut -f1 "${STATE}/notes" 2>/dev/null | grep -E '^[0-9]+$' | tr '\n' ' '
 # The ATT&CK tactic a change under each key belongs to
 declare -A AUDIT_TACTIC=(
     [identity]=Persistence [privilege]="Privilege Escalation" [persistence]=Persistence
-    [hardening]="Defense Evasion" [modules]=Persistence [input-capture]=Collection [user-programs]=Persistence
+    [hardening]="Defense Impairment" [modules]=Persistence [input-capture]=Collection [user-programs]=Persistence
 )
 declare -A AUDIT_WHAT=(
     [identity]="Accounts changed"
@@ -371,6 +395,10 @@ audit_since() {
 # The checkpoints this run moved, put in place: after its findings are in the history, never before
 commit_checkpoints() {
     local next
+    # What the network guard handed over is in the history now
+    rm -f "${STATE}/net-guard.jsonl.reading"
+    # A part of a run commits nothing else: the whole run's checkpoints and time are its own
+    [[ -z "${PART}" ]] || return 0
     for next in "${STATE}"/*.checkpoint.new; do
         [[ -e "${next}" ]] && mv -f -- "${next}" "${next%.new}"
     done
@@ -1263,7 +1291,7 @@ read_injection() {
     done < <(injection_records)
     for key in "${!count[@]}"; do
         IFS=$'\x1f' read -r exe target how ok user own class reached <<<"${key}"
-        level=normal tactic="Defense Evasion"
+        level=normal tactic=Stealth
         [[ "${own}" == true ]] && level=quiet
         if [[ "${ok}" == no ]]; then
             text="${exe} tried to reach into ${reached} and the kernel refused it, as ${user}"
@@ -2063,7 +2091,7 @@ read_processes() {
         IFS=$'\x1f' read -ra argv <<<"${command[${pid}]:-}"
         reason="" what="" level=normal tactic=Execution subject="${exe}" routine=0
         if [[ "${argv[0]:-}" == "["* && ${#argv[@]} -eq 1 ]]; then
-            reason=kthread level=critical tactic="Defense Evasion"
+            reason=kthread level=critical tactic=Stealth
             what="A process names itself like a kernel thread, ${argv[0]}, but runs a program, ${exe}"
         elif [[ "${exe}" == /memfd:* ]]; then
             reason=memfd
@@ -2092,7 +2120,7 @@ read_processes() {
         if [[ -z "${reason}" && -n "${preload[${pid}]:-}" && "${namespace[${pid}]:-}" == "${host_ns}" ]]; then
             preloaded_outside "${pid}" "${preload[${pid}]}"
             if [[ -n "${LIBRARY}" ]]; then
-                reason="preload:${LIBRARY}" tactic="Defense Evasion" subject="${LIBRARY}"
+                reason="preload:${LIBRARY}" tactic=Stealth subject="${LIBRARY}"
                 what="A library from outside the system is loaded into ${exe}: ${LIBRARY}"
             fi
         fi
@@ -2230,7 +2258,7 @@ read_bpf() {
             [[ "${BPF_HOOKS}" == *" ${type} "* ]] && level=normal
         fi
         allowed bpf-programs "${name:-unnamed} ${loader:-unknown}" && { level=quiet; ALLOWED_HIT=1; }
-        add "${level}" bpf-programs - "Defense Evasion" \
+        add "${level}" bpf-programs - Stealth \
             "A program was loaded into the kernel: ${name:-with no name} (${type}, tag ${tag}), ${by}" \
             "allow=${name:-unnamed} ${loader:-unknown}"
     done < <(timeout 20 "${BPFTOOL}" prog list --json 2>/dev/null | jq -r '.[]
@@ -2750,7 +2778,7 @@ read_user_paths() {
         while IFS= read -r dir; do
             found=$((found + 1))
             if [[ "${found}" -gt "${PATH_DIRS_MOST}" ]]; then
-                add critical user-paths "${user}" "Defense Evasion" "The programs of ${user} running now have more than ${PATH_DIRS_MOST} folders of the home in their PATH: those past it were not looked at"
+                add critical user-paths "${user}" "Defense Impairment" "The programs of ${user} running now have more than ${PATH_DIRS_MOST} folders of the home in their PATH: those past it were not looked at"
                 break
             fi
             if [[ "${dir}" == "${home}"/* ]]; then
@@ -2849,7 +2877,7 @@ read_user_paths() {
                 # The account chose where it leads: only plain characters of it reach a notification
                 shown="${target//${odd}/?}"
                 remember "${part} -> ${target}" &&
-                    add normal user-paths "${user}" "Defense Evasion" "~${user}${part#"${home}"} is a link out of ${user}'s home folder, to ${shown:-nowhere}: the audit log no longer watches what is put there"
+                    add normal user-paths "${user}" "Defense Impairment" "~${user}${part#"${home}"} is a link out of ${user}'s home folder, to ${shown:-nowhere}: the audit log no longer watches what is put there"
                 break
             done
         done
@@ -2889,7 +2917,7 @@ read_user_paths() {
         done
     done
     [[ "${skipped}" -gt 0 ]] &&
-        add normal user-paths - "Defense Evasion" "${skipped} commands named like the system's, in folders that come before /usr/bin, were not looked at in this run's time (those that ask for a password or a key always are)"
+        add normal user-paths - Stealth "${skipped} commands named like the system's, in folders that come before /usr/bin, were not looked at in this run's time (those that ask for a password or a key always are)"
     return 0
 }
 
@@ -2994,7 +3022,7 @@ network_status() {
 # next one that does not); "off" there means what it found is unread, which it has said already.
 WATCHED_CHECKS='["signed-updates","lockdown","automatic-updates","audit-log","audit-rules","fail2ban",
 "firewall","network","image-settings","rootkit","virus-scan-schedule","settings-audit","security-watcher","selinux",
-"duress-password","empower"]'
+"duress-password","empower","wifi-profiles"]'
 
 # Whether a switch's own command made a change since the last run (amethystora-security-config note), for any
 # of the names given: then that change was the person at the machine, and is recorded rather than said
@@ -3022,7 +3050,7 @@ read_report() {
             level=normal
             noted "${id}" "${id%-protection}" "${id}-scan" "${id}-watch" && level=quiet
             [[ "${state}" == on ]] && level=quiet
-            add "${level}" report - "Defense Evasion" "${title} was turned ${state}"
+            add "${level}" report - "Defense Impairment" "${title} was turned ${state}"
         done < <(jq -r --argjson was "${was}" '
             (reduce $was[] as $tile ({}; .[$tile.id] = $tile.state)) as $before
             | .[] | select($before[.id] != null and $before[.id] != .state and (.state | IN("on", "off"))
@@ -3041,7 +3069,7 @@ read_report() {
         # comes as -, since read would let the next one take its place
         [[ "${details}" != - ]] || details=""
         [[ "${command}" != - ]] || command=""
-        add "${level}" report - "Defense Evasion" "${text}${details:+. ${details}}${command:+ ${command}}"
+        add "${level}" report - "Defense Impairment" "${text}${details:+. ${details}}${command:+ ${command}}"
     # A list that grows (another setuid program, another changed file) is news while the check is
     # already failing. A count of days going up is not, so the others count only when their state does.
     done < <(jq -r --argjson before "${before}" --argjson watched "${WATCHED_CHECKS}" '
@@ -3072,7 +3100,7 @@ read_settings() {
             [[ -n "${old}" && "${old}" != "${value}" ]] || continue
             level=normal
             noted "$(tr 'A-Z_' 'a-z-' <<<"${key}")" profile realtime && level=quiet
-            add "${level}" settings - "Defense Evasion" "The security setting ${key} changed from ${old} to ${value} (/etc/amethystora/security.conf)"
+            add "${level}" settings - "Defense Impairment" "The security setting ${key} changed from ${old} to ${value} (/etc/amethystora/security.conf)"
         done <<<"${now}"
     fi
     now="$(sort "${ROOT}/etc/amethystora/hardening-off" 2>/dev/null)"
@@ -3083,7 +3111,7 @@ read_settings() {
         [[ -n "${key}" ]] || continue
         level=normal
         noted "${key%% *}" && level=quiet
-        add "${level}" settings - "Defense Evasion" "${key} was turned off, of what the image enforces (ame security ${key%% *})"
+        add "${level}" settings - "Defense Impairment" "${key} was turned off, of what the image enforces (ame security ${key%% *})"
     done < <(comm -13 <(printf '%s\n' "${was}" | sed '/^$/d') <(printf '%s\n' "${now}" | sed '/^$/d'))
     now="$(sort "${ROOT}/etc/amethystora/hardening-on" 2>/dev/null)"
     # Verified Flathub apps only is also the Flathub remote's own setting: it is turned off when the remote lost it
@@ -3096,7 +3124,7 @@ read_settings() {
         [[ -n "${key}" ]] || continue
         level=normal
         noted "${key%% *}" && level=quiet
-        add "${level}" settings - "Defense Evasion" "${key}, a stricter setting, was turned off (ame security ${key%% *})"
+        add "${level}" settings - "Defense Impairment" "${key}, a stricter setting, was turned off (ame security ${key%% *})"
     done < <(comm -23 <(printf '%s\n' "${was}" | sed '/^$/d') <(printf '%s\n' "${now}" | sed '/^$/d'))
 }
 
@@ -3179,7 +3207,7 @@ sensor_full() {
         esac
         once_per_boot sensor-full-said "${line} ${uid}" || continue
         # Normal, not critical: an account's own work (npm install under a watched folder) can make that many
-        add normal hardening "${who:--}" "Defense Evasion" "${text}"
+        add normal hardening "${who:--}" "Defense Impairment" "${text}"
     done <"${SENSOR_RUN}/full"
 }
 
@@ -3191,7 +3219,7 @@ rules_status() {
     local uid who
     if [[ "$("${SYSTEMCTL}" is-failed amethystora-audit-rules.service 2>/dev/null)" == failed ]] &&
         once_per_boot rules-said failed; then
-        add critical hardening - "Defense Evasion" \
+        add critical hardening - "Defense Impairment" \
             "The audit rules for the home folders were not made at this start (the generator failed or ran out of time): changes inside some homes are not being recorded. journalctl -u amethystora-audit-rules.service"
     fi
     [[ -s "${SENSOR_RUN}/skipped" ]] || return 0
@@ -3199,7 +3227,7 @@ rules_status() {
         [[ "${uid}" =~ ^[0-9]+$ ]] || continue
         once_per_boot rules-said "skipped ${uid}" || continue
         who="$(getent passwd "${uid}" | cut -d: -f1)"
-        add critical hardening "${who:--}" "Defense Evasion" \
+        add critical hardening "${who:--}" "Defense Impairment" \
             "Account ${who:-${uid}} holds so many files in the places where secrets are kept that watching them was cut short at this start: reads of the rest are not recorded for it until the next"
     done <"${SENSOR_RUN}/skipped"
 }
@@ -3214,14 +3242,14 @@ sensor_watch() {
     local boot restarts last_boot="" last_restarts="" count mark event times
     [[ "${SENSOR_COVERS}" =~ [a-z] ]] || return 0
     if ! "${SYSTEMCTL}" is-active --quiet amethystora-sensor.service 2>/dev/null; then
-        add critical hardening - "Defense Evasion" \
+        add critical hardening - "Defense Impairment" \
             "The file-watch sensor is not running, and the audit rules are off in its place: changes to accounts, sudo, what starts by itself and the security settings are not being recorded. Start amethystora-sensor, or keep the audit rules with: ame security audit-locked on"
         return 0
     fi
     sensor_full
     # Running, and silent for more than 30 s: a stopped or hung sensor records nothing, whatever systemd says
     if sensor_stale && once_per_boot sensor-full-said heartbeat; then
-        add critical hardening - "Defense Evasion"             "The file-watch sensor is running but has not reported for more than 30 seconds: what happens in the watched places may not be recorded. journalctl -u amethystora-sensor"
+        add critical hardening - "Defense Impairment"             "The file-watch sensor is running but has not reported for more than 30 seconds: what happens in the watched places may not be recorded. journalctl -u amethystora-sensor"
     fi
     boot="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
     restarts="$("${SYSTEMCTL}" show -p NRestarts --value amethystora-sensor.service 2>/dev/null)"
@@ -3231,7 +3259,7 @@ sensor_watch() {
         if [[ "${restarts}" -gt "${last_restarts}" ]]; then
             times=""
             [[ $((restarts - last_restarts)) -gt 1 ]] && times=" ($((restarts - last_restarts)) times)"
-            add critical hardening - "Defense Evasion" \
+            add critical hardening - "Defense Impairment" \
                 "The file-watch sensor stopped and was started again since the last check${times}: what happened while it was down was not recorded. A kill does this, and so does a crash, which its journal names: journalctl -u amethystora-sensor"
         fi
         echo "${boot} ${restarts}" >"${STATE}/sensor-restarts"
@@ -3243,7 +3271,7 @@ sensor_watch() {
         [[ "${event}" == *" using /usr/lib/systemd/systemd" && "${event% using *}" != *" using "* ]] && continue
         times=""
         [[ "${count}" -gt 1 ]] && times=" (${count} times)"
-        add "$([[ "${mark}" == noted ]] && echo quiet || echo critical)" hardening - "Defense Evasion" \
+        add "$([[ "${mark}" == noted ]] && echo quiet || echo critical)" hardening - "Defense Impairment" \
             "Something reached for the file-watch sensor itself: ${event}${times}"
     done < <(audit_events sensor)
 }
@@ -3291,9 +3319,9 @@ duress_status() {
 READER=/usr/libexec/amethystora-security-reader
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_READER:-}" ]] && READER="${AMETHYSTORA_WATCH_READER}"
 # Each switch read this way, and the reader's mode for it
-declare -A READERS=([APP_PERMISSIONS]=app-permissions [DEV_HOOKS]=dev-hooks [AGENT_CONFIG]=agent-config)
+declare -A READERS=([APP_PERMISSIONS]=app-permissions [DEV_HOOKS]=dev-hooks [AGENT_CONFIG]=agent-config [NET_PROXY]=net-proxy [NET_TRUST]=net-trust [NET_CHECKS]=net-checks)
 ACTIVE_FOR=86400
-ACCOUNT_TACTICS=" Persistence Execution Collection Credential-Access Privilege-Escalation Defense-Evasion Command-and-Control "
+ACCOUNT_TACTICS=" Persistence Execution Collection Credential-Access Privilege-Escalation Stealth Defense-Impairment Command-and-Control "
 
 # The accounts with a session now are marked, and those marked in the last day are printed, by UID
 active_accounts() {
@@ -3377,7 +3405,7 @@ read_accounts() {
             [[ "${cut}" =~ ^[0-9]+$ ]] || cut=0
             echo "$((cut + 1))" >"${STATE}/accounts/${uid}/${mode}.cut"
             [[ "${cut}" -eq 1 ]] &&
-                add normal "${feature}" "${user}" "Defense Evasion" "The ${feature} check of ${user}'s account did not finish twice running: it was stopped, took too long or failed, so what it reads is not being checked" \
+                add normal "${feature}" "${user}" "Defense Impairment" "The ${feature} check of ${user}'s account did not finish twice running: it was stopped, took too long or failed, so what it reads is not being checked" \
                     "tell=${user}"
             continue
         fi
@@ -3422,6 +3450,55 @@ read_accounts() {
         mkdir -p -m 0700 "${seen%/*}"
         cut -d$'\x1f' -f1 <<<"${out}" | grep . >"${seen}"
     done < <(accounts)
+}
+
+# The machine's half of the proxy, authority and switched-off checks (NET_PROXY, NET_TRUST, NET_CHECKS,
+# amethystora-net-config): the system's files, read as root and said to the administrators, as the readers' modes are
+# said to their account. A mode that did not finish keeps what it saw last.
+NET_CONFIG=/usr/libexec/amethystora-net-config
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET_CONFIG:-}" ]] && NET_CONFIG="${AMETHYSTORA_WATCH_NET_CONFIG}"
+read_net_machine() {
+    local key mode modes="" out seen first id level tactic text allow cut
+    for key in NET_PROXY NET_TRUST NET_CHECKS; do
+        mode="${READERS[${key}]}"
+        if [[ "${SETTING[${key}]:-off}" == off ]]; then
+            rm -f "${STATE}/machine-${mode}.seen"
+        else
+            modes+="${modes:+,}${mode}"
+        fi
+    done
+    [[ -n "${modes}" ]] || return 0
+    out="$(timeout 60 "${NET_CONFIG}" machine "${modes}" 2>/dev/null | head -c 4194304 |
+        jq -Rrc 'fromjson? | select(type == "object" and (.mode | type == "string"))
+            | [.mode, (.id // ""), (.level // "normal"), (.tactic // "-"), (.text // ""), (.allow // ""), (.done // "")]
+            | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")')"
+    for key in NET_PROXY NET_TRUST NET_CHECKS; do
+        mode="${READERS[${key}]}"
+        [[ ",${modes}," == *",${mode},"* ]] || continue
+        if ! awk -F $'\x1f' -v m="${mode}" '$1 == m && $7 == "yes" { found = 1 } END { exit !found }' <<<"${out}"; then
+            # As for an account's reader: the second run in a row that did not finish is said, once
+            cut="$(cat "${STATE}/machine-${mode}.cut" 2>/dev/null)"
+            [[ "${cut}" =~ ^[0-9]+$ ]] || cut=0
+            echo "$((cut + 1))" >"${STATE}/machine-${mode}.cut"
+            [[ "${cut}" -eq 1 ]] &&
+                add normal "${mode}" - "Defense Impairment" "The system's half of the ${mode} check did not finish twice running, so what it reads is not being checked"
+            continue
+        fi
+        rm -f "${STATE}/machine-${mode}.cut"
+        seen="${STATE}/machine-${mode}.seen"
+        first=false
+        [[ -e "${seen}" ]] || first=true
+        MODE="${SETTING[${key}]}"
+        while IFS=$'\x1f' read -r _ id level tactic text allow _; do
+            [[ -n "${id}" && "${first}" == false ]] && ! grep -qxF -- "${id}" "${seen}" || continue
+            [[ "${level}" =~ ^(critical|normal|quiet)$ ]] || level=normal
+            [[ "${ACCOUNT_TACTICS}" == *" ${tactic// /-} "* ]] || tactic=-
+            [[ -n "${allow}" ]] && allowed "${mode}" "${allow}" && { level=quiet; ALLOWED_HIT=1; }
+            add "${level}" "${mode}" - "${tactic}" "${text}" ${allow:+"allow=${allow}"}
+        done < <(grep -F -- "${mode}"$'\x1f' <<<"${out}")
+        MODE=on
+        awk -F $'\x1f' -v m="${mode}" '$1 == m && $2 != "" { print $2 }' <<<"${out}" >"${seen}"
+    done
 }
 
 # --- Installed apps against their updates ------------------------------------------------------------------------
@@ -3487,7 +3564,7 @@ read_plugins() {
         [[ -n "${id}" ]] && grep -qxF -- "${id}" <<<"${new}" || continue
         [[ "${level}" =~ ^(critical|normal)$ ]] || level=critical
         case "${id}" in
-            plugin-escaped:*) tactic="Defense Evasion" ;;
+            plugin-escaped:*) tactic="Defense Impairment" ;;
             plugin-unapproved:*) tactic=- ;;
             *) tactic=Persistence ;;
         esac
@@ -3538,7 +3615,8 @@ read_behaviour() {
     done < <(jq -rs '
         def tactic: (map(select(startswith("mitre_"))) | first // "") as $tag
             | {mitre_initial_access: "Initial Access", mitre_execution: "Execution", mitre_persistence: "Persistence",
-               mitre_privilege_escalation: "Privilege Escalation", mitre_defense_evasion: "Defense Evasion",
+               mitre_privilege_escalation: "Privilege Escalation", mitre_defense_evasion: "Stealth", mitre_stealth: "Stealth",
+               mitre_defense_impairment: "Defense Impairment",
                mitre_credential_access: "Credential Access", mitre_discovery: "Discovery",
                mitre_lateral_movement: "Lateral Movement", mitre_collection: "Collection",
                mitre_command_and_control: "Command and Control", mitre_exfiltration: "Exfiltration",
@@ -3574,6 +3652,8 @@ CURL=curl
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_CURL:-}" ]] && CURL="${AMETHYSTORA_WATCH_CURL}"
 queue_hash() {
     [[ "${SETTING[REPUTATION]:-off}" == on && "$1" =~ ^[0-9a-f]{64}$ ]] || return 0
+    # The fire drill's own programs, in a folder only root can have made, are never looked up: a drill sends nothing
+    [[ "$2" == /var/tmp/amethystora-drill-*/drill-* && -O "${2%/*}" ]] && return 0
     printf '%s\t%s\n' "$1" "$2" >>"${REPUTATION_QUEUE}"
 }
 
@@ -3645,7 +3725,12 @@ read_chains() {
         | select(($steps[.key] // "") != "") | .value
         | select(type == "object" and .key != "chains" and .tactic != "-" and (.allowed // "") == "")
         | {time, account, tactic, key}' >>"${window}" 2>/dev/null
-    jq -c --argjson since "$((NOW - CHAIN_WINDOW))" 'select(.time >= $since)' "${window}" >"${window}.new" 2>/dev/null &&
+    # A step recorded before ATT&CK v19 split Defense Evasion carries the old name: given its new one by the part
+    # that found it
+    jq -c --argjson since "$((NOW - CHAIN_WINDOW))" 'select(.time >= $since)
+        | if .tactic == "Defense Evasion" then
+            .tactic = (if .key | IN("hardening", "settings", "report", "plugins") then "Defense Impairment" else "Stealth" end)
+          else . end' "${window}" >"${window}.new" 2>/dev/null &&
         mv "${window}.new" "${window}"
     awk -v since="$((NOW - CHAIN_SAID_FOR))" -F'\x1f' '$3 >= since' "${said}" >"${said}.new" 2>/dev/null
     mv "${said}.new" "${said}" 2>/dev/null
@@ -3655,15 +3740,21 @@ read_chains() {
         printf '%s\x1f%s\n' "${key}" "${NOW}" >>"${said}"
         add "${level}" chains "${account}" - "Steps of one attack, for ${account}, within half an hour: ${steps}. Each may be harmless alone; together they are how an attack goes"
     done < <(jq -rs '
-        [.[] | select(.account == "-" and .tactic == "Command and Control" and .key != "listeners")] as $c2
+        # Stealth and Defense Impairment are the one step Defense Evasion was until ATT&CK v19: a failed check
+        # beside a debugger is no more two steps than before
+        def steps: map(.tactic | if . == "Defense Impairment" then "Stealth" else . end) | unique;
+        # ...and what the network guard saw, which knows no account either
+        [.[] | select(.account == "-" and ((.tactic == "Command and Control" and .key != "listeners")
+            or (.key | startswith("net-")) or .key == "clock-jump"))] as $c2
         | [.[] | select(.account != "-")] | group_by(.account)[]
         | . as $own
         | ($own | map(.tactic) | any(. == "Execution" or . == "Credential Access")) as $active
         | ($own + (if $active then $c2 else [] end)) as $all
         | ($all | map(.tactic) | unique) as $tactics
-        | select(($tactics | length) >= 2)
+        | ($all | steps) as $steps
+        | select(($steps | length) >= 2)
         | [$own[0].account,
-           (if ($tactics | length) >= 3 or (($tactics | index("Credential Access")) != null and ($tactics | index("Command and Control")) != null)
+           (if ($steps | length) >= 3 or (($tactics | index("Credential Access")) != null and ($tactics | index("Command and Control")) != null)
             then "critical" else "normal" end),
            ($tactics | join(",")),
            ($all | map("\(.tactic) (\(.key))") | unique | join(", "))]
@@ -3682,6 +3773,16 @@ timed() {
     TIMINGS["${key}"]=$(((${EPOCHREALTIME//[.,]/} - start) / 1000))
 }
 
+# The network part (net.sh) is read by every run, and is all of `--part net`
+NET_PART=/usr/lib/amethystora/security-watch/net.sh
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET:-}" ]] && NET_PART="${AMETHYSTORA_WATCH_NET}"
+# shellcheck source=system_files/shared/usr/lib/amethystora/security-watch/net.sh
+[[ ! -r "${NET_PART}" ]] || source "${NET_PART}"
+
+if [[ "${PART}" == net ]]; then
+    run_net_part
+else
+# A whole run, not indented, to keep the diff small
 # Each part is skipped while its switch is off. The ones that keep a place to read on from forget it, so
 # that turned on again they start from then, not from everything since they were turned off.
 if [[ "${SETTING[AUDIT_LOG]:-off}" != off ]]; then
@@ -3716,7 +3817,7 @@ timed PROCESSES switched PROCESSES read_processes
 timed BPF_PROGRAMS switched BPF_PROGRAMS read_bpf
 [[ "${SETTING[SNAPSHOT_WATCH]:-off}" == off ]] && rm -f "${STATE}/snapshot-last" "${STATE}/snapshot.checkpoint"
 if [[ "${UNFINISHED}" -gt 0 ]]; then
-    add critical hardening - "Defense Evasion" "The security watcher could not finish its last ${UNFINISHED} run(s) (stopped by its time limit, or killed): what they read is read again$([[ "${UNFINISHED}" -ge 2 ]] && echo ", and the snapshots they could not get through are passed over"). journalctl -u amethystora-security-watch"
+    add critical hardening - "Defense Impairment" "The security watcher could not finish its last ${UNFINISHED} run(s) (stopped by its time limit, or killed): what they read is read again$([[ "${UNFINISHED}" -ge 2 ]] && echo ", and the snapshots they could not get through are passed over"). journalctl -u amethystora-security-watch"
 fi
 timed SNAPSHOT_WATCH switched SNAPSHOT_WATCH read_snapshots
 [[ "${SETTING[BEHAVIOUR]:-off}" == off ]] && rm -f "${STATE}/falco.position"
@@ -3727,6 +3828,7 @@ timed REPUTATION switched REPUTATION read_reputation
 [[ "${SETTING[JOURNAL]:-on}" == off ]] && rm -f "${STATE}/journal.cursor"
 timed JOURNAL switched JOURNAL read_journal
 timed NETWORK read_network
+if declare -F read_net_guard >/dev/null; then read_net_guard; fi
 [[ "${SETTING[DNS_NAMES]:-off}" == off ]] && rm -f "${DNS_FOUND}" "${STATE}/dns-seen"
 timed DNS_NAMES switched DNS_NAMES read_dns
 
@@ -3764,6 +3866,7 @@ for key in "${!READERS[@]}"; do
 done
 [[ "${SETTING[APP_INTEGRITY]:-off}" == off ]] && rm -f "${STATE}/integrity.seen"
 timed APP_INTEGRITY switched APP_INTEGRITY read_integrity
+timed NET_CONFIG read_net_machine
 [[ "${SETTING[PLUGINS]:-off}" == off ]] && rm -f "${STATE}/plugins.seen"
 timed PLUGINS switched PLUGINS read_plugins
 
@@ -3843,6 +3946,7 @@ else
     timed CHAINS switched CHAINS read_chains
 fi
 echo "${NOW}" >"${STATE}/last-run"
+fi
 
 # Marks a message for po/amethystora.pot; amethystora-notify-users translates it for each account it tells
 N_() { printf '%s' "$1"; }
@@ -3954,8 +4058,8 @@ declare -A TOLD_TO=() URGENCY_TO=()
 mkdir -p -m 0755 "${HISTORY%/*}"
 for index in "${!FINDINGS[@]}"; do
     finding="${FINDINGS[${index}]}"
-    { IFS=$'\x1f' read -r level key tell account allow at sum; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
-        .account, (.allow // ""), (.at // ""), (.sum // "")] | join("\u001f")), .text' <<<"${finding}")
+    { IFS=$'\x1f' read -r level key tell account allow at sum noticed; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
+        .account, (.allow // ""), (.at // ""), (.sum // ""), (.noticed // "")] | join("\u001f")), .text' <<<"${finding}")
     # ...nor what a flood left in the audit log, which says how much more there is each time
     if [[ "${level}" != quiet && "${NEVER_REPEAT}" != *" ${key} "* && "${text}" != *" more different changes since the last check, "* &&
         "${text}" != *" were not looked at in this run's time "* ]]; then
@@ -3979,6 +4083,8 @@ for index in "${!FINDINGS[@]}"; do
     printf '%s\n' "${finding}" >>"${HISTORY}"
     [[ "${level}" == quiet ]] && continue
     echo "${STAMP}  ${text}" >>"${UNREAD}"
+    # Shown already, with buttons, by the network guard's notice
+    [[ -z "${noticed}" ]] || continue
     # NOTIFY: all, critical only, or none. Either way it waits in the unread list for the report.
     case "${SETTING[NOTIFY]:-all}" in
         none) continue ;;

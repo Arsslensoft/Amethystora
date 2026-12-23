@@ -29,11 +29,13 @@ unit	$NODE $CTX/build_files/shared/test-key-collisions.mjs
 unit	$NODE $CTX/build_files/shared/test-keylayout.mjs
 unit	$NODE $CTX/build_files/shared/test-keys-letters.mjs
 unit	$NODE $CTX/build_files/shared/test-keys-lookup.mjs
+unit	$NODE $CTX/build_files/shared/test-outbound-model.mjs
 unit	$NODE $CTX/build_files/shared/test-pill-logic.mjs
 unit	$NODE $CTX/build_files/shared/test-plugins-clamp.mjs $CTX
 unit	$NODE $CTX/build_files/shared/test-put-away.mjs
 unit	$NODE $CTX/build_files/shared/test-search-calc.mjs
 unit	$NODE $CTX/build_files/shared/test-search-words.mjs
+unit	$NODE $CTX/build_files/shared/test-search-dev.mjs
 unit	$NODE $CTX/build_files/shared/test-sets.mjs
 unit	$NODE $CTX/build_files/shared/test-strip.mjs
 unit	$NODE $CTX/build_files/shared/test-tally.mjs
@@ -57,14 +59,19 @@ unit	$NODE $CTX/build_files/shared/check-guides.mjs "$UI" /usr/share/amethystora
 integration	HELPER=/usr/libexec/amethystora-charge-limit bash $CTX/build_files/shared/test-charge-limit.sh
 integration	bash $CTX/build_files/shared/test-agent-ask-here.sh
 integration	bash $CTX/build_files/shared/test-record.sh
+integration	REQUIRE_NETNS=1 bash $CTX/build_files/shared/test-network-drill.sh
 integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
 integration	bash $CTX/build_files/shared/test-agent-profiles-hook.sh
 integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
 integration	bash $CTX/build_files/shared/test-agent-text.sh
 integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
+integration	bash $CTX/build_files/shared/test-adapter-hold.sh
+integration	bash $CTX/build_files/shared/test-backup-excludes.sh
 integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
+integration	bash $CTX/build_files/shared/test-coverage.sh $CTX/system_files/dx/usr
+integration	bash $CTX/build_files/shared/test-drill.sh $CTX/system_files/dx/usr
 integration	bash $CTX/build_files/shared/test-bookmarks.sh
 integration	bash $CTX/build_files/shared/test-boot-guard.sh
 integration	bash $CTX/build_files/shared/test-boot-perf.sh
@@ -86,13 +93,25 @@ integration	bash $CTX/build_files/shared/test-menu-index.sh /usr/libexec/amethys
 integration	bash $CTX/build_files/shared/test-dictionary.sh $CTX/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary
 integration	bash $CTX/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
 integration	bash $CTX/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-known-hosts.sh
 integration	bash $CTX/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
+integration	bash $CTX/build_files/shared/test-dev-vm.sh $CTX/system_files/dx/usr/libexec
+integration	bash $CTX/build_files/shared/test-try-image.sh $CTX/system_files/dx/usr/libexec /usr/libexec $CTX/iso/build-installer-iso.sh
+integration	bash $CTX/build_files/shared/test-fetch.sh /usr/libexec $CTX/system_files/dx/usr/libexec /usr/share/amethystora/fetch $CTX/system_files/dx/usr/share/amethystora/fetch
+integration	bash $CTX/build_files/shared/test-dev-clean.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-clean $CTX/system_files/dx/usr/libexec/amethystora-dev-projects $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	bash $CTX/build_files/shared/test-dev-profile.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-profile
+integration	bash $CTX/build_files/shared/test-dev-states.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-states $CTX/system_files/shared/usr/libexec/amethystora-dev-services $CTX/system_files/shared/usr/share/amethystora/dev-services
+integration	bash $CTX/build_files/shared/test-dev-identity.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-identity $CTX/system_files/dx/etc/profile.d/93-amethystora-git-identity.sh
+integration	bash $CTX/build_files/shared/test-dev-doctor.sh $CTX/system_files/shared/usr/libexec/amethystora-doctor $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	bash $CTX/build_files/shared/test-dev-crash.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-crash $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	AMETHYSTORA_TESTS_MAY_SKIP=1 bash $CTX/build_files/shared/test-dev-secrets.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-secrets
 integration	bash $CTX/build_files/shared/test-dev-names.sh
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
+integration	bash $CTX/build_files/shared/test-docker-socket.sh $CTX/system_files/dx/usr/libexec/amethystora-docker-socket
 integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
 integration	bash $CTX/build_files/shared/test-driver-status.sh
 integration	bash $CTX/build_files/shared/test-early-units.sh
@@ -107,12 +126,24 @@ integration	bash $CTX/build_files/shared/test-image-policy.sh
 integration	bash $CTX/build_files/shared/test-ips-modify.sh
 integration	bash $CTX/build_files/shared/test-kits.sh
 integration	bash $CTX/build_files/shared/test-lab-devices.sh
+integration	bash $CTX/build_files/shared/test-net-guard.sh
+integration	bash $CTX/build_files/shared/test-net-response.sh
+integration	bash $CTX/build_files/shared/test-sec-verify.sh $CTX/system_files/dx/usr/libexec/amethystora-verify
+integration	bash $CTX/build_files/shared/test-sec-browser.sh $CTX/system_files/dx/usr/libexec/amethystora-test-browser
+integration	bash $CTX/build_files/shared/test-sec-lab.sh $CTX/system_files/dx/usr/libexec/amethystora-lab $CTX/system_files/dx/usr/share/amethystora/pkg/templates $CTX/system_files/shared/usr/libexec/amethystora-backup
 integration	bash $CTX/build_files/shared/test-levels.sh "$UI/modules/pill/levels.js"
 integration	bash $CTX/build_files/shared/test-locked-poweroff.sh
 integration	bash $CTX/build_files/shared/test-mirror.sh
 integration	bash $CTX/build_files/shared/test-move-in.sh /usr/libexec/amethystora-move-in
 integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 integration	bash $CTX/build_files/shared/test-notify-users.sh
+integration	bash $CTX/build_files/shared/test-open-safely.sh
+integration	bash $CTX/build_files/shared/test-advisories.sh
+integration	bash $CTX/build_files/shared/test-erase.sh $CTX/system_files/dx/usr/libexec/amethystora-erase
+integration	bash $CTX/build_files/shared/test-freeze.sh $CTX/system_files/dx/usr/libexec/amethystora-freeze
+integration	bash $CTX/build_files/shared/test-evidence-record.sh $CTX/system_files/dx/usr/libexec/amethystora-evidence-record
+integration	bash $CTX/build_files/shared/test-dev-audit.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-audit
+integration	bash $CTX/build_files/shared/test-while-away.sh $CTX/system_files/dx/usr/libexec/amethystora-while-away
 integration	bash $CTX/build_files/shared/test-pdf-sign.sh
 integration	bash $CTX/build_files/shared/test-photos.sh
 integration	bash $CTX/build_files/shared/test-plugins.sh $CTX
@@ -123,7 +154,9 @@ integration	bash $CTX/build_files/shared/test-raid.sh
 integration	bash $CTX/build_files/shared/test-repo-pin.sh
 integration	bash $CTX/build_files/shared/test-reset-settings.sh
 integration	bash $CTX/build_files/shared/test-security-reader.sh
+integration	bash $CTX/build_files/shared/test-net-config.sh
 integration	bash $CTX/build_files/shared/test-security-switches.sh
+integration	bash $CTX/build_files/shared/test-outbound.sh
 integration	bash $CTX/build_files/shared/test-security-watch.sh
 integration	bash $CTX/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-anyone
 integration	bash $CTX/build_files/shared/test-sensor-records.sh

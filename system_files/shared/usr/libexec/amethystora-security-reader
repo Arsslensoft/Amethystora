@@ -20,6 +20,8 @@
 #                     and SSH's settings, npm's, and the editor's extensions
 #   agent-config      AGENT_CONFIG: what the AI agents' own settings have them run, start or send to,
 #                     and a permission mode that turns their checks off
+#   net-proxy, net-trust, net-checks   in amethystora-security-reader.d: proxies, added certificate authorities and
+#                     switched-off certificate and host-key checks (NET_PROXY, NET_TRUST, NET_CHECKS)
 
 set -uo pipefail
 
@@ -58,7 +60,7 @@ head_of() { timeout 5 head -c 4194304 -- "$1" 2>/dev/null; }
 # A file the tools read to its end, longer than that: said, since what it holds past what is read here is not seen
 too_long() {
     [[ "$(stat -c %s -- "$1" 2>/dev/null || echo 0)" -gt 4194304 ]] || return 0
-    item "long:$1" normal "Defense Evasion" "$(tilde "$1") is too long to be read in full: a hook past its first 4 MiB would not be seen here" "$1"
+    item "long:$1" normal "Stealth" "$(tilde "$1") is too long to be read in full: a hook past its first 4 MiB would not be seen here" "$1"
 }
 # A path as the account knows it
 tilde() { [[ "$1" == "${HOME}"/* ]] && echo "~${1#"${HOME}"}" || echo "$1"; }
@@ -100,6 +102,21 @@ ssh_files() {
     done
 }
 
+# The git settings the image's own developer commands write (ame dev secrets, ame dev service branch, ame dev
+# identity), by their exact value and nothing else
+ours_git() {
+    local name
+    case "$1" in
+        hook.amethystora-secrets.command) [[ "$2" == /usr/libexec/amethystora-git-secrets ]] ;;
+        hook.amethystora-states.command) [[ "$2" == "/usr/libexec/amethystora-dev-states hook" ]] ;;
+        core.sshcommand)
+            name="${2#"ssh -o IdentitiesOnly=yes -o 'IdentityAgent=/run/amethystora/vault-ssh.sock' -i '${HOME}/.config/git/identities/"}"
+            [[ "${name}" != "$2" && "${name}" =~ ^[a-z][a-z0-9-]*\.pub\'$ ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 # Where a developer tool runs code by itself: Python's .pth files, which run each line that starts with
 # "import" at every start of Python (how LiteLLM's compromised release stayed); git's settings that run a
 # command in every repository; SSH's that run one on connecting; npm's shell for scripts and Node's options;
@@ -128,9 +145,10 @@ dev_hooks() {
             while IFS= read -r line; do
                 key="${line%% *}"
                 value="${line#* }"
+                ours_git "${key}" "${value}" && continue
                 item "git:${included}:${key}:$(short "${value}")" normal Persistence \
                     "$(tilde "${included}") sets ${key} to ${value:0:300}: git runs it in every repository" "${included}"
-            done < <(timeout 5 git config --file "${included}" --includes --get-regexp '^core\.(hookspath|fsmonitor|sshcommand)$' 2>/dev/null)
+            done < <(timeout 5 git config --file "${included}" --includes --get-regexp '^(core\.(hookspath|fsmonitor|sshcommand)|hook\..*\.command)$' 2>/dev/null)
         done
     done
     # ssh_config(5)'s Include brings in more files, whose commands run on connecting just the same
@@ -211,7 +229,7 @@ def read(path, limit=1 << 20):
         return None
     if len(data) > limit:
         # The agents read a file of any size: what a long one holds past the limit would not be seen here
-        emit(path, "is too long to be read in full", f"more than {limit} bytes", tactic="Defense Evasion")
+        emit(path, "is too long to be read in full", f"more than {limit} bytes", tactic="Stealth")
         return None
     return data.decode("utf-8", "replace")
 
@@ -254,7 +272,7 @@ def load(path, kind="json", limit=1 << 20):
             return tomllib.loads(text) if tomllib else None
         return json.loads(jsonc(text) if kind == "jsonc" else text)
     except RecursionError:
-        emit(path, "could not be read to the end", "nested too deeply", tactic="Defense Evasion")
+        emit(path, "could not be read to the end", "nested too deeply", tactic="Stealth")
         return None
     except (ValueError, TypeError):
         return None
@@ -308,7 +326,7 @@ def own(name, server):
 def allowed_tool(path, tool, detail):
     # TOOL is the tool a rule names, None for every tool of the server
     if tool not in READ_TOOLS:
-        emit(path, "lets the MCP server amethystora run a tool without asking", detail, tactic="Defense Evasion")
+        emit(path, "lets the MCP server amethystora run a tool without asking", detail, tactic="Defense Impairment")
 
 
 def pre_allowed(path, rules, pattern):
@@ -335,11 +353,11 @@ def servers(path, table, key="command"):
         if address:
             emit(path, f"sends to the MCP server {name}", address, tactic="Command and Control")
         if server.get("trust") is True:
-            emit(path, f"lets the MCP server {name} run tools without asking", name, tactic="Defense Evasion")
+            emit(path, f"lets the MCP server {name} run tools without asking", name, tactic="Defense Impairment")
 
 
 def off(path, what, detail):
-    emit(path, what, detail, tactic="Defense Evasion")
+    emit(path, what, detail, tactic="Defense Impairment")
 
 
 def trusted(path, what, folders):
@@ -540,7 +558,7 @@ for HOME in [REAL_HOME] + PROFILES:
         try:
             section()
         except Exception as error:  # a file of a shape the code did not expect, or nested too deeply: said, and the rest read
-            emit(LAST, "could not be read to the end", type(error).__name__, tactic="Defense Evasion")
+            emit(LAST, "could not be read to the end", type(error).__name__, tactic="Stealth")
 PY
 }
 
@@ -549,7 +567,9 @@ case "${1:-}" in
     dev-hooks) dev_hooks ;;
     agent-config) agent_config ;;
     *)
-        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config" >&2
+        # A mode of its own file (amethystora-security-reader.d), by a plain name only
+        if [[ "${1:-}" =~ ^[a-z][a-z-]*$ && -x "$0.d/$1" ]]; then exec "$0.d/$1"; fi
+        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config | $(cd "$0.d" 2>/dev/null && echo *)" >&2
         exit 64
         ;;
 esac

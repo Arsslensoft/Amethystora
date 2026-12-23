@@ -1,0 +1,62 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-projects: which folders are your projects (`ame dev projects`), for `ame dev clean`, `ame dev doctor` and
+the crash card.
+
+    amethystora-dev-projects [list]        the folders you narrowed it to, or the projects found under your home
+    amethystora-dev-projects add PATH      count only projects in PATH (and in the others added)
+    amethystora-dev-projects remove PATH
+
+AMETHYSTORA_DEV_LIB (where projects.py is) is for build_files/shared/test-dev-clean.sh."""
+
+import gettext
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+import projects  # noqa: E402
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+
+def clean(text):
+    return "".join(c if c.isprintable() else "?" for c in text)[:400]
+
+
+def main(argv):
+    if argv in ([], ["list"]):
+        narrow = projects.narrowed()
+        if narrow:
+            print(_("Only projects in these folders count:"))
+            for folder in narrow:
+                print("  " + clean(folder))
+            return 0
+        print(_("Every folder under your home with a .git counts. Found now:"))
+        for folder in projects.find():
+            print("  " + clean(folder))
+        return 0
+    if len(argv) == 2 and argv[0] in ("add", "remove"):
+        folder = os.path.realpath(argv[1])
+        if argv[0] == "add":
+            if not os.path.isdir(folder) or not projects.under(folder, projects.home()) or folder == projects.home() \
+                    or "\n" in folder:
+                print(_("Give a folder under your home, not the home itself."), file=sys.stderr)
+                return 64
+            narrow = projects.narrowed()
+            if folder not in narrow:
+                projects.save(narrow + [folder])
+            print(_("Added {folder}. Only projects in the folders added count now.").format(folder=clean(folder)))
+            return 0
+        narrow = projects.narrowed()
+        if folder not in narrow:
+            print(_("{folder} is not in the list.").format(folder=clean(folder)), file=sys.stderr)
+            return 1
+        projects.save([item for item in narrow if item != folder])
+        print(_("Removed {folder}.").format(folder=clean(folder)))
+        return 0
+    print("usage: ame dev projects [list] | add PATH | remove PATH", file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

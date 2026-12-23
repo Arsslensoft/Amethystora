@@ -22,6 +22,9 @@ chosen. Either way it takes signed images only, asks before it switches, keeps l
 image while Secure Boot is on and the image's keys are not enrolled. It offers `stable`, `stable-daily` and `latest`;
 only `bootc switch` reaches `beta`.
 
+To see the next stream before you follow it, the developer image starts it in a window:
+[`ame system try-image next`](own-image.md#test-an-image-before-rebasing).
+
 ### Switching by hand
 
 Switch to the image and restart:

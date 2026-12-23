@@ -136,7 +136,7 @@ expect() {
 }
 expect "the refused attach is said" '.level == "normal" and (.text | test("tried to reach into .* and the kernel refused it"))'
 expect "the attach to its own child is said" '.level == "normal" and (.text | test("attached to /usr/bin/sleep"))'
-expect "the write into the child's memory is said" '.level == "normal" and .tactic == "Defense Evasion" and (.text | test("wrote into the memory of /usr/bin/sleep"))'
+expect "the write into the child's memory is said" '.level == "normal" and .tactic == "Stealth" and (.text | test("wrote into the memory of /usr/bin/sleep"))'
 expect "the read of the child's memory is said" '.level == "normal" and .tactic == "Credential Access" and (.text | test("read the memory of /usr/bin/sleep"))'
 if grep -qx "injection sensor" "${plan}" 2>/dev/null; then
     expect "the child's /proc/PID/mem opened for writing is said" '.level == "normal" and (.text | test("opened for writing the memory of /usr/bin/sleep"))'

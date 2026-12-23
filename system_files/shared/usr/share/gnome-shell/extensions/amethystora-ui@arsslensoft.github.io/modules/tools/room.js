@@ -70,10 +70,13 @@ function say(title, body) {
 function makeOffer(found) {
     offer?.destroy();
     const from = ensureSource();
+    let body = _('%s left. %s can be cleared, and none of it is your work.').format(size(found.free), size(found.total));
+    if (found.dev_clean)
+        body = `${body} ${_('ame dev clean lists what your projects can build again.')}`;
     const notification = new MessageTray.Notification({
         source: from,
         title: _('Nearly out of room'),
-        body: _('%s left. %s can be cleared, and none of it is your work.').format(size(found.free), size(found.total)),
+        body,
         urgency: MessageTray.Urgency.CRITICAL,
     });
     notification.addAction(_('Show me first'), () => showFirst(found));

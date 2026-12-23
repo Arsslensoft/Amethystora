@@ -22,6 +22,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 
 import {Section} from './section.js';
 import {AnswersProvider} from './answers.js';
+import {DevProvider} from './devProvider.js';
 import {SettingsProvider} from './settings.js';
 import {WindowsProvider} from './windows.js';
 import {ManualProvider} from './manual.js';
@@ -46,6 +47,8 @@ import {MeasureProvider} from './measure.js';
 const PROVIDERS = [
     {key: 'clipboard', rank: 0, max: 8},
     {key: 'answers', rank: 1, max: 1},
+    // What a developer pasted or typed, decoded (the developer image's key)
+    {key: 'dev-answers', rank: 1, max: 4},
     {key: 'times', rank: 1, max: 2},
     {key: 'reminders', rank: 1, max: 2},
     {key: 'old-words', rank: 1, max: 3},
@@ -149,6 +152,7 @@ export class Providers {
     _make(key) {
         switch (key) {
         case 'answers': return new AnswersProvider();
+        case 'dev-answers': return new DevProvider();
         case 'settings': return new SettingsProvider();
         case 'windows': return new WindowsProvider();
         case 'manual': return new ManualProvider();
@@ -179,6 +183,7 @@ export class Providers {
                 note: _('The history Amethystora Clipboard already keeps, in memory. Search stores nothing new.'),
             },
             answers: {},
+            'dev-answers': {title: _('For developers'), tag: _('Worked out on this computer')},
             times: {},
             reminders: {title: _('Remind me')},
             timers: {},

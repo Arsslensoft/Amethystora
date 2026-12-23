@@ -1,0 +1,506 @@
+#!/usr/bin/python3
+"""Freeze what happened (ame security freeze): what is on this machine now, collected in the order it disappears.
+
+    amethystora-freeze collect [--environments] [--memory PROGRAM]     a new bundle (root)
+    amethystora-freeze list                                            the bundles kept (root)
+    amethystora-freeze show ID                                         its timeline (root)
+    amethystora-freeze export ID                                       the bundle as a tar, on standard output (root)
+    amethystora-freeze manifest ID                                     its list of hashes, on standard output (root)
+    amethystora-freeze place ID sig|pub                                keeps the signature of that list, from standard input
+
+The order is that of RFC 3227: processes and what they hold, connections, sessions, what the kernel runs, what starts by
+itself and differs from the image, the journal and the audit log, what the security watcher saw, then a read-only snapshot of
+the homes, and memory when asked. Each step is bounded in time and size and one that fails is written down and the rest go on.
+
+A bundle is in /var/lib/amethystora/evidence/ID, root's and 0700. It may hold secrets that were on the screen or in memory:
+command lines, open files, logs. Programs' environments, which hold tokens, are left out unless --environments is given. Nothing
+here is sent anywhere, and nothing in it is in a backup, a setup file or a forwarded event.
+
+PROGRAM, for memory, is the pinned acquisition program amethystora-fetch keeps in the account's own folder. It is copied into the
+bundle first and runs only when the copy's SHA-256 is the one the image holds it to.
+"""
+
+import datetime
+import hashlib
+import json
+import os
+import re
+import select
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+EVIDENCE = "/var/lib/amethystora/evidence"
+PIN = "/usr/share/amethystora/fetch/avml.json"
+SNAPSHOT = "/usr/libexec/amethystora-home-snapshot"
+SNAPSHOTS = "/var/home/.snapshots"
+EVENTS = "/var/log/amethystora-security-events.jsonl"
+STATUS = "/var/lib/amethystora/security/status.json"
+NET_EVIDENCE = "/var/lib/amethystora/net-guard/evidence"
+AUDIT_LOG = "/var/log/audit/audit.log"
+ID = re.compile(r"^[0-9]{8}-[0-9]{6}$")
+MOST_FILE = 100 * 1024 * 1024
+MOST_PROGRAM = 1024 * 1024 * 1024
+MOST_FDS = 512
+STARTUP_MOST = 256 * 1024
+STARTUP_FILES = (".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".ssh/authorized_keys", ".ssh/rc")
+STARTUP_FOLDERS = (".config/autostart", ".config/systemd/user", ".config/environment.d", ".local/bin")
+
+COMMANDS = (
+    ("network/sockets.txt", ["ss", "-tunap"]),
+    ("network/unix-sockets.txt", ["ss", "-xap"]),
+    ("network/addresses.txt", ["ip", "-s", "address"]),
+    ("network/routes.txt", ["ip", "route", "show", "table", "all"]),
+    ("network/routes6.txt", ["ip", "-6", "route", "show", "table", "all"]),
+    ("network/rules.txt", ["ip", "rule"]),
+    ("network/neighbours.txt", ["ip", "neigh"]),
+    ("network/firewall.txt", ["nft", "list", "ruleset"]),
+    ("network/names.txt", ["resolvectl", "status"]),
+    ("sessions/sessions.txt", ["loginctl", "list-sessions", "--no-pager"]),
+    ("sessions/who.txt", ["who", "-a"]),
+    ("sessions/last.txt", ["last", "-n", "200", "-F"]),
+    ("kernel/bpf-programs.txt", ["bpftool", "prog", "show"]),
+    ("kernel/bpf-links.txt", ["bpftool", "link", "show"]),
+    ("kernel/bpf-network.txt", ["bpftool", "net", "show"]),
+    ("startup/etc-against-image.txt", ["ostree", "admin", "config-diff"]),
+    ("startup/units-enabled.txt", ["systemctl", "list-unit-files", "--state=enabled", "--no-pager"]),
+    ("startup/timers.txt", ["systemctl", "list-timers", "--all", "--no-pager"]),
+)
+LOGS = (
+    ("logs/journal.txt", ["journalctl", "--since=-6h", "--output=short-iso-precise", "--no-pager"]),
+    ("logs/journal-kernel.txt", ["journalctl", "--boot", "--dmesg", "--output=short-iso-precise", "--no-pager"]),
+)
+
+
+def clean(text):
+    """Text somebody else wrote, safe for a terminal and one line."""
+    return "".join(c if c.isprintable() else " " for c in text)
+
+
+class Bundle:
+    def __init__(self, path):
+        self.path = path
+        self.failed = []
+
+    def place(self, name):
+        target = os.path.join(self.path, name)
+        os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+        return os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+
+    def write(self, name, data):
+        with os.fdopen(self.place(name), "wb") as out:
+            out.write(data if isinstance(data, bytes) else data.encode("utf-8", "backslashreplace"))
+
+    def lines(self, name, records):
+        """One JSON object a line, every control character in it escaped."""
+        self.write(name, "".join(json.dumps(r, ensure_ascii=True) + "\n" for r in records))
+
+    def command(self, name, argv, seconds=60, most=MOST_FILE):
+        """A program's output, streamed into the bundle and cut at MOST."""
+        try:
+            with os.fdopen(self.place(name), "wb") as out:
+                process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                deadline, written = time.monotonic() + seconds, 0
+                try:
+                    while written < most:
+                        left = deadline - time.monotonic()
+                        # A program that says nothing and never ends is waited for no longer than one that talks
+                        if left <= 0 or not select.select([process.stdout], [], [], left)[0]:
+                            self.failed.append(f"{name}: stopped after {seconds} seconds")
+                            break
+                        block = os.read(process.stdout.fileno(), 1 << 20)
+                        if not block:
+                            break
+                        out.write(block[: most - written])
+                        written += len(block)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait()
+                if written >= most:
+                    self.failed.append(f"{name}: cut at {most} bytes")
+        except OSError as error:
+            self.failed.append(f"{name}: {error.strerror}")
+
+    def copy(self, name, source, most=MOST_FILE):
+        """The end of a file of the system's, never through a link."""
+        try:
+            fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            self.failed.append(f"{source}: {error.strerror}")
+            return
+        opened = regular(fd)
+        if opened is None:
+            return
+        with opened[0] as handle:
+            info = opened[1]
+            if info.st_size > most:
+                handle.seek(info.st_size - most)
+                self.failed.append(f"{name}: only the end of {source}")
+            self.write(name, handle.read(most))
+
+
+def digest(path, cache):
+    """SHA-256 of a program that runs, once for each file."""
+    try:
+        with open(path, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MOST_PROGRAM:
+                return None
+            key = (info.st_dev, info.st_ino, info.st_mtime_ns)
+            if key not in cache:
+                cache[key] = hashlib.file_digest(handle, "sha256").hexdigest()
+            return cache[key]
+    except OSError:
+        return None
+
+
+def text_of(path, most=65536):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(most).decode("utf-8", "backslashreplace")
+    except OSError:
+        return ""
+
+
+def regular(fd):
+    """The descriptor as a file to read and its stat, or None (closed) when it is a folder, a pipe or a device."""
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        os.close(fd)
+        return None
+    return os.fdopen(fd, "rb"), info
+
+
+def link(path):
+    try:
+        return os.readlink(path)
+    except OSError:
+        return ""
+
+
+def processes(proc="/proc", environments=False):
+    """(the process table, what each holds open, their environments when asked)"""
+    boot = 0.0
+    for line in text_of(os.path.join(proc, "stat"), 1 << 20).splitlines():
+        if line.startswith("btime "):
+            boot = float(line.split()[1])
+    ticks = os.sysconf("SC_CLK_TCK")
+    table, held, env, cache = [], [], [], {}
+    for pid in sorted((p for p in os.listdir(proc) if p.isdigit()), key=int):
+        base = os.path.join(proc, pid)
+        status = dict(line.split(":", 1) for line in text_of(os.path.join(base, "status")).splitlines() if ":" in line)
+        if not status:
+            continue
+        fields = text_of(os.path.join(base, "stat")).rpartition(")")[2].split()
+        started = boot + int(fields[19]) / ticks if len(fields) > 19 else 0
+        table.append({
+            "pid": int(pid),
+            "ppid": int(status.get("PPid", "0").strip() or 0),
+            "uid": status.get("Uid", "").split()[:1],
+            "name": status.get("Name", "").strip(),
+            "state": status.get("State", "").strip(),
+            "started": round(started, 2),
+            "exe": link(os.path.join(base, "exe")),
+            "sha256": digest(os.path.join(base, "exe"), cache),
+            "cwd": link(os.path.join(base, "cwd")),
+            "argv": [a for a in text_of(os.path.join(base, "cmdline")).split("\0") if a],
+            "cgroup": text_of(os.path.join(base, "cgroup")).strip(),
+        })
+        try:
+            entries = sorted(os.listdir(os.path.join(base, "fd")), key=int)
+        except OSError:
+            entries = []
+        if entries:
+            held.append({"pid": int(pid), "more": max(0, len(entries) - MOST_FDS),
+                         "open": {fd: link(os.path.join(base, "fd", fd)) for fd in entries[:MOST_FDS]}})
+        if environments:
+            values = [v for v in text_of(os.path.join(base, "environ")).split("\0") if v]
+            if values:
+                env.append({"pid": int(pid), "environment": values})
+    return table, held, env
+
+
+def open_below(root_fd, relative):
+    """A descriptor of relative under root_fd, no component of it a link, or None."""
+    fd = os.dup(root_fd)
+    parts = relative.split("/")
+    for index, part in enumerate(parts):
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        if index < len(parts) - 1:
+            flags |= os.O_DIRECTORY
+        try:
+            next_fd = os.open(part, flags, dir_fd=fd)
+        except OSError:
+            os.close(fd)
+            return None
+        os.close(fd)
+        fd = next_fd
+    return fd
+
+
+def home_startup(bundle, homes):
+    """What starts by itself in each home: listed with hashes and copied, never through a link the account made."""
+    records = []
+    for home in homes:
+        account = os.path.basename(home)
+        try:
+            root = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        except OSError:
+            continue
+        # What one home does wrong is said, and costs nothing of what comes after it
+        try:
+            wanted = list(STARTUP_FILES)
+            for folder in STARTUP_FOLDERS:
+                fd = open_below(root, folder)
+                if fd is None:
+                    continue
+                try:
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        wanted += [f"{folder}/{name}" for name in sorted(os.listdir(fd))[:200]]
+                finally:
+                    os.close(fd)
+            for relative in wanted:
+                fd = open_below(root, relative)
+                if fd is None:
+                    continue
+                # A folder is ordinary here (UNIT.d, UNIT.wants)
+                opened = regular(fd)
+                if opened is None:
+                    continue
+                with opened[0] as handle:
+                    info = opened[1]
+                    data = handle.read(STARTUP_MOST)
+                records.append({"account": account, "path": relative, "size": info.st_size,
+                                "changed": int(info.st_mtime), "sha256": hashlib.sha256(data).hexdigest(),
+                                "whole": info.st_size <= STARTUP_MOST})
+                bundle.write(f"startup/homes/{len(records):04d}", data)
+        except OSError as error:
+            bundle.failed.append(f"startup of {clean(account)}: {error.strerror}")
+        finally:
+            os.close(root)
+    bundle.lines("startup/homes.jsonl", records)
+
+
+def homes():
+    found = ["/var/roothome"] if os.path.isdir("/var/roothome") else []
+    try:
+        found += [e.path for e in os.scandir("/var/home") if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")]
+    except OSError:
+        pass
+    return found
+
+
+def snapshot(bundle):
+    try:
+        out = subprocess.run([SNAPSHOT], capture_output=True, text=True, timeout=1800)
+        names = sorted(os.listdir(SNAPSHOTS)) if os.path.isdir(SNAPSHOTS) else []
+        bundle.write("snapshot.txt", f"exit {out.returncode}\n{clean(out.stderr[-2000:])}\n"
+                                     f"snapshots in {SNAPSHOTS}: {', '.join(clean(n) for n in names[-5:])}\n")
+        if out.returncode != 0:
+            bundle.failed.append("no snapshot of the homes was taken")
+    except (OSError, subprocess.TimeoutExpired):
+        bundle.failed.append("no snapshot of the homes was taken")
+
+
+def memory(bundle, program, pin=PIN):
+    """Memory through the pinned program, run from the bundle's own copy, which is hashed before it may run."""
+    try:
+        with open(pin) as handle:
+            expected = json.load(handle)["sha256"]
+        opened = regular(os.open(program, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC))
+        if opened is None:
+            raise ValueError("not a file")
+        with opened[0] as handle:
+            data = handle.read(64 * 1024 * 1024)
+        if hashlib.sha256(data).hexdigest() != expected:
+            bundle.failed.append("memory: the program is not the one the image names; it was not run")
+            return
+        total = 0
+        for line in text_of("/proc/meminfo").splitlines():
+            if line.startswith("MemTotal:"):
+                total = int(line.split()[1]) * 1024
+        if shutil.disk_usage(bundle.path).free < total + (1 << 30):
+            bundle.failed.append("memory: not enough room for it")
+            return
+        bundle.write("acquire", data)
+        own = os.path.join(bundle.path, "acquire")
+        os.chmod(own, 0o700)
+        try:
+            out = subprocess.run([own, "acquire", "--compress", os.path.join(bundle.path, "memory.lime.snappy")],
+                                 capture_output=True, text=True, timeout=3600)
+            if out.returncode != 0:
+                bundle.failed.append(f"memory: it could not be read ({clean(out.stderr[-500:])})")
+        finally:
+            os.remove(own)
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+        bundle.failed.append(f"memory: {clean(str(error))}")
+
+
+def stamp(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def timeline(table, events_text, journal_text=""):
+    """One line a moment, oldest first: programs started, what the watcher said, the journal's warnings."""
+    rows = [(p["started"], "started", f"{p['name']} (pid {p['pid']}, {p['exe'] or 'no file'})") for p in table if p["started"]]
+    for line in events_text.splitlines():
+        try:
+            event = json.loads(line)
+            rows.append((float(event["time"]), "watcher",
+                         f"{event.get('level', '')} {event.get('text', event.get('message', ''))}"))
+        except (ValueError, KeyError, TypeError):
+            continue
+    for line in journal_text.splitlines():
+        head, _, rest = line.partition(" ")
+        try:
+            rows.append((float(head), "journal", rest))
+        except ValueError:
+            continue
+    rows.sort(key=lambda row: row[0])
+    return "".join(f"{stamp(at)}  {kind:<8} {clean(what)[:600]}\n" for at, kind, what in rows)
+
+
+def manifest(path):
+    lines = []
+    for folder, _dirs, files in os.walk(path):
+        for name in files:
+            full = os.path.join(folder, name)
+            relative = os.path.relpath(full, path)
+            if relative.startswith("manifest.sha256"):
+                continue
+            with open(full, "rb") as handle:
+                lines.append(f"{hashlib.file_digest(handle, 'sha256').hexdigest()}  {relative}\n")
+    return "".join(sorted(lines, key=lambda line: line.split("  ", 1)[1]))
+
+
+def collect(environments, program, evidence=EVIDENCE):
+    os.umask(0o077)
+    os.makedirs(evidence, mode=0o700, exist_ok=True)
+    os.chmod(evidence, 0o700)
+    ident = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(evidence, ident)
+    os.mkdir(path, 0o700)
+    bundle = Bundle(path)
+    started = time.time()
+
+    def step(words):
+        print(words, file=sys.stderr, flush=True)
+
+    step("Processes and what they hold open")
+    table, held, env = processes(environments=environments)
+    bundle.lines("processes.jsonl", table)
+    bundle.lines("open-files.jsonl", held)
+    if environments:
+        bundle.lines("environments.jsonl", env)
+    step("Connections, sessions, the kernel and what starts by itself")
+    for name, argv in COMMANDS:
+        bundle.command(name, argv)
+    bundle.copy("kernel/modules.txt", "/proc/modules")
+    home_startup(bundle, homes())
+    step("The journal and the audit log of the last hours")
+    for name, argv in LOGS:
+        bundle.command(name, argv, seconds=300)
+    bundle.copy("logs/audit.log", AUDIT_LOG, most=50 * 1024 * 1024)
+    bundle.copy("watcher/events.jsonl", EVENTS)
+    bundle.copy("watcher/status.json", STATUS)
+    if os.path.isdir(NET_EVIDENCE) and not os.path.islink(NET_EVIDENCE):
+        for entry in sorted(os.scandir(NET_EVIDENCE), key=lambda e: e.name)[:200]:
+            if entry.is_file(follow_symlinks=False):
+                bundle.copy(f"net-guard/{entry.name}", entry.path, most=10 * 1024 * 1024)
+    step("A read-only snapshot of the homes")
+    snapshot(bundle)
+    if program:
+        step("Memory: this takes a while")
+        memory(bundle, program)
+    bundle.command("logs/journal-warnings.txt", ["journalctl", "--since=-6h", "--priority=warning", "--output=short-unix",
+                                                 "--no-pager", "--lines=20000"])
+    bundle.write("timeline.txt", timeline(table, text_of(os.path.join(path, "watcher", "events.jsonl"), MOST_FILE),
+                                          text_of(os.path.join(path, "logs", "journal-warnings.txt"), MOST_FILE)))
+    bundle.write("summary.json", json.dumps({
+        "what": "freeze", "id": ident, "started": stamp(started), "finished": stamp(time.time()),
+        "environments": bool(environments), "memory": os.path.exists(os.path.join(path, "memory.lime.snappy")),
+        "failed": bundle.failed,
+    }, indent=2) + "\n")
+    bundle.write("manifest.sha256", manifest(path))
+    for failure in bundle.failed:
+        print(f"Not collected: {clean(failure)}", file=sys.stderr)
+    print(ident)
+    return 0
+
+
+def bundle_path(ident, evidence=EVIDENCE):
+    if not ID.match(ident):
+        raise SystemExit("That is not the name of a bundle.")
+    path = os.path.join(evidence, ident)
+    if not os.path.isdir(path) or os.path.islink(path):
+        raise SystemExit("There is no such bundle.")
+    return path
+
+
+def place(ident, kind, stream, evidence=EVIDENCE):
+    path = bundle_path(ident, evidence)
+    data = stream.read(16385)
+    if len(data) > 16384:
+        raise SystemExit("That is too long for a signature or a key.")
+    fd = os.open(os.path.join(path, f"manifest.sha256.{kind}"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(data)
+    return 0
+
+
+def main(argv):
+    usage = "usage: amethystora-freeze collect [--environments] [--memory PROGRAM] | list | show ID | export ID | manifest ID | place ID sig|pub"
+    if not argv:
+        print(usage, file=sys.stderr)
+        return 64
+    verb, rest = argv[0], argv[1:]
+    if os.geteuid() != 0:
+        print("Freezing what happened needs an administrator.", file=sys.stderr)
+        return 77
+    if verb == "collect":
+        environments, program = False, None
+        while rest:
+            word = rest.pop(0)
+            if word == "--environments":
+                environments = True
+            elif word == "--memory" and rest:
+                program = rest.pop(0)
+            else:
+                print(usage, file=sys.stderr)
+                return 64
+        return collect(environments, program)
+    if verb == "list" and not rest:
+        for name in sorted(os.listdir(EVIDENCE)) if os.path.isdir(EVIDENCE) else []:
+            print(name)
+        return 0
+    if verb == "show" and len(rest) == 1:
+        with open(os.path.join(bundle_path(rest[0]), "timeline.txt"), encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                sys.stdout.write(clean(line.rstrip("\n")) + "\n")
+        return 0
+    if verb == "export" and len(rest) == 1:
+        bundle_path(rest[0])
+        if sys.stdout.isatty():
+            print("Send it to a file: ame security freeze export ID FILE", file=sys.stderr)
+            return 64
+        os.execv("/usr/bin/tar", ["tar", "--create", f"--directory={EVIDENCE}", "--", rest[0]])
+    if verb == "manifest" and len(rest) == 1:
+        with open(os.path.join(bundle_path(rest[0]), "manifest.sha256"), "rb") as handle:
+            sys.stdout.buffer.write(handle.read(MOST_FILE))
+        return 0
+    if verb == "place" and len(rest) == 2 and rest[1] in ("sig", "pub"):
+        return place(rest[0], rest[1], sys.stdin.buffer)
+    print(usage, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        sys.exit(0)

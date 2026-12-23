@@ -1,0 +1,429 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-clean: room back from old builds (`ame dev clean`). It lists the folders in your projects that a tool can
+build again, and deletes only the ones you tick.
+
+    amethystora-dev-clean [PATH]           list them, then ask which to delete (in a terminal; without one, list only)
+    amethystora-dev-clean [PATH] --json    list only: [{"path", "bytes", "project", "age_days"}]
+
+A folder counts only when its name is on the list and its marker is beside it (node_modules with package.json, target with
+Cargo.toml...). One that holds a repository of its own, files git tracks, or a mount point is left out. At deleting time the
+whole way down from your home is opened again folder by folder, never through a link; the folder is the one that was listed
+(same disk and number), its marker is still there, and the walk that deletes it never crosses onto another disk.
+
+AMETHYSTORA_DEV_LIB (projects.py's folder) is for build_files/shared/test-dev-clean.sh."""
+
+import gettext
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+import projects  # noqa: E402
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+ngettext = _translation.ngettext
+
+# What is walked inside one project, and how much of a folder is measured
+MOST_FOLDERS = 60000
+MOST_ENTRIES = 3000000
+DEPTH = 10
+GRADLE = ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")
+# A folder's name, and the files beside it (or inside it) that say a tool made it
+BESIDE = {
+    "node_modules": ("package.json",),
+    "target": ("Cargo.toml",),
+    ".gradle": GRADLE,
+    "build": GRADLE,
+    ".next": ("package.json",),
+    ".tox": ("tox.ini", "pyproject.toml", "setup.cfg"),
+    "dist": ("package.json", "pyproject.toml", "setup.py"),
+}
+INSIDE = {".venv": ("pyvenv.cfg",)}
+NAMES = set(BESIDE) | set(INSIDE) | {"__pycache__"}
+# The caches no project owns, each cleared by the tool that keeps it: [the program, the command, whether it asks by itself]
+CACHES = (
+    ("podman", ["podman", "system", "prune"], True),
+    ("podman", ["podman", "builder", "prune"], True),
+    ("go", ["go", "clean", "-cache"], False),
+    ("npm", ["npm", "cache", "clean", "--force"], False),
+    ("pip", ["pip", "cache", "purge"], False),
+)
+
+
+def clean(text):
+    """A file name never reaches a terminal with a control character in it"""
+    return "".join(c if c.isprintable() else "?" for c in str(text))[:400]
+
+
+def regular(name, folder_fd):
+    try:
+        return stat.S_ISREG(os.stat(name, dir_fd=folder_fd, follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+
+
+def marked(name, parent_fd, folder_fd):
+    """Whether the folder NAME (open as FOLDER_FD, in PARENT_FD) carries the marker that says a tool builds it again"""
+    if name in BESIDE:
+        return any(regular(marker, parent_fd) for marker in BESIDE[name])
+    if name in INSIDE:
+        return any(regular(marker, folder_fd) for marker in INSIDE[name])
+    if name == "__pycache__":
+        # Only Python's compiled files, which it writes again at the next import
+        with os.scandir(folder_fd) as entries:
+            return all(entry.name.endswith((".pyc", ".pyo")) and entry.is_file(follow_symlinks=False) for entry in entries)
+    return False
+
+
+def open_folder(name, parent_fd=None):
+    return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent_fd)
+
+
+def open_under(home, path):
+    """PATH opened folder by folder from HOME, never through a link; raises OSError when it is not there or a link is in the way"""
+    if not projects.under(path, home) or path == home:
+        raise OSError(f"{path} is not under the home")
+    fd = open_folder(home)
+    try:
+        for part in os.path.relpath(path, home).split(os.sep):
+            if part in ("", ".", ".."):
+                raise OSError(f"{path} is not a plain path")
+            child = open_folder(part, fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def mount_points():
+    """Where something else is mounted, from the kernel's list"""
+    found = []
+    try:
+        with open(os.environ.get("AMETHYSTORA_DEV_MOUNTS", "/proc/self/mountinfo"), encoding="utf-8", errors="replace") as file:
+            for line in file:
+                fields = line.split()
+                if len(fields) > 4:
+                    found.append(fields[4].encode().decode("unicode_escape"))
+    except OSError:
+        pass
+    return found
+
+
+def measure(folder_fd, device, budget):
+    """(bytes on disk, whether a repository of its own is inside) of the folder, counting a file with several names once"""
+    total = 0
+    repository = False
+    seen = set()
+    stack = [os.dup(folder_fd)]
+    try:
+        while stack:
+            fd = stack.pop()
+            try:
+                with os.scandir(fd) as entries:
+                    for entry in entries:
+                        budget[0] -= 1
+                        if budget[0] < 0:
+                            return total, True
+                        if entry.name == ".git":
+                            repository = True
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        if info.st_nlink > 1 and not stat.S_ISDIR(info.st_mode):
+                            if (info.st_dev, info.st_ino) in seen:
+                                continue
+                            seen.add((info.st_dev, info.st_ino))
+                        total += info.st_blocks * 512
+                        if stat.S_ISDIR(info.st_mode) and info.st_dev == device and len(stack) < 256:
+                            try:
+                                stack.append(open_folder(entry.name, fd))
+                            except OSError:
+                                pass
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+    finally:
+        for fd in stack:
+            os.close(fd)
+    return total, repository
+
+
+def tracked(project, path):
+    """Whether git tracks a file in the folder, which makes it the person's work rather than a build's. Unknown counts as yes"""
+    relative = os.path.relpath(path, project)
+    try:
+        done = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-optional-locks", "-C", project,
+             "ls-files", "-z", "--", f":(literal){relative}"],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return done.returncode != 0 or bool(done.stdout)
+
+
+def age_of(project):
+    """Days since git last did anything in the project"""
+    git = os.path.join(project, ".git")
+    if os.path.isfile(git):
+        try:
+            with open(git, encoding="utf-8", errors="replace") as file:
+                line = file.read(4096).strip()
+            if line.startswith("gitdir: "):
+                git = os.path.normpath(os.path.join(project, line[8:]))
+        except OSError:
+            pass
+    newest = 0.0
+    for name in ("HEAD", "index", os.path.join("logs", "HEAD")):
+        try:
+            newest = max(newest, os.lstat(os.path.join(git, name)).st_mtime)
+        except OSError:
+            continue
+    if not newest:
+        try:
+            newest = os.lstat(project).st_mtime
+        except OSError:
+            newest = time.time()
+    return max(0, int((time.time() - newest) // 86400))
+
+
+def candidates(home, project, mounts):
+    """The folders of PROJECT that a tool can build again: [(path, bytes, (dev, ino))]"""
+    found = []
+    seen = 0
+    try:
+        top = open_under(home, project)
+    except OSError:
+        return found
+    device = os.fstat(top).st_dev
+    stack = [(top, project, 0)]
+    budget = [MOST_ENTRIES]
+    while stack:
+        fd, path, depth = stack.pop()
+        try:
+            if seen >= MOST_FOLDERS:
+                continue
+            with os.scandir(fd) as entries:
+                names = [e.name for e in entries if e.is_dir(follow_symlinks=False) and e.name != ".git"]
+            for name in sorted(names):
+                seen += 1
+                if seen >= MOST_FOLDERS:
+                    break
+                child_path = os.path.join(path, name)
+                try:
+                    child = open_folder(name, fd)
+                except OSError:
+                    continue
+                info = os.fstat(child)
+                if info.st_dev != device:
+                    os.close(child)
+                    continue
+                if name in NAMES and marked(name, fd, child):
+                    size, repository = measure(child, device, budget)
+                    if not repository and not any(projects.under(m, child_path) for m in mounts) \
+                            and not tracked(project, child_path):
+                        found.append((child_path, size, (info.st_dev, info.st_ino)))
+                    os.close(child)
+                    continue
+                if depth < DEPTH and len(stack) < 512:
+                    stack.append((child, child_path, depth + 1))
+                else:
+                    os.close(child)
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    return found
+
+
+def listing(start):
+    home = projects.home()
+    mounts = mount_points()
+    rows = []
+    for project in projects.find(start):
+        found = candidates(home, project, mounts)
+        if not found:
+            continue
+        age = age_of(project)
+        for path, size, identity in found:
+            rows.append({"path": path, "bytes": size, "project": project, "age_days": age, "identity": identity})
+    # The oldest project first, its largest folder first
+    rows.sort(key=lambda row: (-row["age_days"], -row["bytes"], row["path"]))
+    return rows
+
+
+def remove_tree(folder_fd, device, depth=0):
+    """Everything inside the folder, never following a link, never crossing onto another disk. Returns what was left"""
+    left = []
+    with os.scandir(folder_fd) as entries:
+        names = [(e.name, e.is_dir(follow_symlinks=False)) for e in entries]
+    for name, folder in names:
+        try:
+            if not folder:
+                os.unlink(name, dir_fd=folder_fd)
+                continue
+            child = open_folder(name, folder_fd)
+            try:
+                if os.fstat(child).st_dev != device or depth > 200:
+                    left.append(name)
+                    continue
+                left.extend(remove_tree(child, device, depth + 1))
+            finally:
+                os.close(child)
+            os.rmdir(name, dir_fd=folder_fd)
+        except OSError:
+            left.append(name)
+    return left
+
+
+def delete(row):
+    """One ticked folder, checked again at this moment. Returns None when it is gone, or why it was not touched"""
+    home = projects.home()
+    path = row["path"]
+    name = os.path.basename(path)
+    try:
+        parent = open_under(home, os.path.dirname(path))
+    except OSError:
+        return _("its folder moved, or a link is in the way")
+    try:
+        try:
+            folder = open_folder(name, parent)
+        except OSError:
+            return _("it is not there any more, or it became a link")
+        try:
+            info = os.fstat(folder)
+            if (info.st_dev, info.st_ino) != tuple(row["identity"]):
+                return _("it is not the folder that was listed")
+            if not marked(name, parent, folder):
+                return _("its marker file is gone")
+            if any(projects.under(m, path) for m in mount_points()):
+                return _("something is mounted inside it")
+            if measure(folder, info.st_dev, [MOST_ENTRIES])[1]:
+                return _("it holds a repository of its own")
+            if tracked(row["project"], path):
+                return _("git tracks files in it")
+            left = remove_tree(folder, info.st_dev)
+        finally:
+            os.close(folder)
+        if left:
+            return _("some of it could not be deleted")
+        os.rmdir(name, dir_fd=parent)
+        return None
+    except OSError as error:
+        return clean(error.strerror or error)
+    finally:
+        os.close(parent)
+
+
+def size_text(size):
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if size < 1000 or unit == "TB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1000
+
+
+def ticked(answer, count):
+    """The numbers typed ("1 3 5-7", "all"), or None when the answer is not one"""
+    answer = answer.strip().lower()
+    if answer == "all":
+        return list(range(count))
+    chosen = set()
+    for word in answer.replace(",", " ").split():
+        first, dash, last = word.partition("-")
+        if not first.isdigit() or (dash and not last.isdigit()):
+            return None
+        low, high = int(first), int(last) if dash else int(first)
+        if not 1 <= low <= high <= count:
+            return None
+        chosen.update(range(low - 1, high))
+    return sorted(chosen)
+
+
+def ask(text):
+    try:
+        return input(text)
+    except EOFError:
+        return ""
+
+
+def caches(yes):
+    """The tools' own caches, each with its own command, run on a yes"""
+    here = [(command, asks) for program, command, asks in CACHES if shutil.which(program)]
+    if not here:
+        return
+    print()
+    print(_("Caches no project owns, each cleared by its own tool:"))
+    for command, asks in here:
+        print("  " + " ".join(command))
+    if not yes:
+        return
+    for command, asks in here:
+        # podman says what it will remove and asks itself; the others do not, so the question is ours
+        if asks or ask(_("Run {command}? [y/N] ").format(command=" ".join(command))).strip().lower() in ("y", "yes"):
+            subprocess.run(command, check=False)
+
+
+def main(argv):
+    as_json = "--json" in argv
+    words = [a for a in argv if a != "--json"]
+    if len(words) > 1 or any(w.startswith("-") for w in words):
+        print("usage: ame dev clean [PATH] [--json]", file=sys.stderr)
+        return 64
+    home = projects.home()
+    start = os.path.realpath(words[0]) if words else None
+    if start and (not os.path.isdir(start) or not projects.under(start, home)):
+        print(_("Give a folder under your home."), file=sys.stderr)
+        return 64
+    rows = listing(start)
+    if as_json:
+        print(json.dumps([{k: v for k, v in row.items() if k != "identity"} for row in rows]))
+        return 0
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not rows:
+        print(_("No folder a build can make again was found in your projects."))
+    else:
+        for number, row in enumerate(rows, 1):
+            print("{n:>3}  {size:>9}  {path}  ({age})".format(
+                n=number, size=size_text(row["bytes"]), path=clean(row["path"].replace(home, "~", 1)),
+                age=ngettext("project untouched for {d} day", "project untouched for {d} days", row["age_days"]).format(d=row["age_days"])))
+        print(_("In all: {size}").format(size=size_text(sum(row["bytes"] for row in rows))))
+    if not interactive:
+        caches(False)
+        return 0
+    if rows:
+        answer = ask(_("Which to delete? Numbers (1 3 5-7), all, or Enter for none: "))
+        chosen = ticked(answer, len(rows))
+        if chosen is None:
+            print(_("That is not a list of those numbers. Nothing was deleted."))
+            chosen = []
+        if chosen:
+            total = sum(rows[i]["bytes"] for i in chosen)
+            question = ngettext("Delete {n} folder, {size}? A build makes it again. [y/N] ",
+                                "Delete {n} folders, {size}? A build makes them again. [y/N] ", len(chosen)).format(
+                n=len(chosen), size=size_text(total))
+            if ask(question).strip().lower() in ("y", "yes"):
+                for i in chosen:
+                    why = delete(rows[i])
+                    path = clean(rows[i]["path"].replace(home, "~", 1))
+                    print(_("Deleted {path}").format(path=path) if why is None
+                          else _("Left {path}: {why}").format(path=path, why=why))
+            else:
+                print(_("Nothing was deleted."))
+    caches(True)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

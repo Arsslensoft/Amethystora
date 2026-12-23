@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+
+  <vendor>Amethystora</vendor>
+  <vendor_url>https://github.com/arsslensoft/amethystora</vendor_url>
+
+  <!-- "Is this network safe to use?" (ame security network check). Its probe takes no argument: it asks the local
+       network three ARP requests, one DHCP discover that takes no lease and three lookups of a made-up name, and as
+       soon as its socket is open it is the user nobody. It tells the person at the machine nothing /sys and `ip neigh`
+       do not, so it asks no password; nobody away from the machine may run it. -->
+  <action id="org.amethystora.netcheck.probe">
+    <description>Test the network this computer is on</description>
+    <message>Testing this network requires authentication</message>
+    <icon_name>network-wireless</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-network-probe</annotate>
+  </action>
+
+</policyconfig>

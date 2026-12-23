@@ -495,6 +495,8 @@ fn names_program(section: &str, key: &str) -> bool {
             | ("diff", "textconv" | "command")
             | ("merge", "driver")
             | ("gpg", "program")
+            // git 2.54 runs a hook named in the settings, in every repository the setting reaches
+            | ("hook", "command")
             | ("credential", "helper")
             | ("alias", _)
     )
@@ -1019,6 +1021,9 @@ mod tests {
         assert_eq!(program_path("!./st.sh --x"), Some("./st.sh".into()));
         assert_eq!(program_path("true"), None);
         assert_eq!(program_path("git-lfs filter-process"), None);
+        // A hook the settings name runs a command too
+        assert!(names_program("hook", "command"));
+        assert!(!names_program("hook", "event"));
         assert_eq!(resolve(Path::new("/p"), "~/x", Path::new("/h")), PathBuf::from("/h/x"));
         assert_eq!(resolve(Path::new("/p"), "/abs", Path::new("/h")), PathBuf::from("/abs"));
     }

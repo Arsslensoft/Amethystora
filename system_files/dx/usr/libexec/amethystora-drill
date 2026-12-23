@@ -1,0 +1,296 @@
+#!/usr/bin/bash
+# `ame security drill`: a fire drill for the alarms. Makes harmless stand-ins of attacks in the account that asked,
+# runs the security watcher, says which alarms spoke and how fast, and takes everything away again. The stand-ins
+# are /usr/share/amethystora/drill (one a file, shared with the VM suite 35-detection-coverage.sh); what the
+# watcher says about them is marked "Drill: " and never notified (amethystora-drill-mark). Nothing of Atomic Red
+# Team's is here, and nothing is fetched or sent.
+#
+#   amethystora-drill            explain, then ask an administrator
+#   amethystora-drill run        the same; as root, the drill itself
+#
+# A switch that is off is not turned on: its alarm is listed as not tested, with the command that turns it on.
+#
+# For build_files/shared/test-drill.sh, AMETHYSTORA_DRILL_ROOT names a stand-in root for the state, the mark and
+# the history; the helpers it names are then stand-ins too. A machine has no such variable: sudo clears it.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+SELF=/usr/libexec/amethystora-drill
+ROOT="${AMETHYSTORA_DRILL_ROOT:-}"
+CONFIG=/usr/libexec/amethystora-security-config
+MARK_LIB=/usr/libexec/amethystora-drill-mark
+STANDINS=/usr/share/amethystora/drill
+SYSTEMCTL=systemctl
+PROGRAMS_IN=/var/tmp
+SLEEP=3
+if [[ -n "${ROOT}" ]]; then
+    CONFIG="${AMETHYSTORA_DRILL_CONFIG:-${CONFIG}}"
+    MARK_LIB="${AMETHYSTORA_DRILL_MARK_LIB:-${MARK_LIB}}"
+    STANDINS="${AMETHYSTORA_DRILL_STANDINS:-${STANDINS}}"
+    SYSTEMCTL="${AMETHYSTORA_DRILL_SYSTEMCTL:-${SYSTEMCTL}}"
+    PROGRAMS_IN="${ROOT}/var/tmp"
+    SLEEP=0
+fi
+HISTORY="${ROOT}/var/log/amethystora-security-events.jsonl"
+RUN="${ROOT}/run/amethystora"
+MARK="${RUN}/drill"
+STATE="${RUN}/drill.d"
+
+die() { echo "$1" >&2; exit "${2:-1}"; }
+
+case "${1:-run}" in
+    run) ;;
+    -h | --help | help)
+        gettext "Usage: ame security drill. Makes harmless stand-ins of attacks in your account, runs the security watcher, and says which alarms spoke and how fast. Everything it made is removed afterwards. It asks for an administrator's password."
+        echo
+        exit 0
+        ;;
+    *) die "usage: ${0##*/} [run]" 64 ;;
+esac
+
+if [[ -z "${ROOT}" && "${EUID}" -ne 0 ]]; then
+    gettext "The drill makes harmless stand-ins of attacks in your account: files that start nothing, a program that only sleeps, a port that answers nobody. It runs the security watcher, shows which alarms spoke, and removes everything again. What it causes is marked Drill and not notified. It needs an administrator."
+    echo
+    exec sudo -- "${SELF}" run
+fi
+
+# --- Who it is for ------------------------------------------------------------------------------------------
+
+DRILL_UID="${SUDO_UID:-${PKEXEC_UID:-}}"
+if [[ -n "${ROOT}" ]]; then
+    DRILL_UID="${AMETHYSTORA_DRILL_UID:-$(id -u)}"
+else
+    # As root alone, the audit rules would not see the stand-ins as a login's, and there is no account to drill
+    [[ "${DRILL_UID}" =~ ^[0-9]+$ && "${DRILL_UID}" -ge 1000 && "${DRILL_UID}" -ne 65534 &&
+        "$(cat /proc/self/loginuid 2>/dev/null)" == "${DRILL_UID}" ]] ||
+        die "$(gettext "Run it from a terminal of your own session: ame security drill")" 77
+fi
+if [[ -n "${ROOT}" && -n "${AMETHYSTORA_DRILL_ACCOUNT:-}" ]]; then
+    DRILL_ACCOUNT="${AMETHYSTORA_DRILL_ACCOUNT}" DRILL_HOME="${AMETHYSTORA_DRILL_HOME}"
+else
+    DRILL_ACCOUNT="$(id -nu "${DRILL_UID}" 2>/dev/null)" || die "no account ${DRILL_UID}"
+    DRILL_HOME="$(getent passwd "${DRILL_UID}" | cut -d: -f6)"
+fi
+DRILL_HOME="$(realpath -e -- "${DRILL_HOME}" 2>/dev/null)" || die "no home for ${DRILL_ACCOUNT}"
+
+declare -A SETTING=()
+while IFS='=' read -r key value; do
+    SETTING["${key}"]="${value}"
+done < <("${CONFIG}" --all)
+[[ "${SETTING[WATCHER]:-off}" != off ]] ||
+    die "$(gettext "The security watcher is off, so no alarm would speak. Turn it on with: ame security settings watcher on")"
+
+# A machine's run takes no other functions than the stand-ins' own
+if [[ -z "${ROOT}" ]]; then
+    unset -f as_account as_account_stdin spawn_account stop_account 2>/dev/null
+    unset DRILL_SUDOERS_DIR
+fi
+# shellcheck source=/dev/null
+source "${MARK_LIB}"
+
+umask 022
+mkdir -p -m 0755 "${RUN}" "${HISTORY%/*}"
+exec 9>"${RUN}/drill.lock"
+flock -n 9 || die "$(gettext "A drill is already running.")"
+
+# --- The stand-ins ------------------------------------------------------------------------------------------
+
+# standin NAME FUNCTION: FUNCTION of the stand-in NAME, in a shell of its own
+standin() (
+    # shellcheck source=/dev/null
+    source "${STANDINS}/lib.sh" && source "${STANDINS}/$1.sh" && declare -F "$2" >/dev/null && "$2"
+)
+# What NAME says about itself, as KEY FINDING TECHNIQUE, then NEEDS
+about() (
+    # shellcheck source=/dev/null
+    source "${STANDINS}/lib.sh" && source "${STANDINS}/$1.sh" && printf '%s\t%s\t%s\t%s\n' "${KEY}" "${FINDING}" "${TECHNIQUE}" "${NEEDS:--}"
+)
+NAMES=()
+for file in "${STANDINS}"/*.sh; do
+    [[ "${file##*/}" == lib.sh ]] || NAMES+=("$(basename "${file}" .sh)")
+done
+[[ ${#NAMES[@]} -gt 0 ]] || die "no stand-ins in ${STANDINS}"
+
+PLANTED=()
+DRILL_DIR=""
+# The mark, anew with every line so far; its end is always at most ten minutes ahead
+write_mark() {
+    local end
+    printf -v end '%(%s)T' -1
+    (
+        umask 077
+        {
+            printf 'token\t%s\naccount\t%s\nend\t%s\npid\t%s\t%s\n' \
+                "${DRILL_TOKEN}" "${DRILL_ACCOUNT}" "$((end + 600))" "$$" "$(drill_started "$$")"
+            cat "${STATE}/mark.lines" 2>/dev/null
+        } >"${MARK}.new"
+    ) && mv -f -- "${MARK}.new" "${MARK}"
+}
+cleanup() {
+    local name
+    for name in "${PLANTED[@]}"; do
+        standin "${name}" standin_clean 2>/dev/null
+    done
+    PLANTED=()
+    rm -f -- "${MARK:?}" "${MARK:?}.new"
+    if [[ -n "${DRILL_DIR}" ]]; then
+        rm -f -- "${DRILL_DIR:?}/drill-sleep" "${DRILL_DIR:?}/drill-cat" "${DRILL_DIR:?}/drill-true"
+        rmdir -- "${DRILL_DIR:?}" 2>/dev/null
+    fi
+    [[ -d "${STATE}" ]] && rm -f -- "${STATE:?}"/*
+    rmdir -- "${STATE:?}" 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+DRILL_TOKEN="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+[[ "${DRILL_TOKEN}" =~ ^[0-9a-f]{8}$ ]] || die "no random token"
+DRILL_STATE="${STATE}"
+# What a drill that was killed left in this boot
+if [[ -d "${STATE}" ]]; then
+    rm -f -- "${STATE:?}"/*
+    rmdir -- "${STATE:?}"
+fi
+(umask 077 && mkdir -- "${STATE}") || die "cannot make ${STATE}"
+# The programs the stand-ins run, in a folder only root writes: what runs from there can be nobody else's. Each
+# copy is made new with the token at its end, so the watcher sees it for the first time
+DRILL_DIR="${PROGRAMS_IN}/amethystora-drill-${DRILL_TOKEN}"
+mkdir -p -- "${PROGRAMS_IN}"
+mkdir -m 0755 -- "${DRILL_DIR}" || die "cannot make ${DRILL_DIR}"
+for program in sleep cat true; do
+    cp -- "/usr/bin/${program}" "${DRILL_DIR}/drill-${program}" &&
+        printf 'amethystora-drill-%s' "${DRILL_TOKEN}" >>"${DRILL_DIR}/drill-${program}" &&
+        chmod 0755 "${DRILL_DIR}/drill-${program}" || die "cannot copy ${program}"
+done
+export DRILL_TOKEN DRILL_DIR DRILL_STATE DRILL_ACCOUNT DRILL_UID DRILL_HOME
+
+run_watcher() {
+    local tries
+    # A run already going may have started before the stand-ins: one of its own comes after it
+    for ((tries = 0; tries < 600; tries++)); do
+        [[ "$("${SYSTEMCTL}" show -p ActiveState --value amethystora-security-watch.service 2>/dev/null)" == activating ]] || break
+        sleep 1
+    done
+    "${SYSTEMCTL}" start amethystora-security-watch.service
+}
+
+gettext "Looking at how things stand (the watcher's first run says nothing new)."
+echo
+run_watcher || die "$(gettext "The security watcher did not run: journalctl -u amethystora-security-watch")"
+
+# --- Plant ----------------------------------------------------------------------------------------------------
+
+declare -A KEY_OF=() FINDING_OF=() TECHNIQUE_OF=() PLANTED_AT=() SKIPPED=()
+for name in "${NAMES[@]}"; do
+    IFS=$'\t' read -r key finding technique needs <<<"$(about "${name}")"
+    KEY_OF["${name}"]="${key}" FINDING_OF["${name}"]="${finding}" TECHNIQUE_OF["${name}"]="${technique}"
+    [[ "${needs}" == - ]] && needs=""
+    for wanted in "${key}" ${needs}; do
+        if [[ "${SETTING[${wanted}]:-off}" == off ]]; then
+            setting="$(tr 'A-Z_' 'a-z-' <<<"${wanted}")"
+            SKIPPED["${name}"]="$(eval_gettext "off; turn it on with: ame security settings \${setting} on")"
+            break
+        fi
+    done
+    [[ -z "${SKIPPED[${name}]:-}" ]] || continue
+    why="$(standin "${name}" standin_ready)" || { SKIPPED["${name}"]="${why}"; continue; }
+    PLANTED+=("${name}")
+    printf -v at '%(%s)T' -1
+    PLANTED_AT["${name}"]="${at}"
+    if ! standin "${name}" standin_plant; then
+        SKIPPED["${name}"]="$(gettext "it could not be planted")"
+    fi
+    write_mark || die "cannot write ${MARK}"
+done
+
+# The audit log hands an event over once a newer one is past it
+sleep "${SLEEP}"
+for name in "${PLANTED[@]}"; do
+    standin "${name}" standin_release
+done
+sleep "${SLEEP}"
+write_mark || die "cannot write ${MARK}"
+
+gettext "Running the security watcher."
+echo
+run_watcher
+printf -v SAID_AT '%(%s)T' -1
+
+# --- Take it all away, and read what was said -------------------------------------------------------------
+
+collect() {
+    grep -F -- "${DRILL_TOKEN}" "${HISTORY}" 2>/dev/null |
+        jq -rc 'select(.drill != null) | [.key, .drill] | @tsv' 2>/dev/null
+}
+declare -A LEVEL=()
+note_level() {
+    local key level
+    while IFS=$'\t' read -r key level; do
+        [[ -n "${key}" ]] || continue
+        # critical over normal over quiet
+        case "${LEVEL[${key}]:-}:${level}" in
+            critical:* | normal:quiet | quiet:quiet) ;;
+            *) LEVEL["${key}"]="${level}" ;;
+        esac
+    done
+}
+note_level < <(collect)
+
+# Removing what was planted is a change too, which the next run reads and the mark still names
+for name in "${PLANTED[@]}"; do
+    standin "${name}" standin_clean
+done
+CLEANED=("${PLANTED[@]}")
+PLANTED=()
+write_mark
+sleep "${SLEEP}"
+run_watcher
+
+# --- The report -------------------------------------------------------------------------------------------
+
+silent=0
+echo
+gettext "Alarms tested:"
+echo
+for name in "${CLEANED[@]}"; do
+    [[ -z "${SKIPPED[${name}]:-}" ]] || continue
+    finding="${FINDING_OF[${name}]}" key="${KEY_OF[${name}]}" technique="${TECHNIQUE_OF[${name}]}"
+    what="$(standin "${name}" standin_what)"
+    took=$((SAID_AT - PLANTED_AT[${name}]))
+    case "${LEVEL[${finding}]:-}" in
+        critical | normal)
+            verdict="$(eval_gettext "spoke after \${took} s")"
+            [[ "${LEVEL[${finding}]}" == critical ]] && verdict="$(eval_gettext "spoke after \${took} s (critical)")"
+            ;;
+        quiet) verdict="$(gettext "recorded, not notified")" ;;
+        *)
+            verdict="$(gettext "SILENT: nothing was said")"
+            silent=1
+            ;;
+    esac
+    printf '  %-16s %-10s %s (%s)\n' "${key}" "${technique}" "${verdict}" "${what}"
+done
+[[ ${#CLEANED[@]} -gt 0 ]] || { gettext "  none"; echo; }
+if [[ ${#SKIPPED[@]} -gt 0 ]]; then
+    echo
+    gettext "Not tested:"
+    echo
+    for name in "${NAMES[@]}"; do
+        [[ -n "${SKIPPED[${name}]:-}" ]] && printf '  %-16s %-10s %s\n' "${KEY_OF[${name}]}" "${TECHNIQUE_OF[${name}]}" "${SKIPPED[${name}]}"
+    done
+fi
+echo
+gettext "Not drilled, since a harmless stand-in would have to replace something of yours: AI agents run without checks, changes to accounts, the hourly snapshots, chains of steps and the network's alarms (ame security network drill)."
+echo
+if [[ "${SETTING[REALTIME_WATCH]:-off}" == on ]]; then
+    gettext "Real-time watching is on: outside a drill the watcher runs at once."
+else
+    every="${SETTING[WATCH_EVERY]:-15min}"
+    eval_gettext "Outside a drill the watcher runs every \${every} (ame security settings watch-every)."
+fi
+echo
+exit "${silent}"

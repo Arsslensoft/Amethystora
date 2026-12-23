@@ -1,0 +1,253 @@
+#!/usr/bin/python3 -IS
+# The part of "Is this network safe to use?" (ame security network check, N16) that needs raw packets: three ARP
+# requests for the router, one DHCP discover that takes no lease, and lookups of a made-up name over LLMNR, mDNS and
+# NetBIOS, whose answers the firewall would refuse. Run with pkexec by the person at the machine
+# (org.amethystora.netcheck.policy); it takes no argument, so there is nothing in it for a caller to choose: it looks
+# at the Ethernet or Wi-Fi link that carries the default route, and nothing else.
+#
+# Root is used to open the packet socket and no further: before one byte is sent or read, the process becomes nobody,
+# with no way back. It contacts the local network only, and writes one JSON object.
+
+import ctypes
+import fcntl
+import json
+import os
+import random
+import select
+import signal
+import socket
+import struct
+import sys
+import time
+
+NOBODY = 65534
+ETH_P_ALL = 0x0003
+ETH_P_ARP = 0x0806
+SO_ATTACH_FILTER = 26
+SIOCGIFADDR, SIOCGIFBRDADDR = 0x8915, 0x8919
+SECONDS = 3.5
+MDNS, LLMNR, NBNS = ("224.0.0.251", 5353), ("224.0.0.252", 5355), 137
+
+# Classic BPF: ARP, and IPv4 UDP (unfragmented) from a DHCP server's port or a name service's
+FILTER = [
+    (0x28, 0, 0, 12), (0x15, 11, 0, 0x0806), (0x15, 0, 11, 0x0800), (0x30, 0, 0, 23), (0x15, 0, 9, 17),
+    (0x28, 0, 0, 20), (0x45, 7, 0, 0x1FFF), (0xB1, 0, 0, 14), (0x48, 0, 0, 14), (0x15, 3, 0, 67), (0x15, 2, 0, 5355),
+    (0x15, 1, 0, 137), (0x15, 0, 1, 5353), (0x06, 0, 0, 0x40000), (0x06, 0, 0, 0),
+]
+
+
+def default_link():
+    """(interface, gateway) of the lowest-metric default route on an Ethernet-like link, from the kernel."""
+    best = None
+    with open("/proc/net/route", encoding="ascii") as routes:
+        for line in routes.readlines()[1:256]:
+            fields = line.split()
+            if len(fields) < 8 or fields[1] != "00000000" or fields[7] != "00000000" or fields[2] == "00000000":
+                continue
+            name, metric = fields[0], int(fields[6])
+            try:
+                with open(f"/sys/class/net/{name}/type", encoding="ascii") as kind:
+                    if kind.read().strip() != "1":
+                        continue
+            except OSError:
+                continue
+            if best is None or metric < best[0]:
+                best = (metric, name, socket.inet_ntoa(struct.pack("<I", int(fields[2], 16))))
+    return (best[1], best[2]) if best else (None, None)
+
+
+def address(name, request):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            reply = fcntl.ioctl(probe.fileno(), request, struct.pack("256s", name.encode()[:15]))
+        except OSError:
+            return None
+    return socket.inet_ntoa(reply[20:24])
+
+
+def open_packet_socket(name):
+    # Protocol 0 until the filter is on and the socket bound: nothing unfiltered is ever queued
+    sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, 0)
+    code = ctypes.create_string_buffer(b"".join(struct.pack("HBBI", *line) for line in FILTER))
+    sock.setsockopt(socket.SOL_SOCKET, SO_ATTACH_FILTER, struct.pack("HP", len(FILTER), ctypes.addressof(code)))
+    sock.bind((name, ETH_P_ALL))
+    return sock
+
+
+def drop_privileges():
+    libc = ctypes.CDLL(None, use_errno=True)
+    if os.geteuid() == 0:
+        os.setgroups([])
+        os.setresgid(NOBODY, NOBODY, NOBODY)
+        os.setresuid(NOBODY, NOBODY, NOBODY)
+    # PR_SET_NO_NEW_PRIVS, and not dumpable: what parses the network's answers can gain nothing and is read by nobody
+    if libc.prctl(38, 1, 0, 0, 0) != 0 or libc.prctl(4, 0, 0, 0, 0) != 0:
+        sys.exit(70)
+    if os.geteuid() == 0 or os.getuid() == 0:
+        sys.exit(70)
+
+
+def checksum(data):
+    if len(data) % 2:
+        data += b"\0"
+    total = sum(struct.unpack(f"!{len(data) // 2}H", data))
+    total = (total >> 16) + (total & 0xFFFF)
+    return ~(total + (total >> 16)) & 0xFFFF
+
+
+def discover(mac, xid):
+    bootp = struct.pack("!BBBBIHH", 1, 1, 6, 0, xid, 0, 0x8000) + b"\0" * 16 + mac + b"\0" * 10 + b"\0" * 192 \
+        + b"\x63\x82\x53\x63" + b"\x35\x01\x01" + b"\x37\x04\x01\x03\x06\x79" + b"\xff"
+    bootp += b"\0" * max(0, 300 - len(bootp))
+    udp = struct.pack("!HHHH", 68, 67, 8 + len(bootp), 0) + bootp
+    header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), xid & 0xFFFF, 0, 64, 17, 0, b"\0" * 4, b"\xff" * 4)
+    header = header[:10] + struct.pack("!H", checksum(header)) + header[12:]
+    return b"\xff" * 6 + mac + b"\x08\x00" + header + udp
+
+
+def arp_request(mac, own, router):
+    return b"\xff" * 6 + mac + struct.pack("!HHHBBH", ETH_P_ARP, 1, 0x0800, 6, 4, 1) + mac + socket.inet_aton(own) \
+        + b"\0" * 6 + socket.inet_aton(router)
+
+
+def dns_name(name):
+    return b"".join(bytes((len(label),)) + label.encode() for label in name.split(".")) + b"\0"
+
+
+def query(ident, name, flags=0, kind=1, cls=1):
+    return struct.pack("!HHHHHH", ident, flags, 1, 0, 0, 0) + dns_name(name) + struct.pack("!HH", kind, cls)
+
+
+def nbns_name(name):
+    raw = (name.upper()[:15].ljust(15) + "\0").encode()
+    return bytes((32,)) + bytes(0x41 + nibble for byte in raw for nibble in (byte >> 4, byte & 0x0F)) + b"\0"
+
+
+def options(data):
+    """{option: value} of a DHCP reply's options, at most 64."""
+    found, at = {}, 0
+    while at + 1 < len(data) and len(found) < 64:
+        code = data[at]
+        if code == 255:
+            break
+        if code == 0:
+            at += 1
+            continue
+        length = data[at + 1]
+        if at + 2 + length > len(data):
+            break
+        found[code] = data[at + 2:at + 2 + length]
+        at += 2 + length
+    return found
+
+
+def parse(frame, state, router, mac, xid, llmnr_name, mdns_name, nbns_token):
+    """One frame: an ARP from the router's address, a DHCP offer to our discover, or an answer to one of our
+    made-up names. Anything that does not fit is dropped."""
+    if len(frame) < 14 + 8:
+        return
+    kind = frame[12:14]
+    if kind == b"\x08\x06":
+        if len(frame) >= 42 and frame[28:32] == socket.inet_aton(router) and frame[22:28] != mac:
+            if len(state["router_macs"]) < 8:
+                state["router_macs"].add(frame[22:28].hex(":"))
+        return
+    if kind != b"\x08\x00" or frame[14] >> 4 != 4:
+        return
+    header = (frame[14] & 0x0F) * 4
+    if header < 20 or len(frame) < 14 + header + 8:
+        return
+    source = socket.inet_ntoa(frame[26:30])
+    udp = frame[14 + header:]
+    sport = struct.unpack("!H", udp[:2])[0]
+    payload = udp[8:struct.unpack("!H", udp[4:6])[0]]
+    if frame[6:12] == mac:
+        return
+    if sport == 67:
+        if len(payload) >= 244 and payload[0] == 2 and payload[4:8] == struct.pack("!I", xid) and payload[28:34] == mac \
+                and payload[236:240] == b"\x63\x82\x53\x63":
+            found = options(payload[240:])
+            if found.get(53) != b"\x02":
+                return
+            server = found.get(54, b"")
+            server = socket.inet_ntoa(server) if len(server) == 4 else source
+            if len(state["dhcp_servers"]) < 8:
+                state["dhcp_servers"].add(server)
+    elif sport in (5353, 5355, 137) and len(payload) >= 12 and payload[2] & 0x80:
+        answers = struct.unpack("!H", payload[6:8])[0]
+        token = {5353: dns_name(mdns_name)[:-1], 5355: dns_name(llmnr_name)[:-1], 137: nbns_token[:-1]}[sport]
+        if answers and token.lower() in payload.lower() and len(state["canary"]) < 8:
+            state["canary"].add(({5353: "mDNS", 5355: "LLMNR", 137: "NetBIOS"}[sport], source))
+
+
+def main():
+    if len(sys.argv) != 1:
+        return 64
+    signal.alarm(30)
+    name, router = default_link()
+    if not name:
+        print(json.dumps({"error": "no-link"}))
+        return 0
+    own = address(name, SIOCGIFADDR)
+    broadcast = address(name, SIOCGIFBRDADDR) or "255.255.255.255"
+    try:
+        with open(f"/sys/class/net/{name}/address", encoding="ascii") as handle:
+            mac = bytes.fromhex(handle.read().strip().replace(":", ""))
+    except (OSError, ValueError):
+        mac = b""
+    if not own or len(mac) != 6:
+        print(json.dumps({"error": "no-address"}))
+        return 0
+    packets = open_packet_socket(name)
+    drop_privileges()
+
+    rng = random.SystemRandom()
+    xid = rng.getrandbits(32)
+    canary = "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(12))
+    llmnr_name, mdns_name = canary, canary + ".local"
+    nbns_token = nbns_name(canary)
+    state = {"router_macs": set(), "dhcp_servers": set(), "canary": set()}
+
+    def names():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, name.encode())
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(own))
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            ident = rng.getrandbits(16)
+            nbns = struct.pack("!HHHHHH", ident, 0x0110, 1, 0, 0, 0) + nbns_token + struct.pack("!HH", 0x20, 1)
+            for payload, destination in ((query(ident, llmnr_name), LLMNR), (query(0, mdns_name, cls=0x8001), MDNS),
+                                         (nbns, (broadcast, NBNS))):
+                try:
+                    sock.sendto(payload, destination)
+                except OSError:
+                    pass
+
+    started, sent = time.monotonic(), 0
+    packets.setblocking(False)
+    packets.send(discover(mac, xid))
+    names()
+    while (elapsed := time.monotonic() - started) < SECONDS:
+        if sent < 3 and elapsed >= sent * 0.4:
+            packets.send(arp_request(mac, own, router))
+            sent += 1
+        readable, _, _ = select.select([packets], [], [], 0.2)
+        if not readable:
+            continue
+        for _ in range(200):
+            try:
+                frame = packets.recv(2048)
+            except OSError:
+                break
+            try:
+                parse(frame, state, router, mac, xid, llmnr_name, mdns_name, nbns_token)
+            except (struct.error, IndexError, ValueError, OSError):
+                continue
+    print(json.dumps({"interface": name, "router": router, "router_macs": sorted(state["router_macs"]),
+                      "dhcp_servers": sorted(state["dhcp_servers"]),
+                      "canary": [{"protocol": p, "from": a} for p, a in sorted(state["canary"])]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

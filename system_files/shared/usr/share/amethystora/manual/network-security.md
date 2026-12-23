@@ -1,7 +1,11 @@
 # On the network
 
 What your browsers may install and send, who sees the names you look up, how networks tell this machine apart, and the
-inspection of its connections. Each section says whether its part is on or off as the image ships it.
+inspection of its connections. Each section says whether its part is on or off as the image ships it. To test the network
+you are on, and to see the proxies, certificate authorities and switched-off checks on this computer, see
+[Is this network safe to use?](network-check.md).
+
+Which hosts each app reaches, and asking before an app connects, have [a page of their own](outbound.md).
 
 ## Browser protection
 
@@ -138,7 +142,8 @@ address and are told its name, so that your router's reservation and Wake-on-LAN
 a new one included, sees none of it.
 
 - A wired connection named home is the one used on every wired network.
-- Away from home, the machine also stops asking networks about single-word names over LLMNR.
+- Away from home, the machine also stops asking networks about single-word names over LLMNR, when
+  [short names](#short-names) are looked up at all.
 - Naming a network home, or taking it off the list, changes the connection's own settings, and only the ones this
   command set: an address you set to Permanent by hand stays.
 
@@ -151,6 +156,42 @@ home with `away`.
 Avahi, which lets printers and other devices find this machine by name, still announces the machine's name on every
 network, as it can be told about interfaces and not networks. `ame security network-daemons` turns it off
 ([Stricter settings](security-switches.md#stricter-settings)).
+
+## Short names
+
+A name without a dot, `nas` or `printer`, is not asked of the devices on the network (LLMNR): any of them may answer
+such a question, and have a program connect to it instead of what you meant. Names with a dot, and `.local` names
+(mDNS, which printers use), are looked up as usual. If a device of yours is found only by a short name,
+`ame security short-names on` brings Fedora's way back; `off` takes it away again.
+
+## A network's time servers
+
+A network can hand out time servers with the address it gives your machine. A wrong clock can make an expired
+certificate look valid, so they are ignored, and the clock is set from the image's own servers. A company network
+that allows no other may need `ame security network-time use`; `ignore` goes back. It applies from each network's next
+connection. [Authenticated time](security-switches.md#stricter-settings) (`ame security time`) goes further, and takes
+the time only from servers that prove who they are.
+
+## The code hosts' SSH keys
+
+The first time SSH connects to a server, it asks you to trust whatever key it is offered, on whatever network you
+are on. The image knows the keys GitHub, GitLab, Bitbucket, SourceHut and Codeberg publish, and SSH checks them: a
+different key is refused, and you are told in the terminal and in a notice not to type a password. `git`, `scp` and
+`rsync` go through the same check. A key you saved yourself in `~/.ssh/known_hosts` still wins.
+
+A host changes its keys now and then. `ame security known-hosts check github.com` asks the host for its keys and
+fetches the ones it publishes over HTTPS, and, when every key matches, offers to save them in place of the old
+ones. Azure DevOps publishes no keys, so it is checked as any other server. `ame security known-hosts off` turns the
+check off.
+
+## Adapters plugged in while locked
+
+A small device in a port of a locked computer can present itself as a network card and become the machine's
+network. So a network adapter on a USB or Thunderbolt port that appears while every screen is locked is not used.
+When you unlock, an adapter this machine has used before is used at once, and for a new one a notice asks:
+**Use it** or **Leave it off**. Unplugging it and plugging it in again while unlocked uses it too. A text console you
+are logged in to counts as unlocked, and a machine with nothing on screen holds nothing.
+`ame security adapter-hold off` turns it off and lets go of every adapter held.
 
 ## Network protection
 

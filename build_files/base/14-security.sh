@@ -13,6 +13,9 @@ set -eoux pipefail
 python3 /ctx/build_files/shared/ips-config.py /etc/suricata/suricata.yaml /usr/share/amethystora/ips/suricata.yaml
 chmod 0644 /usr/share/amethystora/ips/suricata.yaml
 
+# The account reader's modes have 200 ms an account for all of them: their modules compiled once, here
+python3 -m compileall -q --invalidation-mode unchecked-hash /usr/lib/amethystora/netconf
+
 # What the report and the app permissions say (/usr/libexec/amethystora-security-status and
 # amethystora-app-permissions), in the languages it has been translated into: po/<language>.po, compiled
 # where gettext looks for the text domain amethystora. --check holds every translation to the values its

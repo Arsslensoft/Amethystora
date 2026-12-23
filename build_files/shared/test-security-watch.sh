@@ -370,6 +370,50 @@ rm -rf "${R}/var/home/alice/a" "${R}/var/home/alice/b" "${R}/var/home/alice/hook
 sed -i '/^AGENT_CONFIG=on$/d' "${AMETHYSTORA_SECURITY_CONF}"
 cp "${T}/reader.ok" "${T}/reader"
 
+# The network settings of the system (N12 to N14), which amethystora-net-config reads as root: the first run records, a
+# new one is said, `record` keeps it quiet, and a half that does not finish is said on its second run in a row, once
+if /usr/libexec/amethystora-security-config --all | grep '^NET_PROXY=' >/dev/null; then
+echo "NET_PROXY=on" >>"${AMETHYSTORA_SECURITY_CONF}"
+# The accounts' half finds nothing here
+printf '#!/usr/bin/bash\nexit 0\n' >"${T}/reader"
+export AMETHYSTORA_WATCH_NET_CONFIG="${T}/net-config"
+printf '#!/usr/bin/bash\ncat "%s"\n' "${T}/net-found" >"${T}/net-config"
+chmod 0755 "${T}/net-config"
+net_found() {
+    local id
+    for id in "$@"; do
+        printf '{"mode":"net-proxy","id":"net-proxy:%s","level":"normal","tactic":"Command and Control","text":"/etc/x sets proxy %s"}\n' "${id}" "${id}"
+    done
+    echo '{"mode":"net-proxy","done":"yes"}'
+}
+net_run() {
+    before="$(wc -l <"${HISTORY}")"
+    timeout 120 "${WATCH}" >/dev/null || fail "a run reading the system's network settings failed"
+    FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "net-proxy")')"
+}
+net_found a >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "the first run of the network settings said something: ${FOUND}"
+net_found a b >"${T}/net-found"; net_run
+jq -se 'length == 1 and .[0].level == "normal" and (.[0].text | test("proxy b"))' <<<"${FOUND}" >/dev/null || fail "a new system proxy: ${FOUND}"
+sed -i 's/^NET_PROXY=on$/NET_PROXY=record/' "${AMETHYSTORA_SECURITY_CONF}"
+net_found a b c >"${T}/net-found"; net_run
+jq -se 'length == 1 and .[0].level == "quiet"' <<<"${FOUND}" >/dev/null || fail "record did not keep a new proxy quiet: ${FOUND}"
+sed -i 's/^NET_PROXY=record$/NET_PROXY=on/' "${AMETHYSTORA_SECURITY_CONF}"
+: >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "one run that did not finish was said: ${FOUND}"
+net_run
+jq -se 'length == 1 and (.[0].text | test("did not finish"))' <<<"${FOUND}" >/dev/null || fail "a system half that keeps failing: ${FOUND}"
+net_run
+[[ -z "${FOUND}" ]] || fail "the failure was said again: ${FOUND}"
+net_found a b c >"${T}/net-found"; net_run
+[[ -z "${FOUND}" ]] || fail "what was known before the failure was said again: ${FOUND}"
+sed -i '/^NET_PROXY=on$/d' "${AMETHYSTORA_SECURITY_CONF}"
+unset AMETHYSTORA_WATCH_NET_CONFIG
+cp "${T}/reader.ok" "${T}/reader"
+else
+    echo "test-security-watch: skipped: this image has no NET_PROXY key"
+fi
+
 # --- What the app integrity check found ------------------------------------------------------------------------
 
 # Its findings, in the readers' form, are said when new: one about the system's apps to the administrators, one
@@ -732,7 +776,7 @@ kill "${REACHED}" 2>/dev/null || true
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "injection")')"
 jq -se --arg text "/var/tmp/watch-attach attached to ${REACHED_EXE} (process ${REACHED}), as 4500" \
     --arg allow "/var/tmp/watch-attach ${REACHED_EXE}" 'length == 1 and .[0].level == "normal"
-    and .[0].tactic == "Defense Evasion" and .[0].text == $text and .[0].allow == $allow' <<<"${FOUND}" >/dev/null ||
+    and .[0].tactic == "Stealth" and .[0].text == $text and .[0].allow == $allow' <<<"${FOUND}" >/dev/null ||
     fail "an attach from the audit rules: ${FOUND}"
 echo "INJECTION=off" >>"${AMETHYSTORA_SECURITY_CONF}"
 
@@ -917,6 +961,20 @@ STEP=660
 before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run with a program's own temporary file failed"
 tail -n +"$((before + 1))" "${HISTORY}" | grep -q '"key":"chains"' && fail "a program's own temporary file made a chain"
+: >"${R}/var/lib/amethystora/security/chain-window"
+: >"${R}/var/lib/amethystora/security/chains-said"
+# Steps recorded before ATT&CK v19 carry the old tactic: read as the new names, Stealth and Defense Impairment
+# together still one step, as Defense Evasion was
+at="$(date +%s)"
+printf '{"time":%s,"account":"old-a","tactic":"Defense Evasion","key":"%s"}\n' "${at}" injection "${at}" hardening \
+    >"${R}/var/lib/amethystora/security/chain-window"
+printf '{"time":%s,"account":"old-b","tactic":"%s","key":"%s"}\n' "${at}" "Defense Evasion" hardening \
+    "${at}" "Credential Access" credentials >>"${R}/var/lib/amethystora/security/chain-window"
+before="$(wc -l <"${HISTORY}")"
+timeout 120 "${WATCH}" >/dev/null || fail "the run with steps under the old name failed"
+FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "chains")')"
+jq -se 'length == 1 and .[0].account == "old-b" and (.[0].text | test("Defense Impairment .hardening.") and (test("Defense Evasion") | not))' \
+    <<<"${FOUND}" >/dev/null || fail "steps recorded under Defense Evasion: ${FOUND}"
 : >"${R}/var/lib/amethystora/security/chain-window"
 : >"${R}/var/lib/amethystora/security/chains-said"
 STEP=690
@@ -1237,10 +1295,10 @@ before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run reading the sensor's injection failed"
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "injection")')"
 jq -se 'length == 8
-    and any(.[]; .level == "normal" and .tactic == "Defense Evasion" and .allow == "/var/tmp/watch-inject /usr/bin/gnome-keyring-daemon"
+    and any(.[]; .level == "normal" and .tactic == "Stealth" and .allow == "/var/tmp/watch-inject /usr/bin/gnome-keyring-daemon"
         and .text == "/var/tmp/watch-inject wrote into the memory of /usr/bin/gnome-keyring-daemon (process 4242), as 4500")
     and any(.[]; .level == "normal" and .tactic == "Credential Access" and .text == "/var/tmp/watch-dump read the memory of /usr/bin/firefox (process 4243), as 4500")
-    and any(.[]; .level == "normal" and .tactic == "Defense Evasion"
+    and any(.[]; .level == "normal" and .tactic == "Stealth"
         and .text == "/var/tmp/watch-attach tried to reach into /usr/bin/sleep (process 4244) and the kernel refused it, as 4500")
     and any(.[]; .level == "normal" and .tactic == "Credential Access" and (.text | startswith("/var/tmp/watch-peek read the memory of /usr/bin/cat")))
     and any(.[]; .level == "quiet" and (.text | startswith("/opt/watch-app/crashpad_handler attached to /opt/watch-app/app")))
@@ -1335,11 +1393,11 @@ for want in "runs from a folder where downloads and temporary files land: ${P}/d
     grep -qF -- "${want}" <<<"${FOUND}" || fail "what runs: \"${want}\" was not found in ${FOUND}"
 done
 grep -qE 'gamemode|MangoHud|gstreamer' <<<"${FOUND}" && fail "a library under /usr was said: ${FOUND}"
-jq -se 'any(.[]; (.text | test("kernel thread")) and .level == "critical" and .tactic == "Defense Evasion")
+jq -se 'any(.[]; (.text | test("kernel thread")) and .level == "critical" and .tactic == "Stealth")
     and any(.[]; (.text | test("/allowed/sleep")) and .level == "quiet")
     and any(.[]; (.text | test("AI agent")) and .allow == "/var/tmp/claude")
     and any(.[]; (.text | test("memory alone")) and .level == "normal")
-    and any(.[]; (.text | test("inject.so")) and .level == "normal" and .tactic == "Defense Evasion" and .allow == "'"${P}"'/inject.so")
+    and any(.[]; (.text | test("inject.so")) and .level == "normal" and .tactic == "Stealth" and .allow == "'"${P}"'/inject.so")
     and any(.[]; (.text | test("x.so .LD_PRELOAD.")) and .level == "normal" and .tactic == "Persistence" and .account == "alice"
         and .allow == "LD_PRELOAD /var/home/alice/.cache/x.so")
     and any(.[]; (.text | test("allowed.so .LD_AUDIT.")) and .level == "quiet")

@@ -104,6 +104,11 @@
       <summary>Will a game run?</summary>
       <description>After "game:" and a game's name, what a community list of games and their anti-cheat says of it on Linux, from a copy in the image: nothing is looked up on the network. It says what the list says, with the day its entry changed, and never that a game will run. `ame desktop search game` turns it off.</description>
     </key>
+    <key name="dev-answers" type="b">
+      <default>false</default>
+      <summary>Developer answers in search</summary>
+      <description>What is typed in search is decoded or worked out where it is, on this computer: a JWT's header, claims and times, base64, a Unix time, a UUID, numbers in other bases, a URL's escapes, hashes, a cron line in words, an HTTP status, a colour. A decoded token never enters the clipboard history. On in the developer image. `ame desktop search dev-answers on|off` and Control write it.</description>
+    </key>
     <key name="projects" type="b">
       <default>false</default>
       <summary>Your projects</summary>

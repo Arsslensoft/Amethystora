@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# Leaves the network on IFACE and stays off it: the profile no longer joins by itself for now, noted so that
+# reconnect, or the next login (restore), puts it back. Called by amethystora-net-guard-apply, which checked IFACE.
+
+set -uo pipefail
+
+iface="$1"
+ASIDE=/run/amethystora-net-guard/aside
+uuid="$(nmcli -g GENERAL.CON-UUID device show "${iface}" 2>/dev/null)"
+if [[ "${uuid}" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+    autoconnect="$(nmcli -g connection.autoconnect connection show uuid "${uuid}" 2>/dev/null)"
+    mkdir -p -m 0700 "${ASIDE}"
+    # The first note is the owner's setting: a second disconnect must not take our own for it
+    [[ -e "${ASIDE}/${uuid}" ]] || printf '%s\n%s\n' "${iface}" "${autoconnect}" >"${ASIDE}/${uuid}"
+    # --temporary: in memory alone, gone at a restart at the latest
+    [[ "${autoconnect}" != yes ]] || nmcli connection modify --temporary uuid "${uuid}" connection.autoconnect no
+fi
+exec nmcli device disconnect "${iface}"

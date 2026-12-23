@@ -1,0 +1,12 @@
+{
+    "name": "vm-debian",
+    "kind": "binary",
+    "title": "Debian 13 cloud image",
+    "version": "20261217-2695",
+    "url": "https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-generic-amd64-20261217-2695.qcow2",
+    "sha512": "9f1a8c1fbca490070086a4c815400a9e6da6815aabe14cc855f295177feb51b4d24eb88beeafcd8979231f7b0571b03cea264aa4a1c4eb8e18fcbcf8fb953c96",
+    "file": "debian.qcow2",
+    "executable": false,
+    "size": 437321728,
+    "licence": "Free software under many licences, as the Debian project publishes it"
+}

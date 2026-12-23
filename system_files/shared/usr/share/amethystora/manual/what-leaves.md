@@ -16,7 +16,9 @@ ones that apply on yours, with what each sends and to whom, and what stops worki
 | **Flatpak installs and updates** | Flathub | Each install and update | None |
 | **The firmware catalogue** | LVFS | Once a day at most | `ame security firmware-metadata` |
 | **Firmware sharing** | Machines on your network | When firmware is looked for | `ame security network-daemons` |
-| **The clock** | `2.fedora.pool.ntp.org`, and the servers each network names | Continuously | `ame security time` |
+| **Short names on the local network** | Devices on your network | When a name without a dot is looked up, only if you turn it on | `ame security short-names` |
+| **Checking a code host's SSH keys** | The host, over SSH, and its published keys over HTTPS | Only when you run it | `ame security known-hosts check` |
+| **The clock** | `2.fedora.pool.ntp.org` | Continuously | `ame security time` |
 
 `ame security countme`, `connectivity-check` and `firmware-metadata` say what they change, ask, and are
 undone by the same command with `on`.

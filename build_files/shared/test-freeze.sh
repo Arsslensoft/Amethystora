@@ -1,0 +1,124 @@
+#!/usr/bin/bash
+# Freeze what happened (ame security freeze), for 01-tests-dx.sh and tests/ci: the process table without environments unless asked,
+# start-up files never read through a link an account made, a command's output bounded, a memory program that is not the pinned one
+# never run, the timeline in order with text made harmless, the list of hashes, and the refusals. Against stand-ins in a
+# temporary folder; nothing is collected from the machine but this test's own process.
+#   bash test-freeze.sh [HELPER]
+
+set -euo pipefail
+
+HELPER="${1:-/usr/libexec/amethystora-freeze}"
+T="$(realpath "$(mktemp -d)")"
+trap 'rm -rf "${T}"' EXIT
+fail() { echo "test-freeze: $*" >&2; exit 1; }
+
+[[ "$("${HELPER}" >/dev/null 2>&1; echo $?)" == 64 ]] || fail "no arguments"
+[[ ${EUID} -eq 0 || "$("${HELPER}" list >/dev/null 2>&1; echo $?)" == 77 ]] || fail "an account listed bundles"
+
+PYTHONDONTWRITEBYTECODE=1 SECRET_TOKEN=do-not-keep python3 - "${HELPER}" "${T}" <<'PY'
+import hashlib, importlib.machinery, importlib.util, io, json, os, sys
+
+helper, work = sys.argv[1:]
+loader = importlib.machinery.SourceFileLoader("freeze", helper)
+spec = importlib.util.spec_from_loader("freeze", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+
+
+def fail(what):
+    sys.exit(f"test-freeze: {what}")
+
+
+def put(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as out:
+        out.write(data)
+
+
+# Environments only when asked
+table, held, env = m.processes()
+me = [p for p in table if p["pid"] == os.getpid()]
+if env or not me or not me[0]["sha256"] or "do-not-keep" in json.dumps(table) + json.dumps(held):
+    fail("the process table holds an environment, or not this process")
+if "do-not-keep" not in json.dumps(m.processes(environments=True)[2]):
+    fail("asked for environments, none kept")
+
+# What starts by itself: a link an account made is never followed, at the end or on the way
+home = os.path.join(work, "home", "eve")
+put(os.path.join(work, "secret"), b"root only words")
+put(os.path.join(home, ".bashrc"), b"alias ll='ls -l'\n")
+put(os.path.join(home, ".config", "autostart", "a.desktop"), b"[Desktop Entry]\n")
+os.symlink(os.path.join(work, "secret"), os.path.join(home, ".profile"))
+os.symlink(os.path.join(work, "secret"), os.path.join(home, ".config", "autostart", "b.desktop"))
+os.symlink(work, os.path.join(home, ".local"))
+put(os.path.join(work, "bin", "x"), b"root only words")
+# A folder beside the files, as every UNIT.d is, once ended the whole freeze; a pipe must not hold it either
+put(os.path.join(home, ".config", "autostart", "kept.d", "override.conf"), b"[Service]\n")
+os.mkfifo(os.path.join(home, ".config", "autostart", "pipe.desktop"))
+bundle = m.Bundle(os.path.join(work, "bundle"))
+os.mkdir(bundle.path, 0o700)
+m.home_startup(bundle, [home])
+kept = [json.loads(line)["path"] for line in open(os.path.join(bundle.path, "startup", "homes.jsonl"))]
+if sorted(kept) != [".bashrc", ".config/autostart/a.desktop"]:
+    fail(f"start-up files: {kept}")
+for name in os.listdir(os.path.join(bundle.path, "startup", "homes")):
+    if b"root only" in open(os.path.join(bundle.path, "startup", "homes", name), "rb").read():
+        fail("a link was followed")
+
+# A command's output is bounded, one that is missing is said
+bundle.command("logs/endless", ["yes"], seconds=20, most=10000)
+if os.path.getsize(os.path.join(bundle.path, "logs", "endless")) != 10000:
+    fail("an endless program was not cut")
+bundle.command("logs/silent", ["sleep", "30"], seconds=1)
+if not any("logs/silent" in f for f in bundle.failed):
+    fail("a silent program was waited for")
+bundle.command("logs/none", ["/no/such/program"])
+if not any("logs/none" in f for f in bundle.failed):
+    fail("a missing program was not said")
+
+# Memory: only the pinned program runs
+pin = os.path.join(work, "pin.json")
+put(pin, json.dumps({"sha256": hashlib.sha256(b"the pinned one").hexdigest()}).encode())
+program = os.path.join(work, "evil")
+put(program, f"#!/bin/sh\ntouch {work}/ran\n".encode())
+os.chmod(program, 0o755)
+m.memory(bundle, program, pin)
+if os.path.exists(os.path.join(work, "ran")) or os.path.exists(os.path.join(bundle.path, "acquire")):
+    fail("a program that is not the pinned one ran or was kept")
+if not any("not the one" in f for f in bundle.failed):
+    fail("nothing said of the wrong program")
+
+# The timeline: in order, control characters gone, a broken line skipped
+line = m.timeline([{"started": 200.0, "name": "b", "pid": 2, "exe": "/b"}],
+                  '{"time": 100, "level": "critical", "text": "a\\u001b[2Jx"}\nnot json\n{"time":"z"}\n',
+                  "150.5 host kernel: hello\nbroken\n")
+rows = line.splitlines()
+if len(rows) != 3 or "watcher" not in rows[0] or "journal" not in rows[1] or "started" not in rows[2] or "\x1b" in line:
+    fail(f"the timeline: {rows}")
+
+# The list of hashes covers the files and not itself
+text = m.manifest(bundle.path)
+if "startup/homes.jsonl" not in text or "manifest" in text:
+    fail("the manifest")
+
+# Names and signatures
+for bad in ("..", "../../etc", "20260101-00000", "x"):
+    try:
+        m.bundle_path(bad, work)
+    except SystemExit:
+        continue
+    fail(f"took {bad} for a bundle")
+os.mkdir(os.path.join(work, "20260101-000000"))
+try:
+    m.place("20260101-000000", "sig", io.BytesIO(b"x" * 20000), work)
+    fail("an endless signature was kept")
+except SystemExit:
+    pass
+m.place("20260101-000000", "sig", io.BytesIO(b"sig"), work)
+try:
+    m.place("20260101-000000", "sig", io.BytesIO(b"other"), work)
+    fail("a signature was written over")
+except FileExistsError:
+    pass
+PY
+echo "test-freeze: ok"

@@ -4567,10 +4567,11 @@ search WHAT="" STATE="":
     # shellcheck source=/dev/null
     source gettext.sh
     schema=org.gnome.shell.extensions.amethystora-ui.search
-    parts=(answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered plugins bookmarks notes meaning photos game)
+    parts=(answers dev-answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered plugins bookmarks notes meaning photos game)
     [[ ! -x /usr/libexec/amethystora-dev-project ]] || parts+=(projects)
     usage() {
-        echo "usage: ame desktop search [answers|times|reminders|timers|put-away|settings|manual|windows|clipboard|agent|glance|old-words|remembered|plugins|bookmarks|notes|meaning|photos|game|projects] [on|off]"
+        echo "usage: ame desktop search [answers|dev-answers|times|reminders|timers|put-away|settings|manual|windows|clipboard|agent|glance|old-words|remembered|plugins|bookmarks|notes|meaning|photos|game|projects] [on|off]"
+
         exit 2
     }
     state_of() {
@@ -4587,6 +4588,7 @@ search WHAT="" STATE="":
     # Each part by the name Control gives it
     case "${what}" in
         answers) title="$(gettext "Sums and units")" ;;
+        dev-answers) title="$(gettext "Developer answers")" ;;
         times) title="$(gettext "Time in other places")" ;;
         reminders) title="$(gettext "Reminders into Notes")" ;;
         put-away) title="$(gettext "Bring back what was put away")" ;;

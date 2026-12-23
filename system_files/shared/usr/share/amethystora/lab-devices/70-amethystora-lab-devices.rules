@@ -91,3 +91,29 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1d50", ATTR{idPro
 # LimeSDR (USB), a software-defined radio the system's hardware database lacks
 # source: usb.ids names 1d50:6108 as the Myriad-RF LimeSDR
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1d50", ATTR{idProduct}=="6108", TAG+="uaccess"
+
+# Flipper Zero, its serial port
+# 0483:5740 is the number every STM32 virtual serial port has, so it is matched with its maker's name too. The modem service is told to leave this one, and the others below, alone
+# source: Flipper Devices' own udev file for the Flipper Zero, which names 0483:5740 with the maker Flipper Devices Inc.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ATTRS{manufacturer}=="Flipper Devices Inc.", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Proxmark3 (RDV4, Easy and the older builds), its serial port
+# source: the Proxmark3 project's own udev file, which names 9ac4:4b8f, 2d2d:504d and 502d:502d
+SUBSYSTEM=="tty", ATTRS{idVendor}=="9ac4", ATTRS{idProduct}=="4b8f", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Proxmark3, its serial port under proxmark.org's numbers
+# source: the Proxmark3 project's own udev file (2d2d:504d)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2d2d", ATTRS{idProduct}=="504d", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Proxmark3 RDV4, its serial port
+# source: the Proxmark3 project's own udev file (502d:502d)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="502d", ATTRS{idProduct}=="502d", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# ChameleonUltra, its serial port
+# source: the ChameleonUltra project's own documentation, which names 6868:8686
+SUBSYSTEM=="tty", ATTRS{idVendor}=="6868", ATTRS{idProduct}=="8686", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# Bus Pirate 5 and later, its two serial ports
+# The storage it also shows is mounted by the desktop as any drive is
+# source: the Bus Pirate 5 firmware and its own udev rules, which name 1209:7331
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7331", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

@@ -92,6 +92,12 @@ systemctl enable brew-setup.service
 # freshclam daemon on every boot, which pulled Wants=network-online.target into the boot critical path.
 systemctl disable clamav-freshclam.service
 systemctl enable amethystora-freshclam.timer
+# Fedora's advisories against what is installed, daily; its unit does nothing until ADVISORIES is on
+systemctl enable amethystora-advisories.timer
+# Ask before connect: nothing runs until CONNECT_ASK is watch or ask
+systemctl enable amethystora-outbound.service
+# The network guard: its ExecCondition lets nothing run while every network key is off
+systemctl enable amethystora-net-guard.service
 # nfs-client.target pulls gssproxy and remote-fs-pre.target into every boot even when no NFS mounts exist;
 # systemd-fstab-generator handles /etc/fstab NFS mounts dynamically when configured.
 systemctl disable nfs-client.target || true

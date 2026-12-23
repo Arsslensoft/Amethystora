@@ -25,7 +25,8 @@ amethystora-vault-client.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 libc.workspace = true
-regex.workspace = true
+# the secrets check reads every line a commit adds: the engines that look for words first, not the small default
+regex = { workspace = true, features = ["perf"] }
 # The embedding model's tokenizer takes accents off (NFD) and splits at punctuation, as BERT's does: the
 # same ICU4X the apps already build with
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }

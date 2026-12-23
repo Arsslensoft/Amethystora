@@ -1,0 +1,73 @@
+#!/usr/bin/bash
+# `ame dev record -- CMD` and `ame dev replay [TRACE]`: rr, which records a program once and replays it forwards and backwards. It
+# says before it starts where it cannot work, and why:
+#
+#   - debuggers refused (ame security kernel strict sets kernel.yama.ptrace_scope to 2): rr traces the program it starts
+#   - an AMD processor (Zen) with the kernel locked down (Secure Boot on): rr needs the processor's SpecLockMap turned off, a write to
+#     a register that lockdown refuses
+#
+#   amethystora-dev-rr record -- CMD ARGS...   record one run of CMD
+#   amethystora-dev-rr replay [TRACE]          replay the last recording, or TRACE, in gdb
+#
+# A trace holds the program's memory and everything it read, secrets included. It stays in the account's own ~/.local/share/rr,
+# readable by the account only. AMETHYSTORA_DEV_SYSFS names stand-ins for build_files/shared/test-dev-rr.sh.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+ROOT="${AMETHYSTORA_DEV_SYSFS:-}"
+USAGE="usage: ame dev record -- COMMAND... | ame dev replay [TRACE]"
+
+die() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+# What stops rr here, or nothing
+refusal() {
+    local scope=0 vendor="" family=0 lockdown=""
+    read -r scope <"${ROOT}/proc/sys/kernel/yama/ptrace_scope" 2>/dev/null || scope=0
+    if ((scope >= 2)); then
+        gettext "Debuggers are refused on this computer (the strict kernel settings), and rr is one. To use it: ame security kernel standard"
+        return
+    fi
+    vendor="$(sed -n 's/^vendor_id[[:space:]]*:[[:space:]]*//p' "${ROOT}/proc/cpuinfo" 2>/dev/null | head -n1)"
+    family="$(sed -n 's/^cpu family[[:space:]]*:[[:space:]]*//p' "${ROOT}/proc/cpuinfo" 2>/dev/null | head -n1)"
+    [[ "${family}" =~ ^[0-9]+$ ]] || family=0
+    # The one in brackets is in force: [none] is no lockdown
+    lockdown="$(cat "${ROOT}/sys/kernel/security/lockdown" 2>/dev/null)"
+    # Zen is family 23 (0x17) and later
+    if [[ "${vendor}" == AuthenticAMD ]] && ((family >= 23)) && [[ "${lockdown}" == *"["* && "${lockdown}" != *"[none]"* ]]; then
+        gettext "rr cannot work here: this AMD processor needs one of its features turned off for rr, and the kernel refuses that while Secure Boot is on. On an Intel processor, or with Secure Boot off, it works."
+        return
+    fi
+}
+
+command -v rr >/dev/null || die "$(gettext "rr is not installed on this computer.")"
+
+case "${1:-}" in
+    record)
+        shift
+        [[ "${1:-}" == -- ]] && shift
+        [[ $# -gt 0 ]] || die "${USAGE}"
+        why="$(refusal)"
+        [[ -z "${why}" ]] || die "${why}"
+        gettext "Recording. The trace holds the program's memory, secrets included: it stays in your own folder."
+        echo
+        # -- so that a command whose name starts with - is never read as an option of rr's
+        exec rr record -- "$@"
+        ;;
+    replay)
+        shift
+        [[ $# -le 1 && "${1:-}" != -* ]] || die "${USAGE}"
+        why="$(refusal)"
+        [[ -z "${why}" ]] || die "${why}"
+        exec rr replay ${1:+"$1"}
+        ;;
+    *)
+        die "${USAGE}"
+        ;;
+esac

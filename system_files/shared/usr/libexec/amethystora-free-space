@@ -35,6 +35,7 @@ PRIVACY = "org.gnome.desktop.privacy"
 # Homebrew would otherwise check for news first
 QUIET_BREW = {**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_INSTALL_CLEANUP": "1"}
 ASK = os.environ.get("AMETHYSTORA_FLATPAK_ASK", "/usr/libexec/amethystora-flatpak-ask")
+DEV_CLEAN = "/usr/libexec/amethystora-dev-clean"
 
 
 def brew():
@@ -312,6 +313,8 @@ def check(everything):
         "trash_days": days,
         "home_part": caches + images + trash + runtimes["user"] + old_brew,
         "snapshots": snapshots_on(),
+        # The developer image can also delete the folders a build makes again, which this never looks at
+        "dev_clean": os.path.exists(DEV_CLEAN),
     }
     return answer, {"counts": counts, "runtimes": runtimes, "caches": caches, "images": images, "brew": old_brew, "days": days}
 
