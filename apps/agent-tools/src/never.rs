@@ -320,11 +320,11 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     {
         return Some("the desktop's view of what the agent changes is the user's: the agent may not change it".into());
     }
-    // ...and the guest login's own helper (ame security guest-login), which makes an account with no password
     // The network guard's own helpers: turning it off, forgetting what it learned and calling an attack expected
     if program.starts_with("amethystora-net-guard") || program == "amethystora-network" {
         return Some("the network guard is changed by the user: ame security network shows it, and the agent names the command".into());
     }
+    // ...and the guest login's own helper (ame security guest-login), which makes an account with no password
     if program.starts_with("amethystora-security") || program == "amethystora-hardening" || program == "amethystora-guest" {
         return Some("security switches are changed only through ame security, and only to turn protection on".into());
     }
