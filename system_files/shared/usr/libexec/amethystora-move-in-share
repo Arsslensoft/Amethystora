@@ -52,6 +52,8 @@ _ = gettext.translation("amethystora", fallback=True).gettext
 PORT = 44599
 SHARE = "Move-in"
 HARDENING = "/usr/libexec/amethystora-hardening"
+# By its whole path: PATH is the account's, and whatever answers to the name would draw the password dialog
+PKEXEC = "/usr/bin/pkexec"
 HOLD_NAME = "move-in-share"
 MAX_HOURS = 4
 # No ambiguous characters (0 o 1 l i), so that a code read off a screen is typed right. Twenty of them (about 99 bits) in groups of four: a
@@ -283,7 +285,7 @@ def parent_dies_with(parent):
 def hold_port(standard, wake, caught):
     """The root helper that opens the firewall for this one port and one network. Returns (process, interface, subnets). A person may be
     asked for a password first: a signal to this program in the meantime, or three minutes, ends the wait and the question with it."""
-    command = ["pkexec", HARDENING, "hold-port", HOLD_NAME] + (["standard"] if standard else [])
+    command = [PKEXEC, HARDENING, "hold-port", HOLD_NAME] + (["standard"] if standard else [])
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
     def give_up(reason):
@@ -683,7 +685,7 @@ def serve(standard, hours):
         raise Problem(_("This needs a terminal, with a person at it."))
     if os.getuid() == 0:
         raise Problem(_("Run this as your own account, not as an administrator."))
-    for tool in ("smbd", "pdbedit", "pkexec"):
+    for tool in ("smbd", "pdbedit", PKEXEC):
         if not shutil.which(tool):
             raise Problem(_("{tool} is not on this computer, so nothing can be shared.").format(tool=tool))
     user = pwd.getpwuid(os.getuid()).pw_name

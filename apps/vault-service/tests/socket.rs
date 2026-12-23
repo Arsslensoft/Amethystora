@@ -620,6 +620,65 @@ fn a_prompt_up_when_the_screen_locks_is_taken_back() {
     }
 }
 
+/// Audit 2026-12-23, V-1: a vault that stays open behind the lock screen still takes its prompt back when the screen locks
+#[test]
+fn a_prompt_up_when_the_screen_locks_is_taken_back_from_a_vault_that_stays_open() {
+    let running = start("prompt-open");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    running.ask(json!({"op": "put", "kind": "k", "id": "a", "name": "n", "value": 1, "approval": "ask"}));
+    running.outside.said.lock().unwrap().silent = true;
+    let socket = running.socket.clone();
+    let waiting = std::thread::spawn(move || amethystora_vault_client::exchange(&socket, &json!({"v": 1, "op": "get", "kind": "k", "id": "a"}), Duration::from_secs(3)));
+    running.wait_until(|said| said.asked.iter().any(|ask| ask.item == "n"));
+    let before = running.outside.said.lock().unwrap().cancelled.len();
+    running.outside.push(Event::Locked(me()));
+    assert_eq!(why(&waiting.join().unwrap().unwrap()), "closed", "the request is answered, not left for a yes behind the lock screen");
+    assert_eq!(running.outside.said.lock().unwrap().cancelled.len(), before + 1, "the prompt is taken back");
+    assert_eq!(opened(&running).len(), 1, "and the vault stays open, as the person chose");
+}
+
+/// ...and another account's lock takes nothing back from this one
+#[test]
+fn another_accounts_lock_leaves_the_prompt_of_a_vault_that_stays_open_alone() {
+    let running = start("prompt-open-other");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    running.ask(json!({"op": "put", "kind": "k", "id": "a", "name": "n", "value": 1, "approval": "ask"}));
+    running.outside.said.lock().unwrap().silent = true;
+    let socket = running.socket.clone();
+    let waiting = std::thread::spawn(move || amethystora_vault_client::exchange(&socket, &json!({"v": 1, "op": "get", "kind": "k", "id": "a"}), Duration::from_secs(10)));
+    running.wait_until(|said| said.asked.iter().any(|ask| ask.item == "n"));
+    let before = running.outside.said.lock().unwrap().cancelled.len();
+    running.outside.push(Event::Locked(me() + 1));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(running.outside.said.lock().unwrap().cancelled.len(), before, "another account's lock is not this one's");
+    assert!(!waiting.is_finished(), "the question is still the person's to answer");
+    // This account's own lock is
+    running.outside.push(Event::Locked(me()));
+    assert_eq!(why(&waiting.join().unwrap().unwrap()), "closed");
+    assert_eq!(running.outside.said.lock().unwrap().cancelled.len(), before + 1);
+}
+
+/// Behind the lock screen a vault that stays open puts no question to anyone: what would ask is told it is closed, and asks again
+/// once the screen is unlocked
+#[test]
+fn behind_the_lock_screen_a_vault_that_stays_open_asks_nothing_until_the_unlock() {
+    let running = start("locked-open-asks");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    running.ask(json!({"op": "put", "kind": "k", "id": "a", "name": "n", "value": 1, "approval": "ask"}));
+    running.outside.said.lock().unwrap().locked = true;
+    running.outside.push(Event::Locked(me()));
+    let before = running.outside.asked();
+    assert_eq!(why(&running.ask(json!({"op": "get", "kind": "k", "id": "a"}))), "closed");
+    assert_eq!(running.outside.asked(), before, "no question is put behind the lock screen");
+    assert_eq!(opened(&running).len(), 1, "the vault is open all the same");
+    running.outside.said.lock().unwrap().locked = false;
+    assert_eq!(running.ask(json!({"op": "get", "kind": "k", "id": "a"}))["value"], json!(1));
+    assert_eq!(running.outside.asked(), before + 1, "unlocked, it asks as it did");
+}
+
 #[test]
 fn nothing_opens_when_nothing_could_say_to_close_it() {
     let running = start("no-watch");

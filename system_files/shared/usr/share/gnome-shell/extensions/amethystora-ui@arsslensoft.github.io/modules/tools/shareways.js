@@ -49,6 +49,42 @@ export function pathAllowed(path, runtimeDir = '', user = '') {
     return true;
 }
 
+// A folder's real path: each part of it that is a link is followed (at most so many links, so a loop ends), the parts one
+// after another, as the kernel walks them: a `..` in a link's target goes up from where the walk has got to, not from the
+// words before it, which may themselves name a link. LOOK answers, for a path, the target of the link there or null for
+// anything else, and throws where it cannot be read. Null then, and when the links go on.
+export async function walkLinks(dir, look, most = 24) {
+    const done = [];
+    const rest = dir.split('/').filter(part => part !== '');
+    let hops = 0;
+    while (rest.length > 0) {
+        const part = rest.shift();
+        if (part === '.')
+            continue;
+        if (part === '..') {
+            done.pop();
+            continue;
+        }
+        let target;
+        try {
+            target = await look(`/${[...done, part].join('/')}`);
+        } catch {
+            return null;
+        }
+        if (target === null) {
+            done.push(part);
+            continue;
+        }
+        if (++hops > most || !target)
+            return null;
+        // A relative target goes on from the folder the link is in, an absolute one from the root
+        if (target.startsWith('/'))
+            done.length = 0;
+        rest.unshift(...target.split('/').filter(p => p !== ''));
+    }
+    return `/${done.join('/')}`;
+}
+
 // An address, if it is one web address and nothing else (connect.js address() is the same rule for the phone link)
 export function webAddress(text) {
     const candidate = typeof text === 'string' ? text.trim() : '';
@@ -163,6 +199,9 @@ export function fitsQr(kind, items) {
     return kind !== 'files' && ENCODER.encode(items[0] ?? '').length <= QR_BYTES;
 }
 
+// What xdg-email would read as more than the one path (see command)
+export const mailSplits = path => /[,\\]/.test(path);
+
 // The command for a way that starts a program: an argument vector, never a shell string. Returns null for a way that is done
 // inside the shell (copy, qr, save, and tv, which starts the app itself) or that cannot be done with this thing.
 // DEVICES are the phones the sheet knows ([{id, type}], ids already known to be safe on a command line).
@@ -180,7 +219,11 @@ export function command(id, kind, items, devices = []) {
     }
     case 'mail':
         if (kind === 'files')
-            return items.every(safe) ? ['/usr/bin/xdg-email', ...items.flatMap(item => ['--attach', item])] : null;
+            // xdg-email writes a Thunderbird's attachments as one field, the paths as they are, separated by commas: a
+            // comma in a path adds an attachment or a field of whoever named the folder, a blind copy among them, and a
+            // backslash is read as an escape that can spell that comma (audit 2026-12-23, H-3)
+            return items.every(item => safe(item) && !mailSplits(item))
+                ? ['/usr/bin/xdg-email', ...items.flatMap(item => ['--attach', item])] : null;
         if (items.length !== 1 || items[0].length > MAIL_BODY)
             return null;
         return ['/usr/bin/xdg-email', '--body', items[0]];

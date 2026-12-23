@@ -23,6 +23,9 @@ const ngettext = Domain.ngettext.bind(Domain);
 
 // Past this, only the count is offered: a change of a large text is not worth holding twice
 const LONGEST = 1024 * 1024;
+// Pretty JSON indents every item by how deep it is, so a small text of brackets nested deep, with many items at the
+// bottom, becomes a text of gigabytes: it is offered to this depth only
+const DEEPEST = 32;
 const UI = 'amethystora-ui@arsslensoft.github.io';
 
 function locale() {
@@ -33,6 +36,29 @@ function locale() {
 
 function lines(text) {
     return text.split('\n').length;
+}
+
+// Whether JSON's brackets nest deeper than that, in one pass; a bracket in a string is not one
+function nestsDeeper(json) {
+    let depth = 0;
+    let inString = false;
+    for (let at = 0; at < json.length; at++) {
+        const character = json[at];
+        if (inString) {
+            if (character === '\\')
+                at++;
+            else if (character === '"')
+                inString = false;
+        } else if (character === '"') {
+            inString = true;
+        } else if (character === '[' || character === '{') {
+            if (++depth > DEEPEST)
+                return true;
+        } else if (character === ']' || character === '}') {
+            depth--;
+        }
+    }
+    return false;
 }
 
 // Each action that changes the text: [id, label, detail, result]
@@ -46,7 +72,7 @@ export function actionsFor(text) {
             found.push({id, label, detail, result});
     };
     const trimmed = text.trim();
-    if (/^[[{]/.test(trimmed)) {
+    if (/^[[{]/.test(trimmed) && !nestsDeeper(trimmed)) {
         try {
             const pretty = JSON.stringify(JSON.parse(trimmed), null, 2);
             const count = lines(pretty);
@@ -57,9 +83,11 @@ export function actionsFor(text) {
     add('lower', _('lower case'), text.toLocaleLowerCase(tag));
     add('title', _('Title Case'), text.toLocaleLowerCase(tag).replace(/(^|[^\p{L}\p{M}\p{N}'’])(\p{L})/gu,
         (all, before, letter) => before + letter.toLocaleUpperCase(tag)));
+    // No pattern on the text lets a run be taken again from each of its characters: on a long run of spaces or line breaks
+    // that is the square of it in steps, in the compositor, on a copy somebody else made (audit 2026-12-23, H-2)
     add('trim', _('Trim spaces'), text.split('\n').map(line => line.replace(/[ \t ]+/g, ' ').trim()).join('\n')
-        .replace(/^\n+|\n+$/g, ''));
-    add('line', _('One line'), text.replace(/\s*\n\s*/g, ' ').trim());
+        .replace(/^\n+|(?<!\n)\n+$/g, ''));
+    add('line', _('One line'), text.replace(/\s+/g, run => run.includes('\n') ? ' ' : run).trim());
     if (/%[0-9A-Fa-f]{2}/.test(text)) {
         add('url', _('Decode a web address'), text.replace(/(?:%[0-9A-Fa-f]{2})+/g, run => {
             try {

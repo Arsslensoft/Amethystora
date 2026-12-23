@@ -29,6 +29,8 @@ import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Callers, hostOnly} from './lib/caller.js';
+
 Gio._promisify(Gio.File.prototype, 'query_info_async');
 Gio._promisify(Gio.File.prototype, 'make_directory_async');
 Gio._promisify(Gio.File.prototype, 'replace_contents_bytes_async', 'replace_contents_finish');
@@ -212,7 +214,8 @@ export class Hello {
             return;
         }
         if (!this._dbus) {
-            this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {Show: () => this._show()});
+            // For the account's own programs (`ame hello`): an app in a sandbox is refused (lib/caller.js)
+            this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {ShowAsync: hostOnly(new Callers(16), () => this._show())});
             this._dbus.export(Gio.DBus.session, PATH);
         }
         if (!decided)
@@ -222,7 +225,8 @@ export class Hello {
     // Asked for over the bus: not over a password prompt or any dialog that is already up, which a program of the account
     // could otherwise cover and take keys from. The overview is not a dialog.
     _show() {
-        if (Main.modalCount === 0 || Main.actionMode === Shell.ActionMode.OVERVIEW)
+        // The caller is looked at first, so the call can arrive here after the greeting went off or the extension stopped
+        if (this._dbus && (Main.modalCount === 0 || Main.actionMode === Shell.ActionMode.OVERVIEW))
             this._open();
     }
 

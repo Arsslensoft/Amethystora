@@ -103,7 +103,14 @@ each snapshot is sent there after it is taken, as what changed since the one bef
 as copying the home folders once, and this disk keeps only the latest. The drive must be btrfs and mounted
 by the system at every start, with an `/etc/fstab` line (with `nofail`), never by Files for you: ransomware
 running as you could unmount or format a drive Files mounted. Once named, it becomes a system disk that only
-an administrator can unmount or format. Either way, `/var/home/.snapshots` shows them, so Backups and
+an administrator can unmount or format.
+
+The folder, and every folder above it, must belong to root and be writable by root alone, or a program running as you
+could change what arrives there. That is looked at each time: a folder that no longer is counts as away, and the report
+says it is no longer root's alone. An administrator puts it right with `sudo chown root: FOLDER` and `sudo chmod go-w
+FOLDER`. A snapshot on its way is in `.receiving` there, which only root can open, and shows once it is whole.
+
+Either way, `/var/home/.snapshots` shows them, so Backups and
 `ame security ransomware restore` find them there.
 
 While the drive is away, **fallback** (the default) keeps taking them on the home folders' disk and sends

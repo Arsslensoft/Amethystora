@@ -20,7 +20,7 @@ that is not ready yet is still there, dimmed, with what it needs: tapping it sta
 | --- | --- |
 | **Phone**, **Nearby computer** | The phone link's window, on a connected phone or computer (see [Sharing with your phone](phone-sharing.md)). Not connected: the Phone app, where one is paired. |
 | **TV** | Opens GNOME Network Displays, which sends your **screen**, not the file. Only where Send to the TV is on. |
-| **Mail** | A new message in your mail app, with the files attached, or the link or note in its body. |
+| **Mail** | A new message in your mail app, with the files attached, or the link or note in its body. A file with a comma or a backslash in its name, or in a folder's on the way to it, cannot be attached: rename it, or use another way. |
 | **To anyone** | Opens Send to anyone's terminal, which says where the file passes and asks first; the person you send to gets three words to type, and you choose the file again in the app it opens. Files only. |
 | **QR code** | A code any phone's camera reads, for a link or a short note. Hidden while the screen is shared. |
 | **Copy** | The files, ready to paste in Files, or the link or note as text. |

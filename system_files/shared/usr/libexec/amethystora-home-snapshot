@@ -45,7 +45,9 @@
 # exclusive bytes are what all of them hold together (amethystora-snapshot-settings group).
 #
 # AMETHYSTORA_SNAPSHOT_HOMES, AMETHYSTORA_SNAPSHOT_EXCLUDES, AMETHYSTORA_SNAPSHOT_SETTINGS, AMETHYSTORA_SNAPSHOT_PRUNED,
-# AMETHYSTORA_SNAPSHOT_HOME_LINK, AMETHYSTORA_SNAPSHOT_LOCATION, AMETHYSTORA_SNAPSHOT_LOCATION_STATE and
+# AMETHYSTORA_SNAPSHOT_HOME_LINK, AMETHYSTORA_SNAPSHOT_LOCATION, AMETHYSTORA_SNAPSHOT_LOCATION_STATE,
+# AMETHYSTORA_SNAPSHOT_LOCK, AMETHYSTORA_SNAPSHOT_OWNER, AMETHYSTORA_SNAPSHOT_TRUSTED (as amethystora-snapshot-settings
+# reads those two) and
 # AMETHYSTORA_SNAPSHOT_VIEW are for build_files/shared/test-snapshot-exclude.sh and test-snapshot-location.sh, with a
 # btrfs and a findmnt of their own on the PATH and AMETHYSTORA_SNAPSHOT_TEST set, where nothing is mounted: the folder
 # that would be mounted at the snapshots' is written to AMETHYSTORA_SNAPSHOT_VIEW instead.
@@ -63,6 +65,9 @@ PRUNED="${AMETHYSTORA_SNAPSHOT_PRUNED:-/var/lib/amethystora/snapshot-pruned}"
 LOCATION="${AMETHYSTORA_SNAPSHOT_LOCATION:-/etc/amethystora/snapshot-location}"
 STATE="${AMETHYSTORA_SNAPSHOT_LOCATION_STATE:-/var/lib/amethystora/snapshot-location-state}"
 TEST="${AMETHYSTORA_SNAPSHOT_TEST:-}"
+OWNER="${AMETHYSTORA_SNAPSHOT_OWNER:-0}"
+TRUSTED="${AMETHYSTORA_SNAPSHOT_TRUSTED:-/}"
+LOCK="${AMETHYSTORA_SNAPSHOT_LOCK:-/run/amethystora-home-snapshot.lock}"
 VIEW="${AMETHYSTORA_SNAPSHOT_VIEW:-}"
 KEEP_DAYS=14
 DATED='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$'
@@ -82,6 +87,21 @@ fi
 
 # Readable by everyone, as /var/home is: each home inside a snapshot keeps its own permissions
 mkdir -p -m 0755 "${SNAPSHOTS}"
+
+# One run at a time takes, sends and thins: a second (by hand during the timer's) would delete the snapshot being
+# received, or the writable one being emptied. It waits for the first, however long a send takes, and takes its own
+# then, so none is lost. --place only mounts and moves, and does not wait, so that neither the boot nor a change of the
+# folder hangs on a send. The lock is root's alone: whoever can open it can hold it
+if [[ "${PLACE}" != true ]]; then
+    mask="$(umask)"
+    umask 077
+    exec 9>>"${LOCK}"
+    umask "${mask}"
+    if ! flock -n 9; then
+        echo "Another run is taking or sending a snapshot: waiting for it to end." >&2
+        flock 9
+    fi
+fi
 
 # The snapshots' own folder on the home folders' disk, under whatever is mounted on it: through a mount of the homes
 # of root's alone (not recursive, so what is mounted at .snapshots stays behind, and private, so that mounting there
@@ -122,12 +142,29 @@ uuid_of() {
     timeout 20 findmnt -no UUID -T "$1" 2>/dev/null | head -n 1
 }
 
+# Root's and written by root alone all the way, as the folder was when it was named (amethystora-snapshot-settings):
+# .receiving is root's alone only while nobody else can rename it or a folder above it, and a drive made to look like
+# this one can carry any owner (audit 2026-12-23, R-2)
+own_way() {
+    local at="$1" owner mode
+    while :; do
+        read -r owner mode < <(timeout 20 stat -c '%u %a' -- "${at}" 2>/dev/null) || return 1
+        [[ ! -L "${at}" && "${owner}" == "${OWNER}" ]] && (((8#${mode} & 8#022) == 0)) || return 1
+        [[ "${at}" != "${TRUSTED}" && "${at}" != / ]] || return 0
+        at="${at%/*}"
+        at="${at:-/}"
+    done
+}
+
 # The folder named is there: a folder, on the file system it was named on, that answers (a drive pulled out while
-# mounted answers with errors, or not at all)
+# mounted answers with errors, or not at all), and still root's all the way (own_way). WHY is what the report is told where
+# it is not: absent, or unsafe for one that is there and no longer root's alone
+WHY=absent
 reachable() {
     [[ -n "${WHERE_UUID}" && -d "${WHERE}" && ! -L "${WHERE}" ]] || return 1
     [[ "$(uuid_of "${WHERE}")" == "${WHERE_UUID}" ]] || return 1
-    timeout 20 ls -- "${WHERE}" >/dev/null 2>&1
+    timeout 20 ls -- "${WHERE}" >/dev/null 2>&1 || return 1
+    own_way "${WHERE}" || { WHY=unsafe; return 1; }
 }
 
 # FOLDER mounted at the snapshots' folder, or nothing mounted there
@@ -150,7 +187,8 @@ view() {
     mount -o remount,bind,nosuid,nodev -- "${SNAPSHOTS}"
 }
 
-# What the report says of the folder named: ok, or missing since when, why (absent or send) and what happens meanwhile
+# What the report says of the folder named: ok, or missing since when, why (absent, unsafe or send) and what happens
+# meanwhile
 note() {
     local since="${NOW}" before="" seconds=""
     mkdir -p -- "${STATE%/*}"
@@ -191,22 +229,53 @@ received() {
     [[ "$(btrfs property get -ts "$1" ro 2>/dev/null)" == ro=true ]]
 }
 
-# SOURCE sent to the folder named, as what changed since PARENT when one is given
+# SOURCE sent to the folder named, as what changed since PARENT when one is given. It is received in .receiving, which
+# only root can open, and what is kept is a read-only snapshot of that, made at its name in one step (audit 2026-12-23,
+# R-1). btrfs receive makes a subvolume that can be written until its stream ends (against a parent it starts as a copy
+# of the parent, each home with its owner's rights) and applies the stream by path name inside it, so an account that
+# could walk in meanwhile could put a link where root is about to write, change an owner or set a mode
+# (btrfs-receive(8), BUGS: the receiving path is to be closed to users until the receive has ended). The folder named is
+# the one in view at /var/home/.snapshots and stays everyone's to read throughout: nothing in it can ever be written. A
+# read-only snapshot of a received one keeps what receive knows it by, so the next is still sent against it; if it were
+# not found, the next would be sent whole (deliver).
 send_one() {
-    local source="$1" parent="$2"
+    local source="$1" parent="$2" name="${1##*/}"
     local -a against=()
     [[ -z "${parent}" ]] || against=(-p "${parent}")
-    if btrfs send -q "${against[@]}" "${source}" | btrfs receive -q "${WHERE}" >/dev/null && received "${WHERE}/${source##*/}"; then
+    if btrfs send -q "${against[@]}" "${source}" | btrfs receive -q "${RECEIVING}" >/dev/null && received "${RECEIVING}/${name}" &&
+        btrfs subvolume snapshot -r "${RECEIVING}/${name}" "${WHERE}/${name}" >/dev/null; then
+        btrfs subvolume delete "${RECEIVING}/${name}" >/dev/null || echo "${RECEIVING}/${name} could not be deleted: the next run tries again." >&2
         return 0
     fi
-    [[ ! -e "${WHERE}/${source##*/}" ]] || btrfs subvolume delete "${WHERE}/${source##*/}" >/dev/null 2>&1 || true
+    [[ ! -e "${RECEIVING}/${name}" ]] || btrfs subvolume delete "${RECEIVING}/${name}" >/dev/null 2>&1 || true
     return 1
+}
+
+# The folder snapshots are received in, on the drive: root's own, as .taking is here, and empty before a send (what a
+# run stopped half way left in it is a snapshot nobody could reach, deleted now)
+RECEIVING=""
+receiving() {
+    RECEIVING="${WHERE}/.receiving"
+    if [[ -e "${RECEIVING}" || -L "${RECEIVING}" ]]; then
+        if [[ ! -d "${RECEIVING}" || -L "${RECEIVING}" || "$(stat -c %u:%a -- "${RECEIVING}")" != 0:700 ]]; then
+            echo "${RECEIVING} is not root's own folder: look at what it is, then remove it." >&2
+            return 1
+        fi
+    else
+        mkdir -m 0700 -- "${RECEIVING}" || return 1
+    fi
+    local dir
+    for dir in "${RECEIVING}"/*; do
+        if [[ -d "${dir}" && ! -L "${dir}" ]]; then btrfs subvolume delete "${dir}" >/dev/null || return 1; fi
+    done
+    return 0
 }
 
 # Every snapshot here that the drive lacks, oldest first, each against the one before; then all but the newest deleted
 # here, which the next is sent against. The snapshots of the home folders' own folder go too, which are those from
 # before the drive was named
 deliver() {
+    receiving || return 1
     local name source parent=""
     local -a sent=()
     while IFS= read -r name; do
@@ -218,12 +287,20 @@ deliver() {
             # The same minute twice: the one waiting to be sent is the one sent
             btrfs subvolume delete "${UNDER}/${name}" >/dev/null || true
         fi
+        # The drive is known by its UUID, which a drive made to look like it can carry: a link there by a snapshot's name
+        # is neither deleted nor written through (audit 2026-12-23, R-2)
+        if [[ -L "${WHERE}/${name}" ]]; then
+            echo "${WHERE}/${name} is a link, not a snapshot: look at what it is, then remove it." >&2
+            return 1
+        fi
         if [[ -e "${WHERE}/${name}" ]] && ! received "${WHERE}/${name}"; then
             btrfs subvolume delete "${WHERE}/${name}" >/dev/null || return 1
         fi
         if [[ ! -e "${WHERE}/${name}" ]]; then
             if ! send_one "${source}" "${parent}"; then
-                [[ -n "${parent}" ]] && send_one "${source}" "" || return 1
+                [[ -n "${parent}" ]] || return 1
+                echo "${name} could not be sent as what changed since ${parent##*/}: sending it whole." >&2
+                send_one "${source}" "" || return 1
             fi
         fi
         parent="${source}"
@@ -271,7 +348,8 @@ prune() {
     # Oldest first, as the names sort, so the first one met of each day is the one that day keeps
     local -A day_kept=()
     for dir in "${folder}"/*; do
-        [[ "${dir##*/}" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2})$ ]] || continue
+        # A folder of its own, as dated takes them: never a link by a snapshot's name
+        [[ "${dir##*/}" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{2})([0-9]{2})$ && -d "${dir}" && ! -L "${dir}" ]] || continue
         if [[ "${first}" == true ]]; then
             first=false
             [[ -z "${keep_oldest}" ]] || continue
@@ -319,7 +397,7 @@ case "${KIND}" in
             DEST="${WHERE}"
         else
             view ""
-            note missing absent
+            note missing "${WHY}"
             DEST="${UNDER}"
             [[ "${MISSING}" == fallback ]] || DEST=""
         fi
@@ -328,7 +406,7 @@ case "${KIND}" in
         mkdir -p -m 0755 "${SENDING}"
         DEST="${SENDING}"
         if [[ "${UP}" != true ]]; then
-            note missing absent
+            note missing "${WHY}"
             [[ "${MISSING}" == fallback ]] || DEST=""
         fi
         ;;
@@ -342,7 +420,9 @@ if [[ "${PLACE}" == true ]]; then
 fi
 
 if [[ -z "${DEST}" ]]; then
-    echo "${WHERE}, where the snapshots are kept, is not there, so none is taken until it is (ame security ransomware location)." >&2
+    UNUSED="is not there, so none is taken until it is"
+    [[ "${WHY}" != unsafe ]] || UNUSED="is not used, since its folder, or one on the way to it, can be changed by others than root, so none is taken until it cannot"
+    echo "${WHERE}, where the snapshots are kept, ${UNUSED} (ame security ransomware location)." >&2
 fi
 
 # What a run stopped half way left: writable snapshots, never anyone's files

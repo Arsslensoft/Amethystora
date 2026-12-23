@@ -824,6 +824,108 @@ pkill -TERM -o -u "${TEST_USER}" -f '^/usr/lib/amethystora-security/amethystora-
 env SUDO_UID="${TESTER_UID}" "${EXCLUDE}" remove "${HOME_DIR}/Games" >/dev/null
 in_home 'rm -rf Games VMs'
 
+# The snapshots kept on another drive (ame security ransomware location): a btrfs file system of its own, mounted at every
+# start by an fstab line, here a file behind a loop device. Each snapshot is sent to it: received in the folder's
+# .receiving, which only root can open, and kept as a read-only snapshot of that (audit 2026-12-23, R-1), since btrfs
+# receive writes a subvolume that accounts could change until its stream ends, and the folder is the one in view at
+# /var/home/.snapshots. A watcher of root's looks, as fast as it can, for anything in the folder that can be written, and
+# the account goes on listing the snapshots meanwhile. Last in the suite: the snapshots taken before stay on the drive.
+DRIVE_IMG=/var/lib/vmlab-tests/snapshot-drive.img
+DRIVE=/var/mnt/vmlab-snapshots
+WATCH=/run/vmlab-snapshot-drive
+install -d -m 0700 "${WATCH}"
+mkdir -p "${DRIVE_IMG%/*}" "${DRIVE}"
+truncate -s 16G "${DRIVE_IMG}"
+if mkfs.btrfs -q -f "${DRIVE_IMG}" && echo "${DRIVE_IMG} ${DRIVE} btrfs loop,nofail 0 0" >>/etc/fstab && systemctl daemon-reload && mount "${DRIVE}"; then
+    check "a folder on another drive is taken for the snapshots" "${SETTINGS}" location "${DRIVE}/snaps"
+    # Enough new in the home for the send to take a moment
+    in_home 'mkdir -p Sent && head -c 300M /dev/urandom >Sent/blob'
+    sent_since="$(date '+%Y-%m-%d %H:%M:%S')"
+    (
+        while [[ ! -e "${WATCH}/done" ]]; do
+            for dir in "${DRIVE}/snaps"/*; do
+                [[ -d "${dir}" ]] || continue
+                [[ "$(btrfs property get -ts "${dir}" ro 2>/dev/null)" != ro=false ]] || echo "${dir}" >>"${WATCH}/open"
+            done
+            [[ ! -d "${DRIVE}/snaps/.receiving" ]] || [[ -z "$(ls -A "${DRIVE}/snaps/.receiving")" ]] || {
+                : >"${WATCH}/receiving"
+                [[ "$(stat -c %u:%a "${DRIVE}/snaps/.receiving")" == 0:700 ]] || : >"${WATCH}/receiving-open"
+                runuser -u "${TEST_USER}" -- ls "${SNAPSHOTS}" >/dev/null 2>&1 || : >"${WATCH}/unlisted"
+                ! runuser -u "${TEST_USER}" -- ls "${DRIVE}/snaps/.receiving" >/dev/null 2>&1 || : >"${WATCH}/receiving-open"
+            }
+        done
+    ) &
+    watcher=$!
+    S_SENT="$(snapshot)"
+    : >"${WATCH}/done"
+    wait "${watcher}"
+    check "the snapshot is on the drive, read-only" sh -c "test \"\$(btrfs property get -ts '${DRIVE}/snaps/${S_SENT}' ro)\" = ro=true"
+    check "it was received in .receiving" test -e "${WATCH}/receiving"
+    check "which only root could open" test ! -e "${WATCH}/receiving-open"
+    if [[ -s "${WATCH}/open" ]]; then
+        not_ok "nothing in the folder could be written while it was received" "$(sort -u "${WATCH}/open" | head -n 5)"
+    else
+        ok "nothing in the folder could be written while it was received"
+    fi
+    check "the account went on listing the snapshots meanwhile" test ! -e "${WATCH}/unlisted"
+    check "and nothing stays in .receiving" sh -c "test \"\$(stat -c %u:%a '${DRIVE}/snaps/.receiving')\" = 0:700 && test -z \"\$(ls -A '${DRIVE}/snaps/.receiving')\""
+    check "the account reads the snapshot where it always did" runuser -u "${TEST_USER}" -- test -r "${SNAPSHOTS}/${S_SENT}/${TEST_USER}/Sent/blob"
+    check "and cannot write in it" sh -c "! runuser -u '${TEST_USER}' -- touch '${SNAPSHOTS}/${S_SENT}/${TEST_USER}/Sent/new' 2>/dev/null"
+    # The next is sent as what changed since the one before (the read-only snapshot kept is still known for what was
+    # received), and what a run cut short left in .receiving is deleted first
+    in_home 'echo more >Sent/more'
+    btrfs subvolume create "${DRIVE}/snaps/.receiving/2020-01-01_0000" >/dev/null
+    next_since="$(date '+%Y-%m-%d %H:%M:%S')"
+    S_NEXT="$(snapshot)"
+    check "the next is on the drive too" sh -c "test \"\$(btrfs property get -ts '${DRIVE}/snaps/${S_NEXT}' ro)\" = ro=true"
+    check "with what changed" runuser -u "${TEST_USER}" -- test -r "${SNAPSHOTS}/${S_NEXT}/${TEST_USER}/Sent/more"
+    check "sent against the one before, not whole" sh -c "! journalctl -u amethystora-home-snapshot.service --since '${next_since}' --no-pager | grep -q 'sending it whole'"
+    check "what a run cut short left in .receiving is gone" sh -c "test -z \"\$(ls -A '${DRIVE}/snaps/.receiving')\""
+    check "the earlier ones were sent against each other too" sh -c "test \"\$(journalctl -u amethystora-home-snapshot.service --since '${sent_since}' --no-pager | grep -c 'sending it whole')\" = 0"
+    # A .receiving that others can open is not received in: the snapshot waits here
+    chmod 0755 "${DRIVE}/snaps/.receiving"
+    S_HELD="$(snapshot)"
+    check "a .receiving that others can open refuses the send" sh -c "test ! -e '${DRIVE}/snaps/${S_HELD}' && test -d '/var/home/.snapshots-sending/${S_HELD}'"
+    chmod 0700 "${DRIVE}/snaps/.receiving"
+    # A link by a snapshot's name, as a drive made to look like this one could hold, is not taken for a snapshot, however
+    # old its name (audit 2026-12-23, R-2). btrfs subvolume delete acts on what a link leads to, so what would show it is a
+    # subvolume of the test's own behind it
+    btrfs subvolume create "${DRIVE}/vmlab-behind" >/dev/null
+    ln -s "${DRIVE}/vmlab-behind" "${DRIVE}/snaps/2020-01-01_0000"
+    check "a snapshot is taken with a link named like an old one there" snapshot
+    check "what the link leads to is not deleted" btrfs subvolume show "${DRIVE}/vmlab-behind"
+    check "and the service ended well" test "$(systemctl show -p Result --value amethystora-home-snapshot.service)" = success
+    rm -f "${DRIVE}/snaps/2020-01-01_0000"
+    btrfs subvolume delete "${DRIVE}/vmlab-behind" >/dev/null 2>&1
+    # A folder that is not root's any more is not sent into (the same finding): the snapshot waits here
+    chown "${TEST_USER}" "${DRIVE}/snaps"
+    S_NOTROOT="$(snapshot)"
+    check "a folder of an account's on the drive is not sent into" sh -c "test ! -e '${DRIVE}/snaps/${S_NOTROOT}' && test -d '/var/home/.snapshots-sending/${S_NOTROOT}'"
+    check "and the report is told the folder is not root's alone" grep -q '^missing [0-9]* unsafe ' /var/lib/amethystora/snapshot-location-state
+    # What the agent is told when it asks its own tools about the backups, which its skill sends it to
+    as_tester ame agent toggle on >/dev/null 2>&1
+    install -m 0755 "${HERE}/mcp.py" /run/vmlab-backups/mcp.py
+    said="$(as_tester /usr/bin/python3 /run/vmlab-backups/mcp.py 'state {"topic": "backups"}' </dev/null 2>/dev/null | jq -rs '[.[] | select(.call? == "state")][0].text // ""')"
+    as_tester ame agent toggle off >/dev/null 2>&1
+    if grep -qF "Snapshots kept in: ${DRIVE}/snaps, NOT USED" <<<"${said}" && grep -q 'someone other than root' <<<"${said}"; then
+        ok "and so is the agent, by its tools"
+    else
+        not_ok "the agent's tools do not say that the snapshots' folder is not root's" "${said}"
+    fi
+    chown root "${DRIVE}/snaps"
+    check "back on the home folders' disk" "${SETTINGS}" location default
+    S_HOME="$(snapshot)"
+    check "where the next is taken" sh -c "test -d '${SNAPSHOTS}/${S_HOME}' && ! mountpoint -q '${SNAPSHOTS}'"
+else
+    not_ok "a btrfs file system in a file could not be mounted for the snapshots" "$(tail -n 2 /etc/fstab; findmnt "${DRIVE}" 2>&1 | tail -n 2)"
+fi
+in_home 'rm -rf Sent'
+umount "${DRIVE}" 2>/dev/null || umount -l "${DRIVE}" 2>/dev/null
+sed -i "\\#^${DRIVE_IMG} #d" /etc/fstab
+systemctl daemon-reload
+rm -rf "${WATCH}" "${DRIVE_IMG}"
+rmdir "${DRIVE}" 2>/dev/null
+
 close_window
 dumps="$(crashes_since "${since}" COREDUMP_UID="${uid}")"
 if [[ -z "${dumps}" ]]; then ok "nothing crashed"; else not_ok "something crashed" "${dumps}"; fi

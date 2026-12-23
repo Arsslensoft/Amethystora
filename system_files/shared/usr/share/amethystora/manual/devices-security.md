@@ -62,7 +62,8 @@ What counts as unlocked, and the limits:
 
 `ame security usb on` allows what is connected when you set it up and blocks anything new, locked or not, until you
 allow it with `ame security usb allow`, which keeps it allowed after a restart too. Plug in everything you use first:
-keyboard, mouse, dock, webcam, headset and security keys.
+keyboard, mouse, dock, webcam, headset and security keys. Devices that are remembered but not plugged in are shown to
+administrators only.
 
 `ame security usb off` trusts every USB device again.
 

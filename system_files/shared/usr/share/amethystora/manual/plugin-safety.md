@@ -6,7 +6,7 @@ A plugin reaches only what it asked for and you allowed, and you can see, check 
 
 | Permission | What it gives |
 |---|---|
-| `network` | HTTPS to named hosts, and only those. No other address, no other port |
+| `network` | HTTPS to named hosts, and only those. No other address, no other port, and never this computer or one beside it on its network, even where a named host leads there |
 | `files` | One place under your home folder, read-only unless it says otherwise. Never the home itself, a hidden folder or the private folder |
 | `notify`, `open`, `clipboard-write`, `pick` | A notice under its name, an address to open after a click, text for the clipboard after a click, a file you choose |
 | `state`, `control` | What the system says of the clock, the disk, what plays, and the few controls the desktop offers |
@@ -20,6 +20,9 @@ Never grantable: root, a raw bus, the whole home, another plugin's data, the key
 
 Two permissions together are said aloud: `files` with `network` means the plugin can send those files to those hosts. An allowed host is a
 way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed.
+
+On a network that gives every computer a public address (a campus, some providers), a named host in this computer's own range
+counts as beside it and is refused too. Nothing is let through while this computer cannot read its own addresses.
 
 ## See, check, take back
 

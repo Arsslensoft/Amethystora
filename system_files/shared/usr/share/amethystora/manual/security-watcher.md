@@ -76,6 +76,16 @@ said. A startup file written with what it held before is recorded, with anything
 downloads and runs something, or takes the place of `sudo`, is critical whoever wrote it, and again each time it comes
 back. What your startup files held when the watcher first read them is where it starts from.
 
+It is said all the same when what the watcher reads may not be what was written: the file was written more than once
+since the last check, it has gone or changed since, or it is older than the write and a folder above it has changed,
+which is what putting another folder in its place looks like.
+
+A startup file over 1 MiB is said as critical, since none is that long and the watcher reads no further. One it could not
+read, or one written through a link of yours, is said each time and never taken for one seen before: a link can be moved
+after the write. If your dotfiles are links into a folder of their own, expect a line in the events at each change. The
+same goes for a file only `root` can read, such as `/etc/shadow`: it is not summed, so each write of it is said. A write
+the system refused is never read.
+
 ```bash
 ame security events
 ```

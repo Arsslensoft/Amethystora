@@ -7,7 +7,9 @@
 set -euo pipefail
 
 # The launcher drives the tool program's newer subcommands (agent-plan, profile, agent-run): see test-agent-ask-here.sh
-if ! /usr/libexec/amethystora-agent-tools 2>&1 | grep -q agent-run; then
+# Asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it, so
+# looking for it there skipped all of this every time (found 2026-12-23)
+if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
     echo "::warning::test-agent-text.sh waits for an image whose amethystora-agent-tools has agent-run"
     exit 0
 fi

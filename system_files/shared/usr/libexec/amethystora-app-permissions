@@ -230,7 +230,7 @@ for line in "${APPS[@]}"; do
         if [[ -n "${overridden[${id}]:-}" || -z "${asked[${id}]:-}" ]]; then
             granted=true
         fi
-        list+=("$(jq -nc --arg id "${id}" --arg text "${TEXT[${id}]}" --argjson granted "${granted}" '{$id, $text, $granted}')")
+        list+=("$(HOME=/nonexistent jq -nc --arg id "${id}" --arg text "${TEXT[${id}]}" --argjson granted "${granted}" '{$id, $text, $granted}')")
     done
     own=false
     [[ -s "${TMP}/${index}.user" ]] && own=true
@@ -239,14 +239,14 @@ for line in "${APPS[@]}"; do
     [[ ";$(keyfile_value "${TMP}/${index}.now" Context shared);" == *";network;"* ]] && network=true
     blocked=false
     [[ ";$(keyfile_value "${TMP}/${index}.user" Context shared);" == *";!network;"* ]] && blocked=true
-    RECORDS+=("$( ( ((${#list[@]})) && printf '%s\n' "${list[@]}" ) | jq -sc --arg app "${app}" \
+    RECORDS+=("$( ( ((${#list[@]})) && printf '%s\n' "${list[@]}" ) | HOME=/nonexistent jq -sc --arg app "${app}" \
         --arg name "${name:-${app}}" --arg installation "${installation}" --argjson own "${own}" \
         --argjson network "${network}" --argjson blocked "${blocked}" \
         '{$app, $name, $installation, user_overrides: $own, reaches: ., $network, network_blocked: $blocked}')")
 done
 
 if [[ "${JSON}" == true ]]; then
-    ( ((${#RECORDS[@]})) && printf '%s\n' "${RECORDS[@]}" ) | jq -sc 'sort_by(.name | ascii_downcase)'
+    ( ((${#RECORDS[@]})) && printf '%s\n' "${RECORDS[@]}" ) | HOME=/nonexistent jq -sc 'sort_by(.name | ascii_downcase)'
     exit 0
 fi
 
@@ -254,5 +254,5 @@ fi
 # granted on this machine rather than asked for by the app
 GRANTED="$(gettext "granted on this machine")"
 ( ((${#RECORDS[@]})) && printf '%s\n' "${RECORDS[@]}" ) |
-    jq -sr --arg granted "${GRANTED}" 'sort_by(.name | ascii_downcase)[] | select(.reaches | length > 0) |
+    HOME=/nonexistent jq -sr --arg granted "${GRANTED}" 'sort_by(.name | ascii_downcase)[] | select(.reaches | length > 0) |
         "\n  \(.name) (\(.app))", (.reaches[] | "    \(.text)\(if .granted then " (" + $granted + ")" else "" end)")'

@@ -21,7 +21,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Callers} from '../lib/caller.js';
 import {ShareSheet} from './sharesheet.js';
-import {classify, classifyText, command, copiedFiles, fitsMail, fitsQr, pathAllowed, ways} from './shareways.js';
+import {classify, classifyText, command, copiedFiles, fitsMail, fitsQr, mailSplits, pathAllowed, walkLinks, ways} from './shareways.js';
 
 Gio._promisify(Gio.File.prototype, 'query_info_async');
 Gio._promisify(Gio.File.prototype, 'copy_async', 'copy_finish');
@@ -60,41 +60,18 @@ async function exists(path) {
     }
 }
 
-// A folder's real path: each part of it that is a link is followed (at most so many links, so a loop ends), by asynchronous looks at the
-// parts one after another; folders already resolved are kept for this call. Null when something cannot be read or the links go on.
-const MAX_LINKS = 24;
+// A folder's real path, walked by shareways.js with asynchronous looks at its parts one after another; folders already
+// resolved are kept for this call. Null when something cannot be read or the links go on.
 async function realDirectory(dir, known) {
     if (known.has(dir))
         return known.get(dir);
-    let hops = 0;
-    let resolved = '';
-    let rest = dir.split('/').filter(part => part !== '');
-    while (rest.length > 0) {
-        const part = rest.shift();
-        const here = `${resolved}/${part}`;
-        let info;
-        try {
-            info = await Gio.File.new_for_path(here).query_info_async('standard::is-symlink,standard::symlink-target',
-                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT, null);
-        } catch {
-            return null;
-        }
-        if (!info.get_is_symlink()) {
-            resolved = here;
-            continue;
-        }
-        const target = info.get_symlink_target();
-        if (++hops > MAX_LINKS || !target)
-            return null;
-        // The link's own place starts again from the folder it is in, or from the root for an absolute target; `..` and `.` are
-        // settled on the way
-        const start = target.startsWith('/') ? '' : resolved;
-        const joined = GLib.canonicalize_filename([...target.split('/').filter(p => p !== ''), ...rest].join('/'), start === '' ? '/' : start);
-        resolved = '';
-        rest = joined.split('/').filter(p => p !== '');
-    }
-    const real = resolved === '' ? '/' : resolved;
-    known.set(dir, real);
+    const real = await walkLinks(dir, async here => {
+        const info = await Gio.File.new_for_path(here).query_info_async('standard::is-symlink,standard::symlink-target',
+            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, GLib.PRIORITY_DEFAULT, null);
+        return info.get_is_symlink() ? info.get_symlink_target() ?? '' : null;
+    });
+    if (real !== null)
+        known.set(dir, real);
     return real;
 }
 
@@ -119,6 +96,17 @@ async function regularOnly(paths) {
         } catch {}
     }));
     return kept.filter(path => path !== undefined);
+}
+
+// xdg-email resolves a path before it writes it into the mail, so Mail is handed the real one, its folders that are links
+// followed, and command() sees the very name that will be written. One that cannot be read is '', which no command takes.
+async function realPaths(paths) {
+    const known = new Map();
+    return Promise.all(paths.map(async path => {
+        const slash = path.lastIndexOf('/');
+        const real = await realDirectory(slash <= 0 ? '/' : path.slice(0, slash), known);
+        return real === null ? '' : `${real === '/' ? '' : real}/${path.slice(slash + 1)}`;
+    }));
 }
 
 // A program of the person's own, started and left: an argument vector, never a shell string, with nothing of ours on its
@@ -313,11 +301,15 @@ export class Share {
         default:
             break;
         }
-        const argv = command(id, kind, items, have.phones);
+        const attached = id === 'mail' && kind === 'files';
+        const paths = attached ? await realPaths(items) : items;
+        const argv = command(id, kind, paths, have.phones);
         if (argv)
             launch(argv);
         else
-            Main.notifyError(_('Sharing did not work'), _('That cannot be sent in this way.'));
+            Main.notifyError(_('Sharing did not work'), attached && paths.some(mailSplits)
+                ? _('Mail cannot attach a file with a comma or a backslash in its name or in a folder\'s.')
+                : _('That cannot be sent in this way.'));
     }
 
     _copy(kind, items) {

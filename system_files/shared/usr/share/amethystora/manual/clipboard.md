@@ -15,7 +15,8 @@ and pin the ones you keep coming back to. It is also the clipboard icon in the t
 The ⋯ button of a text in the history (or `A` on it) opens **Make a new copy**:
 the text as **Pretty JSON**, in **UPPER CASE**, **lower case** or **Title Case**, with its spaces trimmed, on
 **One line**, or with a web address's `%20`s decoded, each one a new item at the top of the history and on the
-clipboard, ready to paste, and the text's characters and words counted. The original stays as it was. For a link
+clipboard, ready to paste, and the text's characters and words counted. The original stays as it was. **Pretty JSON** is
+offered for JSON nested up to 32 levels deep. For a link
 or a short text, **Show as QR code** shows it as a code any phone's camera reads, to hand it to a phone that is not
 paired, or to somebody else's. While the screen is shared or recorded the code is not shown.
 

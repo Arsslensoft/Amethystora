@@ -823,9 +823,11 @@ grep -q 'flatpak' "${UI_EXTENSION}/modules/quick/tv.js" && false
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-your-year.mjs
 # The clipboard history reads a picture's header before it records or decodes it (M20 of the 2026-11-10 audit)
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-clipboard-pictures.mjs
+# The clipboard's text actions run in the compositor: none of their patterns backtracks over a copy (H-2 of the 2026-12-23 audit)
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-clipboard-actions.mjs
 # What the tiling reads back from tiling.json is used only for a schema and key that exist with the type the record is for
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tiling-state.mjs
-# The agent's Ask about this judges a copied or dropped picture with the same check, as a copy of that file (extensions cannot import each other's)
+# The agent's Ask about this judges a copied or dropped picture with the same check: its own copy of the clipboard's file, held to be the same
 cmp "${CLIPBOARD_EXTENSION}/pictures.js" "${UI_EXTENSION}/modules/agent/pictures.js"
 grep -q "pictureFits" "${UI_EXTENSION}/modules/agent/ask.js"
 # Text shortcuts (plans/beyond/spec-phase7.md, part B): off as the image ships, since they look at what is typed, the
@@ -1518,7 +1520,9 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 # Several accounts of one agent, and an agent held to its project: the table, the maps, the recipe as it is printed, the
 # hook and the readers (tests/vm/suites/77-agent-sandbox.sh runs the sandbox itself)
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
-bash /ctx/build_files/shared/test-agent-sandbox.sh
+# The build has its own tool program, so the cases that wait for one in CI (its refusals of a repository named from inside
+# the project, audit 2026-12-23) are not skipped here: with a refusal gone, this fails
+AMETHYSTORA_TEST_OWN_TOOLS=1 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle unsaved-shutdown" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
@@ -1913,6 +1917,11 @@ grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
 test -s "${UI_EXTENSION}/modules/lib/caller.js"
+# Every method of every bus object the image's extensions export asks who calls before it does anything (audit
+# 2026-12-23, H-1; test-bus-guards.mjs, which names the objects that ask in a way of their own)...
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-bus-guards.mjs /usr/share/gnome-shell/extensions
+# ...and over a bus, a caller of the account's own is answered and a sandboxed one refused with the method never run
+bash /ctx/build_files/shared/test-bus-callers.sh
 test -s "${UI_EXTENSION}/modules/lib/cgroup.js"
 test -x /usr/bin/amethystora-share
 bash -n /usr/bin/amethystora-share
@@ -2761,9 +2770,18 @@ grep -q "Open Control" /usr/libexec/amethystora-raid
 test -x /usr/libexec/amethystora-update-alert
 test -L /etc/systemd/user/graphical-session.target.wants/amethystora-update-alert.service
 grep -qF 'PKEXEC, &["/usr/bin/bootc", "rollback"]' /ctx/apps/update/src/backend.rs
+# ...and no program of apps/ starts pkexec by a bare name: Set up with your phone did (audit 2026-12-23, E-2). The bare name in
+# quotes is nowhere in apps/, as an argument, in a list, in a constant or in a comment, but in the agent's list of commands it
+# never runs (never.rs); the tests that look for it build the word
+if grep -rnF --include='*.rs' '"pkexec"' /ctx/apps | grep -v '^/ctx/apps/agent-tools/src/never\.rs:'; then
+    echo "apps/ names pkexec bare, in quotes: a program that starts it that way finds it through the account's PATH (/usr/bin/pkexec)"
+    exit 1
+fi
+grep -qF 'Command::new(PKEXEC).args([HARDENING, "hold-port", "phone-setup"])' /ctx/apps/phone-setup/src/network.rs
 # ...and the shell helpers that start pkexec or bootc name them by full path, as PATH is the account's
 for helper in /usr/libexec/amethystora-changes /usr/libexec/amethystora-deployments /usr/libexec/amethystora-soft-reboot \
-    /usr/bin/amethystora-rollback-helper; do
+    /usr/bin/amethystora-rollback-helper /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-plugins \
+    /usr/share/amethystora/user-setup.hooks.d/99-privileged.sh; do
     if grep -vE '^\s*#' "${helper}" | grep -qE '(^|[^/A-Za-z_.-])(pkexec|bootc) (status|switch|rollback|/|")|"pkexec"'; then
         echo "${helper} starts pkexec or bootc by a bare name"
         exit 1
@@ -2778,7 +2796,22 @@ test -x /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "^version-script welcome user " /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "amethystora-manual welcome$" /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 # ...and the login screen's account, whose home under /run made every boot its first login, runs none of the hooks
-grep -q "|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac'$" /usr/lib/systemd/user/amethystora-user-setup.service
+grep -q "|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac' sh %u$" /usr/lib/systemd/user/amethystora-user-setup.service
+# Its shell is handed the name as an argument, never as part of its own text, where a quote, a space or a bracket in it
+# skipped a person: run as systemd runs it, it lets those through and skips the greeter (audit 2026-12-23, L-2)
+condition="$(sed -n "s/^ExecCondition=\/usr\/bin\/sh -c '\(.*\)' sh %u$/\1/p" /usr/lib/systemd/user/amethystora-user-setup.service)"
+condition="${condition//'$$'/\$}"
+[[ "${condition}" == 'case "$1" in '* ]]
+for name in "o'brien" 'DOM\john smith' 'j(x)' alice; do
+    sh -c "${condition}" sh "${name}"
+done
+condition_said=0
+sh -c "${condition}" sh gdm-greeter-2 || condition_said=$?
+[[ ${condition_said} -eq 1 ]]
+# Nor does it get the notices with their buttons (audit 2026-12-23, L-2): the same condition, on the three services
+for unit in amethystora-update-alert amethystora-security-alert amethystora-dns-portal; do
+    grep -qxF "$(grep '^ExecCondition=' /usr/lib/systemd/user/amethystora-user-setup.service)" "/usr/lib/systemd/user/${unit}.service"
+done
 # ...with the offer of classic windows a little after it, which only asks: `ame desktop layout classic` acts
 # on it by turning the tiling off in its own key, which an update leaves as it is
 test -x /usr/libexec/amethystora-layout-offer
@@ -4998,6 +5031,32 @@ rm -rf "${SSH_TEST}"
 DURESS=/usr/libexec/amethystora-duress
 test -x "${DURESS}"
 [[ "$(rpm -q --queryformat '%{RELEASE}\n' fprintd fprintd-pam | grep -c '\.amethystora\.')" == 0 ]]
+# Fedora's pam_fprintd takes fprintd's "the finger matched" signal from any sender (audits 2026-11-16 L-1 and
+# 2026-12-23 L-1; the rebuild that went carried the check as a patch), so the system bus lets only root, which
+# fprintd runs as, send a signal of fprintd's interfaces: the default policy refuses both, root's allows both,
+# and the file says nothing else. It rests on fprintd running as root, on its own policy file allowing nothing
+# but calls to fprintd, and on the bus letting every account send signals. tests/vm/suites/83-logins.sh asks
+# the running bus.
+FPRINT_SIGNALS=/usr/share/dbus-1/system.d/org.amethystora.FprintSignals.conf
+python3 - "${FPRINT_SIGNALS}" /usr/share/dbus-1/system.d/net.reactivated.Fprint.conf <<'FPRINT_SIGNALS_PY'
+import sys
+import xml.etree.ElementTree as ET
+
+ours, theirs = (ET.parse(path).getroot() for path in sys.argv[1:3])
+want = {('net.reactivated.Fprint.Device', 'signal'), ('net.reactivated.Fprint.Manager', 'signal')}
+rules = {}
+for policy in ours.iter('policy'):
+    who = policy.get('context') or 'user=' + policy.get('user', '')
+    for rule in policy:
+        assert set(rule.attrib) == {'send_interface', 'send_type'}, rule.attrib
+        rules.setdefault((who, rule.tag), set()).add((rule.get('send_interface'), rule.get('send_type')))
+assert rules == {('default', 'deny'): want, ('user=root', 'allow'): want}, rules
+# fprintd's own file: every message it allows names fprintd as its destination, so none lets a signal out to another
+for rule in theirs.iter('allow'):
+    assert rule.get('own') or rule.get('send_destination') == 'net.reactivated.Fprint', rule.attrib
+FPRINT_SIGNALS_PY
+[[ -z "$(sed -n 's/^User=//p' /usr/lib/systemd/system/fprintd.service)" ]]
+grep -q '<allow send_type="signal"/>' /usr/share/dbus-1/system.conf
 grep -rq 'with-duress-fingerprint' /usr/share/authselect && false
 test -x /usr/libexec/amethystora-duress-service
 python3 -m py_compile /usr/libexec/amethystora-duress-service
@@ -5009,6 +5068,8 @@ grep -qx "ExecStartPre=-/usr/libexec/amethystora-duress retire-finger" /usr/lib/
 test -f /usr/share/dbus-1/system.d/org.amethystora.Duress.conf
 grep -q 'send_member="Run"' /usr/share/dbus-1/system.d/org.amethystora.Duress.conf && false
 for example in /usr/share/amethystora/duress/examples/*; do bash -n "${example}"; done
+# ...and the recipe refuses an action that could hide a part of itself before it shows it (audit 2026-12-23, E-4)
+grep -B3 -F 'The action, which runs as root:' /usr/share/amethystora/just/security.just | grep -qF '"${duress}" readable || exit 1'
 for profile in local sssd winbind; do
     for file in /usr/share/authselect/vendor/"${profile}"/*; do
         case "${file##*/}" in
@@ -6370,6 +6431,9 @@ SKILL_DIR=/usr/share/amethystora/agents/skills/amethystora
 [[ "$(grep -o "${SKILL_DIR}/references/[a-z-]*\.md" "${SKILL_DIR}/SKILL.md" | sort -u)" == \
     "$(find "${SKILL_DIR}/references" -name '*.md' | sort)" ]]
 (($(stat -c %s "${SKILL_DIR}/SKILL.md") < 7000))
+# ...and they lead to every feature: each page of the manual is in the feature map, and no skill or page names a command or a
+# helper that is not there
+bash /ctx/build_files/shared/test-agent-skills.sh
 ame --show agent::toggle >/dev/null
 grep -q "^install " /usr/share/amethystora/just/agent.just
 # The administrator's lock and root mode: shipped as the image's defaults, read by the tools as the one reader,

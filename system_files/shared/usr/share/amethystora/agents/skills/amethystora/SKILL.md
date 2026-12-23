@@ -84,6 +84,7 @@ Read the one you need, when you need it:
 
 | Topic | File |
 | --- | --- |
+| Not sure the desktop can do it, or how: every feature, its page and commands | `/usr/share/amethystora/agents/skills/amethystora/references/features.md` |
 | Software: Flatpak and its override, Homebrew, games, Android, containers (amepkg), Notes | `/usr/share/amethystora/agents/skills/amethystora/references/software.md` |
 | The setup file (`ame setup`) | `/usr/share/amethystora/agents/skills/amethystora/references/setup.md` |
 | Themes, wallpapers and transitions | `/usr/share/amethystora/agents/skills/amethystora/references/themes.md` |

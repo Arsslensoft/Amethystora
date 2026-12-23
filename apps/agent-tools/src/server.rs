@@ -111,7 +111,8 @@ impl Server {
                         "query": {"type": "string"}, "container": {"type": "string"}}), &["action", "source"], false),
                 tool("run", "Hand a command to the user: with root true, run as root as the administrator allows (a password may be asked); \
                     otherwise in a terminal where the user reads it and says yes. argv is the command as words; reason one sentence. Some commands \
-                    are always refused.",
+                    are always refused, and so is a shell or interpreter given text: name the program itself. With root true also a line break in a \
+                    word, and over 1200 characters.",
                     json!({"argv": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}, "root": {"type": "boolean"}}),
                     &["argv", "reason"], false),
                 tool("undo", "Undo a change by its record id from history.", json!({"id": {"type": "string"}}), &["id"], false),
@@ -304,5 +305,39 @@ mod tests {
         // At about four characters a token, the schemas cost well under 1,500 tokens once a session
         let size = serde_json::to_string(&server.tools(Level::Act)).unwrap().len();
         assert!(size < 6000, "{size}");
+    }
+
+    /// Each `ame` command of the feature map's tables, and whether "(theirs" follows it
+    fn mapped(text: &str) -> Vec<(String, bool)> {
+        let mut found = Vec::new();
+        for line in text.lines().filter(|line| line.starts_with("| `")) {
+            let parts: Vec<&str> = line.split('`').collect();
+            for (at, code) in parts.iter().enumerate().skip(1).step_by(2) {
+                if code.starts_with("ame ") {
+                    found.push((code.to_string(), parts.get(at + 1).is_some_and(|after| after.starts_with(" (theirs"))));
+                }
+            }
+        }
+        found
+    }
+
+    /// The skill's map of the desktop (references/features.md) says which commands the agent may hand over and which are the
+    /// person's: one it leaves unmarked is one the tools take. Here and not in tests/, where never.rs reads the image's own entry file
+    #[test]
+    fn the_feature_map_marks_what_the_tools_refuse() {
+        let read = mapped("| `a.md` | x | `ame a b`, `ame a c on` (theirs), `state backups`; `ame a d` (password) |\nnot a row: `ame x y`");
+        assert_eq!(read, [("ame a b".into(), false), ("ame a c on".into(), true), ("ame a d".into(), false)]);
+        let root = std::env::var_os("AMETHYSTORA_ROOT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../system_files/shared"));
+        let map = root.join("usr/share/amethystora/agents/skills/amethystora/references/features.md");
+        let commands = mapped(&std::fs::read_to_string(map).expect("the feature map"));
+        assert!(commands.len() > 100, "only {} commands were read", commands.len());
+        let refused = |command: &str| crate::never::refusal(&command.split(' ').map(str::to_string).collect::<Vec<_>>()).is_some();
+        let unmarked: Vec<&String> = commands.iter().filter(|(command, theirs)| !theirs && refused(command)).map(|(command, _)| command).collect();
+        assert!(unmarked.is_empty(), "the tools refuse these, and features.md does not say (theirs): {unmarked:?}");
+        for command in ["ame system powerwash", "ame security fingerprint", "ame backup setup", "ame plugin add"] {
+            assert!(commands.iter().any(|(named, theirs)| named == command && *theirs), "{command} is not marked (theirs)");
+        }
     }
 }

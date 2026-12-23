@@ -74,7 +74,8 @@ ame security duress
   example), the disk's key taken out of the TPM so that the next start asks for the passphrase
   ([Unlock the disk with the TPM](disk-encryption.md#unlock-the-disk-with-the-tpm)), power off ten minutes later, or a
   script of your own, which it shows you before it keeps it. None of the examples erases anything, but the action is an
-  ordinary root script and yours to write, so it can do whatever root can.
+  ordinary root script and yours to write, so it can do whatever root can. An action that holds characters which could hide
+  a part of it on the screen is refused, so that what you read is what runs.
 - **Remove my duress password** forgets yours. **Turn off for everyone** forgets every account's and the action.
 
 ### What it needs and what it cannot do

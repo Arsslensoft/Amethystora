@@ -25,6 +25,8 @@ const WIFI_DEVICE: u32 = 2;
 const ACTIVATED: u32 = 2;
 const DEACTIVATED: u32 = 4;
 const HARDENING: &str = "/usr/libexec/amethystora-hardening";
+/// Root's door, by its full path: never found through the PATH, which is the account's (audit 2026-12-23, E-2)
+const PKEXEC: &str = "/usr/bin/pkexec";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JoinError {
@@ -285,7 +287,7 @@ impl Drop for Hold {
 
 /// Asks for the firewall to be opened (a person may be asked for a password). Blocks until it is or is refused.
 pub fn hold_port() -> Option<Hold> {
-    let mut child = Command::new("pkexec").args([HARDENING, "hold-port", "phone-setup"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut child = Command::new(PKEXEC).args([HARDENING, "hold-port", "phone-setup"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut line = String::new();
     let read = BufReader::new(child.stdout.take()?).read_line(&mut line);
     let hold = Hold { child: Some(child) };
@@ -405,6 +407,13 @@ mod tests {
     /// The person's own profile is never written or deleted, whatever comes of the join
     fn touches_theirs(calls: &[String]) -> bool {
         calls.iter().any(|c| c.starts_with("update /known") || c.starts_with("delete /known"))
+    }
+
+    #[test]
+    fn root_is_asked_by_its_full_path() {
+        let needle = format!("({q}pkexec{q}", q = '"');
+        assert!(!include_str!("network.rs").lines().filter(|l| !l.trim_start().starts_with("//")).any(|l| l.contains(&needle) && !l.contains("fn ")));
+        assert_eq!(PKEXEC, "/usr/bin/pkexec");
     }
 
     #[test]

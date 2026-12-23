@@ -36,6 +36,14 @@
   reading another tool's token, adding a hook or MCP server to an agent's settings, or attaching to a
   program you did not start with anything but a debugger is said too: tell the user that a change of
   yours may show up there, and why.
+- A finding that a file **could not be read**, a startup file **over 1 MiB**, or **more than** 200 agent hooks (1000 for
+  developer tools and app permissions) means the watcher could not look at everything, which is a way to hide something:
+  show the user where it is and what wrote it, and do not suggest `ame security allow` for it.
+- **Ransomware protection** keeps hourly snapshots of the home folders (`ame security ransomware`, state in `state backups` or
+  `/usr/libexec/amethystora-snapshot-settings show --json`). `location.why` says why a folder of the user's own is not used:
+  `absent` (its drive is away), `send` (sending there failed: read `journalctl -u amethystora-home-snapshot`), or `unsafe`: it,
+  or a folder above it, can be written by someone other than root. The user puts that right (`sudo chown
+  root:` and `sudo chmod go-w` on the folder); never point the snapshots at a folder in a home, and leave `.receiving` alone.
 - `ame security app-integrity` shows what the daily check of the system's files and every Flatpak app
   against what their updates installed found (`APP_INTEGRITY`, off as the image ships, on in every
   profile); `check` runs one, and `repair [APP]` fetches an app again and installs it again, keeping its
@@ -71,6 +79,8 @@
   fingerprint login, security keys) unless each is named again. A domain is joined and left with
   `realm join` and `realm leave`, whose login commands keep them (`/etc/realmd.conf`,
   `/usr/libexec/amethystora-domain-logins`).
+- SSH keys in the Vault: through a forwarded agent (`ssh -A`) nothing is signed while the screen is locked. A `git push` from
+  another computer that fails then is that, not a fault: the user unlocks, or uses a key on that computer.
 - One-time codes for SSH ask for a code from a phone app after the password (`ame security ssh-codes`,
   off by default; `/usr/libexec/amethystora-ssh-codes status`). Setting up codes needs the user's
   phone, so leave `ame security ssh-codes setup` to them, and never turn codes on for an account that

@@ -259,8 +259,86 @@ allowed_pair() {
 }
 
 # The first BYTES of a file an account can change, for SECONDS at most (5 unless given), opened once and never
-# through a link: the file is the one the name holds when it is opened, not one swapped in after it was looked at
-plain_head() { timeout "${3:-5}" dd if="$1" iflag=nofollow,nonblock,count_bytes bs=65536 count="$2" status=none 2>/dev/null; }
+# through a link: the file is the one the name holds when it is opened, not one swapped in after it was looked at. Its
+# folder is entered first, and the kernel is asked where that is (bash's pwd -P resolves the path it remembers instead):
+# a folder on the way swapped for a link is refused, and one swapped after that changes nothing, since the file is
+# opened by its name in the folder held. So PATH's folder must be given as it really is (real_folder). OWNER, a UID, and
+# the file must be that account's; with "+r" after it, one every account may read will do too. Root reads, so that no
+# process of the account's takes part, which it could stop or kill to have less read than is there. False where nothing,
+# or not all of it, was read
+plain_head() {
+    local dir="${1%/*}" name="./${1##*/}"
+    (
+        cd -P -- "${dir:-/}" 2>/dev/null && [[ "$(readlink /proc/self/cwd)" == "${dir:-/}" ]] || exit 1
+        if [[ -n "${4:-}" ]]; then
+            read -r uid mode < <(stat -c '%u %a' -- "${name}" 2>/dev/null) || exit 1
+            [[ "${uid}" == "${4%+r}" ]] || { [[ "$4" == *+r ]] && ((8#${mode} & 4)); } || exit 1
+        fi
+        exec timeout "${3:-5}" dd if="${name}" iflag=nofollow,nonblock,count_bytes bs=65536 count="$2" status=none 2>/dev/null
+    )
+}
+# PATH with its folder as it really is, for plain_head: an account's own links on the way are followed (a dotfile
+# manager's, /home), and one put there after this is what plain_head refuses
+real_folder() {
+    local dir
+    dir="$(realpath -e -- "${1%/*}/" 2>/dev/null)" || return 1
+    printf '%s/%s' "${dir%/}" "${1##*/}"
+}
+# ...only where that folder is HOME or inside it: no link leads root out of the home
+in_home() {
+    local real
+    real="$(real_folder "$1")" && [[ "${real%/*}" == "$2" || "${real%/*}" == "$2"/* ]] && printf '%s' "${real}"
+}
+# For plain_head's OWNER, by where PATH is. In a home: the home's account, "+r", so that a file only root can read that
+# lies in a home is neither printed nor summed, while one root wrote there for all to read (sudo cp) still is. Under
+# /usr, which is the image's, nothing. Anywhere else no account: only what all may read is summed, so that the digest of
+# /etc/shadow is never published
+home_reader() {
+    local uid
+    [[ "$1" != /usr/* ]] || return 0
+    if [[ "$1" =~ ^(/var/home/[^/]+)/ ]] && uid="$(stat -c %u -- "${ROOT}${BASH_REMATCH[1]}" 2>/dev/null)"; then
+        printf '%s+r' "${uid}"
+    else
+        printf '%s' -+r
+    fi
+}
+# Whether PATH, in a home, is a file older than WHEN, the event taken to have written it, under a folder that has changed
+# since: a folder put in the place of the one written in brings its files' old change times with it
+put_in_place() {
+    local dir="${1%/*}" when="$2" changed
+    [[ "${when}" =~ ^[0-9]+$ ]] && changed="$(stat -c %Z -- "${ROOT}$1" 2>/dev/null)" && ((changed < when - 2)) || return 1
+    while [[ "${dir}" == /var/home/* ]]; do
+        changed="$(stat -c %Z -- "${ROOT}${dir}" 2>/dev/null)" && ((changed < when)) || return 0
+        dir="${dir%/*}"
+    done
+    return 1
+}
+# What FILE, a command of Homebrew's under PREFIX, is by what it holds. Its commands are links into its Cellar, so a link
+# is followed, but only inside the prefix: whoever set Homebrew up can point one anywhere, and root reads nothing there
+brew_key() {
+    local file="$1" target sum
+    target="$(realpath -e -- "${file}" 2>/dev/null)" || return 1
+    [[ "${target}" == "$2"/* ]] || { printf '%s -> %s\n' "${file}" "${target}"; return 0; }
+    sum="$(plain_head "${target}" 16777216 | sha256sum | cut -c1-16)" || sum="unread $(stat -c '%i:%.9Z' -- "${target}" 2>/dev/null)"
+    printf '%s %s\n' "${file}" "${sum}"
+}
+# The home of ACCOUNT, a name or a number, as it really is and without ROOT; nothing for one whose home is no folder
+# of its own under /var/home, nor root's
+account_home() {
+    local home root
+    home="$(accounts | awk -F: -v account="$1" '$1 == account || $3 == account { print $6; exit }')"
+    [[ -n "${home}" ]] && root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)" || return 1
+    [[ "${home}" == "${ROOT}"/* ]] || home="${ROOT}${home}"
+    home="$(realpath -e -- "${home}" 2>/dev/null)" && [[ "${home}" == "${root%/}"/* ]] || return 1
+    home="${home#"${root%/}"}"
+    [[ "${home}" =~ ^/var/(home/.+|roothome)$ ]] && printf '%s' "${home}"
+}
+# Whether the name GIVEN, which leads to REAL, is the system's both ways: no account can point such a link elsewhere.
+# /usr/tmp leads to /var/tmp, and ".." leads anywhere, so neither end is taken by its first name alone
+system_name() {
+    [[ "$1" =~ ^/(etc|usr|bin|sbin|lib|lib64|opt|root)/ && "$1/" != */../* &&
+        "$2" =~ ^/(etc|usr|var/usrlocal|var/opt|var/roothome)/ ]]
+}
 
 # Runs a part of the watcher unless its switch is off, with what it finds quiet while the switch is record
 switched() {
@@ -379,12 +457,17 @@ commit_checkpoints() {
 }
 
 audit_events() {
-    local key="$1"
+    local key="$1" first=""
+    # A sentence about a startup file itself has a count of its own (AUDIT_FIRST), so that a flood of others, which any
+    # program of an account can make, leaves none of them out
+    # (from the sentence's start, so that no name makes itself one of them)
+    [[ "${key}" == persistence && -n "${AUDIT_FIRST:-}" ]] &&
+        first="[^ ,]+(, acting as root,)? successfully (renamed /[^ ]+ to |[a-z-]+ )/var/home/[^/ ]+/(${AUDIT_FIRST}) using [^ ]+$"
     # One line for each different thing that happened, however many times it did, each marked "noted"
     # when it happened within two minutes of a switch's own command and "-" otherwise. The times are the
     # local ones ausearch writes, which mktime reads as local too.
-    awk -v noted="${NOTED}" -v most="${AUDIT_READ_MOST}" '
-        BEGIN { count = split(noted, times, " ") }
+    FIRST="${first}" awk -v noted="${NOTED}" -v most="${AUDIT_READ_MOST}" '
+        BEGIN { count = split(noted, times, " "); first = ENVIRON["FIRST"] }
         /^At [0-9:]+ [0-9\/]+ / {
             split($2, t, ":")
             split($3, d, "/")
@@ -396,15 +479,29 @@ audit_events() {
             }
             line = $0
             sub(/^At [^ ]+ [^ ]+ /, "", line)
-            if (line ~ / successfully (add|remove)_rule [^ ]+ using [^ ]*auditctl$/) next
+            # A path is as the program gave it: its slashes and "./" squeezed, or its sentence is not seen as one about
+            # a startup file (AUDIT_FIRST)
+            gsub(/\/\/+/, "/", line)
+            gsub(/\/(\.\/)+/, "/", line)
+            # /home is a link to /var/home, and audit keeps the path as the program gave it: one name for both, or a file
+            # written through /home would be judged as no file of a home. Only where a path starts (after the verb, a
+            # rename "to" and "using", where the sentence has one of them): inside a name it is the account word
+            if (match(line, /successfully [a-z_-]+ \/home\//))
+                line = substr(line, 1, RSTART + RLENGTH - 7) "/var" substr(line, RSTART + RLENGTH - 6)
+            if (gsub(/ to \//, "&", line) == 1) sub(/ to \/home\//, " to /var/home/", line)
+            if (gsub(/ using /, "&", line) == 1) sub(/ using \/home\//, " using /var/home/", line)
+            if (line ~ /^[^ ,]+(, acting as root,)? successfully (add|remove)_rule [^ ]+ using [^ ]*auditctl$/) next
             # Past AUDIT_READ_MOST different sentences, the rest are only counted, for each account, as they stream past
-            if (!((mark " " line) in seen) && distinct >= most) {
-                who = line; sub(/[, ].*/, "", who)
-                if (who !~ /^[A-Za-z0-9_][A-Za-z0-9_.@()-]*$/) who = "-"
-                over[who]++
-                next
+            if (!((mark " " line) in seen)) {
+                ahead = (first != "" && line ~ ("^" first))
+                if ((ahead ? firsts : distinct) >= most) {
+                    who = line; sub(/[, ].*/, "", who)
+                    if (who !~ /^[A-Za-z0-9_][A-Za-z0-9_.@()-]*$/) who = "-"
+                    over[who]++
+                    next
+                }
+                if (ahead) firsts++; else distinct++
             }
-            if (!((mark " " line) in seen)) distinct++
             seen[mark " " line]++
             if (when > last[mark " " line]) last[mark " " line] = when
         }
@@ -416,7 +513,11 @@ audit_events() {
                 printf "%d %s@%d %s\n", seen[k], part[1], last[k], substr(k, length(part[1]) + 2)
             }
             for (w in over) printf "%d more@0 %s\n", over[w], w
-        }' < <(audit_since "${key}" -m SYSCALL -k "${key}" --format text) | sort -k3
+        }' < <(audit_since "${key}" -m SYSCALL -k "${key}" --format text) | sort -k3 |
+        # The startup files' own sentences ahead, so that they are judged before the time for judging is spent (read_audit)
+        FIRST="${first}" awk 'ENVIRON["FIRST"] != "" && $0 ~ ("^[0-9]+ [^ ]+ " ENVIRON["FIRST"]) { print; next }
+            { rest[++n] = $0 }
+            END { for (i = 1; i <= n; i++) print rest[i] }'
 }
 
 # Whether PATH, written under an account's ~/.config/autostart, is now a file holding exactly "[Desktop Entry]" and
@@ -424,7 +525,10 @@ audit_events() {
 # folders are read here: a plain file only, never through a link anywhere on its way, small, under a time limit.
 hidden_autostart() {
     local path="$1" when="${2:-}" file root text
-    [[ "${path}" =~ ^/[^[:cntrl:]]*/\.config/autostart/[^/[:cntrl:]]+\.desktop$ && "${path}" != *"/../"* ]] || return 1
+    # The autostart folder of a home itself: any other name ending the same may have been a link when it was written,
+    # and a folder prepared to take its place since
+    [[ "${path}" =~ ^/(var/home/[^/[:cntrl:]]+|var/roothome|root)/\.config/autostart/[^/[:cntrl:]]+\.desktop$ &&
+        "${path}" != *"/../"* ]] || return 1
     file="${ROOT}${path}"
     [[ -f "${file}" && ! -L "${file}" ]] || return 1
     root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)" || return 1
@@ -433,12 +537,12 @@ hidden_autostart() {
     # Turned off by that write, not by one after it: an implant that swaps a hidden stand-in in while the watcher
     # runs and the real entry back after changed the file later than the event, which its change time shows
     [[ ! "${when}" =~ ^[0-9]+$ || "$(stat -c %Z -- "${file}" 2>/dev/null)" -le $((when + 2)) ]] || return 1
-    text="$(plain_head "${file}" 64; echo .)"
+    text="$(plain_head "${root%/}${path}" 64; echo .)"
     [[ "${text}" == $'[Desktop Entry]\nHidden=true\n.' || "${text}" == $'[Desktop Entry]\r\nHidden=true\r\n.' ]]
 }
 
-# The first bytes of PATH, a file in a home, read as hidden_autostart reads one: a plain file only, never through a link
-# anywhere on its way, no bigger than MOST bytes, under a time limit; false for anything else
+# The first bytes of PATH, a file in a home: a plain file only, never through a link anywhere on its way, no bigger than
+# MOST bytes, under a time limit; false for anything else, and where not all of it was read
 home_file() {
     local path="$1" most="$2" file root
     [[ "${path}" == /* && "${path}" != *"/../"* && "${path}" != *[[:cntrl:]]* ]] || return 1
@@ -447,18 +551,28 @@ home_file() {
     root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)" || return 1
     [[ "$(realpath -e -- "${file}" 2>/dev/null)" == "${root%/}${path}" ]] || return 1
     [[ "$(stat -c %s -- "${file}" 2>/dev/null)" -le "${most}" ]] || return 1
-    plain_head "${file}" "${most}"
+    plain_head "${root%/}${path}" "${most}" "" "$(home_reader "${path}")"
 }
 
 # What PATH holds now, the SHA-256 of its first MiB (16 hex digits of it), read as a file in a home is read here: a plain
-# file only, never through a link anywhere on its way. "gone" for one that is not there, "elsewhere" for a link.
+# file only, never through a link anywhere on its way. "gone" for one that is not there, "elsewhere" for a link. A file
+# larger than that is not read: "large" and a hash of its size and change time, which every write changes and no account
+# can set back. Not under /usr, where an update touches the change time of every file and only an update writes. With
+# OWNER, a UID, read only where it is that account's; without one, as home_reader has it. "unread" where it was not
+# read, which is never a repeat (SAID)
 content_sum() {
-    local path="$1" file root
+    local path="$1" owner="${2:-}" file root sum
     file="${ROOT}${path}"
     [[ "${path}" == /* && "${path}" != *[[:cntrl:]]* && -f "${file}" ]] || { echo gone; return 0; }
     root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)"
     [[ ! -L "${file}" && "$(realpath -e -- "${file}" 2>/dev/null)" == "${root%/}${path}" ]] || { echo elsewhere; return 0; }
-    plain_head "${file}" 1048576 | sha256sum | cut -c1-16
+    if [[ "${path}" != /usr/* && "$(stat -c %s -- "${file}" 2>/dev/null)" -gt 1048576 ]]; then
+        echo "large$(stat -c '%s %.9Z' -- "${file}" | sha256sum | cut -c1-16)"
+        return 0
+    fi
+    [[ -n "${owner}" ]] || owner="$(home_reader "${path}")"
+    sum="$(plain_head "${root%/}${path}" 1048576 "" "${owner}" | sha256sum | cut -c1-16)" || sum=unread
+    echo "${sum}"
 }
 
 # Whether PATH has not changed since WHEN, the time of the event that wrote it: its change time is no later than two
@@ -534,13 +648,22 @@ persistence_routine() {
 # their time), made a finding: audit_finding KEY COUNT MARK EVENT, with MODE the key's switch
 audit_finding() {
     local key="$1" count="$2" mark="$3" event="$4" when="" routine=0 exe="" ambiguous=0 level text object account dest
-    local verdict
+    local verdict real root sum linked home verbs actor='^[^ ,]+(, acting as root,)? '
     [[ "${mark}" == *@* ]] && { when="${mark#*@}"; mark="${mark%%@*}"; }
     if [[ "${event}" == *" using "* ]]; then
         # " using " twice means a path holds it: the sentence cannot say where the object ends and the
         # program begins, and a program whose path spells a trusted one's tail must not be taken for it
         [[ "${event#* using }" == *" using "* ]] && ambiguous=1 || exe="${event##* using }"
     fi
+    # A name holds whatever words its account likes, and so does the path of its own program. A sentence with a second
+    # verb, or a rename with a second " to /", cannot say where a path or the program ends: no path, program or account
+    # is taken from it but the account it starts with
+    verbs="${event// unsuccessfully / successfully }"
+    [[ "${verbs#* successfully }" != *" successfully "* && "${verbs}" != *" successfully renamed "*" to /"*" to /"* ]] ||
+        ambiguous=1
+    # ausearch writes a control character as "\012", which a name can also hold as it stands: two files, one sentence
+    [[ ! "${event}" =~ \\[0-3][0-7][0-7] ]] || ambiguous=1
+    [[ "${ambiguous}" == 0 ]] || exe=""
     case "${key}" in
         identity) [[ -n "${exe}" && "${ACCOUNT_TOOLS}" == *" ${exe} "* ]] && level=quiet || level=normal ;;
         privilege | modules) level=critical ;;
@@ -559,11 +682,12 @@ audit_finding() {
     [[ "${ambiguous}" == 1 && "${level}" == quiet ]] && level=normal
     # "tester, acting as root, ..." for sudo, "system, acting as root, ..." for a service, "root ..." for root's
     # own login; "tester ..." is a program of the account's own
-    [[ "${mark}" == noted && ( "${event}" == *", acting as root, "* || "${event}" == "root "* ) ]] && { level=quiet; routine=1; }
+    [[ "${mark}" == noted && ( "${event}" =~ ^[^\ ,]+,\ acting\ as\ root,\  || "${event}" == "root "* ) ]] &&
+        { level=quiet; routine=1; }
     # A write or a removal that failed changed nothing: a program that takes away copies of its own
     # files that are not there at every login. A module the kernel refused, and a try at the locked
     # rules, are still said.
-    [[ "${key}" != modules && "${event}" == *" unsuccessfully "* && "${event}" != *" unsuccessfully "*_rule" "* ]] &&
+    [[ "${key}" != modules && "${event}" =~ ${actor}unsuccessfully\  && ! "${event}" =~ ${actor}unsuccessfully\ [^\ ]*_rule\  ]] &&
         { level=quiet; routine=1; }
     # What it was done to: "..., successfully opened-file /etc/sudoers using /usr/bin/vim". A path the
     # owner allowed, or a program, is recorded and not said.
@@ -580,7 +704,8 @@ audit_finding() {
     fi
     # An autostart entry turned off the way GNOME has always let an account do it (Control's Starting with
     # you, amethystora-startup): a file of exactly that shape starts nothing, and is recorded only
-    [[ "${key}" == persistence && -n "${object}" ]] && hidden_autostart "${object}" "${when}" && { level=quiet; routine=1; }
+    [[ "${key}" == persistence && -n "${object}" && "${event}" != *" unsuccessfully "* ]] &&
+        hidden_autostart "${object}" "${when}" && { level=quiet; routine=1; }
     # The systemd manager reflecting a unit's enable state: a .wants/.requires/.upholds symlink, or the
     # directory that holds it, made or removed under the user's or the system's unit tree. This churns
     # at every login as units enable and disable themselves (the plugin host writes its own each
@@ -601,7 +726,41 @@ audit_finding() {
     # What the file written holds now, by its SHA-256, for what was changed: the same change said once is said
     # again when what it wrote is different (SAID)
     dest="${object}"
-    [[ "${event}" =~ \ successfully\ renamed\ (/[^[:space:]]+)\ to\ (/[^[:space:]]+)\ using\  ]] && dest="${BASH_REMATCH[2]}"
+    [[ "${ambiguous}" == 0 && "${event}" =~ \ successfully\ renamed\ /.+\ to\ (/.+)\ using\  ]] && dest="${BASH_REMATCH[1]}"
+    # ...judged and summed where it really is: the program gives the name, and through a link to "." or /proc/self/root
+    # it would be no file of a home. But a link is followed as it is now, and an account can point its own anywhere
+    # after the event. So: nothing an account can move after the event may choose what root reads or decide that a
+    # finding is quiet. A name that leads elsewhere is followed only into the home of the account the sentence names
+    # (or, for a system's name, within the system: system_name); otherwise the name given is kept and nothing is read.
+    # What was found through an account's link is never quiet, neither as content held before nor as a repeat (SAID):
+    # where the link led at the write is not known. One gone by now keeps the name too. A name under /proc/self/cwd or a
+    # process's own means something only to that process: not read here either
+    # What the kernel refused was not written: it is never read or summed, or a try at /etc/shadow would publish its digest
+    sum="" linked=0
+    [[ "${dest}" =~ ^/proc/(self|thread-self)/root(/.*)$ ]] && dest="${BASH_REMATCH[2]}"
+    if [[ "${ambiguous}" == 1 || "${event}" == *" unsuccessfully "* ||
+        "${dest}" =~ ^/proc/(self|thread-self|[0-9]+)/ ]]; then
+        sum=unread
+    elif [[ -n "${dest}" ]] && root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)" &&
+        real="$(realpath -e -- "${ROOT}${dest}" 2>/dev/null)"; then
+        if [[ "${real}" == "${root%/}${dest%/}" ]]; then
+            dest="${dest%/}"
+        elif [[ "${real}" != "${root%/}"/* ]]; then
+            sum=unread
+        elif system_name "${dest}" "${real#"${root%/}"}"; then
+            dest="${real#"${root%/}"}"
+        elif home="$(account_home "${account}")" && [[ "${real#"${root%/}"}" == "${home}"/* ]]; then
+            dest="${real#"${root%/}"}" linked=1
+        else
+            sum=unread
+        fi
+    fi
+    # The name is the program's own words: a path given beside a folder it holds open is joined with its working folder,
+    # which it chooses. What an account's own program wrote is read only in that account's home
+    if [[ -n "${dest}" && "${sum}" != unread && ! "${event}" =~ ^(root|[^\ ,]+,\ acting\ as\ root,)\  ]] &&
+        ! { home="$(account_home "${account}")" && [[ "${dest}" == "${home}"/* ]]; }; then
+        sum=unread
+    fi
     # What a startup file in a home holds, as written then (startup_judge): content it held before (in STARTUP_SEEN) is
     # no change, and recorded; a line it never held that downloads and runs, decodes, opens a connection, preloads, or
     # takes sudo's place is critical, whoever wrote it. A file gone or changed again since tells nothing and is said,
@@ -616,13 +775,29 @@ audit_finding() {
         "${event#* successfully }" != *" successfully "* ]]; then
         # A command taken away from ~/.local/bin or ~/bin starts nothing
         level=quiet routine=1
-    elif [[ "${key}" == persistence && "${ambiguous}" == 0 && "${level}" != quiet && "${dest}" == /var/home/*/* ]]; then
+    elif [[ "${key}" == persistence && "${ambiguous}" == 0 && "${level}" != quiet && "${sum}" != unread &&
+        "${dest}" == /var/home/*/* ]]; then
         verdict="$(startup_judge "${dest}" "${when}")"
+        # Where what is judged is not provably what was written, it is said, and is no repeat: content held before that
+        # was written more than once (old content put back), a file gone or changed since, and an older file under a
+        # folder changed since (another folder put in its place); a removal and a new folder write nothing
+        if [[ "${verdict}" == seen && "${count}" -gt 1 ]] || put_in_place "${dest}" "${when}" ||
+            [[ "${verdict}" == unknown && ! "${event}" =~ \ successfully\ (deleted|created-directory)\  ]]; then
+            sum=unread
+        fi
         case "${verdict}" in
-            seen) level=quiet routine=1 ;;
+            seen) [[ "${linked}" == 1 || "${sum}" == unread ]] || level=quiet routine=1 ;;
             critical*)
                 level=critical
                 text+=". It now holds what downloads, hides or takes a command's place: ${verdict#critical$'\t'}"
+                ;;
+            large)
+                # A file padded past what is read is said as critical (one changed since the event is "unknown", and said
+                # as any other). An extension's own files are large often
+                if [[ ! "${dest}" =~ ^/var/home/[^/]+/\.local/share/gnome-shell/extensions/ ]]; then
+                    level=critical
+                    text+=". It is larger than 1 MiB, so what it holds cannot be checked"
+                fi
                 ;;
         esac
     fi
@@ -641,18 +816,35 @@ audit_finding() {
         fi
         AUDIT_SAID=$((AUDIT_SAID + 1))
     fi
+    # A link's sentence names no file: nothing says what it put there, so it is never a repeat
+    [[ "${linked}" == 0 && ( "${key}" != persistence || -n "${dest}" ) ]] || sum=unread
+    [[ -z "${dest}" || -n "${sum}" ]] || sum="$(content_sum "${dest}")"
+    # What was written and is not there to read now is unknown, not the same as it was: taking it away, or the link to
+    # it, makes no later writing a repeat
+    [[ ( "${sum}" == gone || "${sum}" == elsewhere ) && "${event}" != *" successfully deleted "* &&
+        ( "${event}" == *" successfully opened-file "* || ! -e "${ROOT}${dest}" ) ]] && sum=unread
+    # A folder renamed into a place brings what it holds, none of which this sum is of
+    [[ -n "${dest}" && "${event}" == *" successfully renamed "* && -d "${ROOT}${dest}" ]] && sum=unread
     add "${level}" "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${text}" \
-        ${object:+"allow=${object}"} ${dest:+"sum=$(content_sum "${dest}")"}
+        ${object:+"allow=${object}"} ${sum:+"sum=${sum}"}
     return 0
 }
 
-declare -A TRANSIENT=() AUDIT_MORE=() OWN_PASSWORD=()
+declare -A TRANSIENT=() AUDIT_MORE=() OWN_PASSWORD=() AUDIT_UNREAD=()
 AUDIT_SAID=0
 # Beyond this many different sentences of one key in a run, the rest are only counted
 AUDIT_READ_MOST=5000
+# Judging what was read has a time of its own, well inside the service's TimeoutStartSec: a run systemd stops writes
+# nothing and moves no checkpoint, so every run after it would read the same and be stopped again. What is left when it
+# is spent is counted as unread; a key that comes after that still has a few seconds
+AUDIT_SECONDS=240
+AUDIT_KEY_SECONDS=10
 read_audit() {
-    local key count mark event account
+    local key count mark event account level deadline until who
     local -a events
+    # The startup files the per-home rules watch, as one pattern (audit_events)
+    AUDIT_FIRST="$(/usr/libexec/amethystora-audit-home-rules --paths 2>/dev/null | sed 's/[.]/[.]/g' | paste -sd '|')"
+    deadline=$((SECONDS + AUDIT_SECONDS))
     for key in "${AUDIT_KEYS[@]}"; do
         [[ "${AUDIT_OWN}" == *" ${key} "* ]] && continue
         MODE="${SETTING[$(tr 'a-z-' 'A-Z_' <<<"${key}")]:-on}"
@@ -661,7 +853,7 @@ read_audit() {
             continue
         fi
         mapfile -t events < <(audit_events "${key}")
-        AUDIT_SAID=0 AUDIT_MORE=()
+        AUDIT_SAID=0 AUDIT_MORE=() AUDIT_UNREAD=()
         # What this run took away or renamed to another name: a write to such a name was to a temporary
         # (read whole, as persistence_routine reads a sentence: a path that spells another sentence vouches for nothing)
         TRANSIENT=()
@@ -672,12 +864,22 @@ read_audit() {
                 TRANSIENT["${BASH_REMATCH[4]:-${BASH_REMATCH[5]}}"]=1
             fi
         done
+        until=$((SECONDS + AUDIT_KEY_SECONDS))
+        [[ "${until}" -ge "${deadline}" ]] || until="${deadline}"
         for event in "${events[@]}"; do
             read -r count mark event <<<"${event}"
             [[ -n "${event}" ]] || continue
             # "N more@0 ACCOUNT": what audit_events only counted
             if [[ "${mark}" == more@0 ]]; then
                 [[ "${count}" =~ ^[0-9]+$ ]] && AUDIT_MORE["${event}"]=$((${AUDIT_MORE[${event}]:-0} + count))
+                AUDIT_UNREAD["${event}"]=1
+                continue
+            fi
+            if [[ "${SECONDS}" -ge "${until}" ]]; then
+                who="${event%%[, ]*}"
+                [[ -n "${who}" && "${who}" != *[!A-Za-z0-9_.@\(\)-]* ]] || who=-
+                AUDIT_MORE["${who}"]=$((${AUDIT_MORE[${who}]:-0} + 1))
+                AUDIT_UNREAD["${who}"]=1
                 continue
             fi
             audit_finding "${key}" "${count}" "${mark}" "${event}"
@@ -685,7 +887,10 @@ read_audit() {
         ROUTINE=0
         [[ -n "${LAST_RUN}" ]] || continue
         for account in "${!AUDIT_MORE[@]}"; do
-            add normal "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${AUDIT_WHAT[${key}]}: ${AUDIT_MORE[${account}]} more different changes since the last check, which the audit log keeps (sudo ausearch -i -k ${key})"
+            # What was only counted was never read: where one change unread can be a way in, that is critical
+            level=normal
+            [[ -n "${AUDIT_UNREAD[${account}]+set}" && "${key}" =~ ^(persistence|privilege|modules)$ ]] && level=critical
+            add "${level}" "${key}" "${account}" "${AUDIT_TACTIC[${key}]}" "${AUDIT_WHAT[${key}]}: ${AUDIT_MORE[${account}]} more different changes since the last check, which the audit log keeps (sudo ausearch -i -k ${key})"
         done
     done
     MODE=on
@@ -701,21 +906,28 @@ STARTUP_SEEN="${STATE}/startup-seen"
 STARTUP_CRITICAL='(curl|wget|fetch)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|da|z|k)?sh\b|(source|\.)[[:space:]]+<\([[:space:]]*(curl|wget)|base64[[:space:]]+(-d|--decode)|eval[^#]*\$\((curl|wget)|python[0-9.]*[[:space:]]+-c[[:space:]]+["'"'"']?\$\((curl|wget)|/dev/(tcp|udp)/|\b(nc|ncat|netcat)\b[^#]*[[:space:]]-[ec]\b|\b(LD_PRELOAD|LD_AUDIT)\+?=|\bPATH=["'"'"']?(/tmp/|/var/tmp/|/dev/shm/|[^:"'"'"']*/Downloads/|[^:"'"'"']*/\.local/share/[^:"'"'"']+/)[^:]*:|\balias[[:space:]]+(--[[:space:]]+)?(sudo|su|ssh|doas|pkexec|passwd)=|\bfunction[[:space:]]+(sudo|su|ssh|doas|pkexec|passwd)[[:space:]]*(\(\))?[[:space:]]*\{|(^|[;&|[:space:]])(sudo|su|ssh|doas|pkexec|passwd)[[:space:]]*\(\)[[:space:]]*\{|(^|[;&|[:space:]])(source|\.)[[:space:]]+["'"'"']?(/tmp/|/var/tmp/|/dev/shm/|[^[:space:]]*/Downloads/)|(/tmp/|/var/tmp/|/dev/shm/|/\.local/share/)[^[:space:]]*([[:space:]][^|;]*)?&[[:space:]]*$'
 # ...of which an alias that only lets the next word be an alias too (alias sudo='sudo ') takes nothing's place
 STARTUP_HARMLESS='\balias[[:space:]]+(--[[:space:]]+)?((sudo|doas)=(["'"'"'])(sudo|doas) \4|ssh=(["'"'"'])kitty \+kitten ssh\6)[[:space:]]*(#.*)?$'
+# PATH's whole text, read once, as base64, which keeps every byte; false where not all of it was read
+startup_text() { home_file "$1" 1048576 | base64 -w0; }
+# The lines of TEXT (startup_text) that STARTUP_CRITICAL finds
 startup_lines() {
-    home_file "$1" 1048576 | grep -avE '^[[:space:]]*#' | grep -aE -- "${STARTUP_CRITICAL}" | grep -avE -- "${STARTUP_HARMLESS}" | head -n 20
+    base64 -d <<<"$1" | grep -avE '^[[:space:]]*#' | grep -aE -- "${STARTUP_CRITICAL}" | grep -avE -- "${STARTUP_HARMLESS}" | head -n 20
 }
-# The hashes of PATH's lines that STARTUP_CRITICAL finds now, one a line
+# The hashes of those lines of PATH's TEXT, one a line: startup_line_hashes PATH TEXT
 startup_line_hashes() {
     local line
     while IFS= read -r line; do
         printf '%s\x1f%s' "$1" "${line}" | sha256sum | cut -c1-32
-    done < <(startup_lines "$1")
+    done < <(startup_lines "$2")
 }
-# PATH as it is now, kept: its content's hash ("c:"), and which such lines it holds now ("p:", in place of those it held)
+# PATH as TEXT has it, or as it is now, kept: its content's hash ("c:"), and which such lines it holds now ("p:", in place
+# of those it held). Nothing is kept of a file that was not read: the hash of nothing would be content it held
 startup_remember() {
-    local path="$1" hash present
-    hash="$(home_file "${path}" 1048576 | sha256sum | cut -c1-32)"
-    present="$(startup_line_hashes "${path}")"
+    local path="$1" text="${2-}" hash present
+    if [[ $# -lt 2 ]]; then
+        text="$(startup_text "${path}")" || return 0
+    fi
+    hash="$(base64 -d <<<"${text}" | sha256sum | cut -c1-32)"
+    present="$(startup_line_hashes "${path}" "${text}")"
     {
         [[ -e "${STARTUP_SEEN}" ]] && P="${path}" awk -F'\037' '!($1 == ENVIRON["P"] && $2 ~ /^p:/)' "${STARTUP_SEEN}"
         printf '%s\x1fc:%s\n' "${path}" "${hash}"
@@ -723,20 +935,24 @@ startup_remember() {
         true
     } | awk '!seen[$0]++' | tail -n 20000 >"${STARTUP_SEEN}.new" && mv "${STARTUP_SEEN}.new" "${STARTUP_SEEN}"
 }
-# seen, new, critical<TAB>LINE, or unknown (gone, changed again since WHEN, no plain file). A line that downloads and
-# runs, or takes sudo's place, which the file did not hold when it was last read is critical, whether it held it at some
-# time before or not: put back after it was taken away is put back. A content held before is seen only when it holds no
-# such line it did not hold just before.
+# seen, new, critical<TAB>LINE, large (over 1 MiB, not read), or unknown (gone, changed again since WHEN, no plain
+# file, not read). A line that downloads and runs, or takes sudo's place, which the file did not hold when it was last read
+# is critical, whether it held it at some time before or not: put back after it was taken away is put back. A content held
+# before is seen only when it holds no such line it did not hold just before.
 startup_judge() {
-    local path="$1" when="$2" hash line first="" seen=false
-    unchanged_since "${path}" "${when}" && home_file "${path}" 1048576 >/dev/null || { echo unknown; return 0; }
-    hash="$(home_file "${path}" 1048576 | sha256sum | cut -c1-32)"
+    local path="$1" when="$2" hash line text first="" seen=false
+    unchanged_since "${path}" "${when}" || { echo unknown; return 0; }
+    if ! text="$(startup_text "${path}")"; then
+        [[ "$(content_sum "${path}")" == large* ]] && echo large || echo unknown
+        return 0
+    fi
+    hash="$(base64 -d <<<"${text}" | sha256sum | cut -c1-32)"
     grep -qxF -- "${path}"$'\x1f'"c:${hash}" "${STARTUP_SEEN}" 2>/dev/null && seen=true
     while IFS= read -r line; do
         grep -qxF -- "${path}"$'\x1f'"p:$(printf '%s\x1f%s' "${path}" "${line}" | sha256sum | cut -c1-32)" "${STARTUP_SEEN}" 2>/dev/null ||
             { first="${line}"; break; }
-    done < <(startup_lines "${path}")
-    startup_remember "${path}"
+    done < <(startup_lines "${text}")
+    startup_remember "${path}" "${text}"
     if [[ -n "${first}" ]]; then
         printf 'critical\t%s' "${first:0:200}"
     elif [[ "${seen}" == true ]]; then
@@ -757,7 +973,8 @@ startup_seed() {
         home="$(realpath -q "${home}" || true)"
         [[ -n "${home}" && -d "${home}" ]] || continue
         for rel in "${places[@]}"; do
-            path="${home}/${rel}"
+            # Where it leads, which is what the audit rules watch and its events are judged as; never out of the home
+            path="$(realpath -e -- "${home}/${rel}" 2>/dev/null)" && [[ "${path}" == "${home}"/* ]] || continue
             if [[ -f "${path}" && ! -L "${path}" ]]; then
                 startup_remember "${path#"${ROOT}"}"
             elif [[ -d "${path}" && ! -L "${path}" ]]; then
@@ -937,7 +1154,7 @@ audit_records() {
 # it tried, which is the path the call named: its exe is the program that tried.
 EXEC_SEEN_KEPT=5000
 read_exec() {
-    local seen="${STATE}/exec-seen" time pid ppid auid tty exe path ok args host program sum user level text
+    local seen="${STATE}/exec-seen" time pid ppid auid tty exe path ok args host program file reader sum user level text
     local -A said=()
     touch "${seen}"
     while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host; do
@@ -946,7 +1163,13 @@ read_exec() {
         [[ -n "${program}" && -z "${said[${ok}:${program}]+set}" ]] || continue
         said["${ok}:${program}"]=1
         if [[ -f "${program}" && ! -L "${program}" ]]; then
-            sum="$(plain_head "${program}" 104857600 10 | sha256sum | cut -d' ' -f1)"
+            # A refused run is named by the path the call gave, links and all; exe is where the program really is. Its
+            # links are as they are now, so what they lead to is read only where it is the account's own, or all may read it
+            file="${program}" reader=""
+            [[ "${ok}" != no ]] || { file="$(real_folder "${program}")"; reader="${auid:-0}+r"; }
+            # One not read is not the program read before: it has no hash
+            sum="$(plain_head "${file}" 104857600 10 "${reader}" | sha256sum | cut -d' ' -f1)" ||
+                sum="unread:${program}:$(stat -c '%i:%.9Z' -- "${program}" 2>/dev/null)"
         else
             sum="gone:${program}"
         fi
@@ -2019,7 +2242,7 @@ read_processes() {
         writable+=("${home}/.cache/" "${home}/Downloads/")
         dir="${home}/.config/user-dirs.dirs"
         if [[ -f "${dir}" && ! -L "${dir}" ]]; then
-            dir="$(plain_head "${dir}" 8192 | sed -n 's/^XDG_DOWNLOAD_DIR="\$HOME\/\([^"]*\)"$/\1/p' | head -n1)"
+            dir="$(plain_head "$(in_home "${dir}" "${home}")" 8192 | sed -n 's/^XDG_DOWNLOAD_DIR="\$HOME\/\([^"]*\)"$/\1/p' | head -n1)"
             [[ -n "${dir}" && "${dir}" != *..* ]] && writable+=("${home}/${dir%/}/")
         fi
     done < <(accounts)
@@ -2136,11 +2359,16 @@ read_processes() {
         # library, the library, whichever programs load it, read as a plain file and never through a link.
         if [[ "${reason}" == preload:* ]]; then
             hashed="${subject}" sum="gone"
-            [[ -f "${subject}" && ! -L "${subject}" ]] &&
-                sum="$(plain_head "${subject}" 104857600 10 | sha256sum | cut -d' ' -f1)"
+            if [[ -f "${subject}" && ! -L "${subject}" ]]; then
+                # (through links as they are now: read only where it is the process's account's, or all may read it)
+                sum="$(plain_head "$(real_folder "${subject}")" 104857600 10 "${owner[${pid}]:-0}+r" | sha256sum | cut -d' ' -f1)" ||
+                    sum="unread:${subject}:$(stat -c '%i:%.9Z' -- "${subject}" 2>/dev/null)"
+            fi
         else
             hashed="${exe}"
-            sum="$(timeout 10 head -c 104857600 "/proc/${pid}/exe" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+            # One gone before it was read has no hash, which the next one gone would otherwise share
+            sum="$(timeout 10 head -c 104857600 "/proc/${pid}/exe" 2>/dev/null | sha256sum | cut -d' ' -f1)" ||
+                sum="unread:${exe}:${pid}:$(started_at "${pid}")"
         fi
         grep -qxF -- "${reason} ${sum}" "${seen}" && continue
         echo "${reason} ${sum}" >>"${seen}"
@@ -2731,8 +2959,11 @@ read_user_paths() {
     # or much. A launcher made a link to /proc/kmsg, which says it is a regular file, kept an earlier
     # version waiting until the next boot.
     plain() { [[ -f "$1" && ! -L "$1" ]]; }
-    head_of() { plain_head "$1" "${2:-65536}"; }
-    hash_of() { head_of "$1" 16777216 | sha256sum | cut -c1-16; }
+    head_of() {
+        local real
+        real="$(in_home "$1" "${home}")" && plain_head "${real}" "${2:-65536}" "" "$(home_reader "${real#"${ROOT}"}")"
+    }
+    hash_of() { local sum; sum="$(head_of "$1" 16777216 | sha256sum | cut -c1-16)" && echo "${sum}"; }
     while IFS=: read -r user _ uid _ _ home _; do
         # Not system accounts, nor nobody. A domain's are numbered from far above nobody's 65534.
         [[ "${uid}" -ge 1000 && "${uid}" -ne 65534 ]] || continue
@@ -2803,13 +3034,14 @@ read_user_paths() {
                     under_usr "${target}" && continue
                     [[ -x "${target}" ]] || continue
                     if [[ "${target}" == "${home}"/* ]] && plain "${target}"; then
-                        key="${file} -> ${target#"${home}"} $(hash_of "${target}")"
+                        # One not read has no hash: what it was looked at as (stamp) tells it from any other
+                        key="${file} -> ${target#"${home}"} $(hash_of "${target}" || echo "unread ${stamp}")"
                     else
                         key="${file} -> ${target}"
                     fi
                 else
                     plain "${file}" && [[ -x "${file}" ]] || continue
-                    key="${file} $(hash_of "${file}")"
+                    key="${file} $(hash_of "${file}" || echo "unread ${stamp}")"
                 fi
                 if [[ "${privileged}" == true ]]; then
                     remember_said "${key}" || continue
@@ -2874,8 +3106,7 @@ read_user_paths() {
             [[ -x "${file}" && ( -e "/usr/bin/${name}" || -e "/usr/sbin/${name}" ) ]] || continue
             if [[ "${PASSWORD_COMMANDS}" == *" ${name} "* ]]; then
                 within_work || continue
-                # Homebrew's commands are links into its Cellar, so a link is read here, but only for so long
-                key="${file} $(timeout 5 head -c 16777216 -- "${file}" 2>/dev/null | sha256sum | cut -c1-16)"
+                key="$(brew_key "${file}" /var/home/linuxbrew)" || continue
                 remember_said "${key}" || continue
                 level=critical
             else
@@ -3314,13 +3545,18 @@ active_accounts() {
 # What an agent's hook, MCP server or plugin is, wherever it is written, for its fingerprint (SAID): the reader's digest of
 # all of its words (its id is FILE:DIGEST), and for a command that names its script by the project's folder ($..._DIR)
 # or by a relative path, that folder and what the script holds, so that the same words in another project, or a script
-# changed behind the same words, are another definition. agent_definition ID TEXT HOME
+# changed behind the same words, are another definition. The words are the account's: none is expanded as a pattern, and
+# root looks at what they name only when the file is that account's own (or /usr's, which all may read), so that nothing
+# of another's is told apart, and looked at again in its folder as it is read (plain_head), since the account can put
+# something else in its place after that look. agent_definition ID TEXT HOME UID
 agent_definition() {
-    local id="$1" text="$2" home="$3" file digest command project word script
+    local id="$1" text="$2" home="$3" uid="$4" file digest command project word script sum owner root real at
+    local -a words
     [[ "${id}" =~ ^(/[^[:cntrl:]]+):([0-9a-f]{16})(#[0-9a-z]+)?$ ]] || return 0
     file="${BASH_REMATCH[1]}" digest="${BASH_REMATCH[2]}"
     command="${text#*: }"
-    for word in ${command}; do
+    read -ra words <<<"${command}"
+    for word in "${words[@]}"; do
         word="${word//[\"\']/}"
         [[ "${word}" == */* ]] || continue
         project="${file%/*}"
@@ -3335,16 +3571,36 @@ agent_definition() {
             [[ -n "${script}" ]] && script="${project}/${script}"
         fi
         [[ "${script}" == *..* ]] && script=""
+        sum=""
+        if [[ -n "${script}" ]]; then
+            sum=unread owner="${uid}" at="${script}"
+            [[ "${script}" == /usr/* ]] && owner=""
+            # Through a link of the account's, what it leads to is what runs: summed there, within the home alone
+            if [[ -n "${owner}" ]]; then
+                root="$(realpath -e -- "${ROOT:-/}" 2>/dev/null)"
+                real="$(realpath -e -- "${ROOT}${script}" 2>/dev/null)" || real=""
+                if [[ "${real}" != "${root%/}${script}" ]]; then
+                    [[ "${real}" == "${home}"/* ]] && at="${real#"${root%/}"}" || at=""
+                fi
+            fi
+            [[ -n "${at}" && ( -z "${owner}" || "$(stat -c %u -- "${ROOT}${at}" 2>/dev/null)" == "${owner}" ) ]] &&
+                sum="$(content_sum "${at}" "${owner}")"
+        fi
         # The words, the project's folder for a relative script, and what the script holds now
-        printf '%s@%s@%s' "${digest}" "${project}" "$([[ -n "${script}" ]] && content_sum "${script}")"
+        printf '%s@%s@%s' "${digest}" "${project}" "${sum}"
         return 0
     done
     printf '%s' "${digest}"
 }
 
+# The most of what an account's agents report that is looked at in a run
+# How many things one account's reader may report before the rest are only counted as too many: an agent's hooks and
+# settings, each looked at with its script, and the others' entries, each a few dozen milliseconds to judge
+HOOKS_MOST=200
+ENTRIES_MOST=1000
 read_accounts() {
     local key="$1" mode="${READERS[$1]}" feature user uid gid home groups out seen first new id level tactic text allow within rc cut file
-    local definition
+    local definition most over
     feature="$(tr "A-Z_" "a-z-" <<<"${key}")"
     while IFS=: read -r user _ uid gid _ home _; do
         [[ " ${ACTIVE} " == *" ${uid} "* ]] || continue
@@ -3387,11 +3643,23 @@ read_accounts() {
         out="$(jq -rc 'select(type == "object" and (.id | type == "string") and (.text | type == "string"))
             | [.id, (.level // "normal"), (.tactic // "-"), .text, (.allow // ""), (.within // "")]
             | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' <<<"${out}" 2>/dev/null)"
+        # An account that writes thousands would take the run past its time, and every run after it. What is left out is
+        # summed, so that other entries left out are no repeat (SAID)
+        most="${ENTRIES_MOST}"
+        [[ "${mode}" != agent-config ]] || most="${HOOKS_MOST}"
+        if [[ "$(grep -c . <<<"${out}")" -gt "${most}" ]]; then
+            over="${user}'s ${feature} check has more than ${most} things to report: those past the first ${most} were not looked at"
+            [[ "${mode}" != agent-config ]] ||
+                over="${user}'s agents have more than ${most} hooks, servers and settings to report: those past the first ${most} were not looked at"
+            add critical "${feature}" "${user}" "Defense Evasion" "${over}" "tell=${user}" \
+                "sum=$(tail -n "+$((most + 1))" <<<"${out}" | sha256sum | cut -c1-16)"
+            out="$(head -n "${most}" <<<"${out}")"
+        fi
         # An agent's hook that names its script by its project's folder is new again when the script changes: its id
         # carries what the script holds (agent_definition)
         if [[ "${mode}" == agent-config ]]; then
             out="$(while IFS=$'\x1f' read -r id level tactic text allow within; do
-                definition="$(agent_definition "${id}" "${text}" "${home}")"
+                definition="$(agent_definition "${id}" "${text}" "${home}" "${uid}")"
                 [[ "${definition}" == *@* ]] && id+="#${definition##*@}"
                 printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' "${id}" "${level}" "${tactic}" "${text}" "${allow}" "${within}"
             done <<<"${out}")"
@@ -3415,7 +3683,7 @@ read_accounts() {
             [[ "${ACCOUNT_TACTICS}" == *" ${tactic// /-} "* ]] || tactic=-
             [[ -n "${allow}" ]] && allowed "${feature}" "${allow}" && { level=quiet; ALLOWED_HIT=1; }
             definition=""
-            [[ "${feature}" == agent-config ]] && definition="$(agent_definition "${id}" "${text}" "${home}")"
+            [[ "${feature}" == agent-config ]] && definition="$(agent_definition "${id}" "${text}" "${home}" "${uid}")"
             add "${level}" "${feature}" "${user}" "${tactic}" "${text}" ${allow:+"allow=${allow}"} "tell=${user}" \
                 ${definition:+"sum=${definition}"}
         done <<<"${out}"
@@ -3957,7 +4225,8 @@ for index in "${!FINDINGS[@]}"; do
     { IFS=$'\x1f' read -r level key tell account allow at sum; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
         .account, (.allow // ""), (.at // ""), (.sum // "")] | join("\u001f")), .text' <<<"${finding}")
     # ...nor what a flood left in the audit log, which says how much more there is each time
-    if [[ "${level}" != quiet && "${NEVER_REPEAT}" != *" ${key} "* && "${text}" != *" more different changes since the last check, "* &&
+    # ...nor what is about a file that was not read (content_sum): nothing says it holds what it held before
+    if [[ "${level}" != quiet && "${NEVER_REPEAT}" != *" ${key} "* && ! "${sum}" =~ (^|@)unread$ && "${text}" != *" more different changes since the last check, "* &&
         "${text}" != *" were not looked at in this run's time "* ]]; then
         # An agent's hook, MCP server or plugin is one definition wherever it is written (a second profile, a second
         # agent's settings): its fingerprint is the definition, not the file
