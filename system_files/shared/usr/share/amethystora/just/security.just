@@ -2356,3 +2356,27 @@ freeze *ARGS:
             ;;
         *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
     esac
+
+# Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
+[group('Security')]
+[positional-arguments]
+erase DRIVE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    ERASE=/usr/libexec/amethystora-erase
+    [[ -x "${ERASE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security erase"
+    [[ -n "${1:-}" ]] || exec "${ERASE}" list
+    id="$(date +%Y%m%d-%H%M%S)"
+    code=0
+    sudo "${ERASE}" --id "${id}" -- "$1" || code=$?
+    record="/var/lib/amethystora/erase/${id}.json"
+    if [[ -f "${record}" ]]; then
+        # Your copy of the record of what was done, signed by a key in your Vault
+        mine="${XDG_DATA_HOME:-${HOME}/.local/share}/amethystora/erase"
+        (umask 077 && mkdir -p "${mine}" && cp -- "${record}" "${mine}/")
+        echo "$(eval_gettext "The record of it: \${mine}/\${id}.json")"
+        /usr/libexec/amethystora-vault-sign amethystora-erase "${mine}/${id}.json" || true
+    fi
+    exit "${code}"
