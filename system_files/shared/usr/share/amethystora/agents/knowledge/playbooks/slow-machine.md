@@ -13,7 +13,7 @@ slows down at certain times (an hour after start, at night, once a week).
   memory.
 - `systemd-cgtop`, `ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -15`, `cat /proc/pressure/cpu
   /proc/pressure/memory /proc/pressure/io`, `systemctl list-timers`, `systemctl --user list-timers`,
-  `free -h`, `zramctl`, `sensors`, `tuned-adm active`, `gnome-extensions list --enabled`.
+  `free -h`, `zramctl`, `df -h /tmp`, `sensors`, `tuned-adm active`, `gnome-extensions list --enabled`.
 
 ## Causes on Amethystora
 1. **What looks for new threats.** Off as the image ships; `ame security profile thorough` and single
