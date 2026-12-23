@@ -2290,3 +2290,11 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --closed, --wireshark
+[no-cd]
+[positional-arguments]
+capture *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-capture ]] || exec /usr/libexec/amethystora-dx-only "ame security capture"
+    exec /usr/libexec/amethystora-sec-capture "$@"
