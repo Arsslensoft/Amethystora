@@ -15,58 +15,6 @@ import './modules/quickspawn.js';
 import './modules/priority.js';
 import {batchStylesheets, replaceStylesheets} from './modules/theme/stylesheets.js';
 import {Theme} from './modules/theme.js';
-import {Style} from './modules/style.js';
-import {Comfort} from './modules/comfort.js';
-import {Tweaks} from './modules/tweaks.js';
-import {Workspaces} from './modules/workspaces.js';
-import {Meters} from './modules/meters.js';
-import {Tray} from './modules/tray.js';
-import {Search} from './modules/search.js';
-import {Emoji} from './modules/emoji.js';
-import {Typing} from './modules/typing.js';
-import {Keys} from './modules/keys.js';
-import {Fuzzy} from './modules/fuzzy.js';
-import {Screenshot} from './modules/screenshot.js';
-import {Bazaar} from './modules/bazaar.js';
-import {Connect} from './modules/connect.js';
-import {BackupDisk} from './modules/backupdisk.js';
-import {Pill} from './modules/pill.js';
-import {Quick} from './modules/quick.js';
-import {Bars} from './modules/bars.js';
-import {Today} from './modules/today.js';
-import {Power} from './modules/power.js';
-import {Audio} from './modules/audio.js';
-import {Brightness} from './modules/brightness.js';
-import {Dock} from './modules/dock.js';
-import {Glass} from './modules/glass.js';
-import {Hints} from './modules/hints.js';
-import {FirstLook} from './modules/firstlook.js';
-import {Hello} from './modules/hello.js';
-import {AppGrid} from './modules/appgrid.js';
-import {Pointer} from './modules/pointer.js';
-import {Tiling} from './modules/tiling.js';
-import {Windows} from './modules/windows.js';
-import {Motion} from './modules/motion.js';
-import {Sounds} from './modules/sounds.js';
-import {Bezel} from './modules/bezel.js';
-import {Captions} from './modules/captions.js';
-import {Access} from './modules/access.js';
-import {Touch} from './modules/touch.js';
-import {Present} from './modules/present.js';
-import {DeskWidgets} from './modules/deskwidgets.js';
-import {Shelf} from './modules/shelf.js';
-import {Desks} from './modules/desks.js';
-import {Agent} from './modules/agent.js';
-import {Quit} from './modules/quit.js';
-import {Privacy} from './modules/privacy.js';
-import {Tools} from './modules/tools.js';
-import {Guide} from './modules/guide.js';
-import {Rest} from './modules/rest.js';
-import {Living} from './modules/living.js';
-import {Plugins} from './modules/plugins.js';
-import {Found} from './modules/found.js';
-import {Focus} from './modules/focus.js';
-import {SetupLive} from './modules/setuplive.js';
 
 // In the order they start, by the name of their stylesheet; they stop in the opposite order. The desktop style comes
 // first after the theme, since the glass asks it; the glass comes after the dock and the panel's modules, whose actors
@@ -75,60 +23,62 @@ import {SetupLive} from './modules/setuplive.js';
 // shows its changes, and before force quit, whose dialog asks it. The resting screen and the living wallpapers come
 // after comfort, the pill and present mode, which they ask. Focus profiles come last: a profile lays itself over what
 // the others do, and stops first.
+// Each is its class, from modules/<name>.js, imported when its turn comes: all of them imported as the extension loads is
+// 0.4 s of the shell standing still at login. The theme alone is here already, for the first frame.
 const MODULES = [
     ['theme', Theme],
-    ['style', Style],
-    ['comfort', Comfort],
-    ['tweaks', Tweaks],
-    ['workspaces', Workspaces],
-    ['meters', Meters],
-    ['tray', Tray],
-    ['search', Search],
-    ['fuzzy', Fuzzy],
-    ['screenshot', Screenshot],
-    ['bazaar', Bazaar],
-    ['connect', Connect],
-    ['backupdisk', BackupDisk],
-    ['pill', Pill],
-    ['plugins', Plugins],
-    ['quick', Quick],
-    ['bars', Bars],
-    ['today', Today],
-    ['power', Power],
-    ['audio', Audio],
-    ['brightness', Brightness],
-    ['dock', Dock],
-    ['appgrid', AppGrid],
-    ['emoji', Emoji],
-    ['typing', Typing],
-    ['keys', Keys],
-    ['glass', Glass],
-    ['hints', Hints],
-    ['firstlook', FirstLook],
-    ['hello', Hello],
-    ['pointer', Pointer],
-    ['tiling', Tiling],
-    ['windows', Windows],
-    ['motion', Motion],
-    ['sounds', Sounds],
-    ['bezel', Bezel],
-    ['captions', Captions],
-    ['access', Access],
-    ['touch', Touch],
-    ['present', Present],
-    ['deskwidgets', DeskWidgets],
-    ['shelf', Shelf],
-    ['desks', Desks],
-    ['agent', Agent],
-    ['quit', Quit],
-    ['privacy', Privacy],
-    ['tools', Tools],
-    ['guide', Guide],
-    ['rest', Rest],
-    ['living', Living],
-    ['found', Found],
-    ['setuplive', SetupLive],
-    ['focus', Focus],
+    ['style', 'Style'],
+    ['comfort', 'Comfort'],
+    ['tweaks', 'Tweaks'],
+    ['workspaces', 'Workspaces'],
+    ['meters', 'Meters'],
+    ['tray', 'Tray'],
+    ['search', 'Search'],
+    ['fuzzy', 'Fuzzy'],
+    ['screenshot', 'Screenshot'],
+    ['bazaar', 'Bazaar'],
+    ['connect', 'Connect'],
+    ['backupdisk', 'BackupDisk'],
+    ['pill', 'Pill'],
+    ['plugins', 'Plugins'],
+    ['quick', 'Quick'],
+    ['bars', 'Bars'],
+    ['today', 'Today'],
+    ['power', 'Power'],
+    ['audio', 'Audio'],
+    ['brightness', 'Brightness'],
+    ['dock', 'Dock'],
+    ['appgrid', 'AppGrid'],
+    ['emoji', 'Emoji'],
+    ['typing', 'Typing'],
+    ['keys', 'Keys'],
+    ['glass', 'Glass'],
+    ['hints', 'Hints'],
+    ['firstlook', 'FirstLook'],
+    ['hello', 'Hello'],
+    ['pointer', 'Pointer'],
+    ['tiling', 'Tiling'],
+    ['windows', 'Windows'],
+    ['motion', 'Motion'],
+    ['sounds', 'Sounds'],
+    ['bezel', 'Bezel'],
+    ['captions', 'Captions'],
+    ['access', 'Access'],
+    ['touch', 'Touch'],
+    ['present', 'Present'],
+    ['deskwidgets', 'DeskWidgets'],
+    ['shelf', 'Shelf'],
+    ['desks', 'Desks'],
+    ['agent', 'Agent'],
+    ['quit', 'Quit'],
+    ['privacy', 'Privacy'],
+    ['tools', 'Tools'],
+    ['guide', 'Guide'],
+    ['rest', 'Rest'],
+    ['living', 'Living'],
+    ['found', 'Found'],
+    ['setuplive', 'SetupLive'],
+    ['focus', 'Focus'],
 ];
 
 // The image's other extensions whose stylesheets are loaded with the modules' (modules/theme/stylesheets.js), each
@@ -178,12 +128,9 @@ export default class AmethystoraUI extends Extension {
         this._schedulePump();
     }
 
-    // Enables the next module in the list, in order. Returns false once the queue is empty.
-    _enableNext() {
-        const entry = this._queue?.shift();
-        if (!entry)
-            return false;
-        const [name, Module] = entry;
+    // Enables the next module in the list, in order, Module being its class
+    _enableNext(Module = this._queue[0][1]) {
+        const [name] = this._queue.shift();
         const module = new Module(this);
         try {
             module.enable();
@@ -195,7 +142,6 @@ export default class AmethystoraUI extends Extension {
                 module.disable();
             } catch {}
         }
-        return true;
     }
 
     _schedulePump() {
@@ -204,16 +150,33 @@ export default class AmethystoraUI extends Extension {
         // Below the redraw's priority, so the shell paints between ticks and resolves the actors each tick added
         this._pumpId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
             this._pumpId = 0;
-            this._pump();
+            this._pump().catch(logError);
             return GLib.SOURCE_REMOVE;
         });
     }
 
     // As many modules as fit in a short budget, then back to the main loop for a frame
-    _pump() {
+    async _pump() {
+        const queue = this._queue;
         const started = GLib.get_monotonic_time();
-        while (this._enableNext()) {
-            if (this._queue.length && GLib.get_monotonic_time() - started > PUMP_BUDGET_US) {
+        while (queue.length) {
+            const [name, className] = queue[0];
+            let Module = null;
+            try {
+                // One at a time, in order: a module sees the ones before it
+                // eslint-disable-next-line no-await-in-loop
+                Module = (await import(`./modules/${name}.js`))[className];
+            } catch (e) {
+                console.error(`Amethystora UI: the ${name} module could not be loaded: ${e.message}\n${e.stack}`);
+            }
+            // Turned off, or off and on again, while it was read
+            if (this._queue !== queue)
+                return;
+            if (Module)
+                this._enableNext(Module);
+            else
+                queue.shift();
+            if (queue.length && GLib.get_monotonic_time() - started > PUMP_BUDGET_US) {
                 this._schedulePump();
                 return;
             }

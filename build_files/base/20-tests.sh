@@ -691,9 +691,10 @@ UI_EXTENSION=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github
 jq -e --arg shell "${GNOME_MAJOR}" '.["shell-version"] | index($shell)' "${UI_EXTENSION}/metadata.json"
 grep -q "'amethystora-ui@arsslensoft.github.io'" /usr/share/glib-2.0/schemas/zz0-amethystora-modifications.gschema.override
 test -s /usr/share/licenses/amethystora-ui@arsslensoft.github.io/LICENSE
-for module in $(grep -oE "from './modules/[a-z]+\.js'" "${UI_EXTENSION}/extension.js" | cut -d / -f 3 | cut -d . -f 1); do
-    test -s "${UI_EXTENSION}/modules/${module}.js"
-done
+# Each module of the list is a file that exports the class named: they are imported by name, when their turn comes
+while read -r module class; do
+    grep -q "^export class ${class}\b" "${UI_EXTENSION}/modules/${module}.js"
+done < <(sed -n "s/^    \['\([a-z]*\)', '\?\([A-Za-z]*\)'\?\],$/\1 \2/p" "${UI_EXTENSION}/extension.js")
 for retired in just-perfection-desktop@just-perfection space-bar@luchrioh tophat@fflewddur.github.io \
     appindicatorsupport@rgcjonas.gmail.com caffeine@patapon.info search-light@icedman.github.com \
     gnome-fuzzy-app-search@gnome-shell-extensions.Czarlie.gitlab.com gradia-integration@alexandervanhee.github.io \
@@ -2268,7 +2269,7 @@ grep -q "get_cached_property('OnBattery')" "${UI_EXTENSION}/modules/comfort.js"
 grep -q '!this._glass.windowsResting' "${UI_EXTENSION}/modules/glass/windows.js"
 [[ "$(GSETTINGS_BACKEND=memory gsettings range org.gnome.desktop.a11y.interface reduced-motion | xargs)" == \
     "enum no-preference reduce" ]]
-MODULE_ORDER="$(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ')"
+MODULE_ORDER="$(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ')"
 for module in tweaks workspaces dock glass motion windows; do
     [[ " ${MODULE_ORDER} " != *" ${module} "* || " ${MODULE_ORDER%%" ${module}"*} " == *" comfort "* ]] ||
         { echo "comfort does not start before ${module}"; exit 1; }
@@ -3652,7 +3653,7 @@ done
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense edges edges-mode hide-typing shake " ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer shake)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer dense)" == "true" ]]
-grep -q "\['pointer', Pointer\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['pointer', 'Pointer'\]" "${UI_EXTENSION}/extension.js"
 grep -q "uninhibit_cursor_visibility" "${UI_EXTENSION}/modules/pointer.js"
 grep -q "uninhibit_unfocus" "${UI_EXTENSION}/modules/pointer.js"
 grep -q "set_pointer_visible" "${UI_EXTENSION}/modules/pointer.js" && false
@@ -3696,7 +3697,7 @@ for folder, name in ((folder, name) for folder in sys.argv[1:] for name in (
             samples.byteswap()
         assert max(abs(s) for s in samples) <= 29200, f"{name} is louder than -1 dBFS"
 EOF
-grep -q "\['sounds', Sounds\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['sounds', 'Sounds'\]" "${UI_EXTENSION}/extension.js"
 grep -q "'desktop-login'" "${UI_EXTENSION}/modules/sounds.js"
 grep -q "'power-plug'" "${UI_EXTENSION}/modules/sounds.js"
 [[ -z "$(grep -E 'setInterval|setTimeout|Subprocess|spawn' "${UI_EXTENSION}/modules/sounds.js")" ]]
@@ -3710,7 +3711,7 @@ grep -q "branding/sounds.mjs" /usr/share/licenses/amethystora/NOTICE
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${BEZEL}" | paste -sd ' ')" == "round-corners" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${BEZEL}" round-corners)" == false ]]
-grep -q "\['bezel', Bezel\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['bezel', 'Bezel'\]" "${UI_EXTENSION}/extension.js"
 grep -q "reactive: false" "${UI_EXTENSION}/modules/bezel.js"
 grep -q "is_builtin()" "${UI_EXTENSION}/modules/bezel.js"
 [[ -z "$(grep -E 'timeout_add|setInterval|setTimeout' "${UI_EXTENSION}/modules/bezel.js")" ]]
@@ -3742,9 +3743,9 @@ AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
 BRIGHT=org.gnome.shell.extensions.amethystora-ui.brightness
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${BRIGHT}" | paste -sd ' ')" == external-screens ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${BRIGHT}" external-screens)" == false ]]
-grep -q "\['audio', Audio\]" "${UI_EXTENSION}/extension.js"
-grep -q "\['brightness', Brightness\]" "${UI_EXTENSION}/extension.js"
-SOUND_ORDER=" $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') "
+grep -q "\['audio', 'Audio'\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['brightness', 'Brightness'\]" "${UI_EXTENSION}/extension.js"
+SOUND_ORDER=" $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') "
 [[ "${SOUND_ORDER}" == *" quick "*" audio "* && "${SOUND_ORDER}" == *" quick "*" brightness "* ]]
 for file in modules/audio.js modules/audio/menu.js modules/audio/voice.js modules/audio/presets.js \
     modules/audio/unplug.js modules/brightness.js modules/power/devices.js stylesheets/audio.css stylesheets/brightness.css; do
@@ -4007,7 +4008,7 @@ SHELF=org.gnome.shell.extensions.amethystora-ui.shelf
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${SHELF}" | paste -sd ' ')" == "shelf" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${SHELF}" shelf)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings range "${SHELF}" shelf | xargs)" == "enum off edge shake" ]]
-grep -q "\['shelf', Shelf\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['shelf', 'Shelf'\]" "${UI_EXTENSION}/extension.js"
 for file in modules/shelf.js modules/shelf/drop.js stylesheets/shelf.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
@@ -4036,7 +4037,7 @@ DESKS=org.gnome.shell.extensions.amethystora-ui.desks
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn screen-sizes" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks-learn)" == true ]]
-grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['desks', 'Desks'\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
     modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
     modules/desks/sizeslogic.js modules/desks/sizesdbus.js modules/desks/sizesapply.js stylesheets/desks.css; do
@@ -4113,7 +4114,7 @@ APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${HINTS}" enabled)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order plates recent" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" recent)" == true ]]
-[[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
+[[ " $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
 grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch',$" \
     "${UI_EXTENSION}/modules/hints.js"
 grep -q "^    \.\.\.Object\.values(SHORT_WAY_TIPS)\];$" "${UI_EXTENSION}/modules/hints.js"
@@ -4144,7 +4145,7 @@ GSETTINGS_BACKEND=memory ame desktop app-grid recent off >/dev/null
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" names)" == "@a{ss} {}" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" icons)" == "@a{ss} {}" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.backupdisk ask)" == true ]]
-grep -qx "    \['backupdisk', BackupDisk\]," "${UI_EXTENSION}/extension.js"
+grep -qx "    \['backupdisk', 'BackupDisk'\]," "${UI_EXTENSION}/extension.js"
 test -x /usr/libexec/amethystora-app-look
 GSETTINGS_BACKEND=memory /usr/libexec/amethystora-app-look hide ../evil >/dev/null 2>&1 && false
 GSETTINGS_BACKEND=memory /usr/libexec/amethystora-app-look order sideways >/dev/null 2>&1 && false
@@ -4201,7 +4202,7 @@ grep -qF 'pub const WELCOME: &str = "welcome";' /ctx/apps/control/src/backend.rs
 # from a unit, it has no activation token, and a first login starts in the overview under GNOME's welcome dialog
 grep -qx "const PAGE = 'welcome';" "${UI_EXTENSION}/modules/firstlook.js"
 grep -qx "const CONTROL = 'org.amethystora.Control';" "${UI_EXTENSION}/modules/firstlook.js"
-grep -qx "    \['firstlook', FirstLook\]," "${UI_EXTENSION}/extension.js"
+grep -qx "    \['firstlook', 'FirstLook'\]," "${UI_EXTENSION}/extension.js"
 # ...and before it the greeting (R7-24): on, one key, a layer of the shell that takes no window and moves no focus, a word for every
 # language Amethystora speaks, and after firstlook in the order, whose page waits for it as for any modal dialog
 HELLO_SCHEMA=org.gnome.shell.extensions.amethystora-ui.hello
@@ -4258,7 +4259,7 @@ MOTION=org.gnome.shell.extensions.amethystora-ui.motion
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${MOTION}" minimize)" == "'droplet'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${MOTION}" workspace-switch)" == "'depth'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.workspaces auto-names)" == true ]]
-[[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" tiling "*" motion "* ]]
+[[ " $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" tiling "*" motion "* ]]
 grep -q "signal_handler_block" "${UI_EXTENSION}/modules/motion.js"
 grep -q "Clutter.PipelineNode" "${UI_EXTENSION}/modules/motion/droplet.js"
 [[ -z "$(grep -E 'timeout_add|setInterval|setTimeout' "${UI_EXTENSION}"/modules/motion.js "${UI_EXTENSION}"/modules/motion/*.js)" ]]
