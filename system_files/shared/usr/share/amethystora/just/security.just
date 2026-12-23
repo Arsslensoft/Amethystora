@@ -2290,3 +2290,9 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Software here that is older than a security fix Fedora published (ADVISORIES, off as shipped)
+[group('Security')]
+[positional-arguments]
+advisories *ARGS:
+    @/usr/libexec/amethystora-advisories status "$@"

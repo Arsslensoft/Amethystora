@@ -1,0 +1,360 @@
+#!/usr/bin/python3 -I
+"""Known vulnerabilities (ADVISORIES, off as shipped): Fedora's security updates compared with what is installed.
+
+    amethystora-advisories check              as root, from amethystora-advisories.timer: fetches and compares
+    amethystora-advisories status [--json]    what the last check found, for anyone (ame security advisories)
+
+What is fetched is the list of security updates Fedora published for its release (bodhi.fedoraproject.org), the same for every
+machine of that release: it says which Fedora this is and nothing more. The list of what is installed never leaves the machine;
+the comparison happens here. It covers every package Fedora built that is installed, the image's, the kernel and layered ones.
+A package from anywhere else (RPM Fusion, negativo17, Copr, NVIDIA) has no advisories there, and is counted as not covered,
+never as safe. Flatpak runtimes are not looked at.
+
+What the server says is somebody else's text: only the fields below are kept, each held to a pattern, and bounded in size,
+count and time.
+"""
+
+import calendar
+import gettext
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+STATE = "/var/lib/amethystora/advisories"
+CONFIG = "/usr/libexec/amethystora-security-config"
+NOTIFY = "/usr/libexec/amethystora-notify-users"
+AVAILABLE = "/var/lib/amethystora/updates/available.json"
+BODHI = "https://bodhi.fedoraproject.org/updates/"
+ADVISORY_PAGE = "https://bodhi.fedoraproject.org/updates/"
+MOST_PAGES = 60
+MOST_BYTES = 32 * 1024 * 1024
+MOST_FINDINGS = 500
+TIMEOUT = 90
+# The whole list again after this long, so that an update Fedora withdrew does not stay
+FULL_EVERY = 30 * 86400
+
+ALIAS = re.compile(r"^[A-Z][A-Z-]{2,20}-[0-9]{4}-[0-9a-f]{6,16}$")
+WORD = re.compile(r"^[A-Za-z0-9._+~^-]{1,120}$")
+SEVERITIES = ("unspecified", "low", "medium", "high", "urgent")
+
+
+def parse_nvr(nvr):
+    parts = str(nvr).rsplit("-", 2)
+    if len(parts) != 3 or not all(WORD.match(p) for p in parts):
+        return None
+    return parts
+
+
+def seconds(stamp):
+    try:
+        return calendar.timegm(time.strptime(str(stamp), "%Y-%m-%d %H:%M:%S"))
+    except (ValueError, OverflowError):
+        return 0
+
+
+def read_update(update):
+    """(alias, what is kept of it) from one of Bodhi's records, or None when it is not the shape expected."""
+    if not isinstance(update, dict):
+        return None
+    alias = update.get("alias")
+    if not isinstance(alias, str) or not ALIAS.match(alias):
+        return None
+    severity = update.get("severity")
+    builds = []
+    for build in (update.get("builds") or [])[:200]:
+        if not isinstance(build, dict):
+            continue
+        parts = parse_nvr(build.get("nvr"))
+        epoch = build.get("epoch")
+        if parts:
+            builds.append([parts[0], epoch if isinstance(epoch, int) and 0 <= epoch < 10**6 else 0, parts[1], parts[2]])
+    bugs = [b.get("bug_id") for b in (update.get("bugs") or [])[:50] if isinstance(b, dict)]
+    return alias, {
+        "severity": severity if severity in SEVERITIES else "unspecified",
+        "stable": seconds(update.get("date_stable")),
+        "builds": builds,
+        "bugs": [b for b in bugs if isinstance(b, int)][:5],
+    }
+
+
+def fetch_page(release, page, since, opener=urllib.request.urlopen):
+    query = {"releases": f"F{release}", "type": "security", "status": "stable", "rows_per_page": 100, "page": page}
+    if since:
+        query["pushed_since"] = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(since))
+    request = urllib.request.Request(BODHI + "?" + urllib.parse.urlencode(query),
+                                     headers={"Accept": "application/json", "User-Agent": "amethystora-advisories"})
+    with opener(request, timeout=TIMEOUT) as answer:
+        data = answer.read(MOST_BYTES + 1)
+    if len(data) > MOST_BYTES:
+        raise ValueError("the answer is too large")
+    found = json.loads(data)
+    if not isinstance(found, dict) or not isinstance(found.get("updates"), list):
+        raise ValueError("not the list of updates")
+    return found
+
+
+def fetch(release, cache, now, page_of=fetch_page):
+    """The cache brought up to date: the whole list at first and once a month, what was pushed lately otherwise."""
+    full = cache.get("release") != release or now - cache.get("full", 0) > FULL_EVERY
+    since = 0 if full else max(0, cache.get("fetched", 0) - 3 * 86400)
+    updates = {} if full else dict(cache.get("updates", {}))
+    pages, page = 1, 1
+    while page <= min(pages, MOST_PAGES):
+        found = page_of(release, page, since)
+        pages = found.get("pages") if isinstance(found.get("pages"), int) else 1
+        for update in found["updates"]:
+            read = read_update(update)
+            if read:
+                updates[read[0]] = read[1]
+        page += 1
+    if pages > MOST_PAGES:
+        raise ValueError("more pages than a release has")
+    return {"release": release, "fetched": now, "full": now if full else cache["full"], "updates": updates}
+
+
+def installed_packages(text):
+    """[(name, epoch, source, version, release, vendor)] from rpm's query."""
+    found = []
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 4:
+            continue
+        name, epoch, source, vendor = fields
+        if not source.endswith(".src.rpm"):
+            continue
+        parts = parse_nvr(source[: -len(".src.rpm")])
+        if parts:
+            found.append((name, int(epoch) if epoch.isdigit() else 0, parts[0], parts[1], parts[2], vendor))
+    return found
+
+
+SEGMENT = re.compile(r"[0-9]+|[A-Za-z]+|~|\^")
+
+
+def vercmp(first, second):
+    """rpm's own order of two versions (rpmvercmp), written out since the image has no Python binding of rpm."""
+    a, b = SEGMENT.findall(first), SEGMENT.findall(second)
+    for i in range(max(len(a), len(b))):
+        x = a[i] if i < len(a) else ""
+        y = b[i] if i < len(b) else ""
+        if x == y:
+            continue
+        # A tilde sorts before anything, the end included; a caret after the end and before anything else
+        if x == "~" or y == "~":
+            return -1 if x == "~" else 1
+        if x == "^" or y == "^":
+            if not x or not y:
+                return 1 if x else -1
+            return -1 if x == "^" else 1
+        if not x or not y:
+            return 1 if x else -1
+        if x.isdigit() != y.isdigit():
+            return 1 if x.isdigit() else -1
+        if x.isdigit():
+            x, y = x.lstrip("0"), y.lstrip("0")
+            if len(x) != len(y):
+                return 1 if len(x) > len(y) else -1
+            if x == y:
+                continue
+        return 1 if x > y else -1
+    return 0
+
+
+def rpm_compare(first, second):
+    """-1, 0 or 1 for two (epoch, version, release)."""
+    if int(first[0]) != int(second[0]):
+        return 1 if int(first[0]) > int(second[0]) else -1
+    return vercmp(first[1], second[1]) or vercmp(first[2], second[2])
+
+
+def waiting_fixes(waiting, names, stable):
+    """"fixes" when the update waiting brings the advisory's fix, "not-yet" when it cannot, None when none waits."""
+    if not isinstance(waiting, dict):
+        return None
+    layered = {p.get("name") for p in waiting.get("packages") or [] if isinstance(p, dict)}
+    if names & layered:
+        return "fixes"
+    system = waiting.get("system")
+    if not isinstance(system, dict):
+        return None
+    built = system.get("built")
+    # An image built a day or more after Fedora published the fix holds it
+    return "fixes" if isinstance(built, (int, float)) and stable and built > stable + 86400 else "not-yet"
+
+
+def compare(packages, updates, waiting=None, labels=rpm_compare):
+    """(findings, one a source package, worst first; packages not covered, by who built them)."""
+    fixes = {}
+    for alias, update in updates.items():
+        for source, epoch, version, release in update["builds"]:
+            fixes.setdefault(source, []).append((alias, update, epoch, version, release))
+    found, uncovered, seen = {}, {}, set()
+    for name, epoch, source, version, release, vendor in packages:
+        if name == "gpg-pubkey":
+            continue
+        if vendor != "Fedora Project":
+            if name not in seen:
+                seen.add(name)
+                who = vendor if re.match(r"^[\w .()&,'+-]{1,80}$", vendor) else "unknown"
+                uncovered[who] = uncovered.get(who, 0) + 1
+            continue
+        for alias, update, fixed_epoch, fixed_version, fixed_release in fixes.get(source, ()):
+            # An epoch is only known for the binary package that has the source's name
+            mine = epoch if name == source else fixed_epoch
+            if labels((str(mine), version, release), (str(fixed_epoch), fixed_version, fixed_release)) >= 0:
+                continue
+            entry = found.setdefault(source, {
+                "package": source, "installed": f"{version}-{release}", "fixed": f"{fixed_version}-{fixed_release}",
+                "severity": "unspecified", "advisories": [], "names": set(), "stable": 0, "newest": (str(fixed_epoch), fixed_version, fixed_release), "from": alias,
+            })
+            entry["names"].add(name)
+            if alias not in entry["advisories"]:
+                entry["advisories"].append(alias)
+            if SEVERITIES.index(update["severity"]) > SEVERITIES.index(entry["severity"]):
+                entry["severity"] = update["severity"]
+            entry["stable"] = max(entry["stable"], update["stable"])
+            if labels((str(fixed_epoch), fixed_version, fixed_release), entry["newest"]) > 0:
+                entry["newest"] = (str(fixed_epoch), fixed_version, fixed_release)
+                entry["fixed"] = f"{fixed_version}-{fixed_release}"
+                entry["from"] = alias
+    findings = []
+    for entry in found.values():
+        entry["waiting"] = waiting_fixes(waiting, entry.pop("names"), entry.pop("stable"))
+        del entry["newest"]
+        entry["advisories"] = sorted(entry["advisories"])[:8]
+        entry["url"] = ADVISORY_PAGE + entry.pop("from")
+        findings.append(entry)
+    findings.sort(key=lambda f: (-SEVERITIES.index(f["severity"]), f["package"]))
+    return findings, uncovered
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            found = json.load(handle)
+        return found if isinstance(found, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write_state(path, content, mode):
+    folder = os.path.dirname(path)
+    fd, temporary = tempfile.mkstemp(dir=folder, prefix=".new-")
+    with os.fdopen(fd, "w") as out:
+        out.write(content)
+        out.flush()
+        os.fsync(out.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+
+
+def release_of(text):
+    match = re.search(r'^VERSION_ID="?([0-9]{2,3})"?$', text, re.M)
+    return match.group(1) if match else None
+
+
+def notify(findings, folder=STATE, run=subprocess.run):
+    """Says once that there are fixes of high or urgent severity: once for each advisory."""
+    # English here: notify-users looks each account's language up (--msgid)
+    _ = str
+    said = set(read_json(os.path.join(folder, "said.json"), []))
+    serious = {a for f in findings if f["severity"] in ("high", "urgent") for a in f["advisories"]}
+    if serious - said:
+        run([NOTIFY, "--security", "--admins", "--msgid",
+             _("Security fixes are out for software on this computer"),
+             _("Fedora rates them high or urgent. See them with: ame security advisories"), "normal"], check=False)
+    write_state(os.path.join(folder, "said.json"), json.dumps(sorted(serious)), 0o600)
+
+
+def check(folder=STATE, page_of=fetch_page):
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    with open("/etc/os-release") as handle:
+        release = release_of(handle.read())
+    status = {"checked": int(time.time()), "release": release, "error": None}
+    previous = read_json(os.path.join(folder, "status.json"), {})
+    try:
+        if not release:
+            raise ValueError("this system names no Fedora release")
+        cache = read_json(os.path.join(folder, "cache.json"), {})
+        # One download a day, whatever starts a check: the comparison is what a restart or the switch asks for
+        if cache.get("release") != release or not 0 <= status["checked"] - cache.get("fetched", 0) < 20 * 3600:
+            cache = fetch(release, cache, status["checked"], page_of)
+            write_state(os.path.join(folder, "cache.json"), json.dumps(cache), 0o600)
+        query = subprocess.run(["rpm", "-qa", "--queryformat", "%{NAME}\t%{EPOCHNUM}\t%{SOURCERPM}\t%{VENDOR}\n"],
+                               capture_output=True, text=True, timeout=300, check=True)
+        waiting = read_json(AVAILABLE, {})
+        findings, uncovered = compare(installed_packages(query.stdout), cache["updates"], waiting)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, urllib.error.URLError) as error:
+        # What the last check found stays, with why this one failed
+        status = {**previous, "failed": status["checked"], "error": str(error)[:200]}
+        status["error"] = "".join(c for c in status["error"] if c.isprintable())
+        write_state(os.path.join(folder, "status.json"), json.dumps(status), 0o644)
+        print(f"The check failed: {status['error']}", file=sys.stderr)
+        return 1
+    counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
+    status.update({"counts": counts, "total": len(findings), "findings": findings[:MOST_FINDINGS], "uncovered": uncovered})
+    write_state(os.path.join(folder, "status.json"), json.dumps(status), 0o644)
+    notify(findings, folder)
+    return 0
+
+
+def show(status, out=sys.stdout):
+    if not status.get("checked"):
+        print(_("No check has finished yet."), file=out)
+        return
+    if status.get("error"):
+        print(_("The last check failed: %s") % status["error"], file=out)
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(status.get("checked", 0)))
+    print(_("Checked %s, against Fedora's security updates.") % when, file=out)
+    findings = status.get("findings") or []
+    if not findings:
+        print(_("No Fedora package here is older than a security fix Fedora published."), file=out)
+    for f in findings:
+        note = {"fixes": _("Update now brings the fix"), "not-yet": _("the fix is not in the waiting image")}.get(
+            f.get("waiting"), _("the fix is not in an Amethystora image yet"))
+        print(f"  {f['severity']:<11} {f['package']} {f['installed']} -> {f['fixed']}  ({note})", file=out)
+        print(f"              {f['url']}", file=out)
+    if status.get("total", 0) > len(findings):
+        print(_("And %s more.") % (status["total"] - len(findings)), file=out)
+    uncovered = status.get("uncovered") or {}
+    if uncovered:
+        print(_("Not covered, since Fedora did not build them and publishes no advisory for them:"), file=out)
+        for who, count in sorted(uncovered.items()):
+            print(f"  {who}: {count}", file=out)
+    print(_("Flatpak apps and their runtimes are not looked at."), file=out)
+
+
+def main(argv):
+    if argv[:1] == ["check"] and len(argv) == 1:
+        if os.geteuid() != 0:
+            print("The check runs as root: sudo systemctl start amethystora-advisories.service", file=sys.stderr)
+            return 77
+        return check()
+    if argv[:1] == ["status"] and argv[1:] in ([], ["--json"]):
+        if subprocess.run([CONFIG, "--is", "ADVISORIES", "on"]).returncode != 0:
+            if argv[1:]:
+                print("{}")
+                return 0
+            print(_("Known vulnerabilities are not checked. Turn it on with: ame security settings advisories on"))
+            return 0
+        status = read_json(os.path.join(STATE, "status.json"), {})
+        if argv[1:]:
+            print(json.dumps(status))
+        else:
+            show(status)
+        return 0
+    print("usage: amethystora-advisories check | status [--json]", file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

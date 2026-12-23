@@ -430,6 +430,30 @@ else
     fi
 fi
 
+# Fedora's security updates against what is installed (ADVISORIES, amethystora-advisories)
+ADVISORIES="${AMETHYSTORA_ADVISORIES_STATUS:-/var/lib/amethystora/advisories/status.json}"
+read -r WHEN HIGH TOTAL < <(jq -r '[.checked // 0, ((.counts.high // 0) + (.counts.urgent // 0)), .total // -1] | @tsv' "${ADVISORIES}" 2>/dev/null)
+if [[ "${SETTING[ADVISORIES]}" != on ]]; then
+    COMMAND="ame security settings advisories on"
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "Installed software is not compared with Fedora's security updates")" \
+        "$(gettext "Turn the daily comparison on with:")"
+elif [[ ! "${TOTAL}" =~ ^[0-9]+$ || ! "${HIGH}" =~ ^[0-9]+$ ]]; then
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "No check has finished yet")" \
+        "$(gettext "The first one starts within a few minutes and takes a few more.")"
+elif [[ "${HIGH}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories check "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${HIGH} package is older than a fix Fedora rates high or urgent" "\${HIGH} packages are older than fixes Fedora rates high or urgent" "${HIGH}")" \
+        "$(gettext "See them, and whether an update brings the fix, with:")"
+elif [[ "${TOTAL}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories info "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${TOTAL} package is older than a security fix, none rated high" "\${TOTAL} packages are older than security fixes, none rated high" "${TOTAL}")" \
+        "$(gettext "See them with:")"
+else
+    report updates advisories ok "$(gettext "Known vulnerabilities")" "$(gettext "No Fedora package is older than a published security fix")"
+fi
+
 SB="$(mokutil --sb-state 2>/dev/null || true)"
 if grep -qi "enabled" <<<"${SB}"; then
     report updates secure-boot ok "$(gettext "Secure Boot")" \

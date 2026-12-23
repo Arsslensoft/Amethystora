@@ -541,6 +541,14 @@ test -x /usr/bin/dbus-run-session
 grep -q '"Open safely")" /usr/libexec/amethystora-open-safely$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 ame --show apps open-safely >/dev/null
 bash /ctx/build_files/shared/test-open-safely.sh
+
+# Known vulnerabilities: off as shipped, its unit skipped while off, the comparison against a made-up list
+test -x /usr/libexec/amethystora-advisories
+[[ "$(/usr/libexec/amethystora-security-config ADVISORIES)" == off ]]
+grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is ADVISORIES on$" \
+    /usr/lib/systemd/system/amethystora-advisories.service
+ame --show advisories | grep -F "amethystora-advisories status" >/dev/null
+bash /ctx/build_files/shared/test-advisories.sh
 # Sign a PDF (R7-42): Files' entry over the Vault's own `pdf sign`, with a card that says a reader calls the signer unknown. It
 # reads argv only, runs no shell on a path and never signs without the card
 test -x /usr/libexec/amethystora-pdf-sign
