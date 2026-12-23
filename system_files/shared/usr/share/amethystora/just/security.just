@@ -970,6 +970,27 @@ time ACTION="":
 firewall-away ACTION="":
     @/usr/libexec/amethystora-hardening ask firewall-away "${1:-}"
 
+# Your router's hardware address fixed on the networks named home, so that nothing on them can take its place
+[positional-arguments]
+pin-router ACTION="" NETWORK="":
+    @/usr/libexec/amethystora-net-hold ask pin-router "${1:-}" "${2:-}"
+
+# A VPN's routes looked up before the ones a network hands out
+[positional-arguments]
+vpn-routes ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask vpn-routes "${1:-}" "${2:-}"
+
+# Away from home, everything through your WireGuard connection or Tailscale exit node, or nothing: on, off, or
+# pause for ten minutes of a network's login page
+[positional-arguments]
+tunnel ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask tunnel "${1:-}" "${2:-}"
+
+# A name that looks like a site in your Vault: hold the lookup, or only say it
+[positional-arguments]
+lookalike ACTION="" NAME="":
+    @/usr/libexec/amethystora-net-hold ask lookalike "${1:-}" "${2:-}"
+
 # Which saved networks are home: the only ones phone pairing is open on
 home-networks:
     @/usr/libexec/amethystora-hardening ask-home
@@ -1037,10 +1058,10 @@ network-daemons ACTION="":
 sends:
     @/usr/libexec/amethystora-sends
 
-# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, and their fix
+# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, their fix, and protect
 [positional-arguments]
-wifi ACTION="" NAME="":
-    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; *) echo "usage: ame security wifi [fix NAME]" >&2; exit 64 ;; esac
+wifi ACTION="" NAME="" STATE="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; protect) /usr/libexec/amethystora-net-hold ask wifi-protect "${2:-}" "${3:-}" ;; *) echo "usage: ame security wifi [fix NAME | protect NAME [off]]" >&2; exit 64 ;; esac
 
 # Every certificate authority this computer and your apps trust beyond what the image ships
 trust:

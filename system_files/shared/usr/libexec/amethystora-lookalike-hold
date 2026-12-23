@@ -1,0 +1,316 @@
+#!/usr/bin/python3 -I
+"""Holds a lookup of a name that looks almost like a site the Vault has a login for (plans/dev-security, N8).
+
+systemd-resolved asks every socket in /run/systemd/resolve.hook/ about a name before it sends anything
+(io.systemd.Resolve.Hook). This one asks the open Vault, which alone compares, and refuses the lookup when the name is
+the same to the eye as one of its sites. It never waits longer than 50 ms, and whatever goes wrong lets the lookup pass:
+resolved passes it too when this is not there. No name is written or logged; "Allow this name" keeps a salted hash.
+
+  amethystora-lookalike-hold serve          the service
+  amethystora-lookalike-hold allow ID       the name a notice was about
+  amethystora-lookalike-hold allow-name NAME
+"""
+
+import hashlib
+import json
+import os
+import pwd
+import re
+import selectors
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+ROOT = os.environ.get("AMETHYSTORA_NET_ROOT", "")
+HOOK = ROOT + "/run/systemd/resolve.hook/io.amethystora.Lookalike"
+VAULT = ROOT + "/run/amethystora/vault.sock"
+# There only while a vault is open: a lookup never starts the Vault's service
+MARKER = ROOT + "/run/amethystora-vault/open"
+ALLOWED = ROOT + "/var/lib/amethystora/net-guard/lookalike-allowed"
+PENDING = ROOT + "/run/amethystora/lookalike"
+SYSTEMCTL = os.environ.get("AMETHYSTORA_NET_SYSTEMCTL", "systemctl")
+
+DEADLINE = 0.05
+MOST_MESSAGE = 64 * 1024
+MOST_CLIENTS = 64
+MOST_ALLOWED = 1000
+# A verdict is kept this long, so that the two or three lookups of one name ask the Vault once
+REMEMBER = 10.0
+NAME = re.compile(r"[^\x00-\x20\x7f/\\]{1,253}")
+
+
+def normal(name):
+    name = name.rstrip(".").lower()
+    return name if NAME.fullmatch(name) and "." in name else None
+
+
+def allowed_lines():
+    try:
+        with open(ALLOWED, encoding="ascii") as file:
+            lines = file.read(128 * 1024).split()
+    except (OSError, UnicodeError):
+        return []
+    return [line for line in lines if re.fullmatch(r"[0-9a-f]{32,64}", line)]
+
+
+def digest(salt, name):
+    return hashlib.sha256(bytes.fromhex(salt) + name.encode()).hexdigest()
+
+
+def salted():
+    """The salt, and what is allowed"""
+    lines = allowed_lines()
+    if not lines or len(lines[0]) != 32:
+        return os.urandom(16).hex(), set()
+    return lines[0], set(lines[1:])
+
+
+def keep(salt, hashes):
+    os.makedirs(os.path.dirname(ALLOWED), mode=0o700, exist_ok=True)
+    temporary = ALLOWED + ".new"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as file:
+        file.write("\n".join([salt, *list(hashes)[-MOST_ALLOWED:]]) + "\n")
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, ALLOWED)
+
+
+def ask_vault(name):
+    """The accounts for which the name is a strong lookalike; none on any trouble or after 50 ms"""
+    end = time.monotonic() + DEADLINE
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(DEADLINE)
+            client.connect(VAULT)
+            client.sendall(json.dumps({"v": 1, "op": "lookalike", "name": name}).encode() + b"\n")
+            answer = b""
+            while not answer.endswith(b"\n"):
+                left = end - time.monotonic()
+                if left <= 0 or len(answer) > MOST_MESSAGE:
+                    return None
+                client.settimeout(left)
+                chunk = client.recv(4096)
+                if not chunk:
+                    return None
+                answer += chunk
+        matches = json.loads(answer)["matches"]
+        return [int(match["uid"]) for match in matches if match.get("kind") == "strong"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+class Hold:
+    def __init__(self):
+        self.verdicts = {}
+        self.read_allowed()
+
+    def read_allowed(self):
+        self.salt, self.allowed = salted()
+        try:
+            self.stamp = os.stat(ALLOWED).st_mtime_ns
+        except OSError:
+            self.stamp = None
+
+    def strong(self, name):
+        """The accounts the name is held for"""
+        if not os.path.exists(MARKER):
+            self.verdicts.clear()
+            return []
+        try:
+            stamp = os.stat(ALLOWED).st_mtime_ns
+        except OSError:
+            stamp = None
+        if stamp != self.stamp:
+            self.read_allowed()
+            self.verdicts.clear()
+        hashed = digest(self.salt, name)
+        if hashed in self.allowed:
+            return []
+        now = time.monotonic()
+        kept = self.verdicts.get(hashed)
+        if kept and now - kept[0] < REMEMBER:
+            return kept[1]
+        uids = ask_vault(name)
+        if uids is None:
+            return []
+        if len(self.verdicts) >= 1024:
+            self.verdicts.clear()
+        self.verdicts[hashed] = (now, uids)
+        if uids:
+            self.say(uids, hashed)
+        return uids
+
+    def say(self, uids, hashed):
+        ident = hashed[:16]
+        try:
+            os.makedirs(PENDING, mode=0o700, exist_ok=True)
+            names = os.listdir(PENDING)
+            if len(names) >= 64:
+                for old in names:
+                    os.unlink(os.path.join(PENDING, old))
+            fd = os.open(os.path.join(PENDING, ident), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            os.write(fd, hashed.encode())
+            os.close(fd)
+            for uid in uids[:8]:
+                # Not waited for: the lookup is answered first
+                subprocess.Popen([SYSTEMCTL, "--no-block", "start", "--", f"amethystora-lookalike-notice@{uid}-{ident}.service"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            print(f"lookalike-hold: the notice could not be asked for: {error.strerror}", file=sys.stderr)
+
+    def answer(self, message):
+        """The reply to one Varlink call of resolved's, or None"""
+        try:
+            call = json.loads(message)
+            method = call["method"]
+        except (ValueError, KeyError, TypeError):
+            return None
+        if method == "io.systemd.Resolve.Hook.QueryFilter":
+            # Every name of two labels or more. `continues` keeps the filter in force while this runs.
+            return {"parameters": {"filterLabelsMin": 2}, "continues": True} if call.get("more") else {"parameters": {"filterLabelsMin": 2}}
+        if method != "io.systemd.Resolve.Hook.ResolveRecord":
+            return {"error": "org.varlink.service.MethodNotFound", "parameters": {}}
+        try:
+            questions = call["parameters"]["question"][:4]
+            names = {normal(question["key"]["name"]) for question in questions}
+        except (KeyError, TypeError, AttributeError):
+            return {"parameters": {}}
+        for name in sorted(name for name in names if name):
+            if self.strong(name):
+                return {"parameters": {"rcode": 3}}
+        return {"parameters": {}}
+
+
+def peer_uid(client):
+    pid, uid, gid = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    return uid
+
+
+def resolved_uids():
+    """Who may ask: resolved and root. Anyone else could try name after name and learn which sites are kept."""
+    uids = {0, os.getuid()} if ROOT else {0}
+    try:
+        uids.add(pwd.getpwnam("systemd-resolve").pw_uid)
+    except KeyError:
+        pass
+    return uids
+
+
+def serve():
+    hold = Hold()
+    may = resolved_uids()
+    os.makedirs(os.path.dirname(HOOK), mode=0o755, exist_ok=True)
+    try:
+        os.unlink(HOOK)
+    except FileNotFoundError:
+        pass
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    # Under another name until it listens, so that resolved never finds a socket that refuses it
+    made = HOOK + ".new"
+    try:
+        os.unlink(made)
+    except FileNotFoundError:
+        pass
+    server.bind(made)
+    os.chmod(made, 0o666)
+    server.listen(32)
+    os.rename(made, HOOK)
+    server.setblocking(False)
+    stop_read, stop_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    signal.set_wakeup_fd(stop_write)
+    signal.signal(signal.SIGTERM, lambda *_: None)
+    signal.signal(signal.SIGINT, lambda *_: None)
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    watched = selectors.DefaultSelector()
+    watched.register(server, selectors.EVENT_READ, "server")
+    watched.register(stop_read, selectors.EVENT_READ, "stop")
+    buffers = {}
+
+    def drop(client):
+        watched.unregister(client)
+        buffers.pop(client, None)
+        client.close()
+
+    try:
+        while True:
+            for key, _ in watched.select():
+                if key.data == "stop":
+                    return
+                if key.data == "server":
+                    try:
+                        client, _ = server.accept()
+                    except OSError:
+                        continue
+                    if peer_uid(client) not in may or len(buffers) >= MOST_CLIENTS:
+                        client.close()
+                        continue
+                    client.settimeout(DEADLINE)
+                    buffers[client] = b""
+                    watched.register(client, selectors.EVENT_READ, "client")
+                    continue
+                client = key.fileobj
+                try:
+                    chunk = client.recv(8192)
+                except OSError:
+                    chunk = b""
+                if not chunk:
+                    drop(client)
+                    continue
+                buffers[client] += chunk
+                if len(buffers[client]) > MOST_MESSAGE:
+                    drop(client)
+                    continue
+                *messages, buffers[client] = buffers[client].split(b"\0")
+                for message in messages:
+                    reply = hold.answer(message)
+                    if reply is None:
+                        drop(client)
+                        break
+                    try:
+                        client.sendall(json.dumps(reply).encode() + b"\0")
+                    except OSError:
+                        drop(client)
+                        break
+    finally:
+        try:
+            os.unlink(HOOK)
+        except OSError:
+            pass
+
+
+def allow(hashed, salt, hashes):
+    if hashed not in hashes:
+        keep(salt, [*sorted(hashes), hashed])
+
+
+def main(argv):
+    if argv == ["serve"]:
+        serve()
+        return 0
+    salt, hashes = salted()
+    if len(argv) == 2 and argv[0] == "allow" and re.fullmatch(r"[0-9a-f]{16}", argv[1]):
+        try:
+            with open(os.path.join(PENDING, argv[1]), encoding="ascii") as file:
+                hashed = file.read(65)
+        except (OSError, UnicodeError):
+            print("That notice is too old: allow the name itself, ame security lookalike allow NAME.", file=sys.stderr)
+            return 1
+        if not re.fullmatch(r"[0-9a-f]{64}", hashed):
+            return 1
+        allow(hashed, salt, hashes)
+        print("Allowed.")
+        return 0
+    if len(argv) == 2 and argv[0] == "allow-name" and normal(argv[1]):
+        allow(digest(salt, normal(argv[1])), salt, hashes)
+        print("Allowed.")
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
