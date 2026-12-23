@@ -98,7 +98,8 @@ if [[ "${SUITE_PHASE}" == 2 ]]; then
     fi
     MODEL="$(lsblk -dno MODEL "${DEV}" | sed 's/ *$//')"
     mkdir -p /run/vmlab-stick
-    check "a file system is made on the stick" sh -c "mkfs.vfat -I '${DEV}' >/dev/null && udevadm settle && sleep 5 && mount '${DEV}' /run/vmlab-stick"
+    # No pretend partition table, which mkfs.vfat writes on a fixed disk: the session would mount that partition, and hold the drive
+    check "a file system is made on the stick" sh -c "mkfs.vfat --mbr=n -I '${DEV}' >/dev/null && udevadm settle && sleep 5 && mount '${DEV}' /run/vmlab-stick"
     echo vmlab-secret-words >/run/vmlab-stick/secret.txt
     sync
     check "the words are on the stick" grep -q vmlab-secret-words "${DEV}"
