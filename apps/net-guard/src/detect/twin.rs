@@ -55,8 +55,13 @@ pub fn access_point(link: &Link) -> Option<AccessPoint> {
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Verdict {
-    /// Protection is weaker than it was
-    Weaker { wpa3: bool, frames: bool },
+    /// Protection is weaker than it was. `sure` when an honest network cannot look like this: the same access point
+    /// asks for less, or one never seen does behind a router never seen.
+    Weaker {
+        wpa3: bool,
+        frames: bool,
+        sure: bool,
+    },
     /// A new access point, a new router, and a new address server or range, on a home network
     Twin,
     /// A known access point behind a router with another hardware address
@@ -74,19 +79,33 @@ pub fn compare(net: &Network, link: &Link) -> Vec<Verdict> {
         return out;
     }
     let ap = access_point(link);
+    let now = picture(link);
+    let known_ap = ap.as_ref().is_some_and(|a| net.ap(&a.bssid).is_some());
+    let new_router =
+        !now.router_mac.is_empty() && !net.pictures.iter().any(|p| p.router_mac == now.router_mac);
     if let Some(ap) = &ap {
-        // Only what was asked for before and is not now; a network never seen with protection cannot weaken
-        let weaker_key = ap.strength < net.strength;
-        let weaker_frames = net.mfp && !ap.mfp;
+        // Only what was asked for before and is not now; a network never seen with protection cannot weaken. A known
+        // access point is compared with what it asked for itself: a router asks for more on one band than on another,
+        // and a mesh may have an older node. One never seen is compared with the least any of them asked for.
+        let scanned = link.ap.as_ref().is_some_and(|a| a.scanned);
+        let (strength, mfp) = match net.ap(&ap.bssid) {
+            Some(known) => (known.strength, known.mfp),
+            None => (
+                net.aps.iter().map(|a| a.strength).min().unwrap_or(0),
+                !net.aps.is_empty() && net.aps.iter().all(|a| a.mfp),
+            ),
+        };
+        let weaker_key = ap.strength < strength;
+        let weaker_frames = scanned && mfp && !ap.mfp;
         if weaker_key || weaker_frames {
             out.push(Verdict::Weaker {
-                wpa3: weaker_key && net.strength == 3,
+                wpa3: weaker_key && strength == 3,
                 frames: weaker_frames,
+                // Open or WEP beside protected access points is nothing an honest network offers
+                sure: known_ap || new_router || ap.strength <= 1,
             });
         }
     }
-    let now = picture(link);
-    let known_ap = ap.as_ref().is_some_and(|a| net.ap(&a.bssid).is_some());
     if link.open_auto && ap.is_some() && !known_ap && !net.aps.is_empty() {
         let near = link.seen.iter().any(|b| net.ap(&mac_text(b)).is_some());
         if !near {
@@ -96,7 +115,6 @@ pub fn compare(net: &Network, link: &Link) -> Vec<Verdict> {
     if net.many_places || now.router_mac.is_empty() || net.pictures.is_empty() {
         return out;
     }
-    let new_router = !net.pictures.iter().any(|p| p.router_mac == now.router_mac);
     let new_server = !now.server.is_empty() && !net.pictures.iter().any(|p| p.server == now.server);
     let new_range = !now.subnet.is_empty() && !net.pictures.iter().any(|p| p.subnet == now.subnet);
     if !new_router {
@@ -134,8 +152,8 @@ impl Twin {
         let name = &link.name;
         for v in verdicts {
             let (level, text) = match v {
-                Verdict::Weaker { wpa3, frames } => (
-                    Level::Critical,
+                Verdict::Weaker { wpa3, frames, sure } => (
+                    if sure { Level::Critical } else { Level::Normal },
                     format!(
                         "The network {name} asks for less protection than before ({}): something may be imitating it",
                         match (wpa3, frames) {
@@ -178,6 +196,7 @@ impl Twin {
                 tactic: tactic::INITIAL_ACCESS,
                 text,
                 allow: allow.clone(),
+                subject: None,
                 uuid: Some(link.uuid.clone()),
             });
         }
@@ -271,10 +290,49 @@ mod tests {
         p.mfp_capable = false;
         assert!(compare(&many, &weak).contains(&Verdict::Weaker {
             wpa3: true,
-            frames: true
+            frames: true,
+            sure: true
         }));
         // Nothing to compare with yet
         assert_eq!(compare(&Network::default(), &home), vec![]);
+    }
+
+    #[test]
+    fn a_router_that_asks_for_more_on_one_band_is_no_imitation() {
+        // WPA3 with protected frames on one band, WPA2 without on the other
+        let six = wifi("u");
+        let mut five = other(six.clone(), 2, 1, 1);
+        let p = &mut five.ap.as_mut().unwrap().protection;
+        (p.wpa3, p.mfp_capable) = (false, false);
+        let mut net = known(&six);
+        // The first time on the other band behind the same router: said, not certain
+        assert_eq!(
+            compare(&net, &five),
+            vec![Verdict::Weaker {
+                wpa3: true,
+                frames: true,
+                sure: false
+            }]
+        );
+        net.learn_ap(access_point(&five).unwrap());
+        assert_eq!(compare(&net, &five), vec![]);
+        assert_eq!(compare(&net, &six), vec![]);
+        // The same access point asking for less than it did itself
+        let mut fallen = six.clone();
+        fallen.ap.as_mut().unwrap().protection.wpa3 = false;
+        assert_eq!(
+            compare(&net, &fallen),
+            vec![Verdict::Weaker {
+                wpa3: true,
+                frames: false,
+                sure: true
+            }]
+        );
+        // What the access point advertises could not be read: nothing is said about its frames
+        let mut unread = six.clone();
+        let ap = unread.ap.as_mut().unwrap();
+        (ap.scanned, ap.protection.mfp_capable) = (false, false);
+        assert_eq!(compare(&net, &unread), vec![]);
     }
 
     #[test]

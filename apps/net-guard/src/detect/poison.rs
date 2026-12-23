@@ -210,6 +210,7 @@ impl Detector for Poison {
                         link.name
                     ),
                     allow: Some(format!("{} {mac}", link.uuid)),
+                    subject: None,
                     uuid: Some(link.uuid.clone()),
                 });
             }

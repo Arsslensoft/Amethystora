@@ -154,6 +154,7 @@ impl Detector for Lookalike {
                     "A looked-up name looks nearly like a site in an open Vault".into()
                 },
                 allow: None,
+                subject: None,
                 uuid: None,
             });
             if strong && guard.config.mode(Key::Lookalike) == Mode::On {

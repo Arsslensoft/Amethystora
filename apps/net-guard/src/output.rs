@@ -8,6 +8,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -17,12 +18,15 @@ use crate::evidence::{self, Ring};
 use crate::guard::{Finding, Level};
 use crate::store::write_private;
 
-/// The same finding is delivered once in this many seconds
-const REPEAT: u64 = 600;
+// Paced by the clock that cannot be set: a clock set back must not hold a finding or the watcher for hours
+/// The same finding is delivered once in this long
+const REPEAT: Duration = Duration::from_secs(600);
 /// The watcher's network part at most this often, and at once for a critical finding
-pub const WATCH_EVERY: u64 = 600;
+pub const WATCH_EVERY: Duration = Duration::from_secs(600);
 /// Critical findings in a burst start it at once, then once more after this, for what came while it ran
-const WATCH_URGENT: u64 = 30;
+const WATCH_URGENT: Duration = Duration::from_secs(30);
+/// What is set up on the network that was joined (proxies, authorities, checks) is read at most this often
+const READERS_EVERY: Duration = Duration::from_secs(3600);
 /// The hand-off file never grows past this, whatever a network does
 const HANDOFF_MAX: u64 = 1 << 20;
 
@@ -87,6 +91,19 @@ impl Paths {
 
     pub fn run(&self) -> PathBuf {
         self.at("/run/amethystora-net-guard")
+    }
+
+    /// There while the watcher's network part is to read what a network can set up
+    pub fn readers(&self) -> PathBuf {
+        self.at("/var/lib/amethystora/security/net-guard.readers")
+    }
+
+    /// The encrypted DNS command's own files: on while the first is there and the second, a pause, is not
+    pub fn dns(&self) -> [PathBuf; 2] {
+        [
+            self.at("/etc/systemd/resolved.conf.d/60-amethystora-dns.conf"),
+            self.at("/run/systemd/resolved.conf.d/99-amethystora-dns-pause.conf"),
+        ]
     }
 
     pub fn home_list(&self) -> PathBuf {
@@ -204,11 +221,12 @@ pub fn append(path: &Path, line: &str) -> std::io::Result<()> {
 pub struct Output {
     pub paths: Paths,
     pub systemctl: String,
-    said: HashMap<(Key, String, Level), u64>,
+    said: HashMap<(Key, String, Level), Instant>,
     sequence: u64,
-    watched: u64,
+    watched: Option<Instant>,
+    read: Option<Instant>,
     /// When the watcher is to be started for findings that came too soon after its last start
-    pub watch_due: Option<u64>,
+    pub watch_due: Option<Instant>,
 }
 
 impl Output {
@@ -218,22 +236,41 @@ impl Output {
             systemctl: systemctl.to_string(),
             said: HashMap::new(),
             sequence: 0,
-            watched: 0,
+            watched: None,
+            read: None,
             watch_due: None,
         }
     }
 
     /// Starts the watcher's network part, now when the last start is long enough ago, else once it is
-    pub fn watch(&mut self, now: u64, urgent: bool) {
+    pub fn watch(&mut self, now: Instant, urgent: bool) {
         let gap = if urgent { WATCH_URGENT } else { WATCH_EVERY };
-        if now >= self.watched + gap {
-            self.watched = now;
-            self.watch_due = None;
-            start_unit(&self.systemctl, "amethystora-security-watch-net.service");
-        } else {
-            let due = self.watched + gap;
-            self.watch_due = Some(self.watch_due.map_or(due, |d| d.min(due)));
+        match self.watched.map(|t| t + gap).filter(|&due| now < due) {
+            None => {
+                self.watched = Some(now);
+                self.watch_due = None;
+                start_unit(&self.systemctl, "amethystora-security-watch-net.service");
+            }
+            Some(due) => {
+                self.watch_due = Some(self.watch_due.map_or(due, |d| d.min(due)));
+            }
         }
+    }
+
+    /// Asks the watcher's network part to read the proxies, authorities and switched-off checks too, which a network
+    /// can bring with it: it reads them only when asked, so that a finding costs no more than itself
+    pub fn readers(&mut self, now: Instant) {
+        if self
+            .read
+            .is_some_and(|t| now.duration_since(t) < READERS_EVERY)
+        {
+            return;
+        }
+        self.read = Some(now);
+        if let Err(e) = write_private(&self.paths.readers(), b"") {
+            eprintln!("net-guard: the watcher could not be asked: {e}");
+        }
+        self.watch(now, false);
     }
 
     /// Delivers one finding. Returns whether the network's picture may be learned from the join it came with: not for a
@@ -245,14 +282,15 @@ impl Output {
         config: &Config,
         ring: &Ring,
         now: u64,
+        instant: Instant,
     ) -> bool {
         if config.mode(f.key) == Mode::Record {
             f.level = Level::Quiet;
         }
-        let permitted = f
-            .allow
-            .as_deref()
-            .is_some_and(|e| allowed(&self.paths, f.key, e));
+        let permitted = [&f.allow, &f.subject]
+            .into_iter()
+            .flatten()
+            .any(|e| allowed(&self.paths, f.key, e));
         if permitted {
             f.level = Level::Quiet;
         }
@@ -272,14 +310,15 @@ impl Output {
         if self
             .said
             .get(&seen)
-            .is_some_and(|&t| now.saturating_sub(t) < REPEAT)
+            .is_some_and(|&t| instant.duration_since(t) < REPEAT)
         {
             return learn;
         }
         if self.said.len() >= 1024 {
-            self.said.retain(|_, &mut t| now.saturating_sub(t) < REPEAT);
+            self.said
+                .retain(|_, &mut t| instant.duration_since(t) < REPEAT);
         }
-        self.said.insert(seen, now);
+        self.said.insert(seen, instant);
 
         self.sequence += 1;
         let id = format!("{now}-{}", self.sequence);
@@ -301,6 +340,10 @@ impl Output {
         }
         if noticed {
             line["noticed"] = json!("yes");
+        }
+        // Kept with the finding, so that forgetting the network finds it
+        if let Some(l) = link {
+            line["network"] = json!(l.name);
         }
         if let Err(e) = append(&self.paths.handoff(), &line.to_string()) {
             eprintln!("net-guard: a finding could not be written: {e}");
@@ -325,7 +368,7 @@ impl Output {
                 eprintln!("net-guard: proof could not be written: {e}");
             }
         }
-        self.watch(now, f.level == Level::Critical);
+        self.watch(instant, f.level == Level::Critical);
         learn
     }
 
@@ -435,6 +478,12 @@ mod tests {
         (root, Output::new(paths, systemctl.to_str().unwrap()))
     }
 
+    /// The monotonic clock, `seconds` into the test
+    fn at(seconds: u64) -> Instant {
+        static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        *START.get_or_init(Instant::now) + Duration::from_secs(seconds)
+    }
+
     fn finding(key: Key, level: Level) -> Finding {
         Finding {
             key,
@@ -442,6 +491,7 @@ mod tests {
             tactic: tactic::CREDENTIAL_ACCESS,
             text: "Something".into(),
             allow: Some("u aa".into()),
+            subject: None,
             uuid: Some("u".into()),
         }
     }
@@ -473,7 +523,8 @@ mod tests {
             Some(&link),
             &c,
             &ring,
-            5000
+            5000,
+            at(5000)
         ));
         let l = lines(&o);
         assert_eq!(
@@ -494,6 +545,7 @@ mod tests {
             &c,
             &ring,
             5001,
+            at(5001),
         );
         assert_eq!(lines(&o).len(), 1);
         fs::remove_dir_all(root).unwrap();
@@ -511,7 +563,8 @@ mod tests {
             Some(&link),
             &c,
             &ring,
-            5000
+            5000,
+            at(5000)
         ));
         assert_eq!(lines(&o)[0]["level"], "quiet");
         let allow = root.join("etc/amethystora/allow.d");
@@ -523,7 +576,8 @@ mod tests {
             Some(&link),
             &c,
             &ring,
-            6000
+            6000,
+            at(6000)
         ));
         assert_eq!(lines(&o)[1]["allowed"], "yes");
         assert!(!calls(&root).contains("notice"));
@@ -557,6 +611,7 @@ mod tests {
             &c,
             &ring,
             5000,
+            at(5000),
         );
         assert!(
             lines(&o)[0]["text"]
@@ -572,9 +627,44 @@ mod tests {
             &c,
             &ring,
             5100,
+            at(5100),
         );
-        assert_eq!(o.watch_due, Some(5000 + WATCH_EVERY));
+        assert_eq!(o.watch_due, Some(at(5000) + WATCH_EVERY));
         assert_eq!(calls(&root).matches("watch-net").count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_clock_set_back_holds_nothing() {
+        let (root, mut o) = stand_in("clock");
+        let c = config(&[Key::Router]);
+        let link = wifi("u");
+        let ring = Ring::default();
+        let normal = || finding(Key::Router, Level::Normal);
+        o.deliver(normal(), Some(&link), &c, &ring, 100_000, at(0));
+        // Set back two hours, and eleven minutes on
+        o.deliver(normal(), Some(&link), &c, &ring, 100_000 - 7200, at(660));
+        assert_eq!(lines(&o).len(), 2);
+        assert_eq!(calls(&root).matches("watch-net").count(), 2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_looked_up_name_is_allowed_by_its_glob_and_written_nowhere() {
+        let (root, mut o) = stand_in("subject");
+        let allow = root.join("etc/amethystora/allow.d");
+        fs::create_dir_all(&allow).unwrap();
+        fs::write(allow.join("net-answers"), "*.example.org\n").unwrap();
+        let mut f = finding(Key::Answers, Level::Normal);
+        f.allow = Some("u rebinding".into());
+        f.subject = Some("canary-host.example.org".into());
+        let c = config(&[Key::Answers]);
+        let link = wifi("u");
+        o.deliver(f, Some(&link), &c, &Ring::default(), 5000, at(5000));
+        let l = &lines(&o)[0];
+        assert_eq!(l["allowed"], "yes");
+        assert_eq!(l["network"], "Home");
+        assert!(!l.to_string().contains("canary-host"));
         fs::remove_dir_all(root).unwrap();
     }
 }

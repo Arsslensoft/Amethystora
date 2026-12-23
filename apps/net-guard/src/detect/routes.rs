@@ -84,6 +84,10 @@ impl Routes {
     }
 
     fn check(&self, guard: &mut Guard, link: &Link, already: &[Route]) {
+        // A tunnel's own routes are what it is for; only what the network under it pushed is judged
+        if !link.kind.local() {
+            return;
+        }
         let vpn = guard.links.values().any(|l| l.kind == Kind::Vpn);
         let learning = guard
             .store
@@ -114,6 +118,7 @@ impl Routes {
                     format!("The network {} pushed a route to {what}, which now goes through it", link.name)
                 },
                 allow: Some(format!("{} {what}", link.uuid)),
+                subject: None,
                 uuid: Some(link.uuid.clone()),
             });
         }
@@ -138,6 +143,7 @@ impl Routes {
                 link.iface
             ),
             allow: Some(link.uuid.clone()),
+            subject: None,
             uuid: Some(link.uuid.clone()),
         });
     }

@@ -40,6 +40,10 @@ struct Session {
     /// Offers and acknowledgements lately
     servers: VecDeque<Offer>,
     routers6: Vec<Ipv6Addr>,
+    /// When the link last moved to another access point
+    roamed: Option<Instant>,
+    /// Hardware addresses the router has had in this session
+    had: Vec<Mac>,
 }
 
 #[derive(Default)]
@@ -54,6 +58,7 @@ fn find(guard: &mut Guard, link: &Link, level: Level, entry: &str, text: String)
         tactic: tactic::CREDENTIAL_ACCESS,
         text,
         allow: Some(format!("{} {entry}", link.uuid)),
+        subject: None,
         uuid: Some(link.uuid.clone()),
     });
 }
@@ -119,8 +124,13 @@ impl Router {
         let known_elsewhere = table
             .iter()
             .any(|&(ip, m)| m == mac && ip.is_ipv4() && Some(ip) != link.gateway.map(IpAddr::V4));
+        // Behind another access point, an extender often shows the router under an address of its own, and the old one
+        // cannot answer there: that alone is no second machine
+        let roamed = session
+            .roamed
+            .is_some_and(|t| now.duration_since(t) < SETTLE);
         if known_elsewhere
-            || now.duration_since(heard) < BOTH_ANSWER && session.pending == Some(mac)
+            || !roamed && now.duration_since(heard) < BOTH_ANSWER && session.pending == Some(mac)
         {
             find(
                 guard,
@@ -232,10 +242,14 @@ impl Router {
             return;
         }
         let dns = !advert.dns.is_empty();
+        // The router itself starting to advertise (a phone's hotspot once its mobile network hands it IPv6) is not
+        // another machine
+        let own =
+            session.router.map(|(m, _)| m) == Some(src_mac) || link.gateway_mac == Some(src_mac);
         find(
             guard,
             link,
-            match (learn, dns) {
+            match (learn, dns && !own) {
                 (true, _) => Level::Quiet,
                 (false, true) => Level::Critical,
                 (false, false) => Level::Normal,
@@ -246,7 +260,7 @@ impl Router {
                 link.name,
                 advert.source,
                 mac_text(&src_mac),
-                if dns {
+                if dns && !own {
                     " and hands out name servers, as an attacker in the middle does"
                 } else {
                     ""
@@ -262,10 +276,11 @@ impl Router {
         if lease.server != before.server && lease.server.is_some() && before.server.is_some() {
             let changes = lease.routers != before.routers || lease.dns != before.dns;
             let server = lease.server.map(|s| s.to_string()).unwrap_or_default();
+            // Signing in on a login page often moves the computer to another part of the network, with its own servers
             find(
                 guard,
                 link,
-                if changes {
+                if changes && !old.offline {
                     Level::Critical
                 } else {
                     Level::Normal
@@ -337,7 +352,17 @@ impl Detector for Router {
                 self.links.remove(&link.uuid);
                 guard.cancel(token(&link.uuid));
             }
-            Event::Changed { link, old } if link.kind.local() => self.changed(guard, link, old),
+            Event::Changed { link, old } if link.kind.local() => {
+                let bssid = |l: &Link| l.ap.as_ref().map(|a| a.bssid);
+                if bssid(link) != bssid(old) {
+                    guard.cancel(token(&link.uuid));
+                    let now = guard.instant;
+                    let session = self.session(guard, link);
+                    session.roamed = Some(now);
+                    session.pending = None;
+                }
+                self.changed(guard, link, old);
+            }
             Event::Neighbour {
                 link,
                 ip,
@@ -373,12 +398,19 @@ impl Detector for Router {
             return;
         };
         // It changed once and stayed
-        session.router = Some((new, guard.instant));
+        let again = session.had.contains(&new);
+        if let Some((old, _)) = session.router.replace((new, guard.instant))
+            && !session.had.contains(&old)
+            && session.had.len() < KEPT
+        {
+            session.had.push(old);
+        }
         let uuid = uuid.clone();
         let Some(link) = guard.link(&uuid).cloned() else {
             return;
         };
-        let level = if learning(guard, &link) {
+        // Going back and forth between access points is said once
+        let level = if again || learning(guard, &link) {
             Level::Quiet
         } else {
             Level::Normal
@@ -451,6 +483,58 @@ mod tests {
         fn levels(&mut self) -> Vec<Level> {
             self.g.found.drain(..).map(|f| f.level).collect()
         }
+    }
+
+    #[test]
+    fn a_move_to_an_extender_is_not_two_routers() {
+        let mut b = bench();
+        b.arp(ROUTER, 1);
+        let mut old = b.link.clone();
+        b.link.ap.as_mut().unwrap().bssid = [0xbb, 0, 0, 0, 0, 2];
+        b.d.event(
+            &mut b.g,
+            &Event::Changed {
+                link: &b.link,
+                old: &old,
+            },
+        );
+        b.arp(OTHER, 1);
+        b.arp(OTHER, 1);
+        assert_eq!(b.levels(), vec![], "critical for an extender");
+        // The old one answering after all is two machines
+        b.arp(ROUTER, 1);
+        assert_eq!(b.levels(), vec![Level::Critical]);
+        // Signing in on a login page brings other servers, which is said but not certain
+        old = b.link.clone();
+        old.offline = true;
+        let mut signed_in = b.link.clone();
+        let lease = signed_in.lease.as_mut().unwrap();
+        (lease.server, lease.routers) = (Some([10, 0, 0, 2].into()), vec![[10, 0, 0, 2].into()]);
+        b.d.event(
+            &mut b.g,
+            &Event::Changed {
+                link: &signed_in,
+                old: &old,
+            },
+        );
+        assert_eq!(b.levels(), vec![Level::Normal]);
+    }
+
+    #[test]
+    fn the_router_that_starts_ipv6_late_is_not_another() {
+        let mut b = bench();
+        b.link.gateway_mac = Some(ROUTER);
+        let dns = Some("fe80::53".parse().unwrap());
+        b.frame(
+            &advert_frame("fe80::1".parse().unwrap(), ROUTER, dns, None),
+            SETTLE.as_secs() + 60,
+        );
+        assert_eq!(b.levels(), vec![Level::Normal]);
+        b.frame(
+            &advert_frame("fe80::66".parse().unwrap(), OTHER, dns, None),
+            1,
+        );
+        assert_eq!(b.levels(), vec![Level::Critical]);
     }
 
     #[test]

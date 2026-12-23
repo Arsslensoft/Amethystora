@@ -25,7 +25,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::net::IpAddr;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::process::Command;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use config::{Config, Evidence, Key, Response};
@@ -38,13 +37,24 @@ use parse::{Body, Mac};
 use store::Store;
 
 const CONFIG_HELPER: &str = "/usr/libexec/amethystora-security-config";
-const DNS_HELPER: &str = "/usr/libexec/amethystora-dns";
 const BUS: &str = "/run/dbus/system_bus_socket";
 const MONITOR: &str = "/run/systemd/resolve/io.systemd.Resolve.Monitor";
 /// How long a join waits for the router's hardware address before it is looked at without one
 const GATEWAY_WAIT: Duration = Duration::from_secs(5);
 /// Changes arrive in a burst: read once after this
 const SETTLE: Duration = Duration::from_millis(500);
+/// And no more often than this, however often something changes, as while containers come and go
+const REFRESH_GAP: Duration = Duration::from_secs(2);
+/// After frames or neighbours were read, this long before they are read again: they gather in the kernel, and a busy
+/// network costs a few wakeups a second, not one a packet. The first after a quiet moment is read at once, so this is
+/// also the longest any message waits.
+const BATCH: Duration = Duration::from_millis(250);
+/// This many read at once is a network too busy to wait on: the kernel's buffer would fill
+const BUSY: usize = 64;
+/// And this many at most before the other sources have their turn
+const FRAMES: usize = 256;
+/// The clock's slow corrections are followed this often
+const DRIFT_EVERY: Duration = Duration::from_secs(60);
 /// Neighbour entries kept
 const NEIGHBOURS: usize = 4096;
 /// A handler that does not come back within this is ended, and systemd starts the guard again
@@ -225,7 +235,11 @@ struct Daemon {
     clock: Option<Clock>,
     monitor: Option<resolved::Monitor>,
     monitor_path: String,
-    dns_helper: String,
+    /// Frames and neighbours are left to gather until then
+    hold_until: Option<Instant>,
+    refreshed: Option<Instant>,
+    /// When the clock's offset was last read
+    drifted: Instant,
     packets: BTreeMap<(u32, u16), packet::Socket>,
     neighbours: HashMap<(u32, IpAddr), (Option<Mac>, u16)>,
     /// Joins waiting for the router's hardware address, and when they stop waiting
@@ -277,6 +291,13 @@ impl Daemon {
             .collect()
     }
 
+    /// Something changed: read the state soon, but not right after it was read
+    fn stale(&mut self) {
+        let soon = Instant::now() + SETTLE;
+        let at = self.refreshed.map_or(soon, |t| soon.max(t + REFRESH_GAP));
+        self.refresh_at.get_or_insert(at);
+    }
+
     /// Hands an event to the detectors, then delivers what they found and does what they asked
     fn emit(&mut self, event: &Event) -> bool {
         detect::dispatch(&mut self.detectors, &mut self.guard, event);
@@ -285,6 +306,9 @@ impl Daemon {
 
     /// Returns whether a critical finding was not allowed, so that the join is not learned
     fn deliver(&mut self) -> bool {
+        if self.guard.found.is_empty() && self.guard.actions.is_empty() {
+            return false;
+        }
         let mut held = false;
         let wall = now();
         for f in std::mem::take(&mut self.guard.found) {
@@ -293,9 +317,14 @@ impl Daemon {
                 .as_deref()
                 .and_then(|u| self.guard.links.get(u))
                 .cloned();
-            held |= !self
-                .output
-                .deliver(f, link.as_ref(), &self.guard.config, &self.ring, wall);
+            held |= !self.output.deliver(
+                f,
+                link.as_ref(),
+                &self.guard.config,
+                &self.ring,
+                wall,
+                Instant::now(),
+            );
         }
         for action in std::mem::take(&mut self.guard.actions) {
             match action {
@@ -359,7 +388,11 @@ impl Daemon {
             network.joins = network.joins.saturating_add(1);
         }
         if !held {
-            if let Some(ap) = detect::twin::access_point(&link) {
+            if let Some(mut ap) = detect::twin::access_point(&link) {
+                // What could not be read this time is not taken to be gone
+                if !link.ap.as_ref().is_some_and(|a| a.scanned) {
+                    ap.mfp = network.ap(&ap.bssid).is_some_and(|a| a.mfp);
+                }
                 network.learn_ap(ap);
             }
             let picture = detect::twin::picture(&link);
@@ -388,6 +421,13 @@ impl Daemon {
             });
         }
         self.learn(uuid, true, held);
+        // What a network sets up as it is joined (a proxy, an authority) is the watcher's to read
+        let set_up = [Key::Proxy, Key::Trust, Key::Checks]
+            .iter()
+            .any(|&k| self.guard.config.on(k));
+        if set_up && link.kind.local() && !link.practice {
+            self.output.readers(Instant::now());
+        }
     }
 
     /// The protection the access point advertises, which NetworkManager's flags do not say (protected frames)
@@ -402,6 +442,7 @@ impl Daemon {
             .unwrap_or_default();
         if let Some(bss) = found.iter().find(|b| b.bssid == ap.bssid) {
             ap.protection = bss.protection;
+            ap.scanned = true;
         }
     }
 
@@ -421,6 +462,7 @@ impl Daemon {
     /// Reads NetworkManager's state and says what changed since the last time
     fn refresh(&mut self) {
         self.refresh_at = None;
+        self.refreshed = Some(Instant::now());
         let home = self.home();
         let links = match nm::read(&mut self.bus, &home) {
             Ok(links) => links,
@@ -429,8 +471,10 @@ impl Daemon {
                 return;
             }
         };
+        // Encrypted DNS on and not paused: two files of its command's, so that nothing is started to ask
         if self.needs.names {
-            self.guard.encrypted_dns = dns_encrypted(&self.dns_helper);
+            let [on, paused] = self.output.paths.dns();
+            self.guard.encrypted_dns = on.exists() && !paused.exists();
         }
         let mut seen: HashSet<String> = HashSet::new();
         let mut arrived = Vec::new();
@@ -457,6 +501,7 @@ impl Daemon {
                         // Signal strength and protection are not changes of the network
                         if let (Some(new), Some(was)) = (&mut link.ap, &old.ap) {
                             new.protection = was.protection;
+                            new.scanned = was.scanned;
                         }
                         link.seen.clone_from(&old.seen);
                     } else {
@@ -580,6 +625,11 @@ impl Daemon {
         }
         // A join starts: what was heard before it is not of it
         if state == nm::PREPARE {
+            for protocol in [packet::ARP, packet::IPV4, packet::IPV6] {
+                if let Err(e) = self.on_frames((a.ifindex, protocol)) {
+                    eprintln!("net-guard: a packet socket failed: {e}");
+                }
+            }
             self.early.take(a.ifindex);
         }
         let practice = self.output.paths.drill(&a.iface, now());
@@ -700,7 +750,7 @@ impl Daemon {
                             continue;
                         };
                         if nm::worth_reading(interface, changed) {
-                            self.refresh_at.get_or_insert(Instant::now() + SETTLE);
+                            self.stale();
                         }
                         if let Some(state) = nm::device_state(interface, changed) {
                             self.adapter_state(&msg.path, state);
@@ -708,7 +758,7 @@ impl Daemon {
                     }
                     "ConnectionRemoved" => self.forget_removed(),
                     "NameOwnerChanged" => {
-                        self.refresh_at.get_or_insert(Instant::now() + SETTLE);
+                        self.stale();
                     }
                     // A new login puts back what a disconnect set aside
                     "SessionNew" => {
@@ -728,12 +778,13 @@ impl Daemon {
         Ok(())
     }
 
-    fn on_route(&mut self) -> io::Result<()> {
-        let mut events = Vec::new();
-        for _ in 0..64 {
+    fn on_route(&mut self) -> io::Result<usize> {
+        let (mut events, mut read) = (Vec::new(), 0);
+        for _ in 0..FRAMES {
             let Some(n) = self.route.recv(&mut self.datagram, true)? else {
                 break;
             };
+            read += 1;
             events.extend(netlink::route_events(&self.datagram[..n]));
         }
         for event in events {
@@ -794,7 +845,7 @@ impl Daemon {
                 }
             }
         }
-        Ok(())
+        Ok(read)
     }
 
     fn on_wifi(&mut self) -> io::Result<()> {
@@ -827,32 +878,38 @@ impl Daemon {
         Ok(())
     }
 
-    fn on_frames(&mut self, key: (u32, u16)) -> io::Result<()> {
+    fn on_frames(&mut self, key: (u32, u16)) -> io::Result<usize> {
+        // The link once for the lot: nothing here changes it
+        let link = self
+            .guard
+            .link_by_index(key.0)
+            .filter(|l| !self.joining.contains_key(&l.uuid))
+            .cloned();
+        let practice = link
+            .as_ref()
+            .map_or_else(|| self.early.practice(key.0), |l| l.practice);
+        let own = link.as_ref().and_then(|l| l.own_mac);
+        let kept = self.guard.config.evidence != Evidence::Off && !practice;
+        let looked = self
+            .detectors
+            .iter()
+            .any(|d| d.needs().frames && d.wanted(&self.guard.config));
         // A bounded number each turn, so that a flood cannot keep the rest waiting
-        for _ in 0..64 {
+        for read in 0..FRAMES {
             let Some(socket) = self.packets.get(&key) else {
-                return Ok(());
+                return Ok(read);
             };
             let Some(n) = socket.recv(&mut self.frame)? else {
-                return Ok(());
+                return Ok(read);
             };
             let Some(frame) = parse::frame(&self.frame[..n]) else {
                 continue;
             };
-            let link = self
-                .guard
-                .link_by_index(key.0)
-                .filter(|l| !self.joining.contains_key(&l.uuid));
-            let practice = link.map_or_else(|| self.early.practice(key.0), |l| l.practice);
-            let own = link.and_then(|l| l.own_mac);
             // A name-service answer is kept only when it was sent to this machine
-            if self.guard.config.evidence != Evidence::Off
-                && !practice
-                && (!matches!(frame.body, Body::Names(_)) || Some(frame.dst) == own)
-            {
+            if kept && (!matches!(frame.body, Body::Names(_)) || Some(frame.dst) == own) {
                 self.ring.push(key.0, &self.frame[..n]);
             }
-            let Some(link) = link else {
+            let Some(link) = &link else {
                 // Still being joined: what says who is the router is kept until there is a link
                 if matches!(frame.body, Body::Arp(_) | Body::Dhcp(_) | Body::Advert(_)) {
                     let arp = matches!(frame.body, Body::Arp(_));
@@ -860,20 +917,14 @@ impl Daemon {
                 }
                 continue;
             };
-            if self
-                .detectors
-                .iter()
-                .all(|d| !d.needs().frames || !d.wanted(&self.guard.config))
-            {
-                continue;
+            if looked {
+                self.emit(&Event::Frame {
+                    link,
+                    frame: &frame,
+                });
             }
-            let link = link.clone();
-            self.emit(&Event::Frame {
-                link: &link,
-                frame: &frame,
-            });
         }
-        Ok(())
+        Ok(FRAMES)
     }
 
     fn on_names(&mut self) {
@@ -920,8 +971,8 @@ impl Daemon {
         for uuid in waited {
             self.joined(&uuid);
         }
-        if self.output.watch_due.is_some_and(|due| now() >= due) {
-            self.output.watch(now(), false);
+        if self.output.watch_due.is_some_and(|due| at >= due) {
+            self.output.watch(at, false);
         }
         if self.refresh_at.is_some_and(|t| t <= at) {
             self.refresh();
@@ -931,10 +982,6 @@ impl Daemon {
     /// Milliseconds until something of the guard's own is due, or for ever
     fn timeout(&self) -> i32 {
         let at = Instant::now();
-        let watch = self
-            .output
-            .watch_due
-            .map(|due| at + Duration::from_secs(due.saturating_sub(now())));
         let next = self
             .guard
             .timers
@@ -942,7 +989,8 @@ impl Daemon {
             .map(|t| t.0)
             .chain(self.joining.values().copied())
             .chain(self.refresh_at)
-            .chain(watch)
+            .chain(self.output.watch_due)
+            .chain(self.hold_until)
             .min();
         next.map_or(-1, |t| {
             i32::try_from(
@@ -964,10 +1012,15 @@ impl Daemon {
             Names,
             Frames(u32, u16),
         }
-        let mut sources: Vec<(RawFd, Source)> = vec![
-            (self.bus.as_raw_fd(), Source::Bus),
-            (self.route.as_raw_fd(), Source::Route),
-        ];
+        // While frames and neighbours gather, their sockets are not waited on
+        if self.hold_until.is_some_and(|t| t <= Instant::now()) {
+            self.hold_until = None;
+        }
+        let holding = self.hold_until.is_some();
+        let mut sources: Vec<(RawFd, Source)> = vec![(self.bus.as_raw_fd(), Source::Bus)];
+        if !holding {
+            sources.push((self.route.as_raw_fd(), Source::Route));
+        }
         if let Some(s) = &self.mlme {
             sources.push((s.as_raw_fd(), Source::Wifi));
         }
@@ -980,6 +1033,7 @@ impl Daemon {
         sources.extend(
             self.packets
                 .iter()
+                .filter(|_| !holding)
                 .map(|(&(i, p), s)| (s.as_raw_fd(), Source::Frames(i, p))),
         );
         let mut fds: Vec<libc::pollfd> = sources
@@ -1018,8 +1072,9 @@ impl Daemon {
                     seconds: moved,
                     synced: was_synced,
                 });
-            } else {
+            } else if self.guard.instant.duration_since(self.drifted) >= DRIFT_EVERY {
                 // Slow corrections are not jumps
+                self.drifted = self.guard.instant;
                 c.offset = offset();
                 c.synced |= synced();
             }
@@ -1027,23 +1082,25 @@ impl Daemon {
         if self.bus.has_pending() {
             self.on_bus()?;
         }
+        // The most read from any one socket of those that gather
+        let mut gathered = 0;
         for (i, &(_, source)) in sources.iter().enumerate() {
             if fds[i].revents == 0 {
                 continue;
             }
             let result = match source {
-                Source::Bus => self.on_bus(),
+                Source::Bus => self.on_bus().map(|()| 0),
                 Source::Route => self.on_route(),
-                Source::Wifi => self.on_wifi(),
-                Source::Clock => Ok(()),
+                Source::Wifi => self.on_wifi().map(|()| 0),
+                Source::Clock => Ok(0),
                 Source::Names => {
                     self.on_names();
-                    Ok(())
+                    Ok(0)
                 }
                 Source::Frames(i, p) => self.on_frames((i, p)),
             };
             match (result, source) {
-                (Ok(()), _) => {}
+                (Ok(read), _) => gathered = gathered.max(read),
                 // Without the bus there is nothing to watch
                 (Err(e), Source::Bus) => return Err(e),
                 (Err(e), Source::Frames(i, p)) => {
@@ -1053,21 +1110,12 @@ impl Daemon {
                 (Err(e), _) => eprintln!("net-guard: a source failed: {e}"),
             }
         }
+        if (1..BUSY).contains(&gathered) {
+            self.hold_until = Some(Instant::now() + BATCH);
+        }
         self.timers();
         Ok(())
     }
-}
-
-/// Encrypted DNS on and not paused, as its helper says
-fn dns_encrypted(helper: &str) -> bool {
-    let on = Command::new(helper)
-        .arg("status")
-        .output()
-        .is_ok_and(|o| o.stdout.starts_with(b"on"));
-    on && !Command::new(helper)
-        .arg("paused")
-        .status()
-        .is_ok_and(|s| s.success())
 }
 
 fn run() -> Result<(), String> {
@@ -1152,7 +1200,9 @@ fn run() -> Result<(), String> {
         clock,
         monitor: None,
         monitor_path: env("AMETHYSTORA_NET_GUARD_MONITOR", MONITOR),
-        dns_helper: env("AMETHYSTORA_NET_GUARD_DNS", DNS_HELPER),
+        hold_until: None,
+        refreshed: None,
+        drifted: Instant::now(),
         packets: BTreeMap::new(),
         neighbours,
         joining: HashMap::new(),
