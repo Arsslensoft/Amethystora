@@ -118,5 +118,5 @@ for code, word in ((0, "clean"), (1, "found"), (2, "unscanned"), (40, "unscanned
 PY
 
 # It never touches an app's saved permissions and runs no shell
-grep -vh '^ *#' "${HELPER}" | grep -qE 'flatpak override|"override"|shell=True|os\.system' && fail "it changes permissions or runs a shell"
+grep -qE 'flatpak override|"override"|shell=True|os\.system' <<<"$(grep -vh '^ *#' "${HELPER}")" && fail "it changes permissions or runs a shell"
 echo "test-open-safely: ok"

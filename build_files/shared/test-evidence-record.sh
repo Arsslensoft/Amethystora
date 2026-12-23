@@ -24,7 +24,7 @@ export AMETHYSTORA_VAULT_SSH_SOCKET="${T}/agent.sock"
 [[ "$("${HELPER}" start '../x' >/dev/null 2>&1; echo $?)" != 0 && ! -e "${XDG_DATA_HOME}/amethystora/x" ]] || fail "a name with a path"
 [[ "$("${HELPER}" stop >/dev/null 2>&1; echo $?)" != 0 ]] || fail "stop outside a recording"
 [[ "$("${HELPER}" timestamp 'file:///etc/shadow' >/dev/null 2>&1; echo $?)" == 64 ]] || fail "a server address that is a file"
-"${HELPER}" timestamp | grep -q . || fail "the time-stamp server"
+[[ -n "$("${HELPER}" timestamp)" ]] || fail "the time-stamp server"
 [[ ! -e "${XDG_CONFIG_HOME}/amethystora/record/timestamp-server" ]] || fail "a server chosen as shipped"
 
 # script comes with the developer image (util-linux-script); elsewhere there is nothing to record with
@@ -41,7 +41,7 @@ printf 'echo words-of-the-test\n%q stop\nsleep 20\n' "${HELPER}" |
 [[ "$(stat -c %a "${RECORDS}/case-1")" == 700 ]] || fail "the record is not private"
 grep -q words-of-the-test "${RECORDS}/case-1/sessions/1.log" || fail "the output was not recorded"
 [[ ! -e "${RECORDS}/case-1/recording" ]] || fail "still marked as recording"
-"${HELPER}" verify case-1 | grep -q "Signed" || fail "a fresh record does not check out: $("${HELPER}" verify case-1)"
+[[ "$("${HELPER}" verify case-1)" == *Signed* ]] || fail "a fresh record does not check out: $("${HELPER}" verify case-1)"
 ssh-keygen -Y check-novalidate -n amethystora-record -s "${RECORDS}/case-1/head.sig" <"${RECORDS}/case-1/head" >/dev/null || fail "the signature"
 
 "${HELPER}" export case-1 "${T}/report" >/dev/null
@@ -66,7 +66,7 @@ restore
 "${HELPER}" timestamp http://127.0.0.1:9/tsr >/dev/null
 printf 'exit\n' | SHELL=/usr/bin/bash timeout 90 script -qc "${HELPER} start case-2" /dev/null >"${T}/out" 2>&1 || true
 grep -q "no time stamp" "${T}/out" || fail "a silent server was not said: $(cat "${T}/out")"
-openssl ts -query -in "${RECORDS}/case-2/head.tsq" -text 2>/dev/null | grep -qi "sha256" || fail "the question"
+grep -qi sha256 <<<"$(openssl ts -query -in "${RECORDS}/case-2/head.tsq" -text 2>/dev/null)" || fail "the question"
 (($(stat -c %s "${RECORDS}/case-2/head.tsq") < 100)) || fail "the question carries more than a hash"
 
 # Nothing inside a block of the report ends it
