@@ -1244,7 +1244,8 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   `amethystora-known-hosts` as `KnownHostsCommand`, which prints the keys of `/usr/share/amethystora/ssh/known_hosts`,
   each line with its `# source:`). ssh runs it up to three times a connection and ends the connection if it
   fails, so it **always exits 0**, takes at most 5 ms, and forks `ssh-keygen` only when a file of the account's
-  may name the host; a key any file of the account's holds wins and is not warned about.
+  may name the host; a key any file of the account's holds wins and is not warned about. A file of over 200 lines is
+  left to `grep` and `ssh-keygen`, so that your own saved host costs one `grep` however long the file.
   `test-known-hosts.sh` holds each key to the published fingerprint: add a host only with its published keys.
   `check-code-host-keys.yml` compares them with the hosts' own pages weekly (`check-code-host-keys.sh`), never an image
   build; changing a key is by hand.
