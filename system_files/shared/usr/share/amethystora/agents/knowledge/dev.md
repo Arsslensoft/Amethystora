@@ -53,4 +53,3 @@ Developer image only; elsewhere each answers that it needs it. All run as the pe
 - **Database states.** `ame dev service save|restore|states|drop|branch`: all the person's (only `list` is yours).
   A state is taken before something risky, such as a migration: ask them to run `ame dev service save AS NAME`.
 - **Projects.** `ame dev projects list` says which folders count; `add` and `remove` narrow it.
-
