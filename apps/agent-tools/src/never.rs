@@ -8,7 +8,9 @@
 /// Commands of `ame security` the agent may hand over: those that read, and those that turn protection on.
 /// Anything that loosens it or sends something away is the user's to run.
 const SECURITY_READS: &[&str] =
-    &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories"];
+    &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories",
+    // What only reads this computer's own settings and lists, asked with nothing more
+    "wifi", "trust", "proxy", "checks", "coverage", "erase", "inspect"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "adapter-hold", "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
@@ -103,7 +105,31 @@ const SECURITY_HELPERS: &[(&str, &[&str])] = &[
     ("amethystora-sec-capture", &["capture"]),
     ("amethystora-sec-watch-run", &["watch-run"]),
     ("amethystora-sec-dissect", &["dissect"]),
+    ("amethystora-coverage", &["coverage"]),
+    ("amethystora-advisories", &["advisories"]),
+    ("amethystora-while-away", &["while-away"]),
 ];
+
+/// Whether these words given to a security helper loosen something; None for a program that is not one of them
+fn helper_loosens(program: &str, args: &[String]) -> Option<bool> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let first = args.first().copied();
+    Some(match program {
+        // Its data switch is the person's both ways: browsers then say they are managed
+        "amethystora-browser-policy" => args.iter().any(|word| matches!(*word, "off" | "allow" | "disallow")) || matches!(args.as_slice(), ["privacy", "on"]),
+        "amethystora-ips" => args.contains(&"allow"),
+        "amethystora-dns" => match args.as_slice() {
+            ["off" | "pause", ..] => true,
+            ["on", resolver, ..] => !matches!(*resolver, "quad9" | "mullvad" | "cloudflare" | "google"),
+            _ => false,
+        },
+        "amethystora-mac" => first == Some("off"),
+        "amethystora-private-folder" => !matches!(first, None | Some("status")),
+        "amethystora-quarantine" => !matches!(first, None | Some("list")),
+        "amethystora-ssh-codes" => !matches!(first, None | Some("status")),
+        _ => return None,
+    })
+}
 
 /// The services that protect this computer, by how their units' names start
 const PROTECTION_UNITS: &[&str] = &[
@@ -316,6 +342,31 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if let Some((_, recipe)) = SECURITY_HELPERS.iter().find(|(name, _)| *name == program) {
         let words: Vec<&str> = recipe.iter().copied().chain(argv[1..].iter().map(String::as_str)).collect();
         return security_refusal(&words);
+    }
+    // A saved Wi-Fi network's and a tool's settings are changed by the person alone, however the helper is reached
+    if (program == "amethystora-wifi" && !matches!(argv.get(1).map(String::as_str), None | Some("list" | "report")))
+        || (program == "amethystora-net-config" && argv.get(1).map(String::as_str) != Some("list"))
+    {
+        return Some("changing a saved network or a tool's settings is the user's: name the command, and they run it".into());
+    }
+    // What the other `ame security` helpers loosen, or undo of a finding, by their own names: only their reads and what
+    // tightens pass, as the recipes that run them
+    if let Some(loosens) = helper_loosens(program, &argv[1..]) && loosens {
+        return Some("it loosens a protection, or releases what was held back: name the command, and the user runs it".into());
+    }
+    // The read-before-you-run helper by its own name, as the recipes that run it
+    if program == "amethystora-sec-inspect" {
+        let words: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+        match words.as_slice() {
+            ["dir", rest @ ..] => {
+                let recipe: Vec<&str> = std::iter::once("inspect").chain(rest.iter().copied()).collect();
+                return security_refusal(&recipe);
+            }
+            _ => return security_refusal(&["inspect-script"]),
+        }
+    }
+    if program == "amethystora-open-safely" {
+        return Some("opening an untrusted file runs an app on it: the user does it, with Open safely in Files".into());
     }
     if program == "amethystora-local-ca" && argv.get(1).map(String::as_str) != Some("list") {
         return Some("which certificate authorities are expected here is the user's to say".into());
@@ -749,6 +800,7 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         }
         // rr runs the program it is given, and replays it in gdb: as the debuggers themselves
         ["dev", "record" | "replay", ..] => Some("recording and replaying a program is the user's: a debugger runs whatever it is given".into()),
+        ["apps", "open-safely", ..] => Some("opening an untrusted file runs an app on it: the user does it, with Open safely in Files".into()),
         ["system", "try-image", ..] => Some("trying another system image downloads it and makes a disk as root: the user runs it".into()),
         // The hold on package installs: turning it off loosens a protection, and passing a secret of the Vault into an install is the person's
         ["dev", "install-guard", rest @ ..] if rest.iter().any(|word| *word == "off" || word.starts_with("--with-token")) => {
@@ -790,16 +842,34 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
-        // Asking before apps connect: turning it on tightens; turning it off and taking an answer back are the person's, and
-        // so is reading the list, which is a month of the hosts they reached and would go to the agent's provider
+        // Asking before apps connect: turning it on tightens; turning it off, taking an answer back, and reading what
+        // each app reached (the person's own record, in a file of root's by design) are the person's
         ["ask-before-connect", "watch" | "ask"] | ["settings", "connect-ask", "watch" | "ask"] => true,
+        ["wifi", "list"] | ["advisories", "--json"] => true,
+        ["while-away", "last"] | ["record", "list"] | ["record", "verify"] | ["record", "verify", _] => true,
+        // A folder read for what it would run, running nothing
+        ["inspect", rest @ ..] => rest.iter().all(|word| *word == "--json" || !word.starts_with('-')),
+        // A download checked against what is beside it: asking a key server or GitHub about it sends something
+        ["verify", rest @ ..] => !rest.iter().any(|word| word.starts_with("--fetch-key") || word.starts_with("--repo")),
         _ => false,
     };
     if allowed {
-        None
-    } else {
-        Some("this security command does not turn protection on: the agent names it, and the user runs it".into())
+        return None;
     }
+    Some(match args {
+        ["network", "list" | "forget" | "evidence", ..] | ["ask-before-connect", "list" | "forget", ..] => {
+            "the networks, the proof kept and what apps reached are the user's: name the command, and they run it; state network says what is on"
+        }
+        ["network", "check" | "drill", ..] => "it contacts servers or sets off the guard: the user runs it; state network says what the guard has found",
+        ["capture" | "watch-run" | "test-browser" | "drill", ..] => {
+            "it runs a program out of the agent's checks: the user runs it in their terminal; ame security inspect reads a folder without running it"
+        }
+        ["dissect" | "inspect-script", ..] => "it fetches or opens a file from outside: name the command, and the user runs it",
+        ["freeze" | "record" | "erase", ..] => "it collects, records or destroys what is on this computer: the user runs it, in their terminal",
+        ["verify", ..] => "asking a key server or GitHub about a file sends something: run ame security verify without --fetch-key and --repo, or the user runs it",
+        _ => "this security command does not turn protection on: the agent names it, and the user runs it",
+    }
+    .into())
 }
 
 #[cfg(test)]
@@ -842,6 +912,11 @@ mod tests {
             "ame security pin-router add Home",
             "ame security vpn-routes off",
             "ame security lookalike say",
+            "ame security lookalike forget all",
+            "ame security lookalike allow example.org",
+            "ame dev https --open-home -- curl example.org",
+            "ame security capture --open-home -- make",
+            "ame dev try --with-token TOKEN=npm https://github.com/a/b",
             "/usr/libexec/amethystora-net-hold off",
             // Each helper as the recipe that runs it, and a protection's unit as the protection
             "/usr/libexec/amethystora-network guard off",

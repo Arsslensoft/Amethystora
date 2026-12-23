@@ -68,7 +68,7 @@ def main(argv):
         print(printable(status.stderr[-2000:]).rstrip(), file=sys.stderr)
         return status.returncode
     print()
-    print(_("Nothing of it was run. To open it with no network and no home: ame security open-safely FILE"))
+    print(_("Nothing of it was run. To open it with no network and no home: ame apps open-safely FILE"))
     return 0
 
 

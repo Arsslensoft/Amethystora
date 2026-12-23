@@ -24,6 +24,11 @@ pub mod sandbox;
 pub mod secrets;
 pub mod server;
 pub mod state;
+/// A test of never.rs against the just files, here for the tests' reading of the checkout
+#[cfg(test)]
+mod recipe_helpers;
+pub mod state_developer;
+pub mod state_network;
 pub mod text;
 
 pub const IMAGE_INFO: &str = "/usr/share/amethystora/image-info.json";

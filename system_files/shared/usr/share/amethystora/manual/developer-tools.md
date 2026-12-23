@@ -24,7 +24,7 @@ ame dev secrets off
 
 A commit that adds a private key, or a key or token of a service whose keys can be told apart (AWS, GitHub, GitLab,
 Slack, Stripe, Google, OpenAI, Anthropic and others), is stopped. It names the file and the line, never the value.
-The repository's own hooks still run.
+The repository's own hooks still run. [Control](control.md)'s **System** page has the same switch.
 
 - `ame vault password add NAME` keeps the value in the Vault, and `ame vault run NAME -- COMMAND` hands it to a program.
 - A test value: put `amethystora-allow-secret` in a comment on its line, or run the `ame dev secrets allow ...` line
@@ -85,6 +85,8 @@ It samples your own program only. `--keep` keeps perf's data beside the page.
 When a program of one of your projects crashes, the clock's pill names it, with the top of its stack, the stack trace
 and a debugger one click away.
 
+[Control](control.md)'s **System** page turns the card off and on too.
+
 ```bash
 ame dev crash off                     # or on
 ame dev crash last                    # the crashes still known
@@ -106,3 +108,6 @@ history, and the clipboard's **Make a new copy** offers **Decode** the same way.
 
 `ame dev service save db before-migration` keeps a database as it is, and `restore` brings it back:
 [Services for a project](dev-services.md#saved-states).
+
+See also: [Virtual machines and tools on demand](dev-tools.md), [Projects
+containers and your phone](dev-projects.md).,

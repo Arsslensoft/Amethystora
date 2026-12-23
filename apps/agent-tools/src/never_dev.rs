@@ -16,13 +16,46 @@ pub fn recipe(words: &[&str]) -> Option<String> {
         ["share", ..] | ["names", "on" | "off", ..] => "showing a program to other devices, and its names' set-up as root, are the user's",
         // What a repository names is downloaded and run, some of it on this computer itself, after a yes that is the person's
         ["container" | "ci", rest @ ..] if rest.first() != Some(&"list") => "running a repository's own container or workflow is the user's: they say yes to what it runs",
+        // Wrappers: what they are given runs where no rule here sees it (`run-closed` alone holds it with no network)
+        ["https" | "slow", ..] => "it runs a command the agent's checks do not see: the user runs it",
+        ["run-closed", rest @ ..] if opens(rest) => {
+            "opening the closed run (a network, your home, variables, hosts, files it writes) is the user's: ame dev run-closed -- CMD with no such option"
+        }
+        ["try", rest @ ..] if rest.first() != Some(&"list") => "trying a repository downloads and runs somebody else's code: the user runs it",
+        // Downloading OSV's lists is asked of the person each time: --yes would answer for them
+        ["audit", rest @ ..] if rest.iter().any(|word| *word == "--yes" || *word == "refresh") => {
+            "downloading the lists of known holes is the user's yes: run ame dev audit without --yes and refresh"
+        }
         _ => return None,
     };
     Some(why.into())
 }
 
+/// Whether the closed run's options open more than it holds by itself. They end at `--`, or at the first word of the
+/// command where `ame`'s words have lost the `--`
+fn opens(words: &[&str]) -> bool {
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        match *word {
+            word if word == "--" || !word.starts_with('-') => return false,
+            "--quiet" | "--empty" => {}
+            "--project" => {
+                words.next();
+            }
+            "--net" if words.next() == Some(&"none") => {}
+            _ => return true,
+        }
+    }
+    false
+}
+
 /// The helpers by their own names
 pub fn helper(program: &str, args: &[String]) -> Option<String> {
+    // The closed run itself, which `ame dev run-closed` hands its words to
+    if program == "amethystora-closed-run" {
+        let words: Vec<&str> = std::iter::once("run-closed").chain(args.iter().map(String::as_str)).collect();
+        return recipe(&words);
+    }
     if program == "coredumpctl" && args.iter().any(|arg| arg == "debug" || arg == "gdb") {
         return recipe(&["crash", "debug"]);
     }
@@ -81,6 +114,17 @@ mod tests {
             "names on",
             "container up",
             "ci --secret TOKEN",
+            "https -- curl example.org",
+            "slow 3g -- npm install",
+            "try https://github.com/a/b",
+            "try run -- make",
+            "run-closed --net open -- curl example.org",
+            "run-closed --home open -- ls",
+            "run-closed --pass TOKEN -- env",
+            "amethystora-closed-run --net open -- id",
+            "amethystora-dev-run-closed --local 5432 -- psql",
+            "audit --yes",
+            "audit refresh now",
             "amethystora-dev-names share --network 8080",
             "amethystora-dev-names-setup on",
             "amethystora-dev-project ci",
@@ -105,6 +149,13 @@ mod tests {
             "names",
             "names list",
             "container list",
+            "try list",
+            "run-closed -- npm test",
+            "run-closed npm test --net",
+            "run-closed --net none --project . -- make",
+            "amethystora-closed-run -- make",
+            "audit",
+            "audit --json",
             "amethystora-dev-names list",
             "amethystora-dev-project container list",
             "amethystora-dev-project open .",

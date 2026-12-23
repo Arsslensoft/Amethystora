@@ -79,3 +79,6 @@ once each time you connect to it, and that server may pass the question on. `ame
 
 It sees what reaches this computer. An attacker who only listens, without sending anything, is not seen by any of this:
 use a VPN on networks you do not trust.
+
+See also: [On the network](network-security.md), [Is this network safe?](network-check.md),
+[Ask before apps connect](outbound.md), [Do the alarms work?](alarm-drills.md), [Records and erasing](evidence.md).

@@ -60,3 +60,6 @@ A firmware update changes those too, so it says that something changed, not who 
 
 Nothing runs while the screen is locked. The journal and the battery's history are read once at the unlock, as your own
 account: an account that cannot read the system's journal is told less.
+
+See also: [Running code you do not trust](untrusted-code.md), [Checking a download](security-downloads.md),
+[Records and erasing](evidence.md).

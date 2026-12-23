@@ -79,8 +79,14 @@ files), marked **Draft**, with the agent's sample of what it will print. Its car
 Nothing stays until you say so, and the agent can never give a draft anything: **Keep** asks you in a terminal what each permission is for,
 as for any plugin, and an administrator approves.
 
+The buttons are commands: `ame plugin draft FOLDER` (what the agent runs to show one), `ame plugin keep ID`, `ame plugin change ID`,
+`ame plugin discard ID`, `ame plugin try ID` (one run in its sandbox, printing what the top bar would be given) and
+`ame plugin remove-agent-made`.
+
 [Control](control.md), **Desktop**, lists *Made by the agent*: every plugin and draft it wrote, when, and where it shows, each with **Fix**,
 **Pause** or **Remove**, and **Remove all**. Nothing piles up behind your back.
+
+`ame desktop plugins off` draws nothing any plugin or script shows, until `ame desktop plugins on`.
 
 ## When one stops itself
 

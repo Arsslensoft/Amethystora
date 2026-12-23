@@ -11,6 +11,7 @@
 #   amethystora-net-hold switch NAME on|off [ARG...]   pin-router, vpn-routes, tunnel, lookalike (root; what
 #                                         `amethystora-hardening set` runs)
 #   amethystora-net-hold in-use NAME      exit 0 when NAME still has something to hold
+#   amethystora-net-hold status --json    home network or not, and the tunnel up or not (as the user)
 #   amethystora-net-hold ask NAME [ON|OFF] [NETWORK]   the `ame security` commands, as the user
 #                                         (wifi-protect NAME [off] is `ame security wifi protect`)
 #   amethystora-net-hold pause            ten minutes for the network's login page, and nothing else
@@ -871,6 +872,20 @@ ask() {
     esac
 }
 
+# For a program (the agent's state), as the user: whether this network is one named home, and whether the tunnel is
+# up. No name, no address
+status_json() {
+    local home=false connected=false tunnel=false up=false links
+    links="$(uplinks)"
+    [[ -z "${links}" ]] || connected=true
+    [[ "$(tunnel_state)" != home ]] || home=true
+    if tunnel_on; then
+        tunnel=true
+        ! tunnel_up || up=true
+    fi
+    printf '{"home":%s,"connected":%s,"tunnel":{"on":%s,"up":%s}}\n' "${home}" "${connected}" "${tunnel}" "${up}"
+}
+
 # --- Command line -----------------------------------------------------------------------------------------------
 
 # Who is asking through pkexec or sudo
@@ -878,6 +893,10 @@ CALLER="${PKEXEC_UID:-${SUDO_UID:-}}"
 
 case "${1:-}" in
     ask) [[ $# -ge 2 && $# -le 4 ]] || usage; shift; ask "$@" ;;
+    status)
+        [[ "${2:-}" == --json && $# == 2 ]] || usage
+        status_json
+        ;;
     in-use)
         need_root
         case "${2:-}" in

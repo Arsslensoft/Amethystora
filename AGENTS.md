@@ -605,7 +605,14 @@ potion-base-8M (Model2Vec, MIT), whose tokenizer and safetensors reader are in t
 model's own output (`tests/model-reference.jsonl`). `apps/agent-tools/tests/golden.tsv` is asked of the
 image's index by `20-tests.sh` (cargo's golden test skips in the apps layer, which has no manual, and asks them of the
 source tree's own index when run in a checkout), at recall@3 of at least 0.9: add a question
-when you add a page an agent should find. `/usr/libexec/amethystora-doctor` (`ame system doctor`, `state
+when you add a page an agent should find. **A new command, switch or unit is documented in the same change**: in the
+manual; in the agent's skills (`references/security.md`, `references/developer.md`) or knowledge (a playbook when people
+will ask what it makes them ask; `commands.md` for the desktop's own); in the `state` tool where it has a state (a
+projection of its helper, problems first, no network name, host, address or secret); in `never.rs` (what only reads
+allowed, the rest refused by name and by the helper's path, which `recipe_helpers.rs` derives from the just
+files); and in `golden.tsv`. `build_files/shared/check-documented.py` (from `20-tests.sh`) fails on a recipe no manual
+page or no skill or knowledge page names, a security key and a `state` topic the agent's pages do not name.
+`/usr/libexec/amethystora-doctor` (`ame system doctor`, `state
 health`) is the read-only health check outside security, about ten seconds, no password.
 
 Updates, Security and Logs offer **Ask the agent** where something failed, while the features are on

@@ -113,3 +113,6 @@ Only that program is slow. `--port` names a service of this computer it should r
 `ame dev https`, `ame dev slow` and `ame security capture` hold the program as above. When it needs a file of yours
 (a setting in your home, a client certificate elsewhere), `--open-home` lets it read your home, with keys and logins
 still hidden.
+
+See also: [Developer mode](developer.md), [Untrusted files and known holes](security-tools.md),
+[Checking a download](security-downloads.md), [The security lab](security-lab.md).

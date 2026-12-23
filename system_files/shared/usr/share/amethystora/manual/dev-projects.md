@@ -100,3 +100,5 @@ the command runs. With one paired phone connected
 A QR code shows the link. The firewall asks an administrator, and closes when the command ends, however it ends, or when
 the network changes. It is plain HTTP: your phone does not trust this computer's certificates. Django needs the address in
 `ALLOWED_HOSTS`, Next.js in `allowedDevOrigins`; the command says so when it sees them.
+
+See also: [Developer mode](developer.md), [Databases and ports](dev-services.md).

@@ -9,6 +9,7 @@ the crash card.
 AMETHYSTORA_DEV_LIB (where projects.py is) is for build_files/shared/test-dev-clean.sh."""
 
 import gettext
+import json
 import os
 import sys
 
@@ -24,6 +25,10 @@ def clean(text):
 
 
 def main(argv):
+    if argv == ["list", "--json"]:
+        # For a program (the agent's state): the folders added, without the walk that finds every project
+        print(json.dumps({"narrowed": projects.narrowed()}))
+        return 0
     if argv in ([], ["list"]):
         narrow = projects.narrowed()
         if narrow:

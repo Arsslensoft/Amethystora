@@ -104,3 +104,5 @@ downloads the image again. `ame lab network remove` removes the boxes' network.
 NAME`) and the dates. In a box there is no network but the other boxes.
 
 **Can a room reach a server on my own computer?** No. Test it from a box, or from a second machine.
+
+See also: [Running code you do not trust](untrusted-code.md).

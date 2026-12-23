@@ -168,3 +168,27 @@ run a stranger's project without it reading my ssh keys	manual/untrusted-code#*|
 try a pull request safely	manual/untrusted-code#*|knowledge/dev#*
 stop npm install from stealing my tokens	manual/untrusted-code#*|knowledge/dev#*
 see the https requests my program sends	manual/untrusted-code#*|knowledge/dev#*
+one app cannot connect since I changed something in security	playbook/cannot-connect#*|manual/outbound*|knowledge/by-design#an-apps-connection*
+nothing loads on the hotel wifi since I turned the tunnel on	playbook/cannot-connect#*|manual/network-security#the-tunnel-away-from-home*|ame/security/tunnel
+send everything through my vpn when I am away from home	manual/network-security#the-tunnel-away-from-home*|ame/security/tunnel
+my computer says the router at home was replaced	manual/network-security#the-router-at-home-pinned*|ame/security/pin-router|playbook/is-somebody-in-the-middle#*
+stop a network from routing around my vpn	manual/network-security#vpn-routes-first*|ame/security/vpn-routes|setting/NET_ROUTES
+warn me about a fake website that looks like my bank	manual/network-security#lookalike-sites*|ame/security/lookalike|setting/NET_LOOKALIKE
+i think someone is sniffing my connection, a man in the middle	playbook/is-somebody-in-the-middle#*|manual/network-guard#*
+i think my computer has been hacked, what do i do	playbook/broken-into#*
+is this script from the internet safe to run	playbook/is-it-safe#*|manual/untrusted-code#look-before-you-run*|ame/security/inspect-script
+take apart a downloaded file without running it	manual/untrusted-code#look-before-you-run*|ame/security/dissect|playbook/is-it-safe#*
+what would this repository run by itself on my computer	manual/untrusted-code#look-before-you-run*|ame/security/inspect|playbook/is-it-safe#*
+record which files and hosts a program touches	manual/untrusted-code#see-what-it-does*|ame/security/watch-run
+capture only the packets of one program	manual/untrusted-code#see-what-it-does*|ame/security/capture
+what happened on my computer while it was locked	manual/security-tools#while-you-were-away*|ame/security/while-away
+collect evidence before restarting because something odd is going on	manual/evidence#freeze-what-happened*|ame/security/freeze|playbook/broken-into#*
+solve a hacking challenge in a box with no network	manual/security-lab#challenge-boxes*|ame/lab/box|skill/amethystora/developer#the-security-lab*
+run a malware sample in a machine with no network card	manual/security-lab#a-machine-with-no-network*|ame/lab/vm
+a penetration test that may only reach the client addresses	manual/security-lab#engagement-rooms*|ame/lab/room
+the network the lab challenge boxes share	manual/security-lab*|ame/lab/network
+delete the security lab images to free space	manual/security-lab#removing-it*|ame/lab/remove
+check my project dependencies for known vulnerabilities	manual/developer#known-holes-in-a-project*|ame/dev/audit
+which command fixes the printer when something is wrong	manual/troubleshooting#*|ame/system/printer|knowledge/commands#*
+can the agent tell what is blocking my network	skill/amethystora-tools*|manual/ai-agent*|playbook/cannot-connect#*
+which dev services and machines do i have set up	skill/amethystora/developer*|manual/dev-services*|manual/dev-tools*|knowledge/dev#*

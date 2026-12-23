@@ -370,3 +370,5 @@ yours, can make the computer look up `paypa1.com` and see that it was refused: i
 login for `paypal.com`. It has to try each site it wants to know about, but it needs no domain of its own. If that
 matters more to you than being stopped, use `say`, which changes nothing a page could see. Nothing is held while more
 than one person's account is logged in or kept running (lingering), so that no one can ask this about another's Vault.
+
+See also: [The network guard](network-guard.md).

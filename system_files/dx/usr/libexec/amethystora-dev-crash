@@ -204,6 +204,12 @@ def switch(word):
 def main(argv):
     action = argv[0] if argv else "status"
     pid = None
+    if argv == ["last", "--json"]:
+        # For a program (the agent's state): the card's switch, and the crashes of projects' programs, never a command line
+        asked = subprocess.run(["gsettings", "get", SCHEMA, "crash-card"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        card_on = asked.stdout.strip() == "true" if asked.returncode == 0 else None
+        print(json.dumps({"card": card_on, "crashes": [described(entry, top) for entry, top in ours()[:5]]}))
+        return 0
     if len(argv) == 2 and action in ("trace", "debug", "card") and argv[1].isdigit() and 0 < int(argv[1]) < 2**31:
         pid = int(argv[1])
     elif len(argv) > 1:
