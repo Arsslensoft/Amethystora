@@ -26,7 +26,7 @@ listeners=()
 cleanup() {
     for pid in "${listeners[@]}"; do kill "${pid}" 2>/dev/null || true; done
     chmod -R u+w "${H}" 2>/dev/null || true
-    rm -rf "${H}"
+    rm -rf "${H}" "${XDG_RUNTIME_DIR:?}/closed-test.$$"
     rmdir "${BASE}" 2>/dev/null || true
     [[ ${MADE_VAR_LIB} == false ]] || rmdir /var/lib 2>/dev/null || true
 }
@@ -152,6 +152,14 @@ held --trace "${H}/trace" -- sh -c "cat '${H}/.ssh/id_ed25519' >/dev/null 2>&1; 
 /usr/libexec/amethystora-agent-tools closed trace-summary --trace "${H}/trace" --project "${P}" --json "${H}/summary.json" >/dev/null
 jq -e '([.secrets[] | tostring | select(contains("id_ed25519"))] | length >= 1) and ([.programs[] | tostring | select(contains("true"))] | length >= 1)' \
     "${H}/summary.json" >/dev/null || fail "the record misses the key that was asked for: $(cat "${H}/summary.json")"
+
+# A file handed in read-only from the memory folder, as ame dev https hands its authority: readable there, never writable
+given="${XDG_RUNTIME_DIR}/closed-test.$$"
+mkdir -p "${given}"
+echo authority >"${given}/ca.pem"
+[[ "$(held --ro "${given}/ca.pem" -- cat "${given}/ca.pem")" == authority ]] || fail "--ro: a file of the memory folder did not arrive"
+held --ro "${given}/ca.pem" -- sh -c "echo other >>'${given}/ca.pem'" 2>/dev/null && fail "--ro: a read-only file was written"
+[[ "$(cat "${given}/ca.pem")" == authority ]] || fail "--ro: the file changed"
 
 if [[ -x /usr/bin/pasta && -e /dev/net/tun ]]; then
     # A network of its own: this computer only for the ports asked for
