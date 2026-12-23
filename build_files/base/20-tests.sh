@@ -6291,6 +6291,15 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
     done
 bash /ctx/build_files/shared/test-dev-services.sh
 bash /ctx/build_files/shared/test-gpu-compute.sh
+# The developer image's commands answer on this one in one line, and what a feature needs beyond the image is fetched only after a yes,
+# checked against a pinned digest, checksum or the project's signature (amethystora-fetch, amethystora-image-signed)
+test -x /usr/libexec/amethystora-dx-only
+test -x /usr/libexec/amethystora-fetch
+test -x /usr/libexec/amethystora-image-signed
+for recipe in dev::vm dev::record dev::replay dev::tools system::try-image; do
+    ame --show "${recipe}" >/dev/null
+done
+bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /ctx/system_files/dx/usr/libexec /usr/share/amethystora/fetch /ctx/system_files/dx/usr/share/amethystora/fetch
 # Looking for updates without installing them (amethystora-update-check): what it finds against stand-ins, an update
 # that waits for the look rather than failing beside it, and a look the person at the machine starts without a password
 bash /ctx/build_files/shared/test-update-check.sh
