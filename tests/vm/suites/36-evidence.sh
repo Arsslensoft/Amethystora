@@ -52,7 +52,7 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
 
     if [[ "${DX}" != true ]]; then
         skip "the developer image's tools: this is not that image"
-        out="$(session_terminal -- ame security freeze)"
+        out="$(session_terminal 120 -- ame security freeze)"
         [[ "${out}" == *"developer image"* ]] && ok "a developer command says which image it needs" || not_ok "the refusal" "${out}"
         finish
     fi
@@ -66,7 +66,7 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     check "the processes and connections are in it" test -s "${BUNDLE}/processes.jsonl" -a -s "${BUNDLE}/network/sockets.txt"
     grep -q '"failed": \[\]' "${BUNDLE}/summary.json" && ok "everything was collected" || not_ok "parts were not collected" "$(cat "${BUNDLE}/summary.json")"
 
-    out="$(session_terminal 'Recording into' $'echo vmlab-record\rame security record stop\r' -- ame security record start vmlab)"
+    out="$(session_terminal 120 'Recording into' $'echo vmlab-record\rame security record stop\r' -- ame security record start vmlab)"
     same "a recording ends from inside" "$?" 0
     check "it checks out" runuser -u "${TEST_USER}" -- env HOME="${HOME_TEST}" /usr/libexec/amethystora-evidence-record verify vmlab
     check "what was shown is in it" grep -q vmlab-record "${HOME_TEST}/.local/share/amethystora/records/vmlab/sessions/1.log"
