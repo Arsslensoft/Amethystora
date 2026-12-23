@@ -1058,10 +1058,10 @@ network-daemons ACTION="":
 sends:
     @/usr/libexec/amethystora-sends
 
-# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, and their fix
+# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, their fix, and protect
 [positional-arguments]
-wifi ACTION="" NAME="":
-    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; *) echo "usage: ame security wifi [fix NAME]" >&2; exit 64 ;; esac
+wifi ACTION="" NAME="" STATE="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; protect) /usr/libexec/amethystora-net-hold ask wifi-protect "${2:-}" "${3:-}" ;; *) echo "usage: ame security wifi [fix NAME | protect NAME [off]]" >&2; exit 64 ;; esac
 
 # Every certificate authority this computer and your apps trust beyond what the image ships
 trust:

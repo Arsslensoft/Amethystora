@@ -377,6 +377,17 @@ grep -q '^apply disconnect ' <<<"$(calls)" || fail "leaving from a notice did no
 "${HOLD}" switch lookalike on && [[ -f "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold on"
 "${HOLD}" switch lookalike off && [[ ! -e "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold off"
 
+# `ame security wifi protect` goes through the guard's one helper, and takes "off" or nothing
+printf '#!/usr/bin/bash\necho "sudo $*" >>"${STATE}/calls"\n' >"${T}/bin/sudo"
+chmod +x "${T}/bin/sudo"
+forget
+"${HOLD}" ask wifi-protect Home off || fail "wifi protect off"
+grep -q "^sudo .*net-guard-apply protect ${HOMEWIFI} off$" <<<"$(calls)" || fail "wifi protect off asked: $(calls)"
+forget
+"${HOLD}" ask wifi-protect Home sideways 2>/dev/null && fail "wifi protect took sideways"
+[[ -z "$(calls)" ]] || fail "a refused wifi protect did: $(calls)"
+rm "${T}/bin/sudo"
+
 # --- Lookalike names, held ------------------------------------------------------------------------------------------
 
 # A stand-in Vault and a stand-in resolved: what is held, what passes, and how long it takes

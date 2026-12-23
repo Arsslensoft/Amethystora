@@ -610,7 +610,7 @@ ask() {
             ;;
         wifi-protect)
             # `ame security wifi protect NAME [off]`
-            [[ -n "${action}" ]] || { echo "Which network? ame security wifi protect NAME [off]" >&2; return 64; }
+            [[ -n "${action}" && "${network}" == @(|off) ]] || { echo "Which network? ame security wifi protect NAME [off]" >&2; return 64; }
             spec="$(uuid_named "${action}")" || return 1
             if [[ "${network}" == off ]]; then
                 sudo "${APPLY}" protect "${spec}" off
