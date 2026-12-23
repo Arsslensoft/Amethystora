@@ -34,8 +34,11 @@ FIRMWARE_PCRS = ("0", "1", "2", "7", "14")
 SYSTEM_PCRS = ("4", "8", "9")
 USB_FOUND = re.compile(r"^usb ([0-9.-]+): New USB device found")
 USB_PRODUCT = re.compile(r"^usb ([0-9.-]+): Product: (.*)$")
-MATCHES = ["_TRANSPORT=kernel", "+", "_SYSTEMD_UNIT=systemd-logind.service", "+", "_EXE=/usr/libexec/gdm-session-worker", "+",
-           "_UID=0", "SYSLOG_IDENTIFIER=amethystora-adapter-hold"]
+# What journalctl is asked for, narrowed by it to the messages counted, so that a long lock is read whole and at once
+MATCHES = (["--grep=New USB device found|^usb [0-9.-]+: Product: |^PM: suspend exit|^Lid opened|authentication failure",
+            "--case-sensitive=yes", "_TRANSPORT=kernel", "+", "_SYSTEMD_UNIT=systemd-logind.service", "+",
+            "_EXE=/usr/libexec/gdm-session-worker"],
+           ["_UID=0", "SYSLOG_IDENTIFIER=amethystora-adapter-hold"])
 MOST_ENTRIES = 20000
 
 
@@ -80,17 +83,18 @@ def boot_id():
 
 def journal(since):
     """The entries since, of the kernel, logind, the login screen and the adapter guard, or [] when this account reads none."""
-    out = subprocess.run(["journalctl", "--quiet", "--no-pager", "--output=json", f"--since=@{since}",
-                          "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,_EXE,SYSLOG_IDENTIFIER,_UID",
-                          f"--lines={MOST_ENTRIES}", *MATCHES], capture_output=True, text=True, errors="replace", timeout=30)
     entries = []
-    for line in out.stdout.splitlines():
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict) and isinstance(entry.get("MESSAGE"), str):
-            entries.append(entry)
+    for matches in MATCHES:
+        out = subprocess.run(["journalctl", "--quiet", "--no-pager", "--output=json", f"--since=@{since}",
+                              "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,_EXE,SYSLOG_IDENTIFIER,_UID",
+                              f"--lines={MOST_ENTRIES}", *matches], capture_output=True, text=True, errors="replace", timeout=30)
+        for line in out.stdout.splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and isinstance(entry.get("MESSAGE"), str):
+                entries.append(entry)
     return entries
 
 
