@@ -285,6 +285,12 @@ if [[ -x /usr/libexec/amethystora-plugin-host ]]; then
         | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' 2>/dev/null)
 fi
 
+# The developer image's tools that hold what is not trusted: nothing goes out unless a command is run, and only to what it names
+if [[ -x /usr/libexec/amethystora-closed-run ]]; then
+    row closed-tools off "$(gettext "Trying what you do not trust")" \
+        "$(gettext "Only when you run one of these: ame security inspect-script fetches the one address you give it, ame dev try fetches the pull request from the site in its address with your own git login, and ame dev https fetches the proxy from Docker Hub the first time, after asking. What a command you run held then contacts is its own.")" ""
+fi
+
 if command -v firefox >/dev/null; then
     row firefox on "$(gettext "Firefox")" \
         "$(gettext "Firefox has its own settings for what it sends, under Privacy & Security in its settings.")" \

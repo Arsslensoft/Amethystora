@@ -47,3 +47,11 @@ install-guard ACTION="status":
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-dev-install-guard ]] || exec /usr/libexec/amethystora-dx-only "ame dev install-guard"
     exec /usr/libexec/amethystora-dev-install-guard "$@"
+
+# Read your own program's HTTPS for one run: -- COMMAND with a proxy made for it, or --keys with its TLS keys in the capture (developer image)
+[no-cd]
+[positional-arguments]
+https *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-https ]] || exec /usr/libexec/amethystora-dx-only "ame dev https"
+    exec /usr/libexec/amethystora-dev-https "$@"
