@@ -7,14 +7,15 @@
 
 /// Commands of `ame security` the agent may hand over: those that read, and those that turn protection on.
 /// Anything that loosens it or sends something away is the user's to run.
-const SECURITY_READS: &[&str] = &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends"];
+const SECURITY_READS: &[&str] =
+    &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
     "block-xwayland", "blocked-modules", "bluetooth-privacy", "brew-attestations", "browser", "failed-logins", "firewall",
     "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "mac",
     "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "plugin-approval", "ransomware", "signed-updates", "ssh-settings",
-    "time", "usb", "virtual-input", "vscodium-extensions", "walk-away",
+    "time", "usb", "virtual-input", "vscodium-extensions", "walk-away", "while-away",
 ];
 
 /// Programs that run other code the list cannot see
@@ -57,6 +58,8 @@ const PATHS: &[&str] = &[
     "amethystora-vault", "org.amethystora.vault", "/run/amethystora/vault", "/var/lib/amethystora/vault",
     // ...and its helpers for git and docker, which hand a password to whoever asks while the vault is open
     "git-credential-amethystora", "docker-credential-amethystora",
+    // Erasing a drive, and freezing what is on the machine (which reads every account's and, asked to, memory), are a person's
+    "amethystora-erase", "amethystora-freeze",
     // The plugin system's root helper and its polkit actions, in any spelling (plans/done/PLAN-plugins.md): installing and widening are a person's
     "amethystora-plugin-root", "org.amethystora.plugins",
     // A plugin's change goes through the agent's tools without the agent's level (the plugin host asks, for what the plugin was granted):
@@ -1268,5 +1271,15 @@ mod tests {
             assert_eq!(refusal(&argv(words)), None, "{words}");
         }
         assert!(refusal(&[]).is_some());
+    }
+
+    #[test]
+    fn erasing_and_freezing_are_a_persons() {
+        for words in ["ame security erase /dev/sdb", "ame security freeze --memory", "ame security freeze",
+            "/usr/libexec/amethystora-erase /dev/sdb", "/usr/libexec/amethystora-freeze collect"]
+        {
+            assert!(refusal(&argv(words)).is_some(), "{words}");
+        }
+        assert!(refusal(&argv("ame security advisories")).is_none());
     }
 }
