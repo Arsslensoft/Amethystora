@@ -4309,6 +4309,8 @@ HELPER=/usr/libexec/amethystora-charge-limit bash /ctx/build_files/shared/test-c
 bash /ctx/build_files/shared/test-vault-keep.sh
 bash /ctx/build_files/shared/test-start-from-backup.sh
 bash /ctx/build_files/shared/test-backup-other.sh
+# The backup keeps game saves and not the games, and brings an account's old list up to it
+bash /ctx/build_files/shared/test-backup-excludes.sh
 for helper in amethystora-vault-keep amethystora-charge-limit amethystora-backup-pair amethystora-backup-secret amethystora-backup-recovery \
     amethystora-backup-store amethystora-backup-other amethystora-backup-other-ready amethystora-start-from-backup; do
     test -x "/usr/libexec/${helper}"

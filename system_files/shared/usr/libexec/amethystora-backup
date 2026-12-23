@@ -58,6 +58,7 @@ read -r -a PATHS <<<"${AMETHYSTORA_BACKUP_PATHS:-${HOME}}"
 
 # The user's own exclusions, if they wrote any, otherwise the ones shipped with the image
 EXCLUDES="${CONFIG_DIR}/backup-excludes"
+if [[ -f "${EXCLUDES}" ]]; then /usr/libexec/amethystora-backup-exclude upgrade || true; fi
 [[ -f "${EXCLUDES}" ]] || EXCLUDES=/usr/share/amethystora/backup-excludes
 
 # The Vault's sealed backup first, if the account has a vault, so that this run carries it (~/.local/share/amethystora/vault-backup,

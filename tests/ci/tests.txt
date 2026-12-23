@@ -63,6 +63,7 @@ integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
 integration	bash $CTX/build_files/shared/test-agent-text.sh
 integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
+integration	bash $CTX/build_files/shared/test-backup-excludes.sh
 integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
 integration	bash $CTX/build_files/shared/test-bookmarks.sh
