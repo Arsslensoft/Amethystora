@@ -1,0 +1,288 @@
+#!/usr/bin/bash
+# `ame security network drill`: sets off the network guard's alarms on a practice network inside this computer, and
+# says which spoke and how fast. A network namespace holds the attacker, at one end of a virtual cable; the other end,
+# amdrill0, is joined by NetworkManager as "Practice network", away from home. The namespace has that cable and
+# nothing else: no bridge, no forwarding, no route out, checked before anything is sent. The connection is kept in
+# memory only, takes no name servers and ranks after every other route. Everything is removed at the end.
+#
+# The guard labels what it finds on amdrill0 "Drill: " and never reacts to it, told by
+# /run/amethystora-net-guard/drill/amdrill0, which holds the time the drill ends. The Wi-Fi alarms need a radio and
+# are not drilled.
+#
+# AMETHYSTORA_NETDRILL_ROOT, _CONFIG and _WAIT name stand-ins for build_files/shared/test-network-drill.sh; sudo
+# passes none of them on.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+NS=amethystora-drill
+HOST=amdrill0
+PEER=amdrill1
+NAME="Practice network"
+# Addresses set apart for tests (RFC 2544), and one for documentation (RFC 5737) as the pushed route
+ROUTER=198.18.0.1
+PUSHED=203.0.113.0/24
+FALSE_MAC=02:00:5e:00:00:66
+
+ROOT="${AMETHYSTORA_NETDRILL_ROOT:-}"
+RUN="${ROOT}/run/amethystora-net-guard"
+HANDOFF="${ROOT}/var/lib/amethystora/security/net-guard.jsonl"
+HISTORY="${ROOT}/var/log/amethystora-security-events.jsonl"
+CONFIG=/usr/libexec/amethystora-security-config
+WAIT=8
+if [[ -n "${ROOT}" ]]; then
+    CONFIG="${AMETHYSTORA_NETDRILL_CONFIG:-${CONFIG}}"
+    WAIT="${AMETHYSTORA_NETDRILL_WAIT:-1}"
+fi
+
+die() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help | help)
+        gettext "Usage: ame security network drill. Sets off the network alarms on a practice network inside this computer and says which spoke. Your own network is not touched."
+        echo
+        exit 0
+        ;;
+    *)
+        echo "usage: ame security network drill" >&2
+        exit 64
+        ;;
+esac
+[[ "${EUID}" == 0 ]] || exec sudo -- /usr/libexec/amethystora-network-drill
+
+# --- What can be drilled ----------------------------------------------------------------------------------------
+
+declare -A SETTING=()
+while IFS='=' read -r key value; do
+    SETTING["${key}"]="${value}"
+done < <("${CONFIG}" --all)
+on() { [[ -n "${SETTING[$1]:-}" && "${SETTING[$1]}" != off ]]; }
+
+if ! on NET_ROUTER && ! on NET_ROUTES; then
+    die "$(gettext "The alarms this drills are off. Turn one on with: ame security settings net-router on, or ame security settings net-routes on")"
+fi
+[[ "$(nmcli -t -f RUNNING general 2>/dev/null)" == running ]] || die "$(gettext "NetworkManager is not running.")"
+systemctl is-active --quiet amethystora-net-guard.service ||
+    die "$(gettext "The network guard is not running, so nothing would hear the drill. See: systemctl status amethystora-net-guard")"
+# Addresses this computer already uses are never taken over
+if [[ -n "$(ip -4 -o route show to root 198.18.0.0/15 2>/dev/null | grep -v " dev ${HOST} ")" ||
+    -n "$(ip -4 -o route show to exact "${PUSHED}" 2>/dev/null | grep -v " dev ${HOST} ")" ]]; then
+    die "$(gettext "This computer already routes the addresses the drill uses (198.18.0.0/15 or 203.0.113.0/24), so it is not run.")"
+fi
+
+mkdir -p "${RUN}/drill" || die "no ${RUN}"
+exec 9>"${RUN}/drill.lock"
+flock -n 9 || die "$(gettext "A network drill is running already.")"
+
+# --- The practice network ---------------------------------------------------------------------------------------
+
+UUID="" DHCP_PID=""
+
+stop_dhcp() {
+    [[ -n "${DHCP_PID}" ]] || return 0
+    kill "${DHCP_PID}" 2>/dev/null
+    wait "${DHCP_PID}" 2>/dev/null
+    DHCP_PID=""
+}
+# Only what the drill itself names; also what an interrupted drill left
+remove_network() {
+    stop_dhcp
+    if [[ -n "${UUID}" ]]; then
+        nmcli connection delete uuid "${UUID}" >/dev/null 2>&1
+        UUID=""
+    fi
+    ip link delete "${HOST}" 2>/dev/null
+    ip netns delete "${NS}" 2>/dev/null
+}
+finish() {
+    remove_network
+    # The guard hears of the link going after this; the mark is left that long
+    sleep "$((WAIT / 2))"
+    rm -f -- "${RUN:?}/drill/${HOST:?}"
+}
+
+trap finish EXIT
+trap 'exit 130' INT TERM HUP
+remove_network
+
+# Only the network namespace is entered: `ip -n` would also remount /sys, which a container cannot
+in_ns() { nsenter --net="/run/netns/${NS}" -- "$@"; }
+
+ip netns add "${NS}" || die "$(gettext "A network namespace could not be made.")"
+ip link add "${HOST}" type veth peer name "${PEER}" netns "${NS}" || die "$(gettext "The virtual cable could not be made.")"
+# Neither end forwards, and neither speaks IPv6
+sysctl -qw "net.ipv6.conf.${HOST}.disable_ipv6=1" "net.ipv4.conf.${HOST}.forwarding=0" 2>/dev/null
+in_ns sysctl -qw net.ipv4.ip_forward=0 "net.ipv6.conf.${PEER}.disable_ipv6=1" 2>/dev/null
+in_ns ip link set lo up
+in_ns ip addr add "${ROUTER}/24" dev "${PEER}"
+in_ns ip link set "${PEER}" up
+ip link set "${HOST}" up
+
+# The attacker's side holds the loopback and the cable and nothing else that is up, and knows no way anywhere else
+sealed() {
+    local up routes
+    up="$(in_ns ip -o link show up | awk -F': ' '{ sub(/@.*/, "", $2); print $2 }' | sort | tr '\n' ' ')"
+    routes="$(in_ns ip -4 route show | grep -v "^198\.18\.0\.0/24 dev ${PEER} ")"
+    [[ "${up}" == "${PEER} lo " && -z "${routes}" &&
+        "$(in_ns ip -o link show dev "${PEER}")" != *" master "* &&
+        "$(ip -o link show dev "${HOST}")" != *" master "* ]]
+}
+sealed || die "$(gettext "The practice network is not sealed off from yours, so nothing was sent.")"
+
+# The router of the practice network: addresses only, no names; with $1, also a route it pushes
+start_dhcp() {
+    local routes=()
+    [[ -z "${1:-}" ]] || routes=(--dhcp-option="121,0.0.0.0/0,${ROUTER},$1,${ROUTER}")
+    # Not through in_ns: the process ID kept is then dnsmasq's own, not a shell's around it
+    nsenter --net="/run/netns/${NS}" -- dnsmasq --conf-file=/dev/null --keep-in-foreground --port=0 --interface="${PEER}" --bind-interfaces \
+        --except-interface=lo --dhcp-authoritative --leasefile-ro --pid-file= \
+        --dhcp-range=198.18.0.50,198.18.0.60,255.255.255.0,2m "${routes[@]}" 9>&- &
+    DHCP_PID=$!
+}
+# What the attacker sends, out of its end of the cable only
+attack() {
+    in_ns python3 -I - "$1" "${PEER}" "${ROUTER}" "${FALSE_MAC}" 9>&- <<'PY'
+import os, socket, struct, sys, time
+
+what, interface, router, false = sys.argv[1:]
+wire = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+wire.bind((interface, 0))
+own = wire.getsockname()[4]
+other = bytes.fromhex(false.replace(":", ""))
+everyone = b"\xff" * 6
+ip = socket.inet_aton
+
+
+def arp(mac):
+    body = struct.pack("!HHBBH", 1, 0x0800, 6, 4, 2) + mac + ip(router) + everyone + ip(router)
+    return everyone + mac + b"\x08\x06" + body
+
+
+def offer(mac, server, xid):
+    bootp = struct.pack("!BBBBIHH", 2, 1, 6, 0, xid, 0, 0x8000)
+    bootp += bytes(4) + ip("198.18.0.77") + ip(server) + bytes(4)
+    bootp += bytes.fromhex("02005e000099") + bytes(10 + 192) + bytes.fromhex("63825363")
+    options = bytes([53, 1, 2])
+    for code, value in ((54, ip(server)), (1, ip("255.255.255.0")), (3, ip(server)), (6, ip(server)), (51, struct.pack("!I", 120))):
+        options += bytes([code, len(value)]) + value
+    bootp += options + b"\xff"
+    udp = struct.pack("!HHHH", 67, 68, 8 + len(bootp), 0) + bootp
+    head = struct.pack("!BBHHHBBH", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0) + ip(server) + b"\xff" * 4
+    total = sum(struct.unpack("!10H", head))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    head = head[:10] + struct.pack("!H", ~total & 0xFFFF) + head[12:]
+    return everyone + mac + b"\x08\x00" + head + udp
+
+
+if what == "server":
+    xid = int.from_bytes(os.urandom(4), "big")
+    wire.send(offer(own, router, xid))
+    time.sleep(0.5)
+    wire.send(offer(other, "198.18.0.2", xid))
+else:
+    # The router, then another machine claiming its address, then the router again: both answer
+    for mac in (own, other, own):
+        wire.send(arp(mac))
+        time.sleep(0.5)
+PY
+}
+connect() { nmcli --wait 30 connection up uuid "${UUID}" >/dev/null; }
+
+start_dhcp
+printf '%s\n' "$(($(date +%s) + 300))" >"${RUN}/drill/${HOST}" || die "no mark"
+
+gettext "Network drill: a practice network on a virtual cable inside this computer. Its attacker cannot reach your network."
+echo
+added="$(nmcli connection add save no type ethernet ifname "${HOST}" con-name "${NAME}" connection.autoconnect no \
+    connection.zone amethystora-away ipv4.method auto ipv4.route-metric 30000 ipv4.ignore-auto-dns yes \
+    ipv4.dhcp-send-hostname no ipv6.method disabled)" || die "$(gettext "The practice network could not be set up.")"
+UUID="$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' <<<"${added}" | head -n 1)"
+[[ -n "${UUID}" ]] || die "$(gettext "The practice network could not be set up.")"
+nmcli device set "${HOST}" managed yes autoconnect no >/dev/null
+connect || die "$(gettext "The practice network could not be joined.")"
+ping -c 1 -W 1 -I "${HOST}" "${ROUTER}" >/dev/null 2>&1
+# The guard reads the new link and learns its router
+sleep "${WAIT}"
+
+# --- The scenarios ----------------------------------------------------------------------------------------------
+
+# The level of the first finding of key $1 about the practice network that says $2, since $3, in what the guard
+# handed over or what the watcher has already taken from it
+heard() {
+    {
+        jq -R -c --argjson since "$3" 'fromjson? | select((.time | type == "number") and .time >= $since)' -- "${HANDOFF}"
+        tail -n "+$((HISTORY_LINES + 1))" -- "${HISTORY}"
+    } 2>/dev/null | jq -R -r --arg key "$1" --arg says "$2" --arg name "${NAME}" 'fromjson? | select(.key == $key
+        and (.text | startswith("Drill: ") and contains($name) and contains($says))) | .drill // .level' | head -n 1
+}
+
+declare -a TESTED=() UNTESTED=()
+SILENT=0
+
+# $1 what it is, $2 its switch, $3 the finding's key, $4 words of the guard's sentence for it, then the command that
+# stages it
+scenario() {
+    local what="$1" switch="$2" key="$3" says="$4" since level="" waited
+    shift 4
+    if ! on "${switch}"; then
+        switch="$(tr 'A-Z_' 'a-z-' <<<"${switch}")"
+        UNTESTED+=("$(printf '  %-34s %s' "${what}" "$(eval_gettext "off; turn it on with: ame security settings \${switch} on")")")
+        return 0
+    fi
+    since="$(date +%s)"
+    HISTORY_LINES=0
+    [[ ! -r "${HISTORY}" ]] || HISTORY_LINES="$(wc -l <"${HISTORY}")"
+    "$@" || { TESTED+=("$(printf '  %-34s %s' "${what}" "$(gettext "could not be staged")")"); SILENT=1; return 0; }
+    for ((waited = 0; waited < WAIT * 3; waited++)); do
+        level="$(heard "${key}" "${says}" "${since}")"
+        [[ -z "${level}" ]] || break
+        sleep 1
+    done
+    case "${level}" in
+        "")
+            SILENT=1
+            TESTED+=("$(printf '  %-34s %s' "${what}" "$(gettext "SILENT")")")
+            ;;
+        quiet)
+            waited="$(($(date +%s) - since))"
+            TESTED+=("$(printf '  %-34s %s' "${what}" "$(eval_gettext "spoke after \${waited} s, recorded without a notice")")")
+            ;;
+        *)
+            waited="$(($(date +%s) - since))"
+            TESTED+=("$(printf '  %-34s %s' "${what}" "$(eval_gettext "spoke after \${waited} s (\${level})")")")
+            ;;
+    esac
+}
+push_route() {
+    stop_dhcp
+    start_dhcp "${PUSHED}"
+    sleep 1
+    connect
+}
+
+scenario "$(gettext "A second address server")" NET_ROUTER net-router "address server" attack server
+scenario "$(gettext "The router's address changing")" NET_ROUTER net-router "router of" attack router
+scenario "$(gettext "A route pushed by the network")" NET_ROUTES net-routes "pushed a route" push_route
+
+echo
+gettext "Alarms tested:"
+echo
+printf '%s\n' "${TESTED[@]}"
+if [[ ${#UNTESTED[@]} -gt 0 ]]; then
+    echo
+    gettext "Not tested:"
+    echo
+    printf '%s\n' "${UNTESTED[@]}"
+fi
+echo
+gettext "Not drilled: the Wi-Fi alarms, which need a radio, and those about names, proxies, certificates and the clock."
+echo
+exit "${SILENT}"

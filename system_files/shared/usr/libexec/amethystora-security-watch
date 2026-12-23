@@ -206,7 +206,9 @@ add() {
     # What the owner allowed is kept, marked, and builds no chain of steps (CHAINS)
     [[ "${ALLOWED_HIT}" == 1 ]] && { facts+=(--arg allowed yes); step=""; }
     # One of `ame security drill`'s own harmless stand-ins (amethystora-drill-mark): kept, labelled, never said
-    if [[ -e "${ROOT}/run/amethystora/drill" ]] && drill_labels "${key}" "${account}" "${text}" 2>/dev/null; then
+    # The network guard labels its own, as `ame security network drill` told it to
+    if { [[ "${key}" == net-* && "${text}" == "Drill: "* ]] && text="${text#Drill: }"; } ||
+        { [[ -e "${ROOT}/run/amethystora/drill" ]] && drill_labels "${key}" "${account}" "${text}" 2>/dev/null; }; then
         facts+=(--arg drill "${level}"); level=quiet; step=""; text="Drill: ${text}"
     fi
     ALLOWED_HIT=0 ROUTINE=0

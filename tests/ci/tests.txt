@@ -57,6 +57,7 @@ unit	$NODE $CTX/build_files/shared/check-guides.mjs "$UI" /usr/share/amethystora
 integration	HELPER=/usr/libexec/amethystora-charge-limit bash $CTX/build_files/shared/test-charge-limit.sh
 integration	bash $CTX/build_files/shared/test-agent-ask-here.sh
 integration	bash $CTX/build_files/shared/test-record.sh
+integration	REQUIRE_NETNS=1 bash $CTX/build_files/shared/test-network-drill.sh
 integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
 integration	bash $CTX/build_files/shared/test-agent-profiles-hook.sh
 integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
