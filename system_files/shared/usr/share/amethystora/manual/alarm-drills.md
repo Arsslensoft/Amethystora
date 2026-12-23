@@ -1,7 +1,7 @@
 # Testing your alarms
 
 An alarm you have never seen go off is a guess. These set your alarms off with harmless stand-ins and say
-which spoke, how fast, and what nothing here watches for. None of them sends anything anywhere.
+which spoke and how fast. None of them sends anything anywhere.
 
 ## The fire drill
 

@@ -52,7 +52,7 @@ ame security trust
 
 Lists every certificate authority trusted on this computer or by your apps beyond what the image ships: the system's
 own, the stores of your browsers and Thunderbird (Flatpak apps too), browser policies, and tools told to trust a file of
-their own. Whoever holds such an authority's certificate can read your HTTPS traffic. If you expect one, run the
+their own. Whoever controls such an authority can read the secure (HTTPS) connections of whoever trusts it. If you expect one, run the
 `ame security allow net-trust` line it prints. An organisation's [own image](own-image.md) declares its authorities in
 the policy's `trust` folder.
 

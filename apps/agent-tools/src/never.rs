@@ -91,6 +91,27 @@ const PATHS: &[&str] = &[
     ".snapshots-sending",
 ];
 
+/// The helpers of `ame security` and the words of the recipe each one runs, so that both are judged alike
+const SECURITY_HELPERS: &[(&str, &[&str])] = &[
+    ("amethystora-network", &["network"]),
+    ("amethystora-network-check", &["network", "check"]),
+    ("amethystora-network-drill", &["network", "drill"]),
+    ("amethystora-evidence-record", &["record"]),
+    ("amethystora-drill", &["drill"]),
+    ("amethystora-verify", &["verify"]),
+    ("amethystora-test-browser", &["test-browser"]),
+    ("amethystora-sec-capture", &["capture"]),
+    ("amethystora-sec-watch-run", &["watch-run"]),
+    ("amethystora-sec-dissect", &["dissect"]),
+];
+
+/// The services that protect this computer, by how their units' names start
+const PROTECTION_UNITS: &[&str] = &[
+    "amethystora-net-guard", "amethystora-net-hold", "amethystora-tunnel", "amethystora-lookalike-hold", "amethystora-adapter-hold",
+    "amethystora-security", "amethystora-dns", "amethystora-behaviour", "amethystora-ips", "amethystora-sensor", "amethystora-clamav",
+    "amethystora-audit", "auditd", "audit-rules", "clamd", "clamav", "firewalld",
+];
+
 /// The variables that pick an agent's account or move its folders, which no command of the agent's may set in front of
 /// another: an agent that starts another agent hands it its own profile by inheritance, and may not hand it another
 const PROFILE_VARIABLES: &[&str] = &["CLAUDE_CONFIG_DIR", "CODEX_HOME", "AMETHYSTORA_AGENT_PROFILE", "AMETHYSTORA_AGENT_PROFILE_PIN"];
@@ -290,6 +311,21 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     }
     if let Some(why) = crate::never_dev::helper(program, &argv[1..]) {
         return Some(why);
+    }
+    // The security commands' helpers by their own names are judged as the recipes that run them
+    if let Some((_, recipe)) = SECURITY_HELPERS.iter().find(|(name, _)| *name == program) {
+        let words: Vec<&str> = recipe.iter().copied().chain(argv[1..].iter().map(String::as_str)).collect();
+        return security_refusal(&words);
+    }
+    if program == "amethystora-local-ca" && argv.get(1).map(String::as_str) != Some("list") {
+        return Some("which certificate authorities are expected here is the user's to say".into());
+    }
+    // A protection's unit stopped, taken from the start or changed is the protection turned off
+    if program == "systemctl"
+        && argv[1..].iter().any(|arg| matches!(arg.as_str(), "stop" | "disable" | "mask" | "kill" | "freeze" | "edit" | "revert" | "set-property"))
+        && lower[1..].iter().any(|arg| PROTECTION_UNITS.iter().any(|unit| arg.starts_with(unit)))
+    {
+        return Some("turning a protection's service off is turning the protection off: the user does it, in Security".into());
     }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
@@ -794,6 +830,19 @@ mod tests {
             "ame security vpn-routes off",
             "ame security lookalike say",
             "/usr/libexec/amethystora-net-hold off",
+            // Each helper as the recipe that runs it, and a protection's unit as the protection
+            "/usr/libexec/amethystora-network guard off",
+            "/usr/libexec/amethystora-network-check",
+            "/usr/libexec/amethystora-evidence-record timestamp https://tsa.example",
+            "/usr/libexec/amethystora-verify --fetch-key -- x.iso",
+            "/usr/libexec/amethystora-dev-names share --network 8080",
+            "/usr/libexec/amethystora-dev-names-setup on",
+            "/usr/libexec/amethystora-dev-project container up",
+            "/usr/libexec/amethystora-local-ca declare",
+            "systemctl stop amethystora-net-guard",
+            "systemctl disable --now amethystora-net-hold.service",
+            "systemctl --user mask amethystora-security-notify.service",
+            "sudo systemctl kill auditd",
             "sudo /usr/libexec/amethystora-snapshot-settings location /var/mnt/drive",
             "rm /etc/amethystora/snapshot-location",
             "rm /etc/udev/rules.d/60-amethystora-snapshot-drive.rules",
@@ -1246,6 +1295,9 @@ mod tests {
     #[test]
     fn hands_over_the_rest() {
         for words in [
+            "systemctl status amethystora-net-guard",
+            "systemctl stop my-own-server",
+            "/usr/libexec/amethystora-local-ca list",
             "ame agent profile",
             "ame agent profile list",
             "ame agent profile which /home/a/work",

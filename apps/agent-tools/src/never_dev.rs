@@ -12,6 +12,10 @@ pub fn recipe(words: &[&str]) -> Option<String> {
         ["identity", "add" | "remove", ..] => "which name and key commits carry is the user's to change",
         // A debugger runs any command typed into it, and reads what was in the crashed program's memory
         ["crash", "debug", ..] => "a debugger runs commands of its own: the user debugs their programs",
+        // A port of this computer shown to a phone or to a whole network, through the firewall
+        ["share", ..] | ["names", "on" | "off", ..] => "showing a program to other devices, and its names' set-up as root, are the user's",
+        // What a repository names is downloaded and run, some of it on this computer itself, after a yes that is the person's
+        ["container" | "ci", rest @ ..] if rest.first() != Some(&"list") => "running a repository's own container or workflow is the user's: they say yes to what it runs",
         _ => return None,
     };
     Some(why.into())
@@ -29,7 +33,12 @@ pub fn helper(program: &str, args: &[String]) -> Option<String> {
             .filter(|verb| verb.as_str() != "states")
             .map(|_| "saved databases are the user's to make, restore and delete".into());
     }
-    let mut words = vec![name];
+    // Two helpers hold several recipes, whose name is their first word
+    let mut words = match (name, args.first().map(String::as_str)) {
+        ("names-setup", _) => return recipe(&["names", "on"]),
+        ("names", Some("share")) | ("project", _) => vec![],
+        _ => vec![name],
+    };
     words.extend(args.iter().map(String::as_str));
     recipe(&words)
 }
@@ -68,6 +77,14 @@ mod tests {
             "amethystora-dev-identity add w",
             "amethystora-dev-states restore db x",
             "amethystora-dev-states drop db x",
+            "share --network 8080",
+            "names on",
+            "container up",
+            "ci --secret TOKEN",
+            "amethystora-dev-names share --network 8080",
+            "amethystora-dev-names-setup on",
+            "amethystora-dev-project ci",
+            "amethystora-dev-project container up",
         ] {
             assert!(refused(words), "{words}");
         }
@@ -85,6 +102,12 @@ mod tests {
             "amethystora-dev-clean --json",
             "amethystora-dev-states states db",
             "amethystora-dev-vm list",
+            "names",
+            "names list",
+            "container list",
+            "amethystora-dev-names list",
+            "amethystora-dev-project container list",
+            "amethystora-dev-project open .",
         ] {
             assert!(!refused(words), "{words}");
         }
