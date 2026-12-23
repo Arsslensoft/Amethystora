@@ -1196,6 +1196,8 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   fails, so it **always exits 0**, takes at most 5 ms, and forks `ssh-keygen` only when a file of the account's
   may name the host; a key any file of the account's holds wins and is not warned about.
   `test-known-hosts.sh` holds each key to the published fingerprint: add a host only with its published keys.
+  `check-code-host-keys.yml` compares them with the hosts' own pages weekly (`check-code-host-keys.sh`), never an image
+  build; changing a key is by hand.
   `ame security known-hosts check HOST` is the only thing that contacts anybody, and is in `amethystora-sends`.
   `ame security adapter-hold` (on: `86-amethystora-adapter-hold.rules` gives a USB or removable adapter that
   appears while every local screen is locked `NM_UNMANAGED=1`; armed at the end of start-up by
