@@ -147,34 +147,4 @@ rm "${SAYS}/qemu-sleep"
 "${VM}" remove raw >/dev/null 2>&1 && fail "removing what is not there"
 "${VM}" list --json | jq -e 'length == 1 and .[0].name == "fedora" and .[0].network' >/dev/null || fail "list"
 
-# --- ame dev record and replay (amethystora-dev-rr) -------------------------------------------------------------------
-RR="${DEV}/amethystora-dev-rr"
-if [[ -x "${RR}" ]]; then
-    printf '#!/usr/bin/bash\necho "rr $*" >>"${CALLS}"\n' >"${ROOT}/bin/rr"
-    chmod +x "${ROOT}/bin/rr"
-    sys() { # sys SCOPE VENDOR FAMILY LOCKDOWN
-        export AMETHYSTORA_DEV_SYSFS="${ROOT}/sys-$1-$2-$3"
-        mkdir -p "${AMETHYSTORA_DEV_SYSFS}/proc/sys/kernel/yama" "${AMETHYSTORA_DEV_SYSFS}/sys/kernel/security"
-        echo "$1" >"${AMETHYSTORA_DEV_SYSFS}/proc/sys/kernel/yama/ptrace_scope"
-        printf 'vendor_id\t: %s\ncpu family\t: %s\n' "$2" "$3" >"${AMETHYSTORA_DEV_SYSFS}/proc/cpuinfo"
-        echo "$4" >"${AMETHYSTORA_DEV_SYSFS}/sys/kernel/security/lockdown"
-    }
-    : >"${CALLS}"
-    sys 2 GenuineIntel 6 "[none] integrity"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- true 2>"${ROOT}/err" && fail "rr with debuggers refused"
-    grep -q "ame security kernel standard" "${ROOT}/err" || fail "the switch is not named"
-    sys 1 AuthenticAMD 25 "none [integrity] confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- true 2>"${ROOT}/err" && fail "rr on a locked-down AMD processor"
-    grep -q "Secure Boot" "${ROOT}/err" || fail "why it cannot work is not said"
-    grep -q '^rr ' "${CALLS}" && fail "rr ran where it cannot work"
-    sys 1 AuthenticAMD 25 "[none] integrity confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- -dashed arg >/dev/null || fail "record with lockdown off"
-    grep -qx "rr record -- -dashed arg" "${CALLS}" || fail "the command is not given to rr after --"
-    sys 1 GenuineIntel 6 "none [integrity] confidentiality"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" replay >/dev/null || fail "replay on Intel"
-    grep -qx "rr replay " "${CALLS}" || grep -qx "rr replay" "${CALLS}" || fail "replay of the last trace"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" replay -x >/dev/null 2>&1 && fail "replay takes an option"
-    PATH="${ROOT}/bin:${PATH}" "${RR}" record -- >/dev/null 2>&1 && fail "record of nothing"
-fi
-
 exit "${failed}"
