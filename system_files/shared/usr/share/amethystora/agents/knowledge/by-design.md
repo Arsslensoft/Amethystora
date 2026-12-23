@@ -16,6 +16,12 @@ Change: one app, one permission, for the user: `flatpak override --user --socket
 `--device=input`, `--talk-name=org.freedesktop.Flatpak`); say what it gives the app first. `ame security
 app-sandbox off` drops the whole override for every app (the user's choice).
 
+### Docker does not answer (developer image)
+
+Symptom: `docker` says it cannot connect to the Docker daemon, or an editor finds no Docker. Confirm:
+`ame dev docker`. Change: `ame dev docker on`, run by the user: whoever is in the `docker` group can become root
+through it, so the image ships it off. Podman needs none of this.
+
 ### /dev/uinput is root's
 
 Symptom: Steam Input, a drawing tablet's driver or a key remapper cannot make a virtual device. Confirm:
@@ -177,6 +183,27 @@ security firmware-metadata on` (the user's: each sends a request to Fedora or LV
 reaches a login page by hand. `ame security countme` is Fedora's weekly count of its machines and changes nothing
 on the machine.
 
+### A network adapter plugged in while locked is not used
+
+Symptom: a USB or Thunderbolt network adapter or dock has no network after the screen was locked, or after
+suspend, and a notice asks whether to use it. Confirm: `ls /run/amethystora/adapter-hold/held`, and
+`nmcli device status` says `unmanaged`. Change: unlock (a known adapter is used at once), press Use it, or
+unplug it and plug it in again while unlocked; `ame security adapter-hold off` (the user's) lets go of all.
+
+### SSH refuses a code host's key, or says it is not one the host publishes
+
+Symptom: `git`, `ssh`, `scp` or `rsync` to GitHub, GitLab, Bitbucket, SourceHut or Codeberg ends with "Host key
+verification failed" after "amethystora: The key ... offers is not one it publishes". Confirm: it is the image's
+known-hosts check. Change: the user runs `ame security known-hosts check HOST`, which compares the host's keys
+with the published ones and saves them; if they are not published, the network may be attacking: do not turn
+the check off to get past it, and do not edit `known_hosts` for them.
+
+### A network's time servers, and names without a dot
+
+Symptom: a company network's time server is not used (`chronyc sources` does not list it), or a device is not
+found by a short name such as `nas`. Confirm: `ame security network-time`, `ame security short-names`. Change:
+`ame security network-time use` or `ame security short-names on` (the user's: both loosen).
+
 ### Temporary IPv6 addresses and Bluetooth privacy
 
 Symptom: a server that allows by IPv6 address sees a new one; a Bluetooth device is visible for 30 seconds
@@ -187,6 +214,7 @@ only. Confirm: `ame security ipv6-privacy`, `ame security bluetooth-privacy`. Ch
 Symptom: the first connection of an app takes 30 seconds, or an app cannot connect while others can. Confirm:
 `ame security ask-before-connect list` shows a block for it, or the pill showed a question nobody answered. Change:
 `ame security ask-before-connect forget KEY` or `off` (the user's to run).
+
 ### A network disconnects right after joining (only with the network guard and net-response away or always)
 
 Symptom: a Wi-Fi or wired network connects, then drops, and does not join again by itself; a notice says it may be under
@@ -194,6 +222,26 @@ attack. Confirm: `ame security events` names what was seen, and `state security-
 `always`. Change: **Reconnect** on the notice, or `nmcli connection up` it, which the next login does anyway; a known,
 expected cause is allowed with **This is expected** or `ame security allow net-...`, and `ame security settings
 net-response ask` only asks. Both loosen protection: the user runs them.
+
+## The security lab (developer image)
+
+### An engagement room reaches only its written scope, between its dates
+
+Symptom: a tool in `ame lab room` cannot reach a host, a name does not resolve, or nothing answers after a day. Confirm:
+`ame lab room status NAME` (its targets and dates). By design: the scope is kept in the lab's own record, so editing
+`scope.md` changes nothing, the computer's own addresses are never reachable, and nothing inside the room can change the
+rules. Change: the person makes a new room for a new scope (`ame lab room new`, the user's). Never suggest a way around it.
+
+### A challenge box has no network
+
+Symptom: `apt`, `pip` or `curl` fails in `ame lab box`. By design: its network is internal. Change: the person adds packages
+with `ame lab box add NAME PACKAGE`, which builds the box again (the user's).
+
+### Kali on Amethystora
+
+The developer image has the security lab, `ame lab`: Kali Linux's official image in rootless containers, pinned by digest,
+its tools installed into the container and never into the system (KALI LINUX ™ is a trademark of OffSec). Its manual page
+is `security-lab`. Lab commands are the user's; `ame lab box list` and `ame lab room list` or `status NAME` are yours.
 
 ## Logins
 
@@ -287,3 +335,9 @@ build attestation, or needs gh and a GitHub login. Change: wait, pin an older ve
 Symptom: a crash leaves no core for `coredumpctl debug`; the machine powers off after 18 hours locked; the
 boot menu asks for a password to edit an entry; printers and devices are not discovered and mobile broadband
 does not work (Avahi and ModemManager are off by the switch, passim is off in the image). Change: `ame security network-daemons off` (the user's) brings Avahi and ModemManager back; passim stays off unless `systemctl unmask passim.service`.
+
+### The network check finds an authority or a proxy of the organisation's own
+
+Symptom: `ame security network check` or `ame security trust` names a certificate authority or a proxy at work or school.
+By design: it lists what this computer was told to trust; an image of one's own declares it in the policy's `trust` folder
+and it is then expected. Confirm with whoever manages the computer before removing it.

@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+# Networks this computer would join anywhere (N2): `ame security wifi` and the report's wifi-profiles check.
+#
+#   amethystora-wifi list           the saved networks worth a look, by why
+#   amethystora-wifi fix NAME       the one change that helps, asked first
+#   amethystora-wifi report         the same as JSON, for amethystora-security-status
+#
+# Saved profiles are read over D-Bus (lib/amethystora/netconf/nm.py): no password is read, and a network's name,
+# which whoever runs it chose, is cleaned before it is shown. A change goes through nmcli, which asks for the
+# password NetworkManager's own rules ask for.
+
+import gettext
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/amethystora/netconf")
+from common import clean
+from wifi import GROUPS, classify
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+DOMAIN = re.compile(r"^(?=.{4,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]{1,62}$")
+
+
+def saved():
+    """[(uuid, name, groups, settings)] of the saved Wi-Fi profiles worth a look."""
+    import nm
+    found = []
+    for settings in nm.NetworkManager().profiles():
+        groups = classify(settings)
+        if groups:
+            connection = settings["connection"]
+            found.append((connection.get("uuid", ""), clean(connection.get("id", ""), 64), groups, settings))
+    return sorted(found, key=lambda entry: entry[1].lower())
+
+
+def headings():
+    return {
+        "open": _("Open networks joined by themselves: anyone's access point with this name is joined."),
+        "unchecked": _("Company or university networks that do not check the server: a copy can take your password."),
+        "wep": _("Networks protected by WEP, which is broken: whoever is near can read them."),
+        "hidden": _("Hidden networks: this computer calls their name out wherever it goes."),
+    }
+
+
+def show(found):
+    if not found:
+        print(_("No saved Wi-Fi network is joined anywhere, called out or joined without a check."))
+        return
+    words = headings()
+    for group in GROUPS:
+        names = [name for _uuid, name, groups, _settings in found if group in groups]
+        if names:
+            print(f"\n  {words[group]}")
+            for name in names:
+                print(f"   {name}")
+    print("\n  " + _("Fix one with: ame security wifi fix NAME"))
+
+
+def nmcli(uuid, *settings):
+    return subprocess.run(["/usr/bin/nmcli", "connection", "modify", "uuid", uuid, *settings]).returncode
+
+
+def confirm(question):
+    print(f"{question} [y/N] ", end="", flush=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def fix(name, found):
+    matches = [entry for entry in found if name in (entry[0], entry[1])]
+    if not matches:
+        print(_("No saved network that needs a fix has that name."))
+        return 1
+    if len(matches) > 1:
+        print(_("Several saved networks have that name. Give one of these identifiers instead:"))
+        for uuid, shown, *_rest in matches:
+            print(f"   {uuid}  {shown}")
+        return 1
+    uuid, shown, groups, settings = matches[0]
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", uuid):
+        return 1
+    if "unchecked" in groups:
+        eap = settings.get("802-1x", {})
+        print(_("Ask the organisation that runs this network for the name of its sign-in server (such as radius.example.edu) and for its certificate authority if it has one of its own."))
+        print(_("Name of the server: "), end="", flush=True)
+        server = sys.stdin.readline().strip()
+        if not DOMAIN.match(server):
+            print(_("That is not a server's name, so nothing was changed."))
+            return 1
+        changes = ["802-1x.domain-suffix-match", server]
+        if not (eap.get("ca-cert") or eap.get("ca-path")):
+            changes += ["802-1x.system-ca-certs", "yes"]
+        if "leap" in eap.get("eap", []):
+            print(_("This network uses LEAP, which is broken whatever is checked: ask for PEAP or TTLS."))
+        return nmcli(uuid, *changes)
+    if "wep" in groups:
+        print(_("WEP cannot be made safe from this side: ask whoever runs the network to use WPA2 or WPA3."))
+    if "open" in groups or "wep" in groups:
+        if confirm(_("Stop joining it by itself? You can still join it by hand.")):
+            return nmcli(uuid, "connection.autoconnect", "no")
+        return 0
+    print(_("Only the access point's owner can stop it being hidden. Until then, this computer asks for it by name wherever it is."))
+    if confirm(_("Stop joining it by itself?")):
+        return nmcli(uuid, "connection.autoconnect", "no")
+    return 0
+
+
+def main(argv):
+    command = argv[0] if argv else "list"
+    if command not in ("list", "fix", "report") or (command == "fix") != (len(argv) == 2):
+        print("usage: amethystora-wifi list | fix NAME | report", file=sys.stderr)
+        return 64
+    try:
+        found = saved()
+    except Exception as error:      # NetworkManager is not running
+        if command == "report":
+            print(json.dumps({"available": False}))
+            return 0
+        print(_("The saved networks could not be read: NetworkManager is not answering."))
+        print(f"amethystora-wifi: {type(error).__name__}", file=sys.stderr)
+        return 1
+    if command == "report":
+        print(json.dumps({"available": True, **{g: [name for _u, name, groups, _s in found if g in groups] for g in GROUPS}}))
+    elif command == "fix":
+        return fix(argv[1], found)
+    else:
+        show(found)
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ.pop("PYTHONPATH", None)
+    sys.exit(main(sys.argv[1:]))

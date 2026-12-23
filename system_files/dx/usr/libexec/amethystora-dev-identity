@@ -1,0 +1,281 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-identity: the right name on every commit (`ame dev identity`). A name, an address and a signing key of the
+Vault for each folder of work, taken by git from a conditional include of the account's own settings.
+
+    amethystora-dev-identity                      which identity git takes in this folder, and from which file
+    amethystora-dev-identity list                 the identities
+    amethystora-dev-identity add NAME --email ADDRESS --key VAULT-KEY (--path DIR | --remote PATTERN) [--user-name "Full Name"]
+    amethystora-dev-identity remove NAME
+
+NAME is a short name (work, personal); VAULT-KEY is the name of an SSH key in the Vault (ame vault key list). The private half
+never leaves the Vault: git signs and ssh authenticates through the Vault's agent. Nothing is added to any repository.
+
+The files: ~/.config/git/identities/NAME.inc (git's settings), NAME.pub, allowed_signers (for verifying), and
+~/.config/amethystora/dev/identities (folder and name, for the prompt). AMETHYSTORA_VAULT_SSH_SOCKET is the Vault agent's
+socket, as the Vault's own tools read it."""
+
+import gettext
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+HOME = os.path.expanduser("~")
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+FOLDER = os.path.join(CONFIG, "git", "identities")
+PROMPT = os.path.join(CONFIG, "amethystora", "dev", "identities")
+SIGNERS = os.path.join(FOLDER, "allowed_signers")
+SOCKET = os.environ.get("AMETHYSTORA_VAULT_SSH_SOCKET", "/run/amethystora/vault-ssh.sock")
+NAME = re.compile(r"^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$")
+EMAIL = re.compile(r"^[^\s<>@\"'\\,]{1,100}@[^\s<>@\"'\\,]{1,150}$")
+KEY = re.compile(r"^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]{16,4096}$")
+# What a folder or a pattern may not hold: git reads a condition as a pattern, and writes it between quotes
+UNSAFE = re.compile(r"[\x00-\x1f\x7f\"*?\[\]\\]")
+
+
+class Stop(Exception):
+    pass
+
+
+def clean(text):
+    return "".join(c if c.isprintable() else "?" for c in str(text))[:400]
+
+
+def git(*argv, check=True):
+    done = subprocess.run(["git", *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    if check and done.returncode != 0:
+        raise Stop(_("git could not: {why}").format(why=clean(done.stderr.strip())))
+    return done.stdout if done.returncode == 0 else ""
+
+
+def git_at_least(major, minor):
+    words = git("version").split()
+    try:
+        got = tuple(int(part) for part in words[2].split(".")[:2])
+    except (IndexError, ValueError):
+        return False
+    return got >= (major, minor)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".new-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def lines(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as file:
+            return file.read(1 << 16).splitlines()
+    except OSError:
+        return []
+
+
+def vault_key(wanted):
+    """The public key the Vault's agent lists under this name"""
+    try:
+        done = subprocess.run(["ssh-add", "-L"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                              env={**os.environ, "SSH_AUTH_SOCK": SOCKET}, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        raise Stop(_("The Vault's agent did not answer.")) from None
+    if done.returncode != 0:
+        raise Stop(_("The Vault's agent lists no key. Open the vault with ame vault open, and make one with ame vault key new NAME --kind=ssh."))
+    found = []
+    for line in done.stdout.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[2] == wanted and KEY.match(f"{parts[0]} {parts[1]}"):
+            found.append(f"{parts[0]} {parts[1]}")
+    if len(found) != 1:
+        raise Stop(_("The Vault's agent has no one key named {name}. ame vault key list names them.").format(name=clean(wanted)))
+    return found[0]
+
+
+def identities():
+    try:
+        names = sorted(os.listdir(FOLDER))
+    except OSError:
+        return []
+    return [name[:-4] for name in names if name.endswith(".inc") and NAME.match(name[:-4])]
+
+
+def of(name):
+    return os.path.join(FOLDER, f"{name}.inc")
+
+
+def value(name, key):
+    return git("config", "--file", of(name), "--get", key, check=False).strip()
+
+
+def conditions(name):
+    """The includeIf sections of the account's settings that read this identity"""
+    found = []
+    for line in git("config", "--global", "--null", "--get-regexp", r"^includeif\..*\.path$", check=False).split("\0"):
+        key, _newline, path = line.partition("\n")
+        if path == of(name) and key.lower().startswith("includeif.") and key.endswith(".path"):
+            found.append(key[len("includeif."):-len(".path")])
+    return found
+
+
+def options(argv):
+    wanted = {"--email": None, "--key": None, "--path": None, "--remote": None, "--user-name": None}
+    index = 0
+    while index < len(argv):
+        if argv[index] not in wanted or index + 1 >= len(argv) or wanted[argv[index]] is not None:
+            raise Stop("usage")
+        wanted[argv[index]] = argv[index + 1]
+        index += 2
+    return wanted
+
+
+def add(name, argv):
+    wanted = options(argv)
+    email, key_name, path, remote = wanted["--email"], wanted["--key"], wanted["--path"], wanted["--remote"]
+    if not email or not key_name or (path is None) == (remote is None):
+        raise Stop("usage")
+    if not NAME.match(name):
+        raise Stop(_("A name is lowercase letters, digits and dashes, and starts with a letter."))
+    if name in identities():
+        raise Stop(_("There is an identity {name} already. ame dev identity remove {name} takes it away.").format(name=name))
+    if not EMAIL.match(email):
+        raise Stop(_("That is not an address."))
+    user = wanted["--user-name"] or git("config", "--global", "--get", "user.name", check=False).strip()
+    if not user or len(user) > 100 or any(not c.isprintable() for c in user):
+        raise Stop(_("Say who you are with --user-name \"Full Name\"."))
+    key = vault_key(key_name)
+    if path is not None:
+        folder = os.path.realpath(path)
+        if UNSAFE.search(folder) or not os.path.isdir(folder) or folder == "/":
+            raise Stop(_("Give a folder that exists, without quotes or wildcards in its name."))
+        # worktree: (git 2.56) follows the folder the files are in; gitdir: the repository they belong to
+        if git_at_least(2, 56):
+            condition = f"worktree:{folder}/"
+        else:
+            condition = f"gitdir:{folder}/"
+    else:
+        if UNSAFE.search(remote.replace("*", "")) or len(remote) > 300:
+            raise Stop(_("Give a pattern of a remote's address, such as git@example.org:work/**."))
+        condition = f"hasconfig:remote.*.url:{remote}"
+        folder = None
+
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    pub = os.path.join(FOLDER, f"{name}.pub")
+    write(pub, f"{key} {name}\n")
+    inc = of(name)
+    write(inc, "# Made by ame dev identity add; ame dev identity remove takes it away\n")
+    settings = [
+        ("user.name", user), ("user.email", email), ("user.signingkey", f"key::{key}"), ("gpg.format", "ssh"),
+        # The key of this identity only, from the Vault's agent
+        ("core.sshCommand", "ssh -o IdentitiesOnly=yes -o " + quoted(f"IdentityAgent={SOCKET}") + " -i " + quoted(pub)),
+        ("amethystora.identity", name),
+    ]
+    for setting, text in settings:
+        git("config", "--file", inc, setting, text)
+    git("config", "--global", "--add", f"includeIf.{condition}.path", inc)
+    signer = f"{email} namespaces=\"git\" {key}"
+    write(SIGNERS, "".join(f"{line}\n" for line in [*lines(SIGNERS), signer] if line))
+    if not git("config", "--global", "--get", "gpg.ssh.allowedSignersFile", check=False).strip():
+        git("config", "--global", "gpg.ssh.allowedSignersFile", SIGNERS)
+    if folder is not None:
+        rows = lines(PROMPT) + [f"{folder}\t{name}"]
+        # The home is reached as /home and as /var/home: the prompt compares what the shell says
+        if folder.startswith("/var/home/"):
+            rows.append(f"{folder[4:]}\t{name}")
+        write(PROMPT, "".join(f"{row}\n" for row in rows))
+    print(_("{name} is used {where}. New terminals name it in the prompt.").format(
+        name=name, where=_("in {folder}").format(folder=clean(folder)) if folder else _("for remotes {pattern}").format(pattern=clean(remote))))
+
+
+def quoted(word):
+    """A word of git's core.sshCommand, which a shell reads"""
+    return "'" + word.replace("'", "'\\''") + "'"
+
+
+def remove(name):
+    if name not in identities():
+        raise Stop(_("There is no identity {name}. ame dev identity list names them.").format(name=clean(name)))
+    email = value(name, "user.email")
+    for condition in conditions(name):
+        git("config", "--global", "--remove-section", f"includeIf.{condition}", check=False)
+    key = value(name, "user.signingkey").removeprefix("key::")
+    write(SIGNERS, "".join(f"{line}\n" for line in lines(SIGNERS) if line and line != f"{email} namespaces=\"git\" {key}"))
+    write(PROMPT, "".join(f"{row}\n" for row in lines(PROMPT) if row.partition("\t")[2] != name))
+    for path in (of(name), os.path.join(FOLDER, f"{name}.pub")):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    print(_("{name} is removed. Its key stays in the Vault.").format(name=name))
+
+
+def listing():
+    names = identities()
+    if not names:
+        print(_("No identity yet. ame dev identity add work --email you@example.org --key NAME --path ~/work makes one."))
+        return
+    for name in names:
+        where = ", ".join(clean(c) for c in conditions(name)) or _("nowhere")
+        print(f"{name:<14} {clean(value(name, 'user.name'))} <{clean(value(name, 'user.email'))}>\n    {where}")
+
+
+def show():
+    """What git takes here, and from where: origin and scope as git says them"""
+    taken = {}
+    for key in ("user.name", "user.email", "user.signingkey"):
+        out = git("config", "--show-origin", "--show-scope", "--null", "--get", key, check=False).split("\0")
+        if len(out) >= 3:
+            scope, origin, text = out[0], out[1], out[2]
+            taken[key] = (scope, origin.removeprefix("file:"), text)
+    if "user.email" not in taken:
+        print(_("git has no address here: git config --global user.email, or ame dev identity add."))
+        return
+    here = git("config", "--get", "amethystora.identity", check=False).strip()
+    print(_("Here git commits as {name} <{email}>, {identity}.").format(
+        name=clean(taken.get("user.name", ("", "", "?"))[2]), email=clean(taken["user.email"][2]),
+        identity=_("the identity {name}").format(name=clean(here)) if here else _("your own default")))
+    for key, (scope, origin, text) in taken.items():
+        shown = clean(text)
+        if key == "user.signingkey" and len(shown) > 60:
+            shown = shown[:40] + "..." + shown[-8:]
+        print(f"  {key:<16} {shown:<44} {clean(scope)}: {clean(origin)}")
+
+
+def main(argv):
+    usage = ("usage: ame dev identity [list] | add NAME --email ADDRESS --key VAULT-KEY (--path DIR | --remote PATTERN) "
+             "[--user-name \"Full Name\"] | remove NAME")
+    try:
+        if not argv:
+            show()
+        elif argv == ["list"]:
+            listing()
+        elif argv[0] == "add" and len(argv) > 2:
+            add(argv[1], argv[2:])
+        elif argv[0] == "remove" and len(argv) == 2:
+            remove(argv[1])
+        else:
+            raise Stop("usage")
+    except Stop as stop:
+        if str(stop) == "usage":
+            print(usage, file=sys.stderr)
+            return 64
+        print(stop, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

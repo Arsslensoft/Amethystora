@@ -526,6 +526,8 @@ fn short_check_summary(check: &Check) -> (String, Option<String>) {
         "sends-tailscale" => Some(t!("Stays connected to Tailscale's coordination server and your tailnet.")),
         "sends-containers" => Some(t!("Each container checks its distribution's mirrors daily.")),
         "sends-captions" => Some(t!("Speech models were downloaded once; captions run locally.")),
+        "sends-short-names" => Some(t!("Asks the local network for names that have no dot (LLMNR).")),
+        "sends-known-hosts-check" => Some(t!("Asks a code host for its SSH keys, only when you run the check.")),
         "sends-vault-logos" => Some(t!("Fetches website icons for visible authenticator accounts.")),
         "sends-vault-sync" => Some(t!("Syncs encrypted vault items with your server while unlocked.")),
         "sends-warp" => Some(t!("Uses Magic Wormhole servers only when you send a file in Warp.")),
@@ -766,6 +768,7 @@ fn manual_page(id: &str) -> &'static str {
         "signed-updates" => "streams#signed-updates",
         "single-build" => "updates",
         "network" | "network-protection" => "network-security#network-protection",
+        "wifi-profiles" => "network-check#saved-networks",
         "home-snapshots" | "ransomware-protection" => "viruses#ransomware-protection",
         "backup-runs" => "backups",
         "containers" => "containers#packages-from-other-distributions",
@@ -2852,6 +2855,13 @@ impl Security {
                 .upcast(),
             );
         }
+        // What a person can ask about the network they are on now (amethystora-network-check), in a terminal
+        buttons.push(
+            self.button(&t!("Is this network safe to use?"), Opts { icon: Some("terminal"), ..Default::default() }, |_| {
+                process::in_terminal(&[backend::AME, "security", "network", "check"])
+            })
+            .upcast(),
+        );
         if !attention {
             buttons.push(self.manual_link(&t!("Network protection in the manual"), "network-security#network-protection").upcast());
         }

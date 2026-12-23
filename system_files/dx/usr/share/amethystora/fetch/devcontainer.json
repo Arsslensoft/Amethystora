@@ -1,0 +1,9 @@
+{
+  "name": "devcontainer",
+  "kind": "brew",
+  "title": "devcontainer, the reference program for dev containers",
+  "version": "0.93.0",
+  "size": 31000000,
+  "licence": "MIT",
+  "formula": "devcontainer"
+}

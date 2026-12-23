@@ -35,7 +35,6 @@ rpm -q mkisofs >/dev/null && false
 grep -q "^\[Flatpak Preinstall org.gnome.Builder\]$" /usr/share/flatpak/preinstall.d/amethystora-dx.preinstall
 
 IMPORTANT_UNITS=(
-    docker.socket
     podman.socket
     virtqemud.socket
 )
@@ -46,6 +45,13 @@ for unit in "${IMPORTANT_UNITS[@]}"; do
         exit 1
     fi
 done
+
+# Docker's socket is off until `ame dev docker on` (amethystora-docker-socket), and the update keeps it on for a
+# machine whose docker group has a member (test-docker-socket.sh)
+[[ "$(systemctl is-enabled docker.socket 2>/dev/null)" == disabled ]] || { echo "docker.socket is not disabled"; exit 1; }
+test -x /usr/libexec/amethystora-docker-socket
+test -x /usr/share/amethystora/system-setup.hooks.d/35-docker-socket.sh
+bash /ctx/build_files/shared/test-docker-socket.sh
 
 for unit in virtqemud.service virtlxcd.service virtvboxd.service virtxend.service; do
     if systemctl is-enabled "$unit" 2>/dev/null | grep -q "^enabled$"; then
@@ -77,6 +83,41 @@ fi
 # `ame security drill` against a stand-in machine with the real watcher, and `ame security coverage` against its table
 bash /ctx/build_files/shared/test-coverage.sh /usr
 bash /ctx/build_files/shared/test-drill.sh /usr
+
+# Check this download (ame security verify): its refusals and what it may send, against real signatures and stand-ins; the
+# fetched cosign's manifest is one amethystora-fetch reads
+test -x /usr/libexec/amethystora-verify
+test -x /usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh
+grep -q 'amethystora-dx-only "ame security verify"' /usr/share/amethystora/just/security.just
+jq -e '.name == "cosign" and .kind == "binary" and (.sha256 | test("^[0-9a-f]{64}$")) and (.url | startswith("https://"))' /usr/share/amethystora/fetch/cosign.json >/dev/null
+bash /ctx/build_files/shared/test-sec-verify.sh
+
+# The test browser (ame security test-browser): a throwaway profile with the proxy and its authority, and nothing else
+command -v certutil firefox >/dev/null
+grep -q 'amethystora-dx-only "ame security test-browser"' /usr/share/amethystora/just/security.just
+bash /ctx/build_files/shared/test-sec-browser.sh
+
+# The security lab (ame lab): its template and fetch manifest pin one image by digest; its scope refusals, the rules a
+# room gets and that a room which cannot hold them is torn down, with a stand-in podman (the VM suite proves the room)
+test -x /usr/libexec/amethystora-lab
+command -v nft ip nsenter >/dev/null
+grep -q '^mod lab$' /usr/share/amethystora/just/00-entry.just
+bash /ctx/build_files/shared/test-sec-lab.sh
+
+# The developer commands (dev-security): their programs are here, port 443 is taken by nothing until `ame dev names on`, the
+# names' root half holds to its promises, and the search's `project:` is on
+for program in amethystora-dev-names amethystora-dev-project amethystora-dev-names-setup amethystora-dev-container-open; do
+    test -x "/usr/libexec/${program}"
+done
+{ /usr/libexec/amethystora-dev-names || true; } 2>&1 | grep -q '^usage:'
+{ /usr/libexec/amethystora-dev-project || true; } 2>&1 | grep -q '^usage:\|never runs as root'
+bash /ctx/build_files/shared/test-dev-names.sh
+[[ "$(systemctl is-enabled amethystora-dev-names.socket 2>/dev/null)" != enabled ]]
+[[ "$(systemctl --global is-enabled amethystora-dev-names-proxy.socket 2>/dev/null)" != enabled ]]
+grep -qx 'projects=true' /usr/share/glib-2.0/schemas/zz2-amethystora-dx-project.gschema.override
+for tool in bwrap qrencode ssh-keygen; do
+    command -v "${tool}" >/dev/null
+done
 
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
@@ -176,5 +217,24 @@ grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is WHILE_AWAY
     /usr/lib/systemd/system/amethystora-boot-measure.service
 ame --show security while-away | grep -F /usr/libexec/amethystora-while-away >/dev/null
 bash /ctx/build_files/shared/test-while-away.sh
+
+# The developer commands (ame dev ...): each helper against stand-ins of its own (their tests say what)
+bash /ctx/build_files/shared/test-dev-clean.sh
+bash /ctx/build_files/shared/test-dev-profile.sh
+bash /ctx/build_files/shared/test-dev-states.sh
+bash /ctx/build_files/shared/test-dev-identity.sh
+bash /ctx/build_files/shared/test-dev-doctor.sh
+bash /ctx/build_files/shared/test-dev-crash.sh
+bash /ctx/build_files/shared/test-dev-secrets.sh
+# The developer image turns the crash card and the developer answers on, where the shell reads its keys
+ui=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.search dev-answers)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
+test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
+# The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
+# identity, a service's branch)
+just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
+    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity", "doctor")) | .attributes | index("no-cd")] | length == 6 and all(. != null)' >/dev/null
 
 echo "::endgroup::"

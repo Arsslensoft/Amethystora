@@ -89,6 +89,9 @@ const USB_DEVICES = {
   // It is a full-speed device, which the controller takes on its first four ports only (5 to 8 are USB 3), so it has the
   // second stick's port: no suite plugs both
   serial: { driver: 'usb-serial', chardev: true, port: '4' },
+  // A network adapter (CDC Ethernet), on a QEMU hub with nothing else on it, so that it reaches nothing
+  // (94-network-switches.sh). Full speed as well, so it shares that port: no suite plugs it with another of them
+  nic: { driver: 'usb-net', netdev: true, port: '4' },
 };
 // The lab's disk passphrase, and the PIN a suite enrols the TPM with, both handed to systemd-cryptsetup as
 // credentials so that nobody has to type them (next_boot can have one typed instead). The PIN goes under both of
@@ -450,6 +453,7 @@ async function screenNext(vm) {
 // USB devices plugged out, then in, as a phase that ended with 101 asked (usb_next), before the next one
 let drives = 0;
 let chardevs = 0;
+let netdevs = 0;
 async function usb(vm) {
   let request = null;
   try {
@@ -476,6 +480,11 @@ async function usb(vm) {
       // A ring buffer: QEMU attaches a usb-serial only once its other end is open, which a null one never is
       await qmp(vm, 'chardev-add', { id, backend: { type: 'ringbuf', data: { size: 65536 } } });
       args.chardev = id;
+    }
+    if (device.netdev) {
+      const id = `vmlab-netdev-${++netdevs}`;
+      await qmp(vm, 'netdev_add', { type: 'hubport', id, hubid: 57 });
+      Object.assign(args, { netdev: id, mac: '52:54:00:77:00:01' });
     }
     await qmp(vm, 'device_add', args);
   }

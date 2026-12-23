@@ -83,7 +83,7 @@ rm "${H}/run/amethystora/agent-sessions/$$"
 # The security reader reads a profile's settings as the home's, and names the profile
 mkdir -p "${H}/.local/share/amethystora/agent-profiles/work/.claude"
 echo '{"permissions": {"defaultMode": "bypassPermissions"}}' >"${H}/.local/share/amethystora/agent-profiles/work/.claude/settings.json"
-/usr/libexec/amethystora-security-reader agent-config | jq -e 'select(.tactic == "Defense Evasion") | select(.text | startswith("~/.local/share/amethystora/agent-profiles/work/.claude/settings.json"))' \
+/usr/libexec/amethystora-security-reader agent-config | jq -e 'select(.tactic == "Defense Impairment") | select(.text | startswith("~/.local/share/amethystora/agent-profiles/work/.claude/settings.json"))' \
     >/dev/null || fail "the reader did not look into the profile"
 
 # The sandbox: the project is the repository, never the home, a dot-folder of it or a hidden place; its keys hidden, the other

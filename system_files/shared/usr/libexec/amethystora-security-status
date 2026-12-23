@@ -46,6 +46,8 @@ if [[ ${EUID} -ne 0 ]] && command -v flatpak >/dev/null; then
 fi
 timeout 30 /usr/libexec/amethystora-sends --json >"${EARLY}/sends" 2>/dev/null &
 EARLY_SENDS=$!
+timeout 20 /usr/libexec/amethystora-wifi report >"${EARLY}/wifi" 2>/dev/null &
+EARLY_WIFI=$!
 EARLY_CONTAINERS=""
 if [[ -d "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/pkg/containers" ]]; then
     timeout 60 amethystora-pkg containers list --json >"${EARLY}/containers" 2>/dev/null &
@@ -709,6 +711,27 @@ if hardening_off bluetooth-privacy; then
     turned_off watching bluetooth-privacy "$(gettext "Bluetooth privacy")" "$(gettext "Bluetooth privacy is turned off")" \
         "$(gettext "Bluetooth uses this machine's fixed address, and stays visible and pairable for as long as it is asked to.")"
 fi
+if hardening_off network-time; then
+    COMMAND="ame security network-time ignore"
+    turned_off watching network-time "$(gettext "Ignore a network's time servers")" "$(gettext "A network's time servers are used")" \
+        "$(gettext "The network this machine is on can help set its clock, and a wrong clock can make an expired certificate look valid.")"
+fi
+if hardening_off known-hosts; then
+    COMMAND="ame security known-hosts on"
+    turned_off watching known-hosts "$(gettext "Check the code hosts' SSH keys")" "$(gettext "The code hosts' SSH keys are not checked")" \
+        "$(gettext "The first SSH connection to a code host trusts whatever key it is offered, on whatever network you are on.")"
+fi
+if hardening_off adapter-hold; then
+    COMMAND="ame security adapter-hold on"
+    turned_off watching adapter-hold "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "A network adapter plugged in while locked is used at once")" \
+        "$(gettext "A device put in a port of this computer while it is locked can become its network.")"
+elif [[ -e /run/amethystora/adapter-hold/failed ]]; then
+    COMMAND="ame security adapter-hold"
+    report watching adapter-hold check "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "It could not be told whether the screen was locked when an adapter was plugged in, so it was used")" \
+        "$(gettext "Restart, and if this stays, the journal says why: journalctl -u systemd-udevd")"
+fi
 # What the running firewall lets in beyond what its saved settings do: a service, port, protocol or rule added with
 # `firewall-cmd` without --permanent, which neither the zone files nor the drift check of /etc would show. Read from the
 # two listings started at the top; at most five found, none when firewalld is not answering.
@@ -781,6 +804,35 @@ else
     COMMAND="ame security network guard on"
     report optional network-guard off "$(gettext "Network guard")" \
         "$(gettext "Turn it on to be told when a network looks like someone is in the middle")"
+fi
+
+# Saved Wi-Fi networks joined anywhere, called out by name or joined without a check of the server (amethystora-wifi,
+# `ame security wifi`). Their names say where this computer has been: they are shown to the person, and left out when
+# the watcher runs the report as root, so that no name goes into its history.
+wait "${EARLY_WIFI}" 2>/dev/null
+WIFI="$(cat "${EARLY}/wifi" 2>/dev/null)"
+if [[ "$(jq -r '.available // false' <<<"${WIFI}" 2>/dev/null)" == true ]]; then
+    mapfile -t WIFI_LOOK < <(jq -r '[.open, .unchecked, .wep | .[]?] | unique | .[]' <<<"${WIFI}")
+    mapfile -t WIFI_HIDDEN < <(jq -r '.hidden // [] | .[]' <<<"${WIFI}")
+    WIFI_NAMES=()
+    if [[ ${#WIFI_LOOK[@]} -gt 0 ]]; then
+        N="${#WIFI_LOOK[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_LOOK[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles check "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} saved network is joined anywhere, or without checking the server" "\${N} saved networks are joined anywhere, or without checking the server" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See why and fix them with:")"
+    elif [[ ${#WIFI_HIDDEN[@]} -gt 0 ]]; then
+        N="${#WIFI_HIDDEN[@]}"
+        [[ ${EUID} -ne 0 ]] && WIFI_NAMES=("${WIFI_HIDDEN[@]}")
+        COMMAND="ame security wifi"
+        report watching wifi-profiles info "$(gettext "Saved Wi-Fi networks")" \
+            "$(eval_ngettext "\${N} hidden network is called out by name wherever this computer goes" "\${N} hidden networks are called out by name wherever this computer goes" "${N}")" \
+            "${WIFI_NAMES[@]}" "$(gettext "See them with:")"
+    else
+        report watching wifi-profiles ok "$(gettext "Saved Wi-Fi networks")" \
+            "$(gettext "No saved network is joined anywhere or without checking the server")"
+    fi
 fi
 # systemd 262 has a polkit rule that says yes to every action for the group `empower`, empty as the image ships:
 # whoever is in it has root's rights without a password
@@ -1577,6 +1629,14 @@ elif [[ "${GUEST}" == on ]]; then
     report optional guest-login on "$(gettext "Guest login")" \
         "$(gettext "A visitor's login without a password, whose home folder is emptied when they log out")"
 fi
+# Short names over LLMNR (ame security short-names): said only while on, since it lets the network answer them
+if /usr/libexec/amethystora-hardening is-on short-names 2>/dev/null; then
+    COMMAND="ame security short-names off"
+    report watching short-names info "$(gettext "Look up short names on the local network")" \
+        "$(gettext "Names without a dot are asked of every device on the network")" \
+        "$(gettext "Any device on the network may answer such a name, and have this machine connect to it.")"
+fi
+
 # Another computer's backup (ame security backup-store; R7-35): said only while it is on, since it opens ports, in the home zone only
 COMMAND="ame security backup-store"
 if /usr/libexec/amethystora-hardening is-on backup-store 2>/dev/null; then

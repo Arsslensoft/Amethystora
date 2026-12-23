@@ -5,11 +5,14 @@
     amethystora-lab-devices list          the devices plugged in now that the rules cover: ID, a tab, its name, a tab, what it is
     amethystora-lab-devices what          every kind of device the rules cover: what it is, a tab, its IDs
     amethystora-lab-devices on | off      as root: copy the image's rules into /etc/udev/rules.d, or take them away
+    amethystora-lab-devices refresh       as root, once after an update: a copy in /etc that is an earlier image's rules, byte
+                                          for byte, is replaced with this image's; anything else is left as it is
 
 The rules are /usr/share/amethystora/lab-devices/70-amethystora-lab-devices.rules, each device by its vendor and product with
 TAG+="uaccess" and a comment above it saying what it is and where its ID comes from. `on` copies that file byte for byte, which is
 how the security watcher knows it: a file of that name that is not the image's is drift."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -22,12 +25,16 @@ SHIPPED = f"{ROOT}/usr/share/amethystora/lab-devices/70-amethystora-lab-devices.
 TARGET = f"{ROOT}/etc/udev/rules.d/70-amethystora-lab-devices.rules"
 USB = f"{ROOT}/sys/bus/usb/devices"
 LONGEST_NAME = 48
+# SHA-256 of the rules as earlier images shipped them: add the old one whenever the file changes, and bump the hook's version
+# (system-setup.hooks.d/35-lab-devices-rules.sh), or a machine with lab devices on reports its copy as drift after the update
+EARLIER = {"4cef9b5bd656c0e5375cc5628e5dca6bf8a2e46b3a126e34f3aebfb3f88da73c"}
 RULE = re.compile(r'^SUBSYSTEM=="(?P<subsystem>usb|tty|hidraw)", (?:ENV\{DEVTYPE\}=="usb_device", )?ATTRS?\{idVendor\}=="(?P<vendor>[0-9a-f]{4})", '
-                  r'ATTRS?\{idProduct\}=="(?P<products>[0-9a-f]{4}(?:\|[0-9a-f]{4})*)", TAG\+="uaccess"$')
+                  r'ATTRS?\{idProduct\}=="(?P<products>[0-9a-f]{4}(?:\|[0-9a-f]{4})*)", '
+                  r'(?:ATTRS\{manufacturer\}=="(?P<maker>[A-Za-z0-9 .,-]+)", )?TAG\+="uaccess"(?:, ENV\{ID_MM_DEVICE_IGNORE\}="1")?$')
 
 
 def usage():
-    print("usage: amethystora-lab-devices status | list | what | on | off", file=sys.stderr)
+    print("usage: amethystora-lab-devices status | list | what | on | off | refresh", file=sys.stderr)
     sys.exit(64)
 
 
@@ -48,7 +55,7 @@ def clean(text):
 
 
 def rules():
-    """[(label, subsystem, vendor, [products])] from the image's file: the label is the first comment line above each rule"""
+    """[(label, subsystem, vendor, [products], maker or None)] from the image's file: the label is the first comment line above each rule"""
     found, comment = [], []
     try:
         with open(SHIPPED, encoding="utf-8") as f:
@@ -61,7 +68,7 @@ def rules():
             continue
         match = RULE.match(line)
         if match and comment:
-            found.append((comment[0], match["subsystem"], match["vendor"], match["products"].split("|")))
+            found.append((comment[0], match["subsystem"], match["vendor"], match["products"].split("|"), match["maker"]))
         comment = []
     return found
 
@@ -94,10 +101,19 @@ def plugged():
 def covered():
     """[(vendor, product, name, label, folder)] for the devices plugged in that a rule names, once each"""
     table = {}
-    for label, _subsystem, vendor, products in rules():
+    for label, _subsystem, vendor, products, maker in rules():
         for product in products:
-            table.setdefault((vendor, product), label)
-    return [(v, p, name or f"{v}:{p}", table[(v, p)], folder) for v, p, name, folder in plugged() if (v, p) in table]
+            table.setdefault((vendor, product), (label, maker))
+    out = []
+    for v, p, name, folder in plugged():
+        if (v, p) not in table:
+            continue
+        label, maker = table[(v, p)]
+        # A number many makers share is this device's only with its maker's name, as the rule itself asks
+        if maker and read(f"{folder}/manufacturer") != maker:
+            continue
+        out.append((v, p, name or f"{v}:{p}", label, folder))
+    return out
 
 
 def list_devices():
@@ -108,7 +124,7 @@ def list_devices():
 
 def what():
     seen = {}
-    for label, _subsystem, vendor, products in rules():
+    for label, _subsystem, vendor, products, _maker in rules():
         seen.setdefault(label, [])
         seen[label] += [f"{vendor}:{product}" for product in products]
     for label, ids in seen.items():
@@ -162,6 +178,20 @@ def switch_off():
     return 0
 
 
+def refresh():
+    need_root()
+    try:
+        if os.path.islink(TARGET):
+            return 0
+        with open(TARGET, "rb") as f:
+            held = f.read(1 << 20)
+    except OSError:
+        return 0
+    if hashlib.sha256(held).hexdigest() not in EARLIER:
+        return 0
+    return switch_on()
+
+
 def main(argv):
     if argv == ["status"]:
         print(state())
@@ -174,6 +204,8 @@ def main(argv):
         return switch_on()
     if argv == ["off"]:
         return switch_off()
+    if argv == ["refresh"]:
+        return refresh()
     usage()
     return 64
 

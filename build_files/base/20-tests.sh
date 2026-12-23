@@ -767,7 +767,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins projects put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -4350,6 +4350,8 @@ HELPER=/usr/libexec/amethystora-charge-limit bash /ctx/build_files/shared/test-c
 bash /ctx/build_files/shared/test-vault-keep.sh
 bash /ctx/build_files/shared/test-start-from-backup.sh
 bash /ctx/build_files/shared/test-backup-other.sh
+# The backup keeps game saves and not the games, and brings an account's old list up to it
+bash /ctx/build_files/shared/test-backup-excludes.sh
 for helper in amethystora-vault-keep amethystora-charge-limit amethystora-backup-pair amethystora-backup-secret amethystora-backup-recovery \
     amethystora-backup-store amethystora-backup-other amethystora-backup-other-ready amethystora-start-from-backup; do
     test -x "/usr/libexec/${helper}"
@@ -4754,6 +4756,40 @@ cp /usr/share/amethystora/hardening/dconf-automount /usr/share/amethystora/harde
 dconf compile "${DCONF_TEST}.db" "${DCONF_TEST}"
 rm -rf "${DCONF_TEST}" "${DCONF_TEST}.db"
 grep -qx "ExecStart=/usr/bin/gnome-shell --mode=%i" /usr/lib/systemd/user/org.gnome.Shell@.service
+# Every module the image blocks, by the file of its own or by a switch's, is one this kernel has, as a module or
+# built in, or is named below with why it is not: a name that matches nothing blocks nothing, which is how
+# af_802154 stood for years while the real module, ieee802154_socket, loaded.
+declare -A BLOCKED_ABSENT=(
+    [appletalk]="AppleTalk: not built by Fedora's kernel"
+    [ax25]="amateur radio: not built by Fedora's kernel"
+    [netrom]="amateur radio: not built by Fedora's kernel"
+    [rose]="amateur radio: not built by Fedora's kernel"
+    [x25]="CONFIG_X25 is not set"
+    [cramfs]="CONFIG_CRAMFS is not set"
+    [dccp]="removed from Linux"
+    [decnet]="removed from Linux"
+    [econet]="removed from Linux"
+    [ipx]="removed from Linux"
+    [freevxfs]="not built by Fedora's kernel"
+    [p8022]="not built as a module of its own"
+    [p8023]="not built as a module of its own"
+)
+BLOCKING_FILES=(/usr/lib/modprobe.d/6*-amethystora-*.conf /usr/share/amethystora/hardening/6*-amethystora-*.conf)
+BLOCKED_NAMES="$(awk '$1 == "install" && $3 == "/usr/bin/false" { print $2 } $1 == "blacklist" { print $2 }' "${BLOCKING_FILES[@]}" | sort -u)"
+[[ "$(wc -l <<<"${BLOCKED_NAMES}")" -ge 60 ]]
+grep -qx ieee802154_socket <<<"${BLOCKED_NAMES}"
+for kernel in /usr/lib/modules/*/; do
+    kernel="${kernel%/}"; kernel="${kernel##*/}"
+    for module in ${BLOCKED_NAMES}; do
+        if modinfo -k "${kernel}" "${module}" >/dev/null 2>&1; then
+            [[ -z "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is in ${kernel} now: take it off BLOCKED_ABSENT" >&2; exit 1; }
+        else
+            [[ -n "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is blocked, but ${kernel} has no such module: a name that blocks nothing" >&2; exit 1; }
+        fi
+    done
+done
 # modprobe reports module names with underscores, whichever spelling the config file uses
 MODPROBE_CONFIG="$(modprobe --showconfig)"
 for module in dccp sctp rds tipc n_hdlc firewire_core firewire_sbp2 cramfs hfs vivid f2fs nilfs2; do
@@ -4767,6 +4803,24 @@ for module in firewire_core firewire_ohci firewire_sbp2; do
 done
 jq -e '.[] | select(.name == "firewire") | .state == "on" and .default == "on"' \
     <<<"$(/usr/libexec/amethystora-hardening status --json)" >/dev/null
+# The Vault's reports read the Public Suffix List as text
+test -s /usr/share/publicsuffix/public_suffix_list.dat
+# A network's time servers are ignored (ame security network-time), short names are not asked of the network
+# (short-names), the code hosts' keys are checked (known-hosts) and an adapter plugged in while locked is held
+# (adapter-hold, armed at the end of start-up)
+grep -qx 'PEERNTP=no' /etc/sysconfig/network
+grep -q 'PEERNTP' /usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf
+grep -qx '    KnownHostsCommand /usr/libexec/amethystora-known-hosts %H %t %K %I' /etc/ssh/ssh_config.d/40-amethystora-known-hosts.conf
+test -x /usr/libexec/amethystora-known-hosts
+test -x /usr/libexec/amethystora-known-hosts-check
+[[ "$(ssh -G -F /etc/ssh/ssh_config github.com | grep -c '^knownhostscommand /usr/libexec/amethystora-known-hosts ')" == 1 ]]
+test -x /usr/libexec/amethystora-adapter-hold
+test -x /usr/lib/amethystora/net-guard/verbs/hold-release
+test -L /etc/systemd/system/graphical.target.wants/amethystora-adapter-hold-arm.service
+grep -qx "    \['adapters', Adapters\]," "${UI_EXTENSION}/extension.js"
+NODE_CMD="${NODE[*]}" bash /ctx/build_files/shared/test-adapter-hold.sh
+bash /ctx/build_files/shared/test-known-hosts.sh
 # What the machine sends by itself (ame security sends): every name in the helper's SENDS table is a switch it knows,
 # and the three that stop Fedora's count, its connectivity check and the firmware catalogue are on
 for switch in $(sed -n '/^declare -A SENDS=/,/)$/p' /usr/libexec/amethystora-hardening | grep -o '\[[a-z-]*\]=' | tr -d '[]='); do
@@ -5931,9 +5985,12 @@ grep -q "^events " /usr/share/amethystora/just/security.just
 test -x /usr/libexec/amethystora-security-reader
 grep -q 'timeout 60 setpriv --reuid=' /usr/libexec/amethystora-security-watch
 for mode in $(grep -E '^declare -A READERS=' /usr/libexec/amethystora-security-watch | grep -oE '\]=[a-z-]+' | cut -c3-); do
-    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader
+    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader || test -x "/usr/libexec/amethystora-security-reader.d/${mode}"
 done
 bash /ctx/build_files/shared/test-security-reader.sh
+# Proxies, added certificate authorities and switched-off checks (N12 to N14), the Wi-Fi report (N2) and the network
+# check's probe, which gives up root before it reads a byte (N16)
+bash /ctx/build_files/shared/test-net-config.sh
 # What an account's check prints goes to a file of root's, which no program of the account can open again as it can a
 # pipe, and the process that holds it makes itself non-dumpable before it does anything else; a failed check is said
 grep -qF 'file="${STATE}/accounts/${uid}/${mode}.out"' /usr/libexec/amethystora-security-watch
@@ -6351,12 +6408,17 @@ test -x /usr/libexec/amethystora-gpu-compute
 ame --show dev::service >/dev/null
 ame --show dev::ports >/dev/null
 ame --show dev::gpu >/dev/null
+ame --show dev::docker >/dev/null
 (($(ls /usr/share/amethystora/dev-services/*.json | wc -l) >= 4))
 grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/share/amethystora/gpu-compute/images.json |
     while read -r _ image; do
         [[ "${image}" =~ ^\"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}\"$ ]] || { echo "an image of ame dev is not pinned by digest: ${image}"; exit 1; }
     done
 bash /ctx/build_files/shared/test-dev-services.sh
+# The developer image's commands (dev-security): on this image each of them answers with one line that names that image
+for recipe in share names name open close container ci; do
+    grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
+done
 bash /ctx/build_files/shared/test-gpu-compute.sh
 # The developer image's commands answer on this one in one line, and what a feature needs beyond the image is fetched only after a yes,
 # checked against a pinned digest, checksum or the project's signature (amethystora-fetch, amethystora-image-signed)

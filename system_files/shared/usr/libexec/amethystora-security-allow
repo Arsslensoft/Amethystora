@@ -60,6 +60,11 @@
 # Every entry is one line of at most 1024 characters with no control character, in the shape its feature
 # reads: the watcher compares, and never runs, an entry.
 #
+#   net-proxy, net-checks
+#            a file, the setting and its value, as a finding names them, or a glob of them
+#   net-trust
+#            an authority's SHA-256 fingerprint, as `ame security trust` prints it, in small letters and no colons
+#
 # app-integrity has none: what it finds is a file that changed outside an update, which is not a setting to
 # accept but something to put back (ame security app-integrity repair), or a reason to reinstall.
 
@@ -99,9 +104,10 @@ SHAPE[net-answers]="^(${UUID}|[a-z0-9.*_-]{1,253})\$"
 # A path, a program or a glob of either, from the root or from every home
 PATHS='^(/|~/)[^[:cntrl:]]{0,1022}$'
 for feature in identity privilege persistence hardening modules input-capture user-programs dev-hooks processes agent-config injection \
-    exec-watch agent-clis decoy snapshot-watch; do
+    exec-watch agent-clis decoy snapshot-watch net-proxy net-checks; do
     SHAPE["${feature}"]="${PATHS}"
 done
+SHAPE[net-trust]='^[0-9a-f]{64}$'
 # ...and for processes, a session's variable and the path it names as well
 SHAPE[processes]='^((/|~/)[^[:cntrl:]]{0,1022}|[A-Za-z_*][A-Za-z0-9_*]{0,63} (/|~/|\*)[^[:cntrl:]]{0,958})$'
 

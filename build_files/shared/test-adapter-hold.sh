@@ -1,0 +1,188 @@
+#!/usr/bin/bash
+# The hold on network adapters plugged in while every screen is locked (ame security adapter-hold), for 20-tests.sh and
+# CI: amethystora-adapter-hold against stand-ins for logind's sessions, the lock state, sysfs, nmcli and udevadm, and the
+# udev rules read by udev itself. Nothing on the machine running it is touched.
+#
+#   test-adapter-hold.sh [ROOT]     ROOT holds usr/libexec and usr/lib/udev, the image's by default
+set -euo pipefail
+
+ROOT="${1:-}"
+HELPER="${ROOT}/usr/libexec/amethystora-adapter-hold"
+RULES="${ROOT}/usr/lib/udev/rules.d/86-amethystora-adapter-hold.rules"
+T="$(mktemp -d)"
+trap 'rm -rf "${T}"' EXIT
+fail() { echo "test-adapter-hold: $*" >&2; exit 1; }
+
+export AMETHYSTORA_ADAPTER_HOLD_STATE="${T}/run" AMETHYSTORA_ADAPTER_KNOWN="${T}/lib/known" \
+    AMETHYSTORA_SESSIONS="${T}/sessions" AMETHYSTORA_SYS_NET="${T}/net"
+mkdir -p "${T}/bin" "${T}/sessions" "${T}/net"
+# The lock state logind would answer: the file named after the session holds true, false, or nothing to fail
+cat >"${T}/bin/busctl" <<'STUB'
+#!/usr/bin/sh
+for a in "$@"; do case "$a" in /org/freedesktop/login1/session/*) s="${a##*/}" ;; esac; done
+[ -r "${T_LOCKS}/$s" ] || exit 1
+echo "b $(cat "${T_LOCKS}/$s")"
+STUB
+cat >"${T}/bin/nmcli" <<'STUB'
+#!/usr/bin/sh
+echo "$*" >>"${T_LOG}"
+STUB
+cat >"${T}/bin/udevadm" <<'STUB'
+#!/usr/bin/sh
+for a in "$@"; do case "$a" in --path=*) p="${a#--path=}" ;; esac; done
+cat "$p/properties" 2>/dev/null
+STUB
+chmod +x "${T}/bin/"*
+export PATH="${T}/bin:${PATH}" T_LOCKS="${T}/locks" T_LOG="${T}/nmcli.log"
+mkdir -p "${T_LOCKS}"
+
+session() { # ID CLASS TYPE REMOTE [STATE]
+    printf '# This is private data. Do not parse.\nUID=1000\nSTATE=%s\nREMOTE=%s\nCLASS=%s\nTYPE=%s\n' \
+        "${5:-active}" "$4" "$2" "$3" >"${T}/sessions/$1"
+}
+lock() { echo "$2" >"${T_LOCKS}/$1"; }
+reset() { rm -rf "${T}/sessions" "${T_LOCKS}" "${T}/run" "${T}/lib"; mkdir -p "${T}/sessions" "${T_LOCKS}" "${T}/run"; : >"${T}/run/armed"; }
+ADDRESS=00:e0:4c:68:00:01
+add() { IFINDEX="${1:-7}" ID_VENDOR_ID=0bda ID_MODEL_ID=8153 ID_MODEL="${MODEL:-USB_10/100/1000_LAN}" \
+    "${HELPER}" add "${2:-${ADDRESS}}"; }
+
+# Nothing is held before start-up is over
+reset
+rm "${T}/run/armed"
+session 2 user wayland 0
+lock _32 true
+[[ -z "$(add)" ]] || fail "held before start-up is over"
+
+reset
+[[ -z "$(add)" ]] || fail "held with nothing on screen: a server would never get it back"
+session c1 greeter wayland 0
+[[ "$(add)" == NM_UNMANAGED=1 ]] || fail "not held at the login screen"
+
+# A locked session holds it; the record says it is new
+reset
+session 2 user wayland 0
+lock _32 true
+[[ "$(add)" == NM_UNMANAGED=1 ]] || fail "not held while locked"
+read -r known id label <"${T}/run/held/7" || fail "no record of the held adapter"
+[[ "${known}" == 0 && "${id}" == "0bda:8153:${ADDRESS}" ]] || fail "the record: $(cat "${T}/run/held/7")"
+[[ "$(stat -c %a "${T}/run/held/7")" == 644 ]] || fail "the shell cannot read the record"
+# Unlocked, it is not held, and it is known from then on
+lock _32 false
+rm -rf "${T}/run/held"
+[[ -z "$(add)" ]] || fail "held while unlocked"
+grep -qx "0bda:8153:${ADDRESS}" "${T}/lib/known" || fail "an adapter used while unlocked is not remembered"
+lock _32 true
+add >/dev/null
+read -r known _ <"${T}/run/held/7"
+[[ "${known}" == 1 ]] || fail "a known adapter held is not marked known"
+
+# Another session unlocked, a text console logged in, or an SSH session: only what is at the machine counts
+session 3 user x11 0
+lock _33 false
+[[ -z "$(add)" ]] || fail "held while another screen is unlocked"
+rm "${T}/sessions/3"
+session 4 user tty 0
+[[ -z "$(add)" ]] || fail "held with a text console logged in"
+rm "${T}/sessions/4"
+session 5 user tty 1
+session 6 user wayland 0 closing
+lock _36 false
+[[ "$(add)" == NM_UNMANAGED=1 ]] || fail "an SSH session or a closing one counted as somebody at the machine"
+
+# Where the lock cannot be told, the adapter is used and the report is told
+rm "${T_LOCKS}/_32" "${T}/sessions/5" "${T}/sessions/6"
+[[ -z "$(add)" && -e "${T}/run/failed" ]] || fail "held, or nothing said, when the lock could not be told"
+
+# Hostile input: a bad address or index holds nothing; a device's name keeps only plain characters and 60 of them
+reset
+session 2 user wayland 0
+lock _32 true
+[[ -z "$(add 7 'zz:zz')" && -z "$(add 7 $'00:e0:4c:68:00:01\nx')" && -z "$(add ../x)" && -z "$(add ' ')" ]] ||
+    fail "held on a bad address or index"
+MODEL=$'\e]0;x\a$(reboot)<b>'"$(printf 'A%.0s' {1..200})" add >/dev/null
+read -r _ _ label <"${T}/run/held/7"
+[[ "${label}" =~ ^[A-Za-z0-9\ .()+-]{1,60}$ ]] || fail "the label: ${label@Q}"
+
+# Letting go: only a held adapter, by a plain name, and it is remembered
+mkdir -p "${T}/net/enx7" "${T}/net/enp2s0"
+echo 7 >"${T}/net/enx7/ifindex"
+echo 2 >"${T}/net/enp2s0/ifindex"
+for name in '' -x 'enx7 managed no' '../enx7' enp2s0 nothing 'aaaaaaaaaaaaaaaaaaaa'; do
+    "${HELPER}" release "${name}" 2>/dev/null && fail "released ${name@Q}"
+done
+[[ ! -e "${T_LOG}" ]] || fail "nmcli ran for a refused release: $(cat "${T_LOG}")"
+"${HELPER}" release enx7
+grep -qx 'device set enx7 managed yes' "${T_LOG}" || fail "release: $(cat "${T_LOG}" 2>/dev/null)"
+[[ ! -e "${T}/run/held/7" ]] && grep -q ":${ADDRESS}$" "${T}/lib/known" || fail "a released adapter is not remembered"
+# ...the net guard's verb is the same release
+grep -qxF 'exec /usr/libexec/amethystora-adapter-hold release "$@"' "${ROOT}/usr/lib/amethystora/net-guard/verbs/hold-release" ||
+    fail "the hold-release verb"
+# The switch going off lets go of every one
+add >/dev/null
+: >"${T_LOG}"
+"${HELPER}" release-all
+grep -qx 'device set enx7 managed yes' "${T_LOG}" && [[ ! -e "${T}/run/held/7" && ! -e "${T}/run/armed" ]] || fail "release-all"
+
+# Arming: the USB and removable adapters there are are known, the built-in ones are not
+reset
+rm "${T}/run/armed"
+printf 'ID_BUS=usb\nID_VENDOR_ID=0bda\nID_MODEL_ID=8153\n' >"${T}/net/enx7/properties"
+echo 00:e0:4c:68:00:07 >"${T}/net/enx7/address"
+printf 'ID_BUS=pci\n' >"${T}/net/enp2s0/properties"
+echo 00:11:22:33:44:55 >"${T}/net/enp2s0/address"
+"${HELPER}" arm
+[[ -e "${T}/run/armed" ]] || fail "not armed"
+grep -qx '0bda:8153:00:e0:4c:68:00:07' "${T}/lib/known" || fail "the adapter there at start-up is not known"
+grep -q '00:11:22:33:44:55' "${T}/lib/known" && fail "a built-in adapter was remembered"
+for i in {1..250}; do printf -v a '00:00:00:00:%02x:%02x' $((i / 256)) $((i % 256)); add "$i" "$a" >/dev/null; done 2>/dev/null
+[[ "$(wc -l <"${T}/lib/known")" -le 200 ]] || fail "the known list grows without end"
+
+# The shell reads the record the helper writes, and nothing else as one
+LIB="${ROOT}/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/lib/heldadapter.js"
+# NODE_CMD is the build's own Node with what it runs under, NODE CI's
+read -ra JS <<<"${NODE_CMD:-${NODE:-$(command -v node || true)}}"
+if [[ ${#JS[@]} -gt 0 ]] && "${JS[@]}" -e "" 2>/dev/null; then
+    reset
+    session 2 user wayland 0
+    lock _32 true
+    add >/dev/null
+    cp "${LIB}" "${T}/heldadapter.mjs"
+    "${JS[@]}" --input-type=module -e '
+        const {parseRecord} = await import(process.argv[1]);
+        const {readFileSync} = await import("node:fs");
+        const r = parseRecord(readFileSync(process.argv[2], "utf8"));
+        if (!r || r.known || r.label !== "USB 10100 1000 LAN") throw new Error(JSON.stringify(r));
+        for (const bad of ["", "2 x y", "1 $(x) y", "0 0bda:1 a\nb", "0 0bda:1 <b>"])
+            if (parseRecord(bad)) throw new Error("taken: " + JSON.stringify(bad));
+    ' "${T}/heldadapter.mjs" "${T}/run/held/7" || fail "the shell's reading of the record"
+fi
+
+# The udev helper within 20 ms, its lock check included: the best of five rounds of ten; on a machine so busy that the
+# shell alone takes over 2.5 ms, eight times the shell
+best() {
+    local i j start stop low=999999999
+    for i in 1 2 3 4 5; do
+        start="${EPOCHREALTIME/./}"
+        for j in {1..10}; do "$@" >/dev/null 2>&1; done
+        stop="${EPOCHREALTIME/./}"
+        (( (stop - start) / 10 < low )) && low=$(( (stop - start) / 10 ))
+    done
+    echo "${low}"
+}
+reset
+session 2 user wayland 0
+lock _32 true
+shell="$(best /usr/bin/bash -p -c :)"
+limit=$(( shell * 8 > 20000 ? shell * 8 : 20000 ))
+export IFINDEX=7
+took="$(best "${HELPER}" add "${ADDRESS}")"
+echo "test-adapter-hold: ${took} us a call, the lock check included (the shell alone ${shell} us)"
+(( took <= limit )) || fail "${took} us a call, over ${limit}"
+
+# The rules are udev's own syntax
+if udevadm_real="$(PATH="${PATH#*:}" command -v udevadm)" && "${udevadm_real}" verify --help >/dev/null 2>&1; then
+    "${udevadm_real}" verify "${RULES}" >"${T}/verify" 2>&1 || fail "the udev rules: $(cat "${T}/verify")"
+fi
+grep -q 'IMPORT{program}="/usr/libexec/amethystora-adapter-hold add %s{address}"' "${RULES}" || fail "the rules run the helper"
+
+echo "test-adapter-hold: ok"
