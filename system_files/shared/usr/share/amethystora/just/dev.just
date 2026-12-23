@@ -236,6 +236,7 @@ try *ARGS:
     exec /usr/libexec/amethystora-dev-try "$@"
 
 # Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off, status or clear (developer image)
+[no-exit-message]
 [positional-arguments]
 install-guard ACTION="status":
     #!/usr/bin/bash
@@ -244,6 +245,7 @@ install-guard ACTION="status":
 
 # Read your own program's HTTPS for one run: -- COMMAND with a proxy made for it, or --keys with its TLS keys in the capture (developer image)
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 https *ARGS:
     #!/usr/bin/bash

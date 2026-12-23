@@ -2609,6 +2609,7 @@ test-browser *ARGS:
 
 # Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --open-home, --wireshark
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 capture *ARGS:
     #!/usr/bin/bash
@@ -2617,6 +2618,7 @@ capture *ARGS:
 
 # See everything a program tried: run COMMAND held to its folder and record the files, programs and hosts it reached for (developer image). --raw, --net
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 watch-run *ARGS:
     #!/usr/bin/bash
@@ -2625,6 +2627,7 @@ watch-run *ARGS:
 
 # Read before you run: what a folder would run by itself, without running any of it (developer image). --json
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 inspect *ARGS:
     #!/usr/bin/bash
@@ -2633,6 +2636,7 @@ inspect *ARGS:
 
 # Download a script without running it, say what it would do, and offer to run it held (developer image). URL or FILE
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 inspect-script SOURCE:
     #!/usr/bin/bash
@@ -2641,6 +2645,7 @@ inspect-script SOURCE:
 
 # Take a file apart without running it: what it is, what it holds, what it would start (developer image)
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 dissect FILE:
     #!/usr/bin/bash

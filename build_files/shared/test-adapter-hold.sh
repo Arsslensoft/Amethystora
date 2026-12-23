@@ -253,7 +253,7 @@ if [[ ${#JS[@]} -gt 0 ]] && "${JS[@]}" -e "" 2>/dev/null; then
         const {parseRecord} = await import(process.argv[1]);
         const {readFileSync} = await import("node:fs");
         const r = parseRecord(readFileSync(process.argv[2], "utf8"));
-        if (!r || r.known || r.label !== "USB 10100 1000 LAN") throw new Error(JSON.stringify(r));
+        if (!r || r.known || r.label !== "USB 10/100/1000 LAN") throw new Error(JSON.stringify(r));
         for (const bad of ["", "2 x y", "1 $(x) y", "0 0bda:1 a\nb", "0 0bda:1 <b>"])
             if (parseRecord(bad)) throw new Error("taken: " + JSON.stringify(bad));
     ' "${T}/heldadapter.mjs" "${T}/run/held/7" || fail "the shell's reading of the record"

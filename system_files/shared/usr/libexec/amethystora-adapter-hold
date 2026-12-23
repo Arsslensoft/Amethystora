@@ -169,7 +169,7 @@ add() {
     # The device's own words are not trusted: the database's name first, and only letters, digits and a little more
     label="${ID_VENDOR_FROM_DATABASE:-} ${ID_MODEL_FROM_DATABASE:-${ID_MODEL:-}}"
     label="${label//_/ }"
-    label="${label//[^A-Za-z0-9 .()+-]/}"
+    label="${label//[^A-Za-z0-9 ./()+-]/}"
     label="${label:0:60}"
     [[ -d "${STATE}/held" ]] || mkdir -p "${STATE}/held" || return 0
     printf '%s %s %s\n' "${known}" "${id}" "${label}" >"${STATE}/held/${index}.tmp" &&

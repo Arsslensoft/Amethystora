@@ -98,6 +98,7 @@ if ! in_session "podman image exists ${IMAGE} || podman pull -q ${IMAGE}" >/dev/
     finish
 fi
 check "the account's podman socket" user_bus systemctl --user start podman.socket
+rm -f "${RUNTIME}/vm-ci.sock"
 user_bus systemd-run --user --collect --unit=vm-ci-filter /usr/libexec/amethystora-dev-project ci-filter "${RUNTIME}/vm-ci.sock" "${RUNTIME}/podman/podman.sock" >/dev/null 2>&1
 wait_for 30 test -S "${RUNTIME}/vm-ci.sock"
 through() { in_session "DOCKER_HOST=unix://${RUNTIME}/vm-ci.sock docker $*"; }
@@ -108,7 +109,9 @@ for refused in "-v /etc:/x" "--privileged" "--network host" "--pid host" "--cap-
 done
 out="$(through "run --rm --name act-yes -v act-vm:/w ${IMAGE} sh -c 'echo ran >/w/f && cat /w/f'" 2>&1)"
 [[ "${out}" == *ran* ]] && ok "a job with a volume of its own runs, and its output comes back" || not_ok "a job with a volume of its own runs" "${out}"
-through "ps -a" 2>&1 | grep -q vm-mine && not_ok "another container is not seen" || ok "another container is not seen"
+# A list that comes back, so that a filter which answers nothing does not pass
+seen="$(through "ps -a" 2>&1)" && [[ "${seen}" == *"CONTAINER ID"* && "${seen}" != *vm-mine* ]] && ok "another container is not seen" ||
+    not_ok "another container is not seen" "${seen}"
 through "inspect vm-mine" >/dev/null 2>&1 && not_ok "another container cannot be read" || ok "another container cannot be read"
 through "rm -f vm-mine" >/dev/null 2>&1 && not_ok "another container cannot be removed" || ok "another container cannot be removed"
 user_bus systemctl --user stop vm-ci-filter >/dev/null 2>&1
