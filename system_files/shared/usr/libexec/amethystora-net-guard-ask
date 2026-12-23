@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# The first start's one question (amethystora-net-guard-ask@UID.timer, two minutes after an administrator logs in):
+# "Watch the networks this computer joins?". Asked once per machine; Not now is final, and Settings keeps the switches.
+#
+# AMETHYSTORA_NET_ASKED, AMETHYSTORA_NET_NOTIFY, AMETHYSTORA_SECURITY_CONFIG and AMETHYSTORA_NET are for
+# build_files/shared/test-net-guard.sh.
+
+set -uo pipefail
+
+[[ $# -eq 1 && "$1" =~ ^[0-9]{1,10}$ ]] || { echo "usage: ${0##*/} UID" >&2; exit 64; }
+UID_ASKED="$1"
+ASKED="${AMETHYSTORA_NET_ASKED:-/var/lib/amethystora/net-guard/asked}"
+NOTIFY="${AMETHYSTORA_NET_NOTIFY:-/usr/libexec/amethystora-notify-users}"
+CONFIG="${AMETHYSTORA_SECURITY_CONFIG:-/usr/libexec/amethystora-security-config}"
+NET="${AMETHYSTORA_NET:-/usr/libexec/amethystora-network}"
+
+[[ ! -e "${ASKED}" ]] || exit 0
+# Only an administrator's session is asked: a system account and a standard account are not
+[[ "${UID_ASKED}" -ge 1000 && "${UID_ASKED}" -ne 65534 ]] || exit 0
+user="$(id -nu "${UID_ASKED}" 2>/dev/null)" || exit 0
+[[ " $(id -nG "${user}" 2>/dev/null) " == *" wheel "* ]] || exit 0
+
+mkdir -p -m 0700 "${ASKED%/*}"
+exec 9>"${ASKED}.lock"
+flock -n 9 || exit 0
+[[ ! -e "${ASKED}" ]] || exit 0
+
+answered() { printf '%s\n' "$1" >"${ASKED}.new" && mv "${ASKED}.new" "${ASKED}"; }
+
+# Turned on already, by a profile or by hand: nothing to ask
+if "${CONFIG}" --any NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY \
+    NET_TRUST NET_CHECKS CLOCK_JUMP; then
+    answered on-already
+    exit 0
+fi
+
+N_() { printf '%s' "$1"; }
+ask() {
+    "${NOTIFY}" --user "${user}" --action "on=$(N_ 'Turn on')" --action "no=$(N_ 'Not now')" "$@" --msgid \
+        "$(N_ 'Watch the networks this computer joins?')" \
+        "$(N_ 'A notice when a network looks like someone is in the middle: a fake copy of your Wi-Fi, a replaced router, forged disconnections. Nothing is sent anywhere.')"
+}
+answer="$(ask --action "what=$(N_ 'What it does')")" || exit 0
+answer="${answer##* }"
+if [[ "${answer}" == what ]]; then
+    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${UID_ASKED}/bus" \
+        "XDG_RUNTIME_DIR=/run/user/${UID_ASKED}" systemd-run --user --collect --quiet -- \
+        /usr/bin/amethystora-manual network-guard 9>&- || true
+    answer="$(ask)" || exit 0
+    answer="${answer##* }"
+fi
+if [[ "${answer}" == on ]]; then
+    "${NET}" guard on 9>&- || exit
+    answered on
+else
+    # Closed without an answer is Not now: it asks once
+    answered no
+fi
