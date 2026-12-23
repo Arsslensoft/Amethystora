@@ -2457,14 +2457,16 @@ advisories *ARGS:
 
 # A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
 [group('Security')]
+[no-cd]
 [positional-arguments]
 record *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
     exec /usr/libexec/amethystora-evidence-record "$@"
 
-# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE, remove ID|all
 [group('Security')]
+[no-cd]
 [positional-arguments]
 freeze *ARGS:
     #!/usr/bin/bash
@@ -2486,6 +2488,15 @@ freeze *ARGS:
             file="$3"
             (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
             echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        remove)
+            [[ $# -eq 2 ]] || { echo "usage: ame security freeze remove ID|all" >&2; exit 64; }
+            removed="$(sudo "${FREEZE}" remove "$2")"
+            if [[ -n "${removed}" ]]; then
+                echo "$(gettext "Removed:")" ${removed}
+            else
+                echo "$(gettext "Nothing has been frozen yet.")"
+            fi
             ;;
         "" | --environments | --memory)
             options=()
@@ -2512,7 +2523,7 @@ freeze *ARGS:
             fi
             echo "$(gettext "See its timeline with: ame security freeze show")"
             ;;
-        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE | remove ID|all" >&2; exit 64 ;;
     esac
 
 # Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
