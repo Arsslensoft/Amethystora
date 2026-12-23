@@ -2298,3 +2298,11 @@ capture *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-sec-capture ]] || exec /usr/libexec/amethystora-dx-only "ame security capture"
     exec /usr/libexec/amethystora-sec-capture "$@"
+
+# See everything a program tried: run COMMAND held to its folder and record the files, programs and hosts it reached for (developer image). --raw, --net
+[no-cd]
+[positional-arguments]
+watch-run *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-sec-watch-run ]] || exec /usr/libexec/amethystora-dx-only "ame security watch-run"
+    exec /usr/libexec/amethystora-sec-watch-run "$@"
