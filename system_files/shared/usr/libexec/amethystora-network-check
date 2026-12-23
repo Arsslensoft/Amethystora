@@ -28,7 +28,6 @@ from wifi import classify
 _ = gettext.translation("amethystora", fallback=True).gettext
 HOSTS = ("fedoraproject.org", "ghcr.io")
 PROBE = "/usr/libexec/amethystora-network-probe"
-SYSTEM_BUNDLE = "/etc/pki/tls/certs/ca-bundle.crt"
 HOTSPOT = ("fedoraproject.org", "/static/hotspot.txt", b"OK")
 TIMEOUT = 8
 
@@ -246,10 +245,16 @@ def names(result, info):
 
 # --- Secure sites --------------------------------------------------------------------------------------------
 
-def trusted_context(bundle):
-    """A TLS client that trusts BUNDLE and nothing else (a new context loads no default paths)."""
+def trusted_context(bundle=None):
+    """A TLS client that trusts BUNDLE and nothing else (a new context loads no default paths), or with none named,
+    what this computer was told to trust, whatever the environment says."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.load_verify_locations(cafile=bundle)
+    if bundle:
+        context.load_verify_locations(cafile=bundle)
+    else:
+        for name in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+            os.environ.pop(name, None)
+        context.load_default_certs()
     return context
 
 
@@ -307,7 +312,7 @@ def secure_sites(result, folder):
         if plain == "unreachable":
             result.untested.append(_("{host} could not be reached.").format(host=host))
             continue
-        system, _date = handshake(host, trusted_context(SYSTEM_BUNDLE))
+        system, _date = handshake(host, trusted_context())
         if system == "ok":
             result.found.append(_("An authority this computer was told to trust is reading secure sites: {host} (ame security trust).")
                                 .format(host=host))

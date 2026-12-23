@@ -161,6 +161,18 @@ assert distribution, "the distribution's roots could not be extracted"
 assert check.handshake("localhost", check.trusted_context(distribution), port)[0] == "untrusted"
 assert check.handshake("localhost", check.trusted_context(distribution), 1)[0] == "unreachable"
 
+# Refused by the distribution's roots: with the computer trusting the signer it is named an added authority, and with
+# nothing trusting it, a login page or someone in between. The computer's own store is read as it is, never changed
+handshake, context_of, hosts = check.handshake, check.trusted_context, check.HOSTS
+check.HOSTS = ("localhost",)
+check.handshake = lambda host, context, _port=443: handshake(host, context, port)
+for system, words in ((None, "nothing here trusts"), (f"{folder}/ca.pem", "told to trust")):
+    check.trusted_context = lambda bundle=None, system=system: context_of(bundle or system)
+    result = check.Result()
+    assert check.secure_sites(result, folder) == []
+    assert len(result.found) == 1 and words in result.found[0], (words, result.found, result.untested)
+check.handshake, check.trusted_context, check.HOSTS = handshake, context_of, hosts
+
 for answer_bytes, found in ((b"HTTP/1.1 200 OK\r\n\r\nOK\n", False), (b"HTTP/1.1 302 Found\r\nLocation: http://x/\r\n\r\n", True),
                             (b"HTTP/1.1 200 OK\r\n\r\n<html>OK, buy now</html>" + b"x" * 200, True), (b"garbage", True)):
     check.HOTSPOT = ("127.0.0.1", "/", b"OK")

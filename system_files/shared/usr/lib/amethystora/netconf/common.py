@@ -57,8 +57,15 @@ class Skip(Exception):
         self.why = why
 
 
+def of_the_image(path):
+    """Whether a link leads to what the image ships (or to nothing at all), which no running machine changes: systemd
+    and ca-certificates link their settings in /etc there. Where it leads is looked at, nothing is read through it."""
+    target = os.path.realpath(path)
+    return target == "/dev/null" or (target.startswith("/usr/") and not target.startswith("/usr/local/"))
+
+
 class Tree:
-    """The files under one folder, read without following a link below it."""
+    """The files under one folder, read without following a link below it. A link into the image counts as no file."""
 
     def __init__(self, base):
         self.base = base.rstrip("/") or "/"
@@ -90,6 +97,8 @@ class Tree:
                 except OSError as error:
                     if error.errno in (errno.ELOOP, errno.ENOTDIR):
                         if stat.S_ISLNK(os.stat(part, dir_fd=current, follow_symlinks=False).st_mode):
+                            if of_the_image(os.path.join(self.base, *parts)):
+                                raise FileNotFoundError(rel) from None
                             raise Skip("link") from None
                         raise FileNotFoundError(rel) from None
                     if error.errno in (errno.EACCES, errno.EPERM):

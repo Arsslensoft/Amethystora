@@ -190,6 +190,18 @@ OUT="$(AMETHYSTORA_NET_ROOT="${R}" as_account "${CONFIG}" list net-checks)" || t
 has "$("${CONFIG}" list net-trust)" 'certificate authorities' list
 ! "${CONFIG}" machine nothing >/dev/null 2>&1 || fail "machine took a mode that is not one"
 
+# A link into the image or to nothing is how systemd ships settings and how one is masked: nothing to say. One that
+# leads elsewhere, through the image's /usr/tmp too, is said
+LINKS="${T}/links"
+install -d -o 4600 "${LINKS}" "${LINKS}/.config" "${LINKS}/.config/pip"
+ln -s /usr/lib/os-release "${LINKS}/.npmrc"
+ln -s /dev/null "${LINKS}/.curlrc"
+ln -s /usr/tmp/evil "${LINKS}/.wgetrc"
+OUT="$(setpriv --reuid=4600 --regid=4600 --clear-groups env -i HOME="${LINKS}" /usr/libexec/amethystora-security-reader net-proxy)"
+hasnt "${OUT}" '.npmrc' "a link into the image"
+hasnt "${OUT}" '.curlrc' "a link to /dev/null"
+has "${OUT}" '.wgetrc is a link' "a link out through /usr/tmp"
+
 # --- The saved networks and the network check ---------------------------------------------------------------
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "${T}/ca/ca.key" -out "${T}/ca/root.pem" -subj '/CN=Test root' \
