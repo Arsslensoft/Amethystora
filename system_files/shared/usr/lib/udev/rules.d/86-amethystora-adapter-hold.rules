@@ -6,7 +6,9 @@ SUBSYSTEM!="net", GOTO="amethystora_hold_end"
 ACTION=="remove", ENV{IFINDEX}=="?*", RUN+="/usr/bin/rm -f /run/amethystora/adapter-hold/held/$env{IFINDEX}"
 ACTION=="remove", GOTO="amethystora_hold_end"
 # A held adapter stays held through the renaming and every later event
-ACTION!="add", IMPORT{db}="NM_UNMANAGED", GOTO="amethystora_hold_end"
+ACTION!="add", IMPORT{db}="NM_UNMANAGED"
+# ...and only one just plugged in is asked about: an IMPORT that finds nothing would skip a GOTO on its line
+ACTION!="add", GOTO="amethystora_hold_end"
 ENV{DEVTYPE}=="gadget", GOTO="amethystora_hold_end"
 TEST!="/run/amethystora/adapter-hold/armed", GOTO="amethystora_hold_end"
 SUBSYSTEMS=="usb", GOTO="amethystora_hold_ask"

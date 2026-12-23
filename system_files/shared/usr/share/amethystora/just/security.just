@@ -804,7 +804,8 @@ profile NAME="":
     # fetched, or taken away, at once
     sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
-        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service || true
+        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service \
+        amethystora-outbound.service amethystora-advisories.timer || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
     sudo systemctl restart --no-block amethystora-ips-rules.service amethystora-yara.service || true
     sudo systemctl start --no-block amethystora-security-watch.service || true
@@ -996,6 +997,7 @@ home-networks:
     @/usr/libexec/amethystora-hardening ask-home
 
 # The network guard: on or off, the networks it learned, the proof it kept, a check of a network, a drill
+[no-cd]
 [positional-arguments]
 network VERB="" *ARGS:
     #!/usr/bin/bash
@@ -1395,6 +1397,7 @@ drill:
     exec /usr/libexec/amethystora-drill run
 
 # The developer image's: what the alarms cover and what they do not, by MITRE ATT&CK technique
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 coverage *ARGS:
@@ -2459,6 +2462,7 @@ advisories *ARGS:
 
 # A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
 [group('Security')]
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 record *ARGS:
@@ -2466,8 +2470,9 @@ record *ARGS:
     [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
     exec /usr/libexec/amethystora-evidence-record "$@"
 
-# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE, remove ID|all
 [group('Security')]
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 freeze *ARGS:
@@ -2490,6 +2495,15 @@ freeze *ARGS:
             file="$3"
             (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
             echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        remove)
+            [[ $# -eq 2 ]] || { echo "usage: ame security freeze remove ID|all" >&2; exit 64; }
+            removed="$(sudo "${FREEZE}" remove "$2")"
+            if [[ -n "${removed}" ]]; then
+                echo "$(gettext "Removed:")" ${removed}
+            else
+                echo "$(gettext "Nothing has been frozen yet.")"
+            fi
             ;;
         "" | --environments | --memory)
             options=()
@@ -2516,7 +2530,7 @@ freeze *ARGS:
             fi
             echo "$(gettext "See its timeline with: ame security freeze show")"
             ;;
-        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE | remove ID|all" >&2; exit 64 ;;
     esac
 
 # Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
@@ -2556,6 +2570,7 @@ while-away ACTION="":
     exec ame security settings while-away "${1:-}"
 
 # Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 verify *ARGS:
@@ -2565,6 +2580,7 @@ verify *ARGS:
     exec /usr/libexec/amethystora-verify "$@"
 
 # A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 test-browser *ARGS:

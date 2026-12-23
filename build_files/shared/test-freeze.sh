@@ -8,6 +8,13 @@
 set -euo pipefail
 
 HELPER="${1:-/usr/libexec/amethystora-freeze}"
+# `ame` runs a recipe in the folder of the recipes unless it says no-cd: the files a person names are in theirs
+RECIPES="$(dirname "$0")/../../system_files/shared/usr/share/amethystora/just/security.just"
+[ -r "${RECIPES}" ] || RECIPES=/usr/share/amethystora/just/security.just
+for recipe in freeze; do
+    awk -v recipe="${recipe}" '/^\[no-cd\]$/ { found = 1 } $1 == recipe { exit !found } /^$/ { found = 0 }' "${RECIPES}" ||
+        { echo "test-freeze: the recipe ${recipe} does not start in the folder of the person" >&2; exit 1; }
+done
 T="$(realpath "$(mktemp -d)")"
 trap 'rm -rf "${T}"' EXIT
 fail() { echo "test-freeze: $*" >&2; exit 1; }
@@ -120,5 +127,26 @@ try:
     fail("a signature was written over")
 except FileExistsError:
     pass
+
+# Removing: the one named, or all of them, never through a link and never anything but a bundle
+shelf = os.path.join(work, "shelf")
+for name in ("20260101-000000", "20260102-000000", "20260103-000000"):
+    put(os.path.join(shelf, name, "net-guard", "proof"), b"packets")
+put(os.path.join(shelf, "notes", "mine"), b"not a bundle")
+os.symlink(os.path.join(work, "bin"), os.path.join(shelf, "20260101-000000", "way-out"))
+os.symlink(os.path.join(work, "bin"), os.path.join(shelf, "20260104-000000"))
+for bad in ("notes", "..", "20260104-000000", "20260109-000000"):
+    try:
+        m.remove(bad, shelf)
+        fail(f"removed {bad}")
+    except SystemExit:
+        pass
+m.remove("20260101-000000", shelf)
+if sorted(os.listdir(shelf)) != ["20260102-000000", "20260103-000000", "20260104-000000", "notes"]:
+    fail(f"after removing one: {os.listdir(shelf)}")
+os.unlink(os.path.join(shelf, "20260104-000000"))
+m.remove("all", shelf)
+if os.listdir(shelf) != ["notes"] or not os.path.exists(os.path.join(work, "bin", "x")):
+    fail(f"after removing all: {os.listdir(shelf)}")
 PY
 echo "test-freeze: ok"
