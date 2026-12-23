@@ -98,6 +98,38 @@ grep -q 'not the one you saved' "${T}/err" || fail "a changed key of one's own h
 "${HELPER}" new.example ssh-ed25519 "${CHANGED}" HOSTNAME 2>"${T}/err" >/dev/null
 [[ ! -s "${T}/err" ]] || fail "a first connection to a host was said"
 
+# --- `ame security known-hosts check`, with stand-ins for the host and the page it publishes on --------------
+CHECK="${ROOT}/usr/libexec/amethystora-known-hosts-check"
+mkdir -p "${T}/stub"
+cat >"${T}/stub/curl" <<'STUB'
+#!/usr/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = -o ] && { cp "${T_PAGE}" "$2"; exit 0; }; shift; done
+exit 1
+STUB
+cat >"${T}/stub/ssh-keyscan" <<'STUB'
+#!/usr/bin/sh
+cat "${T_SCAN}"
+STUB
+chmod +x "${T}/stub/"*
+check() { PATH="${T}/stub:${PATH}" T_PAGE="${T}/page" T_SCAN="${T}/scan" AMETHYSTORA_YES=1 "${CHECK}" "$@"; }
+awk '$1 == "git.sr.ht" { print $1, $2, $3 }' "${SHIPPED}" >"${T}/scan"
+{ echo '<pre>'; cat "${T}/scan"; echo '</pre>'; } >"${T}/page"
+printf 'git.sr.ht ssh-ed25519 %s\nother.example ssh-ed25519 %s\n' "${OTHER}" "${OTHER}" >"${HOME}/.ssh/known_hosts"
+check git.sr.ht >"${T}/out" 2>&1 || fail "check of published keys: $(cat "${T}/out")"
+grep -q "other.example" "${HOME}/.ssh/known_hosts" && ! grep -q "git.sr.ht ssh-ed25519 ${OTHER}" "${HOME}/.ssh/known_hosts" &&
+    [[ "$(grep -c '^git.sr.ht ' "${HOME}/.ssh/known_hosts")" == 3 ]] || fail "the keys were not saved in place of the old one"
+# A key the page does not publish: refused, nothing saved
+echo "git.sr.ht ssh-ed25519 ${OTHER}" >>"${T}/scan"
+cp "${HOME}/.ssh/known_hosts" "${T}/before"
+status=0
+check git.sr.ht >"${T}/out" 2>&1 || status=$?
+[[ "${status}" == 2 ]] && cmp -s "${T}/before" "${HOME}/.ssh/known_hosts" && grep -q 'NOT published' "${T}/out" ||
+    fail "an unpublished key: ${status} $(cat "${T}/out")"
+for host in evil.example '-oProxyCommand=x' 'github.com; x' ''; do
+    check "${host}" >/dev/null 2>&1 && fail "check took ${host@Q}"
+done
+rm -f "${HOME}/.ssh/known_hosts" "${HOME}/.ssh/known_hosts.old"
+
 # The plan's limit, 5 ms a call: the best of five rounds of twenty. On a machine so busy or slow that the shell alone
 # takes more than a third of it, the limit is three times the shell, so that the machine is not the helper's fault
 best() {
