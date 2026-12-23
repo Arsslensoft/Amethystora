@@ -163,7 +163,11 @@ sleep 10
 turn ask
 connected() { [[ "$(ev "${module}.state().connected")" == true ]]; }
 asked() { [[ "$(ev "${module}.state().questions.length")" -ge 1 ]]; }
-answer() { ev "${module}._answer(${module}._questions[0], '$1')" >/dev/null; }
+# The card takes no Allow in its first 0.7 s
+answer() {
+    sleep 1
+    ev "${module}._answer(${module}._questions[0], '$1')" >/dev/null
+}
 # A fresh start with nothing remembered and the shell listening
 again() {
     forget_all
@@ -229,7 +233,9 @@ held=$!
 wait_for 10 asked
 start=${SECONDS}
 systemctl kill --signal=KILL "${UNIT}"
-if wait "${held}" && ((SECONDS - start < 20)); then
+# The kernel drops what was held; TCP sends it again. One sent again after the restart is asked about anew and passes
+# at its 30 s, so the connection is kept either way
+if wait "${held}" && ((SECONDS - start < 45)); then
     ok "the service killed while a connection waits: it connects ($((SECONDS - start)) s)"
 else
     not_ok "killing the service cost the connection"
