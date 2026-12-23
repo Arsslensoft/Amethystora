@@ -73,6 +73,14 @@ if systemctl is-enabled incus-workaround.service 2>/dev/null | grep -q "^enabled
     exit 1
 fi
 
+# Check this download (ame security verify): its refusals and what it may send, against real signatures and stand-ins; the
+# fetched cosign's manifest is one amethystora-fetch reads
+test -x /usr/libexec/amethystora-verify
+test -x /usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh
+grep -q 'amethystora-dx-only "ame security verify"' /usr/share/amethystora/just/security.just
+jq -e '.name == "cosign" and .kind == "binary" and (.sha256 | test("^[0-9a-f]{64}$")) and (.url | startswith("https://"))' /usr/share/amethystora/fetch/cosign.json >/dev/null
+bash /ctx/build_files/shared/test-sec-verify.sh
+
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
 ALLOWED_PRIVILEGED=(

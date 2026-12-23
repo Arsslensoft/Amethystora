@@ -2290,3 +2290,11 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[positional-arguments]
+verify *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-verify ]] || exec /usr/libexec/amethystora-dx-only "ame security verify"
+    exec /usr/libexec/amethystora-verify "$@"

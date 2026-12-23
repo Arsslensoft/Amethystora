@@ -160,6 +160,14 @@ fi
 row clock on "$(gettext "The clock")" "${CLOCK}" "ame security time" \
     "$(gettext "Without a time server, the clock drifts.")"
 
+# --- Checking a download (developer image), only after a yes each time ----------------------------------------
+
+if [[ -x /usr/libexec/amethystora-verify ]]; then
+    row verify-download off "$(gettext "Checking a download")" \
+        "$(gettext "Only when you say yes in ame security verify: Sigstore's server (tuf-repo-cdn.sigstore.dev) for a signature that has no key, keys.openpgp.org for a GPG key you do not have, or GitHub for a file's attestation. The file itself is never sent, and cosign is downloaded from github.com the first time.")" \
+        ""
+fi
+
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
 if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then BREW=off; else BREW=on; fi
