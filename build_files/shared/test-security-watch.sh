@@ -740,7 +740,12 @@ printf 'PERSISTENCE=off\nHARDENING=off\n' >>"${AMETHYSTORA_SECURITY_CONF}"
 echo "INJECTION=on" >>"${AMETHYSTORA_SECURITY_CONF}"
 sleep 600 &
 REACHED=$!
-REACHED_EXE="$(readlink "/proc/${REACHED}/exe")"
+# Once it is sleep: on a busy machine the new process is this shell for a moment more
+for _ in $(seq 100); do
+    REACHED_EXE="$(readlink "/proc/${REACHED}/exe")"
+    [[ "${REACHED_EXE}" == "$(readlink "/proc/$$/exe")" ]] || break
+    sleep 0.05
+done
 STEP=270
 {
     printf 'type=SYSCALL msg=audit(%s.100:1101): arch=c000003e syscall=101 success=yes exit=0 a0=10 a1=%x a2=0 a3=0 items=0 ppid=1 pid=61 auid=4500 uid=4500 gid=4500 euid=4500 suid=4500 fsuid=4500 egid=4500 sgid=4500 fsgid=4500 tty=(none) ses=3 comm="watch-attach" exe="/var/tmp/watch-attach" subj=unconfined_u:unconfined_r:unconfined_t:s0 key="injection"\n' \
