@@ -249,17 +249,32 @@ function cronField(field, least, most, names, _) {
     return words.join(', ');
 }
 
+// The months' and days' names, English and the reader's: made once for a locale, since each is a date formatter of its own and
+// the search asks on every key
+const calendars = new Map();
+function calendar(locale) {
+    let made = calendars.get(locale);
+    if (!made) {
+        const month = (i, spoken) => new Date(Date.UTC(2026, i, 15)).toLocaleString(spoken, {month: 'long', timeZone: 'UTC'});
+        const months = Array.from({length: 12}, (_x, i) => month(i, 'en'));
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        made = {
+            months, days,
+            monthNames: months.map((name, i) => ({name, shown: month(i, locale)})),
+            // 4 January 2026 was a Sunday
+            dayNames: days.map((name, i) => ({name, shown: new Date(Date.UTC(2026, 0, 4 + i)).toLocaleString(locale, {weekday: 'long', timeZone: 'UTC'})})),
+        };
+        calendars.set(locale, made);
+    }
+    return made;
+}
+
 export function cron(text, {_, locale}) {
     const prefixed = /^cron\s+(.+)$/i.exec(text);
     const fields = (prefixed ? prefixed[1] : text).trim().split(/\s+/);
     if (fields.length !== 5 || (!prefixed && !(fields.some(field => field.includes('*')) && fields.every(field => /^[\d*/,A-Za-z-]+$/.test(field)))))
         return null;
-    const months = Array.from({length: 12}, (_x, i) => new Date(Date.UTC(2026, i, 15)).toLocaleString('en', {month: 'long', timeZone: 'UTC'}));
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const local = (names, make) => names.map((name, i) => ({name, shown: make(i)}));
-    const monthNames = local(months, i => new Date(Date.UTC(2026, i, 15)).toLocaleString(locale, {month: 'long', timeZone: 'UTC'}));
-    // 4 January 2026 was a Sunday
-    const dayNames = local(days, i => new Date(Date.UTC(2026, 0, 4 + i)).toLocaleString(locale, {weekday: 'long', timeZone: 'UTC'}));
+    const {months, days, monthNames, dayNames} = calendar(locale);
     const [minute, hour, day, month, weekday] = [
         cronField(fields[0], 0, 59, [], _), cronField(fields[1], 0, 23, [], _), cronField(fields[2], 1, 31, [], _),
         cronField(fields[3], 1, 12, monthNames.map(entry => entry.name), _), cronField(fields[4], 0, 7, days, _),
