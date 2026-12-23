@@ -1,6 +1,7 @@
 //! Just enough of D-Bus to ask NetworkManager, resolved and logind what the guard needs: the SASL EXTERNAL login,
-//! method calls, and signals that only ever mark the state as stale. Every message is bounded in size and nesting, and
-//! anything out of shape is an error, never a panic.
+//! method calls, and signals that only ever mark the state as stale. Every message is bounded in size and nesting. Any
+//! account may send a signal straight to this connection, so a message that cannot or should not be read is passed over
+//! by its length: nothing another account sends ends the guard.
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
@@ -13,6 +14,8 @@ const MAX_MESSAGE: usize = 1 << 20;
 const MAX_DEPTH: u32 = 24;
 /// Signals waiting while a call is answered; past that the oldest go, since all they say is "look again"
 const MAX_QUEUE: usize = 256;
+/// Reads of 16 KiB in one turn
+const READS: usize = 64;
 
 pub const BUS: &str = "org.freedesktop.DBus";
 
@@ -338,31 +341,58 @@ pub struct Message {
     pub member: String,
     pub error: String,
     pub sender: String,
+    pub destination: String,
     pub body: Vec<Value>,
 }
 
-/// The message at the start of `buf` and its length, `Ok(None)` while it is not all there
-pub fn parse_message(buf: &[u8]) -> Result<Option<(Message, usize)>, &'static str> {
+/// What is at the start of the buffer
+#[derive(Debug, PartialEq)]
+pub enum Parsed {
+    /// Not all there yet
+    More,
+    /// A message and its length
+    Message(Message, usize),
+    /// This many bytes that are not read: too long, big-endian or out of shape
+    Skip(usize),
+}
+
+/// `Err` only when the bytes are not a message's, so that the framing is lost: the bus, which checks every message it
+/// passes on, never sends that
+pub fn parse_message(buf: &[u8]) -> Result<Parsed, &'static str> {
     if buf.len() < 16 {
-        return Ok(None);
+        return Ok(Parsed::More);
     }
-    // Every program on this machine writes little-endian
-    if buf[0] != b'l' {
-        return Err("not little-endian");
-    }
-    let body_len = u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]) as usize;
-    let fields_len = u32::from_le_bytes([buf[12], buf[13], buf[14], buf[15]]) as usize;
-    if body_len > MAX_MESSAGE || fields_len > MAX_MESSAGE {
-        return Err("message too long");
-    }
-    let header = (16 + fields_len).next_multiple_of(8);
-    let total = header + body_len;
-    if total > MAX_MESSAGE {
-        return Err("message too long");
+    let big = match buf[0] {
+        b'l' => false,
+        b'B' => true,
+        _ => return Err("not a message"),
+    };
+    let length = |at: usize| {
+        let b = [buf[at], buf[at + 1], buf[at + 2], buf[at + 3]];
+        if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        }
+    };
+    let (body_len, fields_len) = (u64::from(length(4)), u64::from(length(12)));
+    let total = (16 + fields_len).next_multiple_of(8) + body_len;
+    let total = usize::try_from(total).map_err(|_| "message too long")?;
+    // Every program of the system writes little-endian, and nothing it says is this long
+    if big || total > MAX_MESSAGE {
+        return Ok(Parsed::Skip(total));
     }
     if buf.len() < total {
-        return Ok(None);
+        return Ok(Parsed::More);
     }
+    Ok(match read_message(&buf[..total], fields_len as usize) {
+        Some(msg) => Parsed::Message(msg, total),
+        None => Parsed::Skip(total),
+    })
+}
+
+fn read_message(buf: &[u8], fields_len: usize) -> Option<Message> {
+    let header = (16 + fields_len).next_multiple_of(8);
     let mut msg = Message {
         kind: buf[1],
         ..Message::default()
@@ -373,33 +403,34 @@ pub fn parse_message(buf: &[u8]) -> Result<Option<(Message, usize)>, &'static st
     };
     let mut signature = Vec::new();
     while c.at < c.buf.len() {
-        c.align(8).ok_or("bad header")?;
-        let code = c.u8().ok_or("bad header")?;
-        let sig = c.signature().ok_or("bad header")?;
-        let value = read_value(&mut c, sig, 1).ok_or("bad header")?;
+        c.align(8)?;
+        let code = c.u8()?;
+        let sig = c.signature()?;
+        let value = read_value(&mut c, sig, 1)?;
         match (code, value) {
             (1, Value::Str(s)) => msg.path = s,
             (2, Value::Str(s)) => msg.interface = s,
             (3, Value::Str(s)) => msg.member = s,
             (4, Value::Str(s)) => msg.error = s,
             (5, Value::Uint(n)) => msg.reply_serial = n as u32,
+            (6, Value::Str(s)) => msg.destination = s,
             (7, Value::Str(s)) => msg.sender = s,
             (8, Value::Str(s)) => signature = s.into_bytes(),
             _ => {}
         }
     }
     let mut c = Cursor {
-        buf: &buf[header..total],
+        buf: &buf[header..],
         at: 0,
     };
     let mut at = 0;
     while at < signature.len() {
-        let len = type_len(&signature[at..], 0).ok_or("bad signature")?;
+        let len = type_len(&signature[at..], 0)?;
         msg.body
-            .push(read_value(&mut c, &signature[at..at + len], 0).ok_or("bad body")?);
+            .push(read_value(&mut c, signature.get(at..at + len)?, 0)?);
         at += len;
     }
-    Ok(Some((msg, total)))
+    Some(msg)
 }
 
 pub struct Connection {
@@ -408,6 +439,8 @@ pub struct Connection {
     serial: u32,
     /// Signals and late replies read while a call waited for its own
     queue: VecDeque<Message>,
+    /// What is still to come of a message that is passed over
+    skip: usize,
 }
 
 impl AsRawFd for Connection {
@@ -446,6 +479,7 @@ impl Connection {
             buf: Vec::new(),
             serial: 0,
             queue: VecDeque::new(),
+            skip: 0,
         };
         conn.call(
             BUS,
@@ -489,20 +523,42 @@ impl Connection {
         Ok(true)
     }
 
+    /// The next message meant for the guard. Its signals are broadcast to whoever matched them: a call, or a signal
+    /// sent to this connection by anything but the bus, is another program trying its luck and is dropped.
     fn parse_one(&mut self) -> io::Result<Option<Message>> {
-        match parse_message(&self.buf).map_err(io::Error::other)? {
-            Some((msg, used)) => {
-                self.buf.drain(..used);
-                Ok(Some(msg))
+        loop {
+            let past = self.skip.min(self.buf.len());
+            self.buf.drain(..past);
+            self.skip -= past;
+            if self.skip > 0 {
+                return Ok(None);
             }
-            None => Ok(None),
+            match parse_message(&self.buf).map_err(io::Error::other)? {
+                Parsed::More => return Ok(None),
+                Parsed::Skip(n) => self.skip = n,
+                Parsed::Message(msg, used) => {
+                    self.buf.drain(..used);
+                    let direct = msg.kind == 4 && !msg.destination.is_empty() && msg.sender != BUS;
+                    if msg.kind != 1 && !direct {
+                        return Ok(Some(msg));
+                    }
+                }
+            }
         }
     }
 
-    /// Every message there is now, without waiting
+    /// The messages there are now, without waiting: a bounded number of reads, so that a flood leaves the loop its turn
     pub fn read_pending(&mut self) -> io::Result<Vec<Message>> {
-        while self.fill(Duration::ZERO)? {}
         let mut out: Vec<Message> = self.queue.drain(..).collect();
+        for _ in 0..READS {
+            // Parsed as they arrive, so that no more than one message is ever held
+            while let Some(msg) = self.parse_one()? {
+                out.push(msg);
+            }
+            if !self.fill(Duration::ZERO)? {
+                return Ok(out);
+            }
+        }
         while let Some(msg) = self.parse_one()? {
             out.push(msg);
         }
@@ -559,7 +615,8 @@ impl Connection {
 
     /// Whether messages wait that no poll on the socket would tell of
     pub fn has_pending(&self) -> bool {
-        !self.queue.is_empty() || matches!(parse_message(&self.buf), Ok(Some(_)) | Err(_))
+        !self.queue.is_empty()
+            || !self.buf.is_empty() && !matches!(parse_message(&self.buf), Ok(Parsed::More))
     }
 }
 
@@ -633,7 +690,7 @@ mod tests {
     #[test]
     fn a_signal_reads_back() {
         let bytes = signal();
-        let (msg, used) = parse_message(&bytes).unwrap().unwrap();
+        let (msg, used) = read(&bytes);
         assert_eq!(used, bytes.len());
         assert_eq!(msg.kind, 4);
         assert_eq!(msg.member, "PropertiesChanged");
@@ -645,18 +702,90 @@ mod tests {
         assert!(msg.body[2].array().is_empty());
     }
 
+    fn read(bytes: &[u8]) -> (Message, usize) {
+        let Ok(Parsed::Message(msg, used)) = parse_message(bytes) else {
+            panic!("not a message")
+        };
+        (msg, used)
+    }
+
     #[test]
-    fn half_a_message_waits_and_a_broken_one_is_refused() {
+    fn half_a_message_waits_and_a_broken_one_is_passed_over() {
         let bytes = signal();
         for n in 0..bytes.len() {
-            assert!(matches!(parse_message(&bytes[..n]), Ok(None)), "at {n}");
+            assert_eq!(parse_message(&bytes[..n]), Ok(Parsed::More), "at {n}");
         }
-        let mut big = bytes.clone();
-        big[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(parse_message(&big).is_err());
-        let mut be = bytes.clone();
-        be[0] = b'B';
-        assert!(parse_message(&be).is_err());
+        let mut long = bytes.clone();
+        long[4..8].copy_from_slice(&(3 * MAX_MESSAGE as u32).to_le_bytes());
+        assert!(matches!(parse_message(&long), Ok(Parsed::Skip(n)) if n > 3 * MAX_MESSAGE));
+        assert_eq!(
+            parse_message(&big_endian(100)),
+            Ok(Parsed::Skip(big_endian(100).len()))
+        );
+        assert!(parse_message(&[0; 32]).is_err());
+    }
+
+    /// The header of a big-endian signal, and a body of `n` bytes
+    fn big_endian(n: usize) -> Vec<u8> {
+        let mut msg = vec![b'B', 4, 1, 1];
+        msg.extend_from_slice(&(n as u32).to_be_bytes());
+        msg.extend_from_slice(&1u32.to_be_bytes());
+        msg.extend_from_slice(&0u32.to_be_bytes());
+        msg.resize(16 + n, 0);
+        msg
+    }
+
+    /// The signal with a destination of its own, as `dbus-send --dest=:1.23` makes one
+    fn directed() -> Vec<u8> {
+        let (bytes, mut fields) = (signal(), Vec::new());
+        let old = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        fields.extend_from_slice(&bytes[16..16 + old]);
+        pad(&mut fields, 8);
+        fields.push(6);
+        put_sig(&mut fields, "s");
+        put_str(&mut fields, ":1.23");
+        let mut msg = bytes[..12].to_vec();
+        msg.extend_from_slice(&(fields.len() as u32).to_le_bytes());
+        msg.extend_from_slice(&fields);
+        pad(&mut msg, 8);
+        msg.extend_from_slice(&bytes[(16 + old).next_multiple_of(8)..]);
+        msg
+    }
+
+    #[test]
+    fn nothing_another_account_sends_ends_the_connection() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let mut conn = Connection {
+            stream: ours,
+            buf: Vec::new(),
+            serial: 0,
+            queue: VecDeque::new(),
+            skip: 0,
+        };
+        let writer = std::thread::spawn(move || {
+            let mut theirs = theirs;
+            // Big-endian, far over the limit, nested deeper than is read, and sent straight to the guard
+            theirs.write_all(&big_endian(64)).unwrap();
+            theirs.write_all(&big_endian(3 * MAX_MESSAGE)).unwrap();
+            let mut deep = signal();
+            let at = deep.windows(8).position(|w| w == b"sa{sv}as").unwrap();
+            deep[at] = b'Z';
+            theirs.write_all(&deep).unwrap();
+            theirs.write_all(&directed()).unwrap();
+            theirs.write_all(&signal()).unwrap();
+            theirs
+        });
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut got = Vec::new();
+        while got.is_empty() && Instant::now() < end {
+            got = conn.read_pending().expect("the connection ended");
+            assert!(conn.buf.len() <= MAX_MESSAGE + 16384, "held too much");
+        }
+        let _theirs = writer.join().unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].member, "PropertiesChanged");
+        assert!(got[0].destination.is_empty());
+        assert!(!conn.has_pending());
     }
 
     #[test]
@@ -693,7 +822,7 @@ mod tests {
                 Arg::Uint64(1 << 12),
             ],
         );
-        let (msg, _) = parse_message(&bytes).unwrap().unwrap();
+        let (msg, _) = read(&bytes);
         assert_eq!(msg.member, "ResolveHostname");
         assert_eq!(
             msg.body,

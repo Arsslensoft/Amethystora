@@ -188,7 +188,9 @@ loginctl unlock-sessions
 systemctl restart gdm
 module_ready() { [[ "$(ev "typeof ${module}")" == object ]]; }
 if ! wait_for 240 has_session || ! wait_for 120 module_ready; then
-    not_ok "Amethystora UI's part of ask before connect did not start in the session"
+    not_ok "Amethystora UI's part of ask before connect did not start in the session" "$(ev "typeof ${module}")" \
+        "$(user_bus gnome-extensions info "${UUID}" 2>&1 | tail -n 4)" "$("${PROGRAM%/*}/amethystora-security-config" CONNECT_ASK 2>&1)" \
+        "$(journalctl -b _UID="${UID_TEST}" --no-pager -o cat | grep -iE 'JS ERROR|outbound|amethystora-ui@' | tail -n 8)"
     finish
 fi
 sleep 10

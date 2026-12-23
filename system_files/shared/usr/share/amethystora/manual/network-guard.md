@@ -31,6 +31,9 @@ battery too, and costs nothing while every switch is off.
 | `net-checks` | A check switched off that keeps connections honest, such as SSH host key checking. |
 | `clock-jump` | The clock set far forward or back. |
 
+`net-proxy`, `net-trust` and `net-checks` are read when you join a network, at most once an hour, and whenever the
+security watcher runs.
+
 The first three joins of a network, or its first seven days, only learn what it looks like. `record` keeps what a switch
 sees in the history without saying it.
 
@@ -67,11 +70,12 @@ ame security network evidence forget
 
 For each network it keeps the access points, the router's and address server's hardware addresses and the network's name,
 for the last 256 networks, readable by root alone. `ame security network list` shows them and
-`ame security network forget NAME` or `forget all` deletes them; a network you delete in Settings is forgotten too.
+`ame security network forget NAME` or `forget all` deletes them and takes the name out of the security events; a network
+you delete in Settings is forgotten too.
 
 It sends two things, both to the network itself and neither about you. On networks not named home it asks the other machines
 for a made-up computer name, again from time to time; `net-answers` asks the network's own name server for a made-up name,
-once for each network, and that server may pass the question on. `ame security sends` lists both.
+once each time you connect to it, and that server may pass the question on. `ame security sends` lists both.
 
 It sees what reaches this computer. An attacker who only listens, without sending anything, is not seen by any of this:
 use a VPN on networks you do not trust.

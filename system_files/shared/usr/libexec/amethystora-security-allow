@@ -51,7 +51,8 @@
 #            network, or with what it named: an access point (net-twin), an address (net-router), a hardware
 #            address (net-poison) or a route (net-routes)
 #   net-answers
-#            a network's UUID, or a name that may turn to a private address, or a glob of names
+#            a network's UUID, alone or with "rebinding" for names that turn private there, or a name that may turn to a
+#            private address, or a glob of names
 #   listeners
 #            a program that accepts connections, as ss names it or as the file it runs (which a process cannot
 #            choose, and the image's own entries use), and its port, or "ephemeral" for one from the range
@@ -100,7 +101,7 @@ SHAPE[net-deauth]="^${UUID}\$"
 SHAPE[net-router]="^${UUID}( [0-9a-f.:]{2,45})?\$"
 SHAPE[net-poison]="^${UUID}( ${MAC})?\$"
 SHAPE[net-routes]="^${UUID}( [0-9a-f.:]{2,45}/[0-9]{1,3})?\$"
-SHAPE[net-answers]="^(${UUID}|[a-z0-9.*_-]{1,253})\$"
+SHAPE[net-answers]="^(${UUID}( rebinding)?|[a-z0-9.*_-]{1,253})\$"
 # A path, a program or a glob of either, from the root or from every home
 PATHS='^(/|~/)[^[:cntrl:]]{0,1022}$'
 for feature in identity privilege persistence hardening modules input-capture user-programs dev-hooks processes agent-config injection \

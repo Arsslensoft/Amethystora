@@ -16,3 +16,10 @@ description = "zxcvbn's frequency lists of common passwords and words, which the
 paths = [
   '''^apps/vault-core/assets/reports/strength_data\.json$''',
 ]
+
+[[allowlists]]
+description = "The letters a throwaway guest's password is made of (ame dev vm): no secret"
+condition = "AND"
+regexTarget = "match"
+paths = ['''^system_files/dx/usr/libexec/amethystora-dev-vm$''']
+regexes = ['''PASSWORD_LETTERS''']

@@ -42,6 +42,7 @@ LIBEXEC = os.environ.get("AMETHYSTORA_LIBEXEC", "/usr/libexec")
 STATE = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "amethystora", "vm")
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "amethystora-vm")
 FIRMWARE = os.environ.get("AMETHYSTORA_VM_FIRMWARE", "/usr/share/edk2/ovmf")
+TITLE_BAR = "/usr/lib64/libdecor/plugins-1/libdecor-cairo.so"
 KVM = os.environ.get("AMETHYSTORA_VM_KVM", "/dev/kvm")
 DISTRIBUTIONS = ("fedora", "debian", "ubuntu")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
@@ -288,8 +289,21 @@ def die_with_us():
     ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0)  # PR_SET_PDEATHSIG
 
 
-def begin(argv, stdin=subprocess.DEVNULL):
-    return subprocess.Popen(argv, stdin=stdin, preexec_fn=die_with_us)
+def begin(argv, stdin=subprocess.DEVNULL, env=None):
+    return subprocess.Popen(argv, stdin=stdin, env=env, preexec_fn=die_with_us)
+
+
+def window_environment(run):
+    """What the machine's window is drawn with. QEMU may start no program (spawn=deny), and GTK starts one for each icon and ends
+    QEMU when it cannot: so SDL, on Wayland, its title bar drawn by libdecor's plain plugin, the only one it finds"""
+    plugins = os.path.join(run, "libdecor")
+    os.mkdir(plugins, 0o700)
+    if os.path.exists(TITLE_BAR):
+        os.symlink(TITLE_BAR, os.path.join(plugins, os.path.basename(TITLE_BAR)))
+    env = dict(os.environ, LIBDECOR_PLUGIN_DIR=plugins)
+    if env.get("WAYLAND_DISPLAY"):
+        env["SDL_VIDEODRIVER"] = "wayland"
+    return env
 
 
 def wait_for(path, process, what):
@@ -412,7 +426,7 @@ def qemu_command(name, config, sockets, share, network):
         argv += ["-chardev", f"socket,id=tpm,path={sockets['tpm']}", "-tpmdev", "emulator,id=tpm0,chardev=tpm",
                  "-device", "tpm-crb,tpmdev=tpm0"]
     argv += ["-device", "VGA" if windows else "virtio-vga", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-             "-device", "virtio-rng-pci", "-display", "gtk,zoom-to-fit=on", "-serial", "none", "-monitor", "none", "-parallel", "none",
+             "-device", "virtio-rng-pci", "-display", "sdl", "-serial", "none", "-monitor", "none", "-parallel", "none",
              "-qmp", f"unix:{sockets['qmp']},server=on,wait=off", "-sandbox", "on,obsolete=deny,elevateprivileges=deny,spawn=deny"]
     return argv
 
@@ -469,7 +483,7 @@ def start(name, options):
                 wait_for(sockets["tpm"], helpers[-1], "swtpm")
             if os.path.exists(sockets["qmp"]):
                 os.unlink(sockets["qmp"])
-            machine = begin(qemu_command(name, config, sockets, share, network))
+            machine = begin(qemu_command(name, config, sockets, share, network), env=window_environment(run))
 
             def close(*_signal):
                 if machine.poll() is None:

@@ -6,3 +6,5 @@ ConditionKernelCommandLine=!rd.live.image
 
 [Timer]
 OnActiveSec=2min
+# Gone once it has asked: nothing of it is left listed
+RemainAfterElapse=no

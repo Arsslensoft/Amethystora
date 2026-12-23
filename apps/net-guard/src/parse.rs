@@ -179,16 +179,33 @@ fn ipv6(b: &[u8]) -> Option<Body> {
     let end = (40 + usize::from(be16(b, 4)?)).min(b.len());
     let mut next = *b.get(6)?;
     let mut at = 40;
-    // A hop-by-hop header before a message, which is as far as any of these go
-    if next == 0 {
-        next = *b.get(at)?;
-        at += (usize::from(*b.get(at + 1)?) + 1) * 8;
+    let mut fragment = false;
+    // The extension headers the kernel walks: hop-by-hop, routing and destination options, and fragments. Each moves on
+    // by at least 8 bytes, so the frame's length ends the walk.
+    loop {
+        match next {
+            0 | 43 | 60 => {
+                next = *b.get(at)?;
+                at += (usize::from(*b.get(at + 1)?) + 1) * 8;
+            }
+            // Only the first piece has the headers; the others are not put together
+            44 => {
+                if be16(b, at + 2)? & 0xfff8 != 0 {
+                    return None;
+                }
+                fragment = true;
+                next = *b.get(at)?;
+                at += 8;
+            }
+            _ => break,
+        }
     }
     let payload = b.get(at..end)?;
     match next {
         17 => udp(payload, IpAddr::V6(source)),
-        // Router and neighbour messages only count from the link itself
-        58 if hop == 255 => icmp6(payload, source),
+        // Router and neighbour messages only count from the link itself, and never in fragments, which the kernel
+        // ignores too (RFC 6980, suppress_frag_ndisc)
+        58 if hop == 255 && !fragment => icmp6(payload, source),
         _ => None,
     }
 }
@@ -597,6 +614,52 @@ pub mod tests {
             (a.mac, a.dns, a.routes, a.lifetime),
             (Some(OTHER), vec![dns], vec![(route, 48)], 1800)
         );
+    }
+
+    /// `frame` with `headers` between its IPv6 header and what it carried: each header's first byte names the next
+    pub fn extended(frame: &[u8], headers: &[(u8, Vec<u8>)]) -> Vec<u8> {
+        let (mut out, inner) = (frame[..54].to_vec(), frame[20]);
+        for (i, (kind, rest)) in headers.iter().enumerate() {
+            if i == 0 {
+                out[20] = *kind;
+            }
+            out.push(headers.get(i + 1).map_or(inner, |h| h.0));
+            out.extend_from_slice(rest);
+        }
+        out.extend_from_slice(&frame[54..]);
+        let length = (out.len() - 54) as u16;
+        out[18..20].copy_from_slice(&length.to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn an_advertisement_behind_extension_headers_is_read() {
+        let plain = advert_frame("fe80::1".parse().unwrap(), OTHER, None, None);
+        let options = vec![0, 1, 4, 0, 0, 0, 0];
+        for chain in [
+            vec![(0, options.clone())],
+            vec![(60, options.clone())],
+            vec![(43, options.clone())],
+            vec![
+                (0, options.clone()),
+                (60, options.clone()),
+                (60, options.clone()),
+            ],
+            (0..20).map(|_| (60, options.clone())).collect(),
+        ] {
+            let f = frame(&extended(&plain, &chain)).expect("dropped");
+            assert!(matches!(f.body, Body::Advert(_)), "{chain:?}");
+        }
+        // In fragments the kernel ignores it too
+        let atomic = vec![0, 0, 0, 0, 0, 0, 1];
+        assert!(frame(&extended(&plain, &[(44, atomic)])).is_none());
+        // A header that says it is longer than the frame, and every length cut
+        let long = extended(&plain, &[(60, vec![200, 0, 0, 0, 0, 0, 0])]);
+        assert!(frame(&long).is_none());
+        let good = extended(&plain, &[(0, options.clone()), (60, options)]);
+        for n in 0..good.len() {
+            let _ = frame(&good[..n]);
+        }
     }
 
     #[test]

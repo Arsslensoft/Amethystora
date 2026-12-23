@@ -1030,8 +1030,13 @@ network VERB="" *ARGS:
             sudo "${helper}" guard "$@"
             [[ "${1:-}" != on ]] || echo "$(gettext "The network guard is on. Its first joins of each network only learn what it is.")"
             ;;
-        list | forget)
-            sudo "${helper}" "${verb}" "$@"
+        list)
+            sudo "${helper}" list "$@"
+            ;;
+        forget)
+            [[ $# -gt 0 ]] || { echo "usage: ame security network forget NAME|all" >&2; exit 64; }
+            # On standard input, not as an argument: sudo writes arguments in the journal
+            printf '%s\n' "$*" | sudo "${helper}" forget
             ;;
         evidence)
             if [[ "${1:-}" == export ]]; then

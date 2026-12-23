@@ -43,6 +43,8 @@ pub struct Finding {
     pub text: String,
     /// What `ame security allow KEY ENTRY` would add for it to stop being said
     pub allow: Option<String>,
+    /// What an allowlist's glob may match besides, and nothing else reads: a name that was looked up
+    pub subject: Option<String>,
     /// The link it happened on, by its profile's UUID
     pub uuid: Option<String>,
 }
@@ -181,6 +183,7 @@ pub mod tests {
             bssid: [0xbb, 0, 0, 0, 0, 1],
             frequency: 5180,
             strength: 80,
+            scanned: true,
             protection: Protection {
                 privacy: true,
                 wpa2: true,
@@ -217,6 +220,7 @@ pub mod tests {
             tactic: tactic::CREDENTIAL_ACCESS,
             text: "x".into(),
             allow: None,
+            subject: None,
             uuid: None,
         };
         g.finding(f.clone());
