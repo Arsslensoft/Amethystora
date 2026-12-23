@@ -31,11 +31,13 @@ pub fn recipe(words: &[&str]) -> Option<String> {
     Some(why.into())
 }
 
-/// Whether the closed run's options, the words before `--`, open more than it holds by itself
+/// Whether the closed run's options open more than it holds by itself. They end at `--`, or at the first word of the
+/// command where `ame`'s words have lost the `--`
 fn opens(words: &[&str]) -> bool {
-    let mut words = words.iter().take_while(|word| **word != "--");
+    let mut words = words.iter();
     while let Some(word) = words.next() {
         match *word {
+            word if word == "--" || !word.starts_with('-') => return false,
             "--quiet" | "--empty" => {}
             "--project" => {
                 words.next();
@@ -149,6 +151,7 @@ mod tests {
             "container list",
             "try list",
             "run-closed -- npm test",
+            "run-closed npm test --net",
             "run-closed --net none --project . -- make",
             "amethystora-closed-run -- make",
             "audit",
