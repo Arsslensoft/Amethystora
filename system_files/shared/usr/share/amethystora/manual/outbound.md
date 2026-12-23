@@ -36,9 +36,9 @@ A **program in a terminal is recorded and never asked about**. Neither are servi
 
 ## What the name on the card is worth
 
-A Flatpak app is told apart by its sandbox, which it cannot change. Any other app is named after how it was started,
-and another program running as you could imitate that; the card says so, and shows the program file. **Always** holds
-for that one program file.
+A Flatpak app is told apart by its sandbox, so it cannot pretend to be another. Any other app is named after how it
+was started, and the card says so and shows the program file; **Always** holds for that one program file. A program
+running as you outside a sandbox can imitate either kind.
 
 This is a question to you, not a wall. A program already running as you can use an app you allowed, start itself in a
 terminal, or pose as the desktop and answer in your place. It does stop an app from going somewhere without you

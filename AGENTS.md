@@ -808,7 +808,8 @@ protection's. A program in a terminal, a system account and loopback are never a
 shell listening (signed out, locked, the pill off) or past 30 s. Only GNOME Shell of the account asked about may
 answer (the kernel's peer credentials and `/proc/PID/exe`, which stops a mistake and a simple forgery, not a program of
 the same account that loads itself into a shell), only root forgets a rule, and the agent may watch and
-ask but never turn it off, answer or forget (`never.rs`). The card names an app as certain only for a Flatpak; no
+ask but never turn it off, answer or forget (`never.rs`). The card says a name may be imitated for every app: a Flatpak app cannot
+pose as another, but an unsandboxed program of the same account can make a sandbox that says anything. No
 desktop file of the account's is read. No host or address goes to the journal. The rules and the unit are tested
 by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
 queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.

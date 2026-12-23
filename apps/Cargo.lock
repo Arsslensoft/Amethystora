@@ -224,6 +224,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-outbound"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "amethystora-pam-any"
 version = "1.0.0"
 dependencies = [

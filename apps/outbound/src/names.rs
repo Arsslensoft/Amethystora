@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::IpAddr;
-use std::os::fd::{AsRawFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 
 use serde_json::Value;
@@ -35,9 +35,8 @@ impl Names {
         if self.stream.is_some() {
             return;
         }
-        let stream = UnixStream::connect(SOCKET).and_then(|mut stream| {
+        let stream = connect_now(SOCKET).and_then(|mut stream| {
             stream.write_all(REQUEST)?;
-            stream.set_nonblocking(true)?;
             Ok(stream)
         });
         self.stream = stream.ok();
@@ -54,19 +53,15 @@ impl Names {
         for _ in 0..64 {
             let Some(stream) = &mut self.stream else { return };
             match stream.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(read) => self.take(&chunk[..read]),
+                Ok(read) if read > 0 => self.take(&chunk[..read]),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => return,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(_) => break,
+                // The end or a fault: let go of, or the loop's poll would not rest
+                _ => {
+                    self.stream = None;
+                    self.buffer.clear();
+                }
             }
-            if self.stream.is_none() {
-                return;
-            }
-        }
-        if self.stream.as_ref().is_some_and(|s| matches!(s.peek_closed(), Some(true))) {
-            self.stream = None;
-            self.buffer.clear();
         }
     }
 
@@ -126,17 +121,27 @@ impl Names {
     }
 }
 
-trait PeekClosed {
-    fn peek_closed(&self) -> Option<bool>;
-}
-
-impl PeekClosed for UnixStream {
-    fn peek_closed(&self) -> Option<bool> {
-        let mut byte = 0u8;
-        // SAFETY: one byte of a local, peeked without waiting
-        let read = unsafe { libc::recv(self.as_raw_fd(), (&raw mut byte).cast(), 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) };
-        Some(read == 0)
+/// A connection that never waits: a resolver that does not take it must not hold up the packets
+fn connect_now(path: &str) -> io::Result<UnixStream> {
+    // SAFETY: plain call; the descriptor is owned at once
+    let fd = unsafe { libc::socket(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK, 0) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
     }
+    // SAFETY: just opened
+    let stream = unsafe { UnixStream::from_raw_fd(fd) };
+    // SAFETY: plain data
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    if path.len() >= address.sun_path.len() {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    for (to, from) in address.sun_path.iter_mut().zip(path.bytes()) {
+        *to = from as libc::c_char;
+    }
+    // SAFETY: the address is a local of the length given
+    let done = unsafe { libc::connect(fd, (&raw const address).cast(), size_of::<libc::sockaddr_un>() as libc::socklen_t) };
+    if done < 0 { Err(io::Error::last_os_error()) } else { Ok(stream) }
 }
 
 #[cfg(test)]

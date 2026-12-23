@@ -121,6 +121,10 @@ impl Queue {
         loop {
             let read = self.socket.recv(&mut buffer, true)?;
             for (kind, _, payload) in netlink::messages(&buffer[..read]) {
+                // One that was queued while the queue was still being set up: it passes
+                if kind == PACKET && let Some(packet) = read_packet(payload) {
+                    self.verdict(packet.id, true, None);
+                }
                 if kind == netlink::ERROR {
                     let code = payload.get(0..4).and_then(|b| b.try_into().ok()).map(i32::from_ne_bytes).unwrap_or(-libc::EPROTO);
                     return if code == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(-code)) };

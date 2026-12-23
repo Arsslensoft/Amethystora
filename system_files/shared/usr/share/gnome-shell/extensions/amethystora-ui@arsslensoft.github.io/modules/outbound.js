@@ -245,7 +245,7 @@ export class Outbound {
     // What is certain about the name, and what is not
     _certainty(question) {
         switch (question.note) {
-        case 'sandbox': return _('A Flatpak app (%s), told apart by its sandbox.').format(plain(question.program, 80));
+        case 'sandbox': return _('A Flatpak app (%s), told apart by its sandbox. A program outside a sandbox could pretend to be it.').format(plain(question.program, 80));
         case 'mismatch': return _('Started under the name “%s”, but its program is not that app\'s.').format(plain(question.claimed, 60));
         case 'writable': return _('A program file your account can change. Its name is the file\'s.');
         default: return _('The name comes from how it was started, which another program of yours could imitate.');

@@ -1,8 +1,8 @@
 //! Who a socket belongs to: the process that holds it, and what that process is.
 //!
 //! What can be trusted, and what cannot. The kernel says the account (the queue) and which socket (sock_diag). The
-//! process's program and its Flatpak sandbox are the kernel's too: a sandboxed app cannot change either. The name of a
-//! systemd unit is not proof: any program of the account may start itself in a scope with any app's name (Chromium
+//! process's program is the kernel's too, and a Flatpak app cannot change what its sandbox says it is. A program of
+//! the account outside a sandbox can make one that says anything. The name of a systemd unit is not proof: any program of the account may start itself in a scope with any app's name (Chromium
 //! does it for itself). So an unsandboxed app's name is shown with a sentence that says so, and a rule that allows an
 //! app holds for one program file only.
 
