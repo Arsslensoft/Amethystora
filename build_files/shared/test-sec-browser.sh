@@ -8,6 +8,14 @@
 
 set -euo pipefail
 
+# A build is root, which the helper refuses: the rest runs as an account with nothing
+if [[ "$(id -u)" == 0 ]]; then
+    refused=0
+    python3 -I "${1:-/usr/libexec/amethystora-test-browser}" >/dev/null 2>&1 </dev/null || refused=$?
+    [[ "${refused}" == 77 ]] || { echo "test-sec-browser: root is not refused (${refused})" >&2; exit 1; }
+    exec setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs /usr/bin/env -u XDG_RUNTIME_DIR TMPDIR=/tmp bash "$0" "$@"
+fi
+
 HELPER="${1:-/usr/libexec/amethystora-test-browser}"
 CLEAN="${2:-/usr/libexec/amethystora-security-text}"
 T="$(mktemp -d)"

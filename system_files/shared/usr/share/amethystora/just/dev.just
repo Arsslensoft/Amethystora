@@ -213,6 +213,7 @@ ci *ARGS:
 
 # Run COMMAND held: its folder writable, your keys and logins hidden, no network unless you say --net list, open or slow:NAME (developer image)
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 run-closed *ARGS:
     #!/usr/bin/bash
@@ -221,6 +222,7 @@ run-closed *ARGS:
 
 # A bad network, on purpose: run COMMAND behind a slow one (train, 3g, lossy or edge); --port N reaches this computer's own port (developer image)
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 slow *ARGS:
     #!/usr/bin/bash
@@ -229,6 +231,7 @@ slow *ARGS:
 
 # Try a pull request in a clone thrown away afterwards, held: URL, then run -- COMMAND, shell, list or end (developer image)
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 try *ARGS:
     #!/usr/bin/bash
