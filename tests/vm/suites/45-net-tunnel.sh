@@ -38,21 +38,32 @@ for path in /sys/class/net/*; do [[ -e "${path}/device" ]] && { nic="${path##*/}
 gateway="$(ip -4 route show default dev "${nic:-none}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
 nic_uuid="$(nmcli -g GENERAL.CON-UUID device show "${nic:-none}" 2>/dev/null)"
 outward() { ping -c 1 -W 2 -I "${nic}" "${gateway}" >/dev/null 2>&1; }
-# Packets that reach the router's side of the link (not its own answers), other than address setup, ARP and the tunnel's own.
-# Multicast, by which programs look for devices nearby, is let onto this cable as onto any container's: that it stays off
-# hardware is seen on the real card below, where it is not left out.
-leaked() {
-    timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -l -i lan0 -Q in \
-        'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547) and not udp port 51820 and not dst net 224.0.0.0/4 and not dst net ff00::/8' 2>/dev/null | head -n 12
+# What was sent to the address beyond the tunnel (10.97.9.9) and reached the router's side of the link beside it. The link
+# is a cable to the block, so this says that the route holds; that nothing at all gets out is seen on the real card.
+leaked() { timeout "${1:-6}" ip netns exec "${NS}" tcpdump -nn -l -i lan0 -Q in 'host 10.97.9.9' 2>/dev/null | head -n 12; }
+# A lookup of systemd-resolved's and one of a program's own, both sent to a name server by the real card
+asks_on_card() {
+    resolvectl dns "${nic}" "${gateway}"
+    # These names are this card's, whatever other link takes every name
+    resolvectl domain "${nic}" "~blocked.example" "~lifted.example"
+    timeout 4 resolvectl query --cache=no --interface="${nic}" "$1" >/dev/null 2>&1
+    python3 -c 'import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, sys.argv[1].encode())
+s.sendto(b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03own\x07example\x00\x00\x01\x00\x01", (sys.argv[2], 53))' "${nic}" "${gateway}" 2>/dev/null
 }
-# NetworkManager's own connectivity check asks on each link by itself, and the lab's link is let through as a cable. It is
-# off while the dead tunnel is watched, so that whatever is seen then is a leak.
-NM=(org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager ConnectivityCheckEnabled)
-connectivity="$(busctl get-property "${NM[@]}" 2>/dev/null | awk '{ print $2 }')"
-connectivity_check() { [[ "${connectivity}" != true ]] || busctl set-property "${NM[@]}" b "$1"; }
+# The lookups seen going out of the real card while they are made
+card_lookups() {
+    local file="${DIR}/card.$1"
+    timeout 9 tcpdump -nn -l -i "${nic}" -Q out 'port 53' >"${file}" 2>/dev/null &
+    sleep 2
+    asks_on_card "www.$1.example"
+    wait $!
+    resolvectl domain "${nic}" ""
+    cat "${file}"
+}
 
 cleanup() {
-    connectivity_check true >/dev/null 2>&1
     "${HARDENING}" set tunnel off >/dev/null 2>&1
     "${HARDENING}" set pin-router off >/dev/null 2>&1
     "${HARDENING}" set lookalike off >/dev/null 2>&1
@@ -186,6 +197,10 @@ ip route del 10.97.9.9/32 2>/dev/null
 
 # --- The tunnel -----------------------------------------------------------------------------------------------------
 "${HARDENING}" home >/dev/null
+# The lab's network is put before every other for the parts beside this one. Here it has the priority any network has, so
+# that the tunnel's name server comes first as it does on a person's computer.
+priority() { nmcli connection modify "${NAME}" ipv4.dns-priority "$1" && nmcli device reapply "${LINK}" >/dev/null; }
+priority 0 || not_ok "the lab's network keeps its priority"
 [[ -n "${nic}" && -n "${gateway}" ]] && outward && real_link=yes || real_link=""
 [[ -n "${real_link}" ]] || skip "the VM's own network card does not answer: the leak checks on it are left out"
 if "${HARDENING}" set tunnel on nm:vmlab-wg no >"${DIR}/tunnel.log" 2>&1; then
@@ -196,12 +211,15 @@ fi
 nft list table ${TABLE} >/dev/null 2>&1 && ok "the block is loaded" || not_ok "no block"
 wait_for 60 sh -c "nmcli -g GENERAL.STATE connection show vmlab-wg | grep -qx activated" &&
     ok "away from home the tunnel is brought up" || not_ok "the tunnel was not brought up" "$(journalctl -u amethystora-net-hold -n 30 --no-pager)"
-wait_for 30 resolves lab.example && ok "names resolve through the tunnel" || not_ok "no names through the tunnel" "$(query lab.example)"
+# Both ends of the lab answer alike, so the lookup itself is looked for inside the tunnel
+timeout 30 ip netns exec "${NS}" tcpdump -nn -l -i wg0 -c 1 'udp port 53' >"${DIR}/inside" 2>/dev/null &
+inside=$!
+wait_for 30 resolves lab.example && wait "${inside}" && [[ -s "${DIR}/inside" ]] && ok "names resolve through the tunnel" ||
+    not_ok "no names through the tunnel" "$(query lab.example)"
 # A program that binds the physical link is refused
 [[ -z "${real_link}" ]] || { outward && not_ok "a packet left beside the tunnel" || ok "the physical link lets nothing out"; }
-connectivity_check false || not_ok "the connectivity check could not be switched off"
 ip -n "${NS}" link set wg0 down
-( sleep 1; for i in 1 2 3; do curl -m 2 -s http://10.97.9.9/ ; query "leak${i}.example"; ping -c 1 -W 1 10.97.9.9; done ) >/dev/null 2>&1 &
+( sleep 1; for i in 1 2 3; do curl -m 2 -s http://10.97.9.9/ ; ping -c 1 -W 1 10.97.9.9; done ) >/dev/null 2>&1 &
 out="$(leaked 12)"
 wait
 [[ -z "${out}" ]] && ok "with the tunnel dead nothing leaves beside it" || not_ok "something left while the tunnel was dead" "${out}"
@@ -211,9 +229,10 @@ if [[ -n "${real_link}" ]]; then
     out="$(timeout 14 tcpdump -nn -i "${nic}" -Q out -c 1 'not arp and not icmp6 and not (udp port 67 or udp port 68 or udp port 546 or udp port 547)' 2>/dev/null)"
     wait
     [[ -z "${out}" ]] && ok "nothing leaves the real network card" || not_ok "something left the real network card" "${out}"
+    out="$(card_lookups blocked)"
+    [[ -z "${out}" ]] && ok "no lookup leaves the real network card" || not_ok "a lookup left the real network card" "${out}"
 fi
 ip -n "${NS}" link set wg0 up
-connectivity_check true || not_ok "the connectivity check could not be switched on again"
 
 # The early unit: the block is there before NetworkManager
 same "the block loads at start" "$(systemctl is-enabled amethystora-tunnel-early.service)" enabled
@@ -224,10 +243,15 @@ if [[ -n "${real_link}" && -n "${nic_uuid}" ]]; then
     outward && not_ok "home lifted beside a network not named home" || ok "beside a network not named home, home does not lift the block"
     "${HARDENING}" home "${home}" "${nic_uuid}" >/dev/null
     /usr/libexec/amethystora-net-hold apply
+    # The same lookups, seen now: what was not seen above was held, and not left unasked
+    out="$(card_lookups lifted)"
+    grep -q 'lifted\.example' <<<"${out}" && grep -q 'own\.example' <<<"${out}" && ok "at home the same lookups leave" ||
+        not_ok "the lookups are not made at all, so the check above says nothing" "${out}"
     wait_for 20 outward && ok "home lifts the block" || not_ok "home stays blocked" "$(nft list table ${TABLE})"
 fi
 "${HARDENING}" home >/dev/null
 
+priority -100 || not_ok "the lab's network does not get its priority back"
 if "${HARDENING}" set tunnel off >/dev/null 2>&1 && ! nft list table ${TABLE} >/dev/null 2>&1; then
     ok "tunnel off leaves no block"
 else
