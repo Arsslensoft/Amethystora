@@ -193,6 +193,9 @@ When you unlock, an adapter this machine has used before is used at once, and fo
 are logged in to counts as unlocked, and a machine with nothing on screen holds nothing.
 `ame security adapter-hold off` turns it off and lets go of every adapter held.
 
+To know which adapters you have used, the machine keeps their maker, model and hardware address in a list only root
+can read; one not seen for a year is dropped from it, and turning the switch off deletes it.
+
 ## Network protection
 
 Suricata inspects every connection this machine makes and receives against the Emerging Threats Open rules, which it

@@ -5,6 +5,7 @@
     amethystora-freeze list                                            the bundles kept (root)
     amethystora-freeze show ID                                         its timeline (root)
     amethystora-freeze export ID                                       the bundle as a tar, on standard output (root)
+    amethystora-freeze remove ID|all                                   deletes a bundle, or all of them (root)
     amethystora-freeze manifest ID                                     its list of hashes, on standard output (root)
     amethystora-freeze place ID sig|pub                                keeps the signature of that list, from standard input
 
@@ -442,6 +443,18 @@ def bundle_path(ident, evidence=EVIDENCE):
     return path
 
 
+def remove(which, evidence=EVIDENCE):
+    """Deletes one bundle, or all of them, and prints their names. A link inside one is removed, never followed."""
+    if which == "all":
+        names = sorted(n for n in os.listdir(evidence) if ID.match(n)) if os.path.isdir(evidence) else []
+    else:
+        names = [which]
+    for path in [bundle_path(name, evidence) for name in names]:
+        shutil.rmtree(path)
+        print(os.path.basename(path))
+    return 0
+
+
 def place(ident, kind, stream, evidence=EVIDENCE):
     path = bundle_path(ident, evidence)
     data = stream.read(16385)
@@ -454,7 +467,7 @@ def place(ident, kind, stream, evidence=EVIDENCE):
 
 
 def main(argv):
-    usage = "usage: amethystora-freeze collect [--environments] [--memory PROGRAM] | list | show ID | export ID | manifest ID | place ID sig|pub"
+    usage = "usage: amethystora-freeze collect [--environments] [--memory PROGRAM] | list | show ID | export ID | remove ID|all | manifest ID | place ID sig|pub"
     if not argv:
         print(usage, file=sys.stderr)
         return 64
@@ -489,6 +502,8 @@ def main(argv):
             print("Send it to a file: ame security freeze export ID FILE", file=sys.stderr)
             return 64
         os.execv("/usr/bin/tar", ["tar", "--create", f"--directory={EVIDENCE}", "--", rest[0]])
+    if verb == "remove" and len(rest) == 1:
+        return remove(rest[0])
     if verb == "manifest" and len(rest) == 1:
         with open(os.path.join(bundle_path(rest[0]), "manifest.sha256"), "rb") as handle:
             sys.stdout.buffer.write(handle.read(MOST_FILE))

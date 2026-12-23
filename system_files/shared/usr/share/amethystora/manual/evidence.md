@@ -40,6 +40,17 @@ neighbours, sessions, loaded modules and BPF programs, what starts by itself and
 audit log of the last hours, the watcher's events, and a read-only snapshot of the homes. The bundle stays in
 `/var/lib/amethystora/evidence`, readable by administrators only, and nothing sends it anywhere.
 
+A bundle holds names, addresses and command lines, and nothing removes it by itself. Delete it when you are done:
+
+```
+ame security freeze remove 20260101-000000
+ame security freeze remove all
+```
+
+A bundle takes its own copy of the network guard's proof, so `ame security network evidence forget` does not delete
+that copy, nor any bundle: only `freeze remove` does. Neither deletes a file you wrote with `export`, or the snapshot
+of the homes, which is kept and pruned with your other snapshots.
+
 Two things are only taken when you ask, because they hold passwords and keys: `--environments` (what programs were
 started with) and `--memory`. Memory needs AVML, a small program fetched on first use. It may fail while the kernel is
 locked down, and says so.

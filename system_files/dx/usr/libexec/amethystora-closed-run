@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# A command held so that it can be tried without trusting it: one folder writable, keys and logins hidden, the network
+# none, a list of hosts, its own or slow, with a capture and a trace when asked (apps/agent-tools/src/closed_run.rs).
+# `amethystora-closed-run --help` says the options. Developer image only.
+exec /usr/libexec/amethystora-agent-tools closed run "$@"

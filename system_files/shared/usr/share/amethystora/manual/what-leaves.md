@@ -18,6 +18,9 @@ ones that apply on yours, with what each sends and to whom, and what stops worki
 | **Firmware sharing** | Machines on your network | When firmware is looked for | `ame security network-daemons` |
 | **Short names on the local network** | Devices on your network | When a name without a dot is looked up, only if you turn it on | `ame security short-names` |
 | **Checking a code host's SSH keys** | The host, over SSH, and its published keys over HTTPS | Only when you run it | `ame security known-hosts check` |
+| **Name answers checked** and **Fake answers on the network** | The network you are on: a made-up name, asked of its name server and of its devices | When you join it, and now and then, with the [network guard](network-guard.md) on | `ame security settings net-answers`, `net-poison` |
+| **Testing a network** | `fedoraproject.org`, `ghcr.io` and the network's name server | Only when you run it | `ame security network check` |
+| **Tools fetched on first use** | GitHub, Homebrew or a registry; the question names it | Once, after you say yes | `ame dev tools` |
 | **The clock** | `2.fedora.pool.ntp.org` | Continuously | `ame security time` |
 
 `ame security countme`, `connectivity-check` and `firmware-metadata` say what they change, ask, and are
@@ -57,6 +60,20 @@ The firmware catalogue is fetched at most once a day and says nothing about this
 The Vault sends nothing by itself. Only if you connect a Kemlock Server (its address is
 then a row of `ame security sends`), run Move from Vaultwarden once, or turn on its service logos does it contact anything, and each says
 what it sends first ([Sync](vault-sync.md#sync), [Service logos](vault-items.md#service-logos)).
+
+### The developer image
+
+These run only when you start them, and the ones that download ask first.
+
+| What | Sent to |
+|---|---|
+| **Checking a download** (`ame security verify`) | Sigstore, `keys.openpgp.org` or GitHub, for the signature or the key; never the file |
+| **The security lab** (`ame lab`) | Docker Hub and Kali Linux's package mirrors; an engagement's tools reach its scope |
+| **Lists of known holes** (`ame dev audit`) | OSV's lists, from Google's storage; weekly by itself only if you chose that |
+| **Debugging symbols** (`ame dev crash debug`) | `debuginfod.fedoraproject.org`, which learns which programs they are for |
+| **Trying another image** (`ame system try-image`) | The registry of the image you name |
+| **CI and dev containers** (`ame dev ci`, `ame dev container`) | GitHub and the registries the project names; the project's own steps can send what they are given |
+| **Time stamps of your records** (`ame security record`) | The server you chose, if you chose one: a hash and nothing else |
 
 ### Everything else
 

@@ -1,0 +1,130 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-capture (`ame security capture`): one program's traffic, and only its own. The command runs in the closed run with a
+network of its own, pasta writes what crosses it, and a summary says who it talked to and which names it asked for. No administrator, no
+wireshark group. The capture is a stranger's data: it is read by tshark in a closed run of its own, with no network.
+
+    amethystora-sec-capture [-o FILE] [--closed] [--wireshark] -- COMMAND [ARGUMENT...]
+    amethystora-sec-capture --summary FILE
+
+--closed hides your home from the command (it sees the folder it is in and the toolchains). A Flatpak app and a program already running
+are not covered. AMETHYSTORA_CLOSED_RUN is for build_files/shared/test-closed-helpers.sh."""
+
+import collections
+import gettext
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+UNSAFE = re.compile("[^\x20-\x7e\xa0-\u200d\u2030-\u2065\u206a-\U0010ffff]")
+USAGE = "usage: ame security capture [-o FILE] [--closed] [--wireshark] -- COMMAND... | ame security capture --summary FILE"
+
+
+def wait_through(command, **options):
+    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
+    handler, unlike ignoring, is not inherited)"""
+    before = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        return subprocess.run(command, check=False, **options)
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def clean(text, most=200):
+    return UNSAFE.sub("?", str(text))[:most]
+
+
+def tshark(path, *arguments):
+    """What tshark says of the capture, read in a sandbox with no network and nothing of the home"""
+    try:
+        done = subprocess.run([RUN, "--quiet", "--ro", path, "--", "tshark", "-n", "-r", path, *arguments],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout[:2_000_000] if done.returncode == 0 else None
+
+
+def counted(text):
+    words = collections.Counter(clean(word, 253) for line in (text or "").splitlines() for word in line.split(",") if word.strip())
+    return words.most_common(25)
+
+
+def summary(path):
+    conversations = tshark(path, "-q", "-z", "conv,tcp", "-z", "conv,udp")
+    if conversations is None:
+        print(_("The capture could not be read. Open it in Wireshark instead."))
+        return
+    names = counted(tshark(path, "-Y", "dns.flags.response == 0", "-T", "fields", "-e", "dns.qry.name"))
+    servers = counted(tshark(path, "-Y", "tls.handshake.extensions_server_name", "-T", "fields", "-e", "tls.handshake.extensions_server_name"))
+    print(_("Names it asked for:"))
+    for name, times in names:
+        print(f"  {name}  ({times}x)")
+    if not names:
+        print(_("  none"))
+    print(_("Server names it sent over TLS:"))
+    for name, times in servers:
+        print(f"  {name}  ({times}x)")
+    if not servers:
+        print(_("  none"))
+    print(_("Who it talked to (address, address, packets and bytes):"))
+    rows = [line for line in conversations.splitlines() if "<->" in line]
+    for row in rows[:40]:
+        print("  " + clean(" ".join(row.split()), 160))
+    if not rows:
+        print(_("  no one"))
+
+
+def main(argv):
+    out, closed, wireshark = None, False, False
+    if argv[:1] == ["--summary"] and len(argv) == 2:
+        summary(os.path.realpath(argv[1]))
+        return 0
+    while argv and argv[0] != "--":
+        if argv[0] == "-o" and len(argv) > 1:
+            out, argv = argv[1], argv[2:]
+        elif argv[0] == "--closed":
+            closed, argv = True, argv[1:]
+        elif argv[0] == "--wireshark":
+            wireshark, argv = True, argv[1:]
+        else:
+            print(USAGE, file=sys.stderr)
+            return 0 if argv[0] in ("-h", "--help") else 64
+    command = argv[1:]
+    if not command:
+        print(USAGE, file=sys.stderr)
+        return 64
+    if out is None:
+        folder = os.path.join(os.path.expanduser("~"), "Captures")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(command[0]))[:40] or "capture"
+        out = os.path.join(folder, f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.pcap")
+    print(_("Capturing what this command alone sends and receives. It may hold what you would not show: keep it to yourself."))
+    options = ["--net", "open", "--pcap", out]
+    if not closed:
+        options += ["--home", "open"]
+    status = wait_through([RUN, *options, "--", *command]).returncode
+    if not os.path.exists(out) or os.path.getsize(out) <= 24:
+        print(_("Nothing was captured."))
+        return status
+    print()
+    summary(os.path.realpath(out))
+    print()
+    print(_("The capture: {path}").format(path=out))
+    if wireshark and shutil.which("wireshark") and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        subprocess.Popen(["wireshark", "-r", out], start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        print(_("Open it with: wireshark -r {path}").format(path=out))
+    return status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

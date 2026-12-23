@@ -767,7 +767,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins projects put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard dev-answers game glance manual meaning notes old-words open photos plugins projects put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -1023,7 +1023,7 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+    "crash-card digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
 for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where plugged; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done

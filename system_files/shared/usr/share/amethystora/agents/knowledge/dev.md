@@ -103,3 +103,17 @@ the command over with `run`. On the base image each answers one line.
   after `ame vault tls trust browsers on`. Go does not resolve `*.localhost`.
 - `ame dev share PORT` opens the website they are building on their phone: a local server, shown to the phone on the same
   network over plain HTTP while the command runs.
+
+## Running code that is not trusted (developer image)
+
+The manual page is `untrusted-code`. All of these are the person's: hand the command over with `run`.
+
+- `ame dev run-closed -- COMMAND` runs a program with its folder writable, keys and logins hidden and no network;
+  `--net list` (registries and code hosts), `--net open` or `--net slow:train|3g|lossy|edge` give it one.
+- `ame dev try URL` fetches a pull request into a throwaway clone, held; `ame dev try run -- npm test`, `ame dev try end`.
+- `ame dev install-guard on` makes installs and builds (npm, pip, cargo, go and the rest) unable to read the keys, in
+  new terminals. A refused host is why a held install fails: it names the host and offers to allow it once.
+- `ame security inspect`, `inspect-script URL` and `dissect FILE` read without running. `watch-run -- COMMAND` records
+  the files, programs and hosts a held program reached for, `capture -- COMMAND` its packets only.
+- `ame dev https -- COMMAND` reads that program's own HTTPS; `ame dev slow 3g -- COMMAND` puts it behind a bad network.
+- "Read-only file system" or "No such file" for something in the home, inside one of these, is the hold working.

@@ -27,6 +27,7 @@ trust-image REPOSITORY KEY:
 
 # Start another version of the system in a virtual machine, without switching to it (developer image): IMAGE[:TAG], next (the next, testing, stream), or clean. It takes signed images only, asks before it downloads, and makes the disk as root
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 try-image *ARGS:
     @[[ -x /usr/libexec/amethystora-try-image ]] || exec /usr/libexec/amethystora-dx-only "ame system try-image"; exec /usr/libexec/amethystora-try-image "$@"

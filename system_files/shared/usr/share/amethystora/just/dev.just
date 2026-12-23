@@ -9,10 +9,11 @@ service ACTION="" *ARGS:
     @/usr/libexec/amethystora-dev-services "$@"
 
 # Docker's socket, off until this turns it on, as whoever reaches it is as good as root (developer image). ACTION: on, off, or nothing to see which
+[no-exit-message]
 [positional-arguments]
 docker ACTION="":
     #!/usr/bin/bash
-    [[ -x /usr/libexec/amethystora-docker-socket ]] || exec /usr/libexec/amethystora-dx-only docker
+    [[ -x /usr/libexec/amethystora-docker-socket ]] || exec /usr/libexec/amethystora-dx-only "ame dev docker"
     exec /usr/libexec/amethystora-docker-socket ask "$@"
 
 # Which program or container listens on which port, in which project folder; your own only, the rest is "another account" (--json for a program)
@@ -27,6 +28,7 @@ gpu *ARGS:
 
 # Another system in a virtual machine of your own, without libvirt (developer image). ACTION: new fedora|debian|ubuntu [--share DIR], new windows --iso FILE, open NAME, stop NAME, remove NAME, or list. A shared folder is read-only inside, and closing the window ends the machine
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 vm ACTION="list" *ARGS:
     #!/usr/bin/bash
@@ -40,21 +42,26 @@ vm ACTION="list" *ARGS:
 
 # Record one run of a program, to step through it forwards and backwards later (developer image; rr). ame dev record -- ./a.out. The recording holds the program's memory, secrets included
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 record *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-rr ]] || exec /usr/libexec/amethystora-dx-only "ame dev record"; exec /usr/libexec/amethystora-dev-rr record "$@"
 
 # Replay a recording of ame dev record in gdb, forwards and backwards (developer image): the last one, or TRACE
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 replay *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-rr ]] || exec /usr/libexec/amethystora-dx-only "ame dev replay"; exec /usr/libexec/amethystora-dev-rr replay "$@"
 
 # The programs a developer feature fetches on first use (developer image): list, fetch NAME (asks first), or remove NAME
+[no-exit-message]
 [positional-arguments]
 tools ACTION="list" *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-tools ]] || exec /usr/libexec/amethystora-dx-only "ame dev tools"; exec /usr/libexec/amethystora-dev-tools "${1:-list}" "${@:2}"
 # A project's dependencies with known holes (developer image): reads the lock files under DIR (here by default) against OSV's lists, downloaded whole, with nothing about the project sent. refresh [now|weekly|off] renews the lists; --json for a program
+[no-cd]
+[no-exit-message]
 [positional-arguments]
 audit *ARGS:
     #!/usr/bin/bash
@@ -115,6 +122,7 @@ crash *ARGS:
     @/usr/libexec/amethystora-dev-crash "$@"
 
 # See the site you are building on your phone while this runs: a port of this computer (PORT, the one your server listens on) is shown to the paired phone, or with --network to any device of this network, over plain HTTP. An administrator opens the firewall, and it closes when you press Enter
+[no-exit-message]
 [positional-arguments]
 share *ARGS:
     #!/usr/bin/bash
@@ -123,6 +131,7 @@ share *ARGS:
     exec /usr/libexec/amethystora-dev-names share "$@"
 
 # Names instead of ports: https://NAME.localhost for the servers you register with `ame dev name`. ACTION: on or off (an administrator, once: port 443 of this computer only), or nothing to list them
+[no-exit-message]
 [positional-arguments]
 names ACTION="list":
     #!/usr/bin/bash
@@ -150,6 +159,7 @@ names ACTION="list":
     esac
 
 # A name for a server you run: ame dev name shop 5174 makes https://shop.localhost lead to port 5174; ame dev name remove shop takes it away
+[no-exit-message]
 [positional-arguments]
 name *ARGS:
     #!/usr/bin/bash
@@ -163,6 +173,7 @@ name *ARGS:
 
 # A project of yours in one command: its dev services, terminals with their folders and commands, the agent's profile and local names, from your own record (never from the repository). NAME, or --suggest to propose lines from this folder's files, or nothing to list them
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 open *ARGS:
     #!/usr/bin/bash
@@ -171,6 +182,7 @@ open *ARGS:
     exec /usr/libexec/amethystora-dev-project open "$@"
 
 # Close a project's terminals and stop the services `ame dev open` started for it
+[no-exit-message]
 [positional-arguments]
 close NAME:
     #!/usr/bin/bash
@@ -180,6 +192,7 @@ close NAME:
 
 # Work in a repository's devcontainer (VERB: up, shell, editor; FOLDER, this one without it). What the files would run or reach on this computer is shown and asked before anything starts
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 container *ARGS:
     #!/usr/bin/bash
@@ -189,9 +202,49 @@ container *ARGS:
 
 # Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give it a password of the vault for this run, --gitlab for the GitLab one
 [no-cd]
+[no-exit-message]
 [positional-arguments]
 ci *ARGS:
     #!/usr/bin/bash
     set -euo pipefail
     [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev ci"
     exec /usr/libexec/amethystora-dev-project ci "$@"
+
+# Run COMMAND held: its folder writable, your keys and logins hidden, no network unless you say --net list, open or slow:NAME (developer image)
+[no-cd]
+[positional-arguments]
+run-closed *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-run-closed ]] || exec /usr/libexec/amethystora-dx-only "ame dev run-closed"
+    exec /usr/libexec/amethystora-dev-run-closed "$@"
+
+# A bad network, on purpose: run COMMAND behind a slow one (train, 3g, lossy or edge); --port N reaches this computer's own port (developer image)
+[no-cd]
+[positional-arguments]
+slow *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-slow ]] || exec /usr/libexec/amethystora-dx-only "ame dev slow"
+    exec /usr/libexec/amethystora-dev-slow "$@"
+
+# Try a pull request in a clone thrown away afterwards, held: URL, then run -- COMMAND, shell, list or end (developer image)
+[no-cd]
+[positional-arguments]
+try *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-try ]] || exec /usr/libexec/amethystora-dx-only "ame dev try"
+    exec /usr/libexec/amethystora-dev-try "$@"
+
+# Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off or status (developer image)
+[positional-arguments]
+install-guard ACTION="status":
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-install-guard ]] || exec /usr/libexec/amethystora-dx-only "ame dev install-guard"
+    exec /usr/libexec/amethystora-dev-install-guard "$@"
+
+# Read your own program's HTTPS for one run: -- COMMAND with a proxy made for it, or --keys with its TLS keys in the capture (developer image)
+[no-cd]
+[positional-arguments]
+https *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-https ]] || exec /usr/libexec/amethystora-dx-only "ame dev https"
+    exec /usr/libexec/amethystora-dev-https "$@"

@@ -17,8 +17,9 @@ STATE="${AMETHYSTORA_ADAPTER_HOLD_STATE:-/run/amethystora/adapter-hold}"
 KNOWN="${AMETHYSTORA_ADAPTER_KNOWN:-/var/lib/amethystora/adapter-hold/known}"
 SESSIONS="${AMETHYSTORA_SESSIONS:-/run/systemd/sessions}"
 NET="${AMETHYSTORA_SYS_NET:-/sys/class/net}"
-# The most adapters remembered: the oldest go first
+# The most adapters remembered, the oldest going first, and the days one is remembered unseen
 REMEMBERED=200
+FORGET_AFTER=365
 
 # What an adapter is called in the known list, in ID: its maker's and model's numbers and its address. The event's
 # way through this file forks as little as it can
@@ -30,19 +31,45 @@ identity() {
     ID="${vendor}:${model}:${address}"
 }
 
+# The list of adapters used is root's alone, one "ID DAY" a line, DAY the day it was last seen (since 1970). One
+# not seen for a year is forgotten, and the switch going off deletes the list
+TODAY=$((EPOCHSECONDS / 86400))
+
+# Whether a line of the list is one still remembered
+current() { [[ "$1" =~ ^[^\ ]+\ ([0-9]{1,6})$ ]] && ((TODAY - 10#${BASH_REMATCH[1]} <= FORGET_AFTER)); }
+
 known() {
-    local -a lines
+    local line
+    local -a lines=()
     [[ -r "${KNOWN}" ]] || return 1
     mapfile -t lines <"${KNOWN}"
-    # No entry has a space in it
-    [[ " ${lines[*]} " == *" $1 "* ]]
+    for line in "${lines[@]}"; do
+        [[ "${line}" == "$1 "* ]] && current "${line}" && return 0
+    done
+    return 1
 }
 
+# Writes the list without what is a year old, with ID, when one is given, as seen today
+write_known() {
+    local id="${1:-}" line
+    local -a lines=() kept=()
+    [[ -r "${KNOWN}" ]] && mapfile -t lines <"${KNOWN}"
+    for line in "${lines[@]}"; do
+        current "${line}" && [[ "${line% *}" != "${id}" ]] && kept+=("${line}")
+    done
+    [[ -z "${id}" ]] || kept+=("${id} ${TODAY}")
+    ((${#kept[@]} <= REMEMBERED)) || kept=("${kept[@]: -REMEMBERED}")
+    if ((${#kept[@]} == 0)); then
+        rm -f "${KNOWN}"
+        return 0
+    fi
+    [[ -d "${KNOWN%/*}" ]] || mkdir -p -m 0700 "${KNOWN%/*}" || return 1
+    (umask 077 && printf '%s\n' "${kept[@]}" >"${KNOWN}.tmp") && sync "${KNOWN}.tmp" && mv "${KNOWN}.tmp" "${KNOWN}"
+}
+
+# Written once a day at most for an adapter
 remember() {
-    known "$1" && return 0
-    mkdir -p "${KNOWN%/*}" || return 1
-    { tail -n "$((REMEMBERED - 1))" "${KNOWN}" 2>/dev/null; echo "$1"; } >"${KNOWN}.tmp" &&
-        mv "${KNOWN}.tmp" "${KNOWN}"
+    [[ -r "${KNOWN}" && $'\n'"$(<"${KNOWN}")"$'\n' == *$'\n'"$1 ${TODAY}"$'\n'* ]] || write_known "$1"
 }
 
 # Whether somebody is at the machine: a local session whose screen is not locked (a text console's cannot be), or
@@ -90,7 +117,8 @@ add() {
         remember "${id}"
         return 0
     fi
-    known "${id}" && known=1
+    # Seen again, so kept for another year, even when the shell lets it go without this file
+    known "${id}" && known=1 && remember "${id}"
     # The device's own words are not trusted: the database's name first, and only letters, digits and a little more
     label="${ID_VENDOR_FROM_DATABASE:-} ${ID_MODEL_FROM_DATABASE:-${ID_MODEL:-}}"
     label="${label//_/ }"
@@ -99,12 +127,16 @@ add() {
     [[ -d "${STATE}/held" ]] || mkdir -p "${STATE}/held" || return 0
     printf '%s %s %s\n' "${known}" "${id}" "${label}" >"${STATE}/held/${index}.tmp" &&
         mv "${STATE}/held/${index}.tmp" "${STATE}/held/${index}" || return 0
+    # What the "while you were away" notice lists (amethystora-while-away): the name, never the address
+    logger -t amethystora-adapter-hold -- "${label:-network adapter}" 2>/dev/null || true
     echo "NM_UNMANAGED=1"
 }
 
 arm() {
     local device name key value vendor model bus id
     mkdir -p "${STATE}/held" || return 1
+    # What a year has passed over goes at each start, whatever is plugged in
+    write_known
     for device in "${NET}"/*; do
         name="${device##*/}"
         vendor="" model="" bus=""
@@ -143,7 +175,8 @@ release_all() {
         done
         rm -f "${record}"
     done
-    rm -f "${STATE}/armed"
+    # Off keeps no list of adapters
+    rm -f "${STATE}/armed" "${KNOWN}" "${KNOWN}.tmp"
 }
 
 case "${1:-}" in

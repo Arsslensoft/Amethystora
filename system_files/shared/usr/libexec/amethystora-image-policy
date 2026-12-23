@@ -274,7 +274,7 @@ if [[ -d "${DIR}/trust" ]]; then
         if [[ ! "${name}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.(pem|crt)$ || ! -f "${file}" || -L "${file}" ]]; then
             problems+=("trust: ${name} is not a .pem or .crt file with a plain name")
         elif grep -q 'PRIVATE KEY' "${file}" || ! openssl x509 -noout -in "${file}" 2>/dev/null ||
-            tr -d '\015' <"${file}" | grep -qvE '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]*)$'; then
+            grep -qvE '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]*)$' < <(tr -d '\015' <"${file}"); then
             problems+=("trust: ${name} is not certificates alone")
         else
             AUTHORITIES+=("${name}")
@@ -355,7 +355,7 @@ if [[ -d "${DIR}/vpn" ]]; then
             *.crt | *.pem)
                 # openssl reads the first PEM block and skips whatever surrounds it: the file is to hold nothing else
                 if grep -q 'PRIVATE KEY' "${file}" || ! openssl x509 -noout -in "${file}" 2>/dev/null ||
-                    tr -d '\015' <"${file}" | grep -qvE '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]*)$'; then
+                    grep -qvE '^(-----(BEGIN|END) CERTIFICATE-----|[A-Za-z0-9+/=]*)$' < <(tr -d '\015' <"${file}"); then
                     problems+=("vpn: ${name} is not a certificate alone: a private key is each person's, never the image's")
                 else
                     CERTS+=("${name}")
