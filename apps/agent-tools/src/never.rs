@@ -72,6 +72,8 @@ const PATHS: &[&str] = &[
     // Which account of an agent a project goes through, and the sandbox that holds it (plans/done/PLAN-agent-accounts.md,
     // plans/done/PLAN-agent-sandbox.md): the person's two maps, the profiles' folders and the shells' hook, in any spelling
     "agent-profiles.json", "agent-sandbox.json", "amethystora/agent-profiles", "amethystora/agent-hook",
+    // The homes of its containers, each with a login in it
+    "volumes/amethystora-agent-",
     // Pulling the key powers the computer off or locks it, and its helper and unit say so by name: the person chooses the device and the mode
     "amethystora-pull-key",
     // Lab devices' rules, shipped and copied: only the person copies them (the helper by its own name is judged in refusal())
@@ -748,6 +750,13 @@ mod tests {
             "ame agent sandbox off /home/a/code",
             "ame agent sandbox allow /home/a/code ssh-agent",
             "ame agent sandbox hook on",
+            "ame agent sandbox allow /home/a/code secret=github",
+            "ame agent sandbox profile /home/a/code work",
+            "ame agent sandbox memory /home/a/code shared",
+            "ame agent sandbox limit /home/a/code none",
+            "ame agent sandbox network /home/a/code open",
+            "ame agent sandbox volume remove site-1",
+            "cat /home/a/.local/share/containers/storage/volumes/amethystora-agent-site-1/_data/.claude/.credentials.json",
             "ame agent sandbox always on",
             "ame agent sandbox run -- npm install",
             "ame agent hook off",

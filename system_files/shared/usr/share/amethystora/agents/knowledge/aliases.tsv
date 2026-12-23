@@ -131,3 +131,13 @@ backup codes	vault codes
 ssh key	vault agent ssh keys
 pdf signature	vault certificate signing pdf
 code signing	vault certificate signing
+isolate agent	agent sandbox container volume
+isolate an agent	agent sandbox container volume
+agent in a container	agent sandbox container volume
+agent container	agent sandbox container volume image
+share a secret	agent sandbox secret vault variable
+give the agent a token	agent sandbox secret vault variable
+secret for the agent	agent sandbox secret vault variable
+agent memory	agent sandbox memory shared isolated profile
+limit the agent	agent sandbox limit memory cpus
+block home network	agent sandbox network internet

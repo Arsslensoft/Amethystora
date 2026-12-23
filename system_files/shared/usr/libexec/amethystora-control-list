@@ -3553,20 +3553,27 @@ jq -e '.folders | type == "object"' <<<"${SANDBOX_JSON}" >/dev/null 2>&1 || SAND
 # One row for each folder with a rule: how closed it is and what it is allowed on top. The folder is an absolute path and
 # never starts with a dash, since it is handed to a command as a word of its own
 EXTRA="${ jq -c --arg open "${ gettext "Open"; }" --arg closed "${ gettext "Closed"; }" --arg off "${ gettext "Off"; }" \
+    --arg container "${ gettext "Container"; }" \
+    --arg t_container "${ gettext "The agent runs in a container: it sees this project and nothing else of your home, and keeps its login and tools in a volume of its own."; }" \
+    --arg none "${ gettext "It has no network."; }" \
+    --arg internet "${ gettext "It reaches the internet and nothing of your home network."; }" \
+    --arg profile "${ gettext "It uses your profile %s."; }" --arg shared "${ gettext "It uses your profile %s and shares its memory."; }" \
     --arg t_open "${ gettext "The agent writes in the project and its own folder, and sees nothing of your logins and keys."; }" \
     --arg t_closed "${ gettext "The agent sees only the project, its own folder and the toolchains, and nothing else of your home."; }" \
     --arg t_off "${ gettext "Agents started here start as they always do."; }" \
     --arg held "${ gettext "Its network is held to a list of hosts."; }"     --arg allowed "${ gettext "Also allowed: %s"; }" --arg a_remove "${ gettext "Remove the rule"; }" '
     [(.folders // {}) | to_entries[] | select((.key | startswith("/")) and (.key | test("[\u0000-\u001f]") | not))
-        | (.value.mode // "open") as $mode | ((.value.allow // []) | map(select(type == "string")) | join(", ")) as $list | {
+        | (.value.mode // "open") as $mode | ((.value.allow // []) | map(select(type == "string") | sub("^(?<secret>secret=[A-Z0-9_]+)=.*$"; "\(.secret)")) | join(", ")) as $list
+        | (.value.profile // "" | if type == "string" and test("^[a-z0-9][a-z0-9-]{0,31}$") then . else "" end) as $account | {
         id: .key,
         title: .key,
-        text: ([(if $mode == "closed" then $t_closed elif $mode == "off" then $t_off else $t_open end),
-                (if .value.network == "list" then $held else empty end),
+        text: ([(if $mode == "closed" then $t_closed elif $mode == "container" then $t_container elif $mode == "off" then $t_off else $t_open end),
+                (if .value.network == "list" then $held elif .value.network == "none" then $none elif .value.network == "internet" then $internet else empty end),
+                (if $mode == "container" and $account != "" then (if .value.memory == "shared" then $shared else $profile end) | sub("%s"; $account) else empty end),
                 (if $list != ""
                     then ($allowed | sub("%s"; $list)) else empty end)] | join(" ")),
         state: "plain",
-        tag: (if $mode == "closed" then $closed elif $mode == "off" then $off else $open end),
+        tag: (if $mode == "closed" then $closed elif $mode == "container" then $container elif $mode == "off" then $off else $open end),
         actions: [{id: "off", title: $a_remove, terminal: true, command: ["ame", "agent", "sandbox", "off", .key]}]
     }] | {rows: ., count: length}' <<<"${SANDBOX_JSON}" 2>/dev/null; }"
 if [[ -n "${EXTRA}" ]]; then
@@ -3584,9 +3591,9 @@ item agent agent-sandbox rows "${ gettext "The agent's sandbox"; }" \
 COMMAND=(ame agent sandbox list)
 TERMINAL=true
 BUTTON="${ gettext "How to add one…"; }"
-USAGE="ame agent sandbox use [FOLDER] [open|closed]"
+USAGE="ame agent sandbox use [FOLDER] [open|closed|container]"
 item agent agent-sandbox-add action "${ gettext "Add a rule for a folder"; }" \
-    "${ gettext "In a terminal in the project, type ame agent sandbox use, or ame agent sandbox use FOLDER closed for a stricter one. What a folder may be allowed on top, it says first and asks."; }" "" agent-sandbox#turning-it-on
+    "${ gettext "In a terminal in the project, type ame agent sandbox use, or ame agent sandbox use FOLDER closed for a stricter one, or ame agent sandbox use FOLDER container to give the agent a container of its own. What a folder may be allowed on top, such as another folder, one of your accounts or a secret from the Vault, it says first and asks."; }" "" agent-sandbox#turning-it-on
 
 # What an administrator sets for every account (/etc/amethystora/agent.conf): how the agent's root commands are
 # allowed, and the lock. Here by the maintainer's choice of 2026-10-18, an exception to Security keeping every

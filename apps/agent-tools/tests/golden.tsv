@@ -135,3 +135,8 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+run my agent in a container with its own home and choose which folders it sees	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+give my agent a token from the vault for one project	manual/agent-sandbox#a-secret-from-the-vault|manual/vault-secrets*|knowledge/agent#an-agent-held-to-its-project|knowledge/vault#*
+should the agent in the container share my memory	manual/agent-container#your-account-and-its-memory|knowledge/agent#an-agent-held-to-its-project
+limit how much memory the agent container can use	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+stop the agent from reaching my home network	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project

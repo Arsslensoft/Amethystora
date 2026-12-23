@@ -34,6 +34,12 @@ at its path. It is the last resort for a tool with no helper.
 **Every program the command starts inherits the variable, and other programs of your account can read it while it
 runs.** A variable that changes how programs start (`LD_PRELOAD`, `PATH` and the like) is never given a secret.
 
+## An agent that needs one for a project
+
+`ame agent sandbox allow FOLDER secret=GITHUB_TOKEN="NAME"` gives an AI agent held to that folder one password or token, as a variable, and
+the Vault asks you at each start. The agent can then read it and send it wherever its network reaches, so give a token made for that project
+([An agent held to its project](agent-sandbox.md#a-secret-from-the-vault)).
+
 ## Protected files
 
 `ame vault protect PATH` takes a file or folder out of your home and seals it in the vault. `ame vault unprotect NAME`

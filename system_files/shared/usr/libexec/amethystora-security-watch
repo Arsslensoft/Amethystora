@@ -869,8 +869,8 @@ read_identity() {
 audit_records() {
     # With a second argument, one more field at the end: whether the actor ran in the host's mount namespace (hostmnt=1 or
     # 0, from the sensor's records; empty in auditd's, which carry no such field). The readers that pass it do not
-    # trust a program path from another namespace.
-    audit_since "$1" -m SYSCALL,EXECVE,CWD,PATH -k "$1" -r | awk -v withhost="${2:-}" '
+    # trust a program path from another namespace. With a third, one more: the SELinux type of the actor, or nothing.
+    audit_since "$1" -m SYSCALL,EXECVE,CWD,PATH -k "$1" -r | awk -v withhost="${2:-}" -v withtype="${3:-}" '
         BEGIN { for (i = 0; i < 256; i++) byte[sprintf("%02X", i)] = sprintf("%c", i) }
         function value(record, name, text,   m, i, out) {
             if (match(record, " " name "=\"[^\"]*\"")) m = substr(record, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
@@ -900,7 +900,7 @@ audit_records() {
             if (event == "") return
             if (path != "" && path !~ /^\//) path = cwd "/" path
             if (path ~ /^\//) path = whole(path)
-            printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s%s\n", time, pid, ppid, auid, tty, exe, path, ok, args, (withhost != "" ? "\037" host : "")
+            printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s%s%s\n", time, pid, ppid, auid, tty, exe, path, ok, args, (withhost != "" ? "\037" host : ""), (withtype != "" ? "\037" type : "")
         }
         match($0, /msg=audit\([0-9]+\.[0-9]+:[0-9]+\)/) {
             id = substr($0, RSTART + 10, RLENGTH - 11)
@@ -908,13 +908,14 @@ audit_records() {
                 flush()
                 event = id
                 time = int(id)
-                pid = ppid = auid = tty = exe = cwd = path = ok = args = host = ""
+                pid = ppid = auid = tty = exe = cwd = path = ok = args = host = type = ""
             }
             if ($0 ~ /^type=SYSCALL /) {
                 pid = value($0, "pid", 0); ppid = value($0, "ppid", 0); auid = value($0, "auid", 0)
                 tty = value($0, "tty", 0); exe = value($0, "exe", 1); ok = value($0, "success", 0)
                 # The last field of a record the sensor wrote, never a word inside the program name
                 if (match($0, / hostmnt=[01]$/)) host = substr($0, RSTART + 9, 1)
+                if (split(value($0, "subj", 0), context, ":") >= 3) type = context[3]
             } else if ($0 ~ /^type=EXECVE /) {
                 argc = value($0, "argc", 0) + 0
                 for (i = 0; i < argc && i < 64; i++) args = args (i ? "\036" : "") value($0, "a" i, 1)
@@ -987,12 +988,29 @@ read_exec() {
 # amethystora-agent-tools agent-run. A process already gone says nothing either way.
 in_agent_sandbox() {
     local pid="$1" depth=0
+    in_agent_container "${pid}" && return 0
     while ((depth < 3)) && [[ "$(readlink "/proc/${pid}/exe" 2>/dev/null)" == /usr/bin/bwrap ]]; do
         pid="$(sed -E 's/^.*\) [A-Za-z] ([0-9]+) .*$/\1/' "/proc/${pid}/stat" 2>/dev/null)"
         [[ "${pid}" =~ ^[0-9]+$ ]] || return 1
         depth=$((depth + 1))
     done
     ((depth > 0)) && [[ "$(tr '\0' ' ' <"/proc/${pid}/cmdline" 2>/dev/null)" == "/usr/libexec/amethystora-agent-tools agent-run "* ]]
+}
+
+# ...or in an agent's container (container.rs): it has the type only the image's policy gives one, and podman's monitor of a
+# container of that name is above it, past the container's first process
+in_agent_container() {
+    local pid="$1" depth=0
+    [[ "$(tr -d '\0' <"/proc/${pid}/attr/current" 2>/dev/null)" == *:amethystora_agent_box_t:* ]] || return 1
+    while ((depth < 16)) && [[ "${pid}" =~ ^[0-9]+$ ]] && ((pid > 1)); do
+        if [[ "$(readlink "/proc/${pid}/exe" 2>/dev/null)" == /usr/bin/conmon ]]; then
+            [[ "$(tr '\0' ' ' <"/proc/${pid}/cmdline" 2>/dev/null)" == *" -n amethystora-agent-"* ]]
+            return
+        fi
+        pid="$(sed -E 's/^.*\) [A-Za-z] ([0-9]+) .*$/\1/' "/proc/${pid}/stat" 2>/dev/null)"
+        depth=$((depth + 1))
+    done
+    return 1
 }
 
 # SANDBOX=always, as the tools read it: present and anything but asked is always
@@ -1107,15 +1125,18 @@ store_of() {
 }
 
 read_credentials() {
-    local time pid ppid auid tty exe path ok args host user key what
+    local time pid ppid auid tty exe path ok args host type user key what
     local -A said=() kinds=() who=()
-    while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host; do
+    while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host type; do
         [[ -n "${exe}" && "${path}" == /* ]] || continue
         [[ "${host}" != 0 ]] && allowed_pair credentials "${exe}" "${path}" && continue
         user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
         store_of "${path}"
         [[ "${kinds[${pid}]:-}" == *"|${STORE}|"* ]] || kinds["${pid}"]+="|${STORE}|"
         who["${pid}"]="${exe}"$'\x1f'"${user}"
+        # An agent in a container reads its own login at every start, there under the type its container has and no other program
+        # does. That one kind of secret and no other: whatever else is read in there is said, and counts above
+        [[ "${type}" == amethystora_agent_box_t && "${STORE}" == "an AI agent's token" ]] && continue
         key="${exe}"$'\x1f'"${path}"
         [[ -z "${said[${key}]+set}" ]] || continue
         said["${key}"]=1
@@ -1126,7 +1147,7 @@ read_credentials() {
         [[ -n "${LAST_RUN}" ]] &&
             add normal credentials "${user}" "Credential Access" "${exe} read ${path} (${STORE}), as ${user}" \
                 "allow=${exe} ${path}" "sum=$(content_sum "${exe}")"
-    done < <(audit_records credentials host)
+    done < <(audit_records credentials host type)
     ROUTINE=0
     for pid in "${!kinds[@]}"; do
         what="${kinds[${pid}]//||/, }"

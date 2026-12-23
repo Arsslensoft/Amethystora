@@ -67,7 +67,8 @@ them out and exit. The audit log records each read of where secrets are kept.
 ![One program sweeping the secrets](media/threat-secrets.webm)
 
 - **What it watches:** SSH's keys, npm's, PyPI's, git's, GitHub's, the clouds' and the container registries' tokens, the
-  keyring, the browsers' passwords and cookies, and the AI agents' tokens.
+  keyring, the browsers' passwords and cookies, and the AI agents' tokens, those in the volumes of
+  [an agent's containers](agent-container.md) too.
 - **A program reading one that is not its own is said**, and one process reading several kinds is critical: that is the
   sweep a stealer makes.
 - **Allowed already:** SSH, git, the browsers, the agents, the backup, the virus scans and the file indexer.

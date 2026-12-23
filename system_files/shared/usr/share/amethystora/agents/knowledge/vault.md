@@ -25,6 +25,8 @@ programs of the account, and **never gets in**:
 - What an agent launched through the Vault gets is its login, for the session only, from `ame vault run` (the launcher
   does that for an agent whose login the person protected). It is the launcher's, before the agent exists, and it
   is not a way for the agent to ask for more.
+- A project's agent can be given one secret by the person: `ame agent sandbox allow FOLDER secret=[VARIABLE=]NAME`, for an agent in a sandbox or a container. The
+  Vault asks them at each start and the agent finds it as a variable. Name the command when a person wants to share a token with an agent; never ask for the value in the chat.
 
 ## What to tell a person
 

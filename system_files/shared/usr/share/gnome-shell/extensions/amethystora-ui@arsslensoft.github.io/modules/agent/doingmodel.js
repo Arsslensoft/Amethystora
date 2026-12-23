@@ -28,19 +28,19 @@ export function profileOf(value) {
     return typeof value === 'string' && /^[a-z0-9-]{1,32}$/.test(value) ? value : null;
 }
 
-// Whether a sandbox is open or closed, else null
+// Whether a sandbox is open, closed or a container, else null
 function sandboxOf(value) {
-    return value === 'open' || value === 'closed' ? value : null;
+    return ['open', 'closed', 'container'].includes(value) ? value : null;
 }
 
 // Who a session or a question is, in a line: the agent's name (`fallback` when the file does not name one), the profile unless
-// it is the default, and "sandboxed". `_` is the shell's gettext.
+// it is the default, and "sandboxed" or "in a container". `_` is the shell's gettext.
 export function who({agent, profile, sandboxed}, fallback, _) {
     const parts = [AGENT_TITLES[agent] ?? fallback];
     if (profile && profile !== 'default')
         parts.push(profile);
     if (sandboxed)
-        parts.push(_('sandboxed'));
+        parts.push(sandboxed === 'container' ? _('in a container') : _('sandboxed'));
     return parts.join(' · ');
 }
 

@@ -571,6 +571,29 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
   off inside one. `build_files/shared/test-agent-sandbox.sh`, `test-agent-gitguard.sh` (the recipe's git mounts, and gitguard's
   warnings where the build has namespaces), `test-agent-profiles-hook.sh` (the dropped keys, a gone profile, the hook through
   `agent-run`) and `tests/vm/suites/77-agent-sandbox.sh` hold all of it.
+- **The third mode is a container** (`use FOLDER container`, `apps/agent-tools/src/container.rs`, manual `agent-container.md`): rootless podman, from nothing, where the
+  other two start from the machine. `sandbox.rs` still plans the launch, finds the project, and holds its hooks and settings (`hold_project`, one
+  code for every mode, and `gitguard.rs` after it); `container::boxed` turns that into podman's options, printed by `sandbox show`, which never
+  runs podman (the image's build runs it, and must leave no podman state). Keep these: no option taken from the account's `containers.conf`; `--log-driver=none`
+  (the default driver would write the agent's screen to the journal); no secret in `--env`, not even by name, since podman writes the values to its
+  database and the container's `config.json`: the Vault's secrets and the agent's own keys are files in the runtime folder that the first command reads
+  (`with_secrets`); a place to
+  mount on in the volume made by the runner without following a link (`make_point`), since podman makes it as root's and an agent can leave a
+  link there; no `:z`, `:Z` or `label=disable`, which relabel a project or turn SELinux off for it. Its SELinux type is the image's own module
+  (`amethystora-agent-box.cil`, installed and checked in `08-hardening.sh`), asked about before anything starts (`check_labels`). A list network is
+  `--network none` with a forwarder of ours started in it through `nsenter` between `podman init` and `podman start`, so an image needs nothing
+  of ours. The internet without the home network (`network FOLDER internet`) is nft rules put there the same way, by `podman unshare nsenter` (a plain
+  `nsenter --user` may not write them), and `--ipv4-only`; no rules, no start. In that same moment the container's mounts are compared from outside
+  with what was planned (`look_again`: no link on the way, the same folder, read-only where it must be), since podman opens the paths itself after
+  this program looked. No volume without a name: podman's `--rm` leaves those behind, so a throwaway home has the container's name and the watcher
+  removes it, and `--image-volume=ignore` keeps an image's own in the container. Killing `podman run` leaves the container up, so a watcher process (`container-watch`) holds a pipe and removes it. Each volume has a login of its
+  own, unless the person gives the folder a profile (`profile FOLDER NAME`, `container_profile.rs`): then `sandbox::recipe` works out what of the profile is
+  read-only or a copy, and its options are read back as mounts, an unknown option stopping the launch. What an agent keeps of every project is the table's `own`
+  lines, its memory of this one the `memory` lines, shared only on the person's word; a new agent needs both kinds looked at (whether it renames its login into
+  place decides which of the two ways it gets). A login the Vault protects is refused in the launcher (`given_login`). The default image is built on the person's computer from `/usr/share/amethystora/agent-box/Containerfile`, its tag
+  that file's hash. The agent is told all this by the MCP `state` topic `agent-sandbox` and `references/sandbox.md` of its skill, which is mounted in every container.
+  **Secrets** (`secret=[VARIABLE=]NAME`, `secrets.rs`) are for every mode: taken by the Vault's own command at each start, never kept in a rule, a log or
+  `sandbox show`, and never given to `sandbox run`. `test-agent-sandbox.sh` holds the options, `tests/vm/suites/77-agent-container.sh` runs it under SELinux.
 
 **The knowledge and the index.** `system_files/shared/usr/share/amethystora/agents/knowledge` is written for
 agents: `architecture.md`, `by-design.md` (each default the image hardens, its symptom, how to confirm it and

@@ -1,0 +1,53 @@
+; The type an AI agent's container runs as (ame agent sandbox use FOLDER container; apps/agent-tools/src/container.rs), installed
+; by build_files/base/08-hardening.sh. tests/vm/suites/77-agent-container.sh shows it at work.
+;
+; Fedora's own type for a container, container_t, may touch only files labelled for containers. A project in the home is not, so
+; the usual ways are to relabel it (podman's :z and :Z), which stays after the container is gone and keeps other programs out of
+; the project, or to turn SELinux off for the container (label=disable), which gives it the type of a privileged one, spc_t. This
+; is container_t's own rules and the account's files, and nothing else of the system's: a second wall behind the container's
+; mounts, which are what says which of those files it sees.
+(type amethystora_agent_box_t)
+(roletype system_r amethystora_agent_box_t)
+(typeattributeset domain (amethystora_agent_box_t))
+(typeattributeset container_domain (amethystora_agent_box_t))
+(typeattributeset svirt_sandbox_domain (amethystora_agent_box_t))
+; Its own network's sockets, and every port: what it reaches is the network namespace's to say
+(typeattributeset sandbox_net_domain (amethystora_agent_box_t))
+(typeattributeset container_net_domain (amethystora_agent_box_t))
+; What /proc says of the machine and the kernel (memory, processors, filesystems), as container_t reads it: every libselinux
+; program asks for /proc/filesystems, and a refusal each time would be an alert on the desktop each time
+(typeattributeset kernel_system_state_reader (amethystora_agent_box_t))
+(allow amethystora_agent_box_t proc_type (file (ioctl lock open read)))
+
+; The files of a home, its own volume and image among them (container_file_t is one of these), but never the types that hold
+; keys and logins: ssh's, gpg's, the keyring's, the browsers' and the one-time codes'. A folder of one of those that a person
+; allows (show=~/.ssh) stops the launch with a sentence that says so (container.rs, check_labels)
+(typeattribute amethystora_agent_box_file)
+(typeattributeset amethystora_agent_box_file (and (user_home_type) (not (ssh_home_t gpg_secret_t gkeyringd_gnome_home_t mozilla_home_t chrome_sandbox_home_t auth_home_t krb5_home_t))))
+(allow amethystora_agent_box_t amethystora_agent_box_file (dir (ioctl read write create getattr setattr lock unlink link rename add_name remove_name reparent search rmdir open watch watch_reads)))
+(allow amethystora_agent_box_t amethystora_agent_box_file (file (ioctl read write create getattr setattr lock append unlink link rename open execute execute_no_trans entrypoint map watch watch_reads)))
+(allow amethystora_agent_box_t amethystora_agent_box_file (lnk_file (ioctl read write create getattr setattr lock append unlink link rename watch watch_reads)))
+(allow amethystora_agent_box_t amethystora_agent_box_file (sock_file (ioctl read write create getattr setattr lock append unlink link rename open)))
+(allow amethystora_agent_box_t amethystora_agent_box_file (fifo_file (ioctl read write create getattr setattr lock append unlink link rename open)))
+
+; Homebrew, whose folder has the label of the place it is in, read-only as the container's mount of it is (container.rs, program)
+(allow amethystora_agent_box_t home_root_t (dir (ioctl read getattr lock search open)))
+(allow amethystora_agent_box_t home_root_t (file (ioctl read getattr lock open execute execute_no_trans entrypoint map)))
+(allow amethystora_agent_box_t home_root_t (lnk_file (ioctl read getattr lock)))
+
+; A project on another drive, mounted under /var/mnt or /run/media with no labels of its own
+(allow amethystora_agent_box_t mnt_t (dir (ioctl read write create getattr setattr lock unlink link rename add_name remove_name reparent search rmdir open watch watch_reads)))
+(allow amethystora_agent_box_t mnt_t (file (ioctl read write create getattr setattr lock append unlink link rename open execute execute_no_trans map watch watch_reads)))
+(allow amethystora_agent_box_t mnt_t (lnk_file (ioctl read write create getattr setattr lock append unlink link rename)))
+(allow amethystora_agent_box_t unlabeled_t (dir (ioctl read write create getattr setattr lock unlink link rename add_name remove_name reparent search rmdir open watch watch_reads)))
+(allow amethystora_agent_box_t unlabeled_t (file (ioctl read write create getattr setattr lock append unlink link rename open execute execute_no_trans map watch watch_reads)))
+(allow amethystora_agent_box_t unlabeled_t (lnk_file (ioctl read write create getattr setattr lock append unlink link rename)))
+
+; Sockets between its own processes
+(allow amethystora_agent_box_t self (unix_stream_socket (accept append bind connect connectto create getattr getopt ioctl listen lock map read sendto setattr setopt shutdown write)))
+(allow amethystora_agent_box_t self (unix_dgram_socket (append bind connect create getattr getopt ioctl lock map read sendto setattr setopt shutdown write)))
+
+; ssh-agent, where a person allowed it: the launch's own socket, in the account's runtime folder, which the launch listens on and
+; takes to the real agent. No other socket of the account's is in the container
+(allow amethystora_agent_box_t user_tmp_type (sock_file (getattr write open)))
+(allow amethystora_agent_box_t unconfined_t (unix_stream_socket (connectto)))
