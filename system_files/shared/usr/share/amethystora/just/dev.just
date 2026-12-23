@@ -49,3 +49,10 @@ profile *ARGS:
 identity *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-identity ]] || exec /usr/libexec/amethystora-dx-only "ame dev identity"
     @/usr/libexec/amethystora-dev-identity "$@"
+
+# Why won't this project build or run here? File watchers, ports, container mounts, Docker's socket, headers, limits, each with what fixes it; run it in the project. Reads only (developer image)
+[no-exit-message]
+[no-cd]
+doctor:
+    @[[ -r /usr/lib/amethystora/dev/doctor.sh ]] || exec /usr/libexec/amethystora-dx-only "ame dev doctor"
+    @/usr/libexec/amethystora-doctor --dev
