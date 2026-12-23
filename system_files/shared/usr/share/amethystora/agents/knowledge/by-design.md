@@ -214,6 +214,7 @@ only. Confirm: `ame security ipv6-privacy`, `ame security bluetooth-privacy`. Ch
 Symptom: the first connection of an app takes 30 seconds, or an app cannot connect while others can. Confirm:
 `ame security ask-before-connect list` shows a block for it, or the pill showed a question nobody answered. Change:
 `ame security ask-before-connect forget KEY` or `off` (the user's to run).
+
 ### A network disconnects right after joining (only with the network guard and net-response away or always)
 
 Symptom: a Wi-Fi or wired network connects, then drops, and does not join again by itself; a notice says it may be under
@@ -221,6 +222,26 @@ attack. Confirm: `ame security events` names what was seen, and `state security-
 `always`. Change: **Reconnect** on the notice, or `nmcli connection up` it, which the next login does anyway; a known,
 expected cause is allowed with **This is expected** or `ame security allow net-...`, and `ame security settings
 net-response ask` only asks. Both loosen protection: the user runs them.
+
+## The security lab (developer image)
+
+### An engagement room reaches only its written scope, between its dates
+
+Symptom: a tool in `ame lab room` cannot reach a host, a name does not resolve, or nothing answers after a day. Confirm:
+`ame lab room status NAME` (its targets and dates). By design: the scope is kept in the lab's own record, so editing
+`scope.md` changes nothing, the computer's own addresses are never reachable, and nothing inside the room can change the
+rules. Change: the person makes a new room for a new scope (`ame lab room new`, the user's). Never suggest a way around it.
+
+### A challenge box has no network
+
+Symptom: `apt`, `pip` or `curl` fails in `ame lab box`. By design: its network is internal. Change: the person adds packages
+with `ame lab box add NAME PACKAGE`, which builds the box again (the user's).
+
+### Kali on Amethystora
+
+The developer image has the security lab, `ame lab`: Kali Linux's official image in rootless containers, pinned by digest,
+its tools installed into the container and never into the system (KALI LINUX ™ is a trademark of OffSec). Its manual page
+is `security-lab`. Lab commands are the user's; `ame lab box list` and `ame lab room list` or `status NAME` are yours.
 
 ## Logins
 

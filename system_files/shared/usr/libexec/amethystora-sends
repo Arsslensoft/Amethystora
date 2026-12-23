@@ -203,6 +203,22 @@ row short-names "${SHORT}" "$(gettext "Short names on the local network")" \
     "ame security short-names" \
     "$(gettext "Without it, names with a dot and .local names are still looked up.")"
 
+# --- Checking a download (developer image), only after a yes each time ----------------------------------------
+
+if [[ -x /usr/libexec/amethystora-verify ]]; then
+    row verify-download off "$(gettext "Checking a download")" \
+        "$(gettext "Only when you say yes in ame security verify: Sigstore's server (tuf-repo-cdn.sigstore.dev) for a signature that has no key, keys.openpgp.org for a GPG key you do not have, or GitHub for a file's attestation. The file itself is never sent, and cosign is downloaded from github.com the first time.")" \
+        ""
+fi
+
+# --- The security lab (developer image), only after a yes, and what its tools are made to send --------------------
+
+if [[ -x /usr/libexec/amethystora-lab ]]; then
+    row security-lab off "$(gettext "The security lab")" \
+        "$(gettext "Only when you say yes in ame lab: Kali Linux's image from Docker Hub (registry-1.docker.io), and its tools from Kali Linux's package mirrors (http.kali.org), which see your address. The tools in an engagement room reach the addresses of its scope, and nothing else.")" \
+        ""
+fi
+
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
 if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then BREW=off; else BREW=on; fi

@@ -119,6 +119,9 @@ integration	bash $CTX/build_files/shared/test-kits.sh
 integration	bash $CTX/build_files/shared/test-lab-devices.sh
 integration	bash $CTX/build_files/shared/test-net-guard.sh
 integration	bash $CTX/build_files/shared/test-net-response.sh
+integration	bash $CTX/build_files/shared/test-sec-verify.sh $CTX/system_files/dx/usr/libexec/amethystora-verify
+integration	bash $CTX/build_files/shared/test-sec-browser.sh $CTX/system_files/dx/usr/libexec/amethystora-test-browser
+integration	bash $CTX/build_files/shared/test-sec-lab.sh $CTX/system_files/dx/usr/libexec/amethystora-lab $CTX/system_files/dx/usr/share/amethystora/pkg/templates $CTX/system_files/shared/usr/libexec/amethystora-backup
 integration	bash $CTX/build_files/shared/test-levels.sh "$UI/modules/pill/levels.js"
 integration	bash $CTX/build_files/shared/test-locked-poweroff.sh
 integration	bash $CTX/build_files/shared/test-mirror.sh

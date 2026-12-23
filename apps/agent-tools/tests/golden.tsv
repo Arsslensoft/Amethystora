@@ -150,3 +150,7 @@ how do i know if someone is in the middle of my wifi	manual/network-guard#*|sett
 my usb dock has no network after the screen was locked	knowledge/by-design#a-network-adapter-plugged-in-while-locked-is-not-used|manual/network-security#adapters-plugged-in-while-locked
 ssh says the key github offers is not one it publishes	knowledge/by-design#ssh-refuses-a-code-hosts-key*|manual/network-security#the-code-hosts-ssh-keys
 use the company network's time server	knowledge/by-design#a-networks-time-servers-and-names-without-a-dot|manual/network-security#a-networks-time-servers
+kali on amethystora	manual/security-lab*|knowledge/by-design#kali-on-amethystora
+check the signature of a downloaded file	manual/security-downloads*
+flipper zero is not detected by qflipper	manual/devices*|manual/kits*
+use firefox with a web proxy for testing	manual/security-downloads*

@@ -18,6 +18,9 @@ mod desktop
 # For developers: a database or a mail catcher for a project in one line, which program holds which port, and whether a container can use the graphics card
 mod dev
 
+# The security lab on the developer image: challenge boxes, engagement rooms with a written scope, machines with no network
+mod lab
+
 # Put what a script is doing in the live pill: start, update and end
 mod pill
 

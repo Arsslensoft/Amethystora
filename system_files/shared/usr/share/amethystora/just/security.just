@@ -2509,3 +2509,19 @@ while-away ACTION="":
     [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
     [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
     exec ame security settings while-away "${1:-}"
+
+# Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[positional-arguments]
+verify *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-verify ]] || exec /usr/libexec/amethystora-dx-only "ame security verify"
+    exec /usr/libexec/amethystora-verify "$@"
+
+# A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[positional-arguments]
+test-browser *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
+    exec /usr/libexec/amethystora-test-browser "$@"
