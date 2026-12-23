@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The agent asks: the pill opens with the exact command, you press Allow, and a terminal runs it */
+.art { --loop: 4.6s; --poster: 0.42; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes pl { 0%, 6%, 100% { width: 40px; left: 55px; height: 18px; } 16%, 52% { width: 116px; left: 17px; height: 62px; } 60% { width: 40px; left: 55px; height: 18px; } }
+@keyframes in { 0%, 12%, 100% { opacity: 0; } 18%, 50% { opacity: 1; } 54% { opacity: 0; } }
+@keyframes ok { 0%, 38%, 100% { background: rgba(255, 255, 255, 0.18); } 42%, 50% { background: #3f9d61; } 56% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes hand { 0%, 24%, 100% { transform: translate(20px, 22px); opacity: 0; } 36%, 46% { transform: none; opacity: 1; } 54% { transform: translate(8px, 10px); opacity: 0; } }
+@keyframes term { 0%, 54%, 100% { opacity: 0; transform: translateY(12px); } 62%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: none; } }
+@keyframes c1 { 0%, 62%, 100% { width: 0; } 70%, 92% { width: 62px; } 96% { width: 0; } }
+@keyframes c2 { 0%, 70%, 100% { width: 0; } 78%, 92% { width: 84px; } 96% { width: 0; } }
+@keyframes c3 { 0%, 76%, 100% { width: 0; } 84%, 92% { width: 50px; } 96% { width: 0; } }
+@keyframes k { 0%, 82%, 100% { transform: scale(0); } 87% { transform: scale(1.2); } 89%, 92% { transform: none; } 97% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 14px; top: 34px; width: 122px; height: 70px; border-color: #b37df9; animation-name: term"><i class="line" style="left: 10px; top: 15px; height: 5px; background: #e8c06a; animation-name: c1"></i><i class="line" style="left: 10px; top: 28px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: c2"></i><i class="line" style="left: 10px; top: 38px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: c3"></i><i class="b" style="left: 96px; top: 44px; width: 18px; height: 18px; background: #3f9d61; border-radius: 18px; animation-name: k"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div>
+  <div class="b" style="top: 6px; border-radius: 9px; background: #0f0918; border: 1px solid rgba(179, 125, 249, 0.55); overflow: hidden; animation-name: pl"><div class="b" style="left: 0px; top: 0px; width: 114px; height: 60px; animation-name: in"><svg class="b" style="left: 9px; top: 8px; width: 12px; height: 12px" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#dcbcff"/></svg><i class="b" style="left: 26px; top: 7px; width: 78px; height: 14px; background: rgba(232, 192, 106, 0.16); border-radius: 4px; border: 1px solid #e8c06a"><i class="line" style="left: 6px; top: 4.5px; width: 56px; background: #e8c06a"></i></i><i class="b" style="left: 9px; top: 34px; width: 44px; height: 18px; background: rgba(255, 255, 255, 0.18); border-radius: 6px"><svg class="b" style="left: 17px; top: 4.5px; width: 9px; height: 9px" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round"/></svg></i><i class="b" style="left: 60px; top: 34px; width: 44px; height: 18px; background: rgba(255, 255, 255, 0.18); border-radius: 6px; animation-name: ok"><svg class="b" style="left: 16px; top: 3.5px; width: 11px; height: 11px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div></div>
+  <svg class="b" style="left: 104px; top: 52px; width: 15px; height: 15px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

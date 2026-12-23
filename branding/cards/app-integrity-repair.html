@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* App integrity: a check passes over an app, finds the part that was changed, and puts the right one back */
+.art { --loop: 4.4s; --poster: 0.4; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.scan { animation-name: scan; }
+@keyframes scan { 0%, 8% { transform: translate(0px, 0px); opacity: 0; } 11% { transform: translate(0px, 0px); opacity: 1; } 32% { transform: translate(66px, 0px); opacity: 1; } 36%, 100% { transform: translate(66px, 0px); opacity: 0; } }
+.bad { animation-name: bad; }
+@keyframes bad { 0%, 2% { opacity: 0; transform: none; } 7%, 46% { opacity: 1; transform: none; } 56%, 100% { opacity: 0; transform: translate(24px, 24px); } }
+.x { animation-name: x; }
+@keyframes x { 0%, 32% { opacity: 0; transform: scale(0.5); } 37%, 46% { opacity: 1; transform: none; } 52%, 100% { opacity: 0; transform: none; } }
+.new { animation-name: new; }
+@keyframes new { 0%, 50% { transform: translate(0px, -44px); opacity: 0; } 64%, 100% { transform: translate(0px, 0px); opacity: 1; } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 68% { opacity: 0; transform: scale(0.5); } 74%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="37" y="18" width="76" height="76" rx="14" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="47" y="28" width="26" height="26" rx="6" fill="#b37df9"/>
+  <rect x="77" y="28" width="26" height="26" rx="6" fill="rgba(255,255,255,.08)"/>
+  <rect x="47" y="58" width="26" height="26" rx="6" fill="#b37df9"/>
+  <rect x="77" y="58" width="26" height="26" rx="6" fill="#b37df9"/>
+  <g class="new"><rect x="77" y="28" width="26" height="26" rx="6" fill="#b37df9"/></g>
+  <g class="bad"><rect x="77" y="28" width="26" height="26" rx="6" fill="#ff6b81"/></g>
+  <g class="scan"><rect x="40" y="12" width="4" height="88" rx="2" fill="#6fd3e0"/></g>
+  <g class="x"><g transform="translate(108 24) scale(1.2)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="ok"><g transform="translate(110 92) scale(1.35)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

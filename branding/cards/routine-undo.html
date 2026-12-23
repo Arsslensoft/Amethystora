@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A routine ran: the pill says so, and its Undo closes what it opened and brings the sound back */
+.art { --loop: 4.6s; --poster: 0.52; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes pl { 0%, 24%, 100% { width: 40px; left: 55px; } 32%, 82% { width: 100px; left: 25px; } 90% { width: 40px; left: 55px; } }
+@keyframes in { 0%, 28%, 100% { opacity: 0; } 34%, 80% { opacity: 1; } 86% { opacity: 0; } }
+@keyframes win { 0%, 6%, 100% { opacity: 0; transform: scale(0.6); } 16%, 64% { opacity: 1; transform: none; } 72% { opacity: 0; transform: scale(0.6); } }
+@keyframes mute { 0%, 12%, 100% { transform: scaleX(0); } 20%, 64% { transform: none; } 72% { transform: scaleX(0); } }
+@keyframes wave { 0%, 12%, 100% { opacity: 1; } 18%, 66% { opacity: 0; } 74% { opacity: 1; } }
+@keyframes un { 0%, 54%, 100% { background: rgba(255, 255, 255, 0.18); } 59%, 64% { background: #9148f0; } 72% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes hand { 0%, 40%, 100% { transform: translate(18px, 36px); opacity: 0; } 53%, 64% { transform: none; opacity: 1; } 74% { transform: translate(12px, 14px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="top: 6px; border-radius: 9px; background: #0f0918; border: 1px solid rgba(179, 125, 249, 0.55); overflow: hidden; animation-name: pl"><div class="b" style="left: 0px; top: 0px; width: 98px; height: 18px; animation-name: in"><svg class="b" style="left: 6px; top: 3px; width: 13px; height: 13px" viewBox="0 0 24 24"><path d="M14 1L4 14H11L9 23 20 9H13Z" fill="#e8c06a"/></svg><i class="line" style="left: 24px; top: 8px; width: 38px; background: #efe4ff"></i><i class="b" style="left: 76px; top: 2px; width: 18px; height: 14px; background: rgba(255, 255, 255, 0.18); border-radius: 5px; animation-name: un"><svg class="b" style="left: 4px; top: 2px; width: 10px; height: 10px" viewBox="0 0 24 24"><path d="M8 4L3 9 8 14M4 9H14A6 6 0 0 1 14 21H9" fill="none" stroke="#efe4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div><i class="b" style="left: 0px; top: 0px; width: 1px; height: 20px; background: transparent; border-radius: 0px; position: static"></i></div>
+  <div class="win" style="left: 10px; top: 38px; width: 76px; height: 60px; animation-name: win"><svg class="b" style="left: 10px; top: 15px; width: 22px; height: 22px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#b37df9"/></svg><svg class="b" style="left: 42px; top: 15px; width: 22px; height: 22px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#b37df9"/></svg><i class="line" style="left: 10px; top: 44px; width: 54px"></i></div>
+  <svg class="b" style="left: 100px; top: 52px; width: 40px; height: 34px" viewBox="0 0 40 34"><path d="M3 12H10L19 4V30L10 22H3Z" fill="#dcbcff"/></svg>
+  <svg class="b" style="left: 100px; top: 52px; width: 40px; height: 34px; animation-name: wave" viewBox="0 0 40 34"><path d="M24 11Q28 17 24 23M29 7Q36 17 29 27" fill="none" stroke="#dcbcff" stroke-width="3" stroke-linecap="round"/></svg>
+  <div class="b" style="left: 103px; top: 55px; width: 1px; height: 1px; rotate: 40deg; transform-origin: 0 0"><i class="b" style="left: 0px; top: 0px; width: 40px; height: 4px; background: #ff6b81; border-radius: 2px; transform-origin: left center; animation-name: mute"></i></div>
+  <svg class="b" style="left: 112px; top: 15px; width: 15px; height: 15px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

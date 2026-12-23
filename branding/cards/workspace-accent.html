@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* An accent per workspace: the desktop slides to the next one, and the accent changes once it is there */
+.art { --loop: 4.8s; --poster: 0.5; }
+.bar.dot { animation-name: bar, dot; }
+.go { animation-name: go; }
+@keyframes go { 0%, 16% { transform: none; } 28%, 48% { transform: translateX(-150px); } 60%, 86% { transform: translateX(-300px); } 97%, 100% { transform: none; } }
+.bar { animation-name: bar; }
+@keyframes bar { 0%, 30% { background: #b37df9; } 34%, 62% { background: #6fd3e0; } 66%, 90% { background: #ff6b81; } 98%, 100% { background: #b37df9; } }
+.dot { animation-name: dot; }
+@keyframes dot { 0%, 16% { transform: none; } 28%, 48% { transform: translateX(13px); } 60%, 86% { transform: translateX(26px); } 97%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="go" style="position: absolute; left: 0; top: 0; width: 450px; height: 112px"><div class="win " style="left: 12px; top: 30px; width: 74px; height: 66px; "><div class="" style="position: absolute; left: 8px; top: 15px; width: 56px; height: 20px; border-radius: 4px; background: #b37df9; box-sizing: border-box; "></div><i class="line" style="left: 8px; top: 44px; width: 50px; "></i><i class="line" style="left: 8px; top: 52px; width: 43px; "></i></div><div class="win " style="left: 92px; top: 30px; width: 46px; height: 66px; "><i class="line" style="left: 7px; top: 16px; width: 30px; "></i><i class="line" style="left: 7px; top: 24px; width: 23px; "></i><i class="line" style="left: 7px; top: 32px; width: 29px; "></i><i class="line" style="left: 7px; top: 40px; width: 22px; "></i><i class="line" style="left: 7px; top: 48px; width: 28px; "></i></div><div class="win " style="left: 162px; top: 30px; width: 46px; height: 66px; "><i class="line" style="left: 7px; top: 16px; width: 30px; "></i><i class="line" style="left: 7px; top: 24px; width: 23px; "></i><i class="line" style="left: 7px; top: 32px; width: 29px; "></i><i class="line" style="left: 7px; top: 40px; width: 22px; "></i><i class="line" style="left: 7px; top: 48px; width: 28px; "></i></div><div class="win " style="left: 214px; top: 30px; width: 74px; height: 66px; "><div class="" style="position: absolute; left: 8px; top: 15px; width: 30px; height: 38px; border-radius: 4px; background: #6fd3e0; box-sizing: border-box; "></div><i class="line" style="left: 44px; top: 18px; width: 22px; "></i><i class="line" style="left: 44px; top: 26px; width: 15px; "></i><i class="line" style="left: 44px; top: 34px; width: 21px; "></i><i class="line" style="left: 44px; top: 42px; width: 14px; "></i></div><div class="win " style="left: 312px; top: 30px; width: 126px; height: 66px; "><div class="" style="position: absolute; left: 8px; top: 15px; width: 34px; height: 14px; border-radius: 7px; background: #ff6b81; box-sizing: border-box; "></div><i class="line" style="left: 8px; top: 38px; width: 108px; "></i><i class="line" style="left: 8px; top: 46px; width: 101px; "></i><i class="line" style="left: 8px; top: 54px; width: 107px; "></i></div></div>
+  <div class="" style="position: absolute; left: 8px; top: 7px; width: 134px; height: 15px; border-radius: 8px; background: rgba(255,255,255,0.1); box-sizing: border-box; "></div>
+  <div class="bar dot" style="position: absolute; left: 13px; top: 10.5px; width: 20px; height: 8px; border-radius: 4px; background: none; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 39px; top: 12px; width: 5px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.35); box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 52px; top: 12px; width: 5px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.35); box-sizing: border-box; "></div>
+</div>
+</body>
+</html>

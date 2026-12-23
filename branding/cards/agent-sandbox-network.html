@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The network held to a list: what goes to a host on the list passes, and anything else is turned back */
+.art { --loop: 4.6s; --poster: 0.62; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes d1 { 0%, 4%, 100% { transform: none; opacity: 0; } 6% { transform: none; opacity: 1; } 16% { transform: translateX(38px); opacity: 1; } 28% { transform: translate(84px, -32px); opacity: 1; } 32% { transform: translate(84px, -32px); opacity: 0; } }
+@keyframes d2 { 0%, 28%, 100% { transform: none; opacity: 0; } 30% { transform: none; opacity: 1; } 40% { transform: translateX(38px); opacity: 1; } 52% { transform: translate(84px, 0px); opacity: 1; } 56% { transform: translate(84px, 0px); opacity: 0; } }
+@keyframes d3 { 0%, 54%, 100% { transform: none; opacity: 0; } 56% { transform: none; opacity: 1; } 66% { transform: translateX(32px); opacity: 1; } 78% { transform: translate(4px, 22px); opacity: 1; } 84% { transform: translate(4px, 22px); opacity: 0; } }
+@keyframes h1 { 0%, 27%, 100% { background: #2b2140; } 31%, 92% { background: #3f9d61; } 98% { background: #2b2140; } }
+@keyframes h2 { 0%, 51%, 100% { background: #2b2140; } 55%, 92% { background: #3f9d61; } 98% { background: #2b2140; } }
+@keyframes no { 0%, 63%, 100% { transform: scale(0); } 68%, 90% { transform: none; } 96% { transform: scale(0); } }
+@keyframes gate { 0%, 63%, 100% { border-color: #b37df9; } 67%, 78% { border-color: #ff6b81; } 86% { border-color: #b37df9; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="left: 6px; top: 34px; width: 38px; height: 44px; border: 1.5px solid #b37df9; border-radius: 9px"><svg class="b" style="left: 8px; top: 9px; width: 20px; height: 20px" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#efe4ff"/></svg></div>
+  <i class="b" style="left: 66px; top: 14px; width: 26px; height: 84px; background: #2b2140; border-radius: 6px; border: 1.5px solid #b37df9; animation-name: gate"><svg class="b" style="left: 4px; top: 8px; width: 7px; height: 7px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><i class="line" style="left: 12.5px; top: 10px; width: 8px"></i><svg class="b" style="left: 4px; top: 22px; width: 7px; height: 7px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><i class="line" style="left: 12.5px; top: 24px; width: 8px"></i><svg class="b" style="left: 4px; top: 36px; width: 7px; height: 7px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><i class="line" style="left: 12.5px; top: 38px; width: 8px"></i></i>
+  <i class="b" style="left: 116px; top: 10px; width: 28px; height: 28px; background: #2b2140; border-radius: 8px; border: 1.5px solid #7fd99a; animation-name: h1"><i class="b" style="left: 6px; top: 7px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i><i class="b" style="left: 6px; top: 14px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i></i>
+  <i class="b" style="left: 116px; top: 42px; width: 28px; height: 28px; background: #2b2140; border-radius: 8px; border: 1.5px solid #7fd99a; animation-name: h2"><i class="b" style="left: 6px; top: 7px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i><i class="b" style="left: 6px; top: 14px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i></i>
+  <i class="b" style="left: 116px; top: 74px; width: 28px; height: 28px; background: #2b2140; border-radius: 8px; border: 1.5px solid #ff6b81; opacity: 0.6"><i class="b" style="left: 6px; top: 7px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i><i class="b" style="left: 6px; top: 14px; width: 13px; height: 3px; background: #efe4ff; border-radius: 1px"></i></i>
+  <i class="b" style="left: 38px; top: 52px; width: 8px; height: 8px; background: #6fd3e0; border-radius: 4px; animation-name: d1"></i>
+  <i class="b" style="left: 38px; top: 52px; width: 8px; height: 8px; background: #6fd3e0; border-radius: 4px; animation-name: d2"></i>
+  <i class="b" style="left: 38px; top: 52px; width: 8px; height: 8px; background: #ff6b81; border-radius: 4px; animation-name: d3"></i>
+  <i class="b" style="left: 70px; top: 72px; width: 18px; height: 18px; background: #c8405a; border-radius: 18px; animation-name: no"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></i>
+</div>
+</body>
+</html>

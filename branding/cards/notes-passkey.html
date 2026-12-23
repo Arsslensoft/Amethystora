@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A passkey: the security key blinks, a touch on it, and the lock on the notes opens */
+.art { --loop: 4.2s; --poster: 0.7; }
+.w { left: 76px; top: 14px; width: 66px; height: 84px; }
+.tx { animation-name: tx; }
+@keyframes tx { 0%, 56% { opacity: 0; } 66%, 88% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.lk { position: absolute; left: 90px; top: 38px; animation-name: lk; }
+@keyframes lk { 0%, 52% { opacity: 1; transform: none; } 64%, 88% { opacity: 0; transform: scale(1.3); } 96%, 100% { opacity: 1; transform: none; } }
+.sh { animation-name: sh; }
+@keyframes sh { 0%, 44% { transform: none; } 52%, 92% { transform: translateY(-6px); } 93%, 100% { transform: none; } }
+.ky { position: absolute; left: 10px; top: 40px; }
+.led { animation-name: led; }
+@keyframes led { 0%, 6% { fill: #6d6288; } 10%, 14% { fill: #7fd99a; } 18%, 21% { fill: #6d6288; } 25%, 60% { fill: #7fd99a; } 68%, 100% { fill: #6d6288; } }
+.fin { position: absolute; left: 21px; top: 50px; animation-name: fin; }
+@keyframes fin { 0%, 18% { transform: translate(8px, 34px); opacity: 0; } 24% { transform: translate(8px, 28px); opacity: 1; } 34%, 46% { transform: none; opacity: 1; } 60%, 100% { transform: translate(8px, 34px); opacity: 0; } }
+.rp { position: absolute; left: 17px; top: 42px; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid #7fd99a; border-radius: 50%; animation-name: rp; }
+@keyframes rp { 0%, 33% { transform: scale(0.4); opacity: 0; } 36% { transform: scale(0.5); opacity: 1; } 48% { transform: scale(1.7); opacity: 0; } 49%, 100% { transform: scale(0.4); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"><div class="tx"><i class="line" style="left: 8px; top: 15px; width: 30px; height: 7px; background: #dcbcff"></i><i class="line" style="left: 8px; top: 29px; width: 48px"></i><i class="line" style="left: 8px; top: 37px; width: 40.32px"></i><i class="line" style="left: 8px; top: 45px; width: 48px"></i><i class="line" style="left: 8px; top: 53px; width: 40.32px"></i><i class="line" style="left: 8px; top: 61px; width: 48px"></i><i class="line" style="left: 8px; top: 69px; width: 40.32px"></i></div></div><svg class="lk" style="" width="38" height="41.8" viewBox="0 0 30 33"><path class="sh" d="M8 17V11a7 7 0 0 1 14 0V17" fill="none" stroke="#efe4ff" stroke-width="3"/><rect x="4" y="15" width="22" height="16" rx="4" fill="#b37df9"/><circle cx="15" cy="22" r="2.500" fill="#1a1226"/><rect x="14" y="22" width="2" height="5" fill="#1a1226"/></svg><svg class="ky" style="" width="58" height="30" viewBox="0 0 58 30"><rect x="38" y="7" width="18" height="16" rx="1.500" fill="#dcbcff"/><rect x="43" y="10" width="10" height="3" fill="#1a1226"/><rect x="43" y="17" width="10" height="3" fill="#1a1226"/><rect x="1" y="2" width="40" height="26" rx="7" fill="#5b4486"/><circle class="led" cx="20" cy="15" r="7" fill="#6d6288"/></svg><i class="rp"></i><svg class="fin" style="" width="24" height="34" viewBox="0 0 24 34"><path d="M7 34V9a5 5 0 0 1 10 0V17C22 17 24 20 24 25V34Z" fill="#efe4ff" stroke="#1a1226" stroke-width="1.500"/></svg>
+</div>
+</body>
+</html>

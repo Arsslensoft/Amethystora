@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Charged by the time you leave: the battery fills to its limit, waits there through the night, and is full when the sun is up */
+.art { --loop: 5.2s; --poster: 0.42; }
+.sky { position: absolute; inset: 0; background: linear-gradient(#150d28, #2b1a4c); }
+.dawn { position: absolute; inset: 0; background: linear-gradient(#4a2c7d, #c98a6a); animation-name: dawn; }
+@keyframes dawn { 0%, 56% { opacity: 0; } 74%, 92% { opacity: 1; } 100% { opacity: 0; } }
+.moon { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset -6px 2px 0 0 #efe4ff; animation-name: moon; }
+@keyframes moon { 0% { transform: translate(8px, 40px); opacity: 0; } 8% { opacity: 1; } 30% { transform: translate(60px, 8px); } 58% { transform: translate(122px, 28px); opacity: 1; } 66%, 100% { transform: translate(134px, 44px); opacity: 0; } }
+.sun { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; background: #ffd98a; animation-name: sun; }
+@keyframes sun { 0%, 58% { transform: translate(6px, 44px); opacity: 0; } 64% { opacity: 1; } 84%, 92% { transform: translate(30px, 8px); opacity: 1; } 100% { transform: translate(34px, 6px); opacity: 0; } }
+.bat { position: absolute; left: 26px; top: 50px; width: 92px; height: 44px; box-sizing: border-box; border: 3px solid #efe4ff; border-radius: 10px; background: #1a1226; }
+.bat::after { content: ""; position: absolute; right: -10px; top: 11px; width: 5px; height: 16px; border-radius: 2px; background: #efe4ff; }
+.fill { position: absolute; left: 3px; top: 3px; height: 32px; border-radius: 5px; animation-name: fill; }
+@keyframes fill { 0% { width: 20px; background: #b37df9; } 22%, 60% { width: 64px; background: #b37df9; } 80%, 94% { width: 80px; background: #7fd99a; } 100% { width: 20px; background: #b37df9; } }
+.lim { position: absolute; left: 97px; top: 44px; width: 0; height: 56px; border-left: 2px dashed #e8c06a; animation-name: lim; }
+@keyframes lim { 0%, 12% { opacity: 0; } 20%, 58% { opacity: 1; } 66%, 100% { opacity: 0; } }
+.hold { position: absolute; left: 49px; top: 63px; width: 14px; height: 18px; border: solid #fff; border-width: 0 5px; box-sizing: border-box; animation-name: hold; }
+@keyframes hold { 0%, 22% { opacity: 0; } 28%, 56% { opacity: 1; } 62%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="sky"></i><i class="dawn"></i><i class="moon"></i><i class="sun"></i>
+  <div class="bat"><i class="fill"></i></div><i class="lim"></i><i class="hold"></i>
+</div>
+</body>
+</html>

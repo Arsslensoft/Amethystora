@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Screens come back: unplugged, the windows pile on the laptop; plugged in again, each goes back to its screen and place */
+.art { --loop: 4.8s; --poster: 0.85; }
+.lap { position: absolute; box-sizing: border-box; border-radius: 4px; background: linear-gradient(135deg, #4a3080, #2b1f45); border: 2px solid rgba(255, 255, 255, 0.3); }
+.base { position: absolute; height: 5px; border-radius: 0 0 4px 4px; background: rgba(255, 255, 255, 0.3); }
+.mon { position: absolute; box-sizing: border-box; border-radius: 4px; background: #0f0a16; border: 2px solid rgba(255, 255, 255, 0.3); overflow: hidden; }
+.glow { position: absolute; inset: 0; background: linear-gradient(135deg, #4a3080, #2b1f45); }
+.foot { position: absolute; width: 12px; height: 9px; background: rgba(255, 255, 255, 0.2); }
+.foot::after { content: ""; position: absolute; left: -8px; top: 7px; width: 28px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.glow { animation-name: lit; }
+@keyframes lit { 0%, 14% { opacity: 1; } 22%, 54% { opacity: 0; } 62%, 100% { opacity: 1; } }
+.cable { position: absolute; left: 58px; top: 74px; width: 22px; height: 3px; border-radius: 2px; background: #dcbcff; transform-origin: 0 0; animation-name: plug; }
+@keyframes plug { 0%, 8% { transform: none; } 16%, 46% { transform: scaleX(0.2); } 54%, 100% { transform: none; } }
+.w { position: absolute; box-sizing: border-box; border-radius: 4px; border: 1.5px solid #1a1226; }
+.a { left: 73px; top: 21px; width: 20px; height: 34px; animation-name: a; }
+.b { left: 95px; top: 21px; width: 27px; height: 34px; animation-name: b; }
+.c { left: 124px; top: 21px; width: 15px; height: 34px; animation-name: c; }
+.d { left: 14px; top: 62px; width: 32px; height: 22px; }
+@keyframes a { 0%, 16% { transform: none; } 32%, 60% { transform: translate(-50px, 36px) scale(1, 0.65); } 76%, 100% { transform: none; } }
+@keyframes b { 0%, 16% { transform: none; } 32%, 60% { transform: translate(-78px, 40px) scale(0.8, 0.65); } 76%, 100% { transform: none; } }
+@keyframes c { 0%, 16% { transform: none; } 32%, 60% { transform: translate(-90px, 33px) scale(1, 0.65); } 76%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="lap" style="left: 8px; top: 54px; width: 48px; height: 38px"></div><i class="base" style="left: 3px; top: 92px; width: 58px"></i>
+<i class="cable"></i>
+<i class="foot" style="left: 100px; top: 64px"></i><div class="mon" style="left: 68px; top: 12px; width: 76px; height: 52px"><i class="glow"></i></div>
+<div class="w d" style="background: #dcbcff"></div><div class="w a" style="background: #6fd3e0"></div><div class="w b" style="background: #b37df9"></div><div class="w c" style="background: #e8c06a"></div>
+</div>
+</body>
+</html>

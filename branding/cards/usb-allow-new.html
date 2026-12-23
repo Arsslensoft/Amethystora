@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Every new USB device: it is blocked as it goes in, and works from the moment you allow it */
+.art { --loop: 4.2s; --poster: 0.24; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.st { animation-name: st; }
+@keyframes st { 0%, 3% { transform: translate(0px, -44px); opacity: 0; } 12%, 90% { transform: translate(0px, 0px); opacity: 1; } 98%, 100% { transform: translate(0px, -44px); opacity: 0; } }
+.x { animation-name: x; }
+@keyframes x { 0%, 14% { opacity: 0; transform: scale(0.5); } 20%, 40% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; transform: none; } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 46% { opacity: 0; transform: scale(0.5); } 52%, 89% { opacity: 1; transform: none; } 94%, 100% { opacity: 0; transform: none; } }
+.gd { animation-name: gd; }
+@keyframes gd { 0%, 44% { opacity: 0; } 50%, 89% { opacity: 1; } 95%, 100% { opacity: 0; } }
+.bt { animation-name: bt; }
+@keyframes bt { 0%, 36% { opacity: 0; } 40%, 45% { opacity: 1; } 54%, 100% { opacity: 0; } }
+.pt { animation-name: pt; }
+@keyframes pt { 0%, 24% { transform: translate(20px, 22px); opacity: 0; } 34%, 37% { transform: translate(0px, 0px); opacity: 1; } 41% { transform: translate(0px, 0px) scale(.8); opacity: 1; } 46% { transform: translate(0px, 0px); opacity: 1; } 56%, 100% { transform: translate(18px, 18px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="16" y="74" width="72" height="26" rx="6" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="43" y="79" width="18" height="7" rx="1.5" fill="#0c0814"/>
+  <g class="gd"><rect x="14" y="72" width="76" height="30" rx="8" fill="none" stroke="#7fd99a" stroke-width="2.6"/></g>
+  <g class="st"><g transform="translate(52 62) scale(1.7)"><rect x="-7" y="-14" width="14" height="18" rx="3" fill="#6fd3e0"/><rect x="-4.5" y="4" width="9" height="8" rx="1" fill="#c8c8d0"/></g></g>
+  <g class="x"><g transform="translate(78 44) scale(1.4)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="ok"><g transform="translate(78 44) scale(1.4)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <rect x="100" y="40" width="38" height="20" rx="10" fill="#b37df9"/>
+  <path d="M113 50L117.500 54.500L126 45.500" fill="none" stroke="#1a1226" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="bt"><rect x="97" y="37" width="44" height="26" rx="13" fill="none" stroke="#efe4ff" stroke-width="2.4"/></g>
+  <g class="pt"><g transform="translate(122 54) scale(0.62)"><path d="M0 0L16 13 8.6 14.3 4.7 21Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

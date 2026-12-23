@@ -5,16 +5,20 @@ machines, VSCodium, and the profiling tools to find out why something is slow.
 
 ### Your environment is not your system
 
-Toolchains, language runtimes and databases live in containers described in the project's own repository,
-so the project builds the same on your machine, a colleague's Mac and in CI, and the system underneath
-stays clean enough to update without a second thought. A database, a cache or a mail catcher for a project is one
-line, `ame dev service add postgres` ([Services for a project](dev-services.md)), on every image, not only this one.
+Toolchains, language runtimes and databases live in containers described in the project's own repository. The project
+then builds the same on your machine, a colleague's Mac and in CI, and the system underneath stays clean enough to
+update.
+
+![The same tools on every computer](media/dev-container-project.webm)
+
+A database, a cache or a mail catcher for a project is one line, `ame dev service add postgres` ([Services for a
+project](dev-services.md)), on every image, not only this one.
 
 ## Turning it on
 
-The **Developer mode** switch on [Control](control.md)'s **System** page switches to the dx image on the
-stream and driver you are on, keeping layered packages: `ame system devmode on` or `off`, and without either
-it switches to the other. It asks first, and on the way in offers extra monospace fonts from Homebrew.
+The **Developer mode** switch on [Control](control.md)'s **System** page switches to the dx image on the stream and
+driver you are on, keeping layered packages. It asks first, and on the way in offers extra monospace fonts from
+Homebrew. `ame system devmode on` or `off` does the same, and without either it switches to the other.
 
 By hand, switch and restart:
 
@@ -22,9 +26,9 @@ By hand, switch and restart:
 sudo bootc switch --enforce-container-sigpolicy ghcr.io/arsslensoft/amethystora-dx:stable
 ```
 
-With [layered packages](software.md#layering-the-last-resort), use
-`sudo rpm-ostree rebase ostree-image-signed:docker://ghcr.io/arsslensoft/amethystora-dx:stable` instead,
-which keeps them. Switching back to `amethystora` works the same way.
+With [layered packages](software.md#layering-the-last-resort), use `sudo rpm-ostree rebase
+ostree-image-signed:docker://ghcr.io/arsslensoft/amethystora-dx:stable` instead, which keeps them. Switching back to
+`amethystora` works the same way.
 
 ## Groups
 
@@ -51,10 +55,11 @@ and back in afterwards.
 
 ### Three groups are root under another name
 
-Docker can start a container that mounts the whole system, Incus can make privileged containers, and a
-system virtual machine can be given any disk. Any program running as you, a script from the internet
-included, can then take over the machine without the password `sudo` would ask for. The security report
-names the accounts in them. Podman, which is rootless, and virtual machines on your own connection
+**Any program running as you, a script from the internet included, can take over the machine through `docker`,
+`incus-admin` or `libvirt`, without the password `sudo` would ask for.** Docker can start a container that mounts the
+whole system, Incus can make privileged containers, and a system virtual machine can be given any disk.
+
+The security report names the accounts in them. Podman, which is rootless, and virtual machines on your own connection
 (`qemu:///session`, the default for GNOME Boxes) need no group at all.
 
 ## What it adds

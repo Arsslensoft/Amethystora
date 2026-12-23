@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Something you know is fine: a program is said in the pill, you allow it, and next time it only goes in the history */
+.art { --loop: 4.6s; --poster: 0.2; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.pl { animation-name: pl; }
+@keyframes pl { 0%, 3% { transform: translate(0px, -34px); } 9%, 36% { transform: translate(0px, 0px); } 44%, 100% { transform: translate(0px, -34px); } }
+.pt { animation-name: pt; }
+@keyframes pt { 0%, 12% { transform: translate(26px, 40px); opacity: 0; } 20%, 24% { transform: translate(0px, 0px); opacity: 1; } 27% { transform: translate(0px, 0px) scale(0.8); opacity: 1; } 31% { transform: translate(0px, 0px); opacity: 1; } 40%, 100% { transform: translate(20px, 30px); opacity: 0; } }
+.gl { animation-name: gl; }
+@keyframes gl { 0%, 24% { opacity: 0; } 28%, 34% { opacity: 0.9; } 40%, 100% { opacity: 0; } }
+.r1 { animation-name: r1; }
+@keyframes r1 { 0%, 38% { opacity: 0; } 44%, 91% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.e2 { animation-name: e2; }
+@keyframes e2 { 0%, 52% { transform: translate(-52px, 0px); opacity: 0; } 58% { transform: translate(-40px, 0px); opacity: 1; } 70%, 91% { transform: translate(0px, 0px); opacity: 1; } 97%, 100% { transform: translate(0px, 0px); opacity: 0; } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 72% { opacity: 0; transform: scale(0.5); } 78%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="18" y="42" width="114" height="62" rx="8" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <g class="r1"><g transform="translate(34 57)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#e8c06a"/><g transform="translate(0 0)"><path d="M-3.5 -3L-0.5 0L-3.5 3M1 3.4H4" fill="none" stroke="#1a1226" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></g><rect x="48" y="55" width="50" height="4" rx="2" fill="rgba(239,228,255,.4)"/></g>
+  <g class="e2"><g transform="translate(34 83)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#e8c06a"/><g transform="translate(0 0)"><path d="M-3.5 -3L-0.5 0L-3.5 3M1 3.4H4" fill="none" stroke="#1a1226" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></g><rect x="48" y="81" width="50" height="4" rx="2" fill="rgba(239,228,255,.4)"/></g>
+  <g class="r1"><g transform="translate(118 57) scale(0.8)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="ok"><g transform="translate(118 83) scale(0.8)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="pl"><g transform="translate(75 18)"><rect x="-52" y="-12" width="104" height="24" rx="12" fill="#0b0712" stroke="rgba(255,255,255,0.24)" stroke-width="1"/></g><g transform="translate(37 18)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#e8c06a"/><g transform="translate(0 0)"><path d="M-3.5 -3L-0.5 0L-3.5 3M1 3.4H4" fill="none" stroke="#1a1226" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g></g><g transform="translate(56 18) scale(0.75)"><circle cx="0" cy="0" r="8" fill="#e8c06a"/><path d="M0 -4V0.8" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="0" cy="4" r="1.5" fill="#1a1226"/></g><rect x="88" y="11" width="32" height="14" rx="7" fill="#b37df9"/><path d="M100 18L103 21L108.500 15" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><g class="gl"><rect x="86" y="9" width="36" height="18" rx="9" fill="none" stroke="#efe4ff" stroke-width="2"/></g></g>
+  <g class="pt"><g transform="translate(106 22) scale(0.62)"><path d="M0 0L16 13 8.6 14.3 4.7 21Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

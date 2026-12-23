@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Night Light: the sun goes down and the screen turns warm, then cool again in the morning */
+.art { --loop: 4.4s; --poster: 0.6; }
+.sky { position: absolute; left: 0; top: 0; width: 150px; height: 28px; overflow: hidden; }
+.sun, .moon { position: absolute; left: 65px; top: 4px; width: 20px; height: 20px; }
+.sun { border-radius: 50%; background: #e8c06a; animation-name: sun; }
+@keyframes sun { 0%, 16% { transform: none; } 34%, 78% { transform: translate(44px, 30px); } 79% { transform: translate(-44px, 30px); } 94%, 100% { transform: none; } }
+.moon { animation-name: moon; }
+@keyframes moon { 0%, 24% { transform: translate(-44px, 30px); } 40%, 70% { transform: none; } 84%, 99% { transform: translate(44px, 30px); } 100% { transform: translate(-44px, 30px); } }
+.scr { position: absolute; left: 16px; top: 30px; width: 118px; height: 66px; box-sizing: border-box; border-radius: 6px; border: 2.5px solid rgba(255, 255, 255, 0.35); background: #e6ecff; overflow: hidden; }
+.scr .line { background: rgba(43, 33, 64, 0.55); }
+.warm { position: absolute; inset: 0; background: #ffc47a; mix-blend-mode: multiply; animation-name: warm; }
+@keyframes warm { 0%, 26% { opacity: 0; } 44%, 72% { opacity: 1; } 90%, 100% { opacity: 0; } }
+.foot { position: absolute; left: 67px; top: 96px; width: 16px; height: 8px; background: rgba(255, 255, 255, 0.25); }
+.foot::after { content: ""; position: absolute; left: -12px; top: 7px; width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="sky"><i class="sun"></i><svg class="moon" viewBox="0 0 24 24"><path d="M19 14.500A8 8 0 1 1 9.500 5a6.500 6.500 0 0 0 9.500 9.500Z" fill="#dcbcff"/></svg></div>
+<i class="foot"></i><div class="scr"><i class="sq" style="position: absolute; left: 10px; top: 10px; width: 36px; height: 40px; background: #8f7bd0"></i><i class="line" style="left: 54px; top: 11px; width: 50px"></i><i class="line" style="left: 54px; top: 20px; width: 43px"></i><i class="line" style="left: 54px; top: 29px; width: 49px"></i><i class="line" style="left: 54px; top: 38px; width: 42px"></i><i class="line" style="left: 54px; top: 47px; width: 48px"></i><i class="warm"></i></div>
+</div>
+</body>
+</html>

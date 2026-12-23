@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The agent: the keys open it, you ask, it proposes a change, and it waits for your yes */
+.art { --loop: 4.8s; --poster: 0.6; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes p { 0%, 5%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } 8%, 12% { transform: translateY(2px); background: #9148f0; } 17% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes term { 0%, 12%, 100% { opacity: 0; transform: translateY(8px); } 18%, 92% { opacity: 1; transform: none; } 97% { opacity: 0; transform: none; } }
+@keyframes ask { 0%, 22%, 100% { width: 0; } 30%, 92% { width: 70px; } 96% { width: 0; } }
+@keyframes a1 { 0%, 38%, 100% { width: 0; } 46%, 92% { width: 54px; } 96% { width: 0; } }
+@keyframes prop { 0%, 46%, 100% { opacity: 0; transform: translateY(5px); } 52%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(5px); } }
+@keyframes yes { 0%, 64%, 100% { background: rgba(255, 255, 255, 0.2); } 68%, 92% { background: #3f9d61; } 98% { background: rgba(255, 255, 255, 0.2); } }
+@keyframes hand { 0%, 54%, 100% { transform: translate(16px, 18px); opacity: 0; } 62%, 70% { transform: none; opacity: 1; } 78% { transform: translate(10px, 10px); opacity: 0; } }
+@keyframes done { 0%, 72%, 100% { transform: scale(0); } 78% { transform: scale(1.2); } 81%, 92% { transform: none; } 97% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 12px; top: 4px; width: 126px; height: 80px; border-color: #b37df9; overflow: hidden; animation-name: term"><i class="b" style="left: 9px; top: 13px; width: 6px; height: 8px; background: #7fd99a; border-radius: 1px; clip-path: polygon(0 0, 100% 50%, 0 100%)"></i><i class="line" style="left: 20px; top: 15px; height: 5px; background: #efe4ff; animation-name: ask"></i><svg class="b" style="left: 7px; top: 27px; width: 10px; height: 10px" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#dcbcff"/></svg><i class="line" style="left: 20px; top: 30px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a1"></i><div class="pane" style="left: 20px; top: 42px; width: 96px; height: 28px; animation-name: prop"><i class="line" style="left: 8px; top: 8px; width: 40px; background: #e8c06a"></i><i class="line" style="left: 8px; top: 16px; width: 28px"></i><i class="b" style="left: 70px; top: 5px; width: 18px; height: 16px; background: rgba(255, 255, 255, 0.2); border-radius: 5px; animation-name: yes"><svg class="b" style="left: 4px; top: 3px; width: 10px; height: 10px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div></div>
+  <i class="b" style="left: 113px; top: 9px; width: 18px; height: 18px; background: #3f9d61; border-radius: 18px; animation-name: done"><svg class="b" style="left: 3.96px; top: 3.96px; width: 10.1px; height: 10.1px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+  <svg class="b" style="left: 115px; top: 62px; width: 15px; height: 15px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+  <span class="cap" style="left: 5px; top: 90px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Super</span>
+  <span class="cap" style="left: 45px; top: 90px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Ctrl</span>
+  <span class="cap" style="left: 78px; top: 90px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Shift</span>
+  <span class="cap" style="left: 116px; top: 90px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">A</span>
+</div>
+</body>
+</html>

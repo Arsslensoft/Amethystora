@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Keys from where you came from: Ctrl moves beside the space bar, Super to the corner; then the thumb copies with it */
+.art { --loop: 4.6s; --poster: 0.42; }
+.cap { top: 62px; height: 26px; padding: 0; font-size: 10px; }
+.space { left: 118px; width: 60px; }
+.ctrl { left: 4px; width: 34px; animation-name: ctrl; }
+.super { left: 42px; width: 34px; animation-name: super; }
+.alt { left: 80px; width: 34px; animation-name: alt; }
+@keyframes ctrl { 0%, 12% { transform: none; background: rgba(255, 255, 255, 0.14); } 22% { transform: translate(38px, -30px); background: #9148f0; } 34%, 48% { transform: translate(76px, 0); background: #9148f0; } 52%, 62% { transform: translate(76px, 2px); background: #b37df9; } 68%, 86% { transform: translate(76px, 0); background: #9148f0; } 98%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes super { 0%, 12% { transform: none; } 34%, 86% { transform: translateX(-38px); } 98%, 100% { transform: none; } }
+@keyframes alt { 0%, 12% { transform: none; } 34%, 86% { transform: translateX(-38px); } 98%, 100% { transform: none; } }
+.c { left: 104px; top: 32px; width: 26px; animation-name: c; }
+@keyframes c { 0%, 48% { transform: none; background: rgba(255, 255, 255, 0.14); } 52%, 62% { transform: translateY(2px); background: #b37df9; } 68%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.sheet { position: absolute; top: 8px; width: 24px; height: 30px; box-sizing: border-box; border-radius: 4px; background: #46326b; border: 1.5px solid #dcbcff; }
+.one { left: 30px; } .two { left: 30px; animation-name: two; }
+@keyframes two { 0%, 54% { transform: none; opacity: 0; } 66%, 86% { transform: translate(12px, 8px); opacity: 1; } 94%, 100% { transform: translate(12px, 8px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<i class="sheet one"></i><i class="sheet two"></i>
+<span class="cap c">C</span>
+<span class="cap super">Super</span><span class="cap alt">Alt</span><span class="cap space"></span><span class="cap ctrl">Ctrl</span>
+</div>
+</body>
+</html>

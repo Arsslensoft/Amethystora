@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The phone link: open on the home network, closed in a cafe */
+.art { --loop: 4.2s; --poster: 0.28; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.hm { animation-name: hm; }
+@keyframes hm { 0%, 42% { opacity: 1; transform: none; } 48%, 92% { opacity: 0; transform: translateX(-20px); } 93% { opacity: 0; transform: translateX(20px); } 100% { opacity: 1; transform: none; } }
+.cf { animation-name: cf; }
+@keyframes cf { 0%, 46% { opacity: 0; transform: translateX(20px); } 54%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: translateX(-20px); } }
+.ln { animation-name: ln; }
+@keyframes ln { 0%, 8% { opacity: 0; } 14%, 40% { opacity: 1; } 46%, 100% { opacity: 0; } }
+.y1 { animation-name: y1; }
+@keyframes y1 { 0%, 12% { opacity: 0; transform: scale(0.5); } 18%, 40% { opacity: 1; transform: none; } 45%, 100% { opacity: 0; transform: none; } }
+.n1 { animation-name: n1; }
+@keyframes n1 { 0%, 58% { opacity: 0; transform: scale(0.5); } 64%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g class="hm"><g transform="translate(75 20) scale(1.05)"><path d="M-15 -1L0 -14L15 -1" fill="none" stroke="#b37df9" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M-11 0V13H11V0L0 -9.6Z" fill="#b37df9"/><rect x="-3.4" y="4" width="6.8" height="9" rx="1" fill="#1a1226"/></g></g>
+  <g class="cf"><g transform="translate(75 21) scale(1.05)"><path d="M-10 -3H7V6A5 5 0 0 1 2 11H-5A5 5 0 0 1 -10 6Z" fill="#e8c06a"/><path d="M7 -1H10A3 3 0 0 1 10 6H7" fill="none" stroke="#e8c06a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M-5 -8C-7 -11 -3 -11 -5 -14M2 -8C0 -11 4 -11 2 -14" fill="none" stroke="#e8c06a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g transform="translate(20 50)"><rect x="0" y="0" width="56" height="38" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 39H62L59 44H-3Z" fill="#6c5f86"/></g>
+  <g transform="translate(124 70) scale(1.15)"><rect x="-8" y="-14" width="16" height="28" rx="3.5" fill="#2b2140" stroke="#dcbcff" stroke-width="1.8"/><rect x="-3" y="10" width="6" height="1.6" rx="0.8" fill="#dcbcff"/></g>
+  <g class="ln"><path d="M86 63A9 9 0 0 1 86 77M92 59A15 15 0 0 1 92 81" fill="none" stroke="#7fd99a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="y1"><g transform="translate(48 69) scale(1.1)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="n1"><g transform="translate(48 68) scale(1.05)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#ff6b81" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#ff6b81"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

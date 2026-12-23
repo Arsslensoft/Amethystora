@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Settings with a past: the change that turned the window from violet to amber is put back, and that is listed too */
+.art { --loop: 5s; --poster: 0.62; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.w { left: 8px; top: 16px; width: 54px; height: 80px; }
+.hue { animation-name: hue; }
+@keyframes hue { 0%, 4% { background: #b37df9; } 12%, 46% { background: #e8c06a; } 56%, 100% { background: #b37df9; } }
+.w .p { position: absolute; left: 8px; top: 16px; width: 36px; height: 24px; border-radius: 6px; } .w .q { position: absolute; left: 8px; top: 60px; width: 24px; height: 10px; border-radius: 5px; }
+.list { left: 70px; top: 8px; width: 72px; height: 96px; background: #33264d; overflow: hidden; }
+.r { position: absolute; left: 5px; width: 60px; height: 20px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); }
+.r i { position: absolute; left: 4px; top: 5px; width: 10px; height: 10px; border-radius: 3px; } .r > svg { position: absolute; left: 18px; top: 6px; }
+.bk { position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #9148f0; }
+.bk { animation-name: bk; }
+@keyframes bk { 0%, 38% { transform: none; background: #9148f0; } 43% { transform: scale(0.8); background: #dcbcff; } 50%, 100% { transform: none; background: #9148f0; } }
+.shift { animation-name: shift; }
+@keyframes shift { 0%, 48% { transform: none; } 58%, 94% { transform: translateY(23px); } 100% { transform: none; } }
+.new { animation-name: new; }
+@keyframes new { 0%, 52% { opacity: 0; transform: translateX(40px); } 62%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0; transform: none; } }
+.chg { animation-name: chg; }
+@keyframes chg { 0%, 10% { opacity: 0; } 18%, 94% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hand { 0%, 18% { transform: translate(98px, 80px); opacity: 0; } 24% { opacity: 1; } 38% { transform: translate(125px, 21px); } 43% { transform: translate(125px, 21px) scale(0.8); } 50% { transform: translate(125px, 21px); opacity: 1; } 60%, 100% { transform: translate(108px, 84px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win w"><i class="p hue"></i><i class="line" style="left: 8px; top: 48px; width: 34px"></i><i class="q hue"></i></div>
+  <div class="pane list"><div class="shift"><div class="r chg" style="top: 5px"><i style="background: #b37df9"></i><svg width="8" height="8" fill="none" stroke="#dcbcff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 4H6.500M4.500 2L6.500 4 4.500 6"/></svg><i style="left: 30px; background: #e8c06a"></i><b class="bk"><svg width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.500 4L3 6.500 5.500 9M3.500 6.500H9.500A3 3 0 0 1 9.500 12.500H7"/></svg></b></div><div class="r " style="top: 28px"><i style="background: #6fd3e0"></i><svg width="8" height="8" fill="none" stroke="#dcbcff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 4H6.500M4.500 2L6.500 4 4.500 6"/></svg><i style="left: 30px; background: #7fd99a"></i></div><div class="r " style="top: 51px"><i style="background: #54456f"></i><svg width="8" height="8" fill="none" stroke="#dcbcff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 4H6.500M4.500 2L6.500 4 4.500 6"/></svg><i style="left: 30px; background: #dcbcff"></i></div><div class="r " style="top: 74px"><i style="background: #7fd99a"></i><svg width="8" height="8" fill="none" stroke="#dcbcff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 4H6.500M4.500 2L6.500 4 4.500 6"/></svg><i style="left: 30px; background: #54456f"></i></div></div><div class="r new" style="top: 5px"><i style="background: #e8c06a"></i><svg width="8" height="8" fill="none" stroke="#dcbcff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M1.500 4H6.500M4.500 2L6.500 4 4.500 6"/></svg><i style="left: 30px; background: #b37df9"></i></div></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

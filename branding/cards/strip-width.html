@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Each app opens at its own width: a window is drawn wider, closed, and its next one opens that wide */
+.art { --loop: 4.2s; --poster: 0.34; }
+.w { left: 14px; top: 18px; height: 80px; border: 1.5px solid #b37df9; animation-name: w; }
+.n { left: 0; top: 18px; height: 80px; animation-name: n; }
+@keyframes w { 0%, 14% { width: 46px; opacity: 1; transform: none; } 36%, 48% { width: 86px; opacity: 1; transform: none; } 56% { width: 86px; opacity: 0; transform: scale(0.85); } 57% { opacity: 0; transform: scale(0.85); } 66%, 92% { width: 86px; opacity: 1; transform: none; } 100% { width: 46px; opacity: 1; } }
+@keyframes n { 0%, 14% { left: 66px; width: 70px; } 36%, 48% { left: 106px; width: 70px; } 57% { left: 14px; width: 70px; } 66%, 92% { left: 106px; width: 70px; } 100% { left: 66px; width: 70px; } }
+.pointer { position: absolute; left: 0; top: 56px; width: 14px; height: 18px; animation-name: drag; }
+@keyframes drag { 0% { transform: translate(78px, 22px); opacity: 0; } 8%, 14% { transform: translate(56px, 0); opacity: 1; } 36% { transform: translate(96px, 0); opacity: 1; } 44%, 100% { transform: translate(104px, 16px); opacity: 0; } }
+.keep { position: absolute; left: 47px; top: 40px; width: 20px; height: 20px; border-radius: 50%; background: #9148f0; animation-name: keep; }
+.keep::after { content: ""; position: absolute; left: 7px; top: 3.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@keyframes keep { 0%, 64% { transform: scale(0); } 71%, 88% { transform: scale(1); } 94%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win n"><i class="line" style="left: 6px; top: 14px; width: 48px"></i><i class="line" style="left: 6px; top: 22px; width: 41px"></i><i class="line" style="left: 6px; top: 30px; width: 47px"></i><i class="line" style="left: 6px; top: 38px; width: 40px"></i><i class="line" style="left: 6px; top: 46px; width: 46px"></i></div>
+  <div class="win w"><i class="line" style="left: 6px; top: 14px; width: 30px"></i><i class="line" style="left: 6px; top: 22px; width: 23px"></i><i class="line" style="left: 6px; top: 30px; width: 29px"></i><i class="line" style="left: 6px; top: 38px; width: 22px"></i><i class="line" style="left: 6px; top: 46px; width: 28px"></i><b class="keep"></b></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

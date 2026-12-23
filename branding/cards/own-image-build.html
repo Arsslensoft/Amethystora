@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* An image of your own: your parts settle on Amethystora, and your key signs the whole */
+.art { --loop: 4.4s; --poster: 0.72; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes s0 { 0%, 6%, 100% { transform: translateY(-40px); opacity: 0; } 16%, 90% { transform: none; opacity: 1; } 97% { transform: none; opacity: 0; } }
+@keyframes s1 { 0%, 20%, 100% { transform: translateY(-40px); opacity: 0; } 30%, 90% { transform: none; opacity: 1; } 97% { transform: none; opacity: 0; } }
+@keyframes s2 { 0%, 34%, 100% { transform: translateY(-40px); opacity: 0; } 44%, 90% { transform: none; opacity: 1; } 97% { transform: none; opacity: 0; } }
+@keyframes key { 0%, 48%, 100% { transform: translate(30px, -6px); opacity: 0; } 54% { transform: translate(20px, 0); opacity: 1; } 62% { transform: none; opacity: 1; } 70% { transform: none; opacity: 0; } }
+@keyframes seal { 0%, 62%, 100% { transform: scale(0); } 68% { transform: scale(1.25); } 72%, 90% { transform: none; } 97% { transform: scale(0); } }
+@keyframes ring { 0%, 62%, 100% { box-shadow: 0 0 0 0 rgba(127, 217, 154, 0); } 72%, 90% { box-shadow: 0 0 0 2px rgba(127, 217, 154, 0.9); } 97% { box-shadow: 0 0 0 0 rgba(127, 217, 154, 0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="b" style="left: 22px; top: 26px; width: 84px; height: 78px; background: transparent; border-radius: 8px; animation-name: ring"></i>
+  <i class="b" style="left: 26px; top: 78px; width: 76px; height: 22px; background: #9148f0; border-radius: 5px"><svg class="b" style="left: 31px; top: 3px; width: 14px; height: 16px" viewBox="0 0 14 16"><path d="M7 0L14 5 11 14 7 16 3 14 0 5Z" fill="#dcbcff"/><path d="M7 0L10 6 7 16 4 6Z" fill="#efe4ff"/></svg></i>
+  <i class="b" style="left: 26px; top: 62px; width: 76px; height: 14px; background: #e8c06a; border-radius: 5px; animation-name: s0"><i class="line" style="left: 8px; top: 5px; width: 34px; background: rgba(0,0,0,0.35)"></i></i>
+  <i class="b" style="left: 26px; top: 46px; width: 76px; height: 14px; background: #6fd3e0; border-radius: 5px; animation-name: s1"><i class="line" style="left: 8px; top: 5px; width: 46px; background: rgba(0,0,0,0.35)"></i></i>
+  <i class="b" style="left: 26px; top: 30px; width: 76px; height: 14px; background: #dcbcff; border-radius: 5px; animation-name: s2"><i class="line" style="left: 8px; top: 5px; width: 26px; background: rgba(0,0,0,0.35)"></i></i>
+  <svg class="b" style="left: 108px; top: 54px; width: 30px; height: 30px; rotate: 180deg; animation-name: key" viewBox="0 0 24 24"><circle cx="7" cy="12" r="4.5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M11.5 12H22M18 12V17" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round"/></svg>
+  <i class="b" style="left: 93px; top: 48px; width: 30px; height: 30px; background: #3f9d61; border-radius: 30px; animation-name: seal"><svg class="b" style="left: 6.6px; top: 6.6px; width: 16.8px; height: 16.8px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+</div>
+</body>
+</html>

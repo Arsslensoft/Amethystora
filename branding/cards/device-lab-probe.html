@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A program is refused by a probe; a switch is turned on, and data flows between them */
+.art { --loop: 4.4s; --poster: 0.8; }
+.t { left: 8px; top: 12px; width: 46px; height: 42px; }
+.t svg { position: absolute; left: 4px; top: 4px; width: 34px; height: 34px; }
+.w { position: absolute; left: 54px; top: 32px; width: 42px; height: 4px; background: rgba(255, 255, 255, 0.25); animation-name: w; }
+@keyframes w { 0%, 56% { background: rgba(255, 255, 255, 0.25); } 62%, 92% { background: #7fd99a; } 99%, 100% { background: rgba(255, 255, 255, 0.25); } }
+.b { position: absolute; left: 96px; top: 12px; width: 44px; height: 44px; box-sizing: border-box; border-radius: 6px; background: #24543f; border: 2px solid #7fd99a; }
+.b i { position: absolute; left: 11px; top: 11px; width: 18px; height: 18px; border-radius: 3px; background: #1a1226; }
+.b b { position: absolute; width: 5px; height: 3px; background: #e8c06a; }
+.go { width: 9px; height: 9px; left: 54px; top: 29.5px; background: #6fd3e0; }
+.g1 { animation-name: g1; } .g2 { animation-name: g2; }
+@keyframes g1 { 0%, 6% { transform: none; opacity: 0; } 9% { transform: none; opacity: 1; } 18% { transform: translateX(10px); opacity: 1; } 22%, 26% { transform: translateX(8px); opacity: 1; } 32%, 62% { transform: none; opacity: 0; } 64% { transform: none; opacity: 1; } 74% { transform: translateX(34px); opacity: 1; } 76%, 100% { transform: translateX(34px); opacity: 0; } }
+@keyframes g2 { 0%, 74% { transform: translateX(34px); opacity: 0; } 77% { transform: translateX(34px); opacity: 1; } 88% { transform: none; opacity: 1; } 90% { transform: none; opacity: 0; } 100% { transform: translateX(34px); opacity: 0; } }
+.cross { position: absolute; left: 66px; top: 25px; width: 18px; animation-name: x; }
+@keyframes x { 0%, 16% { transform: scale(0); } 21%, 44% { transform: scale(1); } 54%, 100% { transform: scale(0); } }
+.sw { position: absolute; left: 52px; top: 76px; width: 46px; height: 24px; border-radius: 12px; background: rgba(255, 255, 255, 0.18); animation-name: sw; }
+@keyframes sw { 0%, 42% { background: rgba(255, 255, 255, 0.18); } 50%, 92% { background: #9148f0; } 99%, 100% { background: rgba(255, 255, 255, 0.18); } }
+.sw b { position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #efe4ff; animation-name: kn; }
+@keyframes kn { 0%, 42% { transform: none; } 50%, 92% { transform: translateX(22px); } 99%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win t"><svg viewBox="0 0 34 34"><path d="M7 16L13 21 7 26M16 27H24" fill="none" stroke="#6fd3e0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><i class="w"></i><div class="b"><i></i><b style="left: 4px; top: 13px"></b><b style="left: 4px; top: 18px"></b><b style="left: 4px; top: 23px"></b><b style="left: 31px; top: 13px"></b><b style="left: 31px; top: 18px"></b><b style="left: 31px; top: 23px"></b></div><i class="dot go g1"></i><i class="dot go g2"></i><svg class="cross" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#ff6b81"/><path d="M6.3 6.3L13.7 13.7M13.7 6.3L6.3 13.7" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round"/></svg><div class="sw"><b></b></div>
+</div>
+</body>
+</html>

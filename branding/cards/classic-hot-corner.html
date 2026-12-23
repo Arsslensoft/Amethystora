@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A hot corner: the pointer pushes into the corner of the screen and the overview opens */
+.art { --loop: 4s; --poster: 0.55; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.scr { position: absolute; left: 8px; top: 10px; width: 134px; height: 90px; box-sizing: border-box; border-radius: 7px; border: 2px solid rgba(255, 255, 255, 0.28); background: linear-gradient(135deg, #3d2766, #1f1433); overflow: hidden; }
+.a { left: 12px; top: 16px; width: 66px; height: 48px; animation-name: a; } .b { left: 50px; top: 30px; width: 66px; height: 48px; animation-name: b; }
+@keyframes a { 0%, 32% { transform: none; } 46%, 80% { transform: translate(-6px, 4px) scale(0.78); } 94%, 100% { transform: none; } }
+@keyframes b { 0%, 32% { transform: none; } 46%, 80% { transform: translate(14px, -10px) scale(0.78); } 94%, 100% { transform: none; } }
+.glow { position: absolute; right: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: #b37df9; animation-name: glow; }
+@keyframes glow { 0%, 22% { transform: scale(0); opacity: 0.9; } 34% { transform: scale(1); opacity: 0.9; } 48%, 99% { transform: scale(1.8); opacity: 0; } 100% { transform: scale(0); opacity: 0; } }
+.pointer { left: 126px; top: 12px; animation-name: push; }
+@keyframes push { 0%, 6% { transform: translate(-46px, 56px); } 24%, 42% { transform: none; } 66%, 80% { transform: translate(-34px, 44px); } 100% { transform: translate(-46px, 56px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="scr"><div class="win a"><i class="line" style="left: 6px; top: 14px; width: 46px"></i><i class="line" style="left: 6px; top: 22px; width: 39px"></i><i class="line" style="left: 6px; top: 30px; width: 45px"></i></div><div class="win b" style="border-color: #b37df9"><i class="line" style="left: 6px; top: 14px; width: 46px"></i><i class="line" style="left: 6px; top: 22px; width: 39px"></i><i class="line" style="left: 6px; top: 30px; width: 45px"></i></div><i class="glow"></i></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

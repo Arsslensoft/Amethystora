@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Results you can act on: Tab on a result opens what it can do, the arrow chooses, and Enter does it */
+.art { --loop: 4.8s; --poster: 0.52; }
+.keys { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: static; }
+
+.box { left: 10px; top: 6px; width: 130px; height: 74px; background: #33264d; overflow: hidden; }
+.field { position: absolute; left: 7px; top: 6px; width: 114px; height: 13px; border-radius: 7px; background: rgba(0, 0, 0, 0.35); }
+.field b { position: absolute; left: 7px; top: 4.500px; width: 30px; height: 4px; border-radius: 2px; background: #efe4ff; }
+.res { position: absolute; left: 7px; width: 114px; height: 14px; border-radius: 5px; }
+.res i { position: absolute; left: 4px; top: 2px; width: 10px; height: 10px; border-radius: 3px; } .res u { position: absolute; left: 20px; top: 5px; height: 4px; border-radius: 2px; background: rgba(239, 228, 255, 0.6); }
+.one { top: 23px; background: rgba(179, 125, 249, 0.4); }
+.rest { animation-name: rest; }
+@keyframes rest { 0%, 18% { transform: none; opacity: 1; } 28%, 90% { transform: translateY(40px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.act { position: absolute; left: 24px; width: 97px; height: 13px; border-radius: 5px; background: rgba(255, 255, 255, 0.1); }
+.act b { position: absolute; left: 4px; top: 2.500px; width: 8px; height: 8px; border-radius: 50%; } .act u { position: absolute; left: 18px; top: 4.500px; height: 4px; border-radius: 2px; background: #efe4ff; }
+.acts { animation-name: acts; }
+@keyframes acts { 0%, 18% { opacity: 0; transform: translateX(14px); } 28%, 88% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+.sel { position: absolute; left: 22px; top: 38px; width: 101px; height: 17px; border-radius: 7px; box-sizing: border-box; border: 2px solid #b37df9; animation-name: sel; }
+@keyframes sel { 0%, 38% { transform: none; background: transparent; } 46%, 62% { transform: translateY(16px); background: transparent; } 67%, 72% { transform: translateY(16px); background: #9148f0; } 80%, 96% { transform: translateY(16px); background: transparent; } 100% { transform: none; background: transparent; } }
+.new { left: 46px; top: 14px; width: 96px; height: 62px; border: 1.500px solid #6fd3e0; animation-name: new; }
+@keyframes new { 0%, 70% { opacity: 0; transform: scale(0.6); } 78%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.keys { top: 84px; }
+.kt { animation-name: kt; } .kd { animation-name: kd; } .ke { animation-name: ke; }
+@keyframes kt { 0%, 10% { background: rgba(255, 255, 255, 0.14); transform: none; } 15%, 21% { background: #9148f0; transform: translateY(2px); } 28%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+@keyframes kd { 0%, 34% { background: rgba(255, 255, 255, 0.14); transform: none; } 39%, 45% { background: #9148f0; transform: translateY(2px); } 52%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+@keyframes ke { 0%, 60% { background: rgba(255, 255, 255, 0.14); transform: none; } 65%, 72% { background: #9148f0; transform: translateY(2px); } 79%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane box"><i class="field"><b></b></i><i class="res one"><i style="background: #6fd3e0"></i><u style="width: 48px"></u></i>
+  <div class="rest"><i class="res" style="top: 39px"><i style="background: #e8c06a"></i><u style="width: 60px"></u></i><i class="res" style="top: 55px"><i style="background: #7fd99a"></i><u style="width: 42px"></u></i></div>
+  <div class="acts"><i class="sel"></i><i class="act" style="top: 40px"><b style="background: #dcbcff"></b><u style="width: 42px"></u></i><i class="act" style="top: 56px"><b style="background: #6fd3e0"></b><u style="width: 54px"></u></i></div></div>
+  <div class="win new"><i class="sq" style="position: absolute; left: 8px; top: 16px; background: #6fd3e0"></i><i class="line" style="left: 29px; top: 17px; width: 56px"></i><i class="line" style="left: 29px; top: 25px; width: 49px"></i><i class="line" style="left: 29px; top: 33px; width: 52px"></i><i class="line" style="left: 29px; top: 41px; width: 56px"></i></div>
+  <div class="keys"><span class="cap kt">Tab</span><span class="cap kd">↓</span><span class="cap ke">Enter</span></div>
+</div>
+</body>
+</html>

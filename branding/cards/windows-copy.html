@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Keep a copy in view: a window shrinks to a live copy in a corner, stays there on another workspace, and a click brings it back */
+.art { --loop: 4.8s; --poster: 0.5; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.v { left: 24px; top: 14px; width: 102px; height: 76px; border: 1.5px solid #b37df9; transform-origin: 100% 100%; animation-name: v; z-index: 2; }
+@keyframes v { 0%, 12% { transform: none; box-shadow: none; } 28%, 72% { transform: translate(18px, 16px) scale(0.42); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.8); } 88%, 100% { transform: none; box-shadow: none; } }
+.pic { position: absolute; left: 8px; top: 15px; width: 84px; height: 50px; border-radius: 4px; background: rgba(111, 211, 224, 0.3); overflow: hidden; }
+.ball { position: absolute; left: 6px; top: 16px; width: 18px; height: 18px; border-radius: 50%; background: #6fd3e0; animation-name: ball; }
+@keyframes ball { 0% { transform: none; } 25% { transform: translateX(52px); } 50% { transform: none; } 75% { transform: translateX(52px); } 100% { transform: none; } }
+.ws { position: absolute; left: 0; top: 0; width: 320px; height: 112px; animation-name: ws; }
+.ws .win { top: 14px; height: 76px; }
+@keyframes ws { 0%, 32% { transform: none; } 48%, 72% { transform: translateX(-160px); } 88%, 100% { transform: none; } }
+.pointer { left: 118px; top: 84px; z-index: 3; animation-name: click; }
+@keyframes click { 0%, 56% { transform: translate(-40px, 6px); opacity: 0; } 66% { transform: none; opacity: 1; } 70% { transform: scale(0.8); opacity: 1; } 74% { transform: none; opacity: 1; } 82%, 100% { transform: translate(4px, 8px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="ws"><div class="win " style="left: 8px; width: 60px"><i class="line" style="left: 6px; top: 14px; width: 44px"></i><i class="line" style="left: 6px; top: 22px; width: 37px"></i><i class="line" style="left: 6px; top: 30px; width: 43px"></i><i class="line" style="left: 6px; top: 38px; width: 36px"></i><i class="line" style="left: 6px; top: 46px; width: 42px"></i><i class="line" style="left: 6px; top: 54px; width: 44px"></i></div><div class="win " style="left: 74px; width: 68px"><i class="line" style="left: 6px; top: 14px; width: 52px"></i><i class="line" style="left: 6px; top: 22px; width: 45px"></i><i class="line" style="left: 6px; top: 30px; width: 51px"></i><i class="line" style="left: 6px; top: 38px; width: 44px"></i><i class="line" style="left: 6px; top: 46px; width: 50px"></i><i class="line" style="left: 6px; top: 54px; width: 52px"></i></div><div class="win " style="left: 168px; width: 82px"><i class="line" style="left: 6px; top: 14px; width: 66px"></i><i class="line" style="left: 6px; top: 22px; width: 59px"></i><i class="line" style="left: 6px; top: 30px; width: 65px"></i><i class="line" style="left: 6px; top: 38px; width: 58px"></i><i class="line" style="left: 6px; top: 46px; width: 64px"></i><i class="line" style="left: 6px; top: 54px; width: 66px"></i></div><div class="win " style="left: 256px; width: 54px"><i class="line" style="left: 6px; top: 14px; width: 38px"></i><i class="line" style="left: 6px; top: 22px; width: 31px"></i><i class="line" style="left: 6px; top: 30px; width: 37px"></i><i class="line" style="left: 6px; top: 38px; width: 30px"></i><i class="line" style="left: 6px; top: 46px; width: 36px"></i><i class="line" style="left: 6px; top: 54px; width: 38px"></i></div></div>
+<div class="win v"><div class="pic"><i class="ball"></i></div></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

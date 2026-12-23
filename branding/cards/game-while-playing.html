@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* While you play: banners fly into the pill and wait there, and open out when the game ends */
+.art { --loop: 4.8s; --poster: 0.86; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes game { 0%, 62%, 100% { transform: none; opacity: 1; } 72%, 94% { transform: scale(0.7); opacity: 0; } }
+@keyframes car { 0%, 10%, 100% { transform: none; } 24% { transform: translate(24px, -14px); } 36% { transform: translate(40px, 0); } 48% { transform: translate(20px, -14px); } 60%, 92% { transform: none; } }
+@keyframes n0 { 0%, 10%, 100% { transform: translate(50px, 14px); opacity: 0; } 15% { transform: translate(0, 14px); opacity: 1; } 18% { transform: translate(0, 14px); opacity: 1; } 24% { transform: translate(-36px, -7px) scale(0.2); opacity: 0; } }
+@keyframes n1 { 0%, 26%, 100% { transform: translate(50px, 14px); opacity: 0; } 31% { transform: translate(0, 14px); opacity: 1; } 34% { transform: translate(0, 14px); opacity: 1; } 40% { transform: translate(-36px, -7px) scale(0.2); opacity: 0; } }
+@keyframes n2 { 0%, 42%, 100% { transform: translate(50px, 14px); opacity: 0; } 47% { transform: translate(0, 14px); opacity: 1; } 50% { transform: translate(0, 14px); opacity: 1; } 56% { transform: translate(-36px, -7px) scale(0.2); opacity: 0; } }
+@keyframes d0 { 0%, 23%, 100% { transform: scale(0); } 27%, 72% { transform: none; } 76% { transform: scale(0); } }
+@keyframes d1 { 0%, 39%, 100% { transform: scale(0); } 43%, 72% { transform: none; } 76% { transform: scale(0); } }
+@keyframes d2 { 0%, 55%, 100% { transform: scale(0); } 59%, 72% { transform: none; } 76% { transform: scale(0); } }
+@keyframes pill { 0%, 18%, 100% { width: 30px; left: 60px; } 24%, 74% { width: 56px; left: 47px; } 82% { width: 30px; left: 60px; } }
+@keyframes l0 { 0%, 72%, 100% { opacity: 0; transform: translateY(-10px); } 78%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(-10px); } }
+@keyframes l1 { 0%, 75%, 100% { opacity: 0; transform: translateY(-10px); } 81%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(-10px); } }
+@keyframes l2 { 0%, 78%, 100% { opacity: 0; transform: translateY(-10px); } 84%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(-10px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="b" style="left: 4px; top: 4px; width: 142px; height: 104px; background: #241a3a; border-radius: 7px"></i>
+  <div class="pane" style="left: 37px; top: 26px; width: 76px; height: 20px; background: #3b2f55; animation-name: l0"><i class="b" style="left: 6px; top: 4px; width: 11px; height: 11px; background: #e8c06a; border-radius: 3px"></i><i class="line" style="left: 23px; top: 7px; width: 44px"></i></div>
+  <div class="pane" style="left: 37px; top: 50px; width: 76px; height: 20px; background: #3b2f55; animation-name: l1"><i class="b" style="left: 6px; top: 4px; width: 11px; height: 11px; background: #6fd3e0; border-radius: 3px"></i><i class="line" style="left: 23px; top: 7px; width: 44px"></i></div>
+  <div class="pane" style="left: 37px; top: 74px; width: 76px; height: 20px; background: #3b2f55; animation-name: l2"><i class="b" style="left: 6px; top: 4px; width: 11px; height: 11px; background: #7fd99a; border-radius: 3px"></i><i class="line" style="left: 23px; top: 7px; width: 44px"></i></div>
+  <i class="b" style="left: 4px; top: 4px; width: 142px; height: 104px; background: linear-gradient(#2c4f7a, #6b4fa0 70%, #35245c 70%); border-radius: 7px; animation-name: game"><i class="b" style="left: 108px; top: 24px; width: 16px; height: 16px; background: #ffe0b0; border-radius: 8px"></i><i class="b" style="left: 0px; top: 74px; width: 142px; height: 2px; background: #6fd3e0; border-radius: 0px"></i><div class="b" style="left: 24px; top: 50px; width: 30px; height: 30px; animation-name: car"><svg class="b" style="left: 0px; top: 0px; width: 30px; height: 30px" viewBox="0 0 24 24"><path d="M6 6H18C22 6 23.5 19 21 19.5 19 20 17.5 15.5 16 15.5H8C6.5 15.5 5 20 3 19.5 .5 19 2 6 6 6Z" fill="#e8c06a"/><path d="M8 8.5V13M5.8 10.7H10.2" stroke="#1a1226" stroke-width="1.6"/><circle cx="16.5" cy="10.7" r="1.5" fill="#1a1226"/></svg></div></i>
+  <div class="b" style="top: 8px; height: 14px; border-radius: 7px; background: #0f0918; animation-name: pill"><i class="b" style="left: 10px; top: 3.5px; width: 7px; height: 7px; background: #e8c06a; border-radius: 4px; animation-name: d0"></i><i class="b" style="left: 24px; top: 3.5px; width: 7px; height: 7px; background: #6fd3e0; border-radius: 4px; animation-name: d1"></i><i class="b" style="left: 38px; top: 3.5px; width: 7px; height: 7px; background: #7fd99a; border-radius: 4px; animation-name: d2"></i></div>
+  <div class="pane" style="left: 80px; top: 12px; width: 58px; height: 18px; background: #3b2f55; animation-name: n0"><i class="b" style="left: 5px; top: 3px; width: 11px; height: 11px; background: #e8c06a; border-radius: 3px"></i><i class="line" style="left: 21px; top: 6px; width: 28px"></i></div>
+  <div class="pane" style="left: 80px; top: 12px; width: 58px; height: 18px; background: #3b2f55; animation-name: n1"><i class="b" style="left: 5px; top: 3px; width: 11px; height: 11px; background: #6fd3e0; border-radius: 3px"></i><i class="line" style="left: 21px; top: 6px; width: 28px"></i></div>
+  <div class="pane" style="left: 80px; top: 12px; width: 58px; height: 18px; background: #3b2f55; animation-name: n2"><i class="b" style="left: 5px; top: 3px; width: 11px; height: 11px; background: #7fd99a; border-radius: 3px"></i><i class="line" style="left: 21px; top: 6px; width: 28px"></i></div>
+</div>
+</body>
+</html>

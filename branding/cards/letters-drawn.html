@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* How letters are drawn: the same letters sharp, balanced, and fuller, like print */
+.art { --loop: 4.8s; --poster: 0.72; }
+.g { position: absolute; left: 14px; width: 122px; top: 11px; text-align: center; font-size: 50px; line-height: 48px; color: #1a1226; }
+.sharp { animation-name: sharp; }
+@keyframes sharp { 0%, 24% { opacity: 1; } 30%, 93% { opacity: 0; } 99%, 100% { opacity: 1; } }
+.bal { animation-name: bal; }
+@keyframes bal { 0%, 24% { opacity: 0; } 30%, 54% { opacity: 1; } 60%, 100% { opacity: 0; } }
+.print { animation-name: print; }
+@keyframes print { 0%, 54% { opacity: 0; } 60%, 93% { opacity: 1; } 99%, 100% { opacity: 0; } }
+.ring { animation-name: ring; }
+@keyframes ring { 0%, 24% { transform: none; } 30%, 54% { transform: translateX(40px); } 60%, 93% { transform: translateX(80px); } 99%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 14px; top: 8px; width: 122px; height: 62px; border-radius: 8px; background: #efe4ff; box-sizing: border-box; "></div>
+  <div class="g sharp" style="font-weight: 300; ">ag</div>
+  <div class="g bal" style="font-weight: 480; ">ag</div>
+  <div class="g print" style="font-weight: 700; -webkit-text-stroke: 1px #1a1226;">ag</div>
+  <div class="" style="position: absolute; left: 17px; top: 78px; width: 36px; height: 26px; border-radius: 7px; background: #2b2140; box-sizing: border-box; "><span style="position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: 17px; font-weight: 300; color: #efe4ff; ">a</span></div>
+  <div class="" style="position: absolute; left: 57px; top: 78px; width: 36px; height: 26px; border-radius: 7px; background: #2b2140; box-sizing: border-box; "><span style="position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: 17px; font-weight: 480; color: #efe4ff; ">a</span></div>
+  <div class="" style="position: absolute; left: 97px; top: 78px; width: 36px; height: 26px; border-radius: 7px; background: #2b2140; box-sizing: border-box; "><span style="position: absolute; left: 0; right: 0; top: 2px; text-align: center; font-size: 17px; font-weight: 700; color: #efe4ff; -webkit-text-stroke: 0.5px #efe4ff;">a</span></div>
+  <div class="ring" style="position: absolute; left: 17px; top: 78px; width: 36px; height: 26px; border-radius: 7px; background: none; box-sizing: border-box; border: 2px solid #b37df9;"></div>
+</div>
+</body>
+</html>

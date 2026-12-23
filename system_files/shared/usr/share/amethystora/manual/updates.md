@@ -13,18 +13,20 @@ ever half-updated and an update cannot leave the machine unable to start.
 
 [Show me](guide:update-now)
 
-Open **System Updates** from the app grid (or **Check for updates** under **System** in the Amethystora menu, or
-`amethystora-update`) and press **Update now**. It updates the system, the Flatpak apps of the machine and of every
-account signed in, and your Homebrew tools in one go, showing each as it happens. It asks for no password and skips the
-battery, busy-machine and memory checks that hold the automatic updates back. It is the same update the automatic ones
-run, so if one is already under way the window follows it. Closing the window does not stop it.
+Open **System Updates** from the app grid and press **Update now**. It updates the system, the Flatpak apps of the machine
+and of every account signed in, and your Homebrew tools in one go. It asks for no password.
+
+- **Other ways to open it:** **Check for updates** under **System** in the Amethystora menu, or `amethystora-update`.
+- **It does not wait** for the battery, busy-machine and memory checks that hold the automatic updates back.
+- **Closing the window does not stop it.** If an automatic update is already under way, the window follows that one.
 
 ### What System Updates shows
 
-A new system still takes over at the next restart: once one is ready, System Updates says so and offers the restart.
-It shows the version you are running, the one waiting for the restart and the one kept for
-[rolling back](rolling-back.md). It also turns automatic updates off or on, which asks for an administrator's password.
-**Release notes** opens them on GitHub; **Check again** looks once more when everything is up to date.
+- **The restart**, once a new system is ready: it takes over only then.
+- **Three versions**: the one you are running, the one waiting for the restart and the one kept for
+  [rolling back](rolling-back.md).
+- **Automatic updates**, off or on, which asks for an administrator's password.
+- **Release notes**, on GitHub, and **Check again**, which looks once more when everything is up to date.
 
 ### Containers
 
@@ -34,10 +36,12 @@ after the rest, under **Containers**. One that fails says so there, with
 
 ### When an update stops
 
-An update that does not finish says which part stopped; the rest is still up to date. **Try again** starts it once more,
-and an automatic one tries again by itself a minute later. If a new system is ready anyway, **Restart now** is still
-offered, and with the [AI agent](ai-agent.md) on, **Ask the agent why** has it look into it. **What the updater said**
-shows administrators the updater's messages, with the `journalctl` command for all of them.
+An update that does not finish says which part stopped; the rest is still up to date. An automatic one tries again by itself
+a minute later.
+
+- **Try again** starts it once more. If a new system is ready anyway, **Restart now** is still offered.
+- **Ask the agent why**, with the [AI agent](ai-agent.md) on, has it look into it.
+- **What the updater said** shows administrators the updater's messages, with the `journalctl` command for all of them.
 
 ### In a terminal
 
@@ -71,34 +75,40 @@ and opens System Updates. With them on, nothing is said: they install it themsel
 
 ### What the look sends
 
-It asks `ghcr.io` for the image and, only when packages were layered, Fedora's mirrors for their lists. On a connection
-that counts data ([saving data](#saving-data)) the daily look waits for another; **Check now** looks anyway.
-`ame update check off` stops it, and it is listed with the rest of what the machine sends by itself
-(`ame security sends`). A [sealed](streams.md#sealed-images) machine does not look: its updates show once they are
-ready for the restart.
+It asks `ghcr.io` for the image and, only when packages were layered, Fedora's mirrors for their lists. It is listed with
+the rest of what the machine sends by itself (`ame security sends`), and `ame update check off` stops it.
+
+On a connection that counts data ([saving data](#saving-data)) the daily look waits for another; **Check now** looks anyway.
+A [sealed](streams.md#sealed-images) machine does not look: its updates show once they are ready for the restart.
 
 ### bootc, rpm-ostree and the kernel's arguments
 
 `ame update` updates with `bootc`, or with `rpm-ostree` on a machine with layered packages, which `bootc` cannot update,
 as the automatic updates do.
 
-An update can also change the kernel's arguments (`/usr/lib/bootc/kargs.d` in the image). `bootc` applies them as it
-stages the update; `rpm-ostree` leaves them out, so on a machine with layered packages Amethystora gives the staged
-update the image's arguments right after staging and again just before the restart: what the new image adds is added,
-what it drops is taken off, and your own stay. `/usr/libexec/amethystora-kargs status` says whether the waiting update
-has them. Such an update always takes a full restart. A machine updated with `rpm-ostree` before this got the arguments
-it was missing once, at the first start after the update that brought it, except one you turned off with
-`ame security kernel-args` and kernel lockdown, which stays as `ame security lockdown` left it.
+An update can also change the kernel's arguments (`/usr/lib/bootc/kargs.d` in the image). `bootc` applies them as it stages
+the update. `rpm-ostree` leaves them out, so on a machine with layered packages Amethystora does it, right after staging and
+again just before the restart:
+
+- What the new image adds is added, what it drops is taken off, and your own stay.
+- `/usr/libexec/amethystora-kargs status` says whether the waiting update has them.
+- Such an update always takes a full restart.
+- A machine updated with `rpm-ostree` before this got the arguments it was missing once, except one you turned off with
+  `ame security kernel-args` and kernel lockdown, which stays as `ame security lockdown` left it.
 
 ## Saving data
 
 On a connection that counts data (a phone's hotspot, mobile broadband, or a network marked **Metered connection** in
-Settings), the big downloads wait for one that does not: the automatic system update with your apps and Homebrew tools,
-the daily upgrade of your containers, and a backup over the network. A backup to a disk of this computer still runs.
-Nothing waits longer than a week; after that it runs on any connection.
+Settings), the big downloads wait for one that does not. Nothing waits longer than a week; after that it runs on any
+connection.
 
-Meanwhile the clock in the top bar says **Saving data**, and its card lists what waits and since when. **Update anyway**
-opens System Updates and updates now, as **Update now** and **Back up now** always do, whatever the connection.
+![Big downloads wait for Wi-Fi](media/saving-data.webm)
+
+- **What waits:** the automatic system update with your apps and Homebrew tools, the daily upgrade of your containers, and a
+  backup over the network. A backup to a disk of this computer still runs.
+- **The clock in the top bar says Saving data** meanwhile, and its card lists what waits and since when. **Update anyway**
+  opens System Updates and updates now.
+- **Update now** and **Back up now** always run, whatever the connection.
 
 - `ame desktop saving-data off` keeps the pill quiet about it; the updates still wait.
 - To have a connection count as unlimited, turn **Metered connection** off for it in Settings, under Wi-Fi or Network.
@@ -111,11 +121,14 @@ publish it, and the **Firmware** section of **Updates** lists each device that h
 
 ### Installing firmware
 
-A notification says so once per new release and opens **Updates**. Updates its maker marks as important for security
-are marked **Important**, and the [security report](security.md#see-where-you-stand)'s **Firmware updates** check names
-them too. **Update firmware…** installs in a terminal, where fwupd says what it will do and asks before it restarts the
-machine; **Check now** asks LVFS again. Firmware for the UEFI firmware itself is written at the next restart: leave the
-machine plugged in until it has started again.
+A notification says so once per new release and opens **Updates**. Updates its maker marks as important for security are
+marked **Important**, and the [security report](security.md#see-where-you-stand)'s **Firmware updates** check names them too.
+
+![A device's firmware, then a restart](media/firmware-update.webm)
+
+**Update firmware…** installs in a terminal, where fwupd says what it will do and asks before it restarts the machine;
+**Check now** asks LVFS again. Firmware for the UEFI firmware itself is written at the next restart: **leave the machine
+plugged in until it has started again**.
 
 ```bash
 fwupdmgr get-updates      # what there is
@@ -139,11 +152,14 @@ get is mostly up to its maker. Two findings ask for something to be done:
 
 ## What's new
 
-The first time you log in after an update, the clock in the top bar says **Updated · what's new** for a minute. Click
-it for the first three things the updates since your last version brought, even if you skipped a few, and **Read it
-all** for [What's new](whats-new.md) in this Manual. It is said once per update, and not at all for an update with
-nothing new to notice, a new account's first version, or a machine started on an older version (after a rollback).
+The first time you log in after an update, the clock in the top bar says **Updated · what's new** for a minute. Click it for
+the first three things the updates since your last version brought, and **Read it all** for [What's new](whats-new.md) in
+this Manual.
 
-The page is written when the image is built, from the new features of the stream's last few builds, so it is always
-about the version you are running; it is in English only. `ame desktop whats-new off` keeps the pill quiet after
-updates; the page stays in the Manual.
+![What the update brought](media/whats-new-pill.webm)
+
+It is said once per update, even if you skipped a few, and not at all for an update with nothing new to notice, a new
+account's first version, or a machine started on an older version (after a rollback).
+
+The page is always about the version you are running, and in English only. `ame desktop whats-new off` keeps the pill quiet
+after updates; the page stays in the Manual.

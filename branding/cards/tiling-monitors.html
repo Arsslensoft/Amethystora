@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Several monitors: the pointer crosses to the other monitor, and that one becomes the one you work on */
+.art { --loop: 4s; --poster: 0.5; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.mon { position: absolute; top: 18px; width: 66px; height: 56px; box-sizing: border-box; border-radius: 5px; background: #120c1c; border: 2px solid rgba(255, 255, 255, 0.22); overflow: hidden; }
+.mon .win { top: 10px; height: 36px; }
+.foot { position: absolute; top: 74px; width: 14px; height: 9px; background: rgba(255, 255, 255, 0.2); }
+.foot::after { content: ""; position: absolute; left: -8px; top: 8px; width: 30px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+.a { left: 6px; animation-name: a; } .b { left: 78px; animation-name: b; }
+.a .on { animation-name: fa; } .b .on { animation-name: fb; }
+@keyframes a { 0%, 28% { border-color: #b37df9; } 36%, 78% { border-color: rgba(255, 255, 255, 0.22); } 86%, 100% { border-color: #b37df9; } }
+@keyframes b { 0%, 28% { border-color: rgba(255, 255, 255, 0.22); } 36%, 78% { border-color: #b37df9; } 86%, 100% { border-color: rgba(255, 255, 255, 0.22); } }
+@keyframes fa { 0%, 28% { border-color: #b37df9; background: #46326b; } 36%, 78% { border-color: rgba(255, 255, 255, 0.16); background: #2b2140; } 86%, 100% { border-color: #b37df9; background: #46326b; } }
+@keyframes fb { 0%, 28% { border-color: rgba(255, 255, 255, 0.16); background: #2b2140; } 36%, 78% { border-color: #b37df9; background: #46326b; } 86%, 100% { border-color: rgba(255, 255, 255, 0.16); background: #2b2140; } }
+.pointer { left: 34px; top: 46px; animation-name: go; }
+@keyframes go { 0%, 14% { transform: none; } 44%, 64% { transform: translate(72px, 4px); } 94%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+<i class="foot" style="left: 32px"></i><i class="foot" style="left: 104px"></i>
+<div class="mon a"><div class="win " style="left: -14px; width: 24px"></div><div class="win on" style="left: 14px; width: 34px"><i class="line" style="left: 6px; top: 14px; width: 20px"></i><i class="line" style="left: 6px; top: 22px; width: 13px"></i></div><div class="win " style="left: 52px; width: 24px"></div></div>
+<div class="mon b"><div class="win " style="left: 6px; width: 22px"></div><div class="win on" style="left: 32px; width: 24px"><i class="line" style="left: 6px; top: 14px; width: 12px"></i><i class="line" style="left: 6px; top: 22px; width: 5px"></i></div></div>
+<svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

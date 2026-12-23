@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Diagnose a problem: an app crashes, the agent reads down the log, finds the line, and brings the cause */
+.art { --loop: 4.6s; --poster: 0.86; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes win { 0%, 6%, 100% { transform: none; border-color: rgba(255, 255, 255, 0.16); } 9% { transform: translateX(-3px); border-color: #ff6b81; } 12% { transform: translateX(3px); border-color: #ff6b81; } 15%, 92% { transform: none; border-color: #ff6b81; } 98% { transform: none; border-color: rgba(255, 255, 255, 0.16); } }
+@keyframes bad { 0%, 8%, 100% { transform: scale(0); } 14%, 92% { transform: none; } 98% { transform: scale(0); } }
+@keyframes lens { 0%, 18%, 100% { transform: translateY(0); opacity: 0; } 24% { transform: translateY(0); opacity: 1; } 52% { transform: translateY(47px); opacity: 1; } 62%, 92% { transform: translateY(30px); opacity: 1; } 98% { transform: translateY(30px); opacity: 0; } }
+@keyframes hit { 0%, 60%, 100% { background: rgba(239, 228, 255, 0.35); } 65%, 92% { background: #ff6b81; } 98% { background: rgba(239, 228, 255, 0.35); } }
+@keyframes ans { 0%, 70%, 100% { opacity: 0; transform: translateY(8px); } 76%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(8px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 6px; top: 10px; width: 46px; height: 42px; animation-name: win"><i class="b" style="left: 17px; top: 16px; width: 14px; height: 14px; background: transparent; border-radius: 8px"></i><i class="b" style="left: 13px; top: 14px; width: 20px; height: 20px; background: #c8405a; border-radius: 20px; animation-name: bad"><svg class="b" style="left: 4.4px; top: 4.4px; width: 11.2px; height: 11.2px" viewBox="0 0 24 24"><path d="M12 3V14" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/><circle cx="12" cy="20.5" r="2.6" fill="#fff"/></svg></i></div>
+  <div class="win" style="left: 62px; top: 10px; width: 82px; height: 92px"><i class="line" style="left: 9px; top: 14px; width: 54px"></i><i class="line" style="left: 9px; top: 23px; width: 40px"></i><i class="line" style="left: 9px; top: 32px; width: 60px"></i><i class="line" style="left: 9px; top: 41px; width: 46px"></i><i class="line" style="left: 9px; top: 50px; width: 52px"></i><i class="line" style="left: 9px; top: 59px; width: 36px; animation-name: hit"></i><i class="line" style="left: 9px; top: 68px; width: 58px"></i><i class="line" style="left: 9px; top: 77px; width: 44px"></i></div>
+  <svg class="b" style="left: 112px; top: 20px; width: 24px; height: 24px; animation-name: lens" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" fill="rgba(111,211,224,.2)" stroke="#6fd3e0" stroke-width="3"/><path d="M15.5 15.5L22 22" stroke="#6fd3e0" stroke-width="3.5" stroke-linecap="round"/></svg>
+  <div class="pane" style="left: 4px; top: 64px; width: 54px; height: 34px; background: #3b2f55; animation-name: ans"><svg class="b" style="left: 5px; top: 5px; width: 12px; height: 12px" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#dcbcff"/></svg><i class="line" style="left: 22px; top: 9px; width: 24px; background: #ff6b81"></i><i class="line" style="left: 8px; top: 21px; width: 38px; background: #7fd99a"></i></div>
+</div>
+</body>
+</html>

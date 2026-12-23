@@ -32,11 +32,13 @@ The ISOs install `stable`. [Updates](streams.md#switching-streams-and-images) sh
 
 ## Sealed images
 
-A sealed image starts only if every file of the system is exactly what was signed. Its kernel, the
-kernel's settings and the digest of all its files are one signed file, which Secure Boot checks, and each
-file is checked against that digest whenever it is read: a changed file cannot be read at all.
-[Updates](streams.md#sealed-images) explains what that changes. Sealed images are new and experimental,
-offered beside the regular images rather than instead of them.
+A sealed image starts only if every file of the system is exactly what was signed. A changed file cannot be read at all.
+Sealed images are new and experimental, offered beside the regular images rather than instead of them.
+
+![One changed file, and it is refused](media/sealed-image.webm)
+
+The kernel, its settings and the digest of all the system's files are one signed file, which Secure Boot checks; each file
+is checked against that digest whenever it is read. [Updates](streams.md#sealed-images) explains what that changes.
 
 ### Before you choose one
 
@@ -51,16 +53,15 @@ offered beside the regular images rather than instead of them.
 
 ### Installing one
 
-Start the live ISO, [amethystora.iso](https://download.amethystora.org/amethystora.iso), and open
-**Install Amethystora, sealed (experimental)** from the app grid. It asks which image and which disk, then
-for a disk passphrase: a sealed system is always encrypted, since the seal covers the system's files and
-not yours. The passphrase is typed before the system starts, on a US (QWERTY) keyboard layout whatever
-yours is, so choose one whose characters are where you expect them on that layout.
+1. Start the live ISO, [amethystora.iso](https://download.amethystora.org/amethystora.iso), and open
+   **Install Amethystora, sealed (experimental)** from the app grid.
+2. Choose the image and the disk, then a disk passphrase. A sealed system is always encrypted, since the seal covers the
+   system's files and not yours. **You type the passphrase on a US (QWERTY) keyboard layout** whatever yours is, before the
+   system starts, so choose one whose characters are where you expect them on that layout.
+3. The next start begins with the blue MOK manager, which asks you to trust Amethystora's key: choose
+   **Enroll MOK**, **Continue** and **Yes**, type `amethystora` and choose **Reboot**.
+4. Then comes the disk passphrase, and the first start's setup creates your account.
 
-The next start begins with the blue MOK manager, which asks you to trust Amethystora's key: choose
-**Enroll MOK**, **Continue** and **Yes**, type `amethystora` and choose **Reboot**. Then comes the disk
-passphrase, and the first start's setup creates your account.
-
-The sealed images are the regular four, tagged `stable-sealed`:
+The sealed images are the regular six, tagged `stable-sealed`:
 `ghcr.io/arsslensoft/amethystora:stable-sealed`, `ghcr.io/arsslensoft/amethystora-dx:stable-sealed`, and
-the same for the two NVIDIA images.
+the same for the four NVIDIA images.

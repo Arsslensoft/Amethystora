@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Snapshots on another drive: each one is taken here, then sent to the second drive, where they pile up */
+.art { --loop: 4.4s; --poster: 0.75; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.n1 { animation-name: n1; }
+@keyframes n1 { 0% { transform: translate(0px, -26px); opacity: 0; } 8%, 14% { transform: translate(0px, 0px); opacity: 1; } 28%, 92% { transform: translate(76px, 0px); opacity: 1; } 98%, 100% { transform: translate(76px, 0px); opacity: 0; } }
+.n2 { animation-name: n2; }
+@keyframes n2 { 0%, 30% { transform: translate(0px, -26px); opacity: 0; } 38%, 44% { transform: translate(0px, 0px); opacity: 1; } 58%, 92% { transform: translate(76px, -13px); opacity: 1; } 98%, 100% { transform: translate(76px, -13px); opacity: 0; } }
+.n3 { animation-name: n3; }
+@keyframes n3 { 0%, 60% { transform: translate(0px, -26px); opacity: 0; } 68%, 92% { transform: translate(0px, 0px); opacity: 1; } 98%, 100% { transform: translate(0px, 0px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(37 88)"><rect x="-28" y="-12" width="56" height="24" rx="4" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="-24" y="4" width="40" height="3" rx="1.5" fill="rgba(255,255,255,0.2)"/><circle cx="22" cy="5.5" r="2" fill="#7fd99a"/></g>
+  <g transform="translate(113 88)"><rect x="-28" y="-12" width="56" height="24" rx="4" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="-24" y="4" width="40" height="3" rx="1.5" fill="rgba(255,255,255,0.2)"/><circle cx="22" cy="5.5" r="2" fill="#6fd3e0"/></g>
+  <path d="M60 44H88M82 38L88 44L82 50" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="n1"><rect x="20" y="62" width="34" height="11" rx="3" fill="#dcbcff"/><circle cx="27" cy="67.5" r="2.6" fill="#1a1226"/><path d="M33 67.500H48" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="n2"><rect x="20" y="62" width="34" height="11" rx="3" fill="#b37df9"/><circle cx="27" cy="67.5" r="2.6" fill="#1a1226"/><path d="M33 67.500H48" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="n3"><rect x="20" y="62" width="34" height="11" rx="3" fill="#6fd3e0"/><circle cx="27" cy="67.5" r="2.6" fill="#1a1226"/><path d="M33 67.500H48" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <circle cx="37" cy="22" r="10" fill="none" stroke="#e8c06a" stroke-width="2.6"/>
+  <path d="M37 16V22L41 25" fill="none" stroke="#e8c06a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</div>
+</body>
+</html>

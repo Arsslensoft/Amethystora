@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A flat battery: a countdown while the charge is red, the computer closes, and at the next start the pill brings the apps back */
+.art { --loop: 5.4s; --poster: 0.24; }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 18px; background: rgba(255, 255, 255, 0.07); }
+.a { left: 8px; top: 26px; width: 62px; height: 76px; animation-name: apps; } .b { left: 78px; top: 26px; width: 64px; height: 76px; animation-name: apps; }
+@keyframes apps { 0%, 42% { opacity: 1; transform: none; } 48%, 78% { opacity: 0; transform: scale(0.8); } 86%, 100% { opacity: 1; transform: none; } }
+.ask { left: 31px; top: 32px; width: 88px; height: 48px; background: #33264d; animation-name: ask; }
+@keyframes ask { 0%, 4% { opacity: 0; transform: translateY(-8px); } 10%, 40% { opacity: 1; transform: none; } 46%, 98% { opacity: 0; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+.ask svg { position: absolute; left: 0; top: 0; }
+.left { animation-name: left; animation-timing-function: linear; }
+@keyframes left { 0%, 10% { stroke-dashoffset: 0; } 40%, 100% { stroke-dashoffset: 82; } }
+.off { position: absolute; inset: 0; background: #07040c; animation-name: off; }
+@keyframes off { 0%, 40% { opacity: 0; } 46%, 58% { opacity: 1; } 64%, 100% { opacity: 0; } }
+.pill { position: absolute; left: 57px; top: 3px; width: 36px; height: 12px; border-radius: 7px; background: #3b2a5c; overflow: hidden; animation-name: pill; }
+@keyframes pill { 0%, 62% { left: 57px; width: 36px; } 68%, 82% { left: 41px; width: 68px; } 90%, 100% { left: 57px; width: 36px; } }
+.pill i { position: absolute; left: 7px; top: 4px; width: 26px; height: 4px; border-radius: 2px; background: #efe4ff; animation-name: said; } .pill b { position: absolute; right: 4px; top: 2.5px; width: 22px; height: 7px; border-radius: 4px; background: #b37df9; animation-name: said; }
+@keyframes said { 0%, 64% { opacity: 0; } 69%, 80% { opacity: 1; } 87%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div>
+  <div class="win a"><i class="line" style="left: 7px; top: 15px; width: 46px"></i><i class="line" style="left: 7px; top: 23px; width: 39px"></i><i class="line" style="left: 7px; top: 31px; width: 42px"></i><i class="line" style="left: 7px; top: 39px; width: 46px"></i><i class="line" style="left: 7px; top: 47px; width: 39px"></i><i class="line" style="left: 7px; top: 55px; width: 42px"></i></div><div class="win b"><i class="sq" style="position: absolute; left: 8px; top: 16px; background: #e8c06a"></i><i class="sq" style="position: absolute; left: 30px; top: 16px; background: #6fd3e0"></i><i class="line" style="left: 8px; top: 40px; width: 46px"></i><i class="line" style="left: 8px; top: 48px; width: 39px"></i><i class="line" style="left: 8px; top: 56px; width: 42px"></i></div>
+  <div class="pane ask"><svg width="86" height="46" fill="none" stroke-width="3"><rect x="10" y="14" width="34" height="18" rx="4" stroke="#efe4ff" stroke-width="2"/><rect x="46" y="19.5" width="3" height="7" rx="1.5" fill="#efe4ff"/><rect x="13" y="17" width="5" height="12" rx="1.5" fill="#ff6b81"/><circle cx="66" cy="23" r="13" stroke="rgba(255,255,255,0.18)"/><circle class="left" cx="66" cy="23" r="13" stroke="#ff6b81" stroke-dasharray="82" transform="rotate(-90 66 23)"/></svg></div>
+  <i class="pill"><i></i><b></b></i><i class="off"></i>
+</div>
+</body>
+</html>

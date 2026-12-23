@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A missing command: it is not here, and the terminal lists the places it can come from */
+.art { --loop: 4.2s; --poster: 0.76; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes type { 0%, 6%, 100% { width: 0; } 24%, 92% { width: 44px; } }
+@keyframes x { 0%, 28%, 100% { transform: scale(0); } 34% { transform: scale(1.25); } 38%, 92% { transform: none; } 98% { transform: scale(0); } }
+@keyframes r0 { 0%, 42%, 100% { opacity: 0; transform: translateY(8px); } 48%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(8px); } }
+@keyframes r1 { 0%, 50%, 100% { opacity: 0; transform: translateY(8px); } 56%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(8px); } }
+@keyframes r2 { 0%, 58%, 100% { opacity: 0; transform: translateY(8px); } 64%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: translateY(8px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 10px; top: 8px; width: 130px; height: 96px"><svg class="b" style="left: 9px; top: 15px; width: 9px; height: 9px" viewBox="0 0 24 24"><path d="M6 3L18 12 6 21" fill="none" stroke="#7fd99a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="b" style="left: 22px; top: 16px; height: 7px; overflow: hidden; border-radius: 3px; animation-name: type"><i class="b" style="left: 0; top: 0; width: 44px; height: 7px; border-radius: 3px; background: #efe4ff"></i></div><i class="b" style="left: 72px; top: 12px; width: 15px; height: 15px; background: #c8405a; border-radius: 15px; animation-name: x"><svg class="b" style="left: 3.3px; top: 3.3px; width: 8.4px; height: 8.4px" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></i><div class="b" style="left: 14px; top: 34px; width: 100px; height: 15px; animation-name: r0"><div class="b" style="left: 0px; top: 0px; width: 15px; height: 15px; border: 1.5px dashed #b37df9; border-radius: 4px"></div><i class="line" style="left: 24px; top: 5px; width: 60px; background: rgba(239, 228, 255, 0.55)"></i></div><div class="b" style="left: 14px; top: 54px; width: 100px; height: 15px; animation-name: r1"><i class="b" style="left: 0px; top: 0px; width: 15px; height: 15px; background: #e8c06a; border-radius: 4px"></i><i class="b" style="left: 6px; top: 0px; width: 3px; height: 15px; background: rgba(0, 0, 0, 0.2); border-radius: 0px"></i><i class="line" style="left: 24px; top: 5px; width: 76px; background: rgba(239, 228, 255, 0.55)"></i></div><div class="b" style="left: 14px; top: 74px; width: 100px; height: 15px; animation-name: r2"><i class="b" style="left: 0px; top: 0px; width: 15px; height: 15px; background: #6fd3e0; border-radius: 5px"></i><i class="line" style="left: 24px; top: 5px; width: 50px; background: rgba(239, 228, 255, 0.55)"></i></div></div>
+</div>
+</body>
+</html>

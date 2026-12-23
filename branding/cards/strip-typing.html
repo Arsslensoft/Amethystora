@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* No window steals your typing: words go on being typed while a new window takes its place beside, and the pill offers it */
+.art { --loop: 4s; --poster: 0.62; }
+.a { left: 12px; top: 30px; width: 84px; height: 72px; border: 1.5px solid #b37df9; }
+.b { left: 102px; top: 30px; width: 60px; height: 72px; animation-name: arrive; }
+.t { position: absolute; left: 8px; height: 4px; border-radius: 2px; background: #efe4ff; animation-timing-function: linear; }
+.t1 { top: 16px; animation-name: t1; } .t2 { top: 26px; animation-name: t2; } .t3 { top: 36px; animation-name: t3; }
+@keyframes t1 { 0%, 4% { width: 0; } 28%, 94% { width: 66px; } 100% { width: 0; } }
+@keyframes t2 { 0%, 28% { width: 0; } 54%, 94% { width: 58px; } 100% { width: 0; } }
+@keyframes t3 { 0%, 54% { width: 0; } 82%, 94% { width: 62px; } 100% { width: 0; } }
+@keyframes arrive { 0%, 30% { transform: translateX(56px); opacity: 0; } 42%, 92% { transform: none; opacity: 1; } 100% { transform: translateX(56px); opacity: 0; } }
+.pill { position: absolute; left: 57px; top: 7px; width: 36px; height: 15px; border-radius: 8px; background: #3b2a5c; overflow: hidden; animation-name: pill; }
+.pill b { position: absolute; right: 5px; top: 4px; width: 20px; height: 7px; border-radius: 4px; background: #b37df9; animation-name: show; }
+.pill i { position: absolute; left: 8px; top: 5.5px; width: 34px; height: 4px; border-radius: 2px; background: #efe4ff; animation-name: show; }
+@keyframes pill { 0%, 40% { left: 57px; width: 36px; } 50%, 88% { left: 35px; width: 80px; } 98%, 100% { left: 57px; width: 36px; } }
+@keyframes show { 0%, 44% { opacity: 0; } 52%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pill"><i></i><b></b></div>
+  <div class="win a"><i class="t t1"></i><i class="t t2"></i><i class="t t3"></i></div>
+  <div class="win b"><i class="line" style="left: 6px; top: 14px; width: 40px"></i><i class="line" style="left: 6px; top: 22px; width: 33px"></i><i class="line" style="left: 6px; top: 30px; width: 39px"></i><i class="line" style="left: 6px; top: 38px; width: 32px"></i></div>
+</div>
+</body>
+</html>

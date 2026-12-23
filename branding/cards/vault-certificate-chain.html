@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The computer's root vouches for your CA, which vouches for the certificate that signs a document */
+.art { --loop: 4s; --poster: 0.74; }
+.m { position: absolute; top: 34px; width: 30px; height: 40px; }
+.m1 { animation-name: m1; } .m2 { animation-name: m2; }
+@keyframes m1 { 0%, 4% { transform: scale(0.8); opacity: 0.35; } 10%, 92% { transform: none; opacity: 1; } 100% { transform: scale(0.8); opacity: 0.35; } }
+@keyframes m2 { 0%, 26% { transform: scale(0.8); opacity: 0.35; } 34%, 92% { transform: none; opacity: 1; } 100% { transform: scale(0.8); opacity: 0.35; } }
+.l { position: absolute; top: 47px; height: 3px; width: 18px; border-radius: 2px; background: #dcbcff; transform-origin: left; }
+.l1 { left: 38px; animation-name: l1; } .l2 { left: 88px; animation-name: l2; }
+@keyframes l1 { 0%, 14% { transform: scaleX(0); } 24%, 92% { transform: scaleX(1); } 98%, 100% { transform: scaleX(0); } }
+@keyframes l2 { 0%, 38% { transform: scaleX(0); } 48%, 92% { transform: scaleX(1); } 98%, 100% { transform: scaleX(0); } }
+.d { left: 108px; top: 28px; width: 36px; height: 48px; animation-name: d; }
+@keyframes d { 0%, 46% { border-color: rgba(255, 255, 255, 0.2); } 54%, 92% { border-color: #7fd99a; } 100% { border-color: rgba(255, 255, 255, 0.2); } }
+.tick { position: absolute; left: 16px; top: 28px; width: 18px; animation-name: tk; }
+@keyframes tk { 0%, 50% { transform: scale(0); } 58% { transform: scale(1.2); } 62%, 92% { transform: scale(1); } 98%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<svg class="m m1" style="left: 6px" viewBox="0 0 30 40"><path d="M9 22L7 38 15 33 23 38 21 22" fill="#e8c06a" opacity=".6"/><circle cx="15" cy="14" r="12" fill="#2b2140" stroke="#e8c06a" stroke-width="3.5"/><circle cx="15" cy="14" r="5" fill="#e8c06a"/></svg><svg class="m m2" style="left: 56px" viewBox="0 0 30 40"><path d="M9 22L7 38 15 33 23 38 21 22" fill="#b37df9" opacity=".6"/><circle cx="15" cy="14" r="12" fill="#2b2140" stroke="#b37df9" stroke-width="3.5"/><circle cx="15" cy="14" r="5" fill="#b37df9"/></svg><i class="l l1"></i><i class="l l2"></i><div class="pane d"><i class="line" style="left: 7px; top: 8px; width: 20px"></i><i class="line" style="left: 7px; top: 15px; width: 16px"></i><i class="line" style="left: 7px; top: 22px; width: 20px"></i><svg class="tick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5L8.8 13.6 14.5 7" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+</body>
+</html>

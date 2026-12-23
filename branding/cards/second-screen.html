@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Another screen from what you have: the code is typed on an old laptop, and a window crosses over onto it */
+.art { --loop: 4.8s; --poster: 0.66; }
+.s { position: absolute; top: 18px; width: 66px; height: 48px; border-radius: 6px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.l { left: 6px; } .r { left: 78px; animation-name: r; }
+@keyframes r { 0%, 34% { background: #1f1730; border-color: rgba(255, 255, 255, 0.25); } 44%, 90% { background: #46306e; border-color: #7fd99a; } 98%, 100% { background: #1f1730; border-color: rgba(255, 255, 255, 0.25); } }
+.l { background: #46306e; }
+.ba { position: absolute; left: 73px; top: 68px; width: 76px; height: 5px; border-radius: 0 0 5px 5px; background: rgba(255, 255, 255, 0.25); }
+.st { position: absolute; left: 34px; top: 66px; width: 10px; height: 10px; background: rgba(255, 255, 255, 0.25); }
+.ft { position: absolute; left: 24px; top: 75px; width: 30px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.cd { position: absolute; top: 38px; display: flex; gap: 3px; }
+.cd i { width: 7px; height: 9px; border-radius: 2px; background: #e8c06a; }
+.ca { left: 15px; animation-name: ca; }
+@keyframes ca { 0%, 2% { opacity: 0; } 6%, 34% { opacity: 1; } 38%, 100% { opacity: 0; } }
+.k0 { animation-name: k0; }
+@keyframes k0 { 0%, 10% { opacity: 0; transform: scale(0); } 13%, 34% { opacity: 1; transform: none; } 37%, 100% { opacity: 0; transform: scale(0); } }
+.k1 { animation-name: k1; }
+@keyframes k1 { 0%, 15% { opacity: 0; transform: scale(0); } 18%, 34% { opacity: 1; transform: none; } 37%, 100% { opacity: 0; transform: scale(0); } }
+.k2 { animation-name: k2; }
+@keyframes k2 { 0%, 20% { opacity: 0; transform: scale(0); } 23%, 34% { opacity: 1; transform: none; } 37%, 100% { opacity: 0; transform: scale(0); } }
+.k3 { animation-name: k3; }
+@keyframes k3 { 0%, 25% { opacity: 0; transform: scale(0); } 28%, 34% { opacity: 1; transform: none; } 37%, 100% { opacity: 0; transform: scale(0); } }
+.k4 { animation-name: k4; }
+@keyframes k4 { 0%, 30% { opacity: 0; transform: scale(0); } 33%, 34% { opacity: 1; transform: none; } 37%, 100% { opacity: 0; transform: scale(0); } }
+.w { left: 16px; top: 28px; width: 34px; height: 28px; background: #2b2140; border-color: #b37df9; animation-name: w; }
+@keyframes w { 0%, 42% { opacity: 0; transform: none; } 48%, 52% { opacity: 1; transform: none; } 70%, 90% { opacity: 1; transform: translateX(78px); } 97%, 100% { opacity: 0; transform: translateX(78px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="s l"></div><i class="st"></i><i class="ft"></i><div class="s r"></div><i class="ba"></i>
+<div class="cd ca"><i></i><i></i><i></i><i></i><i></i></div><div class="cd" style="left: 88px"><i class="k0"></i><i class="k1"></i><i class="k2"></i><i class="k3"></i><i class="k4"></i></div>
+<div class="win w"><i class="line" style="left: 5px; top: 12px; width: 22px"></i><i class="line" style="left: 5px; top: 19px; width: 18.48px"></i></div>
+</div>
+</body>
+</html>

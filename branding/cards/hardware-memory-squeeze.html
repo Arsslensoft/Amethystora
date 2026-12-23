@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Memory fills up; what is not used is squeezed small, and a new program fits */
+.art { --loop: 4.4s; --poster: 0.66; }
+.ram { position: absolute; left: 9px; top: 30px; width: 132px; height: 50px; border-radius: 7px; border: 2px solid rgba(255, 255, 255, 0.3); box-sizing: border-box; background: #2b2140; }
+.pin { position: absolute; top: 80px; width: 6px; height: 7px; background: #e8c06a; border-radius: 0 0 2px 2px; opacity: 0.8; }
+.k { position: absolute; top: 36px; width: 26px; height: 38px; border-radius: 5px; }
+.a { left: 15px; background: #9148f0; }
+.u1 { left: 45px; background: #dcbcff; transform-origin: 0 50%; animation-name: u1; }
+.u2 { left: 75px; background: #6fd3e0; transform-origin: 0 50%; animation-name: u2; }
+@keyframes u1 { 0%, 16% { transform: none; opacity: 0.55; } 32%, 90% { transform: scaleX(0.31); opacity: 1; } 99%, 100% { transform: none; opacity: 0.55; } }
+@keyframes u2 { 0%, 20% { transform: none; opacity: 0.55; } 36%, 90% { transform: translateX(-19px) scaleX(0.31); opacity: 1; } 99%, 100% { transform: none; opacity: 0.55; } }
+.r { left: 105px; width: 30px; background: #9148f0; animation-name: r; }
+@keyframes r { 0%, 38% { transform: none; } 46%, 88% { transform: translateX(-36px); } 97%, 100% { transform: none; } }
+.n { left: 105px; width: 30px; background: #e8c06a; animation-name: n; }
+@keyframes n { 0%, 44% { transform: translateY(-74px); } 58%, 84% { transform: none; } 92%, 100% { transform: translateY(-74px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="ram"></div><i class="pin" style="left: 18px"></i><i class="pin" style="left: 30px"></i><i class="pin" style="left: 42px"></i><i class="pin" style="left: 54px"></i><i class="pin" style="left: 66px"></i><i class="pin" style="left: 78px"></i><i class="pin" style="left: 90px"></i><i class="pin" style="left: 102px"></i><i class="pin" style="left: 114px"></i><i class="pin" style="left: 126px"></i><i class="k a"></i><i class="k u1"></i><i class="k u2"></i><i class="k r"></i><i class="k n"></i>
+</div>
+</body>
+</html>

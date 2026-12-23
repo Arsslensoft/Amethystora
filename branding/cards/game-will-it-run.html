@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Will it run: one game gets a green shield, the next a red one, before any download */
+.art { --loop: 4.8s; --poster: 0.36; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes t1 { 0%, 6%, 100% { width: 0; opacity: 1; } 18%, 44% { width: 60px; opacity: 1; } 48% { width: 60px; opacity: 0; } 49% { width: 0; opacity: 0; } }
+@keyframes t2 { 0%, 50%, 100% { width: 0; opacity: 1; } 62%, 92% { width: 42px; opacity: 1; } 97% { width: 42px; opacity: 0; } 98% { width: 0; opacity: 0; } }
+@keyframes yes { 0%, 22%, 100% { opacity: 0; transform: scale(0.4); } 28%, 42% { opacity: 1; transform: none; } 48% { opacity: 0; transform: scale(0.4); } }
+@keyframes no { 0%, 66%, 100% { opacity: 0; transform: scale(0.4); } 72%, 90% { opacity: 1; transform: none; } 96% { opacity: 0; transform: scale(0.4); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane" style="left: 14px; top: 8px; width: 122px; height: 24px"><svg class="b" style="left: 7px; top: 3px; width: 17px; height: 17px" viewBox="0 0 24 24"><path d="M6 6H18C22 6 23.5 19 21 19.5 19 20 17.5 15.5 16 15.5H8C6.5 15.5 5 20 3 19.5 .5 19 2 6 6 6Z" fill="#dcbcff"/><path d="M8 8.5V13M5.8 10.7H10.2" stroke="#1a1226" stroke-width="1.6"/><circle cx="16.5" cy="10.7" r="1.5" fill="#1a1226"/></svg><div class="b" style="left: 32px; top: 8px; height: 7px; overflow: hidden; animation-name: t1"><i class="b" style="width: 60px; height: 7px; border-radius: 3px; background: #efe4ff"></i></div><div class="b" style="left: 32px; top: 8px; height: 7px; overflow: hidden; animation-name: t2"><i class="b" style="width: 42px; height: 7px; border-radius: 3px; background: #e8c06a"></i></div></div>
+  <div class="b" style="left: 47px; top: 42px; width: 56px; height: 56px; animation-name: yes"><svg class="b" style="left: 0px; top: 0px; width: 56px; height: 56px" viewBox="0 0 24 24"><path d="M12 2L21 5V11C21 17 17 21 12 23 7 21 3 17 3 11V5Z" fill="#3f9d61"/></svg><svg class="b" style="left: 16px; top: 14px; width: 24px; height: 24px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div class="b" style="left: 47px; top: 42px; width: 56px; height: 56px; animation-name: no"><svg class="b" style="left: 0px; top: 0px; width: 56px; height: 56px" viewBox="0 0 24 24"><path d="M12 2L21 5V11C21 17 17 21 12 23 7 21 3 17 3 11V5Z" fill="#c8405a"/></svg><svg class="b" style="left: 17px; top: 15px; width: 22px; height: 22px" viewBox="0 0 24 24"><path d="M6 6L18 18M18 6L6 18" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div>
+</div>
+</body>
+</html>
