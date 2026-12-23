@@ -36,7 +36,7 @@ gdb, forwards and backwards (`reverse-continue`, `reverse-step`), as often as yo
 hundred only has to happen once.
 
 ```bash
-ame dev record -- ./app --port 8080
+ame dev record -- ./app input.txt
 ame dev replay
 ```
 

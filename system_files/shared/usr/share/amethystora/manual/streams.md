@@ -23,7 +23,7 @@ image while Secure Boot is on and the image's keys are not enrolled. It offers `
 only `bootc switch` reaches `beta`.
 
 To see the next stream before you follow it, the developer image starts it in a window:
-[`ame system try-image next`](own-image.md#try-it-before-you-switch).
+[`ame system try-image next`](own-image.md#test-an-image-before-rebasing).
 
 ### Switching by hand
 
