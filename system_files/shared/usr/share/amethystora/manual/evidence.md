@@ -54,7 +54,7 @@ ame security erase              # the drives
 ame security erase /dev/sdb
 ```
 
-Deleting and formatting leave the data readable. This uses the drive's own secure erase (NVMe sanitize or format, ATA
+To wipe a drive, a USB drive included, before selling it or giving it away: deleting and formatting leave the data readable. This uses the drive's own secure erase (NVMe sanitize or format, ATA
 secure erase), else discards it, else overwrites it. It refuses the disks the system runs from and anything mounted or
 in use, asks you to type the model and the end of the serial number, and checks again that it is the same drive before
 writing. Sixteen places are sampled before and after. The record says the drive, the method, its NIST SP 800-88 category,

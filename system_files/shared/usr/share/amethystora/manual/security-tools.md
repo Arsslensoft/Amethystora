@@ -1,4 +1,4 @@
-# Open safely, known holes and while you were away
+# Untrusted files, known holes and time away
 
 Three protections that wait until you ask: a way to open a file you do not trust, a daily check for software that is
 older than a security fix, and a word at unlock about what happened while the screen was locked.
