@@ -1,0 +1,92 @@
+# What the alarms cover, as `ame security coverage` reads it: one line a switch and a technique of MITRE ATT&CK
+# (Enterprise 20.1, whose Defense Evasion is Stealth and Defense Impairment). Fields apart by tabs:
+#   switch  technique  tactic  needs (other switches, - for none)  what is caught  what is not  the technique's name
+# A switch of "-" is a technique nothing here watches for. Chains of steps (CHAINS) cover no technique of their own.
+# A technique listed is not a promise: the last column says where it ends.
+#
+# Technique IDs, names and tactics: (c) 2015-2026 The MITRE Corporation. This work is reproduced and distributed with the
+# permission of The MITRE Corporation, under its ATT&CK licence: "The MITRE Corporation (MITRE) hereby grants you a
+# non-exclusive, royalty-free license to use ATT&CK for research, development, and commercial purposes. Any copy you
+# make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in
+# any such copy." MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation.
+IDENTITY	T1136.001	Persistence	WATCHER	a new account that can log in, or a new password for root or an administrator	accounts of a domain or a directory	Local Account
+IDENTITY	T1098.007	Persistence	WATCHER	an account added to a group worth root (wheel, docker, disk, input)	groups a domain gives	Additional Local or Domain Groups
+PRIVILEGE	T1548.003	Privilege Escalation	WATCHER AUDIT_LOG	changes to sudo and the administrator rules	a password typed into a false prompt	Sudo and Sudo Caching
+PERSISTENCE	T1547.013	Persistence	WATCHER AUDIT_LOG	a new or changed autostart entry	an entry turned off, which starts nothing	XDG Autostart Entries
+PERSISTENCE	T1543.002	Persistence	WATCHER AUDIT_LOG	a new or changed service or timer of the system or of an account	a service that was already there and is started	Systemd Service
+PERSISTENCE	T1546.004	Persistence	WATCHER AUDIT_LOG	changes to shell startup files, and lines that download and run something	what a changed line does when it looks ordinary	Unix Shell Configuration Modification
+PERSISTENCE	T1098.004	Persistence	WATCHER AUDIT_LOG	a change to an account's authorized SSH keys	a key added before the watcher first looked	SSH Authorized Keys
+PERSISTENCE	T1053.006	Persistence	WATCHER AUDIT_LOG	a new timer unit	a cron job run by a program from a home folder	Systemd Timers
+HARDENING	T1685	Defense Impairment	WATCHER	changes to the settings of the firewall, SELinux, fail2ban, USB protection, Flatpak and the watcher	settings changed in memory only	Disable or Modify Tools
+HARDENING	T1685.004	Defense Impairment	WATCHER	changes to the audit rules' files	the audit rules already locked in the kernel cannot be changed at all	Disable or Modify Linux Audit System Log
+REPORT_ALERTS	T1685	Defense Impairment	WATCHER	a check of the security report turning bad: the firewall, signed updates, the audit log	a tool turned off that the report does not check	Disable or Modify Tools
+IMAGE_DRIFT	T1686	Defense Impairment	WATCHER	firewall and kernel settings in /etc that differ from the image's own	rules added to the running firewall only	Disable or Modify System Firewall
+MODULES	T1547.006	Persistence	WATCHER AUDIT_LOG	kernel modules loaded or removed from a login	modules the system loads by itself	Kernel Modules and Extensions
+INPUT_CAPTURE	T1056.001	Collection	WATCHER AUDIT_LOG	a program opening the keyboard or another input device directly, the first time	keys read through the desktop by an app allowed to	Keylogging
+USER_PROGRAMS	T1574.007	Stealth	WATCHER AUDIT_LOG	commands and launchers added to a home folder, recorded	said only for names the system has (USER_PATHS)	Path Interception by PATH Environment Variable
+USER_PATHS	T1574.007	Stealth	WATCHER	a command in a home folder named like one of the system's	a program named like nothing of the system's	Path Interception by PATH Environment Variable
+JOURNAL	T1110.001	Credential Access	WATCHER	accounts locked after wrong passwords, repeated wrong sudo and administrator passwords	a few slow guesses	Password Guessing
+JOURNAL	T1200	Initial Access	WATCHER	a USB device that USB protection blocked	a device allowed earlier that was changed since	Hardware Additions
+SETUID_SWEEP	T1548.001	Privilege Escalation	WATCHER	a setuid program in /etc or /var	a setuid program that lived less than a day	Setuid and Setgid
+LISTENERS	T1571	Command and Control	WATCHER	a program that starts accepting connections from other machines	connections a program makes itself	Non-Standard Port
+APP_PERMISSIONS	T1611	Privilege Escalation	WATCHER	a Flatpak app that gains a way out of its sandbox	an escape through a flaw in the sandbox	Escape to Host
+APP_INTEGRITY	T1554	Persistence	WATCHER	a system or Flatpak app file changed outside its signed update	an app's own data files	Compromise Host Software Binary
+PLUGINS	T1554	Persistence	WATCHER	a plugin changed outside the plugin helper	what an approved plugin does with what it may do	Compromise Host Software Binary
+DEV_HOOKS	T1546.018	Persistence	WATCHER	Python startup hooks (.pth files)	hooks inside virtual environments	Python Startup Hooks
+DEV_HOOKS	T1546	Persistence	WATCHER	git, SSH and npm settings that run a command by themselves	a repository's own build scripts	Event Triggered Execution
+DEV_HOOKS	T1176.002	Persistence	WATCHER	a new or updated editor extension	what an extension does once installed	IDE Extensions
+AGENT_CONFIG	T1546	Persistence	WATCHER	a hook, server or plugin added to an AI agent's own settings	instructions hidden in a project's files	Event Triggered Execution
+EXEC_WATCH	T1204.002	Execution	WATCHER AUDIT_LOG	a program run for the first time from a temporary, cache or download folder	a script given to an interpreter	Malicious File
+AGENT_CLIS	T1059	Execution	WATCHER AUDIT_LOG	an AI agent started with its checks off	an agent talked into something while its checks are on	Command and Scripting Interpreter
+CREDENTIALS	T1552.001	Credential Access	WATCHER AUDIT_LOG	a program reading a file that holds tokens or passwords of another program	a secret in a file of your own projects	Credentials In Files
+CREDENTIALS	T1555.003	Credential Access	WATCHER AUDIT_LOG	a program reading a browser's passwords	passwords read from the browser's own memory	Credentials from Web Browsers
+CREDENTIALS	T1539	Credential Access	WATCHER AUDIT_LOG	a program reading a browser's cookies	a session taken over inside the browser	Steal Web Session Cookie
+DECOY	T1552.004	Credential Access	WATCHER AUDIT_LOG	any read of the decoy SSH key	a stealer that skips keys of that name	Private Keys
+INJECTION	T1055.008	Privilege Escalation	WATCHER AUDIT_LOG	a program attaching to another, or a try the kernel refused	a debugger of your own, recorded only	Ptrace System Calls
+INJECTION	T1055.009	Privilege Escalation	WATCHER AUDIT_LOG	a program reading or writing another's memory	memory read by the kernel or a module	Proc Memory
+SNAPSHOT_WATCH	T1486	Impact	WATCHER	files of an account turned from readable to random between two snapshots	a slow encryption of a few files an hour	Data Encrypted for Impact
+SNAPSHOT_WATCH	T1485	Impact	WATCHER	a great many files deleted within an hour	a few files that matter	Data Destruction
+SELINUX_DENIALS	T1068	Privilege Escalation	WATCHER AUDIT_LOG	a confined service doing what its policy never let it	an exploit that stays inside its policy	Exploitation for Privilege Escalation
+PROCESSES	T1620	Stealth	WATCHER	a program running from memory alone	code run inside a program that is allowed to	Reflective Code Loading
+PROCESSES	T1070.004	Stealth	WATCHER	a program still running from a file that was deleted	a program that ended before the watcher looked	File Deletion
+PROCESSES	T1036	Stealth	WATCHER	a process posing as a kernel thread	a name that only resembles a system program	Masquerading
+PROCESSES	T1574.006	Stealth	WATCHER	a library from outside the system loaded with LD_PRELOAD or LD_AUDIT	a library a program loads by its own choice	Dynamic Linker Hijacking
+PROCESSES	T1195.001	Initial Access	WATCHER	a network tool or agent started by an npm package's install script	the same from other package managers	Compromise Software Dependencies and Development Tools
+BPF_PROGRAMS	T1014	Stealth	WATCHER	a program loaded into the kernel's BPF from outside the system	a rootkit that hides its programs from the listing	Rootkit
+BEHAVIOUR	T1059.004	Execution	WATCHER	what Falco's rules notice: shells and commands where none belong	what its rules do not describe	Unix Shell
+VIRUS_SCAN	T1204.002	Execution	-	files with a known malware signature, when scanned	malware no signature knows yet	Malicious File
+REPUTATION	T1204.002	Execution	WATCHER	a program that ran and whose hash MalwareBazaar knows	a program nobody has reported	Malicious File
+NETWORK	T1071	Command and Control	WATCHER	connections to known command servers and malware addresses	a server not yet on any list	Application Layer Protocol
+NETWORK_HUNTING	T1071	Command and Control	WATCHER	traffic that is suspicious but uncertain, recorded for the chains	encrypted traffic to an ordinary-looking server	Application Layer Protocol
+DNS_NAMES	T1568.002	Command and Control	WATCHER	names looked up that look made by a program	names a browser looks up through its own encrypted DNS	Domain Generation Algorithms
+DNS_NAMES	T1071.004	Command and Control	WATCHER	data carried in DNS names	data carried in other protocols	DNS
+NET_TWIN	T1557.004	Credential Access	-	a known network that looks different, or weaker protection than before	a copy that imitates everything about the real one	Evil Twin
+NET_DEAUTH	T1498	Impact	-	repeated forced disconnects from Wi-Fi	jamming of the radio	Network Denial of Service
+NET_ROUTER	T1557.002	Credential Access	-	the router's hardware address changing during a session	an attacker that was there when the network was first joined	ARP Cache Poisoning
+NET_ROUTER	T1557.003	Credential Access	-	a second address server, a new IPv6 router, name servers changing	a router that is itself compromised	DHCP Spoofing
+NET_POISON	T1557.001	Credential Access	-	an answer to a name that cannot exist	a poisoner that answers only real names	Name Resolution Poisoning and SMB Relay
+NET_ANSWERS	T1557	Credential Access	-	answers to names that do not exist, and public names turning private	a browser that uses its own encrypted DNS	Adversary-in-the-Middle
+NET_LOOKALIKE	T1566	Initial Access	-	a looked-up name that is almost a site in your Vault	sites that are not in your Vault	Phishing
+NET_ROUTES	T1557.003	Credential Access	-	routes a network pushed, or a new adapter that takes all traffic	a route set by a program of your own	DHCP Spoofing
+NET_PROXY	T1090	Command and Control	WATCHER	a proxy setting that appeared or changed	a program with a proxy built into it	Proxy
+NET_TRUST	T1553.004	Defense Impairment	WATCHER	a certificate authority added to a store	an authority pinned inside one program	Install Root Certificate
+NET_CHECKS	T1553	Defense Impairment	WATCHER	a tool told to skip certificate or host-key checks	a program that never checked	Subvert Trust Controls
+CLOCK_JUMP	T1553	Defense Impairment	-	the clock stepped by more than five minutes	a clock that drifts slowly	Subvert Trust Controls
+-	T1041	Exfiltration	-	-	data leaving over a command server's own connection, unless that server is on a list	Exfiltration Over C2 Channel
+-	T1567	Exfiltration	-	-	data sent to an ordinary web service	Exfiltration Over Web Service
+-	T1048	Exfiltration	-	-	data sent over another protocol, apart from DNS names	Exfiltration Over Alternative Protocol
+-	T1005	Collection	-	-	your own files being read and copied by a program of yours	Data from Local System
+-	T1113	Collection	-	-	screen capture by an app that was allowed it	Screen Capture
+-	T1125	Collection	-	-	video capture by an app that was allowed it	Video Capture
+-	T1123	Collection	-	-	audio capture by an app that was allowed it	Audio Capture
+-	T1115	Collection	-	-	clipboard reads	Clipboard Data
+-	T1083	Discovery	-	-	listing files and folders	File and Directory Discovery
+-	T1082	Discovery	-	-	reading what the system is	System Information Discovery
+-	T1046	Discovery	-	-	scanning other machines from this one	Network Service Discovery
+-	T1040	Credential Access	-	-	a program listening to the network, once it has the right to	Network Sniffing
+-	T1070.003	Stealth	-	-	shell history being cleared	Clear Command History
+-	T1070.006	Stealth	-	-	file times being rewritten	Timestomp
+-	T1496.001	Impact	-	-	cryptocurrency mining by a program installed the ordinary way	Compute Hijacking
+-	T1490	Impact	-	-	backups deleted at their far end	Inhibit System Recovery
+-	T1561	Impact	-	-	a disk wiped by a program with administrator rights	Disk Wipe
+-	T1542	Stealth	-	-	the firmware or boot loader changed below the system	Pre-OS Boot

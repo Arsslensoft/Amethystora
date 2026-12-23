@@ -1248,6 +1248,13 @@ drill:
     [[ -x /usr/libexec/amethystora-drill ]] || exec /usr/libexec/amethystora-dx-only "ame security drill"
     exec /usr/libexec/amethystora-drill run
 
+# The developer image's: what the alarms cover and what they do not, by MITRE ATT&CK technique
+[positional-arguments]
+coverage *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-coverage ]] || exec /usr/libexec/amethystora-dx-only "ame security coverage"
+    exec /usr/libexec/amethystora-coverage "$@"
+
 # Connections network protection blocked or noticed, and how to allow one again
 [positional-arguments]
 connections ACTION="" RULE="":
