@@ -4764,6 +4764,22 @@ jq -e '.[] | select(.name == "firewire") | .state == "on" and .default == "on"' 
     <<<"$(/usr/libexec/amethystora-hardening status --json)" >/dev/null
 # The Vault's reports read the Public Suffix List as text
 test -s /usr/share/publicsuffix/public_suffix_list.dat
+# A network's time servers are ignored (ame security network-time), short names are not asked of the network
+# (short-names), the code hosts' keys are checked (known-hosts) and an adapter plugged in while locked is held
+# (adapter-hold, armed at the end of start-up)
+grep -qx 'PEERNTP=no' /etc/sysconfig/network
+grep -q 'PEERNTP' /usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf
+grep -qx '    KnownHostsCommand /usr/libexec/amethystora-known-hosts %H %t %K %I' /etc/ssh/ssh_config.d/40-amethystora-known-hosts.conf
+test -x /usr/libexec/amethystora-known-hosts
+test -x /usr/libexec/amethystora-known-hosts-check
+[[ "$(ssh -G -F /etc/ssh/ssh_config github.com | grep -c '^knownhostscommand /usr/libexec/amethystora-known-hosts ')" == 1 ]]
+test -x /usr/libexec/amethystora-adapter-hold
+test -x /usr/lib/amethystora/net-guard/verbs/hold-release
+test -L /etc/systemd/system/graphical.target.wants/amethystora-adapter-hold-arm.service
+grep -qx "    \['adapters', Adapters\]," "${UI_EXTENSION}/extension.js"
+NODE_CMD="${NODE[*]}" bash /ctx/build_files/shared/test-adapter-hold.sh
+bash /ctx/build_files/shared/test-known-hosts.sh
 # What the machine sends by itself (ame security sends): every name in the helper's SENDS table is a switch it knows,
 # and the three that stop Fedora's count, its connectivity check and the firmware catalogue are on
 for switch in $(sed -n '/^declare -A SENDS=/,/)$/p' /usr/libexec/amethystora-hardening | grep -o '\[[a-z-]*\]=' | tr -d '[]='); do

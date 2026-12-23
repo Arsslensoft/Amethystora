@@ -376,6 +376,36 @@ grep -qx 'enabled=false' <<<"$("${HARDENING}" expected NetworkManager/conf.d/60-
 "${HARDENING}" status --json | jq -e 'all(.[] | select(.name | IN("countme", "connectivity-check", "firmware-metadata")); .state == "off" and .sends != null)' >/dev/null ||
     fail "the status of the switches that stop what is sent"
 sed -i '/^\(countme\|connectivity-check\|firmware-metadata\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+# Short names (LLMNR) are off until turned on, a loosening switch; a network's time servers ignored, the code
+# hosts' keys and adapters held while locked are on until turned off, each writing only what managed names
+"${HARDENING}" is-on short-names && fail "short-names is on by default"
+"${HARDENING}" status --json | jq -e 'any(.[]; .name == "short-names" and .default == "off" and .loosens == true and .sends != null)' >/dev/null ||
+    fail "short-names is not a loosening switch that sends, off by default"
+for name in network-time known-hosts adapter-hold; do
+    "${HARDENING}" is-on "${name}" || fail "${name} is not on by default"
+done
+grep -qx 'PEERNTP=no' /etc/sysconfig/network || fail "the image does not ignore a network's time servers"
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf || fail "the image asks LLMNR for short names"
+printf 'short-names\n' >"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+printf 'network-time\nknown-hosts\nadapter-hold\n' >>"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+MANAGED="$("${HARDENING}" managed)"
+for rel in systemd/resolved.conf.d/50-amethystora-short-names.conf sysconfig/network \
+    ssh/ssh_config.d/40-amethystora-known-hosts.conf; do
+    grep -qxP "${rel//./\\.}\tfile" <<<"${MANAGED}" || fail "managed: ${rel}"
+done
+grep -qxP 'udev/rules\.d/86-amethystora-adapter-hold\.rules\tmask' <<<"${MANAGED}" || fail "managed: the adapter hold's mask"
+grep -q '^PEERNTP' <<<"$("${HARDENING}" expected sysconfig/network)" && fail "network-time off keeps PEERNTP"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected ssh/ssh_config.d/40-amethystora-known-hosts.conf)" &&
+    fail "known-hosts off still sets something for ssh"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected systemd/resolved.conf.d/50-amethystora-short-names.conf)" &&
+    fail "short-names on still sets something for resolved"
+/usr/libexec/amethystora-security-status --json | jq -e 'all(.checks[] | select(.id | IN("network-time", "known-hosts", "adapter-hold")); .switched_off)
+    and ([.checks[].id] | contains(["network-time", "known-hosts", "adapter-hold", "short-names"]))' >/dev/null ||
+    fail "the report does not name the switched-off network protections"
+rm "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+sed -i '/^\(network-time\|known-hosts\|adapter-hold\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+/usr/libexec/amethystora-sends --json | jq -e 'any(.[]; .id == "sends-short-names" and .state == "off") and
+    any(.[]; .id == "sends-known-hosts-check" and .state == "off")' >/dev/null || fail "what the network switches send"
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
 # ...and the report says what is sent: a record for each, and none of them a thing to look at
 jq -e 'any(.checks[]; .group == "sends" and .id == "sends-countme" and (.state | IN("on", "off")) and .command == "ame security countme")

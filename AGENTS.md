@@ -1145,6 +1145,23 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   google-authenticator too. Its state is the two files `/usr/libexec/amethystora-ssh-codes` writes, an
   sshd drop-in and one line in `/etc/pam.d/sshd`, deliberately not a key in `security.conf`, which sshd
   cannot read. The watcher accepts exactly those two and nothing in between.
+- **Four network switches of `amethystora-hardening`**, none with a daemon. `ame security short-names` (off:
+  `/usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf` sets `LLMNR=no`; on writes a file of that
+  name in `/etc`, and it is in `LOOSER`). `ame security network-time ignore|use` (ignore: `PEERNTP=no` in the
+  image's `/etc/sysconfig/network`, which Fedora's `20-chrony-dhcp` reads; the switch changes that one line and
+  keeps a person's others). `ame security known-hosts` (on: `ssh_config.d/40-amethystora-known-hosts.conf` runs
+  `amethystora-known-hosts` as `KnownHostsCommand`, which prints the keys of `/usr/share/amethystora/ssh/known_hosts`,
+  each line with its `# source:`). ssh runs it up to three times a connection and ends the connection if it
+  fails, so it **always exits 0**, takes at most 5 ms, and forks `ssh-keygen` only when a file of the account's
+  may name the host; a key any file of the account's holds wins and is not warned about.
+  `test-known-hosts.sh` holds each key to the published fingerprint: add a host only with its published keys.
+  `ame security known-hosts check HOST` is the only thing that contacts anybody, and is in `amethystora-sends`.
+  `ame security adapter-hold` (on: `86-amethystora-adapter-hold.rules` gives a USB or removable adapter that
+  appears while every local screen is locked `NM_UNMANAGED=1`; armed at the end of start-up by
+  `amethystora-adapter-hold-arm.service`). The hold must never strand anybody: a text console or no screen at
+  all holds nothing, a lock state that cannot be read holds nothing (and the report says so), the shell's
+  `adapters` module releases a known adapter at unlock with `nmcli`, replugging while unlocked uses it, and
+  turning the switch off releases all. `hold-release NAME` is the net guard's verb for it.
 - **Both rest on `amethystora-pam.cil`**, an SELinux module `08-hardening.sh` installs. Fedora's policy lets
   neither the console's `login` nor `sshd-session` ask accountsservice, so without it `pam_malcontent` fails
   open and a child logs in at any hour; and it labels google-authenticator's new secret file only under a

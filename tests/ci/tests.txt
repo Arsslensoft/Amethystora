@@ -63,6 +63,7 @@ integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
 integration	bash $CTX/build_files/shared/test-agent-text.sh
 integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
+integration	bash $CTX/build_files/shared/test-adapter-hold.sh
 integration	bash $CTX/build_files/shared/test-backup-excludes.sh
 integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
@@ -87,6 +88,7 @@ integration	bash $CTX/build_files/shared/test-menu-index.sh /usr/libexec/amethys
 integration	bash $CTX/build_files/shared/test-dictionary.sh $CTX/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary
 integration	bash $CTX/build_files/shared/test-drop-down-app.sh /usr/share/amethystora/just/desktop.just
 integration	bash $CTX/build_files/shared/test-keyboard-preset.sh /usr/share/amethystora/just/desktop.just
+integration	bash $CTX/build_files/shared/test-known-hosts.sh
 integration	bash $CTX/build_files/shared/test-letters.sh /usr/share/amethystora/just/desktop.just /usr/lib/amethystora/theme/lib.sh
 integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh

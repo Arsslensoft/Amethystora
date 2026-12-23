@@ -10,10 +10,10 @@
 const SECURITY_READS: &[&str] = &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
-    "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
+    "adapter-hold", "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
     "block-xwayland", "blocked-modules", "bluetooth-privacy", "brew-attestations", "browser", "failed-logins", "firewall",
-    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "mac",
-    "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "plugin-approval", "ransomware", "signed-updates", "ssh-settings",
+    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "known-hosts", "locked-poweroff", "lockout", "mac",
+    "network-daemons", "network-time", "no-coredumps", "noexec-temp", "package-cooldown", "plugin-approval", "ransomware", "signed-updates", "ssh-settings",
     "time", "usb", "virtual-input", "vscodium-extensions", "walk-away",
 ];
 
@@ -262,6 +262,16 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     // delete its data; the graphics card check fetches an image only with --pull or --deep. Listing and the ports only read
     if program == "amethystora-dev-services" && !matches!(argv.get(1).map(String::as_str), None | Some("list" | "ports")) {
         return Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into());
+    }
+    if program == "amethystora-docker-socket" && argv.get(1).map(String::as_str) != Some("status") {
+        return Some("Docker's socket is as good as root for whoever is in the docker group: the user turns it on".into());
+    }
+    // A held network adapter is let go by the person, and a code host's keys are put in their known_hosts by them
+    if program == "amethystora-adapter-hold" {
+        return Some("letting a held network adapter go is the user's: they answer the notice, or plug it in again while unlocked".into());
+    }
+    if program == "amethystora-known-hosts-check" {
+        return Some("checking a code host's keys contacts it and can change your known_hosts: the user runs ame security known-hosts check".into());
     }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
@@ -657,6 +667,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["dev", "service", verb, ..] if *verb != "list" => {
             Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into())
         }
+        // Docker's socket is as good as root for the docker group: turning it on is the person's
+        ["dev", "docker", "on", ..] => Some("Docker's socket is as good as root for whoever is in the docker group: the user turns it on".into()),
         ["dev", "gpu", rest @ ..] if rest.iter().any(|word| matches!(*word, "--pull" | "--deep")) => {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
@@ -673,6 +685,8 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["scan", "now"] | ["app-integrity", "status" | "check"] => true,
         ["kernel", "standard" | "strict"] | ["lockdown", "on" | "strict"] => true,
         [switch, "on"] => SECURITY_ON.contains(switch),
+        // A network's time servers ignored, and short names not asked of the network, both tighten
+        ["network-time", "ignore"] | ["short-names", "off"] => true,
         ["profile", "light" | "balanced" | "thorough"] => true,
         // Locking, or powering off, when a device is pulled tightens: turning it off and choosing the device are the person's
         ["pull-key", "lock" | "poweroff"] => true,
@@ -891,6 +905,17 @@ mod tests {
             "ame dev gpu --pull",
             "ame dev gpu --deep --json",
             "ame -q dev::gpu --deep",
+            "ame dev docker on",
+            "ame -q dev::docker on",
+            "amethystora-docker-socket on",
+            "/usr/libexec/amethystora-docker-socket off",
+            "ame security known-hosts off",
+            "ame security known-hosts check github.com",
+            "ame security adapter-hold off",
+            "ame security network-time use",
+            "ame security short-names on",
+            "/usr/libexec/amethystora-known-hosts-check github.com",
+            "amethystora-adapter-hold release enp1s0",
             "ame system move receive",
             "ame system bring-over",
             "ame system move-in",
@@ -1165,6 +1190,13 @@ mod tests {
             "ame dev service",
             "ame dev ports --json",
             "ame dev gpu",
+            "ame dev docker",
+            "ame dev docker off",
+            "amethystora-docker-socket status",
+            "ame security known-hosts on",
+            "ame security adapter-hold on",
+            "ame security network-time ignore",
+            "ame security short-names off",
             "ame dev gpu --json",
             "amethystora-if-found status",
             "ame desktop text-shortcuts off",

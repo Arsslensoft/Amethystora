@@ -685,6 +685,27 @@ if hardening_off bluetooth-privacy; then
     turned_off watching bluetooth-privacy "$(gettext "Bluetooth privacy")" "$(gettext "Bluetooth privacy is turned off")" \
         "$(gettext "Bluetooth uses this machine's fixed address, and stays visible and pairable for as long as it is asked to.")"
 fi
+if hardening_off network-time; then
+    COMMAND="ame security network-time ignore"
+    turned_off watching network-time "$(gettext "Ignore a network's time servers")" "$(gettext "A network's time servers are used")" \
+        "$(gettext "The network this machine is on can help set its clock, and a wrong clock can make an expired certificate look valid.")"
+fi
+if hardening_off known-hosts; then
+    COMMAND="ame security known-hosts on"
+    turned_off watching known-hosts "$(gettext "Check the code hosts' SSH keys")" "$(gettext "The code hosts' SSH keys are not checked")" \
+        "$(gettext "The first SSH connection to a code host trusts whatever key it is offered, on whatever network you are on.")"
+fi
+if hardening_off adapter-hold; then
+    COMMAND="ame security adapter-hold on"
+    turned_off watching adapter-hold "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "A network adapter plugged in while locked is used at once")" \
+        "$(gettext "A device put in a port of this computer while it is locked can become its network.")"
+elif [[ -e /run/amethystora/adapter-hold/failed ]]; then
+    COMMAND="ame security adapter-hold"
+    report watching adapter-hold check "$(gettext "Hold network adapters plugged in while locked")" \
+        "$(gettext "It could not be told whether the screen was locked when an adapter was plugged in, so it was used")" \
+        "$(gettext "Restart, and if this stays, the journal says why: journalctl -u systemd-udevd")"
+fi
 # What the running firewall lets in beyond what its saved settings do: a service, port, protocol or rule added with
 # `firewall-cmd` without --permanent, which neither the zone files nor the drift check of /etc would show. Read from the
 # two listings started at the top; at most five found, none when firewalld is not answering.
@@ -1537,6 +1558,14 @@ elif [[ "${GUEST}" == on ]]; then
     report optional guest-login on "$(gettext "Guest login")" \
         "$(gettext "A visitor's login without a password, whose home folder is emptied when they log out")"
 fi
+# Short names over LLMNR (ame security short-names): said only while on, since it lets the network answer them
+if /usr/libexec/amethystora-hardening is-on short-names 2>/dev/null; then
+    COMMAND="ame security short-names off"
+    report watching short-names info "$(gettext "Look up short names on the local network")" \
+        "$(gettext "Names without a dot are asked of every device on the network")" \
+        "$(gettext "Any device on the network may answer such a name, and have this machine connect to it.")"
+fi
+
 # Another computer's backup (ame security backup-store; R7-35): said only while it is on, since it opens ports, in the home zone only
 COMMAND="ame security backup-store"
 if /usr/libexec/amethystora-hardening is-on backup-store 2>/dev/null; then

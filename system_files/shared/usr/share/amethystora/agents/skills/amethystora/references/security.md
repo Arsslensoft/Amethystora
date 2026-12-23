@@ -62,6 +62,12 @@
   hardware address, and a network that registers devices by address then refuses the machine; `away` leaves
   out the networks named home (`ame security home-networks`).
 
+- Short names (LLMNR) are not looked up (`ame security short-names on` brings Fedora's way back), the time
+  servers a network names are ignored (`ame security network-time use` takes them), SSH checks the code hosts'
+  published keys (`ame security known-hosts`, `check HOST` for a host that changed its key) and a network
+  adapter plugged in while locked is held until the unlock (`ame security adapter-hold`). Turning any of
+  these looser is the user's; never get past a refused host key by editing `known_hosts` or the SSH config.
+
 ## Logins
 
 - Fingerprint login is already on in the image's PAM setup: a finger enrolled with `ame security

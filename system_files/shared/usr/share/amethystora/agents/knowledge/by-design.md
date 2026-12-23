@@ -183,6 +183,27 @@ security firmware-metadata on` (the user's: each sends a request to Fedora or LV
 reaches a login page by hand. `ame security countme` is Fedora's weekly count of its machines and changes nothing
 on the machine.
 
+### A network adapter plugged in while locked is not used
+
+Symptom: a USB or Thunderbolt network adapter or dock has no network after the screen was locked, or after
+suspend, and a notice asks whether to use it. Confirm: `ls /run/amethystora/adapter-hold/held`, and
+`nmcli device status` says `unmanaged`. Change: unlock (a known adapter is used at once), press Use it, or
+unplug it and plug it in again while unlocked; `ame security adapter-hold off` (the user's) lets go of all.
+
+### SSH refuses a code host's key, or says it is not one the host publishes
+
+Symptom: `git`, `ssh`, `scp` or `rsync` to GitHub, GitLab, Bitbucket, SourceHut or Codeberg ends with "Host key
+verification failed" after "amethystora: The key ... offers is not one it publishes". Confirm: it is the image's
+known-hosts check. Change: the user runs `ame security known-hosts check HOST`, which compares the host's keys
+with the published ones and saves them; if they are not published, the network may be attacking: do not turn
+the check off to get past it, and do not edit `known_hosts` for them.
+
+### A network's time servers, and names without a dot
+
+Symptom: a company network's time server is not used (`chronyc sources` does not list it), or a device is not
+found by a short name such as `nas`. Confirm: `ame security network-time`, `ame security short-names`. Change:
+`ame security network-time use` or `ame security short-names on` (the user's: both loosen).
+
 ### Temporary IPv6 addresses and Bluetooth privacy
 
 Symptom: a server that allows by IPv6 address sees a new one; a Bluetooth device is visible for 30 seconds
