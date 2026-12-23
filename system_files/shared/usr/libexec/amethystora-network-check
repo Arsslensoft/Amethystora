@@ -1,0 +1,406 @@
+#!/usr/bin/python3 -I
+# "Is this network safe to use?" (ame security network check, N16): run once, when a person starts it, on the network
+# this computer is on now. It says what it tested, what it found and what it could not test, and never that a network
+# is safe.
+#
+# What it contacts: the local network (its router, its address server, its name server, which is also asked for a
+# made-up name), and fedoraproject.org and ghcr.io, which the image already contacts. Nothing else, nothing kept.
+# Run as the user; the packets that need root are amethystora-network-probe's.
+
+import ipaddress
+import json
+import os
+import random
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from email.utils import parsedate_to_datetime
+import gettext
+
+sys.path.insert(0, "/usr/lib/amethystora/netconf")
+from common import Tree, clean
+from wifi import classify
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+HOSTS = ("fedoraproject.org", "ghcr.io")
+PROBE = "/usr/libexec/amethystora-network-probe"
+SYSTEM_BUNDLE = "/etc/pki/tls/certs/ca-bundle.crt"
+HOTSPOT = ("fedoraproject.org", "/static/hotspot.txt", b"OK")
+TIMEOUT = 8
+
+
+class Result:
+    def __init__(self):
+        self.found, self.tested, self.untested = [], [], []
+
+    def show(self, name):
+        print("\n  " + _("Tests of the network {name}").format(name=name))
+        for title, lines, mark in ((_("Found"), self.found, "!"), (_("Tested, nothing found"), self.tested, "-"),
+                                   (_("Could not be tested"), self.untested, "-")):
+            if lines:
+                print(f"\n  {title}")
+                for line in lines:
+                    print(f"   {mark} {line}")
+        print("\n  " + (_("Nothing was found by these tests.") + " " if not self.found else "") +
+              _("That is not proof that nothing is wrong: a network can do things these tests cannot see."))
+        print("  " + _("A VPN keeps what you do from a network you do not trust: ame security tunnel."))
+
+
+# --- What the computer already knows -------------------------------------------------------------------------
+
+def connection():
+    """The Ethernet or Wi-Fi connection the internet goes through, or the first one: its profile, device, lease and
+    access points, and whether a VPN is on."""
+    import nm
+    manager = nm.NetworkManager()
+    active = manager.active()
+    vpn = any(a.get("Type") in ("vpn", "wireguard", "tun") for a in active)
+    links = [a for a in active if a.get("Type") in ("802-3-ethernet", "802-11-wireless") and a.get("Devices")]
+    links.sort(key=lambda a: not a.get("Default", False))
+    if not links:
+        return None
+    link = links[0]
+    device = link["Devices"][0]
+    info = {"name": clean(link.get("Id", ""), 64), "settings": link.get("settings", {}), "vpn": vpn,
+            "interface": manager.device(device).get("Interface", ""),
+            "options": manager.options(link.get("Dhcp4Config")), "ap": {}, "others": []}
+    if link.get("Type") == "802-11-wireless":
+        current, points = manager.wireless(device)
+        info["ap"] = current
+        info["others"] = [p for p in points if p.get("Ssid") == current.get("Ssid")
+                          and p.get("HwAddress") != current.get("HwAddress")]
+    return info
+
+
+def protection(point):
+    """0 open, 1 WEP or WPA, 2 WPA2, 3 WPA3 (or WPA2 with WPA3 offered), of an access point's advertisement."""
+    if point.get("RsnFlags", 0) & 0x400 or point.get("RsnFlags", 0) & 0x2000:      # SAE, OWE's transition aside
+        return 3
+    if point.get("RsnFlags", 0):
+        return 2
+    if point.get("WpaFlags", 0) or point.get("Flags", 0) & 0x1:
+        return 1
+    return 0
+
+
+def profile_checks(result, info):
+    groups = classify(info["settings"])
+    words = {"open": _("This network has no password, and this computer joins any network with its name by itself (ame security wifi)."),
+             "unchecked": _("This profile does not check who the sign-in server is, so a copy of the network can take your password (ame security wifi)."),
+             "wep": _("This network uses WEP, which anyone nearby can break."),
+             "hidden": _("This network is hidden, so this computer calls its name out wherever it goes (ame security wifi).")}
+    for group in groups:
+        result.found.append(words[group])
+    if not groups:
+        result.tested.append(_("The saved profile of this network."))
+    if not info["ap"]:
+        return
+    level = protection(info["ap"])
+    if level == 0:
+        result.found.append(_("This Wi-Fi network is not encrypted: anyone nearby can read what is not encrypted otherwise."))
+    elif level == 1:
+        result.found.append(_("This Wi-Fi network is protected by WEP or the first WPA, which can be broken."))
+    weaker = [p for p in info["others"] if protection(p) < level]
+    if weaker:
+        result.found.append(_("Another access point with the same name is in reach with weaker protection: it may be a copy."))
+    else:
+        result.tested.append(_("The other access points in reach with this name."))
+    result.untested.append(_("Whether this network looks as it did before: the network watch compares that at each join (ame security settings)."))
+
+
+def routes_and_proxy(result, info):
+    pushed = info["options"].get("classless_static_routes") or info["options"].get("rfc3442_classless_static_routes") \
+        or info["options"].get("ms_classless_static_routes") or info["options"].get("static_routes")
+    if pushed:
+        result.found.append(_("The network pushes routes of its own, which can pull traffic out of a VPN: {routes}")
+                            .format(routes=clean(pushed, 200)))
+    else:
+        result.tested.append(_("Routes pushed by the network."))
+    wpad = info["options"].get("wpad")
+    if wpad:
+        result.found.append(_("The network offers a proxy script: {address}").format(address=clean(str(wpad).split("?")[0], 200)))
+    else:
+        result.tested.append(_("A proxy offered by the network."))
+
+
+# --- The local network ---------------------------------------------------------------------------------------
+
+def probe(result, info):
+    try:
+        done = subprocess.run(["/usr/bin/pkexec", PROBE], capture_output=True, timeout=60)
+        data = json.loads(done.stdout) if done.returncode == 0 else {"error": "refused"}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        data = {"error": "failed"}
+    if "error" in data:
+        result.untested.append(_("The router, the address server and names that do not exist: the packet test could not run."))
+        return
+    macs, servers, canary = data.get("router_macs", []), data.get("dhcp_servers", []), data.get("canary", [])
+    if len(macs) > 1:
+        result.found.append(_("Two devices answer for the router's address ({addresses}): one may be in between.")
+                            .format(addresses=", ".join(clean(m, 17) for m in macs[:4])))
+    elif macs:
+        result.tested.append(_("One device answers for the router."))
+    else:
+        result.untested.append(_("The router did not answer."))
+    if len(servers) > 1:
+        result.found.append(_("More than one server hands out addresses: {servers}.")
+                            .format(servers=", ".join(clean(s, 15) for s in servers[:4])))
+    elif servers:
+        result.tested.append(_("One server hands out addresses."))
+    else:
+        result.untested.append(_("No server answered a new request for an address."))
+    if canary:
+        result.found.append(_("Something answers for names that do not exist, as used to steal passwords: {who}.")
+                            .format(who=", ".join(f"{clean(c.get('protocol', ''), 8)} {clean(c.get('from', ''), 15)}" for c in canary[:4])))
+    else:
+        result.tested.append(_("Nothing answers for a made-up name on the local network."))
+
+
+# --- Names ---------------------------------------------------------------------------------------------------
+
+def dns_query(server, name):
+    """The IPv4 addresses SERVER gives for NAME, asked directly: (rcode, [addresses]), or None for no answer."""
+    ident = random.SystemRandom().getrandbits(16)
+    packet = struct.pack("!HHHHHH", ident, 0x0100, 1, 0, 0, 0) + \
+        b"".join(bytes((len(p),)) + p.encode("ascii") for p in name.split(".")) + b"\0" + struct.pack("!HH", 1, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(3)
+        try:
+            sock.connect((server, 53))
+            sock.send(packet)
+            reply = sock.recv(4096)
+            return parse_dns(reply, ident)
+        except (OSError, ValueError, struct.error, IndexError):
+            return None
+
+
+def skip_name(data, at):
+    for _count in range(128):
+        length = data[at]
+        if length == 0:
+            return at + 1
+        if length & 0xC0 == 0xC0:
+            return at + 2
+        at += 1 + length
+    raise ValueError("name")
+
+
+def parse_dns(data, ident):
+    got, flags, questions, answers = struct.unpack("!HHHH", data[:8])
+    if got != ident or not flags & 0x8000 or questions != 1:
+        raise ValueError("not ours")
+    at = skip_name(data, 12) + 4
+    found = []
+    for _count in range(min(answers, 32)):
+        at = skip_name(data, at)
+        kind, _cls, _ttl, length = struct.unpack("!HHIH", data[at:at + 10])
+        at += 10
+        if kind == 1 and length == 4 and len(data) >= at + 4:
+            found.append(socket.inet_ntoa(data[at:at + 4]))
+        at += length
+    return flags & 0x0F, found
+
+
+def name_servers(info):
+    text = str(info["options"].get("domain_name_servers", ""))
+    servers = []
+    for word in text.split()[:4]:
+        try:
+            address = ipaddress.ip_address(word)
+        except ValueError:
+            continue
+        if address.version == 4 and not address.is_loopback:
+            servers.append(str(address))
+    return servers
+
+
+def names(result, info):
+    servers = name_servers(info)
+    if not servers:
+        result.untested.append(_("The network's name server: it names none."))
+        return
+    made_up = "".join(random.SystemRandom().choice("abcdefghijklmnopqrstuvwxyz") for _n in range(20)) + ".com"
+    answer = dns_query(servers[0], made_up)
+    if answer is None:
+        result.untested.append(_("The network's name server did not answer."))
+        return
+    if answer[1]:
+        result.found.append(_("The network's name server invents an address for a name that does not exist."))
+    else:
+        result.tested.append(_("The network's name server does not invent addresses."))
+    private = []
+    for host in HOSTS:
+        got = dns_query(servers[0], host)
+        if got and any(not ipaddress.ip_address(a).is_global for a in got[1]):
+            private.append(host)
+    if private:
+        result.found.append(_("The network's name server points {hosts} at an address inside this network.")
+                            .format(hosts=", ".join(private)))
+    else:
+        result.tested.append(_("The addresses the network's name server gives for the sites tested."))
+
+
+# --- Secure sites --------------------------------------------------------------------------------------------
+
+def trusted_context(bundle):
+    """A TLS client that trusts BUNDLE and nothing else (a new context loads no default paths)."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cafile=bundle)
+    return context
+
+
+def distribution_bundle(folder):
+    """The distribution's own roots, without any this computer was told to trust besides."""
+    path = os.path.join(folder, "distribution.pem")
+    try:
+        subprocess.run(["/usr/bin/trust", "extract", "--format=pem-bundle", "--filter=pkcs11:token=Default%20Trust",
+                        "--purpose=server-auth", "--overwrite", path], capture_output=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return path if os.path.getsize(path) > 1000 else None
+
+
+def handshake(host, context, port=443):
+    """'ok' with the server's date, 'untrusted', or 'unreachable'."""
+    try:
+        with socket.create_connection((host, port), timeout=TIMEOUT) as raw, context.wrap_socket(raw, server_hostname=host) as tls:
+            tls.settimeout(TIMEOUT)
+            date = ""
+            try:
+                tls.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: amethystora-network-check\r\n\r\n".encode())
+                date = header(tls.recv(4096), "date")
+            except OSError:
+                pass
+            return "ok", date
+    except ssl.SSLCertVerificationError:
+        return "untrusted", ""
+    except (OSError, ssl.SSLError):
+        return "unreachable", ""
+
+
+def header(reply, name):
+    for line in reply.split(b"\r\n\r\n", 1)[0].split(b"\r\n")[1:]:
+        key, _sep, value = line.partition(b":")
+        if key.strip().lower() == name.encode():
+            return value.strip().decode("latin-1", "replace")[:200]
+    return ""
+
+
+def secure_sites(result, folder):
+    """HTTPS to each host, checked against the distribution's roots alone and against the computer's."""
+    dates = []
+    distribution = distribution_bundle(folder)
+    if not distribution:
+        result.untested.append(_("Whether secure sites are intercepted: the distribution's roots could not be read."))
+        return dates
+    for host in HOSTS:
+        plain, date = handshake(host, trusted_context(distribution))
+        if date:
+            dates.append(date)
+        if plain == "ok":
+            result.tested.append(_("The certificate of {host}.").format(host=host))
+            continue
+        if plain == "unreachable":
+            result.untested.append(_("{host} could not be reached.").format(host=host))
+            continue
+        system, _date = handshake(host, trusted_context(SYSTEM_BUNDLE))
+        if system == "ok":
+            result.found.append(_("An authority this computer was told to trust is reading secure sites: {host} (ame security trust).")
+                                .format(host=host))
+        else:
+            result.found.append(_("{host} shows a certificate nothing here trusts: a login page, or someone in between.")
+                                .format(host=host))
+    return dates
+
+
+def plain_page(result, port=80):
+    """A plain HTTP page whose words are known: a login page redirects it, an injector changes it."""
+    host, path, words = HOTSPOT
+    try:
+        with socket.create_connection((host, port), timeout=TIMEOUT) as raw:
+            raw.settimeout(TIMEOUT)
+            raw.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: amethystora-network-check\r\n\r\n".encode())
+            reply = b""
+            while len(reply) < 16384:
+                chunk = raw.recv(4096)
+                if not chunk:
+                    break
+                reply += chunk
+    except OSError:
+        result.untested.append(_("A plain web page could not be fetched."))
+        return ""
+    status = reply.split(b"\r\n", 1)[0].split()
+    body = reply.partition(b"\r\n\r\n")[2]
+    if len(status) >= 2 and status[1].startswith(b"3"):
+        result.found.append(_("A plain web page is redirected: this network wants you to sign in, or changes what you fetch."))
+    elif len(status) >= 2 and status[1] == b"200" and words in body and len(body) < 100:
+        result.tested.append(_("A plain web page arrives unchanged."))
+    else:
+        result.found.append(_("A plain web page arrives changed: this network rewrites what you fetch."))
+    return header(reply, "date")
+
+
+def clock(result, dates, now=None):
+    for date in dates:
+        try:
+            server = parsedate_to_datetime(date).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if abs(server - (now or time.time())) > 300:
+            result.found.append(_("This computer's clock is more than five minutes off the server's (ame security time)."))
+        else:
+            result.tested.append(_("The clock against a server's date."))
+        return
+    result.untested.append(_("The clock: no server's date was read."))
+
+
+def computer_settings(result):
+    """A proxy or an added authority on this computer changes what a network can do to it."""
+    from proxy import scan as proxies
+    from trust import scan as authorities
+    home = os.path.realpath(os.path.expanduser("~"))
+    set_here = [r for r in proxies(Tree("/"), True).records() + proxies(Tree(home), False, home).records() if r["level"] != "quiet"]
+    added = authorities(Tree("/"), True).records() + authorities(Tree(home), False, home).records()
+    if set_here:
+        result.found.append(_("This computer has a proxy set, which traffic goes through (ame security proxy)."))
+    else:
+        result.tested.append(_("Proxies set on this computer."))
+    if added:
+        result.found.append(_("This computer trusts certificate authorities the image does not ship (ame security trust)."))
+    else:
+        result.tested.append(_("Certificate authorities added on this computer."))
+
+
+def main():
+    try:
+        info = connection()
+    except Exception as error:
+        print(f"amethystora-network-check: {type(error).__name__}", file=sys.stderr)
+        info = None
+    if not info:
+        print(_("This computer is on no wired or Wi-Fi network, so there is nothing to test."))
+        return 2
+    result = Result()
+    if info["vpn"]:
+        result.untested.append(_("A VPN is on: the tests of names and secure sites go through it, not through this network."))
+    with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
+        print(_("Testing. This takes a few seconds; fedoraproject.org and ghcr.io are contacted."))
+        profile_checks(result, info)
+        routes_and_proxy(result, info)
+        probe(result, info)
+        names(result, info)
+        dates = secure_sites(result, folder)
+        plain = plain_page(result)
+        clock(result, dates + [plain])
+        computer_settings(result)
+    result.untested.append(_("Forced disconnects, IPv6 routers and what another device on this network does later: the network watch sees those."))
+    result.show(info["name"])
+    return 1 if result.found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

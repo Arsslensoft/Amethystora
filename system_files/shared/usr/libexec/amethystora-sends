@@ -59,6 +59,12 @@ row connectivity-check "${CONNECTIVITY}" "$(gettext "Network connectivity check"
     "ame security connectivity-check" \
     "$(gettext "Without it, the login page of a hotel or train network is not offered by itself, and GNOME does not warn when a network has no internet.")"
 
+# --- "Is this network safe to use?" (amethystora-network-check), only when a person starts it ----------------
+
+row network-check off "$(gettext "Testing a network")" \
+    "$(gettext "Only when you run it: the network you are on is tested with fedoraproject.org and ghcr.io, which the image already contacts, and its name server is asked for a made-up name, which says nothing about you.")" \
+    "ame security network check"
+
 # --- Where a connection breaks (Amethystora UI's tools module, on, and only ever while a network menu is open) -------
 
 REACH="$(gsettings get org.gnome.shell.extensions.amethystora-ui.tools network-reach 2>/dev/null || true)"
