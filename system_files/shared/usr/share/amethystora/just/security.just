@@ -2296,3 +2296,11 @@ scan ACTION="":
 [positional-arguments]
 advisories *ARGS:
     @/usr/libexec/amethystora-advisories status "$@"
+
+# A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
+[group('Security')]
+[positional-arguments]
+record *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
+    exec /usr/libexec/amethystora-evidence-record "$@"
