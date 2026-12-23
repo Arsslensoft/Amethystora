@@ -61,6 +61,7 @@ impl Account {
     }
 
     /// Records a connection; true when it is one not seen before (or its outcome changed)
+    #[allow(clippy::too_many_arguments)]
     pub fn note(&mut self, now: u64, key: &str, name: &str, host: &str, port: u16, udp: bool, outcome: &str) -> bool {
         if let Some(record) = self.records.iter_mut().find(|r| r.key == key && r.host == host && r.port == port && r.udp == udp) {
             record.last = now;

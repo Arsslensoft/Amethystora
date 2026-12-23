@@ -161,6 +161,7 @@ fn choose(entries: &[Entry], flow: &Flow, uid: u32) -> Option<(u8, Found)> {
 mod tests {
     use super::*;
 
+    #[allow(clippy::too_many_arguments)]
     fn raw(family: i32, local: &[u8], lport: u16, remote: &[u8], rport: u16, uid: u32, inode: u32, cgroup: u64) -> Vec<u8> {
         let mut p = vec![0u8; ENTRY];
         p[0] = family as u8;

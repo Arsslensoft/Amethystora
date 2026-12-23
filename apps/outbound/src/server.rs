@@ -232,13 +232,8 @@ impl Server {
             // Names first: the answer to a lookup arrives before the connection that uses it
             self.names.read();
             if fds[1].revents != 0 {
-                match self.queue.read() {
-                    Ok(packets) => {
-                        for packet in packets {
-                            self.packet(packet);
-                        }
-                    }
-                    Err(error) => return Err(error),
+                for packet in self.queue.read()? {
+                    self.packet(packet);
                 }
             }
             // Clients by their descriptor: one that goes while others are served moves none of the rest
