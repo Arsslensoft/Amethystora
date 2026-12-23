@@ -347,6 +347,52 @@ msgid_plural "${APPS} apps and the system's files checked on ${WHEN}, unchanged 
 msgstr[0] ""
 msgstr[1] ""
 
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-security-config
+msgid "Known vulnerabilities"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Installed software is not compared with Fedora's security updates"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Turn the daily comparison on with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "No check has finished yet"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The first one starts within a few minutes and takes a few more."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "${HIGH} package is older than a fix Fedora rates high or urgent"
+msgid_plural "${HIGH} packages are older than fixes Fedora rates high or urgent"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/libexec/amethystora-security-status
+msgid "See them, and whether an update brings the fix, with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "${TOTAL} package is older than a security fix, none rated high"
+msgid_plural "${TOTAL} packages are older than security fixes, none rated high"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/libexec/amethystora-security-status
+msgid "See them with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "No Fedora package is older than a published security fix"
+msgstr ""
+
 #: usr/libexec/amethystora-security-status
 msgid "Secure Boot"
 msgstr ""
@@ -713,6 +759,50 @@ msgstr ""
 msgid "Bluetooth uses this machine's fixed address, and stays visible and pairable for as long as it is asked to."
 msgstr ""
 
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-hardening
+msgid "Ignore a network's time servers"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "A network's time servers are used"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The network this machine is on can help set its clock, and a wrong clock can make an expired certificate look valid."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-hardening
+msgid "Check the code hosts' SSH keys"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The code hosts' SSH keys are not checked"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The first SSH connection to a code host trusts whatever key it is offered, on whatever network you are on."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-hardening
+msgid "Hold network adapters plugged in while locked"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "A network adapter plugged in while locked is used at once"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "A device put in a port of this computer while it is locked can become its network."
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "It could not be told whether the screen was locked when an adapter was plugged in, so it was used"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Restart, and if this stays, the journal says why: journalctl -u systemd-udevd"
+msgstr ""
+
 #: usr/libexec/amethystora-security-status
 msgid "Firewall"
 msgstr ""
@@ -769,6 +859,52 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-status
 msgid "Name yours with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Network guard"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Says when a network this computer joins looks like someone is in the middle"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The network guard is not running, though its switches are on"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "See why with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Turn it on to be told when a network looks like someone is in the middle"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Saved Wi-Fi networks"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "${N} saved network is joined anywhere, or without checking the server"
+msgid_plural "${N} saved networks are joined anywhere, or without checking the server"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/libexec/amethystora-security-status
+msgid "See why and fix them with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
+msgid "${N} hidden network is called out by name wherever this computer goes"
+msgid_plural "${N} hidden networks are called out by name wherever this computer goes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: usr/libexec/amethystora-security-status
+msgid "No saved network is joined anywhere or without checking the server"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
@@ -876,10 +1012,6 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-status
 msgid "The security watcher's last run failed"
-msgstr ""
-
-#: usr/libexec/amethystora-security-status
-msgid "See why with:"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
@@ -1667,6 +1799,18 @@ msgstr ""
 msgid "A visitor's login without a password, whose home folder is emptied when they log out"
 msgstr ""
 
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-hardening
+msgid "Look up short names on the local network"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Names without a dot are asked of every device on the network"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Any device on the network may answer such a name, and have this machine connect to it."
+msgstr ""
+
 #: usr/libexec/amethystora-security-status
 msgid "Another computer's backup"
 msgstr ""
@@ -1775,6 +1919,22 @@ msgstr ""
 msgid "The computer powers off when the USB device you chose is pulled out"
 msgstr ""
 
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-security-config
+msgid "Walk-away lock"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Lock the screen when your paired phone leaves and nobody uses the computer"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-security-config usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/returned.js
+msgid "While you were away"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Say at the unlock what happened while the screen was locked"
+msgstr ""
+
 #: usr/libexec/amethystora-security-status usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgid "Private folder"
 msgstr ""
@@ -1871,6 +2031,26 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-status
 msgid "Inspect every connection with Suricata, and block the ones to known malware, command servers and exploits"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status usr/libexec/amethystora-security-config
+msgid "Ask before apps connect"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Record which hosts each app reaches, or be asked before an app's first connection"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "An app's first connection waits for your answer, and passes when nobody can be asked"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The first time each app reaches each host is recorded; nothing waits"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "It is on but not running, so nothing is recorded or asked; connections go on as before"
 msgstr ""
 
 #: usr/libexec/amethystora-app-permissions
@@ -3594,7 +3774,7 @@ msgstr ""
 msgid "On while the computer is folded into a tablet"
 msgstr ""
 
-#: usr/libexec/amethystora-control-list
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
 msgid "Always"
 msgstr ""
 
@@ -4253,6 +4433,22 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "Type game: and a game's name to see what a community list says of its anti-cheat on Linux, from a copy in this system."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Developer answers"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "A token, base64, a Unix time, a cron line, a colour and the like are read as you type, on this computer. What was decoded never enters the clipboard history."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just
+msgid "Your projects"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Type project: and a name to open a project of ame dev open."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list usr/share/amethystora/just/desktop.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
@@ -5765,7 +5961,7 @@ msgstr ""
 msgid "Share, in Files, a screenshot's card and the clipboard's menu, opens one sheet of the ways to send: phone, nearby computer, TV, mail, to anyone (three words), a QR code, a copy and a folder. It sends nothing by itself."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/meters.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-bar-layout usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/meters.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js
 msgid "Network"
 msgstr ""
 
@@ -6461,7 +6657,7 @@ msgid "Type ame agent profile add NAME in a terminal, with a name of letters, di
 msgstr ""
 
 #. Translators: a choice about the private folder, which is closed: open it.
-#: usr/libexec/amethystora-control-list usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/justdismissed.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/amethystora/shortcuts/org.gnome.TextEditor.json apps/connect/src/plugins.rs apps/connect/src/transfers.rs
+#: usr/libexec/amethystora-control-list usr/libexec/amethystora-open-safely usr/share/amethystora/just/security.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/connect.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/desks.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/focus.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/justdismissed.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/phone.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/year.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/opener.js usr/share/amethystora/shortcuts/org.gnome.TextEditor.json apps/connect/src/plugins.rs apps/connect/src/transfers.rs
 msgid "Open"
 msgstr ""
 
@@ -6747,11 +6943,43 @@ msgid "Your account is in: ${GROUPS_JOINED}"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Why did it crash, in the pill"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "When a program of one of your projects crashes, the clock's pill names it, with its stack trace and a debugger one click away. Nothing is kept."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Stop a secret before it is committed"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "A commit that adds a key, a token or a private key is stopped, naming the file and the line, never the value. git commit --no-verify skips it."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "Developer groups"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "Docker, Incus and virtual machines without sudo, and serial devices. Docker, Incus and libvirt each let any program you run become root without your password."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Installs cannot read your keys"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "In new terminals, npm, pip, cargo and the other package managers install and build with the project writable, your keys and logins hidden, and the network held to registries and code hosts."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Docker"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Docker listens for the docker command and editors. Off until you turn it on: whoever is in the docker group can become root through it."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -7683,7 +7911,55 @@ msgid "Behaviour sensor"
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
-msgid "Walk-away lock"
+msgid "Look-alike Wi-Fi networks"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Wi-Fi knocked off the network"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Router replaced"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config usr/libexec/amethystora-sends
+msgid "Fake answers on the network"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config usr/libexec/amethystora-sends
+msgid "Name answers checked"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Look-alike addresses"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Routes a network pushes"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Proxy changes"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Trusted certificates changes"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Switched-off checks"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Clock jumps"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Proof of network attacks"
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "When a network attack is certain"
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
@@ -7891,7 +8167,71 @@ msgid "Locks the screen when your paired phone has left for a minute and nobody 
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
+msgid "Once a day, compares every installed package Fedora built, the image's, the kernel and those you layered, with the security updates Fedora published, and says which are older than a fix. The list is downloaded and compared on this machine: what is installed is never sent."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
 msgid "Locks the screen, or powers the computer off, when the USB device you chose is pulled out. Plugging it back in unlocks nothing. Choose the device with ame security pull-key device; it must be allowed while USB protection is on."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "When you unlock, says what happened while the screen was locked: wrong passwords, devices plugged in, the lid opened, mains power removed; and at a start, whether the firmware or Secure Boot changed. Nothing runs while it is locked. Needs the developer image."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Watch records the first time each app reaches each host, listed on Security's Network page. Ask holds an app's first connection while the pill asks you: allow once, always or block. It passes after 30 seconds without an answer and whenever nobody can be asked. A program in a terminal is recorded and never asked about. It is a question to you, not a wall against a program already running as you. Turned off, what was recorded and your answers are deleted."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A Wi-Fi network you know that now answers with weaker protection, from another access point that looks like it, or with another router behind it, which is what a fake copy set up to sit in the middle does. The first joins of each network only learn what it is."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Forged messages that knock this computer off a Wi-Fi network, and a reconnection to an access point never seen right after, which is how it is pushed onto a fake copy."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Another machine taking the router's place while you are connected: its hardware address changing, a second server handing out addresses, or new name servers pushed to you."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "On a network away from home, asks now and then for a computer name that cannot exist: whatever answers is collecting passwords. The made-up name is all that is sent."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Asks the network's name server once for a name that cannot exist, and watches for a public name that turns to an address inside your network. Both are what a network that redirects you does."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A site name that is written to look like one you use, seen as this computer looks it up."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A network pushing traffic somewhere of its choosing, past a VPN that is up, or an adapter just plugged in that takes all traffic."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A proxy set for this computer or for your account that sends what you do through someone else."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A certificate authority added to what this computer trusts, which can then read encrypted connections."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "A check switched off that keeps connections honest, such as SSH host key checking or TLS certificate checking."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "The clock set far forward or back, which makes old certificates valid again and confuses every record."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "Keeps the few packets that showed an attack, where only an administrator can read them, at most 50 files for 30 days. They also record other devices on that network, so Away keeps them only on networks that are not your home."
+msgstr ""
+
+#: usr/libexec/amethystora-security-config
+msgid "What happens when an attack on a network is certain: Ask shows a notice with a button to disconnect, Away disconnects on networks that are not your home and asks at home, Always disconnects."
 msgstr ""
 
 #: usr/libexec/amethystora-security-config
@@ -8011,6 +8351,22 @@ msgid "Locked audit rules"
 msgstr ""
 
 #: usr/libexec/amethystora-hardening
+msgid "Pin the router at home"
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "VPN routes first"
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "Tunnel away from home"
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "Hold lookalike sites"
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
 msgid "Hides kernel addresses and messages, keeps programs from reading each other's memory, and turns off unprivileged BPF. Off, gdb -p, strace -p, perf and dmesg work without sudo, from the next restart. Strict also turns off io_uring, lets only root attach a debugger, randomises more of each program's memory layout and blocks IPsec; QEMU, Samba and some Node programs lose io_uring, gdb -p and strace -p need sudo, sanitizers stop working and libreswan and strongSwan cannot connect."
 msgstr ""
 
@@ -8119,6 +8475,22 @@ msgid "Bazaar and flatpak show only the Flathub apps whose makers Flathub verifi
 msgstr ""
 
 #: usr/libexec/amethystora-hardening
+msgid "A name without a dot, such as nas or printer, is asked of every device on the network (LLMNR), and any of them may answer and have this machine connect to it. Off, only names with a dot and .local names are looked up, as the image has it."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "The time servers a network hands out are ignored, so that the clock is set only from the image's own authenticated servers: a wrong clock can make an expired certificate look valid. Off (ame security network-time use), the network's servers are used too, as Fedora does; some company networks allow no other."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "The first connection over SSH to GitHub, GitLab, Bitbucket, SourceHut or Codeberg is checked against the keys each publishes, and a different key is refused. A key you saved yourself still wins. Off, ssh asks you to trust whatever key it is offered, as usual."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "A network adapter plugged into a port while every screen is locked is not used until you unlock: a device in a port of a locked computer can otherwise become its network. One you have used before is used at once after you unlock, and a new one is asked about. Off, every adapter is used as soon as it is plugged in."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
 msgid "Installing a plugin, or giving one more, asks an administrator through GNOME's own dialog, with a finger or a security key where the machine has one. Off, installing asks nobody: any program running as an administrator on this computer, an AI agent's own shell included, could then install a plugin and give it any permission without asking you. Each time is recorded and said, afterwards."
 msgstr ""
 
@@ -8160,6 +8532,22 @@ msgstr ""
 
 #: usr/libexec/amethystora-hardening
 msgid "A visitor's login, Guest, on the login screen: no password, a home folder kept in memory and emptied when they log out, and none of your files to see. It is a standard account, not an administrator, and only the login screen lets it in without a password: the text consoles, SSH, sudo and su refuse it. Anyone at the machine can use it, and what they do online is done from your network."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "On the networks you named home, your router's hardware address is fixed: forged ARP answers, router advertisements and DHCP offers that claim to be your router are dropped. If you replace the router, this computer says so and offers to pin the new one."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not reachable."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "On every network you have not named home, everything leaves through your WireGuard connection or Tailscale exit node, or not at all, from the moment the computer starts. When the tunnel needs a name to come up (its server written as a name, or Tailscale), name lookups leave until it is up. Login pages get ten minutes of their own when you ask, without a password. A program that runs as root and writes raw network frames is not held."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "A lookup of a name that looks the same as a site you have a login for in the Vault is refused before anything is sent, until you allow that name. A web page can see the refusal, and so learn of the login. Nothing is held while more than one person is logged in. Off, such a lookup is only said, when the network guard's lookalike detector is on."
 msgstr ""
 
 #: usr/libexec/amethystora-hardening
@@ -8223,6 +8611,14 @@ msgid "From your next login."
 msgstr ""
 
 #: usr/libexec/amethystora-hardening
+msgid "From the next SSH connection."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "At once. Turned off, every adapter held now is used."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
 msgid "At once for /tmp and /dev/shm, from the next restart for all three."
 msgstr ""
 
@@ -8248,6 +8644,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-hardening
 msgid "At once: Guest is on the login screen the next time it shows. Turned off, a guest still logged in is logged out."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "At once, on the home network connected now, and each time you connect to it."
+msgstr ""
+
+#: usr/libexec/amethystora-hardening
+msgid "At once: a VPN that is up reconnects."
 msgstr ""
 
 #: usr/libexec/amethystora-phone-link-notice
@@ -8676,6 +9080,11 @@ msgstr ""
 #. Translators: an entry of Files' Scripts menu, which opens Backups on the folder picked as it was at other times
 #: usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 msgid "Back in time"
+msgstr ""
+
+#. Translators: an entry of Files' Scripts menu, which opens each file picked in an app with no network and none of the person's
+#: usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh usr/libexec/amethystora-open-safely
+msgid "Open safely"
 msgstr ""
 
 #. Translators: an entry of Files' Scripts menu, which makes a copy of each file picked without its location, camera,
@@ -9652,6 +10061,14 @@ msgid "Without it, the login page of a hotel or train network is not offered by 
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+msgid "Testing a network"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run it: the network you are on is tested with fedoraproject.org and ghcr.io, which the image already contacts, and its name server is asked for a made-up name, which says nothing about you."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 msgid "Each time you open the Wi-Fi or wired menu, one ping goes to your router. While the network connectivity check above is on, and for the connection the internet goes through, one lookup of the name that check already asks goes to the name server this machine already uses; with that check off, no name is looked up. Nothing else is contacted, and nothing runs while the menu is closed."
 msgstr ""
 
@@ -9689,6 +10106,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-sends
 msgid "Sends something away to a service you chose, which its explanation says."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Once each time you connect to a network, the guard asks its own name server for a made-up name that cannot exist, to see whether it invents answers. Nothing about this machine or what you do is in it. Not while encrypted DNS is on."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "On networks you have not named home, the guard asks the other devices on the network, now and then, for a made-up computer name, so that anything answering for it is found. It stays on that network."
 msgstr ""
 
 #: usr/libexec/amethystora-sends
@@ -9749,6 +10174,10 @@ msgid "The clock is set from time servers that prove who they are (NTS), and fro
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+msgid "The clock is set from 2.fedora.pool.ntp.org, in plain NTP, and from no server a network suggests."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 msgid "The clock is set from 2.fedora.pool.ntp.org and from the time servers each network names, in plain NTP."
 msgstr ""
 
@@ -9761,6 +10190,47 @@ msgid "Without a time server, the clock drifts."
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+#, sh-format
+msgid "When a feature first needs it, and only after you say yes, it is downloaded from ${from}, and checked before it runs. Nothing about this machine is sent."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Trying another system image"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run it, the registry of the image you name (ghcr.io for Amethystora's own) is asked which build is the newest, and the image is downloaded from it after you say yes."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Short names on the local network"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Looking up a name without a dot asks every device on the network for it (LLMNR)."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Without it, names with a dot and .local names are still looked up."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Checking a download"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you say yes in ame security verify: Sigstore's server (tuf-repo-cdn.sigstore.dev) for a signature that has no key, keys.openpgp.org for a GPG key you do not have, or GitHub for a file's attestation. The file itself is never sent, and cosign is downloaded from github.com the first time."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "The security lab"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you say yes in ame lab: Kali Linux's image from Docker Hub (registry-1.docker.io), and its tools from Kali Linux's package mirrors (http.kali.org), which see your address. The tools in an engagement room reach the addresses of its scope, and nothing else."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 msgid "Homebrew's analytics"
 msgstr ""
 
@@ -9769,11 +10239,27 @@ msgid "Homebrew would send the commands you run and the packages you install to 
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+msgid "Checking a code host's SSH keys"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run it, the code host is asked for its SSH keys, and its published keys are fetched over HTTPS. Nothing about you or this machine is sent."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 msgid "Tailscale"
 msgstr ""
 
 #: usr/libexec/amethystora-sends
 msgid "Tailscale's coordination server and relays, and the machines of your tailnet, are in touch with this machine. Its log upload is off."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Debugging symbols"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "When the debugger is opened on a program, gdb asks whether to fetch its symbols from debuginfod.fedoraproject.org, which learns this machine's address and which programs and libraries they are for. Nothing is fetched without a yes."
 msgstr ""
 
 #: usr/libexec/amethystora-sends
@@ -9851,6 +10337,22 @@ msgid "The model that understands pictures and words was downloaded once from hu
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+msgid "CI run on this computer"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run ame dev ci: the actions your workflow names are downloaded from github.com, and the images its jobs name from their registries. The workflow itself can send what it is given anywhere."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Dev containers"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run ame dev container up: the image and the features a repository names are downloaded from their registries, and what it installs inside the container comes from wherever it says."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 #, sh-format
 msgid "Sent this hour: ${counted}"
 msgstr ""
@@ -9863,6 +10365,30 @@ msgstr ""
 #: usr/libexec/amethystora-sends
 #, sh-format
 msgid "Each time it runs, it may send to ${hosts}, through the plugins' proxy, which counts what goes out and stops it at the hour's limit (1 MiB unless you allowed more)."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Trying what you do not trust"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Only when you run one of these: ame security inspect-script fetches the one address you give it, ame dev try fetches the pull request from the site in its address with your own git login, and ame dev https fetches the proxy from Docker Hub the first time, after asking. What a command you run held then contacts is its own."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Time stamps of your records"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "When a recording ends, the hash of its record, and nothing else, goes to the time-stamp server you chose."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "Lists of known holes"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "ame dev audit downloads OSV's lists from Google's storage when a project needs them, and weekly by itself only if you chose that. Nothing about your projects is sent."
 msgstr ""
 
 #: usr/libexec/amethystora-sends
@@ -10570,7 +11096,7 @@ msgstr ""
 msgid "Downloads tidied"
 msgstr ""
 
-#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
+#: usr/libexec/amethystora-wrong usr/libexec/amethystora-changes usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/returned.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/usb.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/zone.js
 msgid "Open Security"
 msgstr ""
 
@@ -11964,6 +12490,102 @@ msgstr ""
 msgid "The history of your settings is forgotten."
 msgstr ""
 
+#: usr/libexec/amethystora-open-safely
+msgid "Scanning the file first…"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "The file opens in a sandbox: no network, none of your files, and a copy that cannot be changed. It is not a virtual machine: a flaw in the system could still let what is inside out."
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "Only a file can be opened safely, not a folder, a link or a device: %s"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "It could not be read: %s"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "Nothing here can open this kind of file in a sandbox, so it was not opened: %s"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tv.js
+msgid "Install"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "No app that can open this in a sandbox is installed. Install %s from Flathub? Then use Open safely again."
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "The virus scanner found something in this file, so it was not opened: %s"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "Open in the sandbox"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "The file could not be scanned. Open it anyway?"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "Only the first few files were opened: open the rest again."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Security fixes are out for software on this computer"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Fedora rates them high or urgent. See them with: ame security advisories"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "No check has finished yet."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "The last check failed: %s"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Checked %s, against Fedora's security updates."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "No Fedora package here is older than a security fix Fedora published."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Update now brings the fix"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "the fix is not in the waiting image"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "the fix is not in an Amethystora image yet"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "And %s more."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Not covered, since Fedora did not build them and publishes no advisory for them:"
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Flatpak apps and their runtimes are not looked at."
+msgstr ""
+
+#: usr/libexec/amethystora-advisories
+msgid "Known vulnerabilities are not checked. Turn it on with: ame security settings advisories on"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
 msgid "About this computer"
 msgstr ""
@@ -12048,6 +12670,10 @@ msgstr[1] ""
 
 #: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js
 msgid "Make a new copy"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js
+msgid "Decode, kept out of the history"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js
@@ -15805,6 +16431,14 @@ msgstr ""
 msgid "Windows open and close as GNOME draws it."
 msgstr ""
 
+#: usr/share/amethystora/just/dev.just
+msgid "Names are on. Register one with: ame dev name shop 5174"
+msgstr ""
+
+#: usr/share/amethystora/just/dev.just
+msgid "Names are off."
+msgstr ""
+
 #: usr/share/amethystora/just/report.just
 msgid "Gathering what a bug report needs. It stays on this machine until you choose otherwise."
 msgstr ""
@@ -16673,6 +17307,48 @@ msgid "Accepted. ame security allow report ${id} remove shows it again."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
+msgid "The network guard says when a network looks like someone is in the middle. It is made of these switches:"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Turn every network switch on, or off"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "The networks it learned"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Forget a network, or all"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "The proof it kept"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Copy one file of proof, for Wireshark"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Check this network now"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "The network guard is on. Its first joins of each network only learn what it is."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "${file} is there already."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Copied to ${file}."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
 msgid "On: apps such as Weather, Maps and the automatic time zone may ask where this computer is."
 msgstr ""
 
@@ -16748,6 +17424,38 @@ msgstr ""
 
 #: usr/share/amethystora/just/security.just
 msgid "and, for the kinds the file-watch sensor records, -if /var/log/amethystora-sensor/audit.log as well."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Turning it off deletes what each app reached and your answers."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "It is off. ame security ask-before-connect watch records, ask asks."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Your answers:"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Reached:"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "always"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "blocked"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "a program that had already closed"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Which one? The key in brackets from ame security ask-before-connect list, or --all."
 msgstr ""
 
 #: usr/share/amethystora/just/security.just
@@ -17678,6 +18386,37 @@ msgstr ""
 msgid "Delete ${path} for good? Nothing can bring it back."
 msgstr ""
 
+#: usr/share/amethystora/just/security.just
+msgid "Nothing has been frozen yet."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Written to ${file}. It may hold secrets that were on the screen or in memory."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Removed:"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "Frozen as ${id}. It is kept under /var/lib/amethystora/evidence, where only an administrator reads it."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "Its list of hashes is signed."
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+msgid "See its timeline with: ame security freeze show"
+msgstr ""
+
+#: usr/share/amethystora/just/security.just
+#, sh-format
+msgid "The record of it: ${mine}/${id}.json"
+msgstr ""
+
 #: usr/share/amethystora/just/system.just
 msgid "Automatic updates are currently enabled"
 msgstr ""
@@ -17815,6 +18554,10 @@ msgid "Log out and back in for it to apply."
 msgstr ""
 
 #: usr/share/amethystora/just/system.just
+msgid "Docker's socket is off: ame dev docker on turns it on."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
 msgid "The line is gone from the login screen, and from the lock screen when each account next logs in."
 msgstr ""
 
@@ -17911,6 +18654,10 @@ msgstr ""
 #: usr/share/amethystora/just/system.just
 #, sh-format
 msgid "Old app versions and caches: ${apps}"
+msgstr ""
+
+#: usr/share/amethystora/just/system.just usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js
+msgid "ame dev clean lists what your projects can build again."
 msgstr ""
 
 #: usr/share/amethystora/just/system.just
@@ -19303,6 +20050,26 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/access/speech.js
 msgid "1×"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js
+msgid "A network adapter"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js
+msgid "A network adapter was plugged in while locked"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js
+msgid "%s is not used until you say so. Unplugging it and plugging it in again uses it too."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js
+msgid "Leave it off"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/adapters.js
+msgid "Use it"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/ask.js
@@ -21133,6 +21900,54 @@ msgstr ""
 msgid "Received in all"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/connections.js
+msgid "A program"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "%s wants to connect"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "A Flatpak app (%s), told apart by its sandbox. A program outside a sandbox could pretend to be it."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "Started under the name “%s”, but its program is not that app's."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "A program file your account can change. Its name is the file's."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "The name comes from how it was started, which another program of yours could imitate."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "%s wants to reach %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "Port %d, %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "It waits 30 seconds, then connects."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "Block"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "Allow once"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js
+msgid "More apps are waiting: %d"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/apps.js
 msgid "Installing your apps · %d of %d"
 msgid_plural "Installing your apps · %d of %d"
@@ -21361,8 +22176,32 @@ msgstr ""
 msgid "From a text just now. It goes in 60 seconds, and is kept nowhere."
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js apps/connect/src/plugins.rs
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/code.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js apps/connect/src/plugins.rs
 msgid "Dismiss"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "%s crashed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "%s of your project %s crashed. Open it to see where."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "%s, signal %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "%d times since this card opened"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "Debugger"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/crash.js
+msgid "Stack trace"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/digest.js
@@ -21719,7 +22558,7 @@ msgstr[1] ""
 msgid "Join"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/meeting.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/meeting.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
 msgid "%s to %s"
 msgstr ""
 
@@ -23155,10 +23994,6 @@ msgid "Network per app, in Security"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/connections.js
-msgid "A program"
-msgstr ""
-
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/connections.js
 msgid "%s on this network"
 msgstr ""
 
@@ -23194,7 +24029,11 @@ msgstr ""
 msgid "Covered while you share: %s"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/returned.js
+msgid "Since the last start"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/returned.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/shield.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/today/getting.js
 msgid "Security"
 msgstr ""
 
@@ -23586,10 +24425,6 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tv.js
 msgid "This needs GNOME Network Displays, a free app from Flathub of about 6 MB, and its runtime if you do not have it. Nothing is fetched until you press Install."
-msgstr ""
-
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/tv.js
-msgid "Install"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quick/volume.js
@@ -24067,7 +24902,7 @@ msgstr ""
 msgid "in|to"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/answers.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/answers.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devProvider.js
 msgid "Enter copies it"
 msgstr ""
 
@@ -24097,6 +24932,170 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/clipboard.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/prefs.js
 msgid "Picture"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "expires"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "issued"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "not before"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "expired"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Token claims, not verified"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Token header"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Base64 of what you typed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Decoded from base64"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Decoded from base64: %s bytes, not text"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Unix time now"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "seconds"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "milliseconds"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "microseconds"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Unix time in %s, %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "A new random UUID"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "UUID version %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "made %s (%s)"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "carries no time"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "URL encoded"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "URL decoded"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "%s of what you typed"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "every %s%s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid " from %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "At %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "every minute"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "every %s minutes"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "at minute %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "every %s hours"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "during hour %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "on day %s of the month"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "on %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "and"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "in %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "Cron line"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "information"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "success"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "redirection"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "the request is at fault"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "the server is at fault"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devanswers.js
+msgid "HTTP status: %s"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/devProvider.js
+msgid "Enter copies it, kept out of the history"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/games.js
@@ -24179,8 +25178,24 @@ msgstr ""
 msgid "%s · by what is in it"
 msgstr ""
 
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/projects.js
+msgid "Its services, terminals and names"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/projects.js
+msgid "Enter opens the project"
+msgstr ""
+
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
 msgid "The history Amethystora Clipboard already keeps, in memory. Search stores nothing new."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
+msgid "For developers"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
+msgid "Worked out on this computer"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/windows/comeback.js
@@ -24229,6 +25244,10 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
 msgid "What a community list says"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
+msgid "Projects"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/search/providers.js
@@ -25236,6 +26255,10 @@ msgid "Internet"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/reach.js
+msgid "Is this network safe to use?"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/reach.js
 msgid "Your computer and Wi-Fi are fine, and the internet answers."
 msgstr ""
 
@@ -25304,11 +26327,11 @@ msgid "Disk Space"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js
-msgid "Nearly out of room"
+msgid "%s left. %s can be cleared, and none of it is your work."
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js
-msgid "%s left. %s can be cleared, and none of it is your work."
+msgid "Nearly out of room"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/room.js
@@ -26954,6 +27977,42 @@ msgstr ""
 
 #: usr/share/amethystora/kits/about/game-development.json
 msgid "Records and edits sound effects."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Security hardware"
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Work with radios, card tools and firmware files that are yours to work on."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Reads a serial port, such as a board or a radio tool prints to."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Takes a computer firmware image apart to see what is in it."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Listens to radio with a software radio receiver."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Lists Bluetooth Low Energy devices nearby and reads what they offer."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Reads and edits the bytes of a file, such as a firmware dump."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Updates a Flipper Zero and copies its files."
+msgstr ""
+
+#: usr/share/amethystora/kits/about/hardware-lab.json
+msgid "Manages a ChameleonUltra card tool."
 msgstr ""
 
 #: usr/share/amethystora/kits/about/music-production.json
