@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A program running from a folder where downloads and temporary files land
 KEY=PROCESSES FINDING=processes TECHNIQUE=T1204.002 NEEDS=""
 standin_what() { gettext "a program running from the temporary files' folder"; }

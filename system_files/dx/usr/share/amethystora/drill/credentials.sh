@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A secret file read by a program that is not its owner's: a new file of the drill's own in the keyring's folder,
 # never a file of yours
 KEY=CREDENTIALS FINDING=credentials TECHNIQUE=T1555 NEEDS="AUDIT_LOG"

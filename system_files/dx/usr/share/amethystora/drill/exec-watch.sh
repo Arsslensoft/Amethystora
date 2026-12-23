@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A program run for the first time where downloads and temporary files land
 KEY=EXEC_WATCH FINDING=exec-watch TECHNIQUE=T1204.002 NEEDS="AUDIT_LOG"
 standin_what() { gettext "a new program run from the temporary files' folder"; }

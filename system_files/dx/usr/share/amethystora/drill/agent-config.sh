@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A server planted in an AI agent's settings, in a plugin folder of its own, whose command does nothing
 KEY=AGENT_CONFIG FINDING=agent-config TECHNIQUE=T1546 NEEDS=""
 standin_what() { gettext "a new server in an AI agent's settings (it does nothing)"; }

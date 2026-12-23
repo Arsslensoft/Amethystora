@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # Something set to start by itself: an autostart entry and a user service, which do nothing
 KEY=PERSISTENCE FINDING=persistence TECHNIQUE=T1547.013 NEEDS="AUDIT_LOG"
 standin_what() { gettext "a new autostart entry and a new service of yours"; }

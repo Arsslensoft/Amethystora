@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A hook Python runs at every start, which imports a module of its own library and does nothing
 KEY=DEV_HOOKS FINDING=dev-hooks TECHNIQUE=T1546.018 NEEDS=""
 standin_what() { gettext "a new startup hook for Python (it does nothing)"; }

@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # The decoy key read: a fake SSH key nothing legitimate reads, which the image made
 KEY=DECOY FINDING=decoy TECHNIQUE=T1552.004 NEEDS="AUDIT_LOG"
 standin_what() { gettext "a program reading the decoy key"; }

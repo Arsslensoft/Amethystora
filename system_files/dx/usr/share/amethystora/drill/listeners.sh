@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A program that accepts connections from other machines: a port held open for a few minutes, nothing ever
 # accepted or sent
 KEY=LISTENERS FINDING=listeners TECHNIQUE=T1571 NEEDS=""

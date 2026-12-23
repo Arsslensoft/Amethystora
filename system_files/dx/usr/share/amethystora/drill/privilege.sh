@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034
 # A file in the folder that says who may become root. sudo reads no file there whose name holds a ".", so it
 # changes nothing; only root can write there, which is what makes it safe to recognise
 KEY=PRIVILEGE FINDING=privilege TECHNIQUE=T1548.003 NEEDS="AUDIT_LOG"
