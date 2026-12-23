@@ -7,7 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::never;
 
-const JUST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../system_files/shared/usr/share/amethystora/just");
+/// The checkout's just files: under AMETHYSTORA_ROOT, as the apps layer sets it, or in the repository the crate is in
+fn just_files() -> std::path::PathBuf {
+    std::env::var_os("AMETHYSTORA_ROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../system_files/shared"))
+        .join("usr/share/amethystora/just")
+}
+
 /// The justfiles 00-entry.just takes in as modules: their recipes are `ame FILE RECIPE`. The others are `ame RECIPE`
 const MODULES: [&str; 11] = ["agent", "apps", "desktop", "dev", "lab", "pill", "plugin", "security", "setup", "system", "vault"];
 /// Verbs the helpers take that no recipe's body spells out, since it passes the person's words on
@@ -76,7 +83,7 @@ fn words(rest: &str) -> (Vec<String>, bool, usize) {
 
 fn invocations() -> Vec<Invocation> {
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(JUST).expect("the just files") {
+    for entry in std::fs::read_dir(just_files()).expect("the just files") {
         let path = entry.expect("a just file").path();
         let group = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
         let text = std::fs::read_to_string(&path).expect("a just file");
