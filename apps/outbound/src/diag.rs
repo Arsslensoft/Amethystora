@@ -2,6 +2,7 @@
 //! made in. TCP is asked only for sockets that are connecting (a first packet is a SYN), UDP for all of them, since an
 //! unconnected socket matches on its own port alone.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -86,11 +87,18 @@ fn request(family: i32, proto: u8, seq: u32) -> Vec<u8> {
 pub struct Diag {
     socket: Option<Socket>,
     seq: u32,
+    /// The tables read for the packets of this batch: each was sent before the first of them is looked up
+    read: HashMap<(i32, u8), Vec<Entry>>,
 }
 
 impl Diag {
     pub fn new() -> Diag {
-        Diag { socket: None, seq: 0 }
+        Diag { socket: None, seq: 0, read: HashMap::new() }
+    }
+
+    /// Begins with the packets just read: the socket table is read again, once for all of them
+    pub fn batch(&mut self) {
+        self.read.clear();
     }
 
     /// The socket of `uid` that `flow` left, or None when it is gone already
@@ -99,15 +107,20 @@ impl Diag {
         let families: &[i32] = if flow.dst.is_ipv4() { &[libc::AF_INET, libc::AF_INET6] } else { &[libc::AF_INET6] };
         let mut best: Option<(u8, Found)> = None;
         for family in families {
-            let entries = match self.dump(*family, flow.proto) {
-                Ok(entries) => entries,
-                Err(error) => {
-                    eprintln!("The socket table could not be read: {error}");
-                    self.socket = None;
-                    continue;
+            let table = (*family, flow.proto);
+            if !self.read.contains_key(&table) {
+                match self.dump(*family, flow.proto) {
+                    Ok(entries) => {
+                        self.read.insert(table, entries);
+                    }
+                    Err(error) => {
+                        eprintln!("The socket table could not be read: {error}");
+                        self.socket = None;
+                        continue;
+                    }
                 }
-            };
-            if let Some(found) = choose(&entries, flow, uid) {
+            }
+            if let Some(found) = self.read.get(&table).and_then(|entries| choose(entries, flow, uid)) {
                 if found.0 == 2 {
                     return Some(found.1);
                 }

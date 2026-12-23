@@ -291,7 +291,9 @@ mod tests {
     fn engine(mode: Mode, name: &str) -> Engine {
         let folder = std::env::temp_dir().join(format!("outbound-engine-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        Engine::new(mode, Store::new(folder))
+        let mut store = Store::new(folder);
+        store.whose = |_| crate::state::Whose::Named("ana".into());
+        Engine::new(mode, store)
     }
 
     fn app(key: &str) -> Who {

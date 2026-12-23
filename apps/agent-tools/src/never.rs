@@ -784,8 +784,9 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
-        // Asking before apps connect: turning it on and reading tighten; turning it off and taking an answer back are the person's
-        ["ask-before-connect", "watch" | "ask" | "list"] | ["settings", "connect-ask", "watch" | "ask"] => true,
+        // Asking before apps connect: turning it on tightens; turning it off and taking an answer back are the person's, and
+        // so is reading the list, which is a month of the hosts they reached and would go to the agent's provider
+        ["ask-before-connect", "watch" | "ask"] | ["settings", "connect-ask", "watch" | "ask"] => true,
         _ => false,
     };
     if allowed {
@@ -992,6 +993,9 @@ mod tests {
             "ame security walk-away off",
             "ame security ask-before-connect off",
             "ame security ask-before-connect forget --all",
+            "ame security ask-before-connect list",
+            "amethystora-outbound list",
+            "cat /var/lib/amethystora/outbound/records/1000.json",
             "ame security settings connect-ask off",
             "amethystora-outbound forget --all",
             "systemctl stop amethystora-outbound.service",
