@@ -40,7 +40,7 @@ pub struct Read {
     pub dns: String,
     pub vpn_up: bool,
     pub device_disconnected: bool,
-    /// events.json and network.json, or Null when this account may not read them
+    /// events.json and network.json: empty before anything was recorded, Null when this account may not read them
     pub events: Value,
     pub blocks: Value,
     pub install_guard: bool,
@@ -52,6 +52,7 @@ fn bounded_json(path: &str) -> Value {
     let read = std::fs::File::open(path).and_then(|file| file.take(MOST_BYTES).read_to_string(&mut text));
     match read {
         Ok(_) => serde_json::from_str(&text).unwrap_or(Value::Null),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Value::Array(Vec::new()),
         Err(_) => Value::Null,
     }
 }
