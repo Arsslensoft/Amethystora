@@ -30,3 +30,10 @@ projects *ARGS:
 clean *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-clean ]] || exec /usr/libexec/amethystora-dx-only "ame dev clean"
     @/usr/libexec/amethystora-dev-clean "$@"
+
+# Where does the time go? Runs COMMAND under perf, sampling your own program only, and opens a flame graph of it in your browser: ame dev profile -- COMMAND... (--keep keeps perf's data, --no-open only writes the page). For Python add -X perf (developer image)
+[no-exit-message]
+[positional-arguments]
+profile *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-profile ]] || exec /usr/libexec/amethystora-dx-only "ame dev profile"
+    @/usr/libexec/amethystora-dev-profile "$@"

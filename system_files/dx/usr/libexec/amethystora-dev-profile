@@ -1,0 +1,291 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-profile: where does the time go? (`ame dev profile -- COMMAND`). It runs the command under perf, which
+samples your own program's calls only, and draws them as a flame graph on a local page.
+
+    amethystora-dev-profile [--keep] [--no-open] -- COMMAND...   --keep keeps perf.data beside the page
+    amethystora-dev-profile --draw FILE                          the page from `perf script -F comm,period,ip,sym,dso` in FILE
+
+At the image's kernel setting (perf_event_paranoid 2) only the program's own calls are sampled, so `--user-callchains` it is.
+The page and the data are kept in ~/.cache/amethystora/profiles, readable by you only, the last ten. Nothing is sent: perf is
+given no debug-symbol server to ask. The drawing is this file's own, since perf's flame-graph script is going away and the
+usual generators' licences are not ones the image takes."""
+
+import base64
+import datetime
+import gettext
+import hashlib
+import html
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+MOST_LINES = 6_000_000
+MOST_DEPTH = 160
+MOST_NODES = 150_000
+# A frame narrower than this share of all samples is not drawn
+SLIVER = 0.0005
+KEPT = 10
+ROW = 17
+# The frame's line: an address, a symbol with or without its offset, and the object it is in
+FRAME = re.compile(r"^\s+[0-9a-f]+\s+(.*?)(?:\+0x[0-9a-f]+)?\s+\((.*)\)\s*$")
+HEADER = re.compile(r"^(\S.*?)\s+(\d+)\s*$")
+
+
+def clean(text):
+    """A symbol or a program's name is written by whoever built it: nothing but printable characters, and not too long"""
+    return "".join(c if c.isprintable() else "?" for c in text)[:200]
+
+
+def fold(lines):
+    """{(comm, outermost, ..., innermost): weight} of perf script's samples"""
+    stacks = {}
+    comm, weight, frames = None, 0, []
+
+    def add():
+        if comm is not None and weight:
+            key = (comm,) + tuple(reversed(frames[:MOST_DEPTH]))
+            stacks[key] = stacks.get(key, 0) + weight
+
+    for number, line in enumerate(lines):
+        if number >= MOST_LINES:
+            break
+        line = line.rstrip("\n")
+        if not line.strip():
+            add()
+            comm, weight, frames = None, 0, []
+            continue
+        if line[0] in " \t":
+            match = FRAME.match(line)
+            if match:
+                symbol, dso = match.group(1).strip(), match.group(2)
+                if symbol in ("", "[unknown]"):
+                    symbol = "[" + os.path.basename(dso) + "]"
+                frames.append(clean(symbol))
+            continue
+        add()
+        match = HEADER.match(line)
+        comm, weight, frames = (clean(match.group(1).strip()), min(int(match.group(2)), 10**15), []) if match else (None, 0, [])
+    add()
+    return stacks
+
+
+def tree(stacks):
+    """[name, weight, children] with the whole at the root; past MOST_NODES the rest of a stack is left in its parent"""
+    root = [_("all"), 0, {}]
+    nodes = 1
+    for stack, weight in stacks.items():
+        root[1] += weight
+        here = root
+        for name in stack:
+            child = here[2].get(name)
+            if child is None:
+                if nodes >= MOST_NODES:
+                    break
+                child = here[2][name] = [name, 0, {}]
+                nodes += 1
+            child[1] += weight
+            here = child
+    return root
+
+
+def boxes(root):
+    """[(depth, x, width, name, weight)] in shares of the whole, the slivers left out, without recursion"""
+    total = root[1]
+    out = []
+    queue = [(root, 0, 0)]
+    while queue:
+        node, depth, start = queue.pop()
+        if node[1] / total < SLIVER:
+            continue
+        out.append((depth, start / total, node[1] / total, node[0], node[1]))
+        at = start
+        for name in sorted(node[2]):
+            child = node[2][name]
+            queue.append((child, depth + 1, at))
+            at += child[1]
+    return out
+
+
+def colour(name):
+    digest = hashlib.sha256(name.encode("utf-8", "replace")).digest()
+    return "hsl(%d,%d%%,%d%%)" % (8 + digest[0] % 40, 70 + digest[1] % 20, 58 + digest[2] % 14)
+
+
+SCRIPT = """
+const rows = Array.from(document.querySelectorAll('g.f'));
+function draw(left, width) {
+  for (const g of rows) {
+    const x = +g.dataset.x, w = +g.dataset.w;
+    const inside = x + w > left + 1e-12 && x < left + width - 1e-12;
+    g.style.display = inside ? '' : 'none';
+    if (!inside) continue;
+    const a = Math.max(x, left), b = Math.min(x + w, left + width);
+    const rect = g.querySelector('rect'), text = g.querySelector('text');
+    rect.setAttribute('x', (a - left) / width * 100 + '%');
+    rect.setAttribute('width', (b - a) / width * 100 + '%');
+    text.setAttribute('x', ((a - left) / width * 100 + 0.2) + '%');
+    text.style.display = (b - a) / width > 0.02 ? '' : 'none';
+    g.querySelector('svg.c').setAttribute('x', (a - left) / width * 100 + '%');
+    g.querySelector('svg.c').setAttribute('width', (b - a) / width * 100 + '%');
+  }
+}
+document.getElementById('graph').addEventListener('click', event => {
+  const g = event.target.closest('g.f');
+  if (g) draw(+g.dataset.x, +g.dataset.w);
+});
+document.getElementById('reset').addEventListener('click', () => draw(0, 1));
+"""
+
+
+def page(root, title):
+    drawn = boxes(root)
+    deepest = max((depth for depth, *_rest in drawn), default=0)
+    height = (deepest + 1) * ROW
+    out = []
+    for depth, x, width, name, weight in drawn:
+        y = height - (depth + 1) * ROW
+        label = "%s (%.1f%%)" % (name, width * 100)
+        out.append(
+            '<g class="f" data-x="%.8f" data-w="%.8f"><title>%s</title>'
+            '<rect x="%.4f%%" y="%d" width="%.4f%%" height="%d" fill="%s"/>'
+            '<svg class="c" x="%.4f%%" y="%d" width="%.4f%%" height="%d"><text x="3" y="12">%s</text></svg></g>'
+            % (x, width, html.escape(label), x * 100, y, width * 100, ROW - 1, colour(name), x * 100, y, width * 100,
+               ROW, html.escape(name)))
+    script = base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+    return (
+        '<!doctype html>\n<meta charset="utf-8">\n'
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+        "script-src 'sha256-%s'\">\n" % script +
+        "<title>%s</title>\n" % html.escape(title) +
+        "<style>body{font:13px sans-serif;margin:16px;background:#fff;color:#111}svg{display:block;width:100%%}"
+        "text{font:11px monospace;pointer-events:none}g.f rect{stroke:#fff;stroke-width:.5;cursor:pointer}"
+        "button{font:inherit}</style>\n"
+        "<h1>%s</h1>\n<p>%s <button id=\"reset\">%s</button></p>\n" % (
+            html.escape(title),
+            html.escape(_("The wider a bar, the more time: what called is below, what it called above. Click a bar to see "
+                          "only it.")), html.escape(_("Show all"))) +
+        '<svg id="graph" height="%d" xmlns="http://www.w3.org/2000/svg">%s</svg>\n' % (height, "".join(out)) +
+        "<script>" + SCRIPT + "</script>\n")
+
+
+def write_private(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(text)
+
+
+def profiles_folder():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "amethystora", "profiles")
+
+
+def new_folder(name):
+    root = profiles_folder()
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    safe = re.sub(r"[^A-Za-z0-9._-]", "-", name)[:40] or "program"
+    for number in range(100):
+        folder = os.path.join(root, f"{stamp}-{safe}" + (f"-{number}" if number else ""))
+        try:
+            os.mkdir(folder, 0o700)
+            return folder
+        except FileExistsError:
+            continue
+    raise OSError("too many profiles this second")
+
+
+def prune():
+    root = profiles_folder()
+    try:
+        folders = sorted(e.path for e in os.scandir(root) if e.is_dir(follow_symlinks=False))
+    except OSError:
+        return
+    for folder in folders[:-KEPT]:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def draw(script_file, folder, title):
+    with open(script_file, encoding="utf-8", errors="replace") as file:
+        stacks = fold(file)
+    if not stacks:
+        return None
+    path = os.path.join(folder, "flame.html")
+    write_private(path, page(tree(stacks), title))
+    return path
+
+
+def record(command, keep, show):
+    if not shutil.which("perf"):
+        print(_("perf is not installed."), file=sys.stderr)
+        return 1
+    name = os.path.basename(command[0])
+    folder = new_folder(name)
+    data = os.path.join(folder, "perf.data")
+    # -N: nothing of the programs is copied into ~/.debug
+    status = subprocess.run(["perf", "record", "-N", "-g", "--user-callchains", "-o", data, "--", *command],
+                            check=False).returncode
+    if not os.path.exists(data) or not os.path.getsize(data):
+        shutil.rmtree(folder, ignore_errors=True)
+        print(_("perf recorded nothing."), file=sys.stderr)
+        return status or 1
+    script = os.path.join(folder, "script.txt")
+    # No debug-symbol server: perf would otherwise ask one about each program it has not seen
+    env = {**os.environ, "DEBUGINFOD_URLS": ""}
+    fd = os.open(script, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        done = subprocess.run(["perf", "script", "--no-inline", "-F", "comm,period,ip,sym,dso", "-i", data],
+                              stdout=fd, stderr=subprocess.DEVNULL, env=env, check=False, timeout=600)
+    finally:
+        os.close(fd)
+    path = None
+    if done.returncode == 0:
+        path = draw(script, folder, _("Where the time went: {program}").format(program=clean(name)))
+    os.unlink(script)
+    if not keep:
+        os.unlink(data)
+    if path is None:
+        shutil.rmtree(folder, ignore_errors=True)
+        print(_("There were no samples to draw."), file=sys.stderr)
+        return status or 1
+    prune()
+    print(_("The flame graph is in {path}").format(path=path))
+    if show and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) and shutil.which("xdg-open"):
+        subprocess.run(["xdg-open", path], check=False)
+    return status
+
+
+def main(argv):
+    keep, show = False, True
+    index = 0
+    while index < len(argv) and argv[index] != "--":
+        if argv[index] == "--keep":
+            keep = True
+        elif argv[index] == "--no-open":
+            show = False
+        elif argv[index] == "--draw" and index == 0 and len(argv) == 2:
+            folder = new_folder("drawn")
+            path = draw(argv[1], folder, _("Where the time went"))
+            if path is None:
+                shutil.rmtree(folder, ignore_errors=True)
+                print(_("There were no samples to draw."), file=sys.stderr)
+                return 1
+            print(path)
+            return 0
+        else:
+            break
+        index += 1
+    if index >= len(argv) or argv[index] != "--" or index + 1 >= len(argv):
+        print("usage: ame dev profile [--keep] [--no-open] -- COMMAND...", file=sys.stderr)
+        return 64
+    return record(argv[index + 1:], keep, show)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)

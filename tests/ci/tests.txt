@@ -91,6 +91,7 @@ integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-dev-clean.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-clean $CTX/system_files/dx/usr/libexec/amethystora-dev-projects $CTX/system_files/dx/usr/lib/amethystora/dev
+integration	bash $CTX/build_files/shared/test-dev-profile.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-profile
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
 integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup

@@ -135,5 +135,6 @@ done
 
 # The developer commands (ame dev ...): each helper against stand-ins of its own (their tests say what)
 bash /ctx/build_files/shared/test-dev-clean.sh
+bash /ctx/build_files/shared/test-dev-profile.sh
 
 echo "::endgroup::"
