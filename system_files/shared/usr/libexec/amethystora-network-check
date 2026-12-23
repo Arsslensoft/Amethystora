@@ -249,6 +249,7 @@ def trusted_context(bundle=None):
     """A TLS client that trusts BUNDLE and nothing else (a new context loads no default paths), or with none named,
     what this computer was told to trust, whatever the environment says."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     if bundle:
         context.load_verify_locations(cafile=bundle)
     else:

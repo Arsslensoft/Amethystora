@@ -25,7 +25,7 @@ TOTAL = 24 << 20         # read in one run
 PROXY_TACTIC = "Command and Control"
 TRUST_TACTIC = "Defense Impairment"
 
-_STRIP = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]")
+_STRIP = re.compile("[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]")
 _BREAK = re.compile("[\n\r\t\x85\u2028\u2029]+")
 
 
