@@ -5,11 +5,14 @@
     amethystora-lab-devices list          the devices plugged in now that the rules cover: ID, a tab, its name, a tab, what it is
     amethystora-lab-devices what          every kind of device the rules cover: what it is, a tab, its IDs
     amethystora-lab-devices on | off      as root: copy the image's rules into /etc/udev/rules.d, or take them away
+    amethystora-lab-devices refresh       as root, once after an update: a copy in /etc that is an earlier image's rules, byte
+                                          for byte, is replaced with this image's; anything else is left as it is
 
 The rules are /usr/share/amethystora/lab-devices/70-amethystora-lab-devices.rules, each device by its vendor and product with
 TAG+="uaccess" and a comment above it saying what it is and where its ID comes from. `on` copies that file byte for byte, which is
 how the security watcher knows it: a file of that name that is not the image's is drift."""
 
+import hashlib
 import os
 import re
 import shutil
@@ -22,13 +25,16 @@ SHIPPED = f"{ROOT}/usr/share/amethystora/lab-devices/70-amethystora-lab-devices.
 TARGET = f"{ROOT}/etc/udev/rules.d/70-amethystora-lab-devices.rules"
 USB = f"{ROOT}/sys/bus/usb/devices"
 LONGEST_NAME = 48
+# SHA-256 of the rules as earlier images shipped them: add the old one whenever the file changes, and bump the hook's version
+# (system-setup.hooks.d/35-lab-devices-rules.sh), or a machine with lab devices on reports its copy as drift after the update
+EARLIER = {"4cef9b5bd656c0e5375cc5628e5dca6bf8a2e46b3a126e34f3aebfb3f88da73c"}
 RULE = re.compile(r'^SUBSYSTEM=="(?P<subsystem>usb|tty|hidraw)", (?:ENV\{DEVTYPE\}=="usb_device", )?ATTRS?\{idVendor\}=="(?P<vendor>[0-9a-f]{4})", '
                   r'ATTRS?\{idProduct\}=="(?P<products>[0-9a-f]{4}(?:\|[0-9a-f]{4})*)", '
                   r'(?:ATTRS\{manufacturer\}=="(?P<maker>[A-Za-z0-9 .,-]+)", )?TAG\+="uaccess"(?:, ENV\{ID_MM_DEVICE_IGNORE\}="1")?$')
 
 
 def usage():
-    print("usage: amethystora-lab-devices status | list | what | on | off", file=sys.stderr)
+    print("usage: amethystora-lab-devices status | list | what | on | off | refresh", file=sys.stderr)
     sys.exit(64)
 
 
@@ -172,6 +178,20 @@ def switch_off():
     return 0
 
 
+def refresh():
+    need_root()
+    try:
+        if os.path.islink(TARGET):
+            return 0
+        with open(TARGET, "rb") as f:
+            held = f.read(1 << 20)
+    except OSError:
+        return 0
+    if hashlib.sha256(held).hexdigest() not in EARLIER:
+        return 0
+    return switch_on()
+
+
 def main(argv):
     if argv == ["status"]:
         print(state())
@@ -184,6 +204,8 @@ def main(argv):
         return switch_on()
     if argv == ["off"]:
         return switch_off()
+    if argv == ["refresh"]:
+        return refresh()
     usage()
     return 64
 

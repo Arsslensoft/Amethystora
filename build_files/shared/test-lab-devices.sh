@@ -135,6 +135,19 @@ run off
 [[ ! -e "${TARGET}" ]] || fail "off left the file"
 [[ "$(run status)" == off ]] || fail "it is not off after off"
 run off
+# After an update: a copy that is an earlier image's rules is brought up to date, and anything else is left alone. The
+# first version of the file is this one up to the security hardware
+run refresh
+[[ ! -e "${TARGET}" ]] || fail "refresh turned lab devices on"
+mkdir -p "${TARGET%/*}"
+sed '/^# Flipper Zero/,$d' "${RULES}" | head -c -1 >"${TARGET}"
+[[ "$(run status)" == changed ]] || fail "an earlier image's file is not said"
+run refresh
+cmp -s "${TARGET}" "${RULES}" || fail "refresh did not bring an earlier image's file up to date"
+echo '# added by hand' >"${TARGET}"
+run refresh
+[[ "$(cat "${TARGET}")" == '# added by hand' ]] || fail "refresh touched a file that is not an earlier image's"
+run off
 # The image's file missing: on refuses, and writes nothing
 mv "${R}/usr/share/amethystora/lab-devices/70-amethystora-lab-devices.rules" "${T}/gone"
 if run on 2>/dev/null; then fail "on without the image's file"; fi
