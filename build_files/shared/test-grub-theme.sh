@@ -27,6 +27,8 @@ grep -qx 'GRUB2_PASSWORD=grub.pbkdf2.sha512.10000.AAAA.BBBB' "${CFG}" || fail "t
 grep -qx '### BEGIN amethystora boot menu' "${CFG}" || fail "the theme's block is not there"
 grep -q 'set timeout_style=hidden' "${CFG}" || fail "auto-hide block missing from user.cfg"
 grep -q 'set timeout=0' "${CFG}" || fail "auto-hide timeout=0 missing from user.cfg"
+# The flag is used up by the start that reads it, so that a start that fails brings the menu back
+grep -A1 'set boot_success=0' "${CFG}" | grep -q 'save_env boot_success' || fail "the healthy-start flag is never taken away"
 if [[ -x /usr/bin/grub2-script-check ]]; then
     /usr/bin/grub2-script-check "${CFG}" || fail "generated user.cfg failed real grub2-script-check"
 fi

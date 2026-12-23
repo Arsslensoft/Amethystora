@@ -1282,6 +1282,10 @@ too, which the notice and the manual say. The agent's never list holds its switc
 breaks an image on purpose, a real boot (`save_env` under Secure Boot, GRUB's `/loader.N` and kernel tests, `fsfreeze` on `/boot`), and the maintainer
 weighing that anyone at the power button can hold a machine on the old system with automatic updates paused.
 
+**The boot menu is hidden after a start that worked.** `amethystora-boot-success.service` runs `amethystora-boot-guard menu`, which sets
+`boot_success=1` in `grubenv` once the desktop is up, and `amethystora-grub-theme`'s block in GRUB uses the flag up as it hides the menu: a start that
+fails shows it. It counts where the guard could (a plain ext4 `/boot`), whether the guard is on or not.
+
 **The image's kernel arguments at the same restart** (`plans/done/PLAN-kargs-same-restart.md`, `/usr/libexec/amethystora-kargs`). rpm-ostree
 ignores `kargs.d`, and a machine with layered packages is updated by rpm-ostree alone, so the helper gives the staged update bootc's arithmetic
 (`bootc_kargs.rs`: what the old set has and the new lacks taken off by exact text, what the new adds added unless that text is there, an image

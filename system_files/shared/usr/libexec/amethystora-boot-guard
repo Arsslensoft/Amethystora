@@ -28,6 +28,7 @@
 #           takes its turn at the default: until the rollback the entry is real, after it GRUB finds /loader.N gone (when
 #           ostree flips the boot version) and the default is the old system. If /var says the new system did start, /boot
 #           just could not be written then: nothing is rolled back, and the count is cleared.
+#   menu    amethystora-boot-success.service, the same moment, the guard on or off: the next start needs no boot menu
 #   begin   ExecStart of the same unit: what the last start knew goes (a soft reboot keeps /run)
 #
 #   status [--json]   {on, can, why, armed, tries, went_back}; an account may not be able to read /boot's half of it
@@ -510,6 +511,20 @@ cmd_good() {
     return 0
 }
 
+# The boot menu's own flag (amethystora-grub-theme): this start was good, so the next one needs no menu. Whether the guard is
+# on or not. Only where GRUB can take the flag away again (why_not), or a start that fails would never show the menu.
+cmd_menu() {
+    [[ -z "$(why_not)" ]] && grep -q '^  save_env boot_success$' "${BOOT}/grub2/user.cfg" 2>/dev/null || return 0
+    desktop_up || return 0
+    [[ "$(editenv list 2>/dev/null)" != *boot_success=1* ]] || return 0
+    menu_write() {
+        [[ -s "${BOOT}/grub2/grubenv" ]] || editenv create || return 1
+        editenv set boot_success=1
+    }
+    boot_write menu_write || say "/boot could not be changed, so the next start shows the boot menu"
+    return 0
+}
+
 cmd_set() {
     case "${1:-}" in
         on)
@@ -598,12 +613,13 @@ case "${1:-}" in
     begin) cmd_begin ;;
     arm) cmd_arm ;;
     good) cmd_good ;;
+    menu) cmd_menu ;;
     set) shift && cmd_set "$@" ;;
     status) shift && cmd_status "$@" ;;
     update-ok) cmd_update_ok ;;
     would) cmd_would ;;
     *)
-        echo "usage: amethystora-boot-guard begin|arm|good|set on|off|status [--json]|update-ok|would" >&2
+        echo "usage: amethystora-boot-guard begin|arm|good|menu|set on|off|status [--json]|update-ok|would" >&2
         exit 64
         ;;
 esac

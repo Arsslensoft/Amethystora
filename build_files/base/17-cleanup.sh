@@ -64,6 +64,9 @@ systemctl enable amethystora-disk-health.timer
 # The system over several disks, at every start: a mirror onto a new disk finished after its restart, and the
 # boot menu entry that starts the system with a disk missing kept current. Skipped on a system on one disk.
 systemctl enable amethystora-raid-boot.service
+# The boot menu is skipped after a start that was good
+systemctl enable amethystora-boot-success.service
+
 # An update that does not start goes back by itself (ame update boot-guard). Both are skipped until it is turned on.
 systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.service
 # A folder an earlier version's snapshot exclusion left in its folder of root's goes back to its owner at the next start
