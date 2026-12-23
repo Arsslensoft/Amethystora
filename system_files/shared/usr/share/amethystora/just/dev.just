@@ -2,7 +2,7 @@
 
 set default-list
 
-# A database or a mail catcher for a project in one line. ACTION: add NAME [AS] (postgres, mariadb, valkey (or redis), mailpit; --port N, --at-login), start AS, stop AS, remove AS (the data goes only if you say so, in a terminal), or list [--json]. It runs in a container of your own and listens on this computer only
+# A database or a mail catcher for a project in one line. ACTION: add NAME [AS] (postgres, mariadb, valkey (or redis), mailpit; --port N, --at-login), start AS, stop AS, remove AS (the data goes only if you say so, in a terminal), or list [--json]; on the developer image also save AS NAME, restore AS NAME, states AS, drop AS NAME, and branch AS on|off (one set of data per branch of the project you are in). It runs in a container of your own and listens on this computer only
 [positional-arguments]
 service ACTION="" *ARGS:
     @/usr/libexec/amethystora-dev-services "$@"
