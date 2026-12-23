@@ -112,6 +112,7 @@ integration	bash $CTX/build_files/shared/test-mirror.sh
 integration	bash $CTX/build_files/shared/test-move-in.sh /usr/libexec/amethystora-move-in
 integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 integration	bash $CTX/build_files/shared/test-notify-users.sh
+integration	bash $CTX/build_files/shared/test-open-safely.sh
 integration	bash $CTX/build_files/shared/test-pdf-sign.sh
 integration	bash $CTX/build_files/shared/test-photos.sh
 integration	bash $CTX/build_files/shared/test-plugins.sh $CTX

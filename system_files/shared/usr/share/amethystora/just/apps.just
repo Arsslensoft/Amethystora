@@ -588,3 +588,8 @@ aur ACTION="":
 [positional-arguments]
 kit *ARGS:
     @/usr/libexec/amethystora-kit "$@"
+
+# Open a file in its app with no network and none of your files, for that one time (also in Files: Scripts, Open safely)
+[positional-arguments]
+open-safely +FILES:
+    @/usr/libexec/amethystora-open-safely -- "$@"

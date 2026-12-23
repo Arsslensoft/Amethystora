@@ -331,7 +331,9 @@ const PYTHON = ['usr/libexec/amethystora-text-shortcuts',
     // For developers: a service in one line and which port holds what (ame dev service, ports), and the graphics card in a container (ame dev gpu)
     'usr/libexec/amethystora-dev-services', 'usr/libexec/amethystora-gpu-compute',
     // Settings with a past (R8-17): the History's titles, who and what was there before, in the language of the account
-    'usr/libexec/amethystora-settings-history'];
+    'usr/libexec/amethystora-settings-history',
+    // Open safely: what its windows say
+    'usr/libexec/amethystora-open-safely'];
 const SHELL = ['usr/libexec/amethystora-security-status', 'usr/libexec/amethystora-app-permissions', 'usr/libexec/amethystora-layout-offer',
     'usr/libexec/amethystora-control-list', 'usr/libexec/amethystora-security-config', 'usr/libexec/amethystora-hardening',
     'usr/libexec/amethystora-phone-link-notice', 'usr/libexec/amethystora-deja-dup-notice', 'usr/libexec/amethystora-widgets-moved-notice',

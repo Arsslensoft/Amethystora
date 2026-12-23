@@ -1,0 +1,471 @@
+#!/usr/bin/python3
+"""Open safely: a file opened in its Flatpak app with no network and none of the home, for that one run.
+
+    amethystora-open-safely -- FILE...
+
+Files' Scripts menu (user-setup.hooks.d/24-files-menu.sh) and `ame apps open-safely FILE` run it. The paths are read
+from argv only, each after `--`, and no shell ever sees one.
+
+Each file is copied (read through one descriptor, never through a link) into a throw-away folder under
+~/.cache/amethystora/open-safely, the copy made read-only, and the app given that copy alone:
+
+  - `flatpak run --sandbox`, which drops the app's own permissions and every override, the image's global one included;
+  - no network, no X11, no sound, no devices, no document portal, no accessibility bus;
+  - a HOME that is thrown away, so the app's own data folder (~/.var/app/ID) starts empty and ends deleted;
+  - a session bus of its own, with nothing on it but a stand-in for Flatpak's portal below, so a copy of the app
+    already running unsandboxed cannot be handed the file, and nothing of the desktop can be asked for anything.
+
+GNOME's image viewer (and every GTK program that reads pictures) decodes them in a second sandbox it asks Flatpak's
+portal for. The real portal would spawn that with the app's ordinary permissions for a caller that asks, the home
+among them, so it is never on this bus. The stand-in here answers the one method, and spawns every such request
+with the same closed flags, whatever it was asked for.
+
+It is a sandbox, not a virtual machine: a flaw in the kernel or in Flatpak would let what is inside out. Said once
+in the manual and in the first window an account sees.
+
+With the virus scanner on (VIRUS_SCAN), the copy is scanned first. With no app installed for the type, it offers to
+install one from Flathub, in a terminal, and opens nothing.
+"""
+
+import fcntl
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+from gettext import gettext as _, translation
+
+try:
+    _ = translation("amethystora", fallback=True).gettext
+except OSError:
+    pass
+
+FLATPAK = "/usr/bin/flatpak"
+CONFIG = "/usr/libexec/amethystora-security-config"
+TERMINAL = "/usr/libexec/amethystora-in-terminal"
+SECURITY_TEXT = "/usr/libexec/amethystora-security-text"
+RUN_BUS = "/usr/bin/dbus-run-session"
+SELF = os.path.realpath(__file__)
+
+# At once, and never more than this for one file
+MOST_FILES = 5
+MOST_BYTES = 4 * 1024**3
+
+# The app offered for a type when the account's default is not a Flatpak, first match wins
+FALLBACKS = (
+    ("application/pdf", "org.gnome.Papers"),
+    ("image/vnd.djvu", "org.gnome.Papers"),
+    ("application/postscript", "org.gnome.Papers"),
+    ("image/", "org.gnome.Loupe"),
+    ("video/", "org.gnome.Showtime"),
+    ("audio/", "org.gnome.Decibels"),
+    ("font/", "org.gnome.font-viewer"),
+    ("application/vnd.oasis.", "org.libreoffice.LibreOffice"),
+    ("application/vnd.openxmlformats", "org.libreoffice.LibreOffice"),
+    ("application/vnd.ms-", "org.libreoffice.LibreOffice"),
+    ("application/msword", "org.libreoffice.LibreOffice"),
+    ("application/rtf", "org.libreoffice.LibreOffice"),
+    ("text/rtf", "org.libreoffice.LibreOffice"),
+    ("text/", "org.gnome.TextEditor"),
+    ("application/json", "org.gnome.TextEditor"),
+    ("application/xml", "org.gnome.TextEditor"),
+    ("application/x-shellscript", "org.gnome.TextEditor"),
+    ("application/zip", "org.gnome.FileRoller"),
+    ("application/x-7z-compressed", "org.gnome.FileRoller"),
+    ("application/x-compressed-tar", "org.gnome.FileRoller"),
+    ("application/x-rar", "org.gnome.FileRoller"),
+    ("application/vnd.rar", "org.gnome.FileRoller"),
+)
+
+# The closed arrangement every run gets, the app's and each sandbox it asks for
+CLOSED = (
+    "--sandbox",
+    "--unshare=network",
+    "--unshare=ipc",
+    "--nosocket=x11",
+    "--nosocket=fallback-x11",
+    "--nosocket=pulseaudio",
+    "--nofilesystem=host",
+    "--nofilesystem=home",
+    "--no-documents-portal",
+    "--no-a11y-bus",
+    "--die-with-parent",
+)
+
+# The stand-in portal's bounds: a loader's command line and its pipes are short
+SPAWN_ARGS = 32
+SPAWN_BYTES = 8192
+SPAWN_FDS = 8
+SPAWN_LIVE = 32
+
+
+def closed_args(app, command=None, extra=(), bus=False):
+    args = [FLATPAK, "run", *CLOSED, *extra]
+    args.append("--session-bus" if bus else "--no-session-bus")
+    if command:
+        args.append(f"--command={command}")
+    args.append(app)
+    return args
+
+
+def cleaned(text):
+    try:
+        return subprocess.run(
+            [SECURITY_TEXT, "--max", "120", "--", text], capture_output=True, text=True, timeout=10, check=True
+        ).stdout.strip() or "?"
+    except (OSError, subprocess.SubprocessError):
+        return "".join(c if c.isprintable() else "?" for c in text)[:120]
+
+
+def zenity(*args):
+    """Whether the person said yes (or closed an information box)."""
+    try:
+        return subprocess.run(["zenity", "--title=" + _("Open safely"), "--width=420", "--no-markup", *args],
+                              stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+def say(message, kind="error"):
+    print(message, file=sys.stderr)
+    if os.environ.get("WAYLAND_DISPLAY"):
+        zenity(f"--{kind}", "--text=" + message)
+
+
+def installed(app):
+    return subprocess.run([FLATPAK, "info", app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def default_flatpak(content_type):
+    """The account's default app for the type, when it is a Flatpak and no web browser (which is no use with no network)."""
+    try:
+        import gi
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio
+
+        info = Gio.AppInfo.get_default_for_type(content_type, False)
+        if info is None:
+            return None
+        try:
+            gi.require_version("GioUnix", "2.0")
+            from gi.repository import GioUnix as unix
+        except (ImportError, ValueError):
+            unix = Gio
+        desktop = unix.DesktopAppInfo.new(info.get_id())
+        if desktop is None:
+            return None
+        app = desktop.get_string("X-Flatpak")
+        if not app or "WebBrowser" in (desktop.get_categories() or ""):
+            return None
+        return app
+    except (ImportError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def fallback(content_type):
+    for prefix, app in FALLBACKS:
+        if content_type == prefix or (prefix.endswith(("/", ".", "openxmlformats")) and content_type.startswith(prefix)):
+            return app
+    return None
+
+
+def choose_app(content_type, is_installed=installed, default=default_flatpak):
+    """(app, True) to open with, (app, False) to offer installing it, or (None, False) when nothing can."""
+    app = default(content_type)
+    if app and is_installed(app):
+        return app, True
+    app = fallback(content_type)
+    if app is None:
+        return None, False
+    return app, is_installed(app)
+
+
+def content_type_of(path):
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio
+
+    info = Gio.File.new_for_path(path).query_info("standard::content-type", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    return info.get_content_type() or "application/octet-stream"
+
+
+def copy_in(source, folder):
+    """A read-only copy of source in folder, read through one descriptor that never follows a link. Its path."""
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("not a plain file")
+        if info.st_size > MOST_BYTES:
+            raise ValueError("too large")
+        name = os.path.basename(source)
+        target = os.path.join(folder, name)
+        out = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
+        with os.fdopen(out, "wb") as to, os.fdopen(os.dup(fd), "rb") as from_:
+            left = info.st_size
+            while left > 0:
+                block = from_.read(min(left, 1 << 20))
+                if not block:
+                    break
+                to.write(block)
+                left -= len(block)
+        os.chmod(target, 0o400)
+        return target
+    finally:
+        os.close(fd)
+
+
+def scan(copy, run=subprocess.run):
+    """"clean", "found" or "unscanned"; None when the virus scanner is off."""
+    if run([CONFIG, "--is", "VIRUS_SCAN", "manual", "weekly"], stdout=subprocess.DEVNULL).returncode != 0:
+        return None
+    progress = None
+    if os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            progress = subprocess.Popen(
+                ["zenity", "--progress", "--pulsate", "--no-cancel", "--auto-close", "--title=" + _("Open safely"),
+                 "--text=" + _("Scanning the file first…"), "--width=420"],
+                stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            progress = None
+    try:
+        code = run(["nice", "clamscan", "--no-summary", "--", copy], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=600).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        code = 2
+    finally:
+        if progress:
+            progress.terminate()
+            progress.wait()
+    return {0: "clean", 1: "found"}.get(code, "unscanned")
+
+
+def cache_root():
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "amethystora", "open-safely")
+
+
+def sweep(root):
+    """Folders a run that was killed left behind: those whose process is gone."""
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return
+    for name in names:
+        pid = name.split("-", 1)[0]
+        if pid.isdigit() and not os.path.exists(f"/proc/{pid}"):
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+
+
+BUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <type>session</type>
+  <listen>unix:dir={folder}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+"""
+
+
+def welcome_once():
+    marker = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                          "amethystora", "open-safely-told")
+    if os.path.exists(marker) or not os.environ.get("WAYLAND_DISPLAY"):
+        return True
+    words = _("The file opens in a sandbox: no network, none of your files, and a copy that cannot be changed. It is not a virtual machine: a flaw in the system could still let what is inside out.")
+    if not zenity("--question", "--ok-label=" + _("Open"), "--text=" + words):
+        return False
+    os.makedirs(os.path.dirname(marker), mode=0o700, exist_ok=True)
+    with open(marker, "w"):
+        pass
+    return True
+
+
+def open_one(path):
+    shown = cleaned(os.path.basename(path))
+    root = cache_root()
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    sweep(root)
+    work = tempfile.mkdtemp(prefix=f"{os.getpid()}-", dir=root)
+    try:
+        given = os.path.join(work, "file")
+        home = os.path.join(work, "home")
+        os.mkdir(given, 0o700)
+        os.mkdir(home, 0o700)
+        try:
+            copy = copy_in(path, given)
+        except ValueError:
+            say(_("Only a file can be opened safely, not a folder, a link or a device: %s") % shown)
+            return 1
+        except OSError:
+            say(_("It could not be read: %s") % shown)
+            return 1
+        content_type = content_type_of(copy)
+        app, present = choose_app(content_type)
+        if app is None:
+            say(_("Nothing here can open this kind of file in a sandbox, so it was not opened: %s") % shown)
+            return 1
+        if not present:
+            if zenity("--question", "--ok-label=" + _("Install"),
+                      "--text=" + _("No app that can open this in a sandbox is installed. Install %s from Flathub? Then use Open safely again.") % app):
+                subprocess.run([TERMINAL, "flatpak", "install", "flathub", app])
+            return 1
+        verdict = scan(copy)
+        if verdict == "found":
+            say(_("The virus scanner found something in this file, so it was not opened: %s") % shown)
+            return 1
+        if verdict == "unscanned" and not zenity(
+                "--question", "--default-cancel", "--ok-label=" + _("Open in the sandbox"),
+                "--text=" + _("The file could not be scanned. Open it anyway?")):
+            return 1
+        if not welcome_once():
+            return 1
+        config = os.path.join(work, "bus.conf")
+        with open(config, "w") as out:
+            out.write(BUS_CONFIG.format(folder=work))
+        env = dict(os.environ)
+        for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
+            env.pop(name, None)
+        env["FLATPAK_USER_DIR"] = os.environ.get("FLATPAK_USER_DIR") or os.path.join(
+            os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "flatpak")
+        env["HOME"] = home
+        return subprocess.run([RUN_BUS, f"--config-file={config}", "--", sys.executable, SELF, "--in-bus", app, copy],
+                              env=env).returncode
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# --- Inside the run's own session bus ------------------------------------------------------------------------------
+
+PORTAL = """<node>
+  <interface name="org.freedesktop.portal.Flatpak">
+    <method name="Spawn">
+      <arg type="ay" direction="in"/><arg type="aay" direction="in"/><arg type="a{uh}" direction="in"/>
+      <arg type="a{ss}" direction="in"/><arg type="u" direction="in"/><arg type="a{sv}" direction="in"/>
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="SpawnSignal">
+      <arg type="u" direction="in"/><arg type="u" direction="in"/><arg type="b" direction="in"/>
+    </method>
+    <signal name="SpawnExited"><arg type="u"/><arg type="u"/></signal>
+    <property name="version" type="u" access="read"/>
+    <property name="supports" type="u" access="read"/>
+  </interface>
+</node>"""
+
+
+def spawn_request(argv, targets, count):
+    """The command line of a request to spawn, checked and decoded; ValueError when it is not one a loader makes."""
+    if not argv or len(argv) > SPAWN_ARGS or len(targets) > SPAWN_FDS or len(targets) > count:
+        raise ValueError("too many")
+    words = []
+    for word in argv:
+        raw = bytes(word).rstrip(b"\0")
+        if b"\0" in raw:
+            raise ValueError("a null byte")
+        words.append(raw.decode("utf-8", "strict"))
+    if sum(len(w) for w in words) > SPAWN_BYTES or not words[0] or words[0].startswith("-"):
+        raise ValueError("not a command")
+    if any(not 0 <= target < 64 or not 0 <= index < count for target, index in targets.items()):
+        raise ValueError("descriptors")
+    return words
+
+
+def in_bus(app, copy):
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    loop = GLib.MainLoop()
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    live = set()
+    result = {"code": 1}
+
+    def exited(pid, status, sender):
+        live.discard(pid)
+        bus.emit_signal(sender, "/org/freedesktop/portal/Flatpak", "org.freedesktop.portal.Flatpak", "SpawnExited",
+                        GLib.Variant("(uu)", (pid, status)))
+
+    def spawn(invocation, parameters, sender):
+        # The working directory, the environment, the flags and the options are all ignored
+        _cwd, argv, fds, _env, _flags, _options = parameters.unpack()
+        passed = invocation.get_message().get_unix_fd_list()
+        handles = passed.peek_fds() if passed else []
+        words = spawn_request(argv, fds, len(handles))
+        if len(live) >= SPAWN_LIVE:
+            raise ValueError("too many at once")
+        # Each above every target first, so that one move never overwrites another's source
+        high = [(target, fcntl.fcntl(handles[index], fcntl.F_DUPFD_CLOEXEC, 100)) for target, index in fds.items()]
+        try:
+            command = closed_args(app, command=words[0]) + words[1:]
+            actions = [(os.POSIX_SPAWN_DUP2, source, target) for target, source in high]
+            pid = os.posix_spawn(command[0], command, os.environ, file_actions=actions)
+        finally:
+            for _target, source in high:
+                os.close(source)
+        live.add(pid)
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, lambda p, status: exited(p, status, sender))
+        invocation.return_value(GLib.Variant("(u)", (pid,)))
+
+    def method(_bus, sender, _path, _interface, name, parameters, invocation):
+        try:
+            if name == "Spawn":
+                spawn(invocation, parameters, sender)
+                return
+            pid, number, _group = parameters.unpack()
+            if pid in live and number in (signal.SIGTERM, signal.SIGKILL, signal.SIGINT):
+                os.kill(pid, number)
+            invocation.return_value(None)
+        except Exception as error:  # noqa: BLE001 - what a confined app sends must never stop the run
+            invocation.return_dbus_error("org.freedesktop.portal.Error.InvalidArgs", type(error).__name__)
+
+    def get(_bus, _sender, _path, _interface, name):
+        return GLib.Variant("u", 6 if name == "version" else 0)
+
+    node = Gio.DBusNodeInfo.new_for_xml(PORTAL)
+    bus.register_object("/org/freedesktop/portal/Flatpak", node.interfaces[0], method, get, None)
+
+    def start(*_args):
+        # Its own names, which --sandbox takes from it and a GTK app fails to start without on a bus
+        command = closed_args(app, extra=["--socket=wayland", f"--filesystem={os.path.dirname(copy)}:ro",
+                                          f"--own-name={app}", f"--own-name={app}.*"], bus=True)
+        pid = os.posix_spawn(command[0], command + [copy], os.environ)
+
+        def done(_pid, status):
+            result["code"] = os.waitstatus_to_exitcode(status)
+            loop.quit()
+
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, done)
+
+    Gio.bus_own_name_on_connection(bus, "org.freedesktop.portal.Flatpak", Gio.BusNameOwnerFlags.NONE, start,
+                                   lambda *_a: loop.quit())
+    loop.run()
+    return result["code"]
+
+
+def main(argv):
+    if len(argv) == 3 and argv[0] == "--in-bus":
+        return in_bus(argv[1], argv[2])
+    if len(argv) < 2 or argv[0] != "--":
+        print("usage: amethystora-open-safely -- FILE...", file=sys.stderr)
+        return 64
+    code = 0
+    for path in argv[1:MOST_FILES + 1]:
+        code = open_one(os.path.abspath(path)) or code
+    if len(argv) - 1 > MOST_FILES:
+        say(_("Only the first few files were opened: open the rest again."), "info")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
