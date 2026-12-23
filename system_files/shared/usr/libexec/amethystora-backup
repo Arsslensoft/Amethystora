@@ -79,11 +79,13 @@ fi
 echo "Backing up ${PATHS[*]} to $(sed -E 's#(://)[^/]*@#\1#' <<<"${RESTIC_REPOSITORY}")"
 
 # --one-file-system keeps the run out of mounted network shares and removable drives, which are either
-# backed up in their own right or not ours to copy.
+# backed up in their own right or not ours to copy. A folder holding .amethystora-no-backup is left out whole, whatever
+# the account's own exclude list says: the security lab's engagement folders, which may hold a client's secrets.
 restic backup \
     --verbose=0 \
     --one-file-system \
     --exclude-caches \
+    --exclude-if-present=.amethystora-no-backup \
     --exclude-file="${EXCLUDES}" \
     --tag amethystora \
     "${PATHS[@]}"

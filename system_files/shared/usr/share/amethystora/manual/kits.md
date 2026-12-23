@@ -60,8 +60,8 @@ data back until the trash is emptied.
   remote. A kit is a [setup file](setup.md) with its apps part only, which is why `ame setup apply` reads it
   and refuses what it does not know.
 - **Access to devices.** A kit installs apps only. Serial ports and card tools are root's until
-  [lab devices](devices.md#lab-devices) are on. The Proxmark client is not on Flathub: it runs from the
-  [security lab](security-lab.md) container with the device passed in.
+  [lab devices](devices.md#lab-devices) are on. The Proxmark client is not on Flathub: it runs from a
+  [security lab](security-lab.md) box with the serial port passed in.
 - **Security that is not an app.** The security lab kit reads captures and takes programs apart. It
   turns on none of Amethystora's own protection and takes none away.
 

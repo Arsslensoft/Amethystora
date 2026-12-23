@@ -263,6 +263,10 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program == "amethystora-dev-services" && !matches!(argv.get(1).map(String::as_str), None | Some("list" | "ports")) {
         return Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into());
     }
+    if program == "amethystora-lab" {
+        let words: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+        return lab_refusal(&words);
+    }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
     }
@@ -661,7 +665,16 @@ fn ame_refusal(args: &[String]) -> Option<String> {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
         ["security", rest @ ..] => security_refusal(rest),
+        ["lab", rest @ ..] => lab_refusal(rest),
         _ => None,
+    }
+}
+
+/// `ame lab` runs attack tools against what a written scope names, and samples in machines: the agent only lists what is there
+fn lab_refusal(args: &[&str]) -> Option<String> {
+    match args {
+        [] | ["box" | "room"] | ["box" | "room", "list"] | ["room", "status", _] => None,
+        _ => Some("the security lab is the user's: its rooms reach other people's machines, and its boxes and machines run what they bring".into()),
     }
 }
 
@@ -1078,6 +1091,17 @@ mod tests {
             "ame -x agent root each",
         ] {
             assert!(refusal(&argv(words)).is_some(), "{words}");
+        }
+    }
+
+    #[test]
+    fn the_security_lab_is_the_user_s() {
+        for words in ["ame lab room open acme --yes", "ame lab room enter acme -- nmap 10.0.0.1", "ame lab box new x", "ame lab vm a.iso",
+                      "ame lab remove", "ame lab room new a --client b", "/usr/libexec/amethystora-lab room enter acme", "ujust lab::room add a nmap"] {
+            assert!(refusal(&argv(words)).is_some(), "{words}");
+        }
+        for words in ["ame lab", "ame lab room list", "ame lab box list", "ame lab room status acme", "amethystora-lab box list"] {
+            assert!(refusal(&argv(words)).is_none(), "{words}");
         }
     }
 

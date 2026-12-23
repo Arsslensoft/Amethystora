@@ -168,6 +168,14 @@ if [[ -x /usr/libexec/amethystora-verify ]]; then
         ""
 fi
 
+# --- The security lab (developer image), only after a yes, and what its tools are made to send --------------------
+
+if [[ -x /usr/libexec/amethystora-lab ]]; then
+    row security-lab off "$(gettext "The security lab")" \
+        "$(gettext "Only when you say yes in ame lab: Kali Linux's image from Docker Hub (registry-1.docker.io), and its tools from Kali Linux's package mirrors (http.kali.org), which see your address. The tools in an engagement room reach the addresses of its scope, and nothing else.")" \
+        ""
+fi
+
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
 if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then BREW=off; else BREW=on; fi

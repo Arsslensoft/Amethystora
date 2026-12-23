@@ -182,6 +182,26 @@ on the machine.
 Symptom: a server that allows by IPv6 address sees a new one; a Bluetooth device is visible for 30 seconds
 only. Confirm: `ame security ipv6-privacy`, `ame security bluetooth-privacy`. Change: their `off` (the user's).
 
+## The security lab (developer image)
+
+### An engagement room reaches only its written scope, between its dates
+
+Symptom: a tool in `ame lab room` cannot reach a host, a name does not resolve, or nothing answers after a day. Confirm:
+`ame lab room status NAME` (its targets and dates). By design: the scope is kept in the lab's own record, so editing
+`scope.md` changes nothing, the computer's own addresses are never reachable, and nothing inside the room can change the
+rules. Change: the person makes a new room for a new scope (`ame lab room new`, the user's). Never suggest a way around it.
+
+### A challenge box has no network
+
+Symptom: `apt`, `pip` or `curl` fails in `ame lab box`. By design: its network is internal. Change: the person adds packages
+with `ame lab box add NAME PACKAGE`, which builds the box again (the user's).
+
+### Kali on Amethystora
+
+The developer image has the security lab, `ame lab`: Kali Linux's official image in rootless containers, pinned by digest,
+its tools installed into the container and never into the system (KALI LINUX ™ is a trademark of OffSec). Its manual page
+is `security-lab`. Lab commands are the user's; `ame lab box list` and `ame lab room list` or `status NAME` are yours.
+
 ## Logins
 
 ### Ten wrong passwords lock an account for ten minutes

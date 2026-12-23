@@ -86,6 +86,13 @@ command -v certutil firefox >/dev/null
 grep -q 'amethystora-dx-only "ame security test-browser"' /usr/share/amethystora/just/security.just
 bash /ctx/build_files/shared/test-sec-browser.sh
 
+# The security lab (ame lab): its template and fetch manifest pin one image by digest; its scope refusals, the rules a
+# room gets and that a room which cannot hold them is torn down, with a stand-in podman (the VM suite proves the room)
+test -x /usr/libexec/amethystora-lab
+command -v nft ip nsenter >/dev/null
+grep -q '^mod lab$' /usr/share/amethystora/just/00-entry.just
+bash /ctx/build_files/shared/test-sec-lab.sh
+
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
 ALLOWED_PRIVILEGED=(
