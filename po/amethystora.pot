@@ -19814,6 +19814,14 @@ msgid "Looked at the crashes"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checking the sandbox"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checked the sandbox"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
 msgid "Searching the manual"
 msgstr ""
 
