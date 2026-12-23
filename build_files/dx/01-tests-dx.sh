@@ -34,7 +34,6 @@ rpm -q mkisofs >/dev/null && false
 grep -q "^\[Flatpak Preinstall org.gnome.Builder\]$" /usr/share/flatpak/preinstall.d/amethystora-dx.preinstall
 
 IMPORTANT_UNITS=(
-    docker.socket
     podman.socket
     virtqemud.socket
 )
@@ -45,6 +44,13 @@ for unit in "${IMPORTANT_UNITS[@]}"; do
         exit 1
     fi
 done
+
+# Docker's socket is off until `ame dev docker on` (amethystora-docker-socket), and the update keeps it on for a
+# machine whose docker group has a member (test-docker-socket.sh)
+[[ "$(systemctl is-enabled docker.socket 2>/dev/null)" == disabled ]] || { echo "docker.socket is not disabled"; exit 1; }
+test -x /usr/libexec/amethystora-docker-socket
+test -x /usr/share/amethystora/system-setup.hooks.d/35-docker-socket.sh
+bash /ctx/build_files/shared/test-docker-socket.sh
 
 for unit in virtqemud.service virtlxcd.service virtvboxd.service virtxend.service; do
     if systemctl is-enabled "$unit" 2>/dev/null | grep -q "^enabled$"; then

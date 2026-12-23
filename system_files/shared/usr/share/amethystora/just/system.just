@@ -247,6 +247,9 @@ dx-group *GROUPS:
         echo "$(eval_gettext 'Left ${group}.')"
     done
     echo "$(gettext "Log out and back in for it to apply.")"
+    if [[ " ${joins[*]} " == *" docker "* ]] && ! systemctl is-enabled --quiet docker.socket 2>/dev/null; then
+        echo "$(gettext "Docker's socket is off: ame dev docker on turns it on.")"
+    fi
 
 # One line on the login and lock screens, for whoever finds this computer: off takes it away, a line sets it, and
 # without one it explains and asks
@@ -437,7 +440,7 @@ clean:
         podman volume prune -f
     fi
 
-    if command -v docker >/dev/null 2>&1; then
+    if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker.socket; then
       docker system df
       if gum confirm "$(gettext "Prune all Docker images and volumes?")"; then
         docker image prune -af

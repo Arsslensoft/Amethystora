@@ -16,6 +16,12 @@ Change: one app, one permission, for the user: `flatpak override --user --socket
 `--device=input`, `--talk-name=org.freedesktop.Flatpak`); say what it gives the app first. `ame security
 app-sandbox off` drops the whole override for every app (the user's choice).
 
+### Docker does not answer (developer image)
+
+Symptom: `docker` says it cannot connect to the Docker daemon, or an editor finds no Docker. Confirm:
+`ame dev docker`. Change: `ame dev docker on`, run by the user: whoever is in the `docker` group can become root
+through it, so the image ships it off. Podman needs none of this.
+
 ### /dev/uinput is root's
 
 Symptom: Steam Input, a drawing tablet's driver or a key remapper cannot make a virtual device. Confirm:

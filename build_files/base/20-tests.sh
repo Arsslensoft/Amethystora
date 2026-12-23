@@ -6322,6 +6322,7 @@ test -x /usr/libexec/amethystora-gpu-compute
 ame --show dev::service >/dev/null
 ame --show dev::ports >/dev/null
 ame --show dev::gpu >/dev/null
+ame --show dev::docker >/dev/null
 (($(ls /usr/share/amethystora/dev-services/*.json | wc -l) >= 4))
 grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/share/amethystora/gpu-compute/images.json |
     while read -r _ image; do

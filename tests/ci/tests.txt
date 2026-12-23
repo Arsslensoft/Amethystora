@@ -93,6 +93,7 @@ integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-disk-health.sh
 integration	bash $CTX/build_files/shared/test-dns-domains.sh
+integration	bash $CTX/build_files/shared/test-docker-socket.sh $CTX/system_files/dx/usr/libexec/amethystora-docker-socket
 integration	bash $CTX/build_files/shared/test-dotfiles.sh /usr/libexec/amethystora-dotfiles /usr/libexec/amethystora-setup
 integration	bash $CTX/build_files/shared/test-driver-status.sh
 integration	bash $CTX/build_files/shared/test-early-units.sh

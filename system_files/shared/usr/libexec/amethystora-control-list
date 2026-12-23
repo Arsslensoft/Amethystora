@@ -3745,6 +3745,16 @@ if [[ "${DEVMODE}" == on ]]; then
         "" developer#groups
 fi
 
+# Docker's socket, in the developer image only
+if [[ -x /usr/libexec/amethystora-docker-socket ]]; then
+    switch_choices true ame dev docker
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev docker on|off"
+    item system docker-socket switch "${ gettext "Docker"; }" \
+        "${ gettext "Docker listens for the docker command and editors. Off until you turn it on: whoever is in the docker group can become root through it."; }" \
+        "${ /usr/libexec/amethystora-docker-socket status 2>/dev/null; }" developer#docker
+fi
+
 # The repository and the key come from the window, which checks the one against the rule
 # amethystora-trust-image applies to it and takes the other from a file dialog of its own
 COMMAND=(ame system trust-image "{repository}" "{key}")

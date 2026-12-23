@@ -22,7 +22,7 @@ EOF
 
 # dx's packages are the packages-dx layer's (layers/packages-dx.sh, 00-dx.sh); what they need of system_files/dx is
 # enabled here, now that it is in place
-systemctl enable docker.socket
+# Docker's socket is off until `ame dev docker on`: whoever reaches it is as good as root (amethystora-docker-socket)
 systemctl enable podman.socket
 systemctl enable libvirt-workaround.service
 # Keep modular libvirt daemons socket-activated instead of launching them alongside GDM on every boot (their .socket
