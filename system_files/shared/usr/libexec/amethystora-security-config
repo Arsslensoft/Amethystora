@@ -3,6 +3,7 @@
 #
 #   amethystora-security-config KEY                 the value, or the default when it is unset or unknown
 #   amethystora-security-config --is KEY VALUE...   exit 0 when KEY is one of the VALUEs (ExecCondition=)
+#   amethystora-security-config --any KEY...        exit 0 when any of the KEYs is not off (ExecCondition=)
 #   amethystora-security-config --all               every key, as KEY=value lines
 #   amethystora-security-config --list [--json]     every setting with its values and what it does
 #   amethystora-security-config --profile           which profile the keys match: off, default, light,
@@ -42,7 +43,10 @@ KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE
     # What sends something to somebody else, each chosen on its own
     OSPREY TRIAGE REPUTATION
     # A lock of the person's own choosing, which no detection profile changes
-    WALK_AWAY PULL_KEY)
+    WALK_AWAY PULL_KEY
+    # The network guard: what says a network looks like a middleman is at work
+    NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS
+    CLOCK_JUMP NET_EVIDENCE NET_RESPONSE)
 
 declare -A DEFAULTS=(
     [ON_DETECTION]=report [REALTIME]=off [NETWORK]=off
@@ -84,6 +88,10 @@ declare -A DEFAULTS=(
     [BEHAVIOUR]=off
     [WALK_AWAY]=off
     [PULL_KEY]=off
+    [NET_TWIN]=off [NET_DEAUTH]=off [NET_ROUTER]=off [NET_POISON]=off [NET_ANSWERS]=off [NET_LOOKALIKE]=off
+    [NET_ROUTES]=off [NET_PROXY]=off [NET_TRUST]=off [NET_CHECKS]=off [CLOCK_JUMP]=off [NET_EVIDENCE]=off
+    # Asked rather than done: a disconnect is the owner's to choose
+    [NET_RESPONSE]=ask
 )
 declare -A ALLOWED=(
     [ON_DETECTION]="report quarantine delete" [REALTIME]="off on" [NETWORK]="off watch block"
@@ -121,6 +129,11 @@ declare -A ALLOWED=(
     [BEHAVIOUR]="off record on"
     [WALK_AWAY]="off on"
     [PULL_KEY]="off lock poweroff"
+    [NET_TWIN]="off record on" [NET_DEAUTH]="off record on" [NET_ROUTER]="off record on"
+    [NET_POISON]="off record on" [NET_ANSWERS]="off record on" [NET_LOOKALIKE]="off record on"
+    [NET_ROUTES]="off record on" [NET_PROXY]="off record on" [NET_TRUST]="off record on"
+    [NET_CHECKS]="off record on" [CLOCK_JUMP]="off record on" [NET_EVIDENCE]="off away on"
+    [NET_RESPONSE]="ask away always"
 )
 # How a change is applied: restart:UNIT (each checks its key as it starts), run (the watcher reads it at its
 # next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), now (read when used), or reload
@@ -169,6 +182,14 @@ declare -A APPLIES=(
     [WALK_AWAY]="now"
     # The service reads it as a device is pulled; the udev rule it starts from is written by ame security pull-key
     [PULL_KEY]="now"
+    # The guard reads its keys as it starts, and starts while any of them is not off
+    [NET_TWIN]="restart:amethystora-net-guard.service run" [NET_DEAUTH]="restart:amethystora-net-guard.service run"
+    [NET_ROUTER]="restart:amethystora-net-guard.service run" [NET_POISON]="restart:amethystora-net-guard.service run"
+    [NET_ANSWERS]="restart:amethystora-net-guard.service run" [NET_LOOKALIKE]="restart:amethystora-net-guard.service run"
+    [NET_ROUTES]="restart:amethystora-net-guard.service run" [NET_PROXY]="restart:amethystora-net-guard.service run"
+    [NET_TRUST]="restart:amethystora-net-guard.service run" [NET_CHECKS]="restart:amethystora-net-guard.service run"
+    [CLOCK_JUMP]="restart:amethystora-net-guard.service run" [NET_EVIDENCE]="restart:amethystora-net-guard.service"
+    [NET_RESPONSE]="restart:amethystora-net-guard.service"
 )
 declare -A GROUP=(
     [WATCHER]=watching [ON_BATTERY]=watching [WATCH_EVERY]=watching [VIRUS_SCAN_SPEED]=scans [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
@@ -202,6 +223,9 @@ declare -A GROUP=(
     [BEHAVIOUR]=detection
     [WALK_AWAY]=logins
     [PULL_KEY]=logins
+    [NET_TWIN]=network [NET_DEAUTH]=network [NET_ROUTER]=network [NET_POISON]=network [NET_ANSWERS]=network
+    [NET_LOOKALIKE]=network [NET_ROUTES]=network [NET_PROXY]=network [NET_TRUST]=network [NET_CHECKS]=network
+    [CLOCK_JUMP]=network [NET_EVIDENCE]=network [NET_RESPONSE]=network
 )
 # What leaves the machine: none, or downloads (signatures and rules, fetched on the machine)
 declare -A SENDS=([VIRUS_SCAN]=downloads [NETWORK]=downloads [NETWORK_FEEDS]=downloads [YARA_ELASTIC]=downloads
@@ -211,7 +235,7 @@ declare -A SENDS=([VIRUS_SCAN]=downloads [NETWORK]=downloads [NETWORK_FEEDS]=dow
     [OSPREY]=sites [TRIAGE]=event [REPUTATION]=hashes)
 
 usage() {
-    echo "usage: ${0##*/} KEY | --is KEY VALUE... | --all | --list [--json] | --profile" \
+    echo "usage: ${0##*/} KEY | --is KEY VALUE... | --any KEY... | --all | --list [--json] | --profile" \
         "| set KEY VALUE | profile off|default|light|balanced|thorough | note SWITCH VALUE" >&2
     exit 64
 }
@@ -291,25 +315,34 @@ write() {
 declare -A PROFILE_LIGHT=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
     [PROCESSES]=record [SELINUX_DENIALS]=record [SNAPSHOT_WATCH]=on [AGENT_CLIS]=record
     [AGENT_CONFIG]=on [DEV_HOOKS]=record [APP_PERMISSIONS]=on [APP_INTEGRITY]=on
-    [PLUGINS]=on [INJECTION]=record)
+    [PLUGINS]=on [INJECTION]=record
+    [NET_TWIN]=on [NET_DEAUTH]=on [NET_ROUTER]=on [NET_POISON]=on [NET_ANSWERS]=on
+    [NET_LOOKALIKE]=on [NET_ROUTES]=on [NET_PROXY]=on [NET_TRUST]=on [NET_CHECKS]=on [CLOCK_JUMP]=on
+    [NET_EVIDENCE]=away)
 declare -A PROFILE_BALANCED=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
     [PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
     [DEV_HOOKS]=on [APP_PERMISSIONS]=on [BPF_PROGRAMS]=record [CREDENTIALS]=record [EXEC_WATCH]=record [CHAINS]=on
-    [NETWORK_FEEDS]=daily [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on)
+    [NETWORK_FEEDS]=daily [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on
+    [NET_TWIN]=on [NET_DEAUTH]=on [NET_ROUTER]=on [NET_POISON]=on [NET_ANSWERS]=on
+    [NET_LOOKALIKE]=on [NET_ROUTES]=on [NET_PROXY]=on [NET_TRUST]=on [NET_CHECKS]=on [CLOCK_JUMP]=on
+    [NET_EVIDENCE]=away)
 declare -A PROFILE_THOROUGH=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SETTINGS_AUDIT]=on
     [PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
     [DEV_HOOKS]=on [APP_PERMISSIONS]=on [BPF_PROGRAMS]=on [CREDENTIALS]=on [DECOY]=on [EXEC_WATCH]=on [CHAINS]=on
     [NETWORK_FEEDS]=hourly [NETWORK_HUNTING]=record [DNS_NAMES]=record [YARA_ELASTIC]=on [YARA_SIGNATURE_BASE]=on
-    [YARA_FORGE]=on [BEHAVIOUR]=record [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on)
+    [YARA_FORGE]=on [BEHAVIOUR]=record [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on
+    [NET_TWIN]=on [NET_DEAUTH]=on [NET_ROUTER]=on [NET_POISON]=on [NET_ANSWERS]=on
+    [NET_LOOKALIKE]=on [NET_ROUTES]=on [NET_PROXY]=on [NET_TRUST]=on [NET_CHECKS]=on [CLOCK_JUMP]=on
+    [NET_EVIDENCE]=away)
 PROFILES="off default light balanced thorough"
 
 # Whether KEY sends something to somebody else, or is a lock of the person's own (walk-away lock, pull the key): no
 # profile but off and default touches either
 away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY ]]; }
 
-# Whether KEY says how often or how fast something runs rather than whether it does: a profile but default
+# Whether KEY says how often, how fast or what answers something rather than whether it runs: a profile but default
 # leaves it as its owner chose, and which profile the keys match does not depend on it
-preference() { [[ "$1" == WATCH_EVERY || "$1" == VIRUS_SCAN_SPEED ]]; }
+preference() { [[ "$1" == WATCH_EVERY || "$1" == VIRUS_SCAN_SPEED || "$1" == NET_RESPONSE ]]; }
 
 # What profile NAME sets KEY to, empty for its default; light, balanced and thorough leave what sends away be
 profile_value() {
@@ -369,6 +402,8 @@ cost() {
         AUDIT_LOG) units="auditd.service amethystora-sensor.service" ;;
         BEHAVIOUR) units="amethystora-behaviour.service" ;;
         DNS_NAMES) units="amethystora-dns-names.service" ;;
+        NET_TWIN | NET_DEAUTH | NET_ROUTER | NET_POISON | NET_ANSWERS | NET_ROUTES | CLOCK_JUMP)
+            units="amethystora-net-guard.service" ;;
         YARA_ELASTIC | YARA_SIGNATURE_BASE | YARA_FORGE) run=amethystora-yara.service ;;
     esac
     for unit in ${units}; do
@@ -456,6 +491,19 @@ list() {
         [BEHAVIOUR]="$(gettext "Behaviour sensor")"
         [WALK_AWAY]="$(gettext "Walk-away lock")"
         [PULL_KEY]="$(gettext "Pull the key")"
+        [NET_TWIN]="$(gettext "Look-alike Wi-Fi networks")"
+        [NET_DEAUTH]="$(gettext "Wi-Fi knocked off the network")"
+        [NET_ROUTER]="$(gettext "Router replaced")"
+        [NET_POISON]="$(gettext "Fake answers on the network")"
+        [NET_ANSWERS]="$(gettext "Name answers checked")"
+        [NET_LOOKALIKE]="$(gettext "Look-alike addresses")"
+        [NET_ROUTES]="$(gettext "Routes a network pushes")"
+        [NET_PROXY]="$(gettext "Proxy changes")"
+        [NET_TRUST]="$(gettext "Trusted certificates changes")"
+        [NET_CHECKS]="$(gettext "Switched-off checks")"
+        [CLOCK_JUMP]="$(gettext "Clock jumps")"
+        [NET_EVIDENCE]="$(gettext "Proof of network attacks")"
+        [NET_RESPONSE]="$(gettext "When a network attack is certain")"
     )
     declare -A DESCRIBE=(
         [WATCHER]="$(gettext "Every 15 minutes, reads the audit log and the journal, compares the settings with the image's, and says what changed. Every switch below that it reads acts only while it is on.")"
@@ -510,6 +558,19 @@ list() {
         [BEHAVIOUR]="$(gettext "Falco watches what every process does as the kernel sees it, each command, file opened and connection, through an eBPF probe, and the watcher reads what its rules notice. It runs all the time: a little CPU and a few hundred megabytes.")"
         [WALK_AWAY]="$(gettext "Locks the screen when your paired phone has left for a minute and nobody has touched the computer for a minute. It never unlocks anything: a phone that sleeps its Wi-Fi only locks the screen sooner. Needs the phone link.")"
         [PULL_KEY]="$(gettext "Locks the screen, or powers the computer off, when the USB device you chose is pulled out. Plugging it back in unlocks nothing. Choose the device with ame security pull-key device; it must be allowed while USB protection is on.")"
+        [NET_TWIN]="$(gettext "A Wi-Fi network you know that now answers with weaker protection, from another access point that looks like it, or with another router behind it, which is what a fake copy set up to sit in the middle does. The first joins of each network only learn what it is.")"
+        [NET_DEAUTH]="$(gettext "Forged messages that knock this computer off a Wi-Fi network, and a reconnection to an access point never seen right after, which is how it is pushed onto a fake copy.")"
+        [NET_ROUTER]="$(gettext "Another machine taking the router's place while you are connected: its hardware address changing, a second server handing out addresses, or new name servers pushed to you.")"
+        [NET_POISON]="$(gettext "On a network away from home, asks now and then for a computer name that cannot exist: whatever answers is collecting passwords. The made-up name is all that is sent.")"
+        [NET_ANSWERS]="$(gettext "Asks the network's name server once for a name that cannot exist, and watches for a public name that turns to an address inside your network. Both are what a network that redirects you does.")"
+        [NET_LOOKALIKE]="$(gettext "A site name that is written to look like one you use, seen as this computer looks it up.")"
+        [NET_ROUTES]="$(gettext "A network pushing traffic somewhere of its choosing, past a VPN that is up, or an adapter just plugged in that takes all traffic.")"
+        [NET_PROXY]="$(gettext "A proxy set for this computer or for your account that sends what you do through someone else.")"
+        [NET_TRUST]="$(gettext "A certificate authority added to what this computer trusts, which can then read encrypted connections.")"
+        [NET_CHECKS]="$(gettext "A check switched off that keeps connections honest, such as SSH host key checking or TLS certificate checking.")"
+        [CLOCK_JUMP]="$(gettext "The clock set far forward or back, which makes old certificates valid again and confuses every record.")"
+        [NET_EVIDENCE]="$(gettext "Keeps the few packets that showed an attack, where only an administrator can read them, at most 50 files for 30 days. They also record other devices on that network, so Away keeps them only on networks that are not your home.")"
+        [NET_RESPONSE]="$(gettext "What happens when an attack on a network is certain: Ask shows a notice with a button to disconnect, Away disconnects on networks that are not your home and asks at home, Always disconnects.")"
     )
     # What a switch that sends something to somebody else sends, and to whom, said before it is turned on
     declare -A EXPLAIN=(
@@ -548,6 +609,17 @@ case "${1:-}" in
         shift 2
         for wanted in "$@"; do
             [[ "${current}" == "${wanted}" ]] && exit 0
+        done
+        exit 1
+        ;;
+    --any)
+        [[ $# -ge 2 ]] || usage
+        shift
+        for wanted in "$@"; do
+            known_key "${wanted}" || usage
+        done
+        for wanted in "$@"; do
+            [[ "$(value "${wanted}")" != off ]] && exit 0
         done
         exit 1
         ;;
