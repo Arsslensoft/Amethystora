@@ -2626,6 +2626,29 @@ image, which the sentence says. Fedora's own udev rule gives every account `/dev
 without `--pull` or `--deep`**, which say the size first and ask in a terminal; the agent may run the plain command and `--json`, `never.rs` refuses the two flags. It changes nothing and installs
 no driver. `test-gpu-compute.sh` (stand-ins for the card, `/dev`, the helpers, nvidia-smi, nvidia-ctk and podman), VM suite 78, the manual's Hardware page, playbook `gpu-compute`.
 
+**The developer image's commands** (dx only; `dev.just` is shared, each recipe answers through `amethystora-dx-only` where its helper is missing, and those that take paths or
+read "here" are `[no-cd]`). Helpers are in `system_files/dx/usr/libexec` (Python `-I` or bash), as the account, never root; `amethystora-agent-tools`' `never_dev.rs` refuses the agent
+every part that changes something. Tests are `test-dev-*.sh`, VM suite `78-dev-tools.sh`, checklist `46-dev-security.md`, the manual's `developer-tools.md`.
+
+- **Projects** (`ame dev projects`, `/usr/lib/amethystora/dev/projects.py`): the nearest folder with `.git` under the home, never the home itself; `~/.config/amethystora/dev/projects`
+  narrows it. Used by clean, the doctor and the crash card.
+- **`ame dev clean`** deletes only what was ticked in a terminal: each folder is opened component by component with `O_NOFOLLOW` and checked again (same inode, its marker file, no
+  mount, no repository inside, nothing git tracks) at that moment, and the deletion never crosses a device or follows a link.
+- **`ame dev profile`** runs `perf record --user-callchains` (works at `perf_event_paranoid` 2) with debuginfod off and draws the page itself, with a CSP that runs its own script only.
+- **`ame dev secrets`** is git's config hook `hook.amethystora-secrets` (git 2.54), so repositories' own hooks still run; the scan is `amethystora-agent-tools secrets`
+  (`secrets.rs`, streamed, bounded), never prints a value, and a failure of its own lets the commit through with a warning.
+- **`ame dev identity`** writes `~/.config/git/identities/NAME.inc` and a conditional include (`worktree:` since git 2.56); the key is the Vault agent's public half. The prompt's
+  segment comes from `etc/profile.d/93-amethystora-git-identity.sh`, pure bash.
+- **The developer doctor** is `amethystora-doctor --dev` (or `--only dev-*`), which sources `dev/doctor.sh`; every finding names `playbook/wont-work-here`.
+- **The crash card** (pill key `crash-card`, off; `modules/pill/crash.js`): one `journalctl --follow` for process numbers only; `amethystora-dev-crash` never asks the journal for
+  `COREDUMP_ENVIRON` or `COREDUMP_CMDLINE` (a test holds it).
+- **Database states** (`ame dev service save|restore|states|drop|branch`, `amethystora-dev-states`): the service is stopped, the copy goes into a staging folder beside the data and
+  `mv --exchange` swaps them only once whole; a volume without the state labels is never written or removed. Service names may not hold `--`.
+- **The developer image's defaults** are `zz2-amethystora-dx.gschema.override` (`crash-card`, `dev-answers`), compiled by `compile-extension-schemas.sh`, which `build-dx.sh` runs
+  again after copying its files.
+- **Developer answers** (`modules/search/devanswers.js`, pure, `test-search-dev.mjs`): whatever was decoded out of a token or base64 is `secret`: copied under
+  `Symbol.for('amethystora.clipboard.secret')`, never as a result's `clipboardText`.
+
 ### New machines
 
 - **How long it takes to start** (`/usr/libexec/amethystora-start-times`, `ame system start-times`, Control's System page; R7-51). `amethystora-start-times.service`

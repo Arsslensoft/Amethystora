@@ -94,7 +94,7 @@ def vault_key(wanted):
     except (OSError, subprocess.SubprocessError):
         raise Stop(_("The Vault's agent did not answer.")) from None
     if done.returncode != 0:
-        raise Stop(_("The Vault's agent lists no key. Open the vault with ame vault open, and make one with ame vault key new NAME."))
+        raise Stop(_("The Vault's agent lists no key. Open the vault with ame vault open, and make one with ame vault key new NAME --kind=ssh."))
     found = []
     for line in done.stdout.splitlines():
         parts = line.split(" ", 2)

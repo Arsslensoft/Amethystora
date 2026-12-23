@@ -135,3 +135,7 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+stop me committing an api key by mistake	manual/developer-tools#stop-a-secret-before-it-is-committed|knowledge/dev#the-developer-images-tools|ame/dev/secrets
+my build fails here but works on the other computer	manual/developer-tools#why-wont-it-work-here|playbook/wont-work-here#*|ame/dev/doctor
+save the database before i run a migration	manual/dev-services#saved-states|manual/developer-tools#saved-states-of-a-database|knowledge/dev#the-developer-images-tools|ame/dev/service
+use my work email for commits in the work folder	manual/developer-tools#the-right-name-on-every-commit|ame/dev/identity
