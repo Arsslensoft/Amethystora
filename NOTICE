@@ -431,6 +431,12 @@ usr/share/licenses/areweanticheatyet with the commit and the checksums.
 
   - Are We Anti-Cheat Yet?  https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet
 
+The list of what the alarms cover in the developer image (usr/share/amethystora/attack/coverage.tsv, `ame security coverage`)
+names techniques and tactics of MITRE ATT&CK: (c) 2015-2026 The MITRE Corporation. This work is reproduced and distributed
+with the permission of The MITRE Corporation. MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation.
+
+  - MITRE ATT&CK terms of use  https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
 Written offer: for at least three years after an Amethystora image or
 installer ISO was last published, Arsslen Idadi will give anyone who asks the
 complete corresponding source code of any software in it whose licence

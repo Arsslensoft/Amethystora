@@ -25,6 +25,12 @@ drivers *ARGS:
 trust-image REPOSITORY KEY:
     @sudo /usr/libexec/amethystora-trust-image "$1" "$2"
 
+# Start another version of the system in a virtual machine, without switching to it (developer image): IMAGE[:TAG], next (the next, testing, stream), or clean. It takes signed images only, asks before it downloads, and makes the disk as root
+[no-cd]
+[positional-arguments]
+try-image *ARGS:
+    @[[ -x /usr/libexec/amethystora-try-image ]] || exec /usr/libexec/amethystora-dx-only "ame system try-image"; exec /usr/libexec/amethystora-try-image "$@"
+
 # Turn automatic updates on or off (ACTION: on or off; without it, you are asked)
 [positional-arguments]
 auto-updates ACTION="prompt":

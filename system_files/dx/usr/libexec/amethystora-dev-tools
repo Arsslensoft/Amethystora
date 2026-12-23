@@ -1,0 +1,176 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-tools: a tool from the tools container, on the files it is given, with no network and nothing it can write to.
+
+    amethystora-dev-tools run [--ro FILE]... -- TOOL ARGS   run TOOL; each FILE is at /in/NAME inside, and an ARG that is
+                                                           exactly a FILE given to --ro is replaced by that path
+    amethystora-dev-tools fetch NAME                        fetch a program a feature asks for (asks first)
+    amethystora-dev-tools list [--json] | remove NAME       the programs features fetch (`ame dev tools`)
+
+    run's exit is the tool's own; 3 when the download was declined, 1 when it failed, 64 usage
+
+The files are copied (a reflink where the disk allows) into a private folder of the account's, which is what the container sees: the
+originals are never mounted, so SELinux stays on and no label of the account's files changes. A link is not followed.
+
+AMETHYSTORA_LIBEXEC names a folder of stand-ins for build_files/shared/test-fetch.sh."""
+
+import fcntl
+import gettext
+import json
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+LIBEXEC = os.environ.get("AMETHYSTORA_LIBEXEC", "/usr/libexec")
+FETCH = os.path.join(LIBEXEC, "amethystora-fetch")
+MANIFESTS = "/usr/share/amethystora/fetch"
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "amethystora", "tools")
+# What the image holds (containers/tools/Containerfile). Nothing else is run in it
+TOOLS = ("shellcheck", "yara", "yarac", "binwalk", "ssdeep", "olevba", "oleid", "olemeta", "oletimes", "olemap", "mraptor", "msodde",
+         "rtfobj", "qpdf", "minisign", "signify", "python3", "forgejo-runner")
+LARGEST = 4 * 2**30
+
+
+def fail(text, status=1):
+    print(text, file=sys.stderr)
+    sys.exit(status)
+
+
+def parse(args):
+    files = []
+    while args[:1] == ["--ro"]:
+        if len(args) < 2:
+            fail("--ro needs a file", 64)
+        files.append(args[1])
+        args = args[2:]
+    if args[:1] != ["--"] or len(args) < 2:
+        fail("usage: amethystora-dev-tools run [--ro FILE]... -- TOOL ARGS", 64)
+    tool, rest = args[1], args[2:]
+    if tool not in TOOLS:
+        fail(_("The tools container has no program called that. It has: {names}.").format(names=", ".join(TOOLS)), 64)
+    return files, tool, rest
+
+
+def image():
+    """REPOSITORY@sha256:... of the tools container, fetched and checked by amethystora-fetch first"""
+    done = subprocess.run([FETCH, "container", "tools"], stdin=None, stdout=sys.stderr, check=False)
+    if done.returncode:
+        sys.exit(done.returncode)
+    path = subprocess.run([FETCH, "--path", "tools"], capture_output=True, text=True, check=False)
+    ref = path.stdout.strip()
+    if path.returncode or "@sha256:" not in ref:
+        fail(_("The tools container is not there."))
+    return ref
+
+
+def sweep():
+    """Folders a run that was killed left behind: one whose lock nobody holds"""
+    try:
+        entries = os.listdir(CACHE)
+    except OSError:
+        return
+    for entry in entries:
+        path = os.path.join(CACHE, entry)
+        if not entry.startswith("run-") or os.path.islink(path):
+            continue
+        try:
+            handle = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+        finally:
+            os.close(handle)
+
+
+def copy_in(source, folder, names):
+    """SOURCE, opened once and never through a link at its end, as folder/NAME"""
+    name = os.path.basename(source.rstrip("/"))
+    if name in ("", ".", "..") or name in names:
+        fail(_("Two files cannot have the same name, and a file needs one: {name}").format(name=name), 64)
+    try:
+        origin = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        fail(_("{file} could not be read: {why}").format(file=source, why=error.strerror))
+    try:
+        state = os.fstat(origin)
+        if not stat.S_ISREG(state.st_mode):
+            fail(_("{file} is not an ordinary file.").format(file=source))
+        if state.st_size > LARGEST:
+            fail(_("{file} is too large.").format(file=source))
+        target = os.open(os.path.join(folder, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+        try:
+            left = state.st_size
+            while left:
+                try:
+                    copied = os.copy_file_range(origin, target, left)
+                except OSError:
+                    copied = os.write(target, os.read(origin, min(left, 1 << 20)))
+                if not copied:
+                    break
+                left -= copied
+        finally:
+            os.close(target)
+    finally:
+        os.close(origin)
+    names.add(name)
+    return "/in/" + name
+
+
+def command(ref, folder, tool, args):
+    return ["podman", "run", "--rm", "--pull=never", "--network=none", "--read-only", "--read-only-tmpfs=false",
+            "--tmpfs=/tmp:rw,nosuid,nodev,size=512m", "--cap-drop=all", "--security-opt=no-new-privileges", "--ipc=none",
+            "--pids-limit=256", "--memory=2g", "--timeout=900", "--log-driver=none", "--http-proxy=false", "--workdir=/tmp",
+            "--volume", f"{folder}:/in:ro,Z", ref, tool, *args]
+
+
+def run(args):
+    files, tool, rest = parse(args)
+    ref = image()
+    os.makedirs(CACHE, mode=0o700, exist_ok=True)
+    sweep()
+    folder = tempfile.mkdtemp(prefix="run-", dir=CACHE)
+    lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    # A closed terminal ends the run through the finally, which takes the copies away
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda *_: sys.exit(1))
+    try:
+        names = set()
+        inside = {source: copy_in(source, folder, names) for source in files}
+        return subprocess.run(command(ref, folder, tool, [inside.get(a, a) for a in rest]), check=False).returncode
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        os.close(lock)
+
+
+def main(argv):
+    args = argv[1:]
+    if args[:1] == ["run"]:
+        return run(args[1:])
+    if args[:1] in (["list"], ["remove"]):
+        os.execv(FETCH, [FETCH, *args])
+    if args[:1] == ["fetch"] and len(args) == 2 and args[1].replace("-", "").isalnum():
+        try:
+            with open(os.path.join(MANIFESTS, args[1] + ".json"), encoding="utf-8") as handle:
+                kind = str(json.load(handle)["kind"])
+        except (OSError, ValueError, KeyError, TypeError):
+            fail(_("Nothing called {name} is fetched by this image.").format(name=args[1]))
+        os.execv(FETCH, [FETCH, kind, args[1]])
+    print("usage: amethystora-dev-tools run [--ro FILE]... -- TOOL ARGS | fetch NAME | list [--json] | remove NAME", file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

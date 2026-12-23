@@ -47,6 +47,23 @@ with its registry, without a tag; Amethystora's own are refused), choose the `co
 terminal, where it asks for your password. Once it is done, the card shows the `bootc switch` line to run
 next.
 
+### Test an image before rebasing
+
+Developer image.
+
+```bash
+ame system try-image ghcr.io/<you>/<your-image>:stable
+ame system try-image next      # the next stream of the image you run
+ame system try-image clean     # take the disks back
+```
+
+`try-image` tests an image before you rebase to it: it starts it in a virtual machine in a window, and this computer is
+not switched. It takes what `rebase` takes, a signed image, so trust your own first (above). It says the size and asks before it downloads; then it makes a disk with
+[bootc-image-builder](https://github.com/osbuild/bootc-image-builder), which runs as root, and runs programs from the
+image as it does, as switching to it would, so your password is asked for. It needs some 30 GB free. The machine has four
+gigabytes of memory, two processors, no folder of yours, and what you do in it is thrown away when you close the window;
+the disk is kept until `clean`, so the next try starts at once. It shows that an image starts, not that it is safe.
+
 ### Why trust comes first
 
 Without the first line, this machine would take your image whether it is signed or not. Your image says the

@@ -29,6 +29,15 @@
   "separateMajorMinor": false,
 
     customManagers: [
+    // The tools container amethystora-fetch pulls (containers/tools), once its first digest is written
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^system_files\\/shared\\/usr\\/share\\/amethystora\\/fetch\\/tools\\.json$/'],
+      matchStrings: [
+        '"source": "(?<depName>[^"]+)",\\s*"tag": "(?<currentValue>[^"]+)",\\s*"digest": "(?<currentDigest>sha256:[a-f0-9]{64})"',
+      ],
+      datasourceTemplate: 'docker',
+    },
     // The base images in image-versions.yml, each pinned by digest under its
     // tag. bump-base-images.yml proposes the same updates daily, verified
     // against Universal Blue's key; whichever is merged first, the other

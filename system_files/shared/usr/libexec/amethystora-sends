@@ -107,6 +107,19 @@ while IFS=$'\t' read -r setting key title sends explain; do
     fi
 done < <(jq -r '.settings[] | select(.sends != "none" and .value != "off") | [.setting, .key, .title, .sends, (.explain // "")] | @tsv' <<<"${SETTINGS}")
 
+# --- The network guard's made-up names -------------------------------------------------------------------------
+
+if [[ "$("${CONFIG}" NET_ANSWERS)" != off ]]; then
+    row net-answers on "$(gettext "Name answers checked")" \
+        "$(gettext "Once for each network, the guard asks the network's own name server for a made-up name that cannot exist, to see whether it invents answers. Nothing about this machine or what you do is in it. Not while encrypted DNS is on.")" \
+        "ame security settings net-answers"
+fi
+if [[ "$("${CONFIG}" NET_POISON)" != off ]]; then
+    row net-poison on "$(gettext "Fake answers on the network")" \
+        "$(gettext "On networks you have not named home, the guard asks the other devices on the network, now and then, for a made-up computer name, so that anything answering for it is found. It stays on that network.")" \
+        "ame security settings net-poison"
+fi
+
 # --- Updates ------------------------------------------------------------------------------------------------
 
 if systemctl is-enabled --quiet uupd.timer 2>/dev/null || systemctl is-enabled --quiet rpm-ostreed-automatic.timer 2>/dev/null; then
@@ -159,6 +172,26 @@ else
 fi
 row clock on "$(gettext "The clock")" "${CLOCK}" "ame security time" \
     "$(gettext "Without a time server, the clock drifts.")"
+
+# --- Programs fetched when a feature first needs them (amethystora-fetch) -------------------------------------
+
+# One row each: nothing is contacted until a person runs the feature and says yes to the download
+# shellcheck disable=SC2034  # used inside eval_gettext
+while IFS=$'\x1f' read -r fetch_name title from; do
+    [[ "${fetch_name}" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || continue
+    row "fetch-${fetch_name}" off "${title}" \
+        "$(eval_gettext "When a feature first needs it, and only after you say yes, it is downloaded from \${from}, and checked before it runs. Nothing about this machine is sent.")" \
+        "ame dev tools remove ${fetch_name}"
+done < <(jq -r '[.name, .title, (if .kind == "binary" then (.url | split("/")[2]) elif .kind == "container" then (.source | split("/")[0])
+        elif .kind == "flatpak" then "dl.flathub.org" else "ghcr.io (Homebrew)" end)] | map(gsub("[[:cntrl:]]"; " ")) | join("\u001f")' \
+    "${AMETHYSTORA_FETCH_MANIFESTS:-/usr/share/amethystora/fetch}"/*.json 2>/dev/null)
+
+# Trying another image (developer image): nothing until a person runs it
+if [[ -x /usr/libexec/amethystora-try-image ]]; then
+    row try-image off "$(gettext "Trying another system image")" \
+        "$(gettext "Only when you run it, the registry of the image you name (ghcr.io for Amethystora's own) is asked which build is the newest, and the image is downloaded from it after you say yes.")" \
+        "ame system try-image"
+fi
 
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
@@ -283,6 +316,22 @@ if [[ -x /usr/libexec/amethystora-plugin-host ]]; then
         | [.id, .name, ($hosts | join(", ")), (.blocked | tostring),
            ([$hour | to_entries[] | select(.value > 0) | "\(.key) \(.value) B"] | join(", "))]
         | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' 2>/dev/null)
+fi
+
+# ame security record's time-stamp server (developer image): none until the account chooses one
+STAMP_FILE="${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/record/timestamp-server"
+if [[ -x /usr/libexec/amethystora-evidence-record && -s "${STAMP_FILE}" ]]; then
+    row record-timestamp on "$(gettext "Time stamps of your records")" \
+        "$(gettext "When a recording ends, the hash of its record, and nothing else, goes to the time-stamp server you chose.")" \
+        "ame security record timestamp off" "$(/usr/libexec/amethystora-security-text --max 200 "$(head -c 2000 "${STAMP_FILE}")")"
+fi
+
+# The developer image's ame dev audit: OSV's lists, fetched when it is run, or weekly once asked for
+if [[ -x /usr/libexec/amethystora-dev-audit ]]; then
+    if systemctl --user is-enabled --quiet amethystora-audit-lists.timer 2>/dev/null; then AUDIT=on; else AUDIT=off; fi
+    row audit-lists "${AUDIT}" "$(gettext "Lists of known holes")" \
+        "$(gettext "ame dev audit downloads OSV's lists from Google's storage when a project needs them, and weekly by itself only if you chose that. Nothing about your projects is sent.")" \
+        "$([[ "${AUDIT}" == on ]] && echo "ame dev audit refresh off" || echo "ame dev audit refresh weekly")"
 fi
 
 if command -v firefox >/dev/null; then

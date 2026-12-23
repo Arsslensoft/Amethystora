@@ -1,0 +1,60 @@
+[Unit]
+Description=Ask before apps connect
+Documentation=file:///usr/share/amethystora/manual/outbound.md
+# CONNECT_ASK defaults to off; skip without forking or creating namespaces when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
+After=network-pre.target firewalld.service systemd-resolved.service
+
+[Service]
+# Only with CONNECT_ASK=watch or ask in /etc/amethystora/security.conf. Otherwise the unit is skipped, not failed:
+# no process, no table, no socket. `ame security ask-before-connect` changes it.
+ExecCondition=/usr/libexec/amethystora-security-config --is CONNECT_ASK watch ask
+# The first packet of each new connection goes to the service's queue, and passes while nothing reads it
+ExecStartPre=/usr/sbin/nft -f /usr/share/amethystora/outbound/amethystora-outbound.nft
+ExecStartPre=/usr/bin/touch /run/amethystora-outbound.active
+ExecStart=/usr/libexec/amethystora-outbound serve
+# Guard cleanup so that a skipped start does not run nft to delete a table never loaded
+ExecStopPost=-/usr/bin/bash -c '[[ -e /run/amethystora-outbound.active ]] && { /usr/bin/rm -f /run/amethystora-outbound.active; /usr/sbin/nft delete table inet amethystora-outbound; } || true'
+Restart=on-failure
+RestartSec=2
+
+RuntimeDirectory=amethystora-outbound
+RuntimeDirectoryMode=0755
+# Kept when it stops: the shell watches this folder for the socket, so that it never has to look on a timer
+RuntimeDirectoryPreserve=yes
+StateDirectory=amethystora/outbound
+StateDirectoryMode=0700
+UMask=0077
+
+# It runs as root for three things: the queue and the table (CAP_NET_ADMIN), and reading which process holds a socket
+# and what program it is, across accounts (CAP_SYS_PTRACE, CAP_DAC_READ_SEARCH). The calls that would trace a process
+# or read its memory are refused, so that the capability serves /proc alone.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH
+SystemCallFilter=@system-service
+SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+# No address family that reaches the network: it can send nothing anywhere
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+MemoryMax=64M
+TasksMax=4
+
+[Install]
+WantedBy=multi-user.target

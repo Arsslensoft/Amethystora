@@ -35,6 +35,8 @@
 # off, record (to the history, without a notification) or on. The watcher as a whole is WATCHER.
 #
 #   amethystora-security-watch           one run (amethystora-security-watch.service)
+#   amethystora-security-watch --part net
+#                                        the network part alone (amethystora-security-watch-net.service)
 #   amethystora-security-watch --show    what is unread, then the end of the history
 #   amethystora-security-watch --seen    mark everything read
 #   amethystora-security-watch --keys    the audit keys it reads, for `ame security events`
@@ -82,6 +84,8 @@ AUDIT_OWN=" exec-watch agent-clis credentials decoy injection "
 # The most different things one key says in a run; what comes past it is counted in one finding of its own
 AUDIT_CAP=300
 TEXT=/usr/libexec/amethystora-security-text
+# What tells a fire drill's findings from real ones; absent, nothing is taken for a drill
+[[ -r /usr/libexec/amethystora-drill-mark ]] && source /usr/libexec/amethystora-drill-mark
 
 [[ "${EUID}" -eq 0 || "${1:-}" == --keys ]] || { echo "${0##*/} needs root." >&2; exit 77; }
 
@@ -113,18 +117,31 @@ case "${1:-}" in
         (IFS='|'; echo "${AUDIT_KEYS[*]}")
         exit 0
         ;;
+    --part)
+        [[ "${2:-}" == net ]] || { echo "usage: ${0##*/} --part net" >&2; exit 64; }
+        ;;
     "") ;;
     *)
-        echo "usage: ${0##*/} [--show | --seen | --keys]" >&2
+        echo "usage: ${0##*/} [--show | --seen | --keys | --part net]" >&2
         exit 64
         ;;
 esac
+# The part run alone, or empty for a whole run
+PART="${2:-}"
 
 # Everything written here is root's alone, apart from status.json, which says so where it is written
 umask 077
 mkdir -p -m 0755 "${STATE}"
+# One run at a time, the whole or a part of it: two would write the same history and seen lists. flock keeps the lock
+# itself and closes it for the run (-o), so that no program the run starts as an account can hold it.
+if [[ -z "${AMETHYSTORA_WATCH_LOCKED:-}" ]]; then
+    wait=()
+    [[ -z "${PART}" ]] || wait=(-w 300 -E 0)
+    AMETHYSTORA_WATCH_LOCKED=1 exec flock -o "${wait[@]}" "${STATE}/run.lock" "${BASH}" "$0" "$@"
+fi
+unset AMETHYSTORA_WATCH_LOCKED
 # A run that was cut short left checkpoints it never committed: what it read is read again
-rm -f "${STATE}"/*.checkpoint.new
+[[ -n "${PART}" ]] || rm -f "${STATE}"/*.checkpoint.new
 NOW="$(date +%s)"
 LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 [[ "${LAST_RUN}" =~ ^[0-9]+$ ]] || LAST_RUN=""
@@ -132,17 +149,18 @@ LAST_RUN="$(cat "${STATE}/last-run" 2>/dev/null || true)"
 # runs in a row that did not finish are counted (UNFINISHED), said, and from the second the snapshots they could not get
 # through are passed over, so that the watcher cannot stay stuck on them and blind to what comes after
 UNFINISHED=0
-STARTED="$(cat "${STATE}/run-started" 2>/dev/null || true)"
+STARTED=""
+[[ -n "${PART}" ]] || STARTED="$(cat "${STATE}/run-started" 2>/dev/null || true)"
 FINISHED="$(cat "${STATE}/run-finished" 2>/dev/null || true)"
 if [[ "${STARTED}" =~ ^[0-9]+$ && ( ! "${FINISHED}" =~ ^[0-9]+$ || "${FINISHED}" -lt "${STARTED}" ) ]]; then
     UNFINISHED="$(cat "${STATE}/unfinished" 2>/dev/null || echo 0)"
     [[ "${UNFINISHED}" =~ ^[0-9]+$ ]] || UNFINISHED=0
     UNFINISHED=$((UNFINISHED + 1))
     echo "${UNFINISHED}" >"${STATE}/unfinished"
-else
+elif [[ -z "${PART}" ]]; then
     rm -f "${STATE}/unfinished"
 fi
-echo "${NOW}" >"${STATE}/run-started"
+[[ -n "${PART}" ]] || echo "${NOW}" >"${STATE}/run-started"
 
 # Every part of this is a switch in /etc/amethystora/security.conf, read once: off, it is not read at all;
 # record, what it finds goes to the history without a notification; on, it is said. WATCHER=off stops the
@@ -203,6 +221,12 @@ add() {
     done
     # What the owner allowed is kept, marked, and builds no chain of steps (CHAINS)
     [[ "${ALLOWED_HIT}" == 1 ]] && { facts+=(--arg allowed yes); step=""; }
+    # One of `ame security drill`'s own harmless stand-ins (amethystora-drill-mark): kept, labelled, never said
+    # The network guard labels its own, as `ame security network drill` told it to
+    if { [[ "${key}" == net-* && "${text}" == "Drill: "* ]] && text="${text#Drill: }"; } ||
+        { [[ -e "${ROOT}/run/amethystora/drill" ]] && drill_labels "${key}" "${account}" "${text}" 2>/dev/null; }; then
+        facts+=(--arg drill "${level}"); level=quiet; step=""; text="Drill: ${text}"
+    fi
     ALLOWED_HIT=0 ROUTINE=0
     STEPS+=("${step}")
     FINDINGS+=("$(jq -nc --arg id "${NOW}-${#FINDINGS[@]}" --argjson time "${NOW}" --arg level "${level}" \
@@ -371,6 +395,10 @@ audit_since() {
 # The checkpoints this run moved, put in place: after its findings are in the history, never before
 commit_checkpoints() {
     local next
+    # What the network guard handed over is in the history now
+    rm -f "${STATE}/net-guard.jsonl.reading"
+    # A part of a run commits nothing else: the whole run's checkpoints and time are its own
+    [[ -z "${PART}" ]] || return 0
     for next in "${STATE}"/*.checkpoint.new; do
         [[ -e "${next}" ]] && mv -f -- "${next}" "${next%.new}"
     done
@@ -3574,6 +3602,8 @@ CURL=curl
 [[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_CURL:-}" ]] && CURL="${AMETHYSTORA_WATCH_CURL}"
 queue_hash() {
     [[ "${SETTING[REPUTATION]:-off}" == on && "$1" =~ ^[0-9a-f]{64}$ ]] || return 0
+    # The fire drill's own programs, in a folder only root can have made, are never looked up: a drill sends nothing
+    [[ "$2" == /var/tmp/amethystora-drill-*/drill-* && -O "${2%/*}" ]] && return 0
     printf '%s\t%s\n' "$1" "$2" >>"${REPUTATION_QUEUE}"
 }
 
@@ -3655,7 +3685,9 @@ read_chains() {
         printf '%s\x1f%s\n' "${key}" "${NOW}" >>"${said}"
         add "${level}" chains "${account}" - "Steps of one attack, for ${account}, within half an hour: ${steps}. Each may be harmless alone; together they are how an attack goes"
     done < <(jq -rs '
-        [.[] | select(.account == "-" and .tactic == "Command and Control" and .key != "listeners")] as $c2
+        # ...and what the network guard saw, which knows no account either
+        [.[] | select(.account == "-" and ((.tactic == "Command and Control" and .key != "listeners")
+            or (.key | startswith("net-")) or .key == "clock-jump"))] as $c2
         | [.[] | select(.account != "-")] | group_by(.account)[]
         | . as $own
         | ($own | map(.tactic) | any(. == "Execution" or . == "Credential Access")) as $active
@@ -3682,6 +3714,16 @@ timed() {
     TIMINGS["${key}"]=$(((${EPOCHREALTIME//[.,]/} - start) / 1000))
 }
 
+# The network part (net.sh) is read by every run, and is all of `--part net`
+NET_PART=/usr/lib/amethystora/security-watch/net.sh
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_WATCH_NET:-}" ]] && NET_PART="${AMETHYSTORA_WATCH_NET}"
+# shellcheck source=system_files/shared/usr/lib/amethystora/security-watch/net.sh
+[[ ! -r "${NET_PART}" ]] || source "${NET_PART}"
+
+if [[ "${PART}" == net ]]; then
+    run_net_part
+else
+# A whole run, not indented, to keep the diff small
 # Each part is skipped while its switch is off. The ones that keep a place to read on from forget it, so
 # that turned on again they start from then, not from everything since they were turned off.
 if [[ "${SETTING[AUDIT_LOG]:-off}" != off ]]; then
@@ -3727,6 +3769,7 @@ timed REPUTATION switched REPUTATION read_reputation
 [[ "${SETTING[JOURNAL]:-on}" == off ]] && rm -f "${STATE}/journal.cursor"
 timed JOURNAL switched JOURNAL read_journal
 timed NETWORK read_network
+if declare -F read_net_guard >/dev/null; then read_net_guard; fi
 [[ "${SETTING[DNS_NAMES]:-off}" == off ]] && rm -f "${DNS_FOUND}" "${STATE}/dns-seen"
 timed DNS_NAMES switched DNS_NAMES read_dns
 
@@ -3843,6 +3886,7 @@ else
     timed CHAINS switched CHAINS read_chains
 fi
 echo "${NOW}" >"${STATE}/last-run"
+fi
 
 # Marks a message for po/amethystora.pot; amethystora-notify-users translates it for each account it tells
 N_() { printf '%s' "$1"; }
@@ -3954,8 +3998,8 @@ declare -A TOLD_TO=() URGENCY_TO=()
 mkdir -p -m 0755 "${HISTORY%/*}"
 for index in "${!FINDINGS[@]}"; do
     finding="${FINDINGS[${index}]}"
-    { IFS=$'\x1f' read -r level key tell account allow at sum; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
-        .account, (.allow // ""), (.at // ""), (.sum // "")] | join("\u001f")), .text' <<<"${finding}")
+    { IFS=$'\x1f' read -r level key tell account allow at sum noticed; IFS= read -r text; } < <(jq -r '([.level, .key, (.tell // ""),
+        .account, (.allow // ""), (.at // ""), (.sum // ""), (.noticed // "")] | join("\u001f")), .text' <<<"${finding}")
     # ...nor what a flood left in the audit log, which says how much more there is each time
     if [[ "${level}" != quiet && "${NEVER_REPEAT}" != *" ${key} "* && "${text}" != *" more different changes since the last check, "* &&
         "${text}" != *" were not looked at in this run's time "* ]]; then
@@ -3979,6 +4023,8 @@ for index in "${!FINDINGS[@]}"; do
     printf '%s\n' "${finding}" >>"${HISTORY}"
     [[ "${level}" == quiet ]] && continue
     echo "${STAMP}  ${text}" >>"${UNREAD}"
+    # Shown already, with buttons, by the network guard's notice
+    [[ -z "${noticed}" ]] || continue
     # NOTIFY: all, critical only, or none. Either way it waits in the unread list for the report.
     case "${SETTING[NOTIFY]:-all}" in
         none) continue ;;

@@ -1,0 +1,12 @@
+[Unit]
+Description=Compare installed packages with Fedora's security updates, daily
+
+[Timer]
+# A minute after the timer starts, which is also when the switch is turned on, then daily. A check within the day
+# compares again and downloads nothing
+OnActiveSec=1min
+OnUnitActiveSec=1d
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

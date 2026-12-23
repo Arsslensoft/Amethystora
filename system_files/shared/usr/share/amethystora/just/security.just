@@ -804,7 +804,7 @@ profile NAME="":
     # fetched, or taken away, at once
     sudo systemctl restart amethystora-freshclam.timer clamd@scan.socket amethystora-clamav-onaccess.service \
         amethystora-ips.service amethystora-security-realtime.service amethystora-dns-names.service \
-        amethystora-behaviour.service amethystora-security-watch.timer || true
+        amethystora-behaviour.service amethystora-security-watch.timer amethystora-net-guard.service || true
     # A restart, since a run already under way has passed the sets this profile just turned off and would keep them
     sudo systemctl restart --no-block amethystora-ips-rules.service amethystora-yara.service || true
     sudo systemctl start --no-block amethystora-security-watch.service || true
@@ -994,6 +994,60 @@ lookalike ACTION="" NAME="":
 # Which saved networks are home: the only ones phone pairing is open on
 home-networks:
     @/usr/libexec/amethystora-hardening ask-home
+
+# The network guard: on or off, the networks it learned, the proof it kept, a check of a network, a drill
+[positional-arguments]
+network VERB="" *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    helper=/usr/libexec/amethystora-network
+    verb="${1:-}"
+    [[ $# -eq 0 ]] || shift
+    case "${verb}" in
+        "")
+            echo "$(gettext "The network guard says when a network looks like someone is in the middle. It is made of these switches:")"
+            for key in NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP NET_EVIDENCE NET_RESPONSE; do
+                printf '  %-14s %s\n' "$(tr 'A-Z_' 'a-z-' <<<"${key}")" "$(/usr/libexec/amethystora-security-config "${key}")"
+            done
+            echo
+            echo "ame security network guard on|off   $(gettext "Turn every network switch on, or off")"
+            echo "ame security network list           $(gettext "The networks it learned")"
+            echo "ame security network forget NAME    $(gettext "Forget a network, or all")"
+            echo "ame security network evidence list  $(gettext "The proof it kept")"
+            echo "ame security network evidence export ID FILE  $(gettext "Copy one file of proof, for Wireshark")"
+            echo "ame security network check          $(gettext "Check this network now")"
+            ;;
+        guard)
+            sudo "${helper}" guard "$@"
+            [[ "${1:-}" != on ]] || echo "$(gettext "The network guard is on. Its first joins of each network only learn what it is.")"
+            ;;
+        list | forget)
+            sudo "${helper}" "${verb}" "$@"
+            ;;
+        evidence)
+            if [[ "${1:-}" == export ]]; then
+                [[ $# -eq 3 ]] || { echo "ame security network evidence export ID FILE"; exit 64; }
+                file="$3"
+                [[ ! -e "${file}" ]] || { echo "$(eval_gettext "\${file} is there already.")"; exit 1; }
+                # Written as the person asking, private: it holds other devices' addresses
+                (umask 077; sudo "${helper}" evidence cat "$2" >"${file}") || { rm -f -- "${file}"; exit 1; }
+                echo "$(eval_gettext "Copied to \${file}.")"
+            else
+                sudo "${helper}" evidence "$@"
+            fi
+            ;;
+        check)
+            "${helper}" check "$@"
+            ;;
+        drill)
+            sudo "${helper}" drill "$@"
+            ;;
+        *)
+            "${helper}" "${verb}" "$@"
+            ;;
+    esac
 
 # Avahi, ModemManager and passim off: no printer or device discovery, no mobile broadband, no firmware sharing
 [positional-arguments]
@@ -1262,6 +1316,46 @@ events ACTION="":
     echo "$(gettext "and, for the kinds the file-watch sensor records, -if /var/log/amethystora-sensor/audit.log as well.")"
     # Seen is seen: what was just shown stops being new, for the report and the next login
     sudo /usr/libexec/amethystora-security-watch --seen
+
+# Ask before apps connect (CONNECT_ASK in security.conf, off as the image ships): off, watch or ask sets it, list
+# shows what each app reached and your answers, forget KEY takes an answer back (--all: everything)
+[positional-arguments]
+ask-before-connect ACTION="" APP="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    action="${1:-}" key="${2:-}"
+    program=/usr/libexec/amethystora-outbound
+    case "${action}" in
+        "" | off | watch | ask) exec ame security settings connect-ask "${action}" ;;
+        list)
+            reply="$("${program}" list)" || { echo "$(gettext "It is off. ame security ask-before-connect watch records, ask asks.")"; exit 0; }
+            jq -r --arg answers "$(gettext "Your answers:")" --arg reached "$(gettext "Reached:")" \
+                --arg allow "$(gettext "always")" --arg block "$(gettext "blocked")" --arg gone "$(gettext "a program that had already closed")" '
+                $answers, (.rules[] | "  \(if .allow then $allow else $block end)  \(.name)  [\(.key)]"),
+                "", $reached, (.records | sort_by(-.last)[] |
+                    "  \(.last | localtime | strftime("%Y-%m-%d %H:%M"))  \(if .name == "" then $gone else .name end)  \(.host):\(.port)  \(.outcome)")' <<<"${reply}"
+            ;;
+        forget)
+            [[ -n "${key}" ]] || { echo "$(gettext "Which one? The key in brackets from ame security ask-before-connect list, or --all.")" >&2; exit 64; }
+            exec sudo "${program}" forget "${key}"
+            ;;
+        *) echo "usage: ame security ask-before-connect [off|watch|ask|list|forget KEY|--all]" >&2; exit 64 ;;
+    esac
+
+# The developer image's: set off each alarm with a harmless stand-in of the image's own, and say which spoke
+drill:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-drill ]] || exec /usr/libexec/amethystora-dx-only "ame security drill"
+    exec /usr/libexec/amethystora-drill run
+
+# The developer image's: what the alarms cover and what they do not, by MITRE ATT&CK technique
+[positional-arguments]
+coverage *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-coverage ]] || exec /usr/libexec/amethystora-dx-only "ame security coverage"
+    exec /usr/libexec/amethystora-coverage "$@"
 
 # Connections network protection blocked or noticed, and how to allow one again
 [positional-arguments]
@@ -2311,3 +2405,103 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Software here that is older than a security fix Fedora published (ADVISORIES, off as shipped)
+[group('Security')]
+[positional-arguments]
+advisories *ARGS:
+    @/usr/libexec/amethystora-advisories status "$@"
+
+# A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
+[group('Security')]
+[positional-arguments]
+record *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
+    exec /usr/libexec/amethystora-evidence-record "$@"
+
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+[group('Security')]
+[positional-arguments]
+freeze *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    FREEZE=/usr/libexec/amethystora-freeze
+    [[ -x "${FREEZE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security freeze"
+    case "${1:-}" in
+        list) sudo "${FREEZE}" list ;;
+        show)
+            id="${2:-$(sudo "${FREEZE}" list | tail -n 1)}"
+            [[ -n "${id}" ]] || { echo "$(gettext "Nothing has been frozen yet.")"; exit 0; }
+            sudo "${FREEZE}" show "${id}"
+            ;;
+        export)
+            [[ $# -eq 3 ]] || { echo "usage: ame security freeze export ID FILE" >&2; exit 64; }
+            # A file of your own that did not exist, readable by you alone
+            file="$3"
+            (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
+            echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        "" | --environments | --memory)
+            options=()
+            for word in "$@"; do
+                case "${word}" in
+                    --environments) options+=(--environments) ;;
+                    --memory)
+                        /usr/libexec/amethystora-fetch binary avml || exit
+                        options+=(--memory "$(/usr/libexec/amethystora-fetch --path avml)")
+                        ;;
+                    *) echo "usage: ame security freeze [--environments] [--memory]" >&2; exit 64 ;;
+                esac
+            done
+            id="$(sudo "${FREEZE}" collect "${options[@]}" | tail -n 1)"
+            echo "$(eval_gettext "Frozen as \${id}. It is kept under /var/lib/amethystora/evidence, where only an administrator reads it.")"
+            # The list of hashes, signed by a key in your Vault, kept beside it
+            work="$(mktemp -d)"
+            trap 'rm -rf "${work}"' EXIT
+            sudo "${FREEZE}" manifest "${id}" >"${work}/manifest.sha256"
+            if /usr/libexec/amethystora-vault-sign amethystora-freeze "${work}/manifest.sha256"; then
+                sudo "${FREEZE}" place "${id}" sig <"${work}/manifest.sha256.sig"
+                sudo "${FREEZE}" place "${id}" pub <"${work}/manifest.sha256.pub"
+                echo "$(gettext "Its list of hashes is signed.")"
+            fi
+            echo "$(gettext "See its timeline with: ame security freeze show")"
+            ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+    esac
+
+# Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
+[group('Security')]
+[positional-arguments]
+erase DRIVE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    ERASE=/usr/libexec/amethystora-erase
+    [[ -x "${ERASE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security erase"
+    [[ -n "${1:-}" ]] || exec "${ERASE}" list
+    id="$(date +%Y%m%d-%H%M%S)"
+    code=0
+    sudo "${ERASE}" --id "${id}" -- "$1" || code=$?
+    record="/var/lib/amethystora/erase/${id}.json"
+    if [[ -f "${record}" ]]; then
+        # Your copy of the record of what was done, signed by a key in your Vault
+        mine="${XDG_DATA_HOME:-${HOME}/.local/share}/amethystora/erase"
+        (umask 077 && mkdir -p "${mine}" && cp -- "${record}" "${mine}/")
+        echo "$(eval_gettext "The record of it: \${mine}/\${id}.json")"
+        /usr/libexec/amethystora-vault-sign amethystora-erase "${mine}/${id}.json" || true
+    fi
+    exit "${code}"
+
+# What happened while the screen was locked, said at the next unlock (developer image; WHILE_AWAY in security.conf, off). ACTION: on, off, last
+[group('Security')]
+[positional-arguments]
+while-away ACTION="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
+    [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
+    exec ame security settings while-away "${1:-}"

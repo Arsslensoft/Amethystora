@@ -32,3 +32,36 @@ account's port is a number and nothing more. Use it for "address already in use"
 `ame dev gpu --json` goes from the cards to the host to a container and stops at the first step that fails; each step has
 a sentence in `text` and, when there is one, the command in `fix`. It changes nothing. Plain `ame dev gpu` fetches
 nothing; `--pull` and `--deep` fetch an image and are the person's. The playbook is `gpu-compute`.
+
+## Another system in a virtual machine (developer image)
+
+`ame dev vm new fedora|debian|ubuntu [--share DIR]` makes a machine from that distribution's cloud image and opens it in a
+window; `new windows --iso FILE` installs a system the person supplies; `open NAME`, `stop NAME`, `remove NAME`, `list
+--json`. Only `list` is yours to run; the rest download, open windows or delete disks: hand the command over with `run`.
+No libvirt and no group: QEMU runs as the person. A shared folder is read-only at `/mnt/share`; the home folder whole and
+hidden folders are refused. The guest reaches the network but not this computer's own services. Closing the window ends
+it. "Cannot start: virtualization is not available" means it is off in the firmware settings. On the base image the
+command answers that it belongs to the developer image.
+
+## Programs fetched on first use
+
+A feature that needs a program the image lacks asks before it downloads it (`amethystora-fetch`), and checks it: a
+pinned digest or checksum, or the project's signature for its own tools container. `ame dev tools` lists them, `ame dev
+tools remove NAME` takes one away. "Nobody can be asked here" means it was started without a terminal: the person runs
+`ame dev tools fetch NAME` in one.
+
+## Step backwards through a bug (developer image)
+
+`ame dev record -- CMD` records one run with rr; `ame dev replay [TRACE]` replays it in gdb, where `reverse-continue`,
+`reverse-step` and watchpoints work backwards. Both are the person's to run (hand over with `run`). It refuses, saying why,
+on an AMD processor while Secure Boot is on (lockdown) and under `ame security kernel strict`. The trace holds the
+program's memory: never read it or upload it.
+
+## Test an image before rebasing (developer image)
+
+`ame system try-image IMAGE[:TAG]|next|clean` tests an image before a rebase: it boots another image in a virtual machine and switches nothing. `next` is the
+`beta` stream of the running image, never the waiting update. Signed images only, as `rebase` (an own image needs `ame
+system trust-image` first). It downloads several gigabytes after asking and makes the disk with bootc-image-builder
+through sudo, so it is the person's command: hand it over with `run`. `clean` takes the disks and pulled images back. A
+refusal "would be taken with no signature" means the repository has no signature entry in `/etc/containers/policy.json`.
+

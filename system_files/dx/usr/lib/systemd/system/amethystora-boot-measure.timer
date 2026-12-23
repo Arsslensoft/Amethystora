@@ -1,0 +1,9 @@
+[Unit]
+Description=Record how this computer started, at each start
+
+[Timer]
+# A timer, so that the start never waits for it
+OnStartupSec=5s
+
+[Install]
+WantedBy=timers.target

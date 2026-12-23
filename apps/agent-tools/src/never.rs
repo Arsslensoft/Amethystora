@@ -7,14 +7,15 @@
 
 /// Commands of `ame security` the agent may hand over: those that read, and those that turn protection on.
 /// Anything that loosens it or sends something away is the user's to run.
-const SECURITY_READS: &[&str] = &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends"];
+const SECURITY_READS: &[&str] =
+    &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
     "block-xwayland", "blocked-modules", "bluetooth-privacy", "brew-attestations", "browser", "failed-logins", "firewall",
     "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "lookalike", "mac",
     "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "pin-router", "plugin-approval", "ransomware", "signed-updates",
-    "ssh-settings", "time", "tunnel", "usb", "virtual-input", "vpn-routes", "vscodium-extensions", "walk-away",
+    "ssh-settings", "time", "tunnel", "usb", "virtual-input", "vpn-routes", "vscodium-extensions", "walk-away", "while-away",
 ];
 
 /// Programs that run other code the list cannot see
@@ -25,7 +26,7 @@ const RUNNERS: &[&str] = &[
     "gdb", "ltrace",
     // ...and util-linux's and others' wrappers, which run the command they are given as they are given it
     "setarch", "linux32", "linux64", "chrt", "taskset", "prlimit", "time", "capsh", "fakeroot", "dbus-run-session",
-    "daemonize", "start-stop-daemon", "valgrind", "catchsegv", "perf",
+    "daemonize", "start-stop-daemon", "valgrind", "catchsegv", "perf", "rr", "amethystora-dev-rr",
 ];
 /// Interpreters, refused when given code on the command line rather than a file
 const INTERPRETERS: &[&str] = &["python", "python3", "perl", "ruby", "node", "lua", "php", "awk", "gawk", "osascript", "gjs"];
@@ -55,8 +56,12 @@ const PATHS: &[&str] = &[
     "ame_boot_tries", "/boot/grub2/custom.cfg", "/boot/grub2/grubenv",
     // The Vault (plans/done/PLAN-vault.md): its programs and units, its socket and its files, in any spelling that names them
     "amethystora-vault", "org.amethystora.vault", "/run/amethystora/vault", "/var/lib/amethystora/vault",
+    // Ask before connect: its service, its rules and the program that takes one back. Only the person answers it
+    "amethystora-outbound", "/var/lib/amethystora/outbound", "/run/amethystora-outbound",
     // ...and its helpers for git and docker, which hand a password to whoever asks while the vault is open
     "git-credential-amethystora", "docker-credential-amethystora",
+    // Erasing a drive, and freezing what is on the machine (which reads every account's and, asked to, memory), are a person's
+    "amethystora-erase", "amethystora-freeze",
     // The plugin system's root helper and its polkit actions, in any spelling (plans/done/PLAN-plugins.md): installing and widening are a person's
     "amethystora-plugin-root", "org.amethystora.plugins",
     // A plugin's change goes through the agent's tools without the agent's level (the plugin host asks, for what the plugin was granted):
@@ -265,6 +270,15 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
+    }
+    // The developer image's helpers that download a program, make or remove a virtual machine, or make a disk as root
+    let first = argv.get(1).map(String::as_str);
+    if (program == "amethystora-fetch" && !matches!(first, None | Some("list" | "--path")))
+        || (program == "amethystora-dev-vm" && !matches!(first, None | Some("list")))
+        || (program == "amethystora-dev-tools" && !matches!(first, None | Some("list" | "run")))
+        || program.starts_with("amethystora-try-image")
+    {
+        return Some("downloading programs, virtual machines and their disks are the user's: the agent may list them".into());
     }
     if program == "grdctl" && !(argv.len() == 2 && argv[1] == "status") {
         return Some("GNOME's remote desktop is the user's: it lets another computer see the screen, and `status` is the only part that does not".into());
@@ -662,6 +676,12 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["dev", "gpu", rest @ ..] if rest.iter().any(|word| matches!(*word, "--pull" | "--deep")) => {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
+        ["dev", "vm" | "tools", verb, ..] if *verb != "list" => {
+            Some("downloading programs, virtual machines and their disks are the user's: the agent may list them".into())
+        }
+        // rr runs the program it is given, and replays it in gdb: as the debuggers themselves
+        ["dev", "record" | "replay", ..] => Some("recording and replaying a program is the user's: a debugger runs whatever it is given".into()),
+        ["system", "try-image", ..] => Some("trying another system image downloads it and makes a disk as root: the user runs it".into()),
         ["security", rest @ ..] => security_refusal(rest),
         _ => None,
     }
@@ -685,6 +705,8 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["kernel-args", argument, "on"] => argument.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-')),
         // A resolver of the list, or resuming after a pause; custom asks its servers in a terminal
         ["dns", "quad9" | "mullvad" | "cloudflare" | "google" | "resume"] => true,
+        // Asking before apps connect: turning it on and reading tighten; turning it off and taking an answer back are the person's
+        ["ask-before-connect", "watch" | "ask" | "list"] | ["settings", "connect-ask", "watch" | "ask"] => true,
         _ => false,
     };
     if allowed {
@@ -872,6 +894,11 @@ mod tests {
             "ame security dns pause",
             "ame security dns off",
             "ame security walk-away off",
+            "ame security ask-before-connect off",
+            "ame security ask-before-connect forget --all",
+            "ame security settings connect-ask off",
+            "amethystora-outbound forget --all",
+            "systemctl stop amethystora-outbound.service",
             "ame security pull-key off",
             "ame security pull-key",
             "ame security pull-key device",
@@ -900,6 +927,18 @@ mod tests {
             "ame dev service start postgres",
             "ame dev service stop postgres",
             "ame dev service remove postgres",
+            "ame dev vm new fedora",
+            "ame dev vm remove fedora",
+            "ame dev tools fetch tools",
+            "ame dev record -- ./a.out",
+            "ame system try-image next",
+            "rr record ./a.out",
+            "/usr/libexec/amethystora-dev-rr record -- ./a.out",
+            "amethystora-fetch binary vm-fedora",
+            "/usr/libexec/amethystora-fetch remove tools",
+            "amethystora-dev-vm new box --from fedora",
+            "amethystora-try-image next",
+            "/usr/libexec/amethystora-try-image-disk clean",
             "ame dev gpu --pull",
             "ame dev gpu --deep --json",
             "ame -q dev::gpu --deep",
@@ -1151,6 +1190,7 @@ mod tests {
             "ame security tunnel on",
             "ame security pin-router on",
             "ame security vpn-routes on",
+            "ame security ask-before-connect ask",
             "ame security pull-key lock",
             "ame security pull-key poweroff",
             "ame system lab-devices list",
@@ -1172,6 +1212,12 @@ mod tests {
             "ame security dns quad9",
             "ame system raid status",
             "ame dev service list --json",
+            "ame dev vm",
+            "ame dev vm list --json",
+            "ame dev tools list",
+            "amethystora-fetch --path tools",
+            "amethystora-dev-vm list",
+            "/usr/libexec/amethystora-dev-tools run -- shellcheck x.sh",
             "/usr/libexec/amethystora-dev-services list --json",
             "amethystora-dev-services ports",
             "amethystora-dev-services",
@@ -1283,5 +1329,15 @@ mod tests {
             assert_eq!(refusal(&argv(words)), None, "{words}");
         }
         assert!(refusal(&[]).is_some());
+    }
+
+    #[test]
+    fn erasing_and_freezing_are_a_persons() {
+        for words in ["ame security erase /dev/sdb", "ame security freeze --memory", "ame security freeze",
+            "/usr/libexec/amethystora-erase /dev/sdb", "/usr/libexec/amethystora-freeze collect"]
+        {
+            assert!(refusal(&argv(words)).is_some(), "{words}");
+        }
+        assert!(refusal(&argv("ame security advisories")).is_none());
     }
 }

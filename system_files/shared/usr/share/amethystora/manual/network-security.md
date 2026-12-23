@@ -3,6 +3,8 @@
 What your browsers may install and send, who sees the names you look up, how networks tell this machine apart, and the
 inspection of its connections. Each section says whether its part is on or off as the image ships it.
 
+Which hosts each app reaches, and asking before an app connects, have [a page of their own](outbound.md).
+
 ## Browser protection
 
 An extension sees every page you open, and that is how most password stealers arrive. With browser protection on,

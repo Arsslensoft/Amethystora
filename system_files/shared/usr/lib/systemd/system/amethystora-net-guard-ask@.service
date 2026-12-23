@@ -1,0 +1,10 @@
+[Unit]
+Description=Ask once whether to watch the networks this computer joins
+Documentation=file:///usr/share/amethystora/manual/network-guard.md
+ConditionPathExists=!/var/lib/amethystora/net-guard/asked
+ConditionKernelCommandLine=!rd.live.image
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/amethystora-net-guard-ask %i
+RuntimeMaxSec=12h

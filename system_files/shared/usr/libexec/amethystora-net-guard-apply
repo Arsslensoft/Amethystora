@@ -1,0 +1,66 @@
+#!/usr/bin/bash
+# The one way anything is changed for the network guard: a fixed list of verbs, each argument checked here, each verb a
+# file of its own in /usr/lib/amethystora/net-guard/verbs. Reached by amethystora-net-guard-apply@VERB:ARG.service,
+# which the guard starts, and by polkit (org.amethystora.netguard.*), which the notices' buttons and the recipes use.
+#
+#   amethystora-net-guard-apply disconnect IFACE           leave the network on IFACE, and stay off it
+#   amethystora-net-guard-apply reconnect UUID             back onto it
+#   amethystora-net-guard-apply restore                    put back what disconnect set aside (the next login)
+#   amethystora-net-guard-apply expected ID                the finding of notice ID is expected: allow it (admin)
+#   amethystora-net-guard-apply hold-release IFACE         let a held network adapter through
+#   amethystora-net-guard-apply pin|unpin IFACE            hold the router's hardware address (admin)
+#   amethystora-net-guard-apply protect UUID [off]         (admin)
+#   amethystora-net-guard-apply vpn-routes UUID on|off     (admin)
+#   amethystora-net-guard-apply tunnel load|lift|pause     (admin)
+#   amethystora-net-guard-apply --instance VERB:ARG...     as the unit names them
+
+set -uo pipefail
+
+VERBS=/usr/lib/amethystora/net-guard/verbs
+IFACE='^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$'
+UUID='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+NOTICE='^[0-9]{1,20}-[0-9]{1,20}$'
+
+usage() {
+    echo "usage: ${0##*/} disconnect|reconnect|restore|expected|hold-release|pin|unpin|protect|vpn-routes|tunnel ARGS" >&2
+    exit 64
+}
+
+# Whether the number of arguments is $1 and each of the rest matches its pattern
+takes() {
+    local count="$1" i=0
+    shift
+    [[ "${#ARGS[@]}" -eq "${count}" ]] || usage
+    for pattern in "$@"; do
+        [[ "${ARGS[${i}]}" =~ ${pattern} ]] || usage
+        i=$((i + 1))
+    done
+}
+
+if [[ "${1:-}" == --instance ]]; then
+    [[ $# -eq 2 ]] || usage
+    IFS=: read -r -a ARGS <<<"$2"
+    set -- "${ARGS[@]}"
+fi
+[[ $# -ge 1 ]] || usage
+VERB="$1"
+shift
+ARGS=("$@")
+
+case "${VERB}" in
+    disconnect | hold-release | pin | unpin) takes 1 "${IFACE}" ;;
+    reconnect) takes 1 "${UUID}" ;;
+    restore) takes 0 ;;
+    expected) takes 1 "${NOTICE}" ;;
+    protect) [[ "${#ARGS[@]}" -eq 2 ]] && takes 2 "${UUID}" '^off$' || takes 1 "${UUID}" ;;
+    vpn-routes) takes 2 "${UUID}" '^(on|off)$' ;;
+    tunnel) takes 1 '^(load|lift|pause)$' ;;
+    *) usage ;;
+esac
+
+[[ "${EUID}" -eq 0 ]] || { echo "Changing the network needs root." >&2; exit 77; }
+if [[ ! -x "${VERBS}/${VERB}" ]]; then
+    echo "Nothing on this system does ${VERB}." >&2
+    exit 69
+fi
+exec "${VERBS}/${VERB}" "${ARGS[@]}"

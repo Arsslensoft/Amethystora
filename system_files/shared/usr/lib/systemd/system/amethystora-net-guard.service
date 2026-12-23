@@ -1,0 +1,57 @@
+[Unit]
+Description=Network guard: says when a network looks like someone is in the middle
+Documentation=file:///usr/share/amethystora/manual/network-guard.md
+# Off as the image ships: skip without forking when no security.conf exists
+ConditionFileNotEmpty=/etc/amethystora/security.conf
+After=NetworkManager.service
+
+[Service]
+Type=notify
+# Runs while any of its keys is not off, whether or not the security watcher is on
+ExecCondition=/usr/libexec/amethystora-security-config --any NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP
+# The hand-off file's folder, which the watcher may not have made yet
+ExecStartPre=+/usr/bin/mkdir -p -m 0755 /var/lib/amethystora/security
+ExecStart=/usr/libexec/amethystora-net-guard
+Restart=on-failure
+RestartSec=30
+UMask=0077
+StateDirectory=amethystora/net-guard
+StateDirectoryMode=0700
+RuntimeDirectory=amethystora-net-guard
+RuntimeDirectoryMode=0700
+# What a disconnect set aside is put back after the guard restarts too
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/var/lib/amethystora/security
+CPUWeight=20
+IOWeight=20
+MemoryHigh=24M
+MemoryMax=48M
+TasksMax=32
+# Reads the network and can send its own canary; changes nothing but its own state
+CapabilityBoundingSet=CAP_NET_RAW
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_PACKET
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+# Not ProtectClock=, which takes away adjtimex, read to learn whether the clock is synchronised; without CAP_SYS_TIME
+# nothing here can set it
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=adjtimex
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

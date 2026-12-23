@@ -77,6 +77,10 @@ cargo build --release --locked -p amethystora-apps
 # The sensor is a binary of its own (no GTK): it loads a BPF object and writes audit records for the
 # security watcher (plans/done/PLAN-audit-cost.md).
 cargo build --release --locked -p amethystora-sensor
+# Ask before connect's daemon (no GTK): it answers the packet queue for an app's first connection
+cargo build --release --locked -p amethystora-outbound
+# The network guard (no GTK): says when a network looks like someone is in the middle
+cargo build --release --locked -p amethystora-net-guard
 # The agent's tools are two more (no GTK): its MCP server and the helper that runs its root commands
 cargo build --release --locked -p amethystora-agent-tools
 # And one more for Amethystora Clipboard, the GNOME Shell extension, which seals its history with it
@@ -113,9 +117,10 @@ ldd "${CARGO_TARGET_DIR}/release/libamethystora_glass.so" | grep -q "libmutter-c
 mkdir -p /out/licenses
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-apps" /out/amethystora-apps
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-sensor" /out/amethystora-sensor
+install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-outbound" /out/amethystora-outbound
 for program in amethystora-agent-tools amethystora-agent-root amethystora-clipboard-seal amethystora-connect amethystora-move amethystora-plugin-host amethystora-plugin-root \
     amethystora-vault-service amethystora-vault-cli amethystora-vault-work amethystora-vault-net \
-    git-credential-amethystora docker-credential-amethystora; do
+    git-credential-amethystora docker-credential-amethystora amethystora-net-guard; do
     install -Dpm0755 "${CARGO_TARGET_DIR}/release/${program}" "/out/${program}"
 done
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/libamethystora_vault_pkcs11.so" /out/libamethystora_vault_pkcs11.so
@@ -136,14 +141,14 @@ ldd "${CARGO_TARGET_DIR}/release/amethystora-sensor" | grep -q 'libbpf\.so\.1' |
 # Every crate built into the program (its normal dependencies: build tools and test-only crates are not in
 # it), with its licence, and the licence and notice files it ships: most are MIT or Apache-2.0, whose
 # terms ask for their notices to travel with the program
-cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-move -p amethystora-plugin-host \
-    -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -p amethystora-pam-any -e normal --prefix none --format '{p}' |
+cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-outbound -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-move -p amethystora-plugin-host \
+    -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -p amethystora-pam-any -p amethystora-net-guard -e normal --prefix none --format '{p}' |
     sed -n 's/^\([^ ]*\) v\([^ ]*\)\( (\*)\)\{0,1\}$/\1\t\2/p' | sort -u >/tmp/built.tsv
 cargo metadata --locked --format-version 1 >/tmp/metadata.json
 jq -r '.packages[] | select(.source != null)
     | [.name, .version, (.license // "see its licence file"), (.repository // ""), (.manifest_path | sub("/Cargo.toml$"; ""))]
     | @tsv' /tmp/metadata.json | sort -u >/tmp/packages.tsv
-printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the move, the plugin host, the Vault, the glass and the polkit PAM module: name, version, licence, source\n' \
+printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the move, the plugin host, the Vault, the glass, the polkit PAM module and the network guard: name, version, licence, source\n' \
     >/out/licenses/CRATES
 missing=()
 while IFS=$'\t' read -r name version licence repository folder; do

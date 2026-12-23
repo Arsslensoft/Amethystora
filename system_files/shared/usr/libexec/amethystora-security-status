@@ -430,6 +430,30 @@ else
     fi
 fi
 
+# Fedora's security updates against what is installed (ADVISORIES, amethystora-advisories)
+ADVISORIES="${AMETHYSTORA_ADVISORIES_STATUS:-/var/lib/amethystora/advisories/status.json}"
+read -r WHEN HIGH TOTAL < <(jq -r '[.checked // 0, ((.counts.high // 0) + (.counts.urgent // 0)), .total // -1] | @tsv' "${ADVISORIES}" 2>/dev/null)
+if [[ "${SETTING[ADVISORIES]}" != on ]]; then
+    COMMAND="ame security settings advisories on"
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "Installed software is not compared with Fedora's security updates")" \
+        "$(gettext "Turn the daily comparison on with:")"
+elif [[ ! "${TOTAL}" =~ ^[0-9]+$ || ! "${HIGH}" =~ ^[0-9]+$ ]]; then
+    report updates advisories info "$(gettext "Known vulnerabilities")" "$(gettext "No check has finished yet")" \
+        "$(gettext "The first one starts within a few minutes and takes a few more.")"
+elif [[ "${HIGH}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories check "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${HIGH} package is older than a fix Fedora rates high or urgent" "\${HIGH} packages are older than fixes Fedora rates high or urgent" "${HIGH}")" \
+        "$(gettext "See them, and whether an update brings the fix, with:")"
+elif [[ "${TOTAL}" -gt 0 ]]; then
+    COMMAND="ame security advisories"
+    report updates advisories info "$(gettext "Known vulnerabilities")" \
+        "$(eval_ngettext "\${TOTAL} package is older than a security fix, none rated high" "\${TOTAL} packages are older than security fixes, none rated high" "${TOTAL}")" \
+        "$(gettext "See them with:")"
+else
+    report updates advisories ok "$(gettext "Known vulnerabilities")" "$(gettext "No Fedora package is older than a published security fix")"
+fi
+
 SB="$(mokutil --sb-state 2>/dev/null || true)"
 if grep -qi "enabled" <<<"${SB}"; then
     report updates secure-boot ok "$(gettext "Secure Boot")" \
@@ -741,6 +765,22 @@ if ! hardening_off firewall; then
             "$(gettext "No network is named home, so phone pairing is closed on every one")" \
             "$(gettext "Name yours with:")"
     fi
+fi
+# The network guard: off as the image ships it, and then a choice; running while any of its keys is not off
+if /usr/libexec/amethystora-security-config --any NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE \
+    NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP; then
+    if systemctl is-active --quiet amethystora-net-guard.service 2>/dev/null; then
+        report watching network-guard ok "$(gettext "Network guard")" \
+            "$(gettext "Says when a network this computer joins looks like someone is in the middle")"
+    else
+        COMMAND="journalctl -u amethystora-net-guard -n 40"
+        report watching network-guard check "$(gettext "Network guard")" \
+            "$(gettext "The network guard is not running, though its switches are on")" "$(gettext "See why with:")"
+    fi
+else
+    COMMAND="ame security network guard on"
+    report optional network-guard off "$(gettext "Network guard")" \
+        "$(gettext "Turn it on to be told when a network looks like someone is in the middle")"
 fi
 # systemd 262 has a polkit rule that says yes to every action for the group `empower`, empty as the image ships:
 # whoever is in it has root's rights without a password
@@ -1731,6 +1771,22 @@ case "${NETWORK}" in
 esac
 COMMAND="ame security settings network"
 report optional network-protection "${NETWORK_STATE}" "$(gettext "Network protection")" "${NETWORK_TILE}"
+
+# ...and asking before apps connect, which amethystora-outbound.service runs while CONNECT_ASK is watch or ask
+CONNECT="$(/usr/libexec/amethystora-security-config CONNECT_ASK 2>/dev/null || echo off)"
+COMMAND="ame security ask-before-connect"
+if [[ "${CONNECT}" == off ]]; then
+    report optional ask-before-connect off "$(gettext "Ask before apps connect")" \
+        "$(gettext "Record which hosts each app reaches, or be asked before an app's first connection")"
+elif systemctl is-active --quiet amethystora-outbound.service 2>/dev/null; then
+    if [[ "${CONNECT}" == ask ]]; then CONNECT_TEXT="$(gettext "An app's first connection waits for your answer, and passes when nobody can be asked")"
+    else CONNECT_TEXT="$(gettext "The first time each app reaches each host is recorded; nothing waits")"; fi
+    report optional ask-before-connect on "$(gettext "Ask before apps connect")" "${CONNECT_TEXT}"
+else
+    COMMAND="journalctl -u amethystora-outbound.service -n 40"
+    report watching ask-before-connect check "$(gettext "Ask before apps connect")" \
+        "$(gettext "It is on but not running, so nothing is recorded or asked; connections go on as before")" "$(gettext "See why with:")"
+fi
 
 # What the machine sends by itself, a record each: amethystora-sends says what, to whom and what stops working
 # One jq for all of them: each record's fields and details NUL-separated, a record ending with an empty field
