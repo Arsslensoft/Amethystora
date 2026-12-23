@@ -34,25 +34,48 @@ pub struct Lookalike {
 }
 
 fn tell(uid: u32) {
-    crate::output::start_unit("systemctl", &format!("amethystora-lookalike-notice@{uid}.service"));
+    crate::output::start_unit(
+        "systemctl",
+        &format!("amethystora-lookalike-notice@{uid}.service"),
+    );
 }
 
 impl Default for Lookalike {
     fn default() -> Self {
-        Lookalike::new("/run/amethystora/vault.sock".into(), "/run/amethystora-vault/open".into(), tell)
+        Lookalike::new(
+            "/run/amethystora/vault.sock".into(),
+            "/run/amethystora-vault/open".into(),
+            tell,
+        )
     }
 }
 
 /// The accounts and how alike, out of the Vault's answer
 fn matches(answer: &[u8]) -> Vec<(u32, bool)> {
-    let Ok(answer) = serde_json::from_slice::<Value>(answer) else { return Vec::new() };
+    let Ok(answer) = serde_json::from_slice::<Value>(answer) else {
+        return Vec::new();
+    };
     let listed = answer["matches"].as_array().into_iter().flatten().take(64);
-    listed.filter_map(|one| Some((u32::try_from(one["uid"].as_u64()?).ok()?, one["kind"].as_str()? == "strong"))).collect()
+    listed
+        .filter_map(|one| {
+            Some((
+                u32::try_from(one["uid"].as_u64()?).ok()?,
+                one["kind"].as_str()? == "strong",
+            ))
+        })
+        .collect()
 }
 
 impl Lookalike {
     fn new(vault: PathBuf, marker: PathBuf, tell: fn(u32)) -> Lookalike {
-        Lookalike { vault, marker, tell, keys: RandomState::new(), asked: HashSet::new(), order: VecDeque::new() }
+        Lookalike {
+            vault,
+            marker,
+            tell,
+            keys: RandomState::new(),
+            asked: HashSet::new(),
+            order: VecDeque::new(),
+        }
     }
 
     /// Whether this name is new, and remembers it
@@ -74,7 +97,9 @@ impl Lookalike {
         let mut stream = UnixStream::connect(&self.vault)?;
         stream.set_read_timeout(Some(PATIENCE))?;
         stream.set_write_timeout(Some(PATIENCE))?;
-        stream.write_all(format!("{}\n", json!({"v": 1, "op": "lookalike", "name": name})).as_bytes())?;
+        stream.write_all(
+            format!("{}\n", json!({"v": 1, "op": "lookalike", "name": name})).as_bytes(),
+        )?;
         let mut answer = Vec::new();
         let mut chunk = [0u8; 4096];
         let mut bounded = stream.take(MOST_ANSWER);
@@ -98,7 +123,10 @@ impl Detector for Lookalike {
     }
 
     fn needs(&self) -> Needs {
-        Needs { names: true, ..Needs::default() }
+        Needs {
+            names: true,
+            ..Needs::default()
+        }
     }
 
     fn event(&mut self, guard: &mut Guard, event: &Event) {
@@ -161,12 +189,18 @@ mod tests {
             let (stream, _) = listener.accept().unwrap();
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
-            (&stream).write_all(b"{\"ok\":true,\"matches\":[{\"uid\":1000,\"kind\":\"strong\"}]}\n").unwrap();
+            (&stream)
+                .write_all(b"{\"ok\":true,\"matches\":[{\"uid\":1000,\"kind\":\"strong\"}]}\n")
+                .unwrap();
             line
         });
         let mut detector = Lookalike::new(socket, marker.clone(), count);
         let mut guard = Guard::seeded(config(&[Key::Lookalike]));
-        let seen = DnsAnswer { ifindex: 2, name: "PayPa1.com.".into(), addresses: Vec::new() };
+        let seen = DnsAnswer {
+            ifindex: 2,
+            name: "PayPa1.com.".into(),
+            addresses: Vec::new(),
+        };
         // No vault open: nothing is asked and nothing remembered
         detector.event(&mut guard, &Event::Dns(&seen));
         assert!(guard.found.is_empty() && detector.asked.is_empty());
@@ -182,7 +216,12 @@ mod tests {
 
     #[test]
     fn a_hostile_answer_is_nothing() {
-        for answer in [&b""[..], b"{", b"{\"matches\":7}", b"{\"matches\":[{\"uid\":-1,\"kind\":\"strong\"},{\"kind\":1}]}"] {
+        for answer in [
+            &b""[..],
+            b"{",
+            b"{\"matches\":7}",
+            b"{\"matches\":[{\"uid\":-1,\"kind\":\"strong\"},{\"kind\":1}]}",
+        ] {
             assert!(matches(answer).is_empty());
         }
     }
