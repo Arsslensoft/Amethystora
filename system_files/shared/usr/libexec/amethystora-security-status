@@ -790,8 +790,8 @@ if ! hardening_off firewall; then
     fi
 fi
 # The network guard: off as the image ships it, and then a choice; running while any of its keys is not off
-if /usr/libexec/amethystora-security-config --any NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE \
-    NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP; then
+GUARD_KEYS=(NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP)
+if /usr/libexec/amethystora-security-config --any "${GUARD_KEYS[@]}"; then
     if systemctl is-active --quiet amethystora-net-guard.service 2>/dev/null; then
         report watching network-guard ok "$(gettext "Network guard")" \
             "$(gettext "Says when a network this computer joins looks like someone is in the middle")"
@@ -800,6 +800,11 @@ if /usr/libexec/amethystora-security-config --any NET_TWIN NET_DEAUTH NET_ROUTER
         report watching network-guard check "$(gettext "Network guard")" \
             "$(gettext "The network guard is not running, though its switches are on")" "$(gettext "See why with:")"
     fi
+elif /usr/libexec/amethystora-security-config --written "${GUARD_KEYS[@]}"; then
+    # Off by the person's word or a profile's: a choice made, and not one still to make
+    COMMAND="ame security network guard on"
+    turned_off watching network-guard "$(gettext "Network guard")" \
+        "$(gettext "Turned off: nothing says when a network looks like someone is in the middle")"
 else
     COMMAND="ame security network guard on"
     report optional network-guard off "$(gettext "Network guard")" \

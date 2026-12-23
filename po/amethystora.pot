@@ -878,6 +878,10 @@ msgid "See why with:"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
+msgid "Turned off: nothing says when a network looks like someone is in the middle"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
 msgid "Turn it on to be told when a network looks like someone is in the middle"
 msgstr ""
 

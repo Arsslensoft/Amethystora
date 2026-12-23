@@ -259,8 +259,15 @@ for id in security-watcher audit-log virus-scan settings-audit; do
         fail "${id} does not say it ships off, with the command that turns it on"
 done
 jq -e '.settings.profile == "default" and .settings.virus_scan == "off"' <<<"${REPORT}" >/dev/null || fail "the report's default settings"
+# The network guard ships off: with nothing written it is offered. A profile or the person writes it off, and that is a choice
+mv "${AMETHYSTORA_SECURITY_CONF}" "${T}/written.conf"
+/usr/libexec/amethystora-security-status --json | jq -e 'any(.checks[]; .id == "network-guard" and .state == "off" and .group == "optional")' >/dev/null ||
+    fail "the network guard is not offered"
+mv "${T}/written.conf" "${AMETHYSTORA_SECURITY_CONF}"
 "${CONFIG}" profile off
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
+jq -e 'any(.checks[]; .id == "network-guard" and .state == "info" and .command != null and .switched_off)' <<<"${REPORT}" >/dev/null ||
+    fail "the report warns about a network guard that was switched off"
 jq -e '[.checks[] | select(.id | IN("security-watcher", "audit-log", "audit-rules", "virus-scan",
     "virus-scan-schedule", "signatures", "settings-audit", "listeners", "image-settings", "setuid-sweep",
     "realtime-running")) | select(.state == "check" or .state == "off")] | length == 0' <<<"${REPORT}" >/dev/null ||
