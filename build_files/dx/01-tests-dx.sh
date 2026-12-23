@@ -138,5 +138,9 @@ bash /ctx/build_files/shared/test-dev-clean.sh
 bash /ctx/build_files/shared/test-dev-profile.sh
 bash /ctx/build_files/shared/test-dev-states.sh
 bash /ctx/build_files/shared/test-dev-identity.sh
+# The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
+# identity, a service's branch)
+just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
+    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity")) | .attributes | index("no-cd")] | length == 5 and all(. != null)' >/dev/null
 
 echo "::endgroup::"
