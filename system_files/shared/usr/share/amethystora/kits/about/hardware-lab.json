@@ -1,0 +1,41 @@
+{
+  "name": "Security hardware",
+  "description": "Work with radios, card tools and firmware files that are yours to work on.",
+  "apps": [
+    {
+      "app": "art.taunoerik.tauno-monitor",
+      "name": "Tauno Monitor",
+      "why": "Reads a serial port, such as a board or a radio tool prints to."
+    },
+    {
+      "app": "com.github.LongSoft.UEFITool",
+      "name": "UEFITool",
+      "why": "Takes a computer firmware image apart to see what is in it."
+    },
+    {
+      "app": "dk.gqrx.gqrx",
+      "name": "Gqrx",
+      "why": "Listens to radio with a software radio receiver."
+    },
+    {
+      "app": "io.emeric.toolblex",
+      "name": "toolBLEx",
+      "why": "Lists Bluetooth Low Energy devices nearby and reads what they offer."
+    },
+    {
+      "app": "net.werwolv.ImHex",
+      "name": "ImHex",
+      "why": "Reads and edits the bytes of a file, such as a firmware dump."
+    },
+    {
+      "app": "one.flipperzero.qFlipper",
+      "name": "qFlipper",
+      "why": "Updates a Flipper Zero and copies its files."
+    },
+    {
+      "app": "run.chameleon.chameleonultragui",
+      "name": "Chameleon Ultra GUI",
+      "why": "Manages a ChameleonUltra card tool."
+    }
+  ]
+}

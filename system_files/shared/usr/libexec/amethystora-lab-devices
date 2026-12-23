@@ -23,7 +23,8 @@ TARGET = f"{ROOT}/etc/udev/rules.d/70-amethystora-lab-devices.rules"
 USB = f"{ROOT}/sys/bus/usb/devices"
 LONGEST_NAME = 48
 RULE = re.compile(r'^SUBSYSTEM=="(?P<subsystem>usb|tty|hidraw)", (?:ENV\{DEVTYPE\}=="usb_device", )?ATTRS?\{idVendor\}=="(?P<vendor>[0-9a-f]{4})", '
-                  r'ATTRS?\{idProduct\}=="(?P<products>[0-9a-f]{4}(?:\|[0-9a-f]{4})*)", TAG\+="uaccess"$')
+                  r'ATTRS?\{idProduct\}=="(?P<products>[0-9a-f]{4}(?:\|[0-9a-f]{4})*)", '
+                  r'(?:ATTRS\{manufacturer\}=="(?P<maker>[A-Za-z0-9 .,-]+)", )?TAG\+="uaccess"(?:, ENV\{ID_MM_DEVICE_IGNORE\}="1")?$')
 
 
 def usage():
@@ -48,7 +49,7 @@ def clean(text):
 
 
 def rules():
-    """[(label, subsystem, vendor, [products])] from the image's file: the label is the first comment line above each rule"""
+    """[(label, subsystem, vendor, [products], maker or None)] from the image's file: the label is the first comment line above each rule"""
     found, comment = [], []
     try:
         with open(SHIPPED, encoding="utf-8") as f:
@@ -61,7 +62,7 @@ def rules():
             continue
         match = RULE.match(line)
         if match and comment:
-            found.append((comment[0], match["subsystem"], match["vendor"], match["products"].split("|")))
+            found.append((comment[0], match["subsystem"], match["vendor"], match["products"].split("|"), match["maker"]))
         comment = []
     return found
 
@@ -94,10 +95,19 @@ def plugged():
 def covered():
     """[(vendor, product, name, label, folder)] for the devices plugged in that a rule names, once each"""
     table = {}
-    for label, _subsystem, vendor, products in rules():
+    for label, _subsystem, vendor, products, maker in rules():
         for product in products:
-            table.setdefault((vendor, product), label)
-    return [(v, p, name or f"{v}:{p}", table[(v, p)], folder) for v, p, name, folder in plugged() if (v, p) in table]
+            table.setdefault((vendor, product), (label, maker))
+    out = []
+    for v, p, name, folder in plugged():
+        if (v, p) not in table:
+            continue
+        label, maker = table[(v, p)]
+        # A number many makers share is this device's only with its maker's name, as the rule itself asks
+        if maker and read(f"{folder}/manufacturer") != maker:
+            continue
+        out.append((v, p, name or f"{v}:{p}", label, folder))
+    return out
 
 
 def list_devices():
@@ -108,7 +118,7 @@ def list_devices():
 
 def what():
     seen = {}
-    for label, _subsystem, vendor, products in rules():
+    for label, _subsystem, vendor, products, _maker in rules():
         seen.setdefault(label, [])
         seen[label] += [f"{vendor}:{product}" for product in products]
     for label, ids in seen.items():

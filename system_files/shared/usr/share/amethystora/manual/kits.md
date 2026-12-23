@@ -24,6 +24,7 @@ Both open a terminal, since adding asks first.
 | Game development | Make a game: the engine, the art, the levels and the sound | Godot Engine, Blender, Krita, Inkscape, Tiled, LibreSprite, Pixelorama, Audacity |
 | Data science | Look at data, test an idea and draw the result | JASP, GNU Octave, LabPlot, Cantor, DB Browser for SQLite, DBeaver Community, QGIS |
 | Security lab | Look at traffic, programs and web apps you have the right to test | Wireshark, ZAP, Ghidra, Cutter, ImHex, Boxes |
+| Security hardware (`hardware-lab`) | Work with radios, card tools and firmware files of your own | qFlipper, Chameleon Ultra GUI, Gqrx, Tauno Monitor, toolBLEx, ImHex, UEFITool |
 
 The apps are free software, picked for what the work needs, from those Flathub has. A kit is a starting
 point: it is not a list of the only apps for the work, and you can add or remove any of them yourself.
@@ -58,6 +59,9 @@ data back until the trash is emptied.
 - **Anything that is not an app from Flathub:** no setting, no Homebrew package, no container and no
   remote. A kit is a [setup file](setup.md) with its apps part only, which is why `ame setup apply` reads it
   and refuses what it does not know.
+- **Access to devices.** A kit installs apps only. Serial ports and card tools are root's until
+  [lab devices](devices.md#lab-devices) are on. The Proxmark client is not on Flathub: it runs from the
+  [security lab](security-lab.md) container with the device passed in.
 - **Security that is not an app.** The security lab kit reads captures and takes programs apart. It
   turns on none of Amethystora's own protection and takes none away.
 
