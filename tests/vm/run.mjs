@@ -497,10 +497,17 @@ async function install(vm) {
     const answer = await agent(vm, { op: 'write', path: target, data: fs.readFileSync(`${FIXTURES}/${file}`).toString('base64'), mode: '0755' });
     if (answer.rc !== 0) throw new Error(`could not write fixtures/${file} into the VM: ${answer.error}`);
   }
+  // `ame security drill`'s stand-ins, which 35 runs on any image
+  await agent(vm, { op: 'exec', command: `mkdir -p ${GUEST_DIR}/fixtures/drill` });
+  for (const name of fs.readdirSync(DRILL)) {
+    const answer = await agent(vm, { op: 'write', path: `${GUEST_DIR}/fixtures/drill/${name}`, data: fs.readFileSync(`${DRILL}/${name}`).toString('base64'), mode: '0644' });
+    if (answer.rc !== 0) throw new Error(`could not write fixtures/drill/${name} into the VM: ${answer.error}`);
+  }
 }
 
 // Every file under tests/vm/fixtures, by its path there
 const FIXTURES = `${HERE}/fixtures`;
+const DRILL = `${HERE}/../../system_files/dx/usr/share/amethystora/drill`;
 const fixtureFiles = (dir = '') => (fs.existsSync(`${FIXTURES}/${dir}`) ? fs.readdirSync(`${FIXTURES}/${dir}`, { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? fixtureFiles(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 

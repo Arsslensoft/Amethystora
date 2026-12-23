@@ -1,0 +1,12 @@
+{
+    "name": "vm-ubuntu",
+    "kind": "binary",
+    "title": "Ubuntu 26.04 cloud image",
+    "version": "26.04-20261212",
+    "url": "https://cloud-images.ubuntu.com/releases/resolute/release-20261212/ubuntu-26.04-server-cloudimg-amd64.img",
+    "sha256": "3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0",
+    "file": "ubuntu.qcow2",
+    "executable": false,
+    "size": 846237696,
+    "licence": "Mostly free software under many licences, as Canonical publishes it"
+}

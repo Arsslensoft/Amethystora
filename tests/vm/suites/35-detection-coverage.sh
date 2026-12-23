@@ -8,10 +8,14 @@
 # the network, or weakens a check: a benign read of a planted ~/.aws/credentials trips the same audit rule a
 # stealer would.
 #
+# The stand-ins for the techniques `ame security drill` also sets off are its own files (usr/share/amethystora/drill
+# of the developer image, sent beside this suite as fixtures/drill), so the suite and the command cannot drift apart.
+# On the developer image the command itself is run at the end.
+#
 # Features that need a kernel the lab cannot give benignly (SELinux denials, BPF programs) are skipped with
 # their reason; the full Atomic Red Team sweep and the week of `record` on real machines stay the maintainer's,
 # as the plan says.
-# vmlab-paths: @sf/usr/libexec/amethystora-security-* @sf/usr/share/amethystora/audit/* @sf/usr/libexec/amethystora-home-snapshot @sf/usr/lib/systemd/system/amethystora-*
+# vmlab-paths: system_files/dx/usr/libexec/amethystora-drill system_files/dx/usr/share/amethystora/drill/* @sf/usr/libexec/amethystora-drill-mark @sf/usr/libexec/amethystora-security-* @sf/usr/share/amethystora/audit/* @sf/usr/libexec/amethystora-home-snapshot @sf/usr/lib/systemd/system/amethystora-*
 source "$(dirname "$0")/lib.sh"
 
 HOME_DIR="/var/home/${TEST_USER}"
@@ -30,7 +34,7 @@ fi
 if [[ "${SUITE_PHASE}" == 1 ]]; then
     check "the thorough profile goes on" "${config}" profile thorough
     as_user "set -e
-        mkdir -p ~/.local/bin ~/.aws ~/.local/lib/python3.13/site-packages ~/.claude
+        mkdir -p ~/.local/bin ~/.aws ~/.claude ~/.config/autostart ~/.config/systemd/user
         # A harmless stand-in for an installed AI agent: it is only ever run, never read for its contents
         printf '#!/usr/bin/bash\nexit 0\n' >~/.local/bin/claude && chmod 0755 ~/.local/bin/claude
         # Bait secrets a stealer sweeps (the Nx/Shai-Hulud indicator), with no real secret in them
@@ -61,6 +65,44 @@ HISTORY_AT_START="$(wc -l <"${HISTORY}" 2>/dev/null || echo 0)"
 # untouched; only the chain window and the said-once record are reset.
 rm -f /var/lib/amethystora/security/chain-window /var/lib/amethystora/security/chains-said
 
+# --- The drill's stand-ins, run as this suite runs things: the account's in its session, for the audit rules
+DRILL="$(dirname "$0")/fixtures/drill"
+[[ -d "${DRILL}" ]] || DRILL=/usr/share/amethystora/drill
+# shellcheck source=/dev/null
+source /usr/libexec/amethystora-drill-mark
+DRILL_TOKEN="$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
+DRILL_DIR="/var/tmp/amethystora-drill-${DRILL_TOKEN}"
+DRILL_STATE=/var/tmp/art-drill-state
+DRILL_ACCOUNT="${TEST_USER}"
+DRILL_UID="$(id -u "${TEST_USER}")"
+DRILL_HOME="$(realpath "$(getent passwd "${TEST_USER}" | cut -d: -f6)")"
+as_account_stdin() {
+    local script="$1"
+    shift
+    user_bus systemd-run --user --pipe --wait --quiet --collect -- /usr/bin/bash --norc --noprofile -c "${script}" drill "$@"
+}
+as_account() { as_account_stdin "$@" </dev/null; }
+spawn_account() {
+    local name="$1" script="$2"
+    shift 2
+    user_bus systemd-run --user --pipe --wait --quiet --collect --unit="art-drill-${name}" -- \
+        /usr/bin/bash --norc --noprofile -c "${script}" drill "$@" </dev/null >"${DRILL_STATE}/${name}.out" 2>/dev/null &
+}
+stop_account() { user_bus systemctl --user stop "art-drill-$1" >/dev/null 2>&1 || true; }
+# standin NAME FUNCTION: one stand-in's function, in a shell of its own
+standin() (
+    # shellcheck source=/dev/null
+    source "${DRILL}/lib.sh"
+    # shellcheck source=/dev/null
+    source "${DRILL}/$1.sh"
+    "standin_$2"
+)
+install -d -m 0755 "${DRILL_DIR}"
+install -d -m 0700 "${DRILL_STATE}"
+for program in sleep cat true; do
+    install -m 0755 "/usr/bin/${program}" "${DRILL_DIR}/drill-${program}"
+done
+
 # A technique is measured by running its benign trigger in the test account's own session, then one run of
 # the watcher, then looking at what it added to the history since. coverage records the mapping either way.
 run_watcher() { systemctl start amethystora-security-watch.service; }
@@ -84,30 +126,27 @@ caught() {
     fi
 }
 
-# T1059 Command execution from a world-writable folder: a program run from /tmp (PROCESSES). read_processes
-# scans /proc for running programs, so the stand-in has to be alive while the watcher looks: a copy of
-# /usr/bin/sleep, started as a non-waiting transient unit, is still running when the watcher scans, then stopped.
+# T1204.002 A program run from a world-writable folder (PROCESSES). read_processes scans /proc for running
+# programs, so the stand-in stays alive while the watcher looks.
 mark
-in_session "cp /usr/bin/sleep /tmp/art-dropped-payload"
-user_bus systemd-run --user --unit=art-proc --collect --quiet -- /tmp/art-dropped-payload 60 || true
-wait_for 15 pgrep -u "${TEST_USER}" -f /tmp/art-dropped-payload
+standin processes plant
+wait_for 15 pgrep -u "${TEST_USER}" -f "${DRILL_DIR}/drill-sleep"
 run_watcher
-caught T1059 processes '.key == "processes" and (.text | contains("art-dropped-payload"))' "a program run from /tmp"
-user_bus systemctl --user stop art-proc >/dev/null 2>&1 || true
+caught T1204.002 processes '.key == "processes" and (.text | contains("'"${DRILL_DIR}"'/drill-sleep"))' "a program run from the temporary files' folder"
+standin processes clean
 
-# T1547.013 / T1543.002 Persistence: an XDG autostart entry and a user systemd unit, which the audit rules on
-# those folders record (PERSISTENCE, on by default). Benign: both only touch a marker.
+# T1547.013 / T1543.002 Persistence: an XDG autostart entry and a user service, which the audit rules on those
+# folders record (PERSISTENCE, on by default)
 mark
-as_user "mkdir -p ~/.config/autostart ~/.config/systemd/user
-    printf '[Desktop Entry]\nType=Application\nName=art\nExec=/bin/true\n' >~/.config/autostart/art-persist.desktop
-    printf '[Unit]\nDescription=art\n[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=default.target\n' >~/.config/systemd/user/art-persist.service"
-# A later write to the same watched file, so ausearch releases the two above (it holds an event until a newer
-# one is more than two seconds past it); the same file folds into the same finding, nothing new
+standin persistence plant
+# A later change to a watched file, so ausearch releases the two above (it holds an event until a newer one is
+# more than two seconds past it)
 sleep 3
-as_user "printf '[Desktop Entry]\nType=Application\nName=art\nExec=/bin/true\n' >~/.config/autostart/art-persist.desktop"
+as_user "touch -c ~/.config/autostart/amethystora-drill-${DRILL_TOKEN}.desktop"
 sleep 1
 run_watcher
-caught T1547.013 persistence '.key == "persistence" and (.text | contains("art-persist"))' "an autostart entry and a user service added"
+caught T1547.013 persistence '.key == "persistence" and (.text | contains("amethystora-drill-'"${DRILL_TOKEN}"'"))' "an autostart entry and a user service added"
+standin persistence clean
 
 # The Nx / Shai-Hulud case (T1059 + T1552.001): a package install script runs an AI agent with its checks off
 # and sweeps the account's secrets. Reproduced benignly: a non-terminal session runs the planted fake agent
@@ -158,13 +197,14 @@ else
     not_ok "the steps joined into a chain not caught (chains -> chains); see the # chains-debug lines"
 fi
 
-# The LiteLLM case (T1546): a Python .pth file runs an import at every Python start, read by the account's own
-# reader (DEV_HOOKS). Benign: the import is of a module that does nothing.
+# The LiteLLM case (T1546.018): a Python .pth file runs an import at every Python start, read by the account's own
+# reader (DEV_HOOKS)
 mark
-as_user "printf 'import sys  # art-litellm stand-in\n' >~/.local/lib/python3.13/site-packages/art_hook.pth"
+standin dev-hooks plant
 sleep 2
 run_watcher
-caught T1546.litellm dev-hooks '.key == "dev-hooks" and (.text | contains(".pth"))' "a Python .pth startup hook"
+caught T1546.litellm dev-hooks '.key == "dev-hooks" and (.text | contains("amethystora_drill_'"${DRILL_TOKEN}"'.pth"))' "a Python .pth startup hook"
+standin dev-hooks clean
 
 # The ChainDrop case: a hook planted in an AI agent's own settings, which it runs by itself (AGENT_CONFIG),
 # read by the account's reader. Benign: the hook command only touches a marker.
@@ -193,27 +233,24 @@ run_watcher
 caught T1136 identity '.key == "identity"' "a non-tool write to the account files"
 sed -i '/^art-identity:/d; /^# art-identity$/d' /etc/group   # clean up
 
-# T1548 Abuse elevation (PRIVILEGE, Privilege Escalation, critical): a drop-in under /etc/sudoers.d. Benign and
-# syntactically harmless -- a comment-only file -- since -w /etc/sudoers.d/ -p wa catches the directory write
-# whatever the contents; removed after so sudo is never actually changed.
+# T1548.003 Abuse elevation (PRIVILEGE, critical): a file under /etc/sudoers.d that sudo does not read, its name
+# holding a "."; -w /etc/sudoers.d/ -p wa catches it whatever it says
 mark
-printf '# art-privilege drop-in (test)\n' >/etc/sudoers.d/art-privilege
+standin privilege plant
 sleep 3
-touch /etc/sudoers.d/art-privilege       # a newer attribute change so ausearch releases it
+standin privilege release   # a newer attribute change, so ausearch releases it
 sleep 1
 run_watcher
-caught T1548 privilege '.key == "privilege"' "a drop-in created under /etc/sudoers.d"
-rm -f /etc/sudoers.d/art-privilege
+caught T1548 privilege '.key == "privilege"' "a file created under /etc/sudoers.d"
+standin privilege clean
 
-# T1071 A listener on a routable address (LISTENERS, Command and Control): a TCP listener on anything but
-# loopback is what a device every machine on the tailnet can reach. Benign: a short-lived http.server bound to
-# 0.0.0.0, alive while the watcher looks, then stopped.
+# T1571 A listener on a routable address (LISTENERS, Command and Control): a port held open for every device on the
+# tailnet to reach, nothing ever accepted
 mark
-user_bus systemd-run --user --unit=art-listener --collect --quiet -- python3 -m http.server 8099 --bind 0.0.0.0 || true
-wait_for 15 bash -c 'ss -ltn 2>/dev/null | grep -q ":8099"'
+check "the listener stand-in holds a port" standin listeners plant
 run_watcher
-caught T1071 listeners '.key == "listeners" and (.text | contains("8099"))' "a listener on a non-loopback port"
-user_bus systemctl --user stop art-listener >/dev/null 2>&1 || true
+caught T1571 listeners '.key == "listeners" and (.text | contains("drill-'"${DRILL_TOKEN}"'"))' "a listener on a non-loopback port"
+standin listeners clean
 
 # T1486 Data encrypted for impact (feature 3): a mass rewrite of an account's files from readable to random
 # between two hourly snapshots. Needs /var/home to be its own btrfs subvolume, which an installer-made disk
@@ -233,6 +270,32 @@ if [[ "$(stat -f -c %T /var/home 2>/dev/null)" == btrfs && "$(stat -c %i /var/ho
 else
     echo "# COVERAGE T1486 snapshot-watch SKIP /var/home is not its own btrfs subvolume here"
     skip "T1486 snapshot-watch: /var/home is not a btrfs subvolume of its own in this disk layout"
+fi
+
+rm -rf "${DRILL_DIR:?}" "${DRILL_STATE:?}"
+
+# The mark that labels a drill's findings is root's: an account can neither make it nor write it
+as_user 'mkdir -p /run/amethystora 2>/dev/null; printf "x\n" >/run/amethystora/drill' 2>/dev/null &&
+    not_ok "an account wrote the fire drill's mark" || ok "an account cannot write the fire drill's mark"
+
+# `ame security drill` itself, on the developer image: every alarm that is on speaks, the findings are labelled
+# and not said, and nothing is left
+if [[ -x /usr/libexec/amethystora-drill ]]; then
+    out="$(in_terminal 900 '[Pp]assword' "${TEST_USER}"$'\r' -- runuser -u "${TEST_USER}" -- \
+        env XDG_RUNTIME_DIR="/run/user/${DRILL_UID}" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${DRILL_UID}/bus" \
+        systemd-run --user --pty --wait --quiet --collect -- /usr/bin/bash -lc "ame security drill")"
+    status=$?
+    if [[ "${status}" == 0 ]] && grep -q "Alarms tested" <<<"${out}" && grep -q "spoke after" <<<"${out}" &&
+        ! grep -q "SILENT" <<<"${out}"; then
+        ok "ame security drill: every alarm that is on spoke"
+    else
+        not_ok "ame security drill (exit ${status})" "$(tail -n 30 <<<"${out}")"
+    fi
+    grep "spoke after\|SILENT\|recorded" <<<"${out}" | sed 's/^/# drill /'
+    [[ ! -e /run/amethystora/drill && -z "$(compgen -G '/var/tmp/amethystora-drill-*')" ]] &&
+        ok "the drill left neither its mark nor its programs" || not_ok "the drill left files behind"
+else
+    skip "ame security drill: the developer image's command (the stand-ins above are the same files)"
 fi
 
 # What the lab cannot trip benignly, left to the maintainer's Atomic Red Team sweep:

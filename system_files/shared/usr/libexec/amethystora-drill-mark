@@ -1,0 +1,79 @@
+#!/usr/bin/bash
+# The fire drill's mark, as the security watcher reads it (sourced, never run): /run/amethystora/drill, which
+# amethystora-drill writes as root while `ame security drill` runs its own harmless stand-ins. A finding the mark
+# describes is labelled "Drill: ", kept in the history, never said and no step of a chain.
+#
+# A mark nothing without root can write is half of it. The other half is that nothing without root can borrow it: a
+# finding is the drill's only when it is, word for word, one the drill said it would cause. Each description is the
+# whole sentence, anchored at both ends, and pins what an account cannot make itself: a program in a folder only root
+# writes, a port the drill's own listener holds, or a file that is byte for byte, to the change time, the one the
+# drill planted. Anything else found in the same minutes is said as ever.
+#
+#   token    TOKEN
+#   account  NAME
+#   end      UNIX-TIME          at most 15 minutes ahead; past it the mark is nothing
+#   pid      PID  START-TIME    the drill itself: once it is gone, so is the mark
+#   match    KEY  PATH|-  REGEX a finding of KEY saying REGEX; with a PATH, only while that file is as planted
+#   file     PATH SUM CTIME     the planted file as it was (SUM of its first MiB, "gone" once it is removed)
+#
+# Fields are apart by tabs. ROOT is the watcher's stand-in root for test-drill.sh, empty on a machine, where the mark
+# and its folder have to be root's.
+
+DRILL_MARK_MAX=900
+
+# The first MiB of PATH as a sum, opened once and never through a link; "gone" for no such file, "other" for anything
+# that is not a plain file reached by its own name
+drill_sum() {
+    local path="$1"
+    [[ -e "${path}" || -L "${path}" ]] || { echo gone; return 0; }
+    [[ -f "${path}" && ! -L "${path}" && "$(realpath -e -- "${path}" 2>/dev/null)" == "${path}" ]] || { echo other; return 0; }
+    timeout 5 dd if="${path}" iflag=nofollow,nonblock,count_bytes bs=65536 count=1048576 status=none 2>/dev/null |
+        sha256sum | cut -c1-32
+}
+drill_ctime() { stat -c %Z -- "$1" 2>/dev/null || echo 0; }
+# The start time of process $1, which tells it from a later one with the same number
+drill_started() { sed -E 's/^.*\) //' "/proc/$1/stat" 2>/dev/null | awk '{print $20}'; }
+
+# Whether PATH is owned by whoever writes the mark and nobody else can write it
+drill_own() {
+    local path="$1" uid mode
+    [[ -e "${path}" && ! -L "${path}" ]] || return 1
+    read -r uid mode <<<"$(stat -c '%u %a' -- "${path}" 2>/dev/null)"
+    [[ "${uid}" == "${EUID}" && "${mode}" =~ ^[0-7]+$ && $((8#${mode} & 8#022)) -eq 0 ]]
+}
+
+# drill_labels KEY ACCOUNT TEXT: whether the finding is one the live mark describes
+drill_labels() {
+    local key="$1" account="$2" text="$3" mark="${ROOT:-}/run/amethystora/drill" content kind one two three now
+    local end="" owner="" pid="" started="" path sum ctime
+    local -a matches=()
+    local -A sums=() ctimes=()
+    [[ -e "${mark}" ]] || return 1
+    drill_own "${mark%/*}" && drill_own "${mark}" && [[ -f "${mark}" ]] || return 1
+    content="$(head -c 16384 -- "${mark}" 2>/dev/null)"
+    while IFS=$'\t' read -r kind one two three; do
+        case "${kind}" in
+            end) end="${one}" ;;
+            account) owner="${one}" ;;
+            pid) pid="${one}" started="${two}" ;;
+            file) sums["${one}"]="${two}" ctimes["${one}"]="${three}" ;;
+            match) matches+=("${one}"$'\t'"${two}"$'\t'"${three}") ;;
+        esac
+    done <<<"${content}"
+    printf -v now '%(%s)T' -1
+    [[ "${end}" =~ ^[0-9]+$ && "${now}" -le "${end}" && $((end - now)) -le ${DRILL_MARK_MAX} ]] || return 1
+    [[ "${pid}" =~ ^[0-9]+$ && -n "${started}" && "$(drill_started "${pid}")" == "${started}" ]] || return 1
+    [[ "${account}" == - || "${account}" == "${owner}" ]] || return 1
+    local match
+    for match in "${matches[@]}"; do
+        IFS=$'\t' read -r one path two <<<"${match}"
+        [[ "${one}" == "${key}" && -n "${two}" ]] || continue
+        # A regex bash cannot read matches nothing
+        [[ "${text}" =~ ${two} ]] 2>/dev/null || continue
+        [[ "${path}" == - ]] && return 0
+        sum="${sums[${path}]:-}" ctime="${ctimes[${path}]:-}"
+        [[ -n "${sum}" && "$(drill_sum "${path}")" == "${sum}" ]] || continue
+        [[ "${sum}" == gone || "$(drill_ctime "${path}")" == "${ctime}" ]] && return 0
+    done
+    return 1
+}

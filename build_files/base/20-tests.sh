@@ -528,12 +528,27 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 8 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
 [[ "$(/usr/libexec/amethystora-clean-copy /tmp/x >/dev/null 2>&1; echo $?)" == 64 ]]
 bash /ctx/build_files/shared/test-clean-copy-kinds.sh
+# Open safely: Files' entry and `ame apps open-safely`, a copy opened in a Flatpak with no network and no home, on a session bus
+# of its own with a stand-in portal that closes every sandbox it is asked for
+test -x /usr/libexec/amethystora-open-safely
+test -x /usr/bin/dbus-run-session
+grep -q '"Open safely")" /usr/libexec/amethystora-open-safely$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+ame --show apps open-safely >/dev/null
+bash /ctx/build_files/shared/test-open-safely.sh
+
+# Known vulnerabilities: off as shipped, its unit skipped while off, the comparison against a made-up list
+test -x /usr/libexec/amethystora-advisories
+[[ "$(/usr/libexec/amethystora-security-config ADVISORIES)" == off ]]
+grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is ADVISORIES on$" \
+    /usr/lib/systemd/system/amethystora-advisories.service
+ame --show advisories | grep -F "amethystora-advisories status" >/dev/null
+bash /ctx/build_files/shared/test-advisories.sh
 # Sign a PDF (R7-42): Files' entry over the Vault's own `pdf sign`, with a card that says a reader calls the signer unknown. It
 # reads argv only, runs no shell on a path and never signs without the card
 test -x /usr/libexec/amethystora-pdf-sign
@@ -1930,6 +1945,10 @@ grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
 bash /ctx/build_files/shared/test-record.sh
+
+# `ame security network drill`: its attacker stays on the virtual cable. An image build may make no network
+# namespace, so it says it skipped; the Integration workflow runs it (tests/ci/tests.txt)
+bash /ctx/build_files/shared/test-network-drill.sh
 for file in howto howtologic recwrap; do
     test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
     if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \
@@ -5837,9 +5856,23 @@ done
 # key off, the prevention switches and accepted checks, against stand-ins.
 for unit in amethystora-security-watch amethystora-clamav-scan amethystora-clamav-onaccess amethystora-lynis-audit \
     amethystora-audit-rules amethystora-security-realtime amethystora-ips amethystora-ips-rules amethystora-signed-updates \
-    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity; do
+    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity \
+    amethystora-net-guard amethystora-security-watch-net; do
     grep -q "^ExecCondition=" "/usr/lib/systemd/system/${unit}.service"
 done
+# The network guard: off as the image ships it, its units skipped while every network key is off, and what it changes
+# only by the fixed verbs of its apply helper
+for unit in amethystora-net-guard amethystora-security-watch-net; do
+    grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --any NET_TWIN " "/usr/lib/systemd/system/${unit}.service"
+done
+for helper in net-guard net-guard-apply net-guard-notice net-guard-ask network; do
+    test -x "/usr/libexec/amethystora-${helper}"
+done
+for verb in disconnect reconnect restore expected; do
+    test -x "/usr/lib/amethystora/net-guard/verbs/${verb}"
+done
+bash /ctx/build_files/shared/test-net-response.sh
+bash /ctx/build_files/shared/test-net-guard.sh
 grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is APP_INTEGRITY on$" \
     /usr/lib/systemd/system/amethystora-integrity.service
 for unit in auditd.service audit-rules.service clamav-freshclam.service clamav-freshclam-once.service clamd@.service; do
@@ -5967,6 +6000,18 @@ suricata -T -c "${IPS_CONFIG}" -S "${IPS_TEST}/test.rules" -l "${IPS_TEST}" \
 rm -rf "${IPS_TEST}"
 # Only block cuts anything off: while watching, a rule a source ships as drop or reject alerts (modify-watch.conf)
 bash /ctx/build_files/shared/test-ips-modify.sh
+
+# Ask before connect: its daemon, unit, table and shell part, off until CONNECT_ASK says otherwise
+test -x /usr/libexec/amethystora-outbound
+systemctl is-enabled --quiet amethystora-outbound.service
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-outbound.service
+[[ "$(/usr/libexec/amethystora-security-config CONNECT_ASK)" == off ]]
+grep -q "^ask-before-connect " /usr/share/amethystora/just/security.just
+bash /ctx/build_files/shared/test-outbound.sh
+# The shell's part: nothing waits in the shell's thread, and no name from the network is read as markup
+[[ -z "$(grep -nE '[a-z0-9]_sync\(|file_get_contents|file_test|query_exists|wait_check\(|use_markup = true' /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js)" ]]
+grep -qx "    \['outbound', Outbound\]," /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/extension.js
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-outbound-model.mjs
 for dir in "lib/suricata 2770" "log/suricata 0750"; do
     grep -q "^d /var/${dir} suricata suricata " /usr/lib/tmpfiles.d/amethystora-security.conf
 done
@@ -6291,6 +6336,15 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
     done
 bash /ctx/build_files/shared/test-dev-services.sh
 bash /ctx/build_files/shared/test-gpu-compute.sh
+# The developer image's commands answer on this one in one line, and what a feature needs beyond the image is fetched only after a yes,
+# checked against a pinned digest, checksum or the project's signature (amethystora-fetch, amethystora-image-signed)
+test -x /usr/libexec/amethystora-dx-only
+test -x /usr/libexec/amethystora-fetch
+test -x /usr/libexec/amethystora-image-signed
+for recipe in dev::vm dev::record dev::replay dev::tools system::try-image; do
+    ame --show "${recipe}" >/dev/null
+done
+bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /ctx/system_files/dx/usr/libexec /usr/share/amethystora/fetch /ctx/system_files/dx/usr/share/amethystora/fetch
 # Looking for updates without installing them (amethystora-update-check): what it finds against stand-ins, an update
 # that waits for the look rather than failing beside it, and a look the person at the machine starts without a password
 bash /ctx/build_files/shared/test-update-check.sh

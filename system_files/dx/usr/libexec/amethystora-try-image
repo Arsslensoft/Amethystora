@@ -1,0 +1,165 @@
+#!/usr/bin/python3 -I
+"""amethystora-try-image (`ame system try-image`): another version of the system in a virtual machine, without switching to it.
+
+    amethystora-try-image IMAGE[:TAG]   the image REPOSITORY[:TAG], such as ghcr.io/you/your-image:latest
+    amethystora-try-image next          the next stream (beta) of this image
+    amethystora-try-image clean         take back the disks and the images pulled for them
+
+It takes what `ame system rebase` takes: a signed image, under the machine's own policy.json. It asks before it downloads, makes the
+disk with bootc-image-builder (which needs root: sudo, in a terminal), starts it in a window with no folder shared, and throws away what
+the machine wrote when the window closes. It never switches this computer.
+
+AMETHYSTORA_LIBEXEC, AMETHYSTORA_TRY, AMETHYSTORA_IMAGE_INFO, AMETHYSTORA_SEALED and AMETHYSTORA_VM_KVM name stand-ins for
+build_files/shared/test-try-image.sh."""
+
+import gettext
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+LIBEXEC = os.environ.get("AMETHYSTORA_LIBEXEC", "/usr/libexec")
+TRY = os.environ.get("AMETHYSTORA_TRY", "/var/lib/amethystora/try")
+IMAGE_INFO = os.environ.get("AMETHYSTORA_IMAGE_INFO", "/usr/share/amethystora/image-info.json")
+KVM = os.environ.get("AMETHYSTORA_VM_KVM", "/dev/kvm")
+SIGNED = os.path.join(LIBEXEC, "amethystora-image-signed")
+DISK = os.path.join(LIBEXEC, "amethystora-try-image-disk")
+VM = os.path.join(LIBEXEC, "amethystora-dev-vm")
+NEXT_STREAM = "beta"
+UNSAFE = re.compile(r"[^\x20-\x7e]")
+
+
+def fail(text, status=1):
+    print(text, file=sys.stderr)
+    sys.exit(status)
+
+
+def clean(text):
+    return UNSAFE.sub("?", str(text))[:200]
+
+
+def next_image():
+    try:
+        with open(IMAGE_INFO, encoding="utf-8") as handle:
+            info = json.load(handle)
+        return f"ghcr.io/{info['image-vendor']}/{info['image-name']}:{NEXT_STREAM}"
+    except (OSError, ValueError, KeyError, TypeError):
+        fail(_("This system's own description could not be read."))
+
+
+def reference(given):
+    """REPOSITORY:TAG of what was asked, `latest` when no tag is given"""
+    name = next_image() if given == "next" else re.sub(r"^(ostree-image-signed:)?docker://", "", given)
+    match = re.match(r"^([a-z0-9.-]+(\.[a-z0-9-]+|:[0-9]+)(/[a-z0-9._-]+)+)(?::([A-Za-z0-9_][A-Za-z0-9._-]{0,127}))?$", name)
+    if not match or len(name) > 300:
+        fail(_("Name an image as REGISTRY/NAME[:TAG], such as ghcr.io/arsslensoft/amethystora:latest, or say next or clean."), 64)
+    repository, tag = match[1], match[4] or "latest"
+    if tag.endswith("-sealed"):
+        fail(_("Sealed images have an installer of their own and are not tried here."))
+    return repository, tag
+
+
+def signed(repository, tag):
+    done = subprocess.run([SIGNED, f"{repository}:{tag}"], capture_output=True, check=False)
+    if done.returncode:
+        fail(_("ame system rebase takes signed images only, and so does this: {image} would be taken with no signature. For an image of "
+               "your own, first: ame system trust-image {repository} cosign.pub").format(image=f"{repository}:{tag}", repository=repository))
+
+
+def inspect(repository, tag):
+    """(digest, compressed bytes) as the registry says them"""
+    done = subprocess.run(["skopeo", "inspect", "--no-tags", "--tls-verify=true", f"docker://{repository}:{tag}"], capture_output=True,
+                          text=True, timeout=180, check=False)
+    try:
+        found = json.loads(done.stdout)
+        digest = found["Digest"]
+        size = sum(layer.get("Size", 0) for layer in found.get("LayersData") or [])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        fail(_("{image} could not be found. {why}").format(image=f"{repository}:{tag}", why=clean(done.stderr)))
+    if not re.match(r"^sha256:[0-9a-f]{64}$", str(digest)):
+        fail(_("The registry could not say which image that is."))
+    return digest, size
+
+
+def disk_of(digest):
+    return os.path.join(TRY, str(os.getuid()), digest[7:19] + ".raw")
+
+
+def confirm(question):
+    # AMETHYSTORA_TRY is the test's: its gum stand-in answers without a terminal
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) and "AMETHYSTORA_TRY" not in os.environ:
+        fail(_("Run this in a terminal: it asks before it downloads."), 3)
+    if shutil.which("gum"):
+        return subprocess.run(["gum", "confirm", "--default=false", question], check=False).returncode == 0
+    return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+
+
+def make_disk(repository, tag, digest, size):
+    # A compressed image unpacks to about three times its size, and the disk made from it holds it once more
+    need = max(size * 6, 20 * 10**9) + 10 * 10**9
+    free = shutil.disk_usage(TRY if os.path.isdir(TRY) else "/var").free
+    print(_("{image}\nThe download is about {size}; making the disk needs about {need} free, and there is {free}.").format(
+        image=f"{repository}:{tag}", size=f"{size / 10**9:.1f} GB", need=f"{need / 10**9:.0f} GB", free=f"{free / 10**9:.0f} GB"))
+    if free < need:
+        fail(_("There is not enough free space. ame system try-image clean takes back earlier disks."))
+    print(_("The disk is made by bootc-image-builder, which runs as root and runs programs from the image as it does, as switching to "
+            "the image would. Your password is asked for by sudo."))
+    if not confirm(_("Download it and make the disk?")):
+        sys.exit(3)
+    done = subprocess.run(["sudo", "--", DISK, "make", f"{repository}@{digest}"], check=False)
+    if done.returncode:
+        sys.exit(done.returncode)
+
+
+def start(repository, tag):
+    signed(repository, tag)
+    if not os.access(KVM, os.R_OK | os.W_OK):
+        fail(_("This computer's processor virtualization is not available ({device}). Without it a try would take too long to be one. "
+               "Turn it on in the firmware settings.").format(device=KVM))
+    digest, size = inspect(repository, tag)
+    disk = disk_of(digest)
+    if not os.path.isfile(disk):
+        make_disk(repository, tag, digest, size)
+    if not os.path.isfile(disk):
+        fail(_("The disk was not made."))
+    name = f"try-{digest[7:15]}"
+    subprocess.run([VM, "remove", name], capture_output=True, check=False)
+    if subprocess.run([VM, "new", name, "--disk", disk], stdout=subprocess.DEVNULL, check=False).returncode:
+        sys.exit(1)
+    try:
+        status = subprocess.run([VM, "start", name], check=False).returncode
+    except KeyboardInterrupt:
+        status = 130
+    finally:
+        # What the machine wrote goes with its window; the disk it started from is kept until clean
+        subprocess.run([VM, "remove", name], stdout=subprocess.DEVNULL, check=False)
+    print(_("This computer was not changed. To switch to {image}: sudo bootc switch --enforce-container-sigpolicy {image}").format(
+        image=f"{repository}:{tag}"))
+    return status
+
+
+def take_back():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()) and "AMETHYSTORA_TRY" not in os.environ:
+        fail(_("Run this in a terminal: it needs sudo."), 3)
+    return subprocess.run(["sudo", "--", DISK, "clean"], check=False).returncode
+
+
+def main(argv):
+    args = argv[1:]
+    if len(args) != 1 or args[0] in ("-h", "--help") or args[0].startswith("-"):
+        print("usage: ame system try-image IMAGE[:TAG] | next | clean", file=sys.stderr)
+        return 0 if args[:1] in (["-h"], ["--help"]) else 64
+    if args[0] == "clean":
+        return take_back()
+    if os.path.exists(os.environ.get("AMETHYSTORA_SEALED", "/usr/share/amethystora/sealed")) and args[0] == "next":
+        fail(_("This computer is sealed, and its next stream is not tried here. Name an image instead."))
+    return start(*reference(args[0]))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -67,7 +67,7 @@ for line in 'After=graphical.target' 'Nice=19' 'IOSchedulingClass=idle' 'CPUWeig
     grep -qxF "${line}" "${UNITS}/amethystora-driver-check.service" ||
         fail "amethystora-driver-check.service missing ${line}"
 done
-for unit in amethystora-ips amethystora-behaviour amethystora-dns-names amethystora-clamav-onaccess amethystora-security-realtime; do
+for unit in amethystora-ips amethystora-behaviour amethystora-dns-names amethystora-clamav-onaccess amethystora-security-realtime amethystora-net-guard; do
     grep -qxF 'ConditionFileNotEmpty=/etc/amethystora/security.conf' "${UNITS}/${unit}.service" ||
         fail "${unit}.service missing ConditionFileNotEmpty=/etc/amethystora/security.conf"
 done

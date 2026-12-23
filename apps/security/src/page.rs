@@ -549,7 +549,7 @@ pub(crate) fn optional_category(id: &str) -> Option<&'static str> {
         "on-detection" | "realtime" | "network-protection" | "site-checking" | "pull-key" | "guest-login" | "backup-store" | "ransomware-protection" => None,
         "security-key" | "fingerprint" | "ssh-codes" | "private-folder" => Some("logins"),
         "usb-protection" | "key-remapping" => Some("devices"),
-        "encrypted-dns" | "network-address" => Some("network"),
+        "encrypted-dns" | "network-address" | "ask-before-connect" => Some("network"),
         "browser-protection" => Some("apps"),
         "browser-privacy" => Some("away"),
         "disk-unlock" | "backups" => Some("system"),
@@ -2727,6 +2727,78 @@ impl Security {
         list_card(network.events.iter().take(50).map(|event| self.network_row(event, &network.allowed).upcast()).collect())
     }
 
+    /// Ask before apps connect: the answers given, each taken back here, and what each app reached
+    fn connect_section(&self, network: Option<&Network>) -> gtk::Box {
+        let Some(network) = network else { return empty(&t!("Reading…")) };
+        let apps = &network.apps;
+        let name = |name: &str| if name.is_empty() { t!("A program that had already closed") } else { isolate(name) };
+        let body = ui::vbox(8, &[]);
+        if apps.mode != "watch" && apps.mode != "ask" {
+            body.append(&empty(&t!("Off. Watching shows which hosts each app reaches, and asking holds an app's first connection until you answer.")));
+            let turn = self.button(&t!("Turn it on…"), Opts { icon: Some("terminal"), ..Default::default() }, |this| {
+                backend::run_check(this.state.borrow().report.as_ref(), "ask-before-connect")
+            });
+            body.append(&actions(vec![turn.upcast()]));
+            return body;
+        }
+        if !apps.rules.is_empty() {
+            let rows = apps.rules.iter().map(|rule| {
+                let row = ui::hbox(14, &["list-row"]);
+                row.append(&status(if rule.allow { "info" } else { "off" }));
+                let words = ui::vbox(1, &["grow"]);
+                words.set_hexpand(true);
+                words.set_valign(gtk::Align::Center);
+                words.append(&ellipsized(&name(&rule.name), &["strong"]));
+                words.append(&wrapping(&if rule.allow { t!("Allowed to connect") } else { t!("Blocked") }, &["small-text"]));
+                row.append(&words);
+                let key = rule.key.clone();
+                let forget = self.button_with(&t!("Forget"), Opts { small: true, ..Default::default() }, move |this, button| {
+                    button.set_sensitive(false);
+                    let (this, key) = (this.clone(), key.clone());
+                    glib::spawn_future_local(async move {
+                        let outcome = backend::forget_connect_rule(&key).await;
+                        this.state.borrow_mut().notice = match outcome {
+                            backend::RuleOutcome::Error(error) => error,
+                            _ => String::new(),
+                        };
+                        let network = backend::network().await;
+                        this.state.borrow_mut().network = Some(network);
+                        this.render();
+                    });
+                });
+                forget.set_valign(gtk::Align::Center);
+                row.append(&forget);
+                row.upcast()
+            });
+            body.append(&list_card(rows.collect()));
+        }
+        if apps.records.is_empty() {
+            body.append(&empty(&t!("No app has connected since it was turned on.")));
+            return body;
+        }
+        let rows = apps.records.iter().take(50).map(|record| {
+            let row = ui::hbox(14, &["list-row"]);
+            let blocked = record.outcome == "blocked";
+            row.append(&status(if blocked { "off" } else { "info" }));
+            let words = ui::vbox(1, &["grow"]);
+            words.set_hexpand(true);
+            words.set_valign(gtk::Align::Center);
+            words.append(&ellipsized(&name(&record.name), &["strong"]));
+            let peer = isolate(&record.host);
+            words.append(&wrapping(
+                &dotted(&[when_first(record.last as f64), t!("{host}, port {port}", host = peer, port = record.port.to_string())]),
+                &["small-text"],
+            ));
+            row.append(&words);
+            if blocked {
+                row.append(&pill(&t!("Blocked"), "off", true, false));
+            }
+            row.upcast()
+        });
+        body.append(&list_card(rows.collect()));
+        body
+    }
+
     fn network_page(&self) -> gtk::Widget {
         let mode = self.network_mode();
         let (network, check) = {
@@ -2770,6 +2842,7 @@ impl Security {
         }
         let note = network.as_ref().filter(|n| !n.events.is_empty()).map(|_| t!("Allowing a rule asks for your password"));
         children.push(self.collapsible_section("network:events", &t!("Blocked and noticed"), &self.network_list(network.as_ref()), note.as_deref(), false).upcast());
+        children.push(self.collapsible_section("network:apps", &t!("Which hosts apps reach"), &self.connect_section(network.as_ref()), None, false).upcast());
         let mut buttons: Vec<gtk::Widget> = Vec::new();
         if mode != "off" {
             buttons.push(

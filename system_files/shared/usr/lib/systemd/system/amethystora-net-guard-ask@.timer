@@ -1,0 +1,8 @@
+[Unit]
+Description=Ask once whether to watch the networks this computer joins
+# Asked once per machine: nothing waits once it is answered, and nothing on the live image
+ConditionPathExists=!/var/lib/amethystora/net-guard/asked
+ConditionKernelCommandLine=!rd.live.image
+
+[Timer]
+OnActiveSec=2min

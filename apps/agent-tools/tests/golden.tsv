@@ -81,6 +81,7 @@ change the network protection setting	setting/NETWORK|manual/network-security#ne
 change the window layout setting	control/layout|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
 what is amethystora-restore	helper/amethystora-restore|playbook/backups#*|manual/backups*|skill/amethystora/updates#earlier-versions-of-the-users-files
 xbox wireless adapter does not work	manual/devices#game-controllers|manual/devices#microsofts-wireless-adapter|playbook/device-does-nothing#*
+ask before apps connect	manual/outbound*|ame/security/ask-before-connect|setting/CONNECT_ASK
 broadcom wifi card has no driver	manual/wireless#wi-fi
 firewire audio interface not detected	manual/devices#sound-cards|knowledge/by-design#firewire-does-not-load|playbook/no-sound#*
 which nvidia image for a gtx 1060	manual/hardware#graphics|playbook/nvidia#*
@@ -135,6 +136,17 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+run an ubuntu vm without libvirt	manual/dev-tools#another-system-in-one-line|knowledge/dev#another-system-in-a-virtual-machine-developer-image|ame/dev/vm
+remove the tools container it downloaded	manual/dev-tools#what-is-fetched-and-taking-it-away|knowledge/dev#programs-fetched-on-first-use|ame/dev/tools
+step backwards through a crash with a time travel debugger	manual/dev-tools#step-backwards-through-a-bug|knowledge/dev#step-backwards-through-a-bug-developer-image|ame/dev/record|ame/dev/replay
+test an image before rebasing	manual/own-image#test-an-image-before-rebasing|knowledge/dev#test-an-image-before-rebasing-developer-image|ame/system/try-image
+how do I open a suspicious pdf without it reaching the network	manual/security-tools#open-a-file-safely|ame/apps/open-safely
+does my computer have packages with known security holes	manual/security-tools#know-which-software-has-a-known-hole|ame/security/advisories|setting/advisories
+how do I wipe a usb drive before selling it	manual/evidence#erase-a-drive-for-good|ame/security/erase
+how do I check that my security alarms work	ame/security/drill|manual/alarm-drills#*
+which attacks would go unnoticed on this computer	ame/security/coverage|manual/alarm-drills#what-is-covered
+my wifi disconnects right after connecting and says it may be under attack	knowledge/by-design#a-network-disconnects-right-after-joining*|manual/network-guard#when-something-is-certain
+how do i know if someone is in the middle of my wifi	manual/network-guard#*|setting/NET_TWIN
 run a stranger's project without it reading my ssh keys	manual/untrusted-code#*|knowledge/dev#*
 try a pull request safely	manual/untrusted-code#*|knowledge/dev#*
 stop npm install from stealing my tokens	manual/untrusted-code#*|knowledge/dev#*

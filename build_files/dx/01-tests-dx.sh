@@ -17,6 +17,7 @@ IMPORTANT_PACKAGES_DX=(
     ltrace
     perf
     qemu
+    rr
     strace
     valgrind
     wireshark
@@ -72,6 +73,10 @@ if systemctl is-enabled incus-workaround.service 2>/dev/null | grep -q "^enabled
     echo "incus-workaround.service is enabled"
     exit 1
 fi
+
+# `ame security drill` against a stand-in machine with the real watcher, and `ame security coverage` against its table
+bash /ctx/build_files/shared/test-coverage.sh /usr
+bash /ctx/build_files/shared/test-drill.sh /usr
 
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.
@@ -132,6 +137,45 @@ done
 # A warning until a dx build has shown the list whole (it was first written from Fedora's packages, without a dx
 # image at hand): then this line becomes [[ "$UNEXPECTED" == 0 ]]
 [[ "$UNEXPECTED" == 0 ]] || echo "::warning::01-tests-dx.sh: the list of privileged programs is not complete"
+
+# What `ame dev` fetches and runs beyond the image (amethystora-fetch, the tools container) and the virtual machines of `ame dev vm`,
+# against stand-ins: nothing fetched without a yes and unchecked, a tool with no network, a guest that cannot reach this computer
+bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /usr/libexec /usr/share/amethystora/fetch
+test -x /usr/libexec/amethystora-dev-vm
+test -x /usr/libexec/virtiofsd
+for program in /usr/bin/qemu-system-x86_64 /usr/bin/qemu-img /usr/bin/genisoimage /usr/bin/passt /usr/share/edk2/ovmf/OVMF_CODE.fd \
+    /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_CODE.secboot.fd /usr/share/edk2/ovmf/OVMF_VARS.secboot.fd; do
+    test -e "${program}"
+done
+bash /ctx/build_files/shared/test-dev-vm.sh
+
+# `ame system try-image`: signed images only, asked before a download, root's part taking nothing but a signed digest
+test -x /usr/libexec/amethystora-try-image
+test -x /usr/libexec/amethystora-try-image-disk
+bash /ctx/build_files/shared/test-try-image.sh
+# Security tools of the developer image: erase a drive, freeze what happened, a record of your work, ame dev audit. Each
+# helper against stand-ins; no drive is touched and nothing is fetched
+for helper in amethystora-erase amethystora-freeze amethystora-evidence-record amethystora-vault-sign amethystora-dev-audit amethystora-while-away; do
+    test -x "/usr/libexec/${helper}"
+done
+ame --show security erase | grep -F /usr/libexec/amethystora-erase >/dev/null
+ame --show security freeze | grep -F /usr/libexec/amethystora-freeze >/dev/null
+ame --show security record | grep -F /usr/libexec/amethystora-evidence-record >/dev/null
+ame --show dev audit | grep -F /usr/libexec/amethystora-dev-audit >/dev/null
+jq -e '.sha256 | test("^[0-9a-f]{64}$")' /usr/share/amethystora/fetch/avml.json /usr/share/amethystora/fetch/osv-scanner.json >/dev/null
+# The weekly refresh of the audit's lists is off until asked for
+test ! -e /etc/systemd/user/timers.target.wants/amethystora-audit-lists.timer
+bash /ctx/build_files/shared/test-erase.sh
+bash /ctx/build_files/shared/test-freeze.sh
+bash /ctx/build_files/shared/test-evidence-record.sh
+bash /ctx/build_files/shared/test-dev-audit.sh
+# While you were away: off as shipped, its start measurement a timer whose service is skipped while off
+[[ "$(/usr/libexec/amethystora-security-config WHILE_AWAY)" == off ]]
+systemctl is-enabled --quiet amethystora-boot-measure.timer
+grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is WHILE_AWAY on$" \
+    /usr/lib/systemd/system/amethystora-boot-measure.service
+ame --show security while-away | grep -F /usr/libexec/amethystora-while-away >/dev/null
+bash /ctx/build_files/shared/test-while-away.sh
 
 # Running code that is not trusted (ame dev run-closed and what is built on it): the programs it needs, its helpers,
 # and the run itself where the build gives namespaces (tests/vm/suites/77-closed-run.sh runs it under SELinux)

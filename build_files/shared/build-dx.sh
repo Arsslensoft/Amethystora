@@ -25,6 +25,8 @@ EOF
 systemctl enable docker.socket
 systemctl enable podman.socket
 systemctl enable libvirt-workaround.service
+# Records each start while the While you were away switch is on (WHILE_AWAY, off as shipped): its service is skipped otherwise
+systemctl enable amethystora-boot-measure.timer
 # Keep modular libvirt daemons socket-activated instead of launching them alongside GDM on every boot (their .socket
 # units stay enabled by Fedora's preset, and libvirt-workaround runs before virtqemud on demand). Only the services'
 # own links at boot are removed: `systemctl disable` would also disable the sockets their [Install] names with Also=,

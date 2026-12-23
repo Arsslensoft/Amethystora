@@ -1,0 +1,39 @@
+[Unit]
+Description=Compare installed packages with Fedora's security updates
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Skipped while ADVISORIES=off: nothing is downloaded and nothing compared
+ExecCondition=/usr/libexec/amethystora-security-config --is ADVISORIES on
+ExecStart=/usr/libexec/amethystora-advisories check
+# The first fetch of a release's updates is some ten pages of half a minute each
+TimeoutStartSec=30min
+Nice=19
+IOSchedulingClass=idle
+StateDirectory=amethystora/advisories
+StateDirectoryMode=0755
+UMask=0022
+# It reads the package database and writes only its own state. The capabilities are for telling the administrators
+# (amethystora-notify-users): finding each one's session bus and becoming them through runuser
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_READ_SEARCH CAP_AUDIT_WRITE CAP_SYS_RESOURCE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

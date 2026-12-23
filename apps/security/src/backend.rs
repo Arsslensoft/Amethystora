@@ -66,6 +66,8 @@ pub const MACHINE_FINDINGS: &str = "/var/log/amethystora-clamav-findings.log";
 pub const IPS: &str = "/usr/libexec/amethystora-ips";
 pub const IPS_UNIT: &str = "amethystora-ips.service";
 pub const IPS_ALLOWED: &str = "/etc/amethystora/ips-allowed";
+/// Ask before apps connect: its program, which lists what each app of this account reached and takes a rule back
+pub const OUTBOUND: &str = "/usr/libexec/amethystora-outbound";
 /// USB protection's devices: listed and changed through pkexec (org.amethystora.usb.policy)
 pub const USB: &str = "/usr/libexec/amethystora-usb";
 pub const NETWORK_EVENTS: &str = "/var/lib/amethystora/security/network.json";
@@ -1133,6 +1135,61 @@ pub struct Network {
     pub running: bool,
     /// When the rules were last built, in seconds
     pub rules: Option<f64>,
+    pub apps: AskConnect,
+}
+
+/// What ask before connect holds for this account (amethystora-outbound list)
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct AskConnect {
+    /// off, watch or ask
+    pub mode: String,
+    pub rules: Vec<ConnectRule>,
+    pub records: Vec<ConnectRecord>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ConnectRule {
+    pub key: String,
+    pub name: String,
+    pub allow: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ConnectRecord {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub last: u64,
+    /// seen, allowed, blocked or passed
+    pub outcome: String,
+}
+
+/// The newest first; nothing when the program is not there or said something else
+pub fn parse_ask_connect(text: &str) -> AskConnect {
+    let mut apps: AskConnect = serde_json::from_str(text.trim()).unwrap_or_default();
+    apps.records.sort_by(|a, b| b.last.cmp(&a.last));
+    apps
+}
+
+pub async fn ask_connect() -> AskConnect {
+    parse_ask_connect(&process::run(OUTBOUND, &["list"]).await.stdout)
+}
+
+/// Takes one rule and its records away, which asks for an administrator's password. Only a rule the list names.
+pub async fn forget_connect_rule(key: &str) -> RuleOutcome {
+    if key.starts_with('-') || !ask_connect().await.rules.iter().any(|rule| rule.key == key) {
+        return RuleOutcome::Error(t!("That answer is no longer there."));
+    }
+    let output = run_for(PKEXEC, &[OUTBOUND, "forget", key], 600).await;
+    match output.code {
+        0 => RuleOutcome::Allowed,
+        // pkexec: 126 when the password was not given, 127 when it was refused
+        126 | 127 => RuleOutcome::Declined,
+        _ => RuleOutcome::Error(stopped(OUTBOUND, &output)),
+    }
 }
 
 pub fn parse_network_events(list: &[Value]) -> Vec<NetworkEvent> {
@@ -1174,6 +1231,7 @@ pub async fn network() -> Network {
         allowed,
         running: output.stdout.trim() == "active",
         rules,
+        apps: ask_connect().await,
     }
 }
 

@@ -808,6 +808,22 @@ in `amethystora-ips.nft`, and the fail-open, exception and stream settings
 `build_files/shared/ips-config.py` writes into the configuration it derives from the package's. Keep it
 that way: a failure must cost inspection, never the network.
 
+Ask before apps connect (`CONNECT_ASK` off, watch or ask; `apps/outbound`, `amethystora-outbound.service`,
+`modules/outbound.js`) holds these invariants. Only a connection's first packet is queued (`nft` table
+`inet amethystora-outbound`, output at filter + 15: after the tunnel's drops, before network protection at + 20,
+firewalld untouched), with `bypass` and fail-open, so established traffic costs nothing and a service that is
+gone blocks nothing; a packet waiting when it dies is dropped by the kernel and sent again (TCP) or lost (one
+datagram). An allowed flow is marked with conntrack label 127, never a conntrack mark, which is network
+protection's. A program in a terminal, a system account and loopback are never asked about; nothing waits with no
+shell listening (signed out, locked, the pill off) or past 30 s. Only GNOME Shell of the account asked about may
+answer (the kernel's peer credentials and `/proc/PID/exe`, which stops a mistake and a simple forgery, not a program of
+the same account that loads itself into a shell), only root forgets a rule, and the agent may watch and
+ask but never turn it off, answer or forget (`never.rs`). The card says a name may be imitated for every app: a Flatpak app cannot
+pose as another, but an unsandboxed program of the same account can make a sandbox that says anything. No
+desktop file of the account's is read. No host or address goes to the journal. The rules and the unit are tested
+by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
+queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.
+
 **The locked session** (`plans/done/PLAN-locked-session.md`): the system disk cannot close while the
 session is only locked, so two things come close. `ame security usb locked`, USB protection's third state
 beside `off` and `on`, is GNOME's own lock-screen USB protection: gnome-settings-daemon's plugin, in every
@@ -940,6 +956,16 @@ and the phone link stopping is not a phone leaving. No profile but `off` and `de
 helper), it is never in the setup file, and the agent may turn it on and never off.
 
 **Pull the key** (`PULL_KEY`, group `logins`, `off|lock|poweroff`, `ame security pull-key`, `/usr/libexec/amethystora-pull-key`, manual `pull-the-key.md`): the screen locks (`loginctl lock-sessions`) or the computer powers off (`systemctl poweroff -i`: in order, inhibitors ignored) when the one USB device the owner chose is pulled out. It is a security switch like walk-away lock: off as shipped and in no profile but `off` and `default` (`away()` in the config helper), its `EXPLAIN` is shown and asked before it is turned on, it is never in the setup file, and the agent may turn it on and never off or choose the device (`never.rs`; the helper's name is in its `PATHS`). The device is named by vendor, product and serial (hexadecimal vendor and product, the serial held to `usb_id`'s safe characters, devices with no serial and hubs are not offered; the explanation says to choose one no program can make leave the bus, a plain stick or security key, not a phone or a development board). The rule is the record: its `# device: ID` comment is what the service reads, `/var/lib/amethystora/pull-key/device` only remembers a choice while the key is off, `amethystora-security-config` calls `amethystora-pull-key apply` after `set` and `profile` for this key (off takes the rule away), and the report says on only when the rule is the chosen device's, and `unavailable` when the lock screen is off for the whole machine. **udev's remove event carries no sysfs attributes, and newer udev no `ID_*` properties**, so `/etc/udev/rules.d/90-amethystora-pull-key.rules` (one rule, written by `apply` only while the key is on and a device is chosen; the watcher accepts exactly that shape, with the rule's `PRODUCT` the comment's device, `pull_key_rule_as_written`) matches only the kernel's `ENV{PRODUCT}` of a `usb_device` and starts `amethystora-pull-key.service` with `RUN+=systemctl --no-block start` (`SYSTEMD_WANTS` is not applied on remove). The unit reads the key in `ExecCondition=`, waits one second, looks for the one device by its serial (another of its make does not count) and does nothing if it is back, if logind says `PreparingForSleep`, or if the journal's "left sleep" record is under ten seconds old (a journal it cannot read counts as no wake). Plugging the device back in unlocks nothing; the serial is no secret, so it is a tether, not a key, and the manual and the explanation say so. USB protection must allow the device (`device` says so). `build_files/shared/test-pull-key.sh` runs the helper against stand-ins; `tests/vm/suites/77-pull-key.sh` pulls a QEMU stick (lock, no unlock on return, a removal event for a stick that is still there does nothing, poweroff through `usb_next` plus `next_boot '{"powers_off": true}'`, which `run.mjs` now lets unplug first).
+
+**Open safely, known vulnerabilities and the developer image's evidence tools** (`plans` dev-security: S3, S5, S6, S15, S16):
+
+- **Open safely** (`/usr/libexec/amethystora-open-safely`, Files' entry and `ame apps open-safely`, every image): one `flatpak run --sandbox` with no network, IPC, X11, home or documents portal, on a read-only copy, with a throwaway `HOME`, so it keeps none of the app's data and overrides. It runs on a private D-Bus with no service folders whose only portal is the helper's own stand-in for `org.freedesktop.portal.Flatpak`, which spawns every request (GNOME's image loaders) with the same closed options and ignores the caller's flags and environment. **Never put the real Flatpak portal on that bus: a plain spawn there gets the app's usual permissions, host files included, which is an escape.** The virus scanner, when on, scans the copy first and a find is not opened.
+- **Known vulnerabilities** (`ADVISORIES`, off; `amethystora-advisories`, a root timer skipped by `ExecCondition`): downloads Fedora's security updates from Bodhi (the request names the release and nothing else) and compares on the machine; the package list never leaves. Only Fedora-built packages are covered and the rest is counted, never called safe. The server's text is held to patterns. The image has no `python3-rpm`, so `vercmp` is rpm's order written out, held to rpm's in `test-advisories.sh`.
+- **`ame dev audit`** (dx, `amethystora-dev-audit`): OSV's lists downloaded whole, OSV-Scanner fetched by pinned checksum, run in bubblewrap with no network, an empty `--config` (a project must not hide its own findings) and `--no-call-analysis` (Rust's would run build scripts).
+- **`ame security record`** (dx): a hash chain whose last hash a Vault SSH key signs (`amethystora-vault-sign`); input is never logged (`script --log-out` only), a time-stamp server is off with none chosen and gets a hash only.
+- **`ame security freeze`** (dx, root): environments and memory only when asked; files from homes are opened component by component with `O_NOFOLLOW`; the fetched memory program is copied into the root bundle and hashed there before it runs. Nothing in a bundle is sent, backed up or forwarded.
+- **`ame security erase`** (dx, root, a terminal): refuses the system's drives and anything mounted, held, swapped or open, holds the device `O_EXCL` and re-checks name, model, serial, size, number and `diskseq` on it right before writing. Tests use stand-ins only, never a device. The agent is refused `erase`, `freeze` and their helpers (`never.rs`).
+- **While you were away** (`WHILE_AWAY`, group `logins`, off, no profile; dx's `amethystora-while-away`, `privacy/returned.js`): nothing runs while locked, the journal is read once at unlock as the account; the start is measured by a timer's service (not in the boot path) skipped while off.
 
 **What looks for new threats** is the watcher's too, each part a key in group `detection` (or `network`,
 `scans`), off as the image ships: `PROCESSES` (/proc read in a few bounded passes, never a fork per
@@ -1095,6 +1121,21 @@ account's running programs, toolchains' bins (`TOOLCHAIN_BINS`, recorded as they
 `/proc/modules` is read with `cat`, never `while read ... </proc/modules`: bash seeks back after each line and the kernel
 writes the list anew for each seek, so a module loaded meanwhile cut names (nf_nat as "f_nat", a false unknown module).
 `test-security-watch.sh` plants such text and checks every place it reaches.
+
+`ame security drill` (dx, `amethystora-drill`) and `ame security network drill` (`amethystora-network-drill`) set the
+alarms off; `ame security coverage` (dx, `amethystora-coverage`) reads `usr/share/amethystora/attack/coverage.tsv`.
+Keep these: a stand-in (`usr/share/amethystora/drill/`, one file each, shared with VM suite 35) does nothing harmful,
+never reads or overwrites a file of the person's, and removes only what it made; nothing of Atomic Red Team is shipped
+or fetched. A drill's finding is labelled only through `/run/amethystora/drill` (`amethystora-drill-mark`): root's,
+at most 900 s, tied to the drill's process, each line an anchored whole sentence about something the drill alone holds
+(a root-only path, its port, a file unchanged in content and ctime). Never loosen it to a token or a substring: tokens
+are readable in /proc. The network drill's attacker lives in a namespace holding its end of a veth and loopback only,
+checked before anything is sent (no bridge, NAT, route or forwarding), on 198.18.0.0/15, in a NetworkManager profile
+kept in memory with no DNS and a last-ranked route; the guard labels what it finds there from
+`/run/amethystora-net-guard/drill/IFNAME`. A new detection switch or watcher key gets a row in `coverage.tsv`
+(`test-coverage.sh` fails without one for the listed switches), with what it does not catch. ATT&CK is Enterprise 20
+(Defense Evasion is Stealth and Defense Impairment); its copyright stays in the table and NOTICE. Tests:
+`test-drill.sh`, `test-coverage.sh`, `test-network-drill.sh`, VM suites 35 and 46-network-hostile.
 
 What each Flatpak can reach beyond its sandbox is `/usr/libexec/amethystora-app-permissions --json`,
 run as the user, which the report's **App permissions** check, the app's **Apps** page and `ame
@@ -2635,6 +2676,9 @@ image, which the sentence says. Fedora's own udev rule gives every account `/dev
 `/usr/share/amethystora/gpu-compute/images.json` (Python 3.14 slim, 44 MB; ROCm's `dev-ubuntu-24.04`, 1.2 GB; Renovate's `dev-image` manager moves the digest only) and **nothing is fetched
 without `--pull` or `--deep`**, which say the size first and ask in a terminal; the agent may run the plain command and `--json`, `never.rs` refuses the two flags. It changes nothing and installs
 no driver. `test-gpu-compute.sh` (stand-ins for the card, `/dev`, the helpers, nvidia-smi, nvidia-ctk and podman), VM suite 78, the manual's Hardware page, playbook `gpu-compute`.
+
+**Developer image only.** A recipe for a dx feature lives in the shared `dev.just` or `system.just` and starts `[[ -x /usr/libexec/HELPER ]] || exec /usr/libexec/amethystora-dx-only "ame ..."`, one line and exit 69 elsewhere; the helpers are in `system_files/dx`.
+**`amethystora-fetch`** is the only way a feature gets a program the image lacks: a manifest in `/usr/share/amethystora/fetch/NAME.json` (no other names), asked once, then checked before anything of it can run (binary: pinned SHA-256/512, HTTPS only, no path from an archive; container: pinned digest under `policy.json`, the project's own `ghcr.io/arsslensoft/` only with its signature, an empty digest there taking the signed tag once and keeping that digest; flatpak: Flathub with its GPG checks). A new version or digest in a manifest replaces nothing without another yes. State in `~/.local/state/amethystora/fetched.json`; root (try-image) in `/var/lib/amethystora/fetch`. **The tools container** (`containers/tools/Containerfile`, built and signed by CI) runs through `amethystora-dev-tools run`: `--network=none`, read-only, no capability, `--log-driver=none`, on copies of the files (never a mount of the account's own, never `:Z` on them). **`amethystora-dev-vm`** starts QEMU as the account, no libvirt: an overlay on a base never written, passt with no path to the host's services, virtiofsd `--readonly` for a shared folder that is never the home or a hidden folder, everything ending with the window. A disk naming a backing or data file is refused and its format is never guessed. **`ame system try-image`** takes only what `policy.json` demands a signature for, and root's part takes only a `repo@sha256` it checks again. `ame dev record` (rr) says where it cannot work: AMD with lockdown, `ptrace_scope` 2. The agent may only list (`never.rs`). `test-fetch.sh`, `test-dev-vm.sh`, `test-try-image.sh`, VM suite `78-dev-vm.sh`, the manual's `dev-tools.md`.
 
 ### New machines
 

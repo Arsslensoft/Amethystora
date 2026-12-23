@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 #
 # Files' scripts menu: Folder colour (the six colours and No colour), Back in time, Earlier versions, Copy without hidden
-# data, Sign a PDF, What is using this?, Send to nearby, Share and, in the developer image, What would this run?, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
+# data, Open safely, Sign a PDF, What is using this?, Send to nearby, Share and, in the developer image, What would this run?, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
 # /usr/libexec/amethystora-folder-colour, /usr/libexec/amethystora-back-in-time, /usr/libexec/amethystora-clean-copy and
 # /usr/libexec/amethystora-what-uses show. Files shows them under Scripts in the menu of a selection. Convert, which is
 # offered and off, is written by /usr/libexec/amethystora-convert menu instead (ame desktop files-convert).
@@ -127,6 +127,9 @@ done
 if ! ${versions_there} && [[ "$(gsettings get org.gnome.shell.extensions.amethystora-ui.tools earlier-versions 2>/dev/null)" != false ]]; then
     entry "${SCRIPTS}/$(entry_name "$(gettext "Earlier versions")" "Earlier versions")" /usr/libexec/amethystora-back-in-time --versions
 fi
+# Translators: an entry of Files' Scripts menu, which opens each file picked in an app with no network and none of the person's
+# files, for that one time
+entry "${SCRIPTS}/$(entry_name "$(gettext "Open safely")" "Open safely")" /usr/libexec/amethystora-open-safely
 # Translators: an entry of Files' Scripts menu, which makes a copy of each file picked without its location, camera,
 # author and edit history
 entry "${SCRIPTS}/$(entry_name "$(gettext "Copy without hidden data")" "Copy without hidden data")" /usr/libexec/amethystora-clean-copy

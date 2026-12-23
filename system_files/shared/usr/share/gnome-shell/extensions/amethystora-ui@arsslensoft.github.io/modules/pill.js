@@ -426,6 +426,16 @@ export class Pill {
         this._activities?.update('ask');
     }
 
+    // An app's connection waiting for the person (modules/outbound.js), or null
+    setConnect(activity) {
+        if (this._activities && this._activities.get('connect') !== activity)
+            this._activities.set('connect', activity);
+    }
+
+    connectChanged() {
+        this._activities?.update('connect');
+    }
+
     // A routine that just ran (modules/agent/routines.js), or null
     setRoutine(activity) {
         if (this._activities && this._activities.get('routine') !== activity)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Network guard's notice
+Documentation=file:///usr/share/amethystora/manual/network-guard.md
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/amethystora-net-guard-notice %i
+# It waits for its buttons as long as a person takes, within reason
+RuntimeMaxSec=12h
+ProtectSystem=full
+# Not =yes, which hides /run/user, where the sessions' buses are
+ProtectHome=read-only
+PrivateTmp=yes

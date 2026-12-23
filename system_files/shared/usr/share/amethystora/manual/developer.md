@@ -118,6 +118,17 @@ devcontainer exec --workspace-folder . bash
 - **Neovim, Helix and friends:** `brew install neovim`, and `brew install devcontainer` for the dev
   container command line.
 
+## Known holes in a project
+
+```bash
+ame dev audit                    # the lock files under this folder
+ame dev audit refresh weekly     # keep the lists fresh by itself; off to stop
+```
+
+It reads npm, Python, Go, Rust, Ruby and PHP lock files against OSV's lists, downloaded whole, and says which version
+to move to. OSV-Scanner is fetched on first use and runs with no network, so nothing about the project leaves. A
+project's own scanner settings are ignored, so that it cannot hide a finding.
+
 ## Kubernetes and the cloud
 
 Install the command line tools with Homebrew, so they stay current without touching the image:

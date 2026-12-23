@@ -1,0 +1,13 @@
+[Unit]
+Description=Network guard's change: %i
+Documentation=file:///usr/share/amethystora/manual/network-guard.md
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+# Only a fixed list of verbs, their arguments checked (amethystora-net-guard-apply)
+ExecStart=/usr/libexec/amethystora-net-guard-apply --instance %i
+TimeoutStartSec=2min
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
