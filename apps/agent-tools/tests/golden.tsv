@@ -139,3 +139,6 @@ run an ubuntu vm without libvirt	manual/dev-tools#another-system-in-one-line|kno
 remove the tools container it downloaded	manual/dev-tools#what-is-fetched-and-taking-it-away|knowledge/dev#programs-fetched-on-first-use|ame/dev/tools
 step backwards through a crash with a time travel debugger	manual/dev-tools#step-backwards-through-a-bug|knowledge/dev#step-backwards-through-a-bug-developer-image|ame/dev/record|ame/dev/replay
 test an image before rebasing	manual/own-image#test-an-image-before-rebasing|knowledge/dev#test-an-image-before-rebasing-developer-image|ame/system/try-image
+how do I open a suspicious pdf without it reaching the network	manual/security-tools#open-a-file-safely|ame/apps/open-safely
+does my computer have packages with known security holes	manual/security-tools#know-which-software-has-a-known-hole|ame/security/advisories|setting/advisories
+how do I wipe a usb drive before selling it	manual/evidence#erase-a-drive-for-good|ame/security/erase

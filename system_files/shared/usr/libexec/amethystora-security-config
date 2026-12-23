@@ -37,12 +37,12 @@ KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE
     # What looks for new threats, off as the image ships
     APP_PERMISSIONS APP_INTEGRITY PLUGINS PROCESSES SELINUX_DENIALS SNAPSHOT_WATCH AGENT_CLIS AGENT_CONFIG DEV_HOOKS BPF_PROGRAMS
     CREDENTIALS DECOY INJECTION EXEC_WATCH BEHAVIOUR CHAINS
-    VIRUS_SCAN VIRUS_SCAN_SPEED REALTIME_SCAN YARA_ELASTIC YARA_SIGNATURE_BASE YARA_FORGE ON_DETECTION SETTINGS_AUDIT
+    VIRUS_SCAN VIRUS_SCAN_SPEED REALTIME_SCAN YARA_ELASTIC YARA_SIGNATURE_BASE YARA_FORGE ON_DETECTION SETTINGS_AUDIT ADVISORIES
     NETWORK NETWORK_FEEDS NETWORK_HUNTING DNS_NAMES NOTIFY REPORT_ALERTS
     # What sends something to somebody else, each chosen on its own
     OSPREY TRIAGE REPUTATION
     # A lock of the person's own choosing, which no detection profile changes
-    WALK_AWAY PULL_KEY)
+    WALK_AWAY PULL_KEY WHILE_AWAY)
 
 declare -A DEFAULTS=(
     [ON_DETECTION]=report [REALTIME]=off [NETWORK]=off
@@ -83,7 +83,9 @@ declare -A DEFAULTS=(
     [REPUTATION]=off
     [BEHAVIOUR]=off
     [WALK_AWAY]=off
+    [ADVISORIES]=off
     [PULL_KEY]=off
+    [WHILE_AWAY]=off
 )
 declare -A ALLOWED=(
     [ON_DETECTION]="report quarantine delete" [REALTIME]="off on" [NETWORK]="off watch block"
@@ -120,7 +122,9 @@ declare -A ALLOWED=(
     [REPUTATION]="off on"
     [BEHAVIOUR]="off record on"
     [WALK_AWAY]="off on"
+    [ADVISORIES]="off on"
     [PULL_KEY]="off lock poweroff"
+    [WHILE_AWAY]="off on"
 )
 # How a change is applied: restart:UNIT (each checks its key as it starts), run (the watcher reads it at its
 # next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), now (read when used), or reload
@@ -167,8 +171,12 @@ declare -A APPLIES=(
     [BEHAVIOUR]="restart:amethystora-behaviour.service run"
     # The shell's privacy module asks it each time the paired phone leaves
     [WALK_AWAY]="now"
+    # Restarting the timer starts a check a minute later, without the command waiting for it
+    [ADVISORIES]="restart:amethystora-advisories.timer"
     # The service reads it as a device is pulled; the udev rule it starts from is written by ame security pull-key
     [PULL_KEY]="now"
+    # The shell reads it at the next unlock; the start is recorded at once
+    [WHILE_AWAY]="restart:amethystora-boot-measure.timer"
 )
 declare -A GROUP=(
     [WATCHER]=watching [ON_BATTERY]=watching [WATCH_EVERY]=watching [VIRUS_SCAN_SPEED]=scans [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
@@ -201,11 +209,13 @@ declare -A GROUP=(
     [REPUTATION]=away
     [BEHAVIOUR]=detection
     [WALK_AWAY]=logins
+    [ADVISORIES]=scans
     [PULL_KEY]=logins
+    [WHILE_AWAY]=logins
 )
 # What leaves the machine: none, or downloads (signatures and rules, fetched on the machine)
 declare -A SENDS=([VIRUS_SCAN]=downloads [NETWORK]=downloads [NETWORK_FEEDS]=downloads [YARA_ELASTIC]=downloads
-    [YARA_SIGNATURE_BASE]=downloads [YARA_FORGE]=downloads
+    [YARA_SIGNATURE_BASE]=downloads [YARA_FORGE]=downloads [ADVISORIES]=downloads
     # ...or what goes to somebody else: each such switch is chosen on its own, after its explanation, and no
     # profile turns one on
     [OSPREY]=sites [TRIAGE]=event [REPUTATION]=hashes)
@@ -300,12 +310,12 @@ declare -A PROFILE_THOROUGH=([WATCHER]=on [AUDIT_LOG]=on [VIRUS_SCAN]=weekly [SE
     [PROCESSES]=on [SELINUX_DENIALS]=on [SNAPSHOT_WATCH]=on [AGENT_CLIS]=on [AGENT_CONFIG]=on
     [DEV_HOOKS]=on [APP_PERMISSIONS]=on [BPF_PROGRAMS]=on [CREDENTIALS]=on [DECOY]=on [EXEC_WATCH]=on [CHAINS]=on
     [NETWORK_FEEDS]=hourly [NETWORK_HUNTING]=record [DNS_NAMES]=record [YARA_ELASTIC]=on [YARA_SIGNATURE_BASE]=on
-    [YARA_FORGE]=on [BEHAVIOUR]=record [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on)
+    [YARA_FORGE]=on [BEHAVIOUR]=record [APP_INTEGRITY]=on [PLUGINS]=on [INJECTION]=on [ADVISORIES]=on)
 PROFILES="off default light balanced thorough"
 
 # Whether KEY sends something to somebody else, or is a lock of the person's own (walk-away lock, pull the key): no
 # profile but off and default touches either
-away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY ]]; }
+away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY || "$1" == WHILE_AWAY ]]; }
 
 # Whether KEY says how often or how fast something runs rather than whether it does: a profile but default
 # leaves it as its owner chose, and which profile the keys match does not depend on it
@@ -365,6 +375,7 @@ cost() {
         REALTIME_WATCH) units="amethystora-security-realtime.service" ;;
         WATCHER) run=amethystora-security-watch.service ;;
         SETTINGS_AUDIT) run=amethystora-lynis-audit.service ;;
+        ADVISORIES) run=amethystora-advisories.service ;;
         APP_INTEGRITY) run=amethystora-integrity.service ;;
         AUDIT_LOG) units="auditd.service amethystora-sensor.service" ;;
         BEHAVIOUR) units="amethystora-behaviour.service" ;;
@@ -455,7 +466,9 @@ list() {
         [REPUTATION]="$(gettext "Hash reputation")"
         [BEHAVIOUR]="$(gettext "Behaviour sensor")"
         [WALK_AWAY]="$(gettext "Walk-away lock")"
+        [ADVISORIES]="$(gettext "Known vulnerabilities")"
         [PULL_KEY]="$(gettext "Pull the key")"
+        [WHILE_AWAY]="$(gettext "While you were away")"
     )
     declare -A DESCRIBE=(
         [WATCHER]="$(gettext "Every 15 minutes, reads the audit log and the journal, compares the settings with the image's, and says what changed. Every switch below that it reads acts only while it is on.")"
@@ -509,7 +522,9 @@ list() {
         [REPUTATION]="$(gettext "Looks up each program odd processes or the download folders' watch saw run for the first time with MalwareBazaar, by its hash, with your own free abuse.ch key: known malware recognised sooner than a signature. It catches nothing new.")"
         [BEHAVIOUR]="$(gettext "Falco watches what every process does as the kernel sees it, each command, file opened and connection, through an eBPF probe, and the watcher reads what its rules notice. It runs all the time: a little CPU and a few hundred megabytes.")"
         [WALK_AWAY]="$(gettext "Locks the screen when your paired phone has left for a minute and nobody has touched the computer for a minute. It never unlocks anything: a phone that sleeps its Wi-Fi only locks the screen sooner. Needs the phone link.")"
+        [ADVISORIES]="$(gettext "Once a day, compares every installed package Fedora built, the image's, the kernel and those you layered, with the security updates Fedora published, and says which are older than a fix. The list is downloaded and compared on this machine: what is installed is never sent.")"
         [PULL_KEY]="$(gettext "Locks the screen, or powers the computer off, when the USB device you chose is pulled out. Plugging it back in unlocks nothing. Choose the device with ame security pull-key device; it must be allowed while USB protection is on.")"
+        [WHILE_AWAY]="$(gettext "When you unlock, says what happened while the screen was locked: wrong passwords, devices plugged in, the lid opened, mains power removed; and at a start, whether the firmware or Secure Boot changed. Nothing runs while it is locked. Needs the developer image.")"
     )
     # What a switch that sends something to somebody else sends, and to whom, said before it is turned on
     declare -A EXPLAIN=(

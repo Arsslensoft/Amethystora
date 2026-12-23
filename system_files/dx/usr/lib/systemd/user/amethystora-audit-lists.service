@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the lists of known holes ame dev audit reads
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Skipped on battery and on a connection that counts data
+ExecCondition=/usr/libexec/amethystora-dev-audit may-refresh
+ExecStart=/usr/libexec/amethystora-dev-audit refresh now
+Nice=19
+IOSchedulingClass=idle

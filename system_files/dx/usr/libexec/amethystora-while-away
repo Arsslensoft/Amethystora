@@ -1,0 +1,287 @@
+#!/usr/bin/python3 -I
+"""While you were away (WHILE_AWAY, off as shipped): what happened to this computer behind its lock, and how it started.
+
+    amethystora-while-away since EPOCH     what happened since the screen was locked, as JSON for the shell
+    amethystora-while-away startup         what changed in how the computer started, once a boot for each account
+    amethystora-while-away last            what was said last (ame security while-away last)
+    amethystora-while-away measure         root, from amethystora-boot-measure.timer: records this start
+
+Nothing runs while the screen is locked: the journal and the battery's history are read once, at the unlock. It is read as your
+own account, so it says what your account may read. Nothing is sent anywhere.
+
+The measurements of a start (Secure Boot, the TPM's PCRs, the firmware's own checks) are compared with the start before. They say
+that something changed, not who changed it: a firmware update changes them too.
+"""
+
+import gettext
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+ngettext = _translation.ngettext
+
+CONFIG = "/usr/libexec/amethystora-security-config"
+BOOT = "/var/lib/amethystora/while-away/boot.json"
+# PCRs of the firmware and Secure Boot, and those that change when the system itself is updated
+FIRMWARE_PCRS = ("0", "1", "2", "7", "14")
+SYSTEM_PCRS = ("4", "8", "9")
+USB_FOUND = re.compile(r"^usb ([0-9.-]+): New USB device found")
+USB_PRODUCT = re.compile(r"^usb ([0-9.-]+): Product: (.*)$")
+# What journalctl is asked for, narrowed by it to the messages counted, so that a long lock is read whole and at once
+MATCHES = (["--grep=New USB device found|^usb [0-9.-]+: Product: |^PM: suspend exit|^Lid opened|authentication failure",
+            "--case-sensitive=yes", "_TRANSPORT=kernel", "+", "_SYSTEMD_UNIT=systemd-logind.service", "+",
+            "_EXE=/usr/libexec/gdm-session-worker"],
+           ["_UID=0", "SYSLOG_IDENTIFIER=amethystora-adapter-hold"])
+MOST_ENTRIES = 20000
+
+
+def clean(text, limit=60):
+    return "".join(c for c in str(text) if c.isprintable())[:limit].strip()
+
+
+def enabled():
+    return subprocess.run([CONFIG, "--is", "WHILE_AWAY", "on"]).returncode == 0
+
+
+def state_file():
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "amethystora", "while-away.json")
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            found = json.loads(handle.read(1 << 20))
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, content, mode=0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".new-")
+    with os.fdopen(fd, "w") as out:
+        json.dump(content, out)
+        out.flush()
+        os.fsync(out.fileno())
+    os.chmod(temporary, mode)
+    os.replace(temporary, path)
+
+
+def boot_id():
+    with open("/proc/sys/kernel/random/boot_id") as handle:
+        return handle.read().strip()
+
+
+# --- What happened while the screen was locked ----------------------------------------------------------------------
+
+def journal(since):
+    """The entries since, of the kernel, logind, the login screen and the adapter guard, or [] when this account reads none."""
+    entries = []
+    for matches in MATCHES:
+        out = subprocess.run(["journalctl", "--quiet", "--no-pager", "--output=json", f"--since=@{since}",
+                              "--output-fields=MESSAGE,_TRANSPORT,_SYSTEMD_UNIT,_EXE,SYSLOG_IDENTIFIER,_UID",
+                              f"--lines={MOST_ENTRIES}", *matches], capture_output=True, text=True, errors="replace", timeout=30)
+        for line in out.stdout.splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and isinstance(entry.get("MESSAGE"), str):
+                entries.append(entry)
+    return entries
+
+
+def from_journal(entries):
+    found = {"passwords": 0, "lid": 0, "woke": 0, "devices": [], "adapters": []}
+    ports = {}
+    for entry in entries:
+        message = entry["MESSAGE"]
+        if entry.get("_TRANSPORT") == "kernel":
+            if match := USB_FOUND.match(message):
+                ports[match.group(1)] = len(found["devices"])
+                found["devices"].append("")
+            elif (match := USB_PRODUCT.match(message)) and match.group(1) in ports:
+                found["devices"][ports[match.group(1)]] = clean(match.group(2))
+            elif message.startswith("PM: suspend exit"):
+                found["woke"] += 1
+        elif entry.get("_SYSTEMD_UNIT") == "systemd-logind.service":
+            found["lid"] += message.startswith("Lid opened")
+        elif entry.get("_EXE") == "/usr/libexec/gdm-session-worker":
+            found["passwords"] += "authentication failure" in message
+        elif entry.get("SYSLOG_IDENTIFIER") == "amethystora-adapter-hold" and entry.get("_UID") == "0":
+            found["adapters"].append(clean(message, 120))
+    return found
+
+
+def mains_removed(history, since):
+    """Whether the battery began to discharge after since, from UPower's history [(time, charge, state)]; 2 is discharging."""
+    before = [state for at, _charge, state in sorted(history) if at <= since and state]
+    after = [state for at, _charge, state in history if at > since]
+    return 2 in after and (not before or before[-1] != 2)
+
+
+def battery_history(since):
+    def call(*words):
+        out = subprocess.run(["busctl", "--system", "--json=short", "call", "org.freedesktop.UPower", *words],
+                             capture_output=True, text=True, timeout=10)
+        return json.loads(out.stdout)["data"] if out.returncode == 0 else []
+
+    try:
+        devices = call("/org/freedesktop/UPower", "org.freedesktop.UPower", "EnumerateDevices")
+        for path in devices[0] if devices else []:
+            if "battery" in path:
+                span = max(60, int(time.time()) - since + 3600)
+                data = call(path, "org.freedesktop.UPower.Device", "GetHistory", "suu", "charge", str(span), "2000")
+                if data:
+                    return data[0]
+    except (OSError, ValueError, KeyError, IndexError, subprocess.TimeoutExpired):
+        pass
+    return []
+
+
+def away_lines(found, unplugged):
+    lines = []
+    if found["passwords"]:
+        lines.append(ngettext("%d wrong password", "%d wrong passwords", found["passwords"]) % found["passwords"])
+    if found["devices"]:
+        names = ", ".join(name or _("an unnamed device") for name in found["devices"][:5])
+        lines.append(_("Plugged in: %s") % names + ("" if len(found["devices"]) <= 5 else f" (+{len(found['devices']) - 5})"))
+    if found["adapters"]:
+        lines.append(_("Network adapters held back: %s") % ", ".join(found["adapters"][:3]))
+    if found["lid"]:
+        lines.append(ngettext("The lid was opened %d time", "The lid was opened %d times", found["lid"]) % found["lid"])
+    elif found["woke"]:
+        lines.append(ngettext("The computer was woken %d time", "The computer was woken %d times", found["woke"]) % found["woke"])
+    if unplugged:
+        lines.append(_("Mains power was removed"))
+    return lines
+
+
+# --- How the computer started ------------------------------------------------------------------------------------------
+
+def compare_boots(before, now):
+    """The kinds of change between two starts, and whether the system was updated in between."""
+    if not before.get("pcrs"):
+        return [], False
+    updated = before.get("identity") != now.get("identity")
+    changes = []
+    if before.get("secureboot") != now.get("secureboot"):
+        changes.append("secureboot")
+    if any(before["pcrs"].get(n) != now["pcrs"].get(n) for n in FIRMWARE_PCRS):
+        changes.append("firmware")
+    if not updated and any(before["pcrs"].get(n) != now["pcrs"].get(n) for n in SYSTEM_PCRS):
+        changes.append("loader")
+    if set(now.get("failures", [])) - set(before.get("failures", [])):
+        changes.append("protections")
+    return changes, updated
+
+
+def firmware_failures(text):
+    try:
+        attributes = json.loads(text)["SecurityAttributes"]
+        return sorted(clean(a["AppstreamId"], 100) for a in attributes
+                      if "success" not in a.get("Flags", []) and "obsoleted" not in a.get("Flags", [])
+                      and "missing-data" not in a.get("Flags", []))
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def read_start():
+    pcrs = {}
+    for number in FIRMWARE_PCRS + SYSTEM_PCRS:
+        try:
+            with open(f"/sys/class/tpm/tpm0/pcr-sha256/{number}") as handle:
+                pcrs[number] = handle.read(100).strip().lower()
+        except OSError:
+            pass
+    with open("/proc/cmdline", "rb") as handle:
+        identity = hashlib.sha256(handle.read()).hexdigest()
+
+    def run(*argv):
+        try:
+            return subprocess.run(argv, capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    return {"boot_id": boot_id(), "identity": identity, "pcrs": pcrs, "secureboot": clean(run("mokutil", "--sb-state"), 100),
+            "failures": firmware_failures(run("fwupdmgr", "security", "--json", "--force"))}
+
+
+def measure(path=BOOT, start=read_start):
+    before = read_json(path)
+    now = start()
+    # One comparison a boot: a second run the same boot keeps what the first found
+    if before.get("boot_id") == now["boot_id"]:
+        return 0
+    now["changes"], now["updated"] = compare_boots(before, now)
+    write_json(path, now, 0o644)
+    return 0
+
+
+def start_lines(boot, this_boot):
+    if boot.get("boot_id") != this_boot:
+        return []
+    words = {
+        "secureboot": _("Secure Boot is not as it was at the last start"),
+        "firmware": _("The firmware's measurements changed since the last start: a firmware update does this, and so does a change in its settings"),
+        "loader": _("The boot loader or what it loads changed, with no update of the system"),
+        "protections": _("A firmware protection that held at the last start no longer does (ame security report)"),
+    }
+    lines = [words[c] for c in boot.get("changes", []) if c in words]
+    if lines and boot.get("updated"):
+        lines.append(_("The system was also updated in between, which changes some of what is measured"))
+    return lines
+
+
+def report(since):
+    """The lines for the shell, kept for `last`; a start's changes once a boot for each account."""
+    lines = []
+    state = read_json(state_file())
+    this = boot_id()
+    if state.get("shown_boot") != this:
+        lines = start_lines(read_json(BOOT), this)
+        if lines:
+            state["shown_boot"] = this
+    if since is not None:
+        lines = away_lines(from_journal(journal(since)), mains_removed(battery_history(since), since)) + lines
+    if lines:
+        state.update({"since": since, "at": int(time.time()), "lines": lines})
+        write_json(state_file(), state)
+    return lines
+
+
+def main(argv):
+    usage = "usage: amethystora-while-away since EPOCH | startup | last | measure"
+    if argv == ["measure"]:
+        if os.geteuid() != 0:
+            print("Recording a start needs root: sudo systemctl start amethystora-boot-measure.service", file=sys.stderr)
+            return 77
+        return measure() if enabled() else 0
+    if argv == ["last"]:
+        state = read_json(state_file())
+        if not state.get("lines"):
+            print(_("Nothing has been noticed.") if enabled() else _("It is off. Turn it on with: ame security while-away on"))
+            return 0
+        print(time.strftime("%Y-%m-%d %H:%M", time.localtime(state.get("at", 0))))
+        for line in state["lines"]:
+            print("  " + clean(line, 400))
+        return 0
+    since = None
+    if len(argv) == 2 and argv[0] == "since" and re.fullmatch(r"[0-9]{1,12}", argv[1]):
+        since = int(argv[1])
+    elif argv != ["startup"]:
+        print(usage, file=sys.stderr)
+        return 64
+    print(json.dumps({"lines": report(since) if enabled() else []}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

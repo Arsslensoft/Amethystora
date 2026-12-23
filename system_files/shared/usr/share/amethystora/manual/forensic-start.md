@@ -99,3 +99,6 @@ stick the system started from cannot be chosen. Every other disk stays as it was
 ## After
 
 Shut down and take the stick out. Nothing of the session is kept: its files were in memory.
+
+On your own computer, while it still runs, [freeze what happened](evidence.md#freeze-what-happened) first: a restart
+loses it.

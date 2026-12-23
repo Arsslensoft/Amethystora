@@ -1,0 +1,32 @@
+[Unit]
+Description=Record how this computer started, to compare with the start before
+
+[Service]
+Type=oneshot
+# Skipped while WHILE_AWAY=off: nothing is read and nothing kept
+ExecCondition=/usr/libexec/amethystora-security-config --is WHILE_AWAY on
+ExecStart=/usr/libexec/amethystora-while-away measure
+TimeoutStartSec=5min
+Nice=10
+StateDirectory=amethystora/while-away
+StateDirectoryMode=0755
+UMask=0022
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

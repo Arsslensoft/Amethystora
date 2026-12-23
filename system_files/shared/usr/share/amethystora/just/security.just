@@ -2290,3 +2290,103 @@ scan ACTION="":
             ;;
         *) exit 0 ;;
     esac
+
+# Software here that is older than a security fix Fedora published (ADVISORIES, off as shipped)
+[group('Security')]
+[positional-arguments]
+advisories *ARGS:
+    @/usr/libexec/amethystora-advisories status "$@"
+
+# A record of your own work that shows if it was changed afterwards (developer image): start [NAME], shot, stop, list, verify [NAME], export [NAME] [FOLDER], timestamp [URL|off]
+[group('Security')]
+[positional-arguments]
+record *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
+    exec /usr/libexec/amethystora-evidence-record "$@"
+
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+[group('Security')]
+[positional-arguments]
+freeze *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    FREEZE=/usr/libexec/amethystora-freeze
+    [[ -x "${FREEZE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security freeze"
+    case "${1:-}" in
+        list) sudo "${FREEZE}" list ;;
+        show)
+            id="${2:-$(sudo "${FREEZE}" list | tail -n 1)}"
+            [[ -n "${id}" ]] || { echo "$(gettext "Nothing has been frozen yet.")"; exit 0; }
+            sudo "${FREEZE}" show "${id}"
+            ;;
+        export)
+            [[ $# -eq 3 ]] || { echo "usage: ame security freeze export ID FILE" >&2; exit 64; }
+            # A file of your own that did not exist, readable by you alone
+            file="$3"
+            (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
+            echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        "" | --environments | --memory)
+            options=()
+            for word in "$@"; do
+                case "${word}" in
+                    --environments) options+=(--environments) ;;
+                    --memory)
+                        /usr/libexec/amethystora-fetch binary avml || exit
+                        options+=(--memory "$(/usr/libexec/amethystora-fetch --path avml)")
+                        ;;
+                    *) echo "usage: ame security freeze [--environments] [--memory]" >&2; exit 64 ;;
+                esac
+            done
+            id="$(sudo "${FREEZE}" collect "${options[@]}" | tail -n 1)"
+            echo "$(eval_gettext "Frozen as \${id}. It is kept under /var/lib/amethystora/evidence, where only an administrator reads it.")"
+            # The list of hashes, signed by a key in your Vault, kept beside it
+            work="$(mktemp -d)"
+            trap 'rm -rf "${work}"' EXIT
+            sudo "${FREEZE}" manifest "${id}" >"${work}/manifest.sha256"
+            if /usr/libexec/amethystora-vault-sign amethystora-freeze "${work}/manifest.sha256"; then
+                sudo "${FREEZE}" place "${id}" sig <"${work}/manifest.sha256.sig"
+                sudo "${FREEZE}" place "${id}" pub <"${work}/manifest.sha256.pub"
+                echo "$(gettext "Its list of hashes is signed.")"
+            fi
+            echo "$(gettext "See its timeline with: ame security freeze show")"
+            ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+    esac
+
+# Erase a drive for good (developer image, administrator): the drive's own secure erase where it has one. Without a drive, the drives
+[group('Security')]
+[positional-arguments]
+erase DRIVE="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    ERASE=/usr/libexec/amethystora-erase
+    [[ -x "${ERASE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security erase"
+    [[ -n "${1:-}" ]] || exec "${ERASE}" list
+    id="$(date +%Y%m%d-%H%M%S)"
+    code=0
+    sudo "${ERASE}" --id "${id}" -- "$1" || code=$?
+    record="/var/lib/amethystora/erase/${id}.json"
+    if [[ -f "${record}" ]]; then
+        # Your copy of the record of what was done, signed by a key in your Vault
+        mine="${XDG_DATA_HOME:-${HOME}/.local/share}/amethystora/erase"
+        (umask 077 && mkdir -p "${mine}" && cp -- "${record}" "${mine}/")
+        echo "$(eval_gettext "The record of it: \${mine}/\${id}.json")"
+        /usr/libexec/amethystora-vault-sign amethystora-erase "${mine}/${id}.json" || true
+    fi
+    exit "${code}"
+
+# What happened while the screen was locked, said at the next unlock (developer image; WHILE_AWAY in security.conf, off). ACTION: on, off, last
+[group('Security')]
+[positional-arguments]
+while-away ACTION="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
+    [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
+    exec ame security settings while-away "${1:-}"
