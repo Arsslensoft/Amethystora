@@ -1945,6 +1945,10 @@ grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
 bash /ctx/build_files/shared/test-record.sh
+
+# `ame security network drill`: its attacker stays on the virtual cable. An image build may make no network
+# namespace, so it says it skipped; the Integration workflow runs it (tests/ci/tests.txt)
+bash /ctx/build_files/shared/test-network-drill.sh
 for file in howto howtologic recwrap; do
     test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
     if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \

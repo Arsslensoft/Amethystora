@@ -143,3 +143,5 @@ test an image before rebasing	manual/own-image#test-an-image-before-rebasing|kno
 how do I open a suspicious pdf without it reaching the network	manual/security-tools#open-a-file-safely|ame/apps/open-safely
 does my computer have packages with known security holes	manual/security-tools#know-which-software-has-a-known-hole|ame/security/advisories|setting/advisories
 how do I wipe a usb drive before selling it	manual/evidence#erase-a-drive-for-good|ame/security/erase
+how do I check that my security alarms work	ame/security/drill|manual/alarm-drills#*
+which attacks would go unnoticed on this computer	ame/security/coverage|manual/alarm-drills#what-is-covered

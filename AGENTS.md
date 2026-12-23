@@ -1112,6 +1112,21 @@ account's running programs, toolchains' bins (`TOOLCHAIN_BINS`, recorded as they
 writes the list anew for each seek, so a module loaded meanwhile cut names (nf_nat as "f_nat", a false unknown module).
 `test-security-watch.sh` plants such text and checks every place it reaches.
 
+`ame security drill` (dx, `amethystora-drill`) and `ame security network drill` (`amethystora-network-drill`) set the
+alarms off; `ame security coverage` (dx, `amethystora-coverage`) reads `usr/share/amethystora/attack/coverage.tsv`.
+Keep these: a stand-in (`usr/share/amethystora/drill/`, one file each, shared with VM suite 35) does nothing harmful,
+never reads or overwrites a file of the person's, and removes only what it made; nothing of Atomic Red Team is shipped
+or fetched. A drill's finding is labelled only through `/run/amethystora/drill` (`amethystora-drill-mark`): root's,
+at most 900 s, tied to the drill's process, each line an anchored whole sentence about something the drill alone holds
+(a root-only path, its port, a file unchanged in content and ctime). Never loosen it to a token or a substring: tokens
+are readable in /proc. The network drill's attacker lives in a namespace holding its end of a veth and loopback only,
+checked before anything is sent (no bridge, NAT, route or forwarding), on 198.18.0.0/15, in a NetworkManager profile
+kept in memory with no DNS and a last-ranked route; the guard labels what it finds there from
+`/run/amethystora-net-guard/drill/IFNAME`. A new detection switch or watcher key gets a row in `coverage.tsv`
+(`test-coverage.sh` fails without one for the listed switches), with what it does not catch. ATT&CK is Enterprise 20
+(Defense Evasion is Stealth and Defense Impairment); its copyright stays in the table and NOTICE. Tests:
+`test-drill.sh`, `test-coverage.sh`, `test-network-drill.sh`, VM suites 35 and 46-network-hostile.
+
 What each Flatpak can reach beyond its sandbox is `/usr/libexec/amethystora-app-permissions --json`,
 run as the user, which the report's **App permissions** check, the app's **Apps** page and `ame
 security apps` all read. It compares `flatpak info --show-permissions` (every override applied) with the
