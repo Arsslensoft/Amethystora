@@ -210,6 +210,14 @@ add() {
         '{$id, $time, $level, $key, $account, $tactic, $text} + ($ARGS.named | del(.id, .time, .level, .key, .account, .tactic, .text))')")
 }
 
+# The name of the account UID, or the number itself where it has none, into LOGIN_NAME: asked for once a run, since the audit
+# log has thousands of events of the same few accounts. Set rather than printed, which would be a process for each.
+declare -A LOGIN_NAMES=()
+login_name() {
+    [[ -n "${LOGIN_NAMES["uid $1"]+set}" ]] || LOGIN_NAMES["uid $1"]="$(id -nu "$1" 2>/dev/null || echo "$1")"
+    LOGIN_NAME="${LOGIN_NAMES["uid $1"]}"
+}
+
 # --- What the machine's owner said is fine ---------------------------------------------------------------
 
 # The allowlists (amethystora-security-allow): the image's entries in /usr/share, the machine's in /etc. An
@@ -953,7 +961,8 @@ read_exec() {
         [[ "${ok}" == no ]] && sum="refused:${sum}"
         grep -qxF -- "${sum}" "${seen}" && continue
         echo "${sum}" >>"${seen}"
-        user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
+        login_name "${auid}"
+        user="${LOGIN_NAME}"
         if [[ "${ok}" == no ]]; then
             text="A program was kept from running where downloads and temporary files land: ${program}, as ${user}"
         else
@@ -1005,7 +1014,8 @@ sandbox_always() {
 read_agent_clis() {
     local time pid ppid auid tty exe path ok args flag parent user key level how subject sandboxed cwd home always=false
     local -a argv
-    local -A count=() line=() boxed=() outside=()
+    # What was asked about a starter, or found in a command line, holds for this run's other events with the same
+    local -A count=() line=() boxed=() outside=() held=() starters=() flags=()
     sandbox_always && always=true
     while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args; do
         # An agent the system kept from running ran with nothing turned off
@@ -1014,22 +1024,32 @@ read_agent_clis() {
         agent_of "${exe}" "${argv[0]:-}" "${argv[1]:-}"
         [[ -n "${AGENT}" ]] || continue
         sandboxed=false
-        [[ "${ppid}" =~ ^[0-9]+$ ]] && in_agent_sandbox "${ppid}" && sandboxed=true
+        if [[ "${ppid}" =~ ^[0-9]+$ ]]; then
+            [[ -n "${held[${ppid}]+set}" ]] || { in_agent_sandbox "${ppid}" && held["${ppid}"]=true || held["${ppid}"]=false; }
+            sandboxed="${held[${ppid}]}"
+        fi
         if [[ "${always}" == true && "${sandboxed}" == false && "${pid}" =~ ^[0-9]+$ ]]; then
             # Started in a project: a folder of the account's home that is not the home itself or a dot-folder of it
             cwd="$(readlink "/proc/${pid}/cwd" 2>/dev/null)"
             home="$(getent passwd "${auid}" | cut -d: -f6)"
             if [[ -n "${cwd}" && -n "${home}" && "${cwd}" == "${home}"/* && "${cwd#"${home}"/}" != .* ]]; then
-                outside["${AGENT}"$'\x1f'"$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"]="${cwd}"
+                login_name "${auid}"
+                outside["${AGENT}"$'\x1f'"${LOGIN_NAME}"]="${cwd}"
             fi
         fi
-        flag="$(printf '%s\n' "${argv[@]:1}" | agent_flag "${AGENT}" "")"
+        key="${AGENT} ${args}"
+        [[ -n "${flags["${key}"]+set}" ]] || flags["${key}"]="$(printf '%s\n' "${argv[@]:1}" | agent_flag "${AGENT}" "")"
+        flag="${flags["${key}"]}"
         [[ -n "${flag}" ]] || continue
         # What started it, while it is still there to ask
         parent=""
-        [[ "${ppid}" =~ ^[0-9]+$ ]] && parent="$(readlink "/proc/${ppid}/exe" 2>/dev/null)"
+        if [[ "${ppid}" =~ ^[0-9]+$ ]]; then
+            [[ -n "${starters[${ppid}]+set}" ]] || starters["${ppid}"]="$(readlink "/proc/${ppid}/exe" 2>/dev/null)"
+            parent="${starters[${ppid}]}"
+        fi
         parent="${parent% (deleted)}"
-        user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
+        login_name "${auid}"
+        user="${LOGIN_NAME}"
         key="${AGENT}"$'\x1f'"${flag}"$'\x1f'"${parent:-${AGENT_PATH}}"$'\x1f'"${tty}"$'\x1f'"${user}"
         count["${key}"]=$((${count[${key}]:-0} + 1))
         line["${key}"]="${parent}"
@@ -1112,7 +1132,8 @@ read_credentials() {
     while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host; do
         [[ -n "${exe}" && "${path}" == /* ]] || continue
         [[ "${host}" != 0 ]] && allowed_pair credentials "${exe}" "${path}" && continue
-        user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
+        login_name "${auid}"
+        user="${LOGIN_NAME}"
         store_of "${path}"
         [[ "${kinds[${pid}]:-}" == *"|${STORE}|"* ]] || kinds["${pid}"]+="|${STORE}|"
         who["${pid}"]="${exe}"$'\x1f'"${user}"
@@ -1145,7 +1166,8 @@ read_decoy() {
     while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host; do
         [[ -n "${exe}" && -z "${said[${exe}:${host}]+set}" ]] || continue
         said["${exe}:${host}"]=1
-        user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
+        login_name "${auid}"
+        user="${LOGIN_NAME}"
         level=critical
         [[ "${host}" != 0 ]] && allowed decoy "${exe}" && { level=quiet; ALLOWED_HIT=1; }
         [[ -n "${LAST_RUN}" ]] &&
@@ -1257,7 +1279,8 @@ read_injection() {
         fi
         [[ "${mnt}" =~ ^[1-9][0-9]*$ && "${mnt}" == "${omnt}" && "${mnt}" != "${host_mnt}" ]] && own=true
         grep -qxF -- "${exe}" "${DEBUGGERS}" 2>/dev/null && own=true
-        user="$(id -nu "${auid}" 2>/dev/null || echo "${auid}")"
+        login_name "${auid}"
+        user="${LOGIN_NAME}"
         key="${exe}"$'\x1f'"${target}"$'\x1f'"${how}"$'\x1f'"${ok}"$'\x1f'"${user}"$'\x1f'"${own}"$'\x1f'"${class}"$'\x1f'"${reached}"
         count["${key}"]=$((${count[${key}]:-0} + 1))
     done < <(injection_records)
@@ -2707,16 +2730,28 @@ read_user_paths() {
     # The first run of this check only records where things stand, on a machine with years of them
     [[ -e "${seen}" ]] || first=true
     touch "${seen}"
+    # Its lines, read once: there is one to look up for every command of every folder
+    local -A known=() stamps=() links=()
+    local -a stamped shadowing
+    while IFS= read -r line; do
+        [[ -z "${line}" ]] || known["${line}"]=1
+    done <"${seen}"
+    # A name an account chose may hold a newline: kept as \n, so that what is one thing is one line
+    is_known() { [[ -n "${known["${1//$'\n'/\\n}"]+set}" ]]; }
+    keep() {
+        known["${1//$'\n'/\\n}"]=1
+        printf '%s\n' "${1//$'\n'/\\n}" >>"${seen}"
+    }
     remember() {
-        grep -qxF -- "$1" "${seen}" && return 1
-        echo "$1" >>"${seen}"
+        is_known "$1" && return 1
+        keep "$1"
         [[ "${first}" != true ]]
     }
     # ...and a name that asks for a password or a key is said the first time it is seen, on the first run as well: it is
     # never part of how things stood
     remember_said() {
-        grep -qxF -- "$1" "${seen}" && return 1
-        echo "$1" >>"${seen}"
+        is_known "$1" && return 1
+        keep "$1"
     }
     # The folders' commands are read within PATH_WORK seconds and HASHES_MOST of them a run; what is left is counted
     local work_end=$((NOW + PATH_WORK)) hashed=0 skipped=0 privileged
@@ -2765,8 +2800,8 @@ read_user_paths() {
             # A folder a link takes out of the home is said below, not read
             [[ "$(realpath -e -- "${dir}" 2>/dev/null)" == "${home}"/* ]] || continue
             baseline=false
-            if [[ "${path_dirs[${dir}]}" == toolchain ]] && ! grep -qxF -- "dir ${dir}" "${seen}"; then
-                echo "dir ${dir}" >>"${seen}"
+            if [[ "${path_dirs[${dir}]}" == toolchain ]] && ! is_known "dir ${dir}"; then
+                keep "dir ${dir}"
                 baseline=true
             fi
             # The names that ask for a password or a key first, each looked for by its name and outside any limit; then
@@ -2784,6 +2819,25 @@ read_user_paths() {
                 start=$((NOW % ${#cmd_others[@]}))
                 cmd_files+=("${cmd_others[@]:start}" "${cmd_others[@]:0:start}")
             fi
+            # The stamps of all those named like the system's at once, and where the links among them lead: two processes
+            # for a folder, not two for each command in it. Taken before any is read, so that one changed in between has
+            # another stamp at the next run and is read again.
+            shadowing=() stamps=() links=()
+            for file in "${cmd_files[@]}"; do
+                [[ -e "/usr/bin/${file##*/}" || -e "/usr/sbin/${file##*/}" ]] && shadowing+=("${file}")
+            done
+            if [[ ${#shadowing[@]} -gt 0 ]]; then
+                mapfile -d '' -t stamped < <(printf '%s\0' "${shadowing[@]}" |
+                    xargs -0 stat -L --printf '%n\0%d:%i:%s:%.9Y:%.9Z\0' -- 2>/dev/null)
+                for ((index = 0; index + 1 < ${#stamped[@]}; index += 2)); do
+                    stamps["${stamped[index]}"]="${stamped[index + 1]}"
+                done
+                mapfile -d '' -t stamped < <(printf '%s\0' "${shadowing[@]}" |
+                    find -files0-from - -maxdepth 0 -type l -printf '%p\0%l\0' 2>/dev/null)
+                for ((index = 0; index + 1 < ${#stamped[@]}; index += 2)); do
+                    links["${stamped[index]}"]="${stamped[index + 1]}"
+                done
+            fi
             for index in "${!cmd_files[@]}"; do
                 file="${cmd_files[index]}"
                 name="${file##*/}"
@@ -2792,10 +2846,10 @@ read_user_paths() {
                 [[ "${index}" -lt "${privileged_count}" ]] && privileged=true
                 # What was looked at and has not changed since (its device, inode, size and both times, which no program
                 # sets back) is not read again
-                stamp="stat ${file} $(stat -L -c '%d:%i:%s:%.9Y:%.9Z' -- "${file}" 2>/dev/null) $(readlink -- "${file}" 2>/dev/null)"
-                grep -qxF -- "${stamp}" "${seen}" && continue
+                stamp="stat ${file} ${stamps["${file}"]:-} ${links["${file}"]:-}"
+                is_known "${stamp}" && continue
                 [[ "${privileged}" == true ]] || within_work || continue
-                echo "${stamp}" >>"${seen}"
+                keep "${stamp}"
                 if [[ -L "${file}" ]]; then
                     # A link is judged by its name too, which is what the shell runs: one to the system's own program runs
                     # what the image has; one to anything else in the home is what it leads to, read as a plain file
@@ -2865,8 +2919,8 @@ read_user_paths() {
     for dir in "${!BREW_DIRS[@]}"; do
         [[ -d "${dir}" && "${dir}" != *..* ]] || continue
         baseline=false
-        if ! grep -qxF -- "dir ${dir}" "${seen}"; then
-            echo "dir ${dir}" >>"${seen}"
+        if ! is_known "dir ${dir}"; then
+            keep "dir ${dir}"
             [[ "${BREW_DIRS[${dir}]}" == layout ]] && baseline=true
         fi
         for file in "${dir}"/*; do

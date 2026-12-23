@@ -1279,6 +1279,11 @@ PIDS=()
 PIDS+=($!)
 "${P}/gone" 301 &
 PIDS+=($!)
+# Deleted once it runs: a busy builder can take longer to start it than to delete it, and then nothing ran
+for _ in {1..90}; do
+    [[ "$(readlink "/proc/$!/exe" 2>/dev/null)" == "${P}/gone" ]] && break
+    sleep 0.1
+done
 rm "${P}/gone"
 "${P}/allowed/sleep" 302 &
 PIDS+=($!)
