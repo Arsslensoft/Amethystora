@@ -7,6 +7,13 @@ set default-list
 service ACTION="" *ARGS:
     @/usr/libexec/amethystora-dev-services "$@"
 
+# Docker's socket, off until this turns it on, as whoever reaches it is as good as root (developer image). ACTION: on, off, or nothing to see which
+[positional-arguments]
+docker ACTION="":
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-docker-socket ]] || exec /usr/libexec/amethystora-dx-only docker
+    exec /usr/libexec/amethystora-docker-socket ask "$@"
+
 # Which program or container listens on which port, in which project folder; your own only, the rest is "another account" (--json for a program)
 [positional-arguments]
 ports *ARGS:

@@ -326,7 +326,14 @@ sed -i '/^flathub-verified$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/ha
 MANAGED="$("${HARDENING}" managed)"
 grep -qxP 'sysctl.d/61-amethystora-strict.conf\tfile' <<<"${MANAGED}" || fail "managed: the strict kernel settings"
 grep -qxP 'chrony.conf\tfile' <<<"${MANAGED}" || fail "managed: the time servers"
-grep -qx 'server time.cloudflare.com iburst nts' <<<"$("${HARDENING}" expected chrony.conf)" || fail "the time servers use NTS"
+TIME_CONF="$("${HARDENING}" expected chrony.conf)"
+grep -qx 'server time.cloudflare.com iburst nts' <<<"${TIME_CONF}" || fail "the time servers use NTS"
+# Six, each of them with NTS, and none from an operator whose terms forbid naming them in a product (time.nl)
+[[ "$(grep -c '^server .* nts$' <<<"${TIME_CONF}")" == 6 && "$(grep -c '^server ' <<<"${TIME_CONF}")" == 6 ]] ||
+    fail "the authenticated time servers"
+grep -q 'time\.nl' <<<"${TIME_CONF}" && fail "a time server of TimeNL"
+grep -qx 'server ohio.time.system76.com iburst nts' <<<"${TIME_CONF}" &&
+    grep -qx 'server oregon.time.system76.com iburst nts' <<<"${TIME_CONF}" || fail "System76's two time servers"
 COOLDOWN="$("${HARDENING}" expected environment.d/60-amethystora-cooldown.conf)"
 grep -qx 'npm_config_min_release_age=7' <<<"${COOLDOWN}" && grep -qx 'npm_config_ignore_scripts=true' <<<"${COOLDOWN}" ||
     fail "the strict cooldown"
@@ -369,6 +376,36 @@ grep -qx 'enabled=false' <<<"$("${HARDENING}" expected NetworkManager/conf.d/60-
 "${HARDENING}" status --json | jq -e 'all(.[] | select(.name | IN("countme", "connectivity-check", "firmware-metadata")); .state == "off" and .sends != null)' >/dev/null ||
     fail "the status of the switches that stop what is sent"
 sed -i '/^\(countme\|connectivity-check\|firmware-metadata\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+# Short names (LLMNR) are off until turned on, a loosening switch; a network's time servers ignored, the code
+# hosts' keys and adapters held while locked are on until turned off, each writing only what managed names
+"${HARDENING}" is-on short-names && fail "short-names is on by default"
+"${HARDENING}" status --json | jq -e 'any(.[]; .name == "short-names" and .default == "off" and .loosens == true and .sends != null)' >/dev/null ||
+    fail "short-names is not a loosening switch that sends, off by default"
+for name in network-time known-hosts adapter-hold; do
+    "${HARDENING}" is-on "${name}" || fail "${name} is not on by default"
+done
+grep -qx 'PEERNTP=no' /etc/sysconfig/network || fail "the image does not ignore a network's time servers"
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf || fail "the image asks LLMNR for short names"
+printf 'short-names\n' >"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+printf 'network-time\nknown-hosts\nadapter-hold\n' >>"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+MANAGED="$("${HARDENING}" managed)"
+for rel in systemd/resolved.conf.d/50-amethystora-short-names.conf sysconfig/network \
+    ssh/ssh_config.d/40-amethystora-known-hosts.conf; do
+    grep -qxP "${rel//./\\.}\tfile" <<<"${MANAGED}" || fail "managed: ${rel}"
+done
+grep -qxP 'udev/rules\.d/86-amethystora-adapter-hold\.rules\tmask' <<<"${MANAGED}" || fail "managed: the adapter hold's mask"
+grep -q '^PEERNTP' <<<"$("${HARDENING}" expected sysconfig/network)" && fail "network-time off keeps PEERNTP"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected ssh/ssh_config.d/40-amethystora-known-hosts.conf)" &&
+    fail "known-hosts off still sets something for ssh"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected systemd/resolved.conf.d/50-amethystora-short-names.conf)" &&
+    fail "short-names on still sets something for resolved"
+/usr/libexec/amethystora-security-status --json | jq -e 'all(.checks[] | select(.id | IN("network-time", "known-hosts", "adapter-hold")); .switched_off)
+    and ([.checks[].id] | contains(["network-time", "known-hosts", "adapter-hold", "short-names"]))' >/dev/null ||
+    fail "the report does not name the switched-off network protections"
+rm "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+sed -i '/^\(network-time\|known-hosts\|adapter-hold\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+/usr/libexec/amethystora-sends --json | jq -e 'any(.[]; .id == "sends-short-names" and .state == "off") and
+    any(.[]; .id == "sends-known-hosts-check" and .state == "off")' >/dev/null || fail "what the network switches send"
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
 # ...and the report says what is sent: a record for each, and none of them a thing to look at
 jq -e 'any(.checks[]; .group == "sends" and .id == "sends-countme" and (.state | IN("on", "off")) and .command == "ame security countme")

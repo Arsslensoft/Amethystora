@@ -1,0 +1,77 @@
+#!/usr/bin/bash
+# Whether a code host has changed its SSH key (ame security known-hosts check HOST), run as the account. It asks the
+# host for its keys over SSH (ssh-keyscan), fetches the host's published keys over HTTPS, says which of the offered
+# keys are published, and, when all are, offers to put them in your ~/.ssh/known_hosts in place of the old ones.
+# Only the hosts the image ships keys for, and only when you run it (amethystora-sends).
+set -euo pipefail
+
+usage() {
+    echo "usage: ame security known-hosts check HOST" >&2
+    exit 64
+}
+
+[[ $# -eq 1 ]] || usage
+host="${1,,}"
+port=22
+case "${host}" in
+    github.com) page=https://api.github.com/meta ;;
+    ssh.github.com) page=https://api.github.com/meta port=443 ;;
+    gitlab.com) page=https://docs.gitlab.com/user/gitlab_com/ ;;
+    bitbucket.org | ssh.bitbucket.org) page=https://bitbucket.org/site/ssh ;;
+    git.sr.ht) page=https://man.sr.ht/git.sr.ht/ ;;
+    codeberg.org) page=https://docs.codeberg.org/security/ssh-fingerprint/ ;;
+    *)
+        echo "No published keys are known here for that host: github.com, gitlab.com, bitbucket.org, git.sr.ht and codeberg.org." >&2
+        exit 1
+        ;;
+esac
+entry="${host}"
+[[ "${port}" == 22 ]] || entry="[${host}]:${port}"
+
+echo "This asks ${host} for its SSH keys, and fetches the keys it publishes from ${page}."
+echo "Nothing about you or this computer is sent beyond the request itself."
+[[ "${AMETHYSTORA_YES:-}" == 1 ]] || gum confirm "Go on?" || exit 0
+
+T="$(mktemp -d)"
+trap 'rm -rf "${T}"' EXIT
+curl -sSf --proto '=https' --tlsv1.2 --max-time 30 --max-filesize 4194304 -L --max-redirs 3 -o "${T}/page" "${page}" ||
+    { echo "The published keys could not be fetched from ${page}." >&2; exit 1; }
+ssh-keyscan -T 10 -p "${port}" -t ed25519,ecdsa,rsa -- "${host}" 2>/dev/null | grep -v '^#' >"${T}/scan" || true
+[[ -s "${T}/scan" ]] || { echo "${host} did not give its keys (is port ${port} blocked here?)." >&2; exit 1; }
+# The page's text, its markup taken out, with no line breaks a long key could be split by
+sed -e 's/<[^>]*>//g' "${T}/page" | tr -d '\n\r' >"${T}/text"
+
+all=1 count=0
+: >"${T}/new"
+while read -r _ type key _; do
+    [[ "${type}" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$ && "${key}" =~ ^[A-Za-z0-9+/=]{20,2000}$ ]] || continue
+    print="$(ssh-keygen -lf - <<<"${host} ${type} ${key}" | awk '{ print $2 }')"
+    print="${print#SHA256:}"
+    # A host publishes either the key itself or its fingerprint
+    if grep -qF -- "${key}" "${T}/text" || grep -qF -- "${print}" "${T}/text"; then
+        echo "  ${type}: published (SHA256:${print})"
+        echo "${entry} ${type} ${key}" >>"${T}/new"
+    else
+        echo "  ${type}: NOT published (SHA256:${print})"
+        all=0
+    fi
+    count=$((count + 1))
+done <"${T}/scan"
+[[ "${count}" -gt 0 ]] || { echo "${host} gave no key of a kind this can check." >&2; exit 1; }
+if [[ "${all}" != 1 ]]; then
+    echo
+    echo "${host} offers a key it does not publish. Do not connect from this network: somebody may be between you and it."
+    exit 2
+fi
+echo
+echo "Every key ${host} offers is one it publishes."
+file="${HOME}/.ssh/known_hosts"
+[[ "${AMETHYSTORA_YES:-}" == 1 ]] ||
+    gum confirm "Put these keys in ${file}, in place of the ones saved for ${host}?" || exit 0
+mkdir -p -m 0700 "${HOME}/.ssh"
+if [[ -f "${file}" ]]; then
+    ssh-keygen -R "${entry}" -f "${file}" >/dev/null 2>&1 || true
+fi
+cat "${T}/new" >>"${file}"
+chmod 0600 "${file}"
+echo "Saved."

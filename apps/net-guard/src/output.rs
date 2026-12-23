@@ -102,15 +102,24 @@ impl Paths {
         ]
     }
 
-    /// Whether a drill holds this interface (`ame security network drill` writes when it ends)
+    /// Whether a drill holds this interface (`ame security network drill` writes when it ends). Only a mark that is
+    /// root's, in a folder that is root's, and that nobody else can write: the guard runs as root (in a test, its own).
     pub fn drill(&self, iface: &str, now: u64) -> bool {
         if iface.is_empty() || iface.contains('/') || iface.starts_with('.') {
             return false;
         }
-        fs::read_to_string(self.run().join("drill").join(iface))
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .is_some_and(|until| until > now)
+        // SAFETY: no arguments, cannot fail
+        let own = unsafe { libc::geteuid() };
+        let trusted = |m: &fs::Metadata| m.uid() == own && m.mode() & 0o022 == 0;
+        let folder = self.run().join("drill");
+        let mark = folder.join(iface);
+        fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir() && trusted(&m))
+            && fs::symlink_metadata(&mark)
+                .is_ok_and(|m| m.is_file() && m.len() <= 32 && trusted(&m))
+            && fs::read_to_string(&mark)
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .is_some_and(|until| until > now)
     }
 }
 
@@ -248,9 +257,12 @@ impl Output {
             f.level = Level::Quiet;
         }
         let learn = f.level != Level::Critical;
-        let drill = link.is_some_and(|l| self.paths.drill(&l.iface, now));
+        let drill = link.is_some_and(|l| l.practice || self.paths.drill(&l.iface, now));
         if drill {
             f.text = format!("Drill: {}", f.text);
+        } else if f.text.starts_with("Drill: ") {
+            // The watcher files a drill quiet: only the mark makes one, never a name somebody else chose
+            f.text.insert_str(0, "Network: ");
         }
         let seen = (
             f.key,
@@ -294,13 +306,14 @@ impl Output {
             eprintln!("net-guard: a finding could not be written: {e}");
         }
 
-        // Proof of a network finding, away from home only unless NET_EVIDENCE is on
+        // Proof of a network finding, away from home only unless NET_EVIDENCE is on, and never of the practice network
         let keep = match config.evidence {
             Evidence::Off => false,
             Evidence::Away => !home,
             Evidence::On => true,
         };
         if keep
+            && !drill
             && f.level > Level::Quiet
             && !ring.is_empty()
             && let Some(l) = link
@@ -525,7 +538,18 @@ mod tests {
         let mut link = wifi("u");
         link.iface = "drill0".into();
         fs::create_dir_all(o.paths.run().join("drill")).unwrap();
-        fs::write(o.paths.run().join("drill/drill0"), "9000\n").unwrap();
+        let mark = o.paths.run().join("drill/drill0");
+        fs::write(&mark, "9000\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path, m| fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+        mode(&o.paths.run().join("drill"), 0o755);
+        // A mark somebody else could write, or a link to one, is no mark
+        mode(&mark, 0o666);
+        assert!(!o.paths.drill("drill0", 5000));
+        mode(&mark, 0o644);
+        std::os::unix::fs::symlink(&mark, o.paths.run().join("drill/link0")).unwrap();
+        assert!(!o.paths.drill("link0", 5000));
+        assert!(o.paths.drill("drill0", 5000) && !o.paths.drill("drill0", 9000));
         let ring = Ring::default();
         o.deliver(
             finding(Key::Router, Level::Critical),

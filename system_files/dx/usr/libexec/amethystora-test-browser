@@ -1,0 +1,224 @@
+#!/usr/bin/python3 -I
+"""amethystora-test-browser: a Firefox of its own for testing (`ame security test-browser`).
+
+    amethystora-test-browser [--proxy HOST:PORT] [--ca FILE] [--keep] [URL]
+
+It starts Firefox with a profile of its own under ~/.cache/amethystora/test-browser/, sets the proxy in that profile's user.js,
+and adds the proxy's certificate authority to that profile alone with certutil. The everyday profile is never opened, and the
+authority is never added anywhere else. The profile is deleted when Firefox closes; --keep keeps one, and uses it again the next
+time --keep is given. A profile a crash left behind is deleted at the next start.
+
+The environment names Firefox and the cache folder only for the build's test."""
+
+import argparse
+import fcntl
+import gettext
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from urllib.parse import urlsplit
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+FIREFOX = os.environ.get("AMETHYSTORA_TEST_BROWSER_FIREFOX", "firefox")
+CLEAN = os.environ.get("AMETHYSTORA_SECURITY_TEXT", "/usr/libexec/amethystora-security-text")
+ROOT = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "amethystora", "test-browser")
+LOCK = ".amethystora-lock"
+CA_LIMIT = 1 << 16
+
+# The proxy's traffic should be the person's own testing, not the browser talking to its maker
+QUIET = {
+    "app.normandy.enabled": False,
+    "app.shield.optoutstudies.enabled": False,
+    "browser.aboutwelcome.enabled": False,
+    "browser.formfill.enable": False,
+    "browser.newtabpage.activity-stream.feeds.telemetry": False,
+    "browser.shell.checkDefaultBrowser": False,
+    "browser.startup.homepage_override.mstone": "ignore",
+    "datareporting.healthreport.uploadEnabled": False,
+    "datareporting.policy.dataSubmissionEnabled": False,
+    "network.captive-portal-service.enabled": False,
+    "network.connectivity-service.enabled": False,
+    "signon.rememberSignons": False,
+    "toolkit.telemetry.enabled": False,
+    "toolkit.telemetry.unified": False,
+}
+
+
+def die(message, code=1):
+    print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def clean(text):
+    try:
+        out = subprocess.run([CLEAN, "--max", "200", "--", text], capture_output=True, timeout=10, check=True)
+        return out.stdout.decode("utf-8", "replace").rstrip("\n")
+    except (OSError, subprocess.SubprocessError):
+        return "".join(c if c.isprintable() else " " for c in text)[:200]
+
+
+def proxy_of(value):
+    """(host, port) of HOST:PORT, or None: nothing else can reach the profile's settings"""
+    match = re.fullmatch(r"(\[[0-9a-fA-F:.]{2,45}\]|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})):([0-9]{1,5})", value)
+    if not match or not 0 < int(match[2]) < 65536:
+        return None
+    return match[1].strip("[]"), int(match[2])
+
+
+def user_js(proxy):
+    prefs = dict(QUIET)
+    if proxy:
+        host, port = proxy
+        prefs.update({
+            "network.proxy.type": 1,
+            "network.proxy.http": host, "network.proxy.http_port": port,
+            "network.proxy.ssl": host, "network.proxy.ssl_port": port,
+            "network.proxy.share_proxy_settings": True,
+            "network.proxy.no_proxies_on": "",
+            # Without this Firefox goes round the proxy for this computer's own addresses, where tests usually run
+            "network.proxy.allow_hijacking_localhost": True,
+            "network.trr.mode": 5,
+            "network.http.http3.enable": False,
+        })
+    return "".join(f"user_pref({json.dumps(name)}, {json.dumps(value)});\n" for name, value in sorted(prefs.items()))
+
+
+def authority(path):
+    """The certificate in FILE as PEM, with its subject and SHA-256 fingerprint to be shown"""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(CA_LIMIT + 1)
+    except OSError:
+        die(_("The certificate file could not be read."), 2)
+    if len(data) > CA_LIMIT:
+        die(_("The certificate file is too large."), 2)
+    form = "PEM" if b"-----BEGIN CERTIFICATE-----" in data else "DER"
+    done = subprocess.run(["openssl", "x509", "-inform", form, "-outform", "PEM", "-subject", "-fingerprint", "-sha256"],
+                          input=data, capture_output=True, timeout=30, check=False)
+    text = done.stdout.decode("utf-8", "replace")
+    start = text.find("-----BEGIN CERTIFICATE-----")
+    if done.returncode != 0 or start < 0:
+        die(_("That file is not a certificate."), 2)
+    words = dict(line.split("=", 1) for line in text[:start].splitlines() if "=" in line)
+    fingerprint = next((value for name, value in words.items() if "Fingerprint" in name), "?")
+    return text[start:], words.get("subject", "?"), fingerprint
+
+
+def add_authority(profile, pem):
+    certificate = os.path.join(profile, "test-authority.pem")
+    with open(certificate, "w", encoding="ascii") as out:
+        out.write(pem)
+    database = "sql:" + profile
+    if not os.path.exists(os.path.join(profile, "cert9.db")):
+        subprocess.run(["certutil", "-N", "-d", database, "--empty-password"], capture_output=True, timeout=60, check=True)
+    else:
+        # A kept profile: the authority given now replaces the one given before
+        subprocess.run(["certutil", "-D", "-d", database, "-n", "test authority"], capture_output=True, timeout=60, check=False)
+    subprocess.run(["certutil", "-A", "-d", database, "-n", "test authority", "-t", "C,,", "-a", "-i", certificate],
+                   capture_output=True, timeout=60, check=True)
+    os.unlink(certificate)
+
+
+def held(profile):
+    """The profile's lock, held while its Firefox runs, or None when somebody else holds it"""
+    try:
+        handle = os.open(os.path.join(profile, LOCK), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    except OSError:
+        return None
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(handle)
+        return None
+    return handle
+
+
+def sweep():
+    """A throwaway profile whose run ended without deleting it"""
+    for name in os.listdir(ROOT):
+        profile = os.path.join(ROOT, name)
+        if not name.startswith("run-") or os.path.islink(profile):
+            continue
+        lock = held(profile)
+        if lock is not None:
+            shutil.rmtree(profile, ignore_errors=True)
+            os.close(lock)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="ame security test-browser", allow_abbrev=False,
+                                     description=_("A Firefox with a throwaway profile, for testing."))
+    parser.add_argument("--proxy", metavar="HOST:PORT", help=_("send everything through this proxy"))
+    parser.add_argument("--ca", metavar="FILE", help=_("trust the proxy's certificate authority, in this profile only"))
+    parser.add_argument("--keep", action="store_true", help=_("keep the profile, and use it again with --keep"))
+    parser.add_argument("url", nargs="?", help=_("an http or https address to open"))
+    options = parser.parse_args(argv)
+    if os.getuid() == 0:
+        die(_("Run this as yourself, not as root."), 77)
+    proxy = None
+    if options.proxy is not None:
+        proxy = proxy_of(options.proxy)
+        if proxy is None:
+            die(_("--proxy is HOST:PORT, such as 127.0.0.1:8080."), 64)
+    if options.url is not None and (urlsplit(options.url).scheme not in ("http", "https") or len(options.url) > 2048):
+        die(_("Only an http or https address can be opened."), 64)
+    firefox = shutil.which(FIREFOX)
+    if firefox is None:
+        die(_("Firefox is not on this system."))
+    pem = None
+    if options.ca is not None:
+        pem, subject, fingerprint = authority(options.ca)
+        print(_("Trusted in this test profile only: %(subject)s") % {"subject": clean(subject)})
+        print(_("SHA-256 fingerprint: %s") % clean(fingerprint))
+
+    os.makedirs(ROOT, mode=0o700, exist_ok=True)
+    os.chmod(ROOT, 0o700)
+    sweep()
+    if options.keep:
+        profile = os.path.join(ROOT, "kept")
+        os.makedirs(profile, mode=0o700, exist_ok=True)
+        if os.path.islink(profile):
+            die(_("The kept profile is a link, so it is not used."))
+    else:
+        profile = tempfile.mkdtemp(dir=ROOT, prefix="run-")
+    lock = held(profile)
+    if lock is None:
+        die(_("The kept test browser is already open."))
+
+    child = None
+
+    def stop(*_args):
+        if child is not None and child.poll() is None:
+            child.terminate()
+
+    try:
+        with open(os.path.join(profile, "user.js"), "w", encoding="utf-8") as out:
+            out.write(user_js(proxy))
+        if pem is not None:
+            try:
+                add_authority(profile, pem)
+            except (OSError, subprocess.SubprocessError):
+                die(_("The certificate could not be added to the test profile."))
+        print(_("The test browser is open. Closing it deletes its profile.") if not options.keep
+              else _("The test browser is open. Its profile is kept in %s") % profile)
+        sys.stdout.flush()
+        for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(name, stop)
+        argv_ = [firefox, "--profile", profile, "--no-remote"] + ([options.url] if options.url else [])
+        child = subprocess.Popen(argv_, env={**os.environ, "MOZ_CRASHREPORTER_DISABLE": "1"})
+        child.wait()
+        return 0
+    finally:
+        if not options.keep:
+            shutil.rmtree(profile, ignore_errors=True)
+        os.close(lock)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

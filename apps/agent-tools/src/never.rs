@@ -11,11 +11,12 @@ const SECURITY_READS: &[&str] =
     &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
-    "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
+    "adapter-hold", "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
     "block-xwayland", "blocked-modules", "bluetooth-privacy", "brew-attestations", "browser", "failed-logins", "firewall",
-    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "locked-poweroff", "lockout", "mac",
-    "network-daemons", "no-coredumps", "noexec-temp", "package-cooldown", "plugin-approval", "ransomware", "signed-updates", "ssh-settings",
-    "time", "usb", "virtual-input", "vscodium-extensions", "walk-away", "while-away",
+    "firewall-away", "firewire", "flathub-verified", "flatpak-password", "ipv6-privacy", "known-hosts", "locked-poweroff",
+    "lockout", "mac", "network-daemons", "network-time", "no-coredumps", "noexec-temp", "package-cooldown",
+    "plugin-approval", "ransomware", "signed-updates", "ssh-settings", "time", "usb", "virtual-input", "vscodium-extensions",
+    "walk-away", "while-away",
 ];
 
 /// Programs that run other code the list cannot see
@@ -272,6 +273,20 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     // delete its data; the graphics card check fetches an image only with --pull or --deep. Listing and the ports only read
     if program == "amethystora-dev-services" && !matches!(argv.get(1).map(String::as_str), None | Some("list" | "ports")) {
         return Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into());
+    }
+    if program == "amethystora-docker-socket" && argv.get(1).map(String::as_str) != Some("status") {
+        return Some("Docker's socket is as good as root for whoever is in the docker group: the user turns it on".into());
+    }
+    // A held network adapter is let go by the person, and a code host's keys are put in their known_hosts by them
+    if program == "amethystora-adapter-hold" {
+        return Some("letting a held network adapter go is the user's: they answer the notice, or plug it in again while unlocked".into());
+    }
+    if program == "amethystora-known-hosts-check" {
+        return Some("checking a code host's keys contacts it and can change your known_hosts: the user runs ame security known-hosts check".into());
+    }
+    if program == "amethystora-lab" {
+        let words: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+        return lab_refusal(&words);
     }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
@@ -676,6 +691,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["dev", "service", verb, ..] if *verb != "list" => {
             Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into())
         }
+        // Docker's socket is as good as root for the docker group: turning it on is the person's
+        ["dev", "docker", "on", ..] => Some("Docker's socket is as good as root for whoever is in the docker group: the user turns it on".into()),
         ["dev", "gpu", rest @ ..] if rest.iter().any(|word| matches!(*word, "--pull" | "--deep")) => {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
@@ -690,7 +707,16 @@ fn ame_refusal(args: &[String]) -> Option<String> {
             Some("turning off the hold on package installs, and handing an install a secret, are the user's".into())
         }
         ["security", rest @ ..] => security_refusal(rest),
+        ["lab", rest @ ..] => lab_refusal(rest),
         _ => None,
+    }
+}
+
+/// `ame lab` runs attack tools against what a written scope names, and samples in machines: the agent only lists what is there
+fn lab_refusal(args: &[&str]) -> Option<String> {
+    match args {
+        [] | ["box" | "room"] | ["box" | "room", "list"] | ["room", "status", _] => None,
+        _ => Some("the security lab is the user's: its rooms reach other people's machines, and its boxes and machines run what they bring".into()),
     }
 }
 
@@ -702,6 +728,8 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         ["scan", "now"] | ["app-integrity", "status" | "check"] => true,
         ["kernel", "standard" | "strict"] | ["lockdown", "on" | "strict"] => true,
         [switch, "on"] => SECURITY_ON.contains(switch),
+        // A network's time servers ignored, and short names not asked of the network, both tighten
+        ["network-time", "ignore"] | ["short-names", "off"] => true,
         ["profile", "light" | "balanced" | "thorough"] => true,
         // Locking, or powering off, when a device is pulled tightens: turning it off and choosing the device are the person's
         ["pull-key", "lock" | "poweroff"] => true,
@@ -943,6 +971,17 @@ mod tests {
             "ame dev gpu --pull",
             "ame dev gpu --deep --json",
             "ame -q dev::gpu --deep",
+            "ame dev docker on",
+            "ame -q dev::docker on",
+            "amethystora-docker-socket on",
+            "/usr/libexec/amethystora-docker-socket off",
+            "ame security known-hosts off",
+            "ame security known-hosts check github.com",
+            "ame security adapter-hold off",
+            "ame security network-time use",
+            "ame security short-names on",
+            "/usr/libexec/amethystora-known-hosts-check github.com",
+            "amethystora-adapter-hold release enp1s0",
             "ame system move receive",
             "ame system bring-over",
             "ame system move-in",
@@ -1134,6 +1173,17 @@ mod tests {
     }
 
     #[test]
+    fn the_security_lab_is_the_user_s() {
+        for words in ["ame lab room open acme --yes", "ame lab room enter acme -- nmap 10.0.0.1", "ame lab box new x", "ame lab vm a.iso",
+                      "ame lab remove", "ame lab room new a --client b", "/usr/libexec/amethystora-lab room enter acme", "ujust lab::room add a nmap"] {
+            assert!(refusal(&argv(words)).is_some(), "{words}");
+        }
+        for words in ["ame lab", "ame lab room list", "ame lab box list", "ame lab room status acme", "amethystora-lab box list"] {
+            assert!(refusal(&argv(words)).is_none(), "{words}");
+        }
+    }
+
+    #[test]
     fn reads_the_image_s_old_names() {
         let aliases = aliases().expect("00-entry.just");
         let target = |name: &str| aliases.iter().find(|(alias, _)| alias == name).map(|(_, words)| words.clone());
@@ -1224,6 +1274,13 @@ mod tests {
             "ame dev service",
             "ame dev ports --json",
             "ame dev gpu",
+            "ame dev docker",
+            "ame dev docker off",
+            "amethystora-docker-socket status",
+            "ame security known-hosts on",
+            "ame security adapter-hold on",
+            "ame security network-time ignore",
+            "ame security short-names off",
             "ame dev install-guard",
             "ame dev install-guard on",
             "ame dev run-closed -- npm test",

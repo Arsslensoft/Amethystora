@@ -526,6 +526,8 @@ fn short_check_summary(check: &Check) -> (String, Option<String>) {
         "sends-tailscale" => Some(t!("Stays connected to Tailscale's coordination server and your tailnet.")),
         "sends-containers" => Some(t!("Each container checks its distribution's mirrors daily.")),
         "sends-captions" => Some(t!("Speech models were downloaded once; captions run locally.")),
+        "sends-short-names" => Some(t!("Asks the local network for names that have no dot (LLMNR).")),
+        "sends-known-hosts-check" => Some(t!("Asks a code host for its SSH keys, only when you run the check.")),
         "sends-vault-logos" => Some(t!("Fetches website icons for visible authenticator accounts.")),
         "sends-vault-sync" => Some(t!("Syncs encrypted vault items with your server while unlocked.")),
         "sends-warp" => Some(t!("Uses Magic Wormhole servers only when you send a file in Warp.")),

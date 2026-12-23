@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "flatpaks": {
+    "system": [
+      {
+        "app": "art.taunoerik.tauno-monitor",
+        "origin": "flathub"
+      },
+      {
+        "app": "com.github.LongSoft.UEFITool",
+        "origin": "flathub"
+      },
+      {
+        "app": "dk.gqrx.gqrx",
+        "origin": "flathub"
+      },
+      {
+        "app": "io.emeric.toolblex",
+        "origin": "flathub"
+      },
+      {
+        "app": "net.werwolv.ImHex",
+        "origin": "flathub"
+      },
+      {
+        "app": "one.flipperzero.qFlipper",
+        "origin": "flathub"
+      },
+      {
+        "app": "run.chameleon.chameleonultragui",
+        "origin": "flathub"
+      }
+    ]
+  }
+}

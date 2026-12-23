@@ -27,6 +27,30 @@ pub const MATCHES: [&str; 2] = [
     "type='signal',sender='org.freedesktop.NetworkManager',member='ConnectionRemoved'",
 ];
 
+/// A device's state, when a PropertiesChanged is a device's and says it
+pub fn device_state(interface: &str, changed: &Value) -> Option<u64> {
+    (interface == "org.freedesktop.NetworkManager.Device")
+        .then(|| changed.get("State").and_then(Value::uint))
+        .flatten()
+}
+
+/// NMDeviceState from preparing up to, but not, activated: the link is up or coming up and an address is being got
+pub fn configuring(state: u64) -> bool {
+    (40..100).contains(&state)
+}
+
+/// The interface of a device that is an Ethernet, Wi-Fi or virtual-cable adapter, and its index
+pub fn adapter(bus: &mut Connection, path: &str) -> Option<(u32, String)> {
+    let d = props(bus, path, "org.freedesktop.NetworkManager.Device").ok()?;
+    // NM_DEVICE_TYPE_ETHERNET, _WIFI, _VETH
+    if !matches!(d.get("DeviceType").and_then(Value::uint), Some(1 | 2 | 20)) {
+        return None;
+    }
+    let iface = d.get("Interface").and_then(Value::str)?.to_string();
+    let index = ifindex(&iface);
+    (index != 0).then_some((index, iface))
+}
+
 /// A change worth reading the state for. Access points report their signal strength all the time and scans list them,
 /// which is not a change of the network.
 pub fn worth_reading(interface: &str, changed: &Value) -> bool {

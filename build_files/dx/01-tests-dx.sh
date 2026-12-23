@@ -35,7 +35,6 @@ rpm -q mkisofs >/dev/null && false
 grep -q "^\[Flatpak Preinstall org.gnome.Builder\]$" /usr/share/flatpak/preinstall.d/amethystora-dx.preinstall
 
 IMPORTANT_UNITS=(
-    docker.socket
     podman.socket
     virtqemud.socket
 )
@@ -46,6 +45,13 @@ for unit in "${IMPORTANT_UNITS[@]}"; do
         exit 1
     fi
 done
+
+# Docker's socket is off until `ame dev docker on` (amethystora-docker-socket), and the update keeps it on for a
+# machine whose docker group has a member (test-docker-socket.sh)
+[[ "$(systemctl is-enabled docker.socket 2>/dev/null)" == disabled ]] || { echo "docker.socket is not disabled"; exit 1; }
+test -x /usr/libexec/amethystora-docker-socket
+test -x /usr/share/amethystora/system-setup.hooks.d/35-docker-socket.sh
+bash /ctx/build_files/shared/test-docker-socket.sh
 
 for unit in virtqemud.service virtlxcd.service virtvboxd.service virtxend.service; do
     if systemctl is-enabled "$unit" 2>/dev/null | grep -q "^enabled$"; then
@@ -77,6 +83,26 @@ fi
 # `ame security drill` against a stand-in machine with the real watcher, and `ame security coverage` against its table
 bash /ctx/build_files/shared/test-coverage.sh /usr
 bash /ctx/build_files/shared/test-drill.sh /usr
+
+# Check this download (ame security verify): its refusals and what it may send, against real signatures and stand-ins; the
+# fetched cosign's manifest is one amethystora-fetch reads
+test -x /usr/libexec/amethystora-verify
+test -x /usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh
+grep -q 'amethystora-dx-only "ame security verify"' /usr/share/amethystora/just/security.just
+jq -e '.name == "cosign" and .kind == "binary" and (.sha256 | test("^[0-9a-f]{64}$")) and (.url | startswith("https://"))' /usr/share/amethystora/fetch/cosign.json >/dev/null
+bash /ctx/build_files/shared/test-sec-verify.sh
+
+# The test browser (ame security test-browser): a throwaway profile with the proxy and its authority, and nothing else
+command -v certutil firefox >/dev/null
+grep -q 'amethystora-dx-only "ame security test-browser"' /usr/share/amethystora/just/security.just
+bash /ctx/build_files/shared/test-sec-browser.sh
+
+# The security lab (ame lab): its template and fetch manifest pin one image by digest; its scope refusals, the rules a
+# room gets and that a room which cannot hold them is torn down, with a stand-in podman (the VM suite proves the room)
+test -x /usr/libexec/amethystora-lab
+command -v nft ip nsenter >/dev/null
+grep -q '^mod lab$' /usr/share/amethystora/just/00-entry.just
+bash /ctx/build_files/shared/test-sec-lab.sh
 
 # Every setuid, setgid and file-capability program of the image is named below. A package that brings another one
 # is said in the build until somebody has looked at what it gives and added it here.

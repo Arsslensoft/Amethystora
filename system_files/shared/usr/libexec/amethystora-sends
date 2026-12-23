@@ -167,6 +167,8 @@ fi
 
 if switch_on time; then
     CLOCK="$(gettext "The clock is set from time servers that prove who they are (NTS), and from no server a network suggests.")"
+elif switch_on network-time; then
+    CLOCK="$(gettext "The clock is set from 2.fedora.pool.ntp.org, in plain NTP, and from no server a network suggests.")"
 else
     CLOCK="$(gettext "The clock is set from 2.fedora.pool.ntp.org and from the time servers each network names, in plain NTP.")"
 fi
@@ -193,11 +195,39 @@ if [[ -x /usr/libexec/amethystora-try-image ]]; then
         "ame system try-image"
 fi
 
+# --- The local network -----------------------------------------------------------------------------------------
+
+if switch_on short-names; then SHORT=on; else SHORT=off; fi
+row short-names "${SHORT}" "$(gettext "Short names on the local network")" \
+    "$(gettext "Looking up a name without a dot asks every device on the network for it (LLMNR).")" \
+    "ame security short-names" \
+    "$(gettext "Without it, names with a dot and .local names are still looked up.")"
+
+# --- Checking a download (developer image), only after a yes each time ----------------------------------------
+
+if [[ -x /usr/libexec/amethystora-verify ]]; then
+    row verify-download off "$(gettext "Checking a download")" \
+        "$(gettext "Only when you say yes in ame security verify: Sigstore's server (tuf-repo-cdn.sigstore.dev) for a signature that has no key, keys.openpgp.org for a GPG key you do not have, or GitHub for a file's attestation. The file itself is never sent, and cosign is downloaded from github.com the first time.")" \
+        ""
+fi
+
+# --- The security lab (developer image), only after a yes, and what its tools are made to send --------------------
+
+if [[ -x /usr/libexec/amethystora-lab ]]; then
+    row security-lab off "$(gettext "The security lab")" \
+        "$(gettext "Only when you say yes in ame lab: Kali Linux's image from Docker Hub (registry-1.docker.io), and its tools from Kali Linux's package mirrors (http.kali.org), which see your address. The tools in an engagement room reach the addresses of its scope, and nothing else.")" \
+        ""
+fi
+
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
 if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then BREW=off; else BREW=on; fi
 row homebrew-analytics "${BREW}" "$(gettext "Homebrew's analytics")" \
     "$(gettext "Homebrew would send the commands you run and the packages you install to analytics.brew.sh. They are off for every account.")" ""
+
+row known-hosts-check off "$(gettext "Checking a code host's SSH keys")" \
+    "$(gettext "Only when you run it, the code host is asked for its SSH keys, and its published keys are fetched over HTTPS. Nothing about you or this machine is sent.")" \
+    "ame security known-hosts check"
 
 # Only where Tailscale was turned on or the machine had joined a tailnet
 if /usr/libexec/amethystora-tailscale wanted 2>/dev/null; then

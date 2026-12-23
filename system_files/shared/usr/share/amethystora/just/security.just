@@ -1135,6 +1135,31 @@ flatpak-password ACTION="":
 plugin-approval ACTION="":
     @/usr/libexec/amethystora-hardening ask plugin-approval "${1:-}"
 
+# Name lookups without a dot over LLMNR, which any device on the network may answer (off unless you turn it on)
+[positional-arguments]
+short-names ACTION="":
+    @/usr/libexec/amethystora-hardening ask short-names "${1:-}"
+
+# Whether a network's own time servers set the clock too: `ignore` (the image's way) or `use`
+[positional-arguments]
+network-time ACTION="":
+    @/usr/libexec/amethystora-hardening ask network-time "${1:-}"
+
+# The code hosts' published SSH keys; `check HOST` compares a host's keys with the ones it publishes now
+[positional-arguments]
+known-hosts ACTION="" HOST="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    if [[ "${1:-}" == check ]]; then
+        exec /usr/libexec/amethystora-known-hosts-check "${@:2:1}"
+    fi
+    exec /usr/libexec/amethystora-hardening ask known-hosts "${1:-}"
+
+# A network adapter plugged in while every screen is locked waits for the unlock
+[positional-arguments]
+adapter-hold ACTION="":
+    @/usr/libexec/amethystora-hardening ask adapter-hold "${1:-}"
+
 # Nothing started from /tmp, /var/tmp or /dev/shm
 [positional-arguments]
 noexec-temp ACTION="":
@@ -2484,6 +2509,22 @@ while-away ACTION="":
     [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
     [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
     exec ame security settings while-away "${1:-}"
+
+# Check a download against the checksum and signature beside it (developer image): FILE, with --sha256 VALUE, --key FILE, --repo OWNER/NAME or --fetch-key
+[positional-arguments]
+verify *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-verify ]] || exec /usr/libexec/amethystora-dx-only "ame security verify"
+    exec /usr/libexec/amethystora-verify "$@"
+
+# A Firefox with a throwaway profile for testing (developer image): --proxy HOST:PORT, --ca FILE for the proxy's authority, --keep
+[positional-arguments]
+test-browser *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
+    exec /usr/libexec/amethystora-test-browser "$@"
 
 # Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --closed, --wireshark
 [no-cd]

@@ -732,7 +732,7 @@ kill "${REACHED}" 2>/dev/null || true
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "injection")')"
 jq -se --arg text "/var/tmp/watch-attach attached to ${REACHED_EXE} (process ${REACHED}), as 4500" \
     --arg allow "/var/tmp/watch-attach ${REACHED_EXE}" 'length == 1 and .[0].level == "normal"
-    and .[0].tactic == "Defense Evasion" and .[0].text == $text and .[0].allow == $allow' <<<"${FOUND}" >/dev/null ||
+    and .[0].tactic == "Stealth" and .[0].text == $text and .[0].allow == $allow' <<<"${FOUND}" >/dev/null ||
     fail "an attach from the audit rules: ${FOUND}"
 echo "INJECTION=off" >>"${AMETHYSTORA_SECURITY_CONF}"
 
@@ -917,6 +917,20 @@ STEP=660
 before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run with a program's own temporary file failed"
 tail -n +"$((before + 1))" "${HISTORY}" | grep -q '"key":"chains"' && fail "a program's own temporary file made a chain"
+: >"${R}/var/lib/amethystora/security/chain-window"
+: >"${R}/var/lib/amethystora/security/chains-said"
+# Steps recorded before ATT&CK v19 carry the old tactic: read as the new names, Stealth and Defense Impairment
+# together still one step, as Defense Evasion was
+at="$(date +%s)"
+printf '{"time":%s,"account":"old-a","tactic":"Defense Evasion","key":"%s"}\n' "${at}" injection "${at}" hardening \
+    >"${R}/var/lib/amethystora/security/chain-window"
+printf '{"time":%s,"account":"old-b","tactic":"%s","key":"%s"}\n' "${at}" "Defense Evasion" hardening \
+    "${at}" "Credential Access" credentials >>"${R}/var/lib/amethystora/security/chain-window"
+before="$(wc -l <"${HISTORY}")"
+timeout 120 "${WATCH}" >/dev/null || fail "the run with steps under the old name failed"
+FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "chains")')"
+jq -se 'length == 1 and .[0].account == "old-b" and (.[0].text | test("Defense Impairment .hardening.") and (test("Defense Evasion") | not))' \
+    <<<"${FOUND}" >/dev/null || fail "steps recorded under Defense Evasion: ${FOUND}"
 : >"${R}/var/lib/amethystora/security/chain-window"
 : >"${R}/var/lib/amethystora/security/chains-said"
 STEP=690
@@ -1237,10 +1251,10 @@ before="$(wc -l <"${HISTORY}")"
 timeout 120 "${WATCH}" >/dev/null || fail "the run reading the sensor's injection failed"
 FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "injection")')"
 jq -se 'length == 8
-    and any(.[]; .level == "normal" and .tactic == "Defense Evasion" and .allow == "/var/tmp/watch-inject /usr/bin/gnome-keyring-daemon"
+    and any(.[]; .level == "normal" and .tactic == "Stealth" and .allow == "/var/tmp/watch-inject /usr/bin/gnome-keyring-daemon"
         and .text == "/var/tmp/watch-inject wrote into the memory of /usr/bin/gnome-keyring-daemon (process 4242), as 4500")
     and any(.[]; .level == "normal" and .tactic == "Credential Access" and .text == "/var/tmp/watch-dump read the memory of /usr/bin/firefox (process 4243), as 4500")
-    and any(.[]; .level == "normal" and .tactic == "Defense Evasion"
+    and any(.[]; .level == "normal" and .tactic == "Stealth"
         and .text == "/var/tmp/watch-attach tried to reach into /usr/bin/sleep (process 4244) and the kernel refused it, as 4500")
     and any(.[]; .level == "normal" and .tactic == "Credential Access" and (.text | startswith("/var/tmp/watch-peek read the memory of /usr/bin/cat")))
     and any(.[]; .level == "quiet" and (.text | startswith("/opt/watch-app/crashpad_handler attached to /opt/watch-app/app")))
@@ -1335,11 +1349,11 @@ for want in "runs from a folder where downloads and temporary files land: ${P}/d
     grep -qF -- "${want}" <<<"${FOUND}" || fail "what runs: \"${want}\" was not found in ${FOUND}"
 done
 grep -qE 'gamemode|MangoHud|gstreamer' <<<"${FOUND}" && fail "a library under /usr was said: ${FOUND}"
-jq -se 'any(.[]; (.text | test("kernel thread")) and .level == "critical" and .tactic == "Defense Evasion")
+jq -se 'any(.[]; (.text | test("kernel thread")) and .level == "critical" and .tactic == "Stealth")
     and any(.[]; (.text | test("/allowed/sleep")) and .level == "quiet")
     and any(.[]; (.text | test("AI agent")) and .allow == "/var/tmp/claude")
     and any(.[]; (.text | test("memory alone")) and .level == "normal")
-    and any(.[]; (.text | test("inject.so")) and .level == "normal" and .tactic == "Defense Evasion" and .allow == "'"${P}"'/inject.so")
+    and any(.[]; (.text | test("inject.so")) and .level == "normal" and .tactic == "Stealth" and .allow == "'"${P}"'/inject.so")
     and any(.[]; (.text | test("x.so .LD_PRELOAD.")) and .level == "normal" and .tactic == "Persistence" and .account == "alice"
         and .allow == "LD_PRELOAD /var/home/alice/.cache/x.so")
     and any(.[]; (.text | test("allowed.so .LD_AUDIT.")) and .level == "quiet")
