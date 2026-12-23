@@ -61,6 +61,7 @@ integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
 integration	bash $CTX/build_files/shared/test-agent-profiles-hook.sh
 integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
 integration	bash $CTX/build_files/shared/test-agent-text.sh
+integration	bash $CTX/build_files/shared/test-closed-run.sh
 integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
 integration	bash $CTX/build_files/shared/test-backup-other.sh

@@ -20,6 +20,10 @@ use serde_json::{Value, json};
 use crate::agents::{self, AgentPaths, Map, Table, Way, DEFAULT};
 use crate::policy;
 
+/// The closed run (`amethystora-closed-run`): this recipe, with a network of its own, a capture and a trace
+#[path = "closed_run.rs"]
+pub mod closed;
+
 pub const BWRAP: &str = "/usr/bin/bwrap";
 /// The filter build-apps.sh writes with libseccomp (seccomp/gen.c's agent mode): typing into the terminal, the kernel's
 /// keyring, BPF and perf refused; namespaces of the agent's own allowed

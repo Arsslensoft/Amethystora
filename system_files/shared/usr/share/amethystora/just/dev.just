@@ -16,3 +16,11 @@ ports *ARGS:
 [positional-arguments]
 gpu *ARGS:
     @/usr/libexec/amethystora-gpu-compute "$@"
+
+# Run COMMAND held: its folder writable, your keys and logins hidden, no network unless you say --net list, open or slow:NAME (developer image)
+[no-cd]
+[positional-arguments]
+run-closed *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-run-closed ]] || exec /usr/libexec/amethystora-dx-only "ame dev run-closed"
+    exec /usr/libexec/amethystora-dev-run-closed "$@"
