@@ -80,7 +80,13 @@ exit 0
 EOF
 chmod +x "${ROOT}/libexec/amethystora-fetch"
 state() { echo "${XDG_DATA_HOME}/amethystora/vm/$1"; }
-gone() { ! kill -0 "$(cat "${SAYS}/$1.pid" 2>/dev/null || echo 999999)" 2>/dev/null; }
+# Within a few seconds: the helpers end on their own once the machine has
+gone() {
+    local pid wait
+    pid="$(cat "${SAYS}/$1.pid" 2>/dev/null || echo 999999)"
+    for ((wait = 0; wait < 50; wait++)); do kill -0 "${pid}" 2>/dev/null || return 0; sleep 0.1; done
+    return 1
+}
 qemu_line() { grep '^qemu-system-x86_64 ' "${CALLS}" | tail -n1; }
 
 # --- new ------------------------------------------------------------------------------------------------------------
