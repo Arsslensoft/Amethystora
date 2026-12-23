@@ -106,6 +106,8 @@ integration	bash $CTX/build_files/shared/test-image-policy.sh
 integration	bash $CTX/build_files/shared/test-ips-modify.sh
 integration	bash $CTX/build_files/shared/test-kits.sh
 integration	bash $CTX/build_files/shared/test-lab-devices.sh
+integration	bash $CTX/build_files/shared/test-net-guard.sh
+integration	bash $CTX/build_files/shared/test-net-response.sh
 integration	bash $CTX/build_files/shared/test-levels.sh "$UI/modules/pill/levels.js"
 integration	bash $CTX/build_files/shared/test-locked-poweroff.sh
 integration	bash $CTX/build_files/shared/test-mirror.sh

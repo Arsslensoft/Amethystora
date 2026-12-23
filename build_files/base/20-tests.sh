@@ -5837,9 +5837,23 @@ done
 # key off, the prevention switches and accepted checks, against stand-ins.
 for unit in amethystora-security-watch amethystora-clamav-scan amethystora-clamav-onaccess amethystora-lynis-audit \
     amethystora-audit-rules amethystora-security-realtime amethystora-ips amethystora-ips-rules amethystora-signed-updates \
-    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity; do
+    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity \
+    amethystora-net-guard amethystora-security-watch-net; do
     grep -q "^ExecCondition=" "/usr/lib/systemd/system/${unit}.service"
 done
+# The network guard: off as the image ships it, its units skipped while every network key is off, and what it changes
+# only by the fixed verbs of its apply helper
+for unit in amethystora-net-guard amethystora-security-watch-net; do
+    grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --any NET_TWIN " "/usr/lib/systemd/system/${unit}.service"
+done
+for helper in net-guard net-guard-apply net-guard-notice net-guard-ask network; do
+    test -x "/usr/libexec/amethystora-${helper}"
+done
+for verb in disconnect reconnect restore expected; do
+    test -x "/usr/lib/amethystora/net-guard/verbs/${verb}"
+done
+bash /ctx/build_files/shared/test-net-response.sh
+bash /ctx/build_files/shared/test-net-guard.sh
 grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is APP_INTEGRITY on$" \
     /usr/lib/systemd/system/amethystora-integrity.service
 for unit in auditd.service audit-rules.service clamav-freshclam.service clamav-freshclam-once.service clamd@.service; do
