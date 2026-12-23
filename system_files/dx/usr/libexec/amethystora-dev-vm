@@ -343,7 +343,11 @@ def start(name, options):
     held = lock(name)
     if held is None:
         fail(_("{name} is running already.").format(name=name))
-    share = share_folder(options["--share-ro"]) if "--share-ro" in options else config["share"]
+    # Checked again at each start: a folder that has since become a link (a checkout can do that) may name a hidden one now
+    asked = options.get("--share-ro") or config["share"]
+    share = share_folder(asked) if asked else ""
+    if "--share-ro" not in options and share != config["share"]:
+        fail(_("{path} is not the folder it was when the machine was made, so it is not shared.").format(path=config["share"]))
     if share and "," in share:
         fail(_("A folder with a comma in its name cannot be shared."))
     network = config["network"] and "--no-network" not in options

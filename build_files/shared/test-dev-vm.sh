@@ -120,6 +120,15 @@ gone virtiofsd || fail "virtiofsd outlives the machine"
 grep -q '^passt' "${CALLS}" && fail "passt with --no-network"
 [[ "$(qemu_line)" != *"netdev"* && "$(qemu_line)" != *"virtio-net"* ]] || fail "a network card with --no-network"
 
+# A shared folder that has since become a link to somewhere else is not followed
+mv "${HOME}/project" "${HOME}/project.old"
+ln -s "${HOME}/.ssh" "${HOME}/project"
+: >"${CALLS}"
+"${VM}" start fedora >/dev/null 2>&1 && fail "a shared folder turned into a link is shared"
+grep -q '^qemu-system\|^virtiofsd' "${CALLS}" && fail "and something was started for it"
+rm "${HOME}/project"
+mv "${HOME}/project.old" "${HOME}/project"
+
 # While it runs it cannot be started again or removed, and stop says so when it does not answer
 echo 4 >"${SAYS}/qemu-sleep"
 "${VM}" start raw >/dev/null 2>&1 &
