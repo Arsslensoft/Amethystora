@@ -7,12 +7,19 @@
 set -euo pipefail
 
 HELPER="${1:-/usr/libexec/amethystora-evidence-record}"
+# `ame` runs a recipe in the folder of the recipes unless it says no-cd: the files a person names are in theirs
+RECIPES="$(dirname "$0")/../../system_files/shared/usr/share/amethystora/just/security.just"
+[ -r "${RECIPES}" ] || RECIPES=/usr/share/amethystora/just/security.just
+for recipe in record; do
+    awk -v recipe="${recipe}" '/^\[no-cd\]$/ { found = 1 } $1 == recipe { exit !found } /^$/ { found = 0 }' "${RECIPES}" ||
+        { echo "test-evidence-record: the recipe ${recipe} does not start in the folder of the person" >&2; exit 1; }
+done
 T="$(realpath "$(mktemp -d)")"
 AGENT=""
 trap '[[ -z "${AGENT}" ]] || kill "${AGENT}" 2>/dev/null || true; rm -rf "${T}"' EXIT
 fail() { echo "test-evidence-record: $*" >&2; exit 1; }
 export HOME="${T}" XDG_DATA_HOME="${T}/data" XDG_CONFIG_HOME="${T}/config"
-unset AMETHYSTORA_RECORD
+unset AMETHYSTORA_RECORD AMETHYSTORA_GREETED
 RECORDS="${XDG_DATA_HOME}/amethystora/records"
 
 eval "$(ssh-agent -s -a "${T}/agent.sock")" >/dev/null
@@ -35,11 +42,13 @@ fi
 
 # A recording of a real terminal, ended from inside it
 STARTED="${SECONDS}"
-printf 'echo words-of-the-test\n%q stop\nsleep 20\n' "${HELPER}" |
+printf 'echo words-of-the-test\necho greeted=$AMETHYSTORA_GREETED\nsh -c "%q stop; sleep 1; echo after-stop-$((1+1))"\nsleep 20\n' "${HELPER}" |
     SHELL=/usr/bin/bash timeout 60 script -qc "${HELPER} start case-1" /dev/null >"${T}/out" 2>&1 || fail "the recording: $(cat "${T}/out")"
 ((SECONDS - STARTED < 15)) || fail "stop did not end the recording"
 [[ "$(stat -c %a "${RECORDS}/case-1")" == 700 ]] || fail "the record is not private"
 grep -q words-of-the-test "${RECORDS}/case-1/sessions/1.log" || fail "the output was not recorded"
+grep -q greeted=1 "${RECORDS}/case-1/sessions/1.log" || fail "the recorded shell greets, which swallows what is typed early"
+grep -q after-stop-2 "${RECORDS}/case-1/sessions/1.log" || fail "the command that stopped the recording was killed by it"
 [[ ! -e "${RECORDS}/case-1/recording" ]] || fail "still marked as recording"
 [[ "$("${HELPER}" verify case-1)" == *Signed* ]] || fail "a fresh record does not check out: $("${HELPER}" verify case-1)"
 ssh-keygen -Y check-novalidate -n amethystora-record -s "${RECORDS}/case-1/head.sig" <"${RECORDS}/case-1/head" >/dev/null || fail "the signature"

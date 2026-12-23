@@ -55,6 +55,7 @@ replay *ARGS:
 tools ACTION="list" *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-tools ]] || exec /usr/libexec/amethystora-dx-only "ame dev tools"; exec /usr/libexec/amethystora-dev-tools "${1:-list}" "${@:2}"
 # A project's dependencies with known holes (developer image): reads the lock files under DIR (here by default) against OSV's lists, downloaded whole, with nothing about the project sent. refresh [now|weekly|off] renews the lists; --json for a program
+[no-cd]
 [positional-arguments]
 audit *ARGS:
     #!/usr/bin/bash

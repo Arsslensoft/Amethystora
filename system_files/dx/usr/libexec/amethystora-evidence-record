@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import select
 import shutil
 import signal
 import subprocess
@@ -219,7 +220,9 @@ def start(name):
     log, timing, history = (f"sessions/{number}.{ext}" for ext in ("log", "timing", "history"))
     record.add("start")
     print(_("Recording into {name}. Leave the shell, or run ame security record stop, to end it.").format(name=name))
-    environment = dict(os.environ, AMETHYSTORA_RECORD=name, HISTFILE=os.path.join(record.path, history), HISTCONTROL="ignorespace")
+    # No greeting in the recorded shell: it is not the person's work, and it asks the terminal questions that swallow
+    # what is typed before its prompt
+    environment = dict(os.environ, AMETHYSTORA_RECORD=name, AMETHYSTORA_GREETED="1", HISTFILE=os.path.join(record.path, history), HISTCONTROL="ignorespace")
     process = subprocess.Popen(["script", "--quiet", "--flush", "--output-limit", "200MiB", "--log-out", os.path.join(record.path, log),
                                 "--log-timing", os.path.join(record.path, timing)], env=environment)
     pidfile = os.path.join(record.path, "recording")
@@ -258,6 +261,47 @@ def running(record):
     return pid, pidfd
 
 
+def parent_of(pid):
+    with open(f"/proc/{pid}/stat", "rb") as handle:
+        return int(handle.read().rpartition(b")")[2].split()[1])
+
+
+def command_under(shell):
+    """The shell's child this command runs in (ame and its recipe, or this program itself), or None."""
+    pid = os.getpid()
+    try:
+        while pid > 1:
+            above = parent_of(pid)
+            if above == shell:
+                return pid
+            pid = above
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def hang_up(shell, pidfd):
+    """Hangs the recorded shell up once this command is over: a shell hung up passes it on to the command it is running,
+    which would then be recorded as killed."""
+    command = command_under(shell)
+    if command:
+        waited = os.pidfd_open(command)
+        if os.fork():
+            return
+        # Apart from the shell's jobs and off the terminal, waiting on the command's own descriptor
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for stream in (0, 1, 2):
+            os.dup2(null, stream)
+        select.select([waited], [], [], 60)
+    try:
+        signal.pidfd_send_signal(pidfd, signal.SIGHUP)
+    except ProcessLookupError:
+        pass
+    if command:
+        os._exit(0)
+
+
 def stop():
     record = current()
     found = running(record)
@@ -274,8 +318,7 @@ def stop():
         signal.pidfd_send_signal(pidfd, signal.SIGTERM)
     for child in children:
         try:
-            shell = os.pidfd_open(child)
-            signal.pidfd_send_signal(shell, signal.SIGHUP)
+            hang_up(child, os.pidfd_open(child))
         except ProcessLookupError:
             continue
     return 0
