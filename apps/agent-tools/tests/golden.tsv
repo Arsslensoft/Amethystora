@@ -81,6 +81,7 @@ change the network protection setting	setting/NETWORK|manual/network-security#ne
 change the window layout setting	control/layout|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
 what is amethystora-restore	helper/amethystora-restore|playbook/backups#*|manual/backups*|skill/amethystora/updates#earlier-versions-of-the-users-files
 xbox wireless adapter does not work	manual/devices#game-controllers|manual/devices#microsofts-wireless-adapter|playbook/device-does-nothing#*
+ask before apps connect	manual/outbound*|ame/security/ask-before-connect|setting/CONNECT_ASK
 broadcom wifi card has no driver	manual/wireless#wi-fi
 firewire audio interface not detected	manual/devices#sound-cards|knowledge/by-design#firewire-does-not-load|playbook/no-sound#*
 which nvidia image for a gtx 1060	manual/hardware#graphics|playbook/nvidia#*

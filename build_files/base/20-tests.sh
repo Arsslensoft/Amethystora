@@ -5967,6 +5967,18 @@ suricata -T -c "${IPS_CONFIG}" -S "${IPS_TEST}/test.rules" -l "${IPS_TEST}" \
 rm -rf "${IPS_TEST}"
 # Only block cuts anything off: while watching, a rule a source ships as drop or reject alerts (modify-watch.conf)
 bash /ctx/build_files/shared/test-ips-modify.sh
+
+# Ask before connect: its daemon, unit, table and shell part, off until CONNECT_ASK says otherwise
+test -x /usr/libexec/amethystora-outbound
+systemctl is-enabled --quiet amethystora-outbound.service
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-outbound.service
+[[ "$(/usr/libexec/amethystora-security-config CONNECT_ASK)" == off ]]
+grep -q "^ask-before-connect " /usr/share/amethystora/just/security.just
+bash /ctx/build_files/shared/test-outbound.sh
+# The shell's part: nothing waits in the shell's thread, and no name from the network is read as markup
+[[ -z "$(grep -nE '[a-z0-9]_sync\(|file_get_contents|file_test|query_exists|wait_check\(|use_markup = true' /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js)" ]]
+grep -qx "    \['outbound', Outbound\]," /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/extension.js
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-outbound-model.mjs
 for dir in "lib/suricata 2770" "log/suricata 0750"; do
     grep -q "^d /var/${dir} suricata suricata " /usr/lib/tmpfiles.d/amethystora-security.conf
 done

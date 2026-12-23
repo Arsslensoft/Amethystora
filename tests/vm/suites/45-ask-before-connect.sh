@@ -66,7 +66,8 @@ client() {
     shift
     user_bus setsid -w systemd-run --user --scope --quiet --collect --unit="${unit}" -- "$@"
 }
-fetch() { client "app-gnome-${APP}-$RANDOM.scope" curl -s -o /dev/null -m "${1:-60}" "http://${SERVER}:8000/"; }
+# reach SECONDS: one connection from the app, each in a scope of its own as GNOME starts them
+reach() { client "app-gnome-${APP}-${RANDOM}${RANDOM}.scope" curl -s -o /dev/null -m "${1:-60}" "http://${SERVER}:8000/"; }
 turn() {
     "${CONFIG}" set CONNECT_ASK "$1" >/dev/null
     systemctl restart "${UNIT}"
@@ -107,3 +108,138 @@ for port in range(9400, 9450):
 times.sort()
 print(f'median connect {times[len(times) // 2] * 1000:.2f} ms, worst {times[-1] * 1000:.2f} ms')
 time.sleep(5)
+EOF
+client "app-gnome-${APP}-1.scope" python3 "${WORK}/many.py" "${SERVER}" >"${WORK}/times" 2>&1
+sleep 12
+mine >"${WORK}/list.json"
+count() { jq "[.records[] | select(.port >= $1 and .port < $2 and (.key | startswith(\"app:${APP}:\")))] | length" "${WORK}/list.json"; }
+tcp="$(count 9000 9200)" udp="$(count 9200 9400)" fired="$(count 9400 9450)"
+if [[ "${tcp}" == 200 && "${udp}" == 200 ]]; then
+    ok "spike 20: every TCP (200) and open UDP (200) first packet tied to its app; sent-and-closed datagrams tied: ${fired}/50; $(cat "${WORK}/times")"
+else
+    not_ok "spike 20: ${tcp}/200 TCP and ${udp}/200 UDP first packets tied to the app (the feature stops at watch)" \
+        "$(jq -c '[.records[] | {name, port, key}] | .[0:10]' "${WORK}/list.json")" "$(cat "${WORK}/times")"
+fi
+client "kitty-vmlab-1.scope" curl -s -o /dev/null -m 10 "http://${SERVER}:8000/"
+sleep 12
+if mine | jq -e 'any(.records[]; .port == 8000 and (.key | startswith("program:")))' >/dev/null; then
+    ok "a program in a terminal's scope is recorded as a program"
+else
+    not_ok "the terminal's program was not recorded as one" "$(mine | jq -c '.records[] | select(.port == 8000)')"
+fi
+if runuser -u nobody -- "${PROGRAM}" list | jq -e '.records == []' >/dev/null; then
+    ok "another account reads none of it"
+else
+    not_ok "another account read the records"
+fi
+if ! journalctl -u "${UNIT}" --no-pager | grep -q "${SERVER}"; then ok "no address in the journal"; else not_ok "an address is in the journal"; fi
+
+# --- Ask ----------------------------------------------------------------------------------------------------------
+forget_all() { SUDO_UID="${UID_TEST}" "${PROGRAM}" forget --all; }
+ev() {
+    user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" |
+        sed -E -e "s/^\(true, '(.*)'\)\$/\1/" -e 's/^"(.*)"$/\1/'
+}
+module="Main.extensionManager.lookup('${UUID}').stateObj.modules.get('outbound')"
+forget_all
+install -d -o "${TEST_USER}" -g "${TEST_USER}" "${HOME_DIR}/.local/share/gnome-shell/extensions/vmlab-eval@lab"
+cat >"${HOME_DIR}/.local/share/gnome-shell/extensions/vmlab-eval@lab/metadata.json" <<'EOF'
+{"uuid": "vmlab-eval@lab", "name": "VM lab", "description": "The lab's Eval", "shell-version": ["49", "50", "51"]}
+EOF
+cat >"${HOME_DIR}/.local/share/gnome-shell/extensions/vmlab-eval@lab/extension.js" <<'EOF'
+export default class { enable() { global.context.unsafe_mode = true; } disable() {} }
+EOF
+chown -R "${TEST_USER}:" "${HOME_DIR}/.local/share/gnome-shell"
+enabled="$(user_bus gsettings get org.gnome.shell enabled-extensions)"
+[[ ${enabled} == *vmlab-eval@lab* ]] || user_bus gsettings set org.gnome.shell enabled-extensions "${enabled%]*}, 'vmlab-eval@lab']"
+loginctl unlock-sessions
+systemctl restart gdm
+module_ready() { [[ "$(ev "typeof ${module}")" == object ]]; }
+if ! wait_for 240 has_session || ! wait_for 120 module_ready; then
+    not_ok "Amethystora UI's part of ask before connect did not start in the session"
+    finish
+fi
+sleep 10
+turn ask
+connected() { [[ "$(ev "${module}.state().connected")" == true ]]; }
+asked() { [[ "$(ev "${module}.state().questions.length")" -ge 1 ]]; }
+answer() { ev "${module}._answer(${module}._questions[0], '$1')" >/dev/null; }
+# A fresh start with nothing remembered and the shell listening
+again() {
+    forget_all
+    turn ask
+    wait_for 30 connected
+}
+if wait_for 30 connected; then ok "the shell listens"; else not_ok "the shell did not connect"; finish; fi
+
+start=${SECONDS}
+reach 60 &
+held=$!
+if wait_for 10 asked && kill -0 "${held}" 2>/dev/null; then
+    ok "an app's first connection waits and is asked about: $(ev "${module}.text")"
+else
+    not_ok "nothing was asked"
+fi
+answer once
+if wait "${held}" && ((SECONDS - start < 25)); then ok "Allow once lets it through"; else not_ok "allowing did not let it through"; fi
+
+again
+start=${SECONDS}
+reach 60 &
+held=$!
+wait_for 10 asked
+answer block
+if ! wait "${held}" && ((SECONDS - start < 25)); then ok "Block refuses it"; else not_ok "a blocked connection went through, or hung"; fi
+if ! reach 5; then ok "and refuses the next one without asking"; else not_ok "the next connection of a blocked app went through"; fi
+
+# A hundred while the card shows: every one passes or is answered, none is lost
+again
+pids=()
+for _ in $(seq 100); do
+    reach 90 &
+    pids+=($!)
+done
+wait_for 15 asked
+sleep 3
+answer once
+failed=0
+for pid in "${pids[@]}"; do wait "${pid}" || failed=$((failed + 1)); done
+if ((failed == 0)); then ok "a hundred connections while the card shows all go through"; else not_ok "${failed} of 100 connections failed"; fi
+
+again
+start=${SECONDS}
+if reach 90; then
+    took=$((SECONDS - start))
+    if ((took >= 28 && took <= 45)); then ok "unanswered, it connects after 30 s (${took} s)"; else not_ok "unanswered it took ${took} s"; fi
+else
+    not_ok "an unanswered connection failed"
+fi
+
+again
+loginctl lock-sessions
+sleep 5
+start=${SECONDS}
+if reach 20 && ((SECONDS - start < 10)); then ok "locked: it connects at once and nothing is asked"; else not_ok "a locked screen held a connection"; fi
+loginctl unlock-sessions
+if wait_for 30 asked; then ok "the question waits for the unlock"; else not_ok "nothing was asked after the unlock"; fi
+
+again
+reach 60 &
+held=$!
+wait_for 10 asked
+start=${SECONDS}
+systemctl kill --signal=KILL "${UNIT}"
+if wait "${held}" && ((SECONDS - start < 20)); then
+    ok "the service killed while a connection waits: it connects ($((SECONDS - start)) s)"
+else
+    not_ok "killing the service cost the connection"
+fi
+
+"${CONFIG}" set CONNECT_ASK off >/dev/null
+systemctl restart "${UNIT}" 2>/dev/null
+if ! nft list table inet amethystora-outbound >/dev/null 2>&1 && ! pgrep -f "${PROGRAM}" >/dev/null; then
+    ok "off again: nothing left"
+else
+    not_ok "off left the table or the process"
+fi
+finish
