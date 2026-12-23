@@ -31,13 +31,17 @@ printf '[core]\n\thooksPath = /tmp/hooks\n' >"${H}/.config/git/more"
 printf 'Host x\n  ProxyCommand nc %%h %%p\n  User bob\nMatch exec "true"\n' >"${H}/.ssh/config"
 printf 'registry=https://example.org\nnode-options=--require /tmp/x.js\n' >"${H}/.npmrc"
 printf '{"publisher":"evil","name":"ext\\u001b[2J","version":"1.0.0"}' >"${H}/.vscode-oss/extensions/evil.ext-1.0.0/package.json"
+# The image's own developer commands write these; only their exact values are quiet
+printf '[hook "amethystora-secrets"]\n\tevent = pre-commit\n\tcommand = /usr/libexec/amethystora-git-secrets\n[hook "amethystora-states"]\n\tevent = post-checkout\n\tcommand = /usr/libexec/amethystora-dev-states hook\n' >>"${H}/.gitconfig"
+printf '[core]\n\tsshCommand = "ssh -o IdentitiesOnly=yes -o '"'"'IdentityAgent=/run/amethystora/vault-ssh.sock'"'"' -i '"'"'%s/.config/git/identities/work.pub'"'"'"\n' "${H}" >>"${H}/.config/git/more"
+printf '[hook "other"]\n\tevent = pre-commit\n\tcommand = /usr/libexec/amethystora-git-secrets; touch %s/ran-git\n' "${T}" >>"${H}/.gitconfig"
 chown -R 4600:4600 "${H}"
 
 OUT="$(as_account dev-hooks)" || fail "dev-hooks failed"
 [[ ! -e "${T}/ran" && ! -e "${T}/ran-git" ]] || fail "reading the hooks ran one"
-jq -se 'length == 8 and (map(.id) | unique | length) == 8 and all(.[]; .text | test("[\u0000-\u001f]") | not)' <<<"${OUT}" >/dev/null ||
+jq -se 'length == 9 and (map(.id) | unique | length) == 9 and all(.[]; .text | test("[\u0000-\u001f]") | not)' <<<"${OUT}" >/dev/null ||
     fail "dev-hooks found: ${OUT}"
-for want in 'runs code at every start of Python: import os' 'sets core.fsmonitor to touch' 'sets core.hookspath to /tmp/hooks' \
+for want in 'runs code at every start of Python: import os' 'sets core.fsmonitor to touch' 'sets core.hookspath to /tmp/hooks' 'sets hook.other.command to' \
     'ProxyCommand nc' 'Match exec' 'node-options=--require' 'An editor extension was added: evil.ext??2J 1.0.0'; do
     grep -qF -- "${want}" <<<"${OUT}" || fail "dev-hooks did not find \"${want}\": ${OUT}"
 done
