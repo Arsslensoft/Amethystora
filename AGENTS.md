@@ -1245,6 +1245,8 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   all holds nothing, a lock state that cannot be read holds nothing (and the report says so), the shell's
   `adapters` module releases a known adapter at unlock with `nmcli`, replugging while unlocked uses it, and
   turning the switch off releases all. `hold-release NAME` is the net guard's verb for it.
+  The list of adapters used (`/var/lib/amethystora/adapter-hold/known`, `ID DAY` a line) holds hardware addresses:
+  0600 in a 0700 folder, dropped a year after last seen, deleted when the switch goes off.
 - **Both rest on `amethystora-pam.cil`**, an SELinux module `08-hardening.sh` installs. Fedora's policy lets
   neither the console's `login` nor `sshd-session` ask accountsservice, so without it `pam_malcontent` fails
   open and a child logs in at any hour; and it labels google-authenticator's new secret file only under a
