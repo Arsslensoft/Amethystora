@@ -18,7 +18,7 @@ It reads the logs and crash reports, changes nothing, and comes back with the ca
 ### The health check
 
 Without the agent, `ame system doctor` runs the same health check it starts from: failed services,
-updates, disk space, memory, crashes, the clock, the driver, backups and pools of disks, each finding with
+updates, disk space, memory, paused apps, crashes, the clock, the driver, backups and pools of disks, each finding with
 what fixes it. It only reads and needs no password. `ame system doctor ID`, with the id a finding named,
 checks that one again after a fix.
 
@@ -68,6 +68,11 @@ and is gone when you close it.
   remove it as any app.
 
 A security setting's line has no Undo: it opens Security.
+
+## The computer freezes
+
+Press `Ctrl+Alt+Shift+Esc`, and wait up to ten seconds. [The computer freezes](common-problems.md#the-computer-freezes) says
+what each press does, and what to do when even that does not answer.
 
 ## An update broke something
 

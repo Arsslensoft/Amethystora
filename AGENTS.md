@@ -302,7 +302,8 @@ only named. **Never a sandbox setting that needs a user namespace** in its unit:
 gives no memory back. Ctrl+Alt+Shift+Esc is systemd-logind's `SecureAttentionKey`, which logind reads itself, so nothing of ours sees a key; it says a held key again and
 again. The steps are `policy.rs` `step`: **the first press ends nothing, and at a locked screen no press does**; a force quit is of the paused program that keeps the memory.
 Measured in 1.5 GB virtual machines with a stand-in desktop: MGLRU's `min_ttl_ms` was no steady help and once killed an app that was not the cause, so it is left alone.
-`kernel.sysrq` is 176, never with 4 or 64: at a locked computer SysRq+R sends the next password to the console behind the desktop, and K, E and I end the lock's guards. Tests: the crate's own, suite `38-freeze-guard.sh`.
+`kernel.sysrq` is 176, never with 4 or 64: at a locked computer SysRq+R sends the next password to the console behind the desktop, and K, E and I end the lock's guards. What is paused is in `state overview` and `state health`
+(the doctor's `paused`), and the agent may resume it but never press the key (`never.rs`). Tests: the crate's own, suite `38-freeze-guard.sh`.
 
 ### Drivers
 

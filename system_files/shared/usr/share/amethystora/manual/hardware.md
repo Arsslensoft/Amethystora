@@ -93,6 +93,9 @@ back when a program needs it. It is compressed quickly as it leaves RAM, and wha
 hour on mains power. On a 4 GB machine holding 3 GB of program data, that took about 420 MB of RAM per GB moved out,
 against 540 MB with quick compression alone, and brought it back sooner than compressing small from the start.
 
+When a program takes all of it, the freeze guard pauses that program before the desktop stops answering:
+[The computer freezes](common-problems.md#the-computer-freezes).
+
 ### The kernel's memory settings
 
 They are left as they are. The values often suggested for zram (`vm.swappiness` at 180, `vm.page-cluster` at 0, and the

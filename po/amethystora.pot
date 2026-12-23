@@ -10898,6 +10898,14 @@ msgid "Update now"
 msgstr ""
 
 #: usr/libexec/amethystora-wrong
+msgid "An app is paused, because the computer had almost stopped answering. Resume lets it go on where it was."
+msgstr ""
+
+#: usr/libexec/amethystora-wrong usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js apps/freeze-guard/src/main.rs
+msgid "Resume"
+msgstr ""
+
+#: usr/libexec/amethystora-wrong
 msgid "The security watcher found something serious in the last day. Security says what."
 msgstr ""
 
@@ -20527,10 +20535,6 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/tile.js
 msgid "Private"
-msgstr ""
-
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js apps/freeze-guard/src/main.rs
-msgid "Resume"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/badges.js

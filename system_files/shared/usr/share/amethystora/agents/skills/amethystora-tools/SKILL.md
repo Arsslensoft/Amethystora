@@ -31,5 +31,5 @@ or running commands.
   `logs` and the playbook, change one thing, then check again with `state health` (or `amethystora-doctor
   --only ID`).
 - Some commands are always refused (the duress feature, loosening security, deleting backups, erasing
-  disks, the agent's own lock): name them for the user to run instead. Security commands are run only
+  disks, the agent's own lock, the rescue key): name them for the user to run instead. Security commands are run only
   when the user asked, and only those that turn protection on.
