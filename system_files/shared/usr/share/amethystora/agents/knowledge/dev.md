@@ -39,7 +39,8 @@ nothing; `--pull` and `--deep` fetch an image and are the person's. The playbook
 window; `new windows --iso FILE` installs a system the person supplies; `open NAME`, `stop NAME`, `remove NAME`, `list
 --json`. Only `list` is yours to run; the rest download, open windows or delete disks: hand the command over with `run`.
 No libvirt and no group: QEMU runs as the person. A shared folder is read-only at `/mnt/share`; the home folder whole and
-hidden folders are refused. The guest reaches the network but not this computer's own services. Closing the window ends
+hidden folders are refused. The guest reaches the network but not this computer's own services, on any of its
+addresses. Closing the window ends
 it. "Cannot start: virtualization is not available" means it is off in the firmware settings. On the base image the
 command answers that it belongs to the developer image.
 

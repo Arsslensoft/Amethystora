@@ -9,7 +9,8 @@ no daemon. Used by `ame dev vm`, by the security lab and by `ame system try-imag
     amethystora-dev-vm list [--json]
 
 Every machine is an overlay on its base disk, which is never written. A shared folder is read-only, by virtiofsd's --readonly. The
-network is passt's, with the guest unable to reach this computer's own services; --no-network gives the guest no network card at all.
+network is passt's, inside a network namespace of its own (pasta's) whose firewall refuses every address this computer has, so that the
+guest cannot reach what this computer serves; --no-network gives the guest no network card at all.
 When the window closes, everything that was started for the machine ends with it.
 
 --from uses a distribution's cloud image (fetched and checked by amethystora-fetch), with a login made for it. --iso installs a system
@@ -18,6 +19,7 @@ you supply (Windows) on an empty disk. AMETHYSTORA_VM_BIN and AMETHYSTORA_LIBEXE
 import ctypes
 import fcntl
 import gettext
+import ipaddress
 import json
 import os
 import re
@@ -29,6 +31,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 _translation = gettext.translation("amethystora", fallback=True)
@@ -44,6 +47,21 @@ DISTRIBUTIONS = ("fedora", "debian", "ubuntu")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
 MEMORY_MB, CORES = 4096, 2
 PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+# Where the namespace's own pasta answers name lookups, for passt to send the guest's on to
+NAMESPACE_DNS = "169.254.1.2"
+# What the guest may not send to, besides this computer's addresses: a multicast or broadcast packet reaches its listeners too.
+# What stays on the namespace's loopback never leaves it, and the refusal itself comes back to passt that way
+NAMESPACE_RULES = """add table inet amethystora
+add set inet amethystora own4 { type ipv4_addr; }
+add set inet amethystora own6 { type ipv6_addr; }
+add chain inet amethystora out { type filter hook output priority 0; }
+add rule inet amethystora out oif lo accept
+add rule inet amethystora out ip daddr @own4 reject
+add rule inet amethystora out ip6 daddr @own6 reject
+add rule inet amethystora out ip daddr { 224.0.0.0/4, 255.255.255.255 } drop
+add rule inet amethystora out icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+add rule inet amethystora out ip6 daddr ff00::/8 drop
+"""
 
 
 def program(name):
@@ -270,8 +288,8 @@ def die_with_us():
     ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0)  # PR_SET_PDEATHSIG
 
 
-def begin(argv):
-    return subprocess.Popen(argv, stdin=subprocess.DEVNULL, preexec_fn=die_with_us)
+def begin(argv, stdin=subprocess.DEVNULL):
+    return subprocess.Popen(argv, stdin=stdin, preexec_fn=die_with_us)
 
 
 def wait_for(path, process, what):
@@ -284,11 +302,81 @@ def wait_for(path, process, what):
     fail(_("{what} did not start.").format(what=what))
 
 
+# No port of the guest's is forwarded in or out, and no address stands for this computer (--map-host-loopback, --map-guest-addr)
+CLOSED = ["--map-host-loopback", "none", "--map-guest-addr", "none", "-t", "none", "-u", "none"]
+
+
+def host_addresses():
+    """Every address this computer has, but loopback's (a namespace has its own), or None when they cannot be listed"""
+    try:
+        done = subprocess.run([program("ip"), "-j", "address", "show"], stdin=subprocess.DEVNULL, capture_output=True, timeout=10, check=True)
+        found = [ipaddress.ip_address(a["local"]) for link in json.loads(done.stdout) for a in link.get("addr_info", []) if "local" in a]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return sorted({str(address) for address in found if not address.is_loopback})
+
+
+def network_command(sock, addresses):
+    """pasta makes the namespace, and inside it this same program closes it and starts passt (inside_network)"""
+    return [program("pasta"), "--config-net", "--foreground", "--quiet", *CLOSED, "-T", "none", "-U", "none",
+            "--dns-forward", NAMESPACE_DNS, "--", sys.executable, "-I", os.path.realpath(__file__), "--inside-network", sock, *addresses]
+
+
 def passt_command(sock):
-    # No address of the guest's reaches this computer (--map-host-loopback none, --map-guest-addr none), no port of it is forwarded in,
-    # and the guest's name lookups go to this computer's resolver through an address of passt's own
-    return [program("passt"), "--foreground", "--one-off", "--quiet", "--socket", sock, "--map-host-loopback", "none",
-            "--map-guest-addr", "none", "--dns", "169.254.1.1", "--dns-forward", "169.254.1.1", "-t", "none", "-u", "none"]
+    # The guest's name lookups go to the namespace's resolver through an address of passt's own
+    return [program("passt"), "--foreground", "--one-off", "--quiet", "--socket", sock, *CLOSED,
+            "--dns", "169.254.1.1", "--dns-forward", "169.254.1.1", "--dns-host", NAMESPACE_DNS]
+
+
+def nft(lines):
+    return subprocess.run([program("nft"), "-f", "-"], input=lines, text=True, timeout=30, check=False).returncode == 0
+
+
+def refuse(addresses):
+    """nft's lines for the addresses, each in the set of its family; anything that is not an address is left out"""
+    lines = ""
+    for text in addresses:
+        try:
+            address = ipaddress.ip_address(text.strip())
+        except ValueError:
+            continue
+        lines += f"add element inet amethystora own{address.version} {{ {address} }}\n"
+    return lines
+
+
+def inside_network(sock, addresses):
+    """Root of the namespace pasta made, and of nothing else: the firewall first, and passt only once it holds. Addresses this
+    computer gets while the machine runs come on stdin, one a line, and its end is the machine's helper gone: passt goes with it (pasta
+    changes user, so the kernel's word of a parent's death does not reach it)"""
+    die_with_us()
+    if not nft(NAMESPACE_RULES + refuse(addresses)):
+        fail(_("The network could not be closed to this computer, so the machine gets none."))
+    # As an account of its own user namespace: passt drops root by itself, which it cannot here, and so it has no way to the rules
+    passt = begin([program("unshare"), "-U", "--map-user=1000", "--map-group=1000", "--", *passt_command(sock)])
+
+    def follow():
+        for line in sys.stdin:
+            nft(refuse([line]))
+        passt.kill()
+
+    threading.Thread(target=follow, daemon=True).start()
+    return passt.wait()
+
+
+def wait_following(machine, network, closed):
+    """The machine's end. Until then an address this computer gets (another Wi-Fi, a VPN) is closed to the guest too, within two seconds"""
+    while True:
+        try:
+            return machine.wait(2 if network else None)
+        except subprocess.TimeoutExpired:
+            new = [address for address in host_addresses() or [] if address not in closed]
+            if new and network.poll() is None:
+                try:
+                    network.stdin.write("".join(address + "\n" for address in new).encode())
+                    network.stdin.flush()
+                    closed.update(new)
+                except OSError:
+                    pass
 
 
 def virtiofsd_command(sock, share):
@@ -361,9 +449,15 @@ def start(name, options):
     with tempfile.TemporaryDirectory(prefix=name + "-", dir=RUNTIME) as run:
         sockets = {"qmp": os.path.join(RUNTIME, name + ".qmp"), "net": os.path.join(run, "net"), "fs": os.path.join(run, "fs")}
         try:
+            link, closed = None, set()
             if network:
-                helpers.append(begin(passt_command(sockets["net"])))
-                wait_for(sockets["net"], helpers[-1], "passt")
+                own = host_addresses()
+                if own is None:
+                    fail(_("This computer's addresses could not be listed, so the machine gets no network."))
+                closed.update(own)
+                link = begin(network_command(sockets["net"], own), stdin=subprocess.PIPE)
+                helpers.append(link)
+                wait_for(sockets["net"], link, "passt")
             if share:
                 helpers.append(begin(virtiofsd_command(sockets["fs"], share)))
                 wait_for(sockets["fs"], helpers[-1], "virtiofsd")
@@ -388,7 +482,7 @@ def start(name, options):
                 say(_("Log in as dev with the password {password}.").format(password=config["password"]))
             if share:
                 say(_("{path} is at /mnt/share inside, read-only.").format(path=share))
-            status = machine.wait()
+            status = wait_following(machine, link, closed)
         finally:
             for process in ([machine] if machine else []) + helpers:
                 if process.poll() is None:
@@ -488,6 +582,9 @@ def main(argv):
         args = [""]
     verb, rest = args[0], args[1:]
     try:
+        # Not for people: what network_command starts inside the namespace
+        if verb == "--inside-network" and rest:
+            return inside_network(rest[0], rest[1:])
         if verb == "list" and rest in ([], ["--json"]):
             listing(bool(rest))
         elif verb == "new" and rest:
