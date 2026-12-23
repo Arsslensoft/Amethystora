@@ -33,14 +33,18 @@ cpu_ms() { echo $(($(systemctl show -p CPUUsageNSec --value "${UNIT}") / 1000000
 
 # --- Off ------------------------------------------------------------------------------------------------------------
 
+# Answered already: what waited to ask stops by itself
 printf 'x\n' >"${ASKED}"
+/usr/libexec/amethystora-net-guard-ask 1000
 "${CONFIG}" profile off >/dev/null
 systemctl restart "${UNIT}" >/dev/null 2>&1
 sleep 5
-if ! pgrep -x amethystora-net >/dev/null && ! systemctl is-active --quiet "${UNIT}"; then
+# The guard by its path: its cut process name is shared with other programs of the image (amethystora-net-hold)
+running="$(pgrep -af '/amethystora-net-guard($| )')"
+if [[ -z "${running}" ]] && ! systemctl is-active --quiet "${UNIT}"; then
     ok "off: no guard runs"
 else
-    not_ok "off: the guard runs" "$(systemctl status "${UNIT}" 2>&1)"
+    not_ok "off: the guard runs" "${running}" "$(systemctl status "${UNIT}" 2>&1)"
 fi
 check "off: no timer of the first question once answered" sh -c '! systemctl list-timers --all | grep -q amethystora-net-guard-ask'
 
