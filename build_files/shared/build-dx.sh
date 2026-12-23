@@ -15,6 +15,7 @@ echo "::endgroup::"
 
 # The developer commands' programs, built in the apps layer and installed in this image alone
 install -Dpm0755 /apps-stage/out/amethystora-dev-names /usr/libexec/amethystora-dev-names
+install -Dpm0755 /apps-stage/out/amethystora-dev-project /usr/libexec/amethystora-dev-project
 
 # Load iptable_nat module for docker-in-docker.
 # See https://github.com/devcontainers/features/issues/1235

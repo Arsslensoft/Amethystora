@@ -1,0 +1,31 @@
+//! amethystora-dev-project: `ame dev open|close`, `ame dev container` and `ame dev ci` (dev-security D3, D12, D16), the developer
+//! image's.
+
+mod ci;
+mod docker;
+mod util;
+
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: amethystora-dev-project ci [...]";
+
+fn main() -> ExitCode {
+    // SAFETY: getuid only reads
+    if unsafe { libc::getuid() } == 0 {
+        eprintln!("This is for your own account: it never runs as root.");
+        return ExitCode::FAILURE;
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let done = match args.first().map(String::as_str) {
+        Some("ci") => ci::run(&args[1..]),
+        Some("ci-filter") => ci::filter_alone(&args[1..]),
+        _ => Err(USAGE.to_string()),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(said) => {
+            eprintln!("{said}");
+            ExitCode::FAILURE
+        }
+    }
+}

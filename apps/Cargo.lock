@@ -161,6 +161,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "amethystora-dev-project"
+version = "1.0.0"
+dependencies = [
+ "amethystora-dev-names",
+ "amethystora-vault-client",
+ "base64",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "amethystora-glass"
 version = "1.0.0"
 dependencies = [

@@ -63,3 +63,12 @@ name *ARGS:
         *:2) exec /usr/libexec/amethystora-dev-names add "$1" "$2" ;;
         *) echo "usage: ame dev name NAME PORT | ame dev name remove NAME"; exit 64 ;;
     esac
+
+# Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give it a password of the vault for this run, --gitlab for the GitLab one
+[no-cd]
+[positional-arguments]
+ci *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev ci"
+    exec /usr/libexec/amethystora-dev-project ci "$@"
