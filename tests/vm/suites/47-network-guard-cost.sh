@@ -105,22 +105,22 @@ echo "# 50 packets a second for three minutes: ${used} ms of processor, $(rss) k
 # --- A router replaced is said --------------------------------------------------------------------------------------
 
 lines="$(wc -l <"${HISTORY}" 2>/dev/null || echo 0)"
-ip -n "${NS}" link set ng1 address 02:00:00:00:66:66
-# The old address answers nothing, the new one says it is the router
+# The router, then another machine claiming its address, then the router again: both answer, which is critical and so
+# starts the watcher's network part at once
 ip netns exec "${NS}" python3 -I - <<'PY'
 import socket, struct, time
 s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
 s.bind(("ng1", 0))
-mac = bytes.fromhex("020000006666")
+own = s.getsockname()[4]
 ip = socket.inet_aton("10.99.0.254")
-arp = struct.pack("!HHBBH6s4s6s4s", 1, 0x800, 6, 4, 2, mac, ip, b"\xff" * 6, ip)
-for _ in range(5):
+for mac in (own, bytes.fromhex("020000006666"), own):
+    arp = struct.pack("!HHBBH6s4s6s4s", 1, 0x800, 6, 4, 2, mac, ip, b"\xff" * 6, ip)
     s.send(b"\xff" * 6 + mac + b"\x08\x06" + arp)
-    time.sleep(1)
+    time.sleep(0.5)
 PY
-said() { tail -n +"$((lines + 1))" "${HISTORY}" | jq -e 'select(.key == "net-router")' >/dev/null 2>&1; }
+said() { tail -n +"$((lines + 1))" "${HISTORY}" | jq -e 'select(.key == "net-router" and .level == "critical")' >/dev/null 2>&1; }
 if wait_for 120 said; then
-    ok "a replaced router is said"
+    ok "a replaced router is said as critical"
     tail -n +"$((lines + 1))" "${HISTORY}" | jq -r 'select(.key == "net-router") | "# \(.level): \(.text)"'
 else
     not_ok "a replaced router is not said" "$(journalctl -u "${UNIT}" -u amethystora-security-watch-net.service -n 30 --no-pager 2>&1)" \
