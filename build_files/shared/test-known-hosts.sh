@@ -97,6 +97,19 @@ CHANGED="$(awk '$1 == "codeberg.org" && $2 == "ssh-ed25519" { print $3 }' "${SHI
 grep -q 'not the one you saved' "${T}/err" || fail "a changed key of one's own host was not said: $(cat "${T}/err")"
 "${HELPER}" new.example ssh-ed25519 "${CHANGED}" HOSTNAME 2>"${T}/err" >/dev/null
 [[ ! -s "${T}/err" ]] || fail "a first connection to a host was said"
+# The same from a file too long for the shell, which grep and ssh-keygen read, with plain names and hashed ones
+said() { "${HELPER}" "$1" ssh-ed25519 "$2" HOSTNAME 2>&1 >/dev/null; }
+for hashed in no yes; do
+    for i in {1..300}; do echo "h${i}.example ssh-ed25519 ${OTHER}"; done >"${HOME}/.ssh/known_hosts"
+    [[ "${hashed}" == no ]] || ssh-keygen -H -f "${HOME}/.ssh/known_hosts" >/dev/null 2>&1
+    rm -f "${HOME}/.ssh/known_hosts.old"
+    [[ -z "$(said h7.example "${OTHER}")" ]] || fail "long file (hashed: ${hashed}): a saved key was said"
+    [[ "$(said h7.example "${CHANGED}")" == *'not the one you saved'* ]] || fail "long file (hashed: ${hashed}): a changed key"
+    [[ -z "$(said new.example "${CHANGED}")" ]] || fail "long file (hashed: ${hashed}): a first connection was said"
+    [[ "$(said github.com "${OTHER}")" == *'not one it publishes'* ]] || fail "long file (hashed: ${hashed}): a shipped host"
+    echo "github.com ssh-ed25519 ${OTHER}" >>"${HOME}/.ssh/known_hosts"
+    [[ -z "$(said github.com "${OTHER}")" ]] || fail "long file (hashed: ${hashed}): a shipped host's saved key was said"
+done
 
 # --- `ame security known-hosts check`, with stand-ins for the host and the page it publishes on --------------
 CHECK="${ROOT}/usr/libexec/amethystora-known-hosts-check"
@@ -130,28 +143,39 @@ for host in evil.example '-oProxyCommand=x' 'github.com; x' ''; do
 done
 rm -f "${HOME}/.ssh/known_hosts" "${HOME}/.ssh/known_hosts.old"
 
-# The plan's limit, 5 ms a call: the best of five rounds of twenty. On a machine so busy or slow that the shell alone
-# takes more than a third of it, the limit is three times the shell, so that the machine is not the helper's fault
+# The plan's limit, 5 ms a call, in processor time, so that a busy machine's waiting is not counted, the best of five
+# rounds of twenty; where the shell alone takes more than a third of it, the limit is three times the shell. Your own
+# host with its key saved costs the same whatever the length of your file, plain names or hashed ones
 best() {
-    local i j start stop low=999999999
+    local i low=999999999 took
     for i in 1 2 3 4 5; do
-        start="${EPOCHREALTIME/./}"
-        for j in {1..20}; do "$@" >/dev/null 2>&1; done
-        stop="${EPOCHREALTIME/./}"
-        (( (stop - start) / 20 < low )) && low=$(( (stop - start) / 20 ))
+        # `times`' second line is what the children of this subshell have used
+        took="$({
+            for i in {1..20}; do "$@" >/dev/null 2>&1; done
+            times
+        } | awk 'function s(t, a) { split(t, a, /[ms]/); return a[1] * 60 + a[2] }
+            NR == 2 { printf "%d", (s($1) + s($2)) * 1000000 / 20 }')"
+        ((took < low)) && low="${took}"
     done
     echo "${low}"
 }
-for i in {1..300}; do echo "h${i}.example ssh-ed25519 ${OTHER}"; done >"${HOME}/.ssh/known_hosts"
 shell="$(best /usr/bin/bash -p -c :)"
 limit=$(( shell * 3 > 5000 ? shell * 3 : 5000 ))
-for call in "github.com ssh-ed25519 $(awk '/^github.com.*ssh-ed25519/ { print $3 }' "${SHIPPED}") HOSTNAME" \
-    "github.com NONE NONE ORDER" "h7.example ssh-ed25519 ${OTHER} HOSTNAME" "new.example ssh-ed25519 ${OTHER} HOSTNAME"; do
-    # shellcheck disable=SC2086
-    took="$(best "${HELPER}" ${call})"
-    echo "test-known-hosts: ${call%% *} took ${took} us (the shell alone ${shell} us)"
-    (( took <= limit )) || fail "${call%% *}: ${took} us a call, over ${limit}"
+within() { # WHAT CALL...
+    local what="$1" took
+    shift
+    took="$(best "${HELPER}" "$@")"
+    echo "test-known-hosts: ${what} took ${took} us (the shell alone ${shell} us)"
+    (( took <= limit )) || fail "${what}: ${took} us a call, over ${limit}"
+}
+for lines in 150 5000; do
+    for ((i = 1; i <= lines; i++)); do echo "h${i}.example ssh-ed25519 ${OTHER}"; done >"${HOME}/.ssh/known_hosts"
+    within "github.com, ${lines} lines" github.com ssh-ed25519 "$(awk '/^github.com.*ssh-ed25519/ { print $3 }' "${SHIPPED}")" HOSTNAME
+    within "github.com's order, ${lines} lines" github.com NONE NONE ORDER
+    within "a saved host, ${lines} lines" h7.example ssh-ed25519 "${OTHER}" HOSTNAME
 done
+for ((i = 1; i <= 150; i++)); do echo "h${i}.example ssh-ed25519 ${OTHER}"; done >"${HOME}/.ssh/known_hosts"
+within "a new host, 150 lines" new.example ssh-ed25519 "${CHANGED}" HOSTNAME
 
 # --- A real ssh ---------------------------------------------------------------------------------------------
 # A server of this test's own on a port of the loopback, and a config that has ssh ask the helper about a host

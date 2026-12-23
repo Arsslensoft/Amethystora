@@ -1244,7 +1244,8 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   `amethystora-known-hosts` as `KnownHostsCommand`, which prints the keys of `/usr/share/amethystora/ssh/known_hosts`,
   each line with its `# source:`). ssh runs it up to three times a connection and ends the connection if it
   fails, so it **always exits 0**, takes at most 5 ms, and forks `ssh-keygen` only when a file of the account's
-  may name the host; a key any file of the account's holds wins and is not warned about.
+  may name the host; a key any file of the account's holds wins and is not warned about. A file of over 200 lines is
+  left to `grep` and `ssh-keygen`, so that your own saved host costs one `grep` however long the file.
   `test-known-hosts.sh` holds each key to the published fingerprint: add a host only with its published keys.
   `check-code-host-keys.yml` compares them with the hosts' own pages weekly (`check-code-host-keys.sh`), never an image
   build; changing a key is by hand.
@@ -1255,6 +1256,10 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   all holds nothing, a lock state that cannot be read holds nothing (and the report says so), the shell's
   `adapters` module releases a known adapter at unlock with `nmcli`, replugging while unlocked uses it, and
   turning the switch off releases all. `hold-release NAME` is the net guard's verb for it.
+  One exception: an adapter in use when it went, back within 15 s (`BASH_MONOSECONDS`, so suspend does not count) on
+  the same port with the same maker, model and address, is not held, or a driver reset would cut off SSH; do not
+  widen it. NM_UNMANAGED is kept on later events only while the record in `held/` exists, and `release` triggers a
+  change event to drop it.
   The list of adapters used (`/var/lib/amethystora/adapter-hold/known`, `ID DAY` a line) holds hardware addresses:
   0600 in a 0700 folder, dropped a year after last seen, deleted when the switch goes off.
 - **Both rest on `amethystora-pam.cil`**, an SELinux module `08-hardening.sh` installs. Fedora's policy lets
