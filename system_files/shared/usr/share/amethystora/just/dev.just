@@ -208,3 +208,42 @@ ci *ARGS:
     set -euo pipefail
     [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev ci"
     exec /usr/libexec/amethystora-dev-project ci "$@"
+
+# Run COMMAND held: its folder writable, your keys and logins hidden, no network unless you say --net list, open or slow:NAME (developer image)
+[no-cd]
+[positional-arguments]
+run-closed *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-run-closed ]] || exec /usr/libexec/amethystora-dx-only "ame dev run-closed"
+    exec /usr/libexec/amethystora-dev-run-closed "$@"
+
+# A bad network, on purpose: run COMMAND behind a slow one (train, 3g, lossy or edge); --port N reaches this computer's own port (developer image)
+[no-cd]
+[positional-arguments]
+slow *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-slow ]] || exec /usr/libexec/amethystora-dx-only "ame dev slow"
+    exec /usr/libexec/amethystora-dev-slow "$@"
+
+# Try a pull request in a clone thrown away afterwards, held: URL, then run -- COMMAND, shell, list or end (developer image)
+[no-cd]
+[positional-arguments]
+try *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-try ]] || exec /usr/libexec/amethystora-dx-only "ame dev try"
+    exec /usr/libexec/amethystora-dev-try "$@"
+
+# Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off or status (developer image)
+[positional-arguments]
+install-guard ACTION="status":
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-install-guard ]] || exec /usr/libexec/amethystora-dx-only "ame dev install-guard"
+    exec /usr/libexec/amethystora-dev-install-guard "$@"
+
+# Read your own program's HTTPS for one run: -- COMMAND with a proxy made for it, or --keys with its TLS keys in the capture (developer image)
+[no-cd]
+[positional-arguments]
+https *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-https ]] || exec /usr/libexec/amethystora-dx-only "ame dev https"
+    exec /usr/libexec/amethystora-dev-https "$@"

@@ -164,3 +164,7 @@ open my website on my phone while i build it	manual/dev-projects#open-your-websi
 run my github actions workflow on this computer	manual/dev-projects#run-its-ci-here|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/ci
 https for my local dev server with a name	manual/dev-projects#a-name-instead-of-a-port|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/name|ame/dev/names
 start the devcontainer of this repository	manual/dev-projects#its-dev-container|manual/developer#dev-containers|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/container
+run a stranger's project without it reading my ssh keys	manual/untrusted-code#*|knowledge/dev#*
+try a pull request safely	manual/untrusted-code#*|knowledge/dev#*
+stop npm install from stealing my tokens	manual/untrusted-code#*|knowledge/dev#*
+see the https requests my program sends	manual/untrusted-code#*|knowledge/dev#*

@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-watch-run (`ame security watch-run`): everything a program tried. It runs in the closed run, held to its folder and
+to a network list, with every file, program and connection recorded from outside it; afterwards it says what it reached for outside the
+folder, what was refused, what it started and whom it asked for.
+
+    amethystora-sec-watch-run [--raw] [--net list|none|open] -- COMMAND [ARGUMENT...]
+
+The summary is kept in ~/.local/state/amethystora/watch-run; --raw keeps the whole trace too (it can hold what was on the command lines).
+AMETHYSTORA_CLOSED_RUN and AMETHYSTORA_AGENT_TOOLS are for build_files/shared/test-closed-helpers.sh."""
+
+import gettext
+import json
+import os
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+TOOLS = os.environ.get("AMETHYSTORA_AGENT_TOOLS", "/usr/libexec/amethystora-agent-tools")
+USAGE = "usage: ame security watch-run [--raw] [--net list|none|open] -- COMMAND..."
+
+
+def wait_through(command, **options):
+    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
+    handler, unlike ignoring, is not inherited)"""
+    before = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        return subprocess.run(command, check=False, **options)
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def state():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    folder = os.path.join(base, "amethystora", "watch-run")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    return folder
+
+
+def main(argv):
+    raw, net = False, "list"
+    while argv and argv[0] != "--":
+        if argv[0] == "--raw":
+            raw, argv = True, argv[1:]
+        elif argv[0] == "--net" and len(argv) > 1 and argv[1] in ("list", "none", "open"):
+            net, argv = argv[1], argv[2:]
+        else:
+            print(USAGE, file=sys.stderr)
+            return 0 if argv[0] in ("-h", "--help") else 64
+    command = argv[1:]
+    if not command:
+        print(USAGE, file=sys.stderr)
+        return 64
+    print(_("Recording everything it does. This slows it: a program that opens many files many times over."))
+    folder = state()
+    run = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    trace = os.path.join(folder, run + ".trace")
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        report = os.path.join(temporary, "report.json")
+        status = wait_through([RUN, "--net", net, "--trace", trace, "--report", report, "--", *command]).returncode
+        try:
+            with open(report, encoding="utf-8") as handle:
+                project = json.load(handle)["project"]
+        except (OSError, ValueError, KeyError):
+            print(_("The run did not start, so there is nothing to tell."), file=sys.stderr)
+            if os.path.exists(trace):
+                os.unlink(trace)
+            return status or 1
+        print()
+        summary = os.path.join(folder, run + ".json")
+        subprocess.run([TOOLS, "closed", "trace-summary", "--trace", trace, "--project", project, "--report", report, "--json", summary],
+                       check=False)
+    print(_("Kept: {path}").format(path=summary))
+    if raw:
+        print(_("The whole trace: {path}").format(path=trace))
+    elif os.path.exists(trace):
+        os.unlink(trace)
+    return status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
