@@ -1,0 +1,59 @@
+name: Tools container
+
+# The container the developer image's commands read a stranger's file in (containers/tools, amethystora-dev-tools):
+# Fedora programs the image does not carry. A pull request that changes it builds it and tries every program; only main
+# pushes and signs it, with the key the images are signed with, which is what amethystora-fetch verifies. Weekly, for
+# Fedora's fixes; Renovate then moves the digest in fetch/tools.json.
+
+on:
+  pull_request:
+    paths: ['containers/tools/**', '.github/workflows/tools-image.yml']
+  push:
+    branches: [main]
+    paths: ['containers/tools/**', '.github/workflows/tools-image.yml']
+  schedule:
+    - cron: '20 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tools-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tools-image:
+    name: Tools container
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/arsslensoft/amethystora-tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: podman build --pull=always -t "${IMAGE}:45" containers/tools
+      - name: Every program amethystora-dev-tools runs is there
+        run: |
+          podman run --rm --network=none "${IMAGE}:45" bash -ec \
+            'for t in shellcheck yara yarac binwalk ssdeep olevba oleid olemeta oletimes olemap mraptor msodde rtfobj qpdf minisign signify python3 forgejo-runner; do command -v "$t" >/dev/null || { echo "missing: $t"; exit 1; }; done'
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - name: Push and sign
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COSIGN_EXPERIMENTAL: false
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+        run: |
+          set -euo pipefail
+          printenv GITHUB_TOKEN | podman login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          printenv GITHUB_TOKEN | cosign login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          podman push --compression-format gzip --digestfile digest "${IMAGE}:45"
+          cosign sign -y --key env://COSIGN_PRIVATE_KEY "${IMAGE}@$(cat digest)"
+          cosign verify --key cosign.pub "${IMAGE}@$(cat digest)" >/dev/null
+          echo "Digest for fetch/tools.json: $(cat digest)" >>"${GITHUB_STEP_SUMMARY}"
