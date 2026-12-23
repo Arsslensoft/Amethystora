@@ -19,15 +19,12 @@ grep -qx '        oif "lo" accept' "${NFT}" || fail "loopback reaches the queue"
 # The order: firewalld (10), this (15), network protection (20)
 grep -q 'hook output priority filter + 15;' "${NFT}" || fail "not between the firewall and network protection"
 grep -A1 'chain output {' "${IPS}" | grep -q 'priority filter + 20;' || fail "network protection moved"
-TUNNEL="${ROOT}/usr/share/amethystora/net-guard/amethystora-tunnel.nft"
-for file in "${TUNNEL}" "${ROOT}"/usr/share/amethystora/tunnel/*.nft; do
-    [[ -f "${file}" ]] || continue
-    # The tunnel's kill switch drops before anything is asked: a lower priority number than this table's
-    grep -oE 'hook output priority filter( \+ -?[0-9]+| - [0-9]+)?' "${file}" | while read -r line; do
-        case "${line}" in *"filter + "1[5-9] | *"filter + "[2-9][0-9]) fail "${file} runs after ask before connect" ;; esac
-    done
-done
-
+# The tunnel's kill switch (inet amethystora-tunnel, written by net-guard/lib.sh) drops at priority filter, before anything
+# is asked about. Checked once that file is in the tree.
+TUNNEL="${ROOT}/usr/lib/amethystora/net-guard/lib.sh"
+if [[ -f "${TUNNEL}" ]] && grep -q 'TUNNEL_TABLE' "${TUNNEL}"; then
+    grep -qF 'type filter hook output priority filter; policy drop;' "${TUNNEL}" || fail "the tunnel's kill switch no longer runs first"
+fi
 grep -qx 'ExecCondition=/usr/libexec/amethystora-security-config --is CONNECT_ASK watch ask' "${UNIT}" || fail "the unit does not read its key"
 grep -qx 'CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH' "${UNIT}" || fail "the unit's capabilities changed"
 grep -qx 'SystemCallFilter=~ptrace process_vm_readv process_vm_writev pidfd_getfd' "${UNIT}" || fail "the unit may trace"
