@@ -13,7 +13,8 @@ UMask=0022
 ProtectSystem=strict
 ReadWritePaths=/run -/var/lib/amethystora
 ProtectHome=yes
-PrivateNetwork=yes
+# Not PrivateNetwork: its own /sys would not show the adapters this lists
+IPAddressDeny=any
 PrivateTmp=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
