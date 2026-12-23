@@ -73,7 +73,6 @@ serve() {
         --dhcp-leasefile="${DIR}/leases" --dhcp-range=10.97.0.50,10.97.0.150,255.255.255.0,1h \
         --dhcp-option=option:router,"${ROUTER}" --dhcp-option=option:dns-server,"${ROUTER}" --address=/#/10.97.9.9
 }
-serve
 
 # The tunnel's two ends
 client_key="$(wg genkey)"
@@ -83,6 +82,8 @@ ip -n "${NS}" addr add 10.96.0.1/24 dev wg0
 ip netns exec "${NS}" wg set wg0 listen-port 51820 private-key <(echo "${router_key}") \
     peer "$(wg pubkey <<<"${client_key}")" allowed-ips 10.96.0.2/32
 ip -n "${NS}" link set wg0 up
+# Once both links it answers on are there: dnsmasq ends at an interface it does not know
+serve
 
 nmcli connection add type ethernet ifname "${LINK}" con-name "${NAME}" autoconnect no ipv4.dns-priority -100 ipv6.method disabled >/dev/null
 nmcli connection add type wireguard ifname vmlab-wg con-name vmlab-wg autoconnect no \
