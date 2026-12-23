@@ -89,6 +89,24 @@ you like.
 `ame desktop low-space off`, or **Offer to clear space when the disk runs low** in [Control](control.md),
 leaves GNOME's own notice.
 
+## Everything is a little slow, and the clock is why
+
+On some AMD laptops the firmware starts the processor's cores with clocks that disagree. Linux then stops using them and
+reads the time from a much slower timer, which every program pays for. `ame system doctor` says when that is so.
+
+```bash
+ame system clock-sync check   # measures at the next start, and changes nothing
+ame system clock-sync on      # puts the clocks right before Linux, at every start
+ame system clock-sync         # how it stands
+ame system clock-sync off
+```
+
+It is off unless you turn it on. If it ever hangs a start, turn the computer off and on once: that start skips it, and it
+stays off. Some laptops lose the correction in deep sleep, and are slow again until the next restart.
+
+If the TPM opens your disk, the next start asks for the disk passphrase, because one more signed program runs before Linux:
+have it at hand. Then run `ame security disk-unlock on-pin` to use the TPM again. Turning clock-sync off asks for the same.
+
 ## A disk of a pool failed
 
 The notification names the pool and the disk, and says whether every file is still there. **Open

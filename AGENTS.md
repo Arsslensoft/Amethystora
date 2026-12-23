@@ -1267,6 +1267,17 @@ has no condition. Keep both: the waiting must never stop an update a person aske
 the shell's process number and counts only while that is still `gnome-shell`, it shares the week's stamp, and a person's own run and a backup to a local
 disk never wait. The system update has no mark: root must not take a file an account writes as a reason to delay updates, and uupd's own 20% battery check does it.
 
+**The processor's clocks put right before Linux** (`ame system clock-sync on|check|off`, `/usr/libexec/amethystora-clock-sync`,
+`amethystora-clock-sync.service`, manual `common-problems.md`, doctor's `slow-clock`) is **off until its owner asks**. Where the firmware starts an AMD
+processor's cores with TSCs that disagree, the kernel falls back to `hpet` for good, and Zen has no `TSC_ADJUST` to repair it with: so GRUB runs
+`tscsync.efi` (Zanasin/tscsync, MIT) from a block of its own in `custom.cfg`, under the lock the boot guard and the disks share. The kernel's own check
+still runs after it; never `tsc=reliable`. `03-build-clock-sync.sh` builds it from one commit and one gnu-efi release, each by sum, in a stage without a
+key; `03-sign-evdi.sh` signs it with the module key, which machines have enrolled for evdi. Read `src/tscsync.c` before moving the commit: it runs with
+nothing under it. The block runs it only after `save_env` has put its mark in `grubenv`, so a program that hangs is run once, and three starts without
+Linux turn it off (`test-clock-sync.sh`). Shim measures the key that signed it into PCR 7, so a TPM disk unlock asks for the passphrase after
+turning it on or off (seen in a virtual machine with Fedora's shim and GRUB), which the recipe says first. A sealed image is left alone. S3 undoes it on
+some Legions, until the next restart. The agent may read how it stands, not switch it.
+
 **An update that does not start goes back** (R7-52, `plans/ui-ideas/r7/spec-sturdy.md` 3; `ame update boot-guard on|off`,
 `/usr/libexec/amethystora-boot-guard`, `amethystora-boot-guard.service` and `-good.service`) is **built and off** (`/var/lib/amethystora/boot-guard/on`
 is absent), and stays off until the lab and a real machine have proved it: that is the maintainer's. It is never in the setup file, and sealed images
