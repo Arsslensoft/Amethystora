@@ -62,6 +62,13 @@
   hardware address, and a network that registers devices by address then refuses the machine; `away` leaves
   out the networks named home (`ame security home-networks`).
 
+- The network guard (`amethystora-net-guard.service`, `ame security network`, off by default; the
+  `NET_*` and `CLOCK_JUMP` keys of `security.conf`) says when a network looks like someone is in the
+  middle. `net-response` `away` or `always` disconnects such a network: a machine that "keeps dropping
+  off Wi-Fi" may be that, which `ame security events` and `journalctl -u 'amethystora-net-guard*'` show.
+  It joins again at the next login, or with Reconnect on the notice. Turning a switch off, or allowing a
+  finding (`ame security allow net-...`), loosens protection: the user decides and runs it.
+
 ## Logins
 
 - Fingerprint login is already on in the image's PAM setup: a finger enrolled with `ame security
