@@ -24,3 +24,42 @@ share *ARGS:
     set -euo pipefail
     [[ -x /usr/libexec/amethystora-dev-names ]] || exec /usr/libexec/amethystora-dx-only "ame dev share"
     exec /usr/libexec/amethystora-dev-names share "$@"
+
+# Names instead of ports: https://NAME.localhost for the servers you register with `ame dev name`. ACTION: on or off (an administrator, once: port 443 of this computer only), or nothing to list them
+[positional-arguments]
+names ACTION="list":
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-names ]] || exec /usr/libexec/amethystora-dx-only "ame dev names"
+    # shellcheck source=/dev/null
+    source gettext.sh
+    case "$1" in
+        list) exec /usr/libexec/amethystora-dev-names list ;;
+        on)
+            systemctl --user enable --now amethystora-dev-names-proxy.socket
+            if ! sudo /usr/libexec/amethystora-dev-names-setup on; then
+                systemctl --user disable --now amethystora-dev-names-proxy.socket
+                exit 1
+            fi
+            gettext "Names are on. Register one with: ame dev name shop 5174"; echo
+            ;;
+        off)
+            sudo /usr/libexec/amethystora-dev-names-setup off
+            systemctl --user disable --now amethystora-dev-names-proxy.socket
+            systemctl --user stop amethystora-dev-names-proxy.service
+            gettext "Names are off."; echo
+            ;;
+        *) echo "usage: ame dev names [on|off]"; exit 64 ;;
+    esac
+
+# A name for a server you run: ame dev name shop 5174 makes https://shop.localhost lead to port 5174; ame dev name remove shop takes it away
+[positional-arguments]
+name *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-names ]] || exec /usr/libexec/amethystora-dx-only "ame dev name"
+    case "${1:-}:$#" in
+        remove:2) exec /usr/libexec/amethystora-dev-names remove "$2" ;;
+        *:2) exec /usr/libexec/amethystora-dev-names add "$1" "$2" ;;
+        *) echo "usage: ame dev name NAME PORT | ame dev name remove NAME"; exit 64 ;;
+    esac

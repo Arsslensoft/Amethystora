@@ -6291,7 +6291,7 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
     done
 bash /ctx/build_files/shared/test-dev-services.sh
 # The developer image's commands (dev-security): on this image each of them answers with one line that names that image
-for recipe in share; do
+for recipe in share names name; do
     grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
 done
 bash /ctx/build_files/shared/test-gpu-compute.sh

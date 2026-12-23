@@ -1,0 +1,23 @@
+# Ends TLS for https://NAME.localhost with a key the Vault gives once a session, and passes the requests to the program
+# registered for the name. It keeps running once started, so that the Vault asks once.
+[Unit]
+Description=Local names (ame dev names): the proxy
+Requires=amethystora-dev-names-proxy.socket
+After=amethystora-dev-names-proxy.socket
+
+[Service]
+ExecStart=/usr/libexec/amethystora-dev-names serve
+# The key is in its memory: no core file, nothing swapped out
+LimitCORE=0
+MemorySwapMax=0
+MemoryMax=256M
+TasksMax=160
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

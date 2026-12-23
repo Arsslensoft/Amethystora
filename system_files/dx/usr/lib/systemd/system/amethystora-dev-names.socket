@@ -1,0 +1,11 @@
+# `ame dev names on`: port 443 of the loopback addresses alone, for https://NAME.localhost. Enabled by nothing else.
+[Unit]
+Description=Local names on port 443 (ame dev names), this computer only
+
+[Socket]
+ListenStream=127.0.0.1:443
+ListenStream=[::1]:443
+BindIPv6Only=ipv6-only
+
+[Install]
+WantedBy=sockets.target
