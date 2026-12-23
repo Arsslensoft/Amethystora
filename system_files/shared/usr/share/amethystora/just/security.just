@@ -2602,7 +2602,7 @@ test-browser *ARGS:
     [[ -x /usr/libexec/amethystora-test-browser ]] || exec /usr/libexec/amethystora-dx-only "ame security test-browser"
     exec /usr/libexec/amethystora-test-browser "$@"
 
-# Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --closed, --wireshark
+# Watch one program's traffic: run COMMAND with a network of its own and capture only its packets (developer image). -o FILE, --open-home, --wireshark
 [no-cd]
 [positional-arguments]
 capture *ARGS:

@@ -87,7 +87,7 @@ bash /ctx/build_files/shared/test-drill.sh /usr
 # Check this download (ame security verify): its refusals and what it may send, against real signatures and stand-ins; the
 # fetched cosign's manifest is one amethystora-fetch reads
 test -x /usr/libexec/amethystora-verify
-test -x /usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh
+test -x /usr/share/amethystora/user-setup.hooks.d/25-files-menu-dev.sh
 grep -q 'amethystora-dx-only "ame security verify"' /usr/share/amethystora/just/security.just
 jq -e '.name == "cosign" and .kind == "binary" and (.sha256 | test("^[0-9a-f]{64}$")) and (.url | startswith("https://"))' /usr/share/amethystora/fetch/cosign.json >/dev/null
 bash /ctx/build_files/shared/test-sec-verify.sh
@@ -236,7 +236,8 @@ test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
 # The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
 # identity, a service's branch)
 just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
-    jq -e '[.recipes[] | select(.name | IN("service", "projects", "clean", "profile", "identity", "doctor")) | .attributes | index("no-cd")] | length == 6 and all(. != null)' >/dev/null
+    jq -e '[.recipes[] | select(.name | IN("audit", "ci", "clean", "container", "doctor", "https", "identity", "open", "profile", "projects", "record", "replay", "run-closed",
+        "secrets", "service", "slow", "try", "vm")) | .attributes | index("no-cd")] | length == 18 and all(. != null)' >/dev/null
 
 # Running code that is not trusted (ame dev run-closed and what is built on it): the programs it needs, its helpers,
 # and the run itself where the build gives namespaces (tests/vm/suites/77-closed-run.sh runs it under SELinux)

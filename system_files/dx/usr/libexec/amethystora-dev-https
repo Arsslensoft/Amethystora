@@ -1,14 +1,15 @@
 #!/usr/bin/python3 -I
 """amethystora-dev-https (`ame dev https`): read your own program's HTTPS, for one run.
 
-    amethystora-dev-https [--wireshark] --keys -- COMMAND...   no authority at all: programs that can write their TLS keys (OpenSSL,
-                                                               GnuTLS, Node) write them, and the capture is kept with the keys in it
-    amethystora-dev-https -- COMMAND...                        an intercepting proxy with an authority made for this run, in memory,
-                                                               trusted by this program alone; its page shows each request
+    amethystora-dev-https [--open-home] [--wireshark] --keys -- COMMAND...
+        no authority at all: programs that can write their TLS keys (OpenSSL, GnuTLS, Node) write them, and the capture is kept with
+        the keys in it
+    amethystora-dev-https [--open-home] -- COMMAND...
+        an intercepting proxy with an authority made for this run, in memory, trusted by this program alone; its page shows each request
 
-Either way the program runs in the closed run, with its home readable and its keys and logins hidden, and only it is read. The proxy is
-its maker's container image, fetched on first use. AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_FETCH and AMETHYSTORA_PODMAN are for
-build_files/shared/test-closed-helpers.sh."""
+Either way the program is held in the closed run (the folder it is in and the toolchains, not the rest of your home; --open-home lets
+it read your home, keys and logins still hidden), and only it is read. The proxy is its maker's container image, fetched on first use.
+AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_FETCH, AMETHYSTORA_PODMAN and AMETHYSTORA_DEV_LIB are for build_files/shared/test-closed-helpers.sh."""
 
 import gettext
 import json
@@ -17,34 +18,25 @@ import re
 import secrets
 import shutil
 import socket
-import signal
 import subprocess
 import sys
-import tempfile
 import time
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import captures, entry, folder, wait_through  # noqa: E402
 
 _ = gettext.translation("amethystora", fallback=True).gettext
 RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
 FETCH = os.environ.get("AMETHYSTORA_FETCH", "/usr/libexec/amethystora-fetch")
 PODMAN = os.environ.get("AMETHYSTORA_PODMAN", "podman")
-USAGE = "usage: ame dev https [--keys [--wireshark]] -- COMMAND..."
+USAGE = "usage: ame dev https [--open-home] [--keys [--wireshark]] -- COMMAND..."
+# The proxy's container names the helper that started it, so that a killed one's is removed by the next
+LABEL = "amethystora.https"
 
 
-def wait_through(command, **options):
-    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
-    handler, unlike ignoring, is not inherited)"""
-    before = signal.signal(signal.SIGINT, lambda *_: None)
-    try:
-        return subprocess.run(command, check=False, **options)
-    finally:
-        signal.signal(signal.SIGINT, before)
-
-
-def captures(command):
-    folder = os.path.join(os.path.expanduser("~"), "Captures")
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+def capture_file(command):
     name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(command[0]))[:40] or "program"
-    return os.path.join(folder, f"https-{name}-{time.strftime('%Y%m%d-%H%M%S')}.pcapng")
+    return os.path.join(captures(), f"https-{name}-{time.strftime('%Y%m%d-%H%M%S')}.pcapng")
 
 
 def runtime():
@@ -55,13 +47,26 @@ def runtime():
     return folder
 
 
-def keys_run(command, wireshark):
-    out = captures(command)
+def sweep():
+    """Proxies whose helper was killed: the next closed run removes their folders, the containers are removed here"""
+    try:
+        listed = subprocess.run([PODMAN, "ps", "--all", "--filter", f"label={LABEL}", "--format", f'{{{{.ID}}}} {{{{index .Labels "{LABEL}"}}}}'],
+                                capture_output=True, text=True, timeout=30, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    for line in listed.splitlines():
+        words = line.split()
+        if len(words) == 2 and words[1].isdigit() and not os.path.exists(f"/proc/{words[1]}"):
+            subprocess.run([PODMAN, "rm", "--force", "--time", "1", "--", words[0]], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False)
+
+
+def keys_run(command, home, wireshark):
+    out = capture_file(command)
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir=runtime(), prefix="amethystora-https-") as memory, \
-            tempfile.TemporaryDirectory(dir="/var/tmp", prefix="amethystora-https-") as disk:
+    with folder(runtime(), "https") as memory, folder("/var/tmp", "https") as disk:
         capture, keys = os.path.join(disk, "capture.pcap"), os.path.join(memory, "keys")
-        status = wait_through([RUN, "--net", "open", "--home", "open", "--pcap", capture, "--keys", keys, "--", *command]).returncode
+        status = wait_through([RUN, "--net", "open", *home, "--pcap", capture, "--keys", keys, "--", *command]).returncode
         if not os.path.exists(capture) or os.path.getsize(capture) <= 24:
             print(_("Nothing was captured."))
             return status
@@ -100,10 +105,10 @@ def image():
     return found
 
 
-def proxy_run(command):
+def proxy_run(command, home):
     reference = image()
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir=runtime(), prefix="amethystora-https-") as memory:
+    with folder(runtime(), "https") as memory:
         conf = os.path.join(memory, "conf")
         os.mkdir(conf, 0o700)
         token = secrets.token_hex(24)
@@ -111,19 +116,21 @@ def proxy_run(command):
         with open(os.path.join(conf, "config.yaml"), "w", encoding="utf-8") as handle:
             json.dump({"web_password": token}, handle)
         proxy, page = free_port(), free_port()
-        name = "amethystora-https-" + secrets.token_hex(4)
-        started = subprocess.run([PODMAN, "run", "--detach", "--rm", "--pull=never", "--name", name, "--userns=keep-id",
-                                  "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop=all", "--security-opt=no-new-privileges",
-                                  "--read-only", "--tmpfs=/tmp", "--memory=1g", "--pids-limit=256", "--log-driver=none",
-                                  "--env", "HOME=/tmp", "--volume", f"{conf}:/conf:Z",
-                                  "--publish", f"127.0.0.1:{proxy}:8080", "--publish", f"127.0.0.1:{page}:8081",
-                                  "--entrypoint", "mitmweb", reference, "--set", "confdir=/conf", "--listen-port", "8080",
-                                  "--web-host", "0.0.0.0", "--web-port", "8081", "--no-web-open-browser"],
-                                 stdout=subprocess.DEVNULL, check=False)
-        if started.returncode:
-            print(_("The proxy did not start."), file=sys.stderr)
-            return 1
+        name = f"amethystora-https-{os.getpid()}-{secrets.token_hex(4)}"
+        # From before it starts: an end during the start takes it away too
         try:
+            started = subprocess.run([PODMAN, "run", "--detach", "--rm", "--pull=never", "--name", name, "--userns=keep-id",
+                                      "--label", f"{LABEL}={os.getpid()}",
+                                      "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop=all", "--security-opt=no-new-privileges",
+                                      "--read-only", "--tmpfs=/tmp", "--memory=1g", "--pids-limit=256", "--log-driver=none",
+                                      "--env", "HOME=/tmp", "--volume", f"{conf}:/conf:Z",
+                                      "--publish", f"127.0.0.1:{proxy}:8080", "--publish", f"127.0.0.1:{page}:8081",
+                                      "--entrypoint", "mitmweb", reference, "--set", "confdir=/conf", "--listen-port", "8080",
+                                      "--web-host", "0.0.0.0", "--web-port", "8081", "--no-web-open-browser"],
+                                     stdout=subprocess.DEVNULL, check=False)
+            if started.returncode:
+                print(_("The proxy did not start."), file=sys.stderr)
+                return 1
             authority = os.path.join(conf, "mitmproxy-ca-cert.pem")
             for _attempt in range(150):
                 if os.path.exists(authority) and os.path.getsize(authority):
@@ -141,7 +148,7 @@ def proxy_run(command):
             url = f"http://127.0.0.1:{page}/?token={token}"
             print(_("Each request shows on this page, for this run: {url}").format(url=url))
             print(_("The authority is made for this run, in memory, and trusted by this program alone."))
-            status = wait_through([RUN, "--net", "open", "--home", "open", "--local", str(proxy), "--ro", authority,
+            status = wait_through([RUN, "--net", "open", *home, "--local", str(proxy), "--ro", authority,
                                    *environment, "--env", "NODE_USE_ENV_PROXY=1", "--", *command]).returncode
             if sys.stdin.isatty():
                 try:
@@ -150,14 +157,17 @@ def proxy_run(command):
                     print()
             return status
         finally:
-            subprocess.run([PODMAN, "stop", "--time", "1", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            subprocess.run([PODMAN, "rm", "--force", "--ignore", "--time", "1", name], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=False)
 
 
 def main(argv):
-    keys, wireshark = False, False
+    keys, wireshark, home = False, False, []
     while argv and argv[0] != "--":
         if argv[0] == "--keys":
             keys, argv = True, argv[1:]
+        elif argv[0] == "--open-home":
+            home, argv = ["--home", "open"], argv[1:]
         elif argv[0] == "--wireshark":
             wireshark, argv = True, argv[1:]
         else:
@@ -167,11 +177,9 @@ def main(argv):
     if not command:
         print(USAGE, file=sys.stderr)
         return 64
-    return keys_run(command, wireshark) if keys else proxy_run(command)
+    sweep()
+    return keys_run(command, home, wireshark) if keys else proxy_run(command, home)
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except KeyboardInterrupt:
-        sys.exit(130)
+    sys.exit(entry(main, sys.argv[1:]))

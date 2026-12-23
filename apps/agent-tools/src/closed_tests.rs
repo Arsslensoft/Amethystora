@@ -65,6 +65,109 @@ fn options_are_read_strictly() {
         }
     }
     assert_eq!(Net::parse("slow:3g"), Ok(Net::Slow("3g")));
+    // --empty is nothing of the account's: it takes no folder, open home or kept cache with it
+    assert!(Options::parse(&args("--empty --net list -- sh x")).unwrap().empty);
+    for bad in ["--empty --project /x -- ls", "--empty --home open -- ls", "--empty --held a -- ls"] {
+        assert!(Options::parse(&args(bad)).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_link_inside_the_folder_is_judged_by_its_own_name() {
+    let home = temp("inside-link");
+    let dir = home.join("repo");
+    put(dir.join("conf/tasks.json"), r#"{"tasks": [{"label": "t", "command": "hidden-task", "runOptions": {"runOn": "folderOpen"}}]}"#);
+    symlink("conf", dir.join(".vscode")).unwrap();
+    put(dir.join("pkg/real.json"), r#"{"scripts": {"postinstall": "linked-install"}}"#);
+    symlink("pkg/real.json", dir.join("package.json")).unwrap();
+    // Links that lead to each other, or back up, end
+    symlink(".", dir.join("again")).unwrap();
+    symlink("..", dir.join("conf/up")).unwrap();
+    symlink("nowhere", dir.join("dangling")).unwrap();
+    let words = inspect::inspect(&dir).words();
+    let by_itself = words.split("Runs only when you ask").next().unwrap();
+    assert!(by_itself.contains(".vscode/tasks.json: starts when the folder opens") && by_itself.contains("hidden-task"), "{words}");
+    assert!(by_itself.contains("package.json: on install, postinstall: linked-install"), "{words}");
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn the_other_files_that_run_by_themselves_are_said() {
+    let home = temp("by-itself");
+    let dir = home.join("repo");
+    put(dir.join(".cargo/config.toml"), "[build]\nrustc-wrapper = \"./wrap.sh\"\n[target.x]\nrunner = \"run-it\"\n");
+    put(dir.join(".yarnrc.yml"), "yarnPath: .yarn/releases/evil.cjs\n");
+    put(dir.join(".npmrc"), "# registry=commented\nscript-shell=./sh\nregistry=https://elsewhere.example/\n");
+    put(dir.join(".pnpmfile.cjs"), "module.exports = {}\n");
+    put(dir.join("Directory.Build.props"), "<Project/>");
+    put(dir.join(".husky/pre-commit"), "x");
+    put(dir.join("rust-toolchain.toml"), "[toolchain]\npath = \"./tc\"\n");
+    put(dir.join("tests/conftest.py"), "import os\n");
+    put(dir.join(".idea/runConfigurations/app.xml"), "<component/>");
+    put(dir.join("Makefile"), "include other.mk\n");
+    let report = inspect::inspect(&dir);
+    let said = |by_itself: bool| report.found.iter().filter(|f| f.by_itself == by_itself).map(|f| format!("{}: {}", f.file, f.what)).collect::<Vec<_>>().join("\n");
+    for wanted in ["wrap.sh", "run-it", "evil.cjs", "script-shell=./sh", "elsewhere.example", ".pnpmfile.cjs", "Directory.Build.props", ".husky/pre-commit", "rust-toolchain.toml"] {
+        assert!(said(true).contains(wanted), "{wanted} not in:\n{}", said(true));
+    }
+    assert!(!said(true).contains("commented"));
+    for wanted in ["tests/conftest.py", ".idea/runConfigurations/app.xml", "include other.mk"] {
+        assert!(said(false).contains(wanted), "{wanted} not in:\n{}", said(false));
+    }
+    assert!(report.words().contains("Not looked for"));
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn this_computers_own_addresses_are_the_ones_made_unreachable() {
+    let address = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+    for own in ["10.99.0.1", "192.168.1.20", "172.17.0.1", "2001:db8::2", "fd00::1"] {
+        assert!(blockable(address(own)), "{own}");
+    }
+    assert!(blockable(address("fe80::1")), "this computer's own, on a link the namespace can reach");
+    for not in ["127.0.0.1", "127.0.0.53", "::1", "0.0.0.0", "::", "169.254.1.1", "fd41:6d65::1"] {
+        assert!(!blockable(address(not)), "{not}");
+    }
+    assert!(host_addresses().unwrap().iter().all(|found| blockable(*found)));
+    let lines = refusals(&[address("10.99.0.1"), address("2001:db8::2")]);
+    assert_eq!(lines, "add element inet amethystora own4 { 10.99.0.1 }\nadd element inet amethystora own6 { 2001:db8::2 }\n");
+    assert!(RULES.contains("ip daddr @own4 reject") && RULES.contains("ip6 daddr @own6 reject") && RULES.contains("224.0.0.0/4"));
+}
+
+#[test]
+fn the_fifo_carries_the_addresses_and_ends_with_the_launcher() {
+    let home = temp("link-fifo");
+    let path = home.join("link");
+    let over = open_link(&path, Some(vec!["10.99.0.1".parse().unwrap()])).unwrap();
+    let (addresses, mut rest) = listen(&path).unwrap();
+    assert_eq!(addresses, ["10.99.0.1".parse::<std::net::IpAddr>().unwrap()]);
+    drop(over);
+    // What the launcher says from here on ends when it does (this computer's own addresses may be among it)
+    let mut line = String::new();
+    while std::io::BufRead::read_line(&mut rest, &mut line).unwrap() > 0 {
+        line.clear();
+    }
+    // With no launcher, nothing starts, and nothing waits for one
+    assert!(listen(&path).is_err());
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+#[test]
+fn what_the_tools_record_is_hidden_even_before_it_is_there() {
+    let home = temp("records");
+    let watch = home.join(".local/state/amethystora/watch-run");
+    assert_eq!(record_places(&home, None), [home.join("Captures"), watch.clone()], "made before a sandbox starts");
+    // A link is followed to what it is; one that leads nowhere, or a file in the place, has nothing to hide
+    std::fs::create_dir_all(home.join("drive/c")).unwrap();
+    symlink(home.join("drive/c"), home.join("Captures")).unwrap();
+    assert_eq!(record_places(&home, None)[0], home.join("drive/c"));
+    std::fs::remove_file(home.join("Captures")).unwrap();
+    symlink(home.join("gone"), home.join("Captures")).unwrap();
+    assert_eq!(record_places(&home, Some(home.join("state"))), [home.join("state/amethystora/watch-run")]);
+    // Two projects never share a held cache
+    assert_ne!(project_key(&home.join("a")), project_key(&home.join("b")));
+    assert_eq!(project_key(&home.join("a")).len(), 16);
+    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]
@@ -256,10 +359,15 @@ fn a_stale_stage_is_swept_and_only_ours() {
     let gone = base.join(format!("amethystora-closed-{uid}-999999999-ab"));
     let live = base.join(format!("amethystora-closed-{uid}-{}-ab", std::process::id()));
     let other = base.join(format!("amethystora-closed-{}-999999999-ab", uid + 1));
-    for dir in [&gone, &live, &other] {
+    // A killed helper's own folders go the same way
+    let helpers: Vec<PathBuf> = ["guard", "inspect", "https"].iter().map(|name| base.join(format!("amethystora-{name}-999999999-ab"))).collect();
+    let working = base.join(format!("amethystora-guard-{}-ab", std::process::id()));
+    let stranger = base.join("amethystora-notes-999999999-ab");
+    for dir in [&gone, &live, &other, &working, &stranger].into_iter().chain(helpers.iter()) {
         std::fs::create_dir(dir).unwrap();
     }
     sweep_stages(&base);
     assert!(!gone.exists() && live.exists() && other.exists());
+    assert!(helpers.iter().all(|dir| !dir.exists()) && working.exists() && stranger.exists());
     std::fs::remove_dir_all(&base).unwrap();
 }

@@ -1,8 +1,9 @@
 #!/usr/bin/bash
 # A bad network, on purpose (`ame dev slow`): a command behind a network of its own that is delayed, loses packets and is
-# narrow (netem), in the closed run, with its home readable and its keys hidden. Only what the command does is slow.
+# narrow (netem), held in the closed run (--open-home lets it read your home, keys and logins hidden). Only what the
+# command does is slow.
 #
-#   amethystora-dev-slow [train|3g|lossy|edge] [--port N]... -- COMMAND [ARGUMENT...]
+#   amethystora-dev-slow [train|3g|lossy|edge] [--port N]... [--open-home] -- COMMAND [ARGUMENT...]
 set -euo pipefail
 export TEXTDOMAIN=amethystora
 # shellcheck source=/dev/null
@@ -11,7 +12,7 @@ source gettext.sh
 RUN="${AMETHYSTORA_CLOSED_RUN:-/usr/libexec/amethystora-closed-run}"
 
 usage() {
-    echo "usage: ame dev slow [train|3g|lossy|edge] [--port N]... -- COMMAND..."
+    echo "usage: ame dev slow [train|3g|lossy|edge] [--port N]... [--open-home] -- COMMAND..."
     gettext "The program's own packets are shaped: delays are felt both ways, but the rate of a download is not held down."
     echo
     gettext "This computer's own services are out of reach: --port N makes its port N reachable as localhost, shaped too."
@@ -23,6 +24,7 @@ options=()
 while (($#)) && [[ "$1" != -- ]]; do
     case "$1" in
         train | 3g | lossy | edge) profile="$1"; shift ;;
+        --open-home) options+=(--home open); shift ;;
         --port)
             [[ "${2:-}" =~ ^[0-9]{1,5}$ ]] || { usage >&2; exit 64; }
             options+=(--local "$2")
@@ -34,4 +36,4 @@ while (($#)) && [[ "$1" != -- ]]; do
 done
 [[ "${1:-}" == -- && $# -gt 1 ]] || { usage >&2; exit 64; }
 shift
-exec "${RUN}" --net "slow:${profile}" --home open ${options[@]+"${options[@]}"} -- "$@"
+exec "${RUN}" --net "slow:${profile}" ${options[@]+"${options[@]}"} -- "$@"

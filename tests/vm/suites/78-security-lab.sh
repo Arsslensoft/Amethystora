@@ -6,7 +6,7 @@
 #   its own; no lab container holds a capability over the network, and nothing of the lab stays when removed.
 # The image comes from Docker Hub and the tools from Kali Linux's mirrors: where the lab cannot reach them, the suite says
 # so and ends there.
-# vmlab-paths: system_files/dx/usr/libexec/amethystora-lab system_files/dx/usr/libexec/amethystora-verify system_files/dx/usr/share/amethystora/user-setup.hooks.d/25-verify-download.sh system_files/dx/usr/share/amethystora/pkg/templates/* system_files/dx/usr/share/amethystora/fetch/kali-linux.json @sf/*just/lab.just tests/vm/suites/security-lab-room.sh
+# vmlab-paths: system_files/dx/usr/libexec/amethystora-lab system_files/dx/usr/libexec/amethystora-verify system_files/dx/usr/share/amethystora/user-setup.hooks.d/25-files-menu-dev.sh system_files/dx/usr/share/amethystora/pkg/templates/* system_files/dx/usr/share/amethystora/fetch/kali-linux.json @sf/*just/lab.just tests/vm/suites/security-lab-room.sh
 source "$(dirname "$0")/lib.sh"
 
 same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }

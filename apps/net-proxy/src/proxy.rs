@@ -132,6 +132,15 @@ pub fn at_home(ip: &IpAddr) -> bool {
         .is_some_and(|out| out.trim() == "s \"amethystora-home\"")
 }
 
+/// The host of a plain `METHOD http://host/... HTTP/1.1`, to name in the refusal: no path, no login, no character a name has not
+fn plain_host(head: &str) -> Option<String> {
+    let mut words = head.lines().next()?.split(' ');
+    let rest = words.nth(1)?.strip_prefix("http://")?;
+    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    let good = !host.is_empty() && host.len() <= 253 && host.bytes().all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b));
+    good.then(|| host.to_ascii_lowercase())
+}
+
 /// `CONNECT host:port HTTP/1.1` and its headers, as (host, port). Anything else is no request this proxy answers
 pub fn parse_connect(head: &str) -> Option<(String, u16)> {
     let line = head.lines().next()?;
@@ -282,7 +291,9 @@ Connection: close
             let _ = client.write_all(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         };
         let Some((host, port)) = std::str::from_utf8(&head).ok().and_then(parse_connect) else {
-            return refuse(&mut client, "not a CONNECT".into());
+            // Plain HTTP is never let through, and the person is told where it was for
+            let why = std::str::from_utf8(&head).ok().and_then(plain_host).map(|host| format!("http://{host} is not HTTPS"));
+            return refuse(&mut client, why.unwrap_or_else(|| "not a CONNECT".into()));
         };
         let policy = (self.load)();
         // A service of the home network (network-local) is its own entry, host and port, and is counted and limited like any
@@ -388,6 +399,15 @@ mod tests {
         }
         for good in ["8.8.8.8", "140.82.112.5", "2606:4700::1111", "::ffff:8.8.8.8", "2001:4860:4860::8888"] {
             assert!(!forbidden_ip(good.parse().unwrap()), "{good}");
+        }
+    }
+
+    #[test]
+    fn a_plain_request_names_its_host_and_no_more() {
+        assert_eq!(plain_host("GET http://Refused.invalid/a?key=secret HTTP/1.1\r\n\r\n"), Some("refused.invalid".into()));
+        assert_eq!(plain_host("GET http://me:word@a.example.com:8080/ HTTP/1.1\r\n\r\n"), Some("a.example.com:8080".into()));
+        for bad in ["GET / HTTP/1.1\r\n\r\n", "GET http:/// HTTP/1.1\r\n\r\n", "GET http://a\x1b[31m/ HTTP/1.1\r\n\r\n", "CONNECT a.com:443 HTTP/1.1\r\n\r\n", ""] {
+            assert_eq!(plain_host(bad), None, "{bad:?}");
         }
     }
 

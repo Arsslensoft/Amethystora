@@ -1,113 +1,146 @@
 #!/usr/bin/python3 -I
-"""amethystora-dev-install-guard (`ame dev install-guard`): installs that cannot read your keys. While it is on, npm, pnpm, yarn, pip,
-uv, cargo, gem, bundle, composer and go typed in a shell run their install and build commands in the closed run: the project writable,
-keys, tokens and browsers hidden, the network held to registries and code hosts, the packages fetched kept in a cache of their own.
+"""amethystora-dev-install-guard (`ame dev install-guard`): installs that cannot read your keys. While it is on, npm, npx, pnpm, pnpx,
+yarn, pip, uv, uvx, cargo, gem, bundle, composer and go typed in a shell run their install and build commands in the closed run: the
+project writable, keys, tokens and browsers hidden, the network held to registries and code hosts, the packages fetched kept in a cache
+of their own for each project. A command line with one of those subcommands among its words is held; anything else runs as you typed it,
+and says so.
 
-    amethystora-dev-install-guard on|off|status
+    amethystora-dev-install-guard on|off|status|clear
     amethystora-dev-install-guard run MANAGER ARGUMENT...       what the shell's functions call
 
---with-token VARIABLE=NAME among the arguments passes one secret of the Vault, after its approval. An install for the whole account, and
-one in a folder that cannot be held, runs outside the guard after a question. An editor that starts a manager itself is not covered.
-AMETHYSTORA_CLOSED_RUN and AMETHYSTORA_VAULT_CLI are for build_files/shared/test-closed-helpers.sh."""
+--with-token VARIABLE=NAME before any `--` passes one secret of the Vault, after its approval, to the command, which is then held
+whatever it is; it is refused where nothing can be held. An install for the whole account, and one in a folder that cannot be held, runs
+outside the guard after a question. An editor that starts a manager itself is not covered.
+AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_VAULT_CLI and AMETHYSTORA_DEV_LIB are for build_files/shared/test-closed-helpers.sh."""
 
 import gettext
 import json
 import os
 import re
 import shutil
-import signal
-import subprocess
 import sys
-import tempfile
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import entry, folder, wait_through  # noqa: E402
 
 _ = gettext.translation("amethystora", fallback=True).gettext
 RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
 VAULT = os.environ.get("AMETHYSTORA_VAULT_CLI", "/usr/libexec/amethystora-vault-cli")
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
 FLAG = os.path.join(CONFIG, "amethystora", "install-guard")
-MANAGERS = ("npm", "pnpm", "yarn", "pip", "pip3", "uv", "cargo", "gem", "bundle", "composer", "go")
-# The subcommands that install or build, which run a package's own code
+# The programs that only fetch and run a package's own code, and whose caches they share
+RUNNERS = {"npx": "npm", "pnpx": "pnpm", "uvx": "uv"}
+MANAGERS = ("npm", "npx", "pnpm", "pnpx", "yarn", "pip", "pip3", "uv", "uvx", "cargo", "gem", "bundle", "composer", "go")
+# The subcommands that install or build, which run a package's own code, with the spellings the managers take for them
 GUARDED = {
-    "npm": {"install", "i", "add", "ci", "rebuild", "rb", "update", "up", "upgrade", "dedupe", "install-test", "it", "install-ci-test", "cit",
-            "exec", "x", "create", "init"},
-    "pnpm": {"install", "i", "add", "update", "up", "rebuild", "rb", "dlx", "create", "fetch", "import", "build"},
-    "yarn": {"", "install", "add", "up", "upgrade", "rebuild", "dlx", "create", "build"},
+    "npm": {"install", "i", "add", "ci", "rebuild", "rb", "update", "up", "upgrade", "udpate", "dedupe", "ddp", "install-test", "it",
+            "install-ci-test", "cit", "exec", "x", "create", "init", "innit", "link", "ln", "in", "ins", "inst", "insta", "instal", "isnt",
+            "isnta", "isntal", "isntall", "clean-install", "ic", "install-clean", "isntall-clean", "clean-install-test", "sit"},
+    "pnpm": {"install", "i", "add", "update", "up", "upgrade", "rebuild", "rb", "dlx", "create", "fetch", "import", "build", "exec", "it",
+             "install-test"},
+    "yarn": {"", "install", "add", "up", "upgrade", "upgrade-interactive", "rebuild", "dlx", "create", "build", "exec"},
     "pip": {"install", "wheel", "download"},
-    "uv": {"sync", "add", "lock", "build", "pip", "tool", "venv"},
-    "cargo": {"build", "b", "check", "c", "test", "t", "bench", "doc", "d", "clippy", "run", "r", "install", "fetch", "add", "update", "vendor",
-              "rustc", "rustdoc", "fix"},
-    "gem": {"install", "update", "build", "i"},
+    "uv": {"sync", "add", "lock", "build", "pip", "tool", "venv", "run"},
+    "cargo": {"build", "b", "check", "c", "test", "t", "bench", "doc", "d", "clippy", "run", "r", "install", "fetch", "add", "update",
+              "vendor", "rustc", "rustdoc", "fix"},
+    "gem": {"install", "update", "build", "i", "exec"},
     "bundle": {"", "install", "update", "add", "lock", "cache", "package"},
-    "composer": {"install", "i", "update", "upgrade", "u", "require", "remove", "create-project", "dump-autoload", "dumpautoload", "reinstall", "global"},
-    "go": {"install", "get", "mod", "build", "test", "vet", "generate", "run"},
+    "composer": {"install", "i", "update", "upgrade", "u", "require", "remove", "create-project", "dump-autoload", "dumpautoload",
+                 "reinstall", "global"},
+    "go": {"install", "get", "mod", "build", "test", "vet", "generate"},
 }
-# Of those, the ones that build first and then run your own program: it is built held, then run as you would
-BUILD_THEN_RUN = {("cargo", "run"): "build", ("cargo", "r"): "build"}
-USAGE = "usage: ame dev install-guard on|off|status"
-VALUE_FLAGS = {"-C", "--prefix", "--directory", "--manifest-path", "--config", "-Z", "--color"}
+USAGE = "usage: ame dev install-guard on|off|status|clear"
+HELP = {"-h", "--help", "--version", "-V", "-v"}
+# Options whose value is the next word. Only for finding the subcommand itself: whether a line is held is decided by every
+# word of it, so an option missing here cannot let an install through
+VALUE_FLAGS = {"-C", "--prefix", "--directory", "--dir", "--cwd", "--manifest-path", "--config", "-Z", "--color", "--registry", "--cache",
+               "--userconfig", "--loglevel", "--workspace", "-w", "--filter", "-F", "--features", "-p", "--package", "--python", "--target",
+               "--target-dir", "-j", "--jobs", "--profile", "--index-url", "-i", "--proxy", "--gemfile", "-d", "--working-dir"}
+# cargo run's options that take the next word: its first word of its own after `run` is the program's
+CARGO_VALUES = {"-p", "--package", "--bin", "--example", "-F", "--features", "--profile", "--target", "--target-dir", "-j", "--jobs",
+                "--manifest-path", "--message-format", "--color", "--config", "-Z", "--lockfile-path", "-C"}
 
 
-def wait_through(command, **options):
-    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
-    handler, unlike ignoring, is not inherited)"""
-    before = signal.signal(signal.SIGINT, lambda *_: None)
-    try:
-        return subprocess.run(command, check=False, **options)
-    finally:
-        signal.signal(signal.SIGINT, before)
+def before_dashes(arguments):
+    """The words that are the manager's: what follows `--` is the program's"""
+    return arguments[:arguments.index("--")] if "--" in arguments else list(arguments)
 
 
 def words_of(arguments):
-    """The subcommand and the word after it, past the manager's own options"""
+    """The subcommand, the word after it, and where the subcommand stands, past the manager's own options"""
     found, skip = [], False
-    for word in arguments:
+    for at, word in enumerate(before_dashes(arguments)):
         if skip:
             skip = False
-            continue
-        if word == "--":
-            break
-        if word.startswith("-"):
+        elif word.startswith("-"):
             skip = word in VALUE_FLAGS
-            continue
-        if word.startswith("+"):
-            continue
-        found.append(word)
-        if len(found) == 2:
+        elif not word.startswith("+"):
+            found.append((at, word))
+            if len(found) == 2:
+                break
+    found += [(len(arguments), "")] * (2 - len(found))
+    return found[0][1], found[1][1], found[0][0]
+
+
+def build_of(arguments):
+    """`cargo run`'s command line as `cargo build`'s: every option as typed, the program's own words left off"""
+    own = before_dashes(arguments)
+    at = words_of(own)[2]
+    built, value = [*own[:at], "build"], False
+    for word in own[at + 1:]:
+        if not value and not word.startswith("-"):
             break
-    return (found + ["", ""])[:2]
+        built.append(word)
+        value = not value and word in CARGO_VALUES
+    return built
 
 
 def classify(manager, arguments, environment=os.environ, project=None):
     """("outside"), ("guard"), ("global") or ("build-then-run") for one command line of a manager"""
+    own = before_dashes(arguments)
+    if own and all(word in HELP for word in own):
+        return "outside"
+    if manager in RUNNERS:
+        return "guard" if arguments else "outside"
     base = "pip" if manager == "pip3" else manager
-    sub, after = words_of(arguments)
-    if base == "yarn" and sub == "global":
-        return "global"
-    if sub not in GUARDED[base] and not (base in ("npm", "pnpm", "yarn") and sub in ("run", "run-script") and after.startswith("build")):
+    words = [word for word in own if not word.startswith(("-", "+"))]
+    sub, after, _at = words_of(own)
+    held_words = GUARDED[base] & set(words)
+    if base in ("yarn", "bundle") and not sub:
+        held_words.add("")
+    if base == "npm" and {"audit", "fix"} <= set(words):
+        held_words.add("audit")
+    if base in ("npm", "pnpm", "yarn"):
+        for at, word in enumerate(words):
+            if word in ("run", "run-script", "rum", "urn") and any(later.startswith("build") for later in words[at + 1:]):
+                held_words.add(word)
+    if base == "go" and sub == "run":
+        # Another module's program, fetched and run; this folder's own is built from what is already here
+        return "guard" if any("@" in word for word in own) else "outside"
+    if not held_words:
         return "outside"
-    if any(flag in arguments for flag in ("-h", "--help", "--version", "-V")):
-        return "outside"
-    if base in ("npm", "pnpm") and any(a in ("-g", "--global", "--location=global") for a in arguments):
+    if base in ("npm", "pnpm") and (any(word in ("-g", "--global", "--location=global") for word in own)
+                                    or ("--location", "global") in zip(own, own[1:])):
         return "global"
-    if base == "composer" and sub == "global":
+    if base == "npm" and sub in ("link", "ln"):
+        return "global"
+    if (base == "yarn" and sub == "global") or (base == "composer" and "global" in words):
         return "global"
     if (base, sub) in (("cargo", "install"), ("go", "install"), ("gem", "install"), ("gem", "update"), ("gem", "i")):
         return "global"
     if base == "uv":
         if sub == "tool":
-            return "global" if after in ("install", "upgrade") else "outside"
+            return "global" if after in ("install", "upgrade") else "guard" if after == "run" else "outside"
         if sub == "pip" and after not in ("install", "sync", "compile"):
             return "outside"
-    if base == "pip" and sub == "install":
+    if base == "pip" and "install" in words:
         venv = environment.get("VIRTUAL_ENV", "")
         inside = bool(venv) and (project is None or os.path.realpath(venv).startswith(project + os.sep))
-        if "--user" in arguments or not inside:
+        if "--user" in own or not inside:
             return "global"
-    if base == "go" and sub == "run":
-        return "outside"
     if base == "go" and sub == "mod" and after not in ("download", "tidy", "vendor", ""):
         return "outside"
-    return "build-then-run" if (base, sub) in BUILD_THEN_RUN else "guard"
+    return "build-then-run" if base == "cargo" and sub in ("run", "r") else "guard"
 
 
 def ask(question):
@@ -140,25 +173,27 @@ def holdable(folder):
 
 
 def token_of(arguments):
-    """(the arguments without --with-token, VARIABLE, the Vault's name)"""
-    if "--with-token" not in arguments:
+    """(the arguments without --with-token, VARIABLE, the Vault's name); after `--` the words are the program's"""
+    own = before_dashes(arguments)
+    at = next((index for index, word in enumerate(own) if word == "--with-token" or word.startswith("--with-token=")), None)
+    if at is None:
         return arguments, None, None
-    at = arguments.index("--with-token")
-    spec = arguments[at + 1] if at + 1 < len(arguments) else ""
+    joined = "=" in own[at] and own[at].startswith("--with-token=")
+    spec = own[at].partition("=")[2] if joined else own[at + 1] if at + 1 < len(own) else ""
     variable, _sep, name = spec.partition("=")
     name = name or variable
     variable = variable if _sep else re.sub(r"[^A-Za-z0-9]", "_", variable).upper()
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", variable) or not name or name.startswith("-"):
         print(_("--with-token takes VARIABLE=NAME, NAME being an item of your vault."), file=sys.stderr)
         sys.exit(64)
-    return arguments[:at] + arguments[at + 2:], variable, name
+    return arguments[:at] + arguments[at + (1 if joined else 2):], variable, name
 
 
 def held(manager, arguments, variable, name):
     hosts = []
-    base = "pip" if manager == "pip3" else manager
+    base = "pip" if manager == "pip3" else RUNNERS.get(manager, manager)
     for _round in range(4):
-        with tempfile.TemporaryDirectory(prefix="amethystora-guard-", dir="/var/tmp") as temporary:
+        with folder("/var/tmp", "guard") as temporary:
             report = os.path.join(temporary, "report.json")
             command = [RUN, "--quiet", "--net", "list", "--held", base, "--project", os.getcwd(), "--report", report]
             if variable:
@@ -192,26 +227,78 @@ def guard(manager, arguments):
     if manager not in MANAGERS:
         print(f"amethystora-dev-install-guard: {manager}?", file=sys.stderr)
         return 64
-    if not os.path.exists(FLAG) or os.environ.get("AMETHYSTORA_HELD"):
-        return plain(manager, arguments)
     arguments, variable, name = token_of(arguments)
-    folder = os.path.realpath(os.getcwd())
-    kind = classify(manager, arguments, project=folder if holdable(folder) else None)
-    if kind == "outside":
+    if not os.path.exists(FLAG) or os.environ.get("AMETHYSTORA_HELD"):
+        if variable:
+            print(_("--with-token passes a secret to a held command, and the install guard is off: ame dev install-guard on."),
+                  file=sys.stderr)
+            return 64
         return plain(manager, arguments)
-    if kind == "global" or not holdable(folder):
+    try:
+        here = os.path.realpath(os.getcwd())
+    except OSError:
+        here = None  # the folder was deleted under the shell
+    kind = classify(manager, arguments, project=here if here and holdable(here) else None)
+    if variable and kind != "global":
+        kind = "guard"  # a secret goes into the sandbox or nowhere
+    if kind == "outside":
+        if any(word not in HELP for word in arguments):
+            print(_("Not held by the install guard: it runs with your keys."), file=sys.stderr)
+        return plain(manager, arguments)
+    if kind == "global" or (here and not holdable(here)):
         why = (_("This installs for your whole account, so the guard cannot hold it: it can read your keys.") if kind == "global"
                else _("This folder cannot be held (your home, a temporary folder or a hidden one)."))
         print(why, file=sys.stderr)
+        if variable:
+            print(_("--with-token passes a secret to a held command only, so nothing was run."), file=sys.stderr)
+            return 1
         if ask(_("Run it outside the guard?")):
             return plain(manager, arguments)
         return 1
+    missing = next((program for program in ([RUN, VAULT] if variable else [RUN]) if not (os.path.isfile(program) and os.access(program, os.X_OK))), None)
+    if not here or missing:
+        why = _("This folder is gone, so nothing was run.") if not here else _("{program} is missing, so nothing was run.").format(program=missing)
+        print(why + " " + _("ame dev install-guard off runs {manager} without the guard.").format(manager=manager), file=sys.stderr)
+        return 1
     print(_("Held: it can write this project and reach registries and code hosts, not your keys (ame dev install-guard off)."), file=sys.stderr)
     if kind == "build-then-run":
-        status = held(manager, ["build", *[a for a in arguments[arguments.index(words_of(arguments)[0]) + 1:] if a.startswith("--") and a != "--"]],
-                      variable, name)
-        return status if status else plain(manager, arguments)
+        status = held(manager, build_of(arguments), None, None)
+        if status:
+            return status
+        print(_("Built held. Your program now runs with your keys: not held."), file=sys.stderr)
+        return plain(manager, arguments)
     return held(manager, arguments, variable, name)
+
+
+def kept_caches():
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(cache, "amethystora", "held")
+
+
+def remove(path):
+    """A cache and all in it, the folders a manager made read-only too, never through a link"""
+    if os.path.islink(path) or not os.path.isdir(path):
+        os.unlink(path)
+        return
+    os.chmod(path, 0o700)
+    for root, folders, _files in os.walk(path):
+        for name in folders:
+            at = os.path.join(root, name)
+            if not os.path.islink(at):
+                os.chmod(at, 0o700)
+    shutil.rmtree(path)
+
+
+def clear():
+    try:
+        names = os.listdir(kept_caches())
+    except FileNotFoundError:
+        names = []
+    for name in names:
+        if not name.startswith("try-"):  # a try's goes with `ame dev try end`
+            remove(os.path.join(kept_caches(), name))
+    print(_("The packages kept from held installs are deleted."))
+    return 0
 
 
 def switch(verb):
@@ -219,7 +306,7 @@ def switch(verb):
         os.makedirs(os.path.dirname(FLAG), mode=0o700, exist_ok=True)
         with open(FLAG, "w", encoding="utf-8"):
             pass
-        print(_("Installs are held in new shells: npm, pnpm, yarn, pip, uv, cargo, gem, bundle, composer and go."))
+        print(_("Installs are held in new shells: npm, npx, pnpm, pnpx, yarn, pip, uv, uvx, cargo, gem, bundle, composer and go."))
         return 0
     if verb == "off":
         try:
@@ -227,7 +314,11 @@ def switch(verb):
         except FileNotFoundError:
             pass
         print(_("Installs are no longer held."))
+        if os.path.isdir(kept_caches()):
+            print(_("The packages kept from held installs stay: ame dev install-guard clear deletes them."))
         return 0
+    if verb == "clear":
+        return clear()
     print(_("Installs are held.") if os.path.exists(FLAG) else _("Installs are not held."))
     return 0
 
@@ -239,14 +330,11 @@ def main(argv):
         # For a program (the agent's state)
         print(json.dumps({"on": os.path.exists(FLAG)}))
         return 0
-    if argv in (["on"], ["off"], ["status"]):
+    if argv in (["on"], ["off"], ["status"], ["clear"]):
         return switch(argv[0])
     print(USAGE, file=sys.stderr)
     return 64
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except KeyboardInterrupt:
-        sys.exit(130)
+    sys.exit(entry(main, sys.argv[1:]))

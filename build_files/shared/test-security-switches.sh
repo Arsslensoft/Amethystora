@@ -18,6 +18,24 @@ fail() { echo "test-security-switches: $*" >&2; exit 1; }
 
 # --- The settings helper ----------------------------------------------------------------------------
 
+# A key written twice in one of the helper's tables: bash keeps the last without a word, so a merge can turn a value back
+python3 - "${CONFIG}" <<'PYTHON' || fail "a key is twice in one table"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+twice, tables = [], 0
+for table in re.finditer(r"^[ \t]*(?:declare -[Ag]+ )?(\w+)=\((.*?)\)[ \t]*$", text, re.M | re.S):
+    name, body = table.groups()
+    body = re.sub(r"^[ \t]*#.*$", "", body, flags=re.M)
+    keys = re.findall(r"^[ \t]*\[([A-Z_]+)\]=|(?<=[ \t(])\[([A-Z_]+)\]=|^\[([A-Z_]+)\]=", body, re.M)
+    keys = [a or b or c for a, b, c in keys] if keys else body.split() if name == "KEYS" else []
+    tables += bool(keys)
+    twice += [f"{name}: {key}" for key in sorted(set(keys)) if keys.count(key) > 1]
+if tables < 8:
+    sys.exit(f"only {tables} tables were read: the check no longer matches the helper")
+if twice:
+    sys.exit("; ".join(twice))
+PYTHON
+
 # What watches and scans is opt-in: off as the image ships
 [[ "$("${CONFIG}" WATCHER)" == off && "$("${CONFIG}" AUDIT_LOG)" == off && "$("${CONFIG}" VIRUS_SCAN)" == off &&
     "$("${CONFIG}" SETTINGS_AUDIT)" == off ]] || fail "defaults"

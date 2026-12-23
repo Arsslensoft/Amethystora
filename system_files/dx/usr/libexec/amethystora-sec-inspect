@@ -5,16 +5,18 @@
     amethystora-sec-inspect files PATH...          the same, for the Files menu: each folder picked, in a window
     amethystora-sec-inspect script URL|FILE        download a script without running it, say what it would do, offer to run it held
 
-A URL is fetched once, over https, at most 1 MiB, and only when this is asked. AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS,
-AMETHYSTORA_DEV_TOOLS and AMETHYSTORA_CURL are for build_files/shared/test-closed-helpers.sh."""
+A URL is fetched once, over https, at most 1 MiB, and only when this is asked. A script that is run runs in an empty folder thrown
+away afterwards, with nothing of your home. AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS, AMETHYSTORA_DEV_TOOLS,
+AMETHYSTORA_CURL and AMETHYSTORA_DEV_LIB are for build_files/shared/test-closed-helpers.sh."""
 
 import gettext
 import os
 import shutil
-import signal
 import subprocess
 import sys
-import tempfile
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import entry, folder, wait_through  # noqa: E402
 
 _ = gettext.translation("amethystora", fallback=True).gettext
 RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
@@ -23,16 +25,6 @@ DEV_TOOLS = os.environ.get("AMETHYSTORA_DEV_TOOLS", "/usr/libexec/amethystora-de
 CURL = os.environ.get("AMETHYSTORA_CURL", "curl")
 LIMIT = 1 << 20
 USAGE = "usage: ame security inspect [--json] [DIR] | ame security inspect-script URL|FILE"
-
-
-def wait_through(command, **options):
-    """Run the closed run and wait: Ctrl+C is the held program's to answer, never a reason to kill the run under it (a
-    handler, unlike ignoring, is not inherited)"""
-    before = signal.signal(signal.SIGINT, lambda *_: None)
-    try:
-        return subprocess.run(command, check=False, **options)
-    finally:
-        signal.signal(signal.SIGINT, before)
 
 
 def inspect(folder, json_out=False):
@@ -57,7 +49,7 @@ def shellcheck(path):
 
 
 def script(source):
-    with tempfile.TemporaryDirectory(dir="/var/tmp", prefix="amethystora-inspect-") as temporary:
+    with folder("/var/tmp", "inspect") as temporary:
         path = os.path.join(temporary, "script.sh")
         if source.startswith("http://"):
             print(_("Only https addresses are fetched."), file=sys.stderr)
@@ -87,10 +79,11 @@ def script(source):
         if not sys.stdin.isatty():
             return 0
         print()
-        print(_("Run it held, with no way to your files or keys, HTTPS to code hosts and package registries only?"))
+        print(_("Run it held, in an empty folder thrown away afterwards, with none of your files or keys, HTTPS to code hosts and "
+                "package registries only?"))
         if input("[y/N] ").strip().lower() not in ("y", "yes"):
             return 0
-        return wait_through([RUN, "--net", "list", "--ro", path, "--", "bash", path]).returncode
+        return wait_through([RUN, "--empty", "--net", "list", "--ro", path, "--", "bash", path]).returncode
 
 
 def in_window(paths):
@@ -123,7 +116,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (KeyboardInterrupt, EOFError):
-        sys.exit(130)
+    sys.exit(entry(main, sys.argv[1:]))

@@ -67,6 +67,7 @@ These run only when you start them, and the ones that download ask first.
 
 | What | Sent to |
 |---|---|
+| **Code you run held** (`ame dev try`, `https`, `install-guard`, `ame security inspect-script`) | The pull request's host, package registries and code hosts, the script's address, and the proxy's registry once |
 | **Checking a download** (`ame security verify`) | Sigstore, `keys.openpgp.org` or GitHub, for the signature or the key; never the file |
 | **The security lab** (`ame lab`) | Docker Hub and Kali Linux's package mirrors; an engagement's tools reach its scope |
 | **Lists of known holes** (`ame dev audit`) | OSV's lists, from Google's storage; weekly by itself only if you chose that |

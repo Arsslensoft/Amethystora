@@ -93,6 +93,7 @@ profile *ARGS:
     @/usr/libexec/amethystora-dev-profile "$@"
 
 # Stop a secret before it is committed: every commit, in every repository, is looked at for keys and private keys before git makes it. ACTION: on, off, status, or allow HASH for a value that is no secret (developer image)
+[no-cd]
 [no-exit-message]
 [positional-arguments]
 secrets *ARGS:
@@ -234,7 +235,7 @@ try *ARGS:
     [[ -x /usr/libexec/amethystora-dev-try ]] || exec /usr/libexec/amethystora-dx-only "ame dev try"
     exec /usr/libexec/amethystora-dev-try "$@"
 
-# Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off or status (developer image)
+# Installs that cannot read your keys: while on, npm, pip, cargo and the rest install and build held. ACTION: on, off, status or clear (developer image)
 [positional-arguments]
 install-guard ACTION="status":
     #!/usr/bin/bash
