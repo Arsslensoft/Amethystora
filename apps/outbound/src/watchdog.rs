@@ -1,4 +1,5 @@
-//! The service manager's watchdog (WatchdogSec= in the unit). The main loop says it is alive; a loop that stops saying
+//! What the service manager is told (Type=notify and WatchdogSec= in the unit): that the service is ready, and, from the
+//! main loop, that it is alive; a loop that stops saying
 //! so is killed, its queue closes, new first packets pass (`bypass`) and the table is taken away.
 
 use std::os::linux::net::SocketAddrExt;
@@ -23,8 +24,15 @@ impl Watchdog {
             Some(name) => SocketAddr::from_abstract_name(name).ok(),
             None => SocketAddr::from_pathname(path).ok(),
         });
-        let socket = tick.and(address).and_then(|address| Some((UnixDatagram::unbound().ok()?, address)));
+        let socket = address.and_then(|address| Some((UnixDatagram::unbound().ok()?, address)));
         Watchdog { socket, tick, last: None }
+    }
+
+    /// Says the service is ready (Type=notify): a restart returns once it can be connected to
+    pub fn ready(&self) {
+        if let Some((socket, address)) = &self.socket {
+            let _ = socket.send_to_addr(b"READY=1", address);
+        }
     }
 
     pub fn tick(&self) -> Option<Duration> {
@@ -63,6 +71,20 @@ mod tests {
         assert_eq!(said(), None, "not on every turn");
         watchdog.alive(start + Duration::from_secs(5));
         assert!(said().is_some());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn it_says_it_is_ready_with_or_without_a_watchdog() {
+        let path = std::env::temp_dir().join(format!("outbound-ready-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let manager = UnixDatagram::bind(&path).unwrap();
+        manager.set_nonblocking(true).unwrap();
+        for microseconds in [None, Some("20000000")] {
+            Watchdog::new(path.to_str(), microseconds).ready();
+            let mut bytes = [0u8; 32];
+            assert_eq!(manager.recv(&mut bytes).map(|n| bytes[..n].to_vec()).unwrap(), b"READY=1");
+        }
         let _ = std::fs::remove_file(&path);
     }
 

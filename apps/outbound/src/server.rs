@@ -87,6 +87,7 @@ pub fn handle(engine: &mut Engine, peer: Peer, request: Request, wall: u64) -> (
                 return (Vec::new(), Some(json!({"error": "not yours"})));
             }
             let mode = if engine.mode == Mode::Ask { "ask" } else { "watch" };
+            engine.store.reload(wanted);
             let account = engine.store.account(wanted, wall);
             account.expire(wall);
             (Vec::new(), Some(json!({"mode": mode, "rules": account.rules, "records": account.records})))
@@ -208,6 +209,8 @@ impl Server {
         std::fs::rename(&new, SOCKET)?;
         let mut names = Names::default();
         names.connect();
+        let watchdog = Watchdog::from_environment();
+        watchdog.ready();
         Ok(Server {
             queue,
             listener,
@@ -218,7 +221,7 @@ impl Server {
             desktops: Desktops::system(),
             names,
             clients: Vec::new(),
-            watchdog: Watchdog::from_environment(),
+            watchdog,
             shell: SHELL.into(),
             dirty_since: None,
         })
@@ -257,6 +260,7 @@ impl Server {
                 let actions = self.engine.let_all_go();
                 self.apply(actions);
                 self.engine.store.save();
+                self.engine.store.flush();
                 // Nothing is listening any more, and the shell is not left to try
                 let _ = std::fs::remove_file(SOCKET);
                 return Ok(());
@@ -264,7 +268,13 @@ impl Server {
             // Names first: the answer to a lookup arrives before the connection that uses it
             self.names.read(self.machine.sole_person());
             if fds[1].revents != 0 {
-                for packet in self.queue.read()? {
+                let packets = self.queue.read()?;
+                // The answer to a lookup that came while the packets were read is theirs too
+                self.names.connect();
+                self.names.read(self.machine.sole_person());
+                self.machine.batch();
+                self.diag.batch();
+                for packet in packets {
                     self.packet(packet);
                 }
             }
@@ -298,8 +308,6 @@ impl Server {
             self.queue.verdict(packet.id, true, None);
             return;
         };
-        self.names.connect();
-        self.names.read(self.machine.sole_person());
         let who = self
             .diag
             .find(&flow, uid)
@@ -402,17 +410,21 @@ impl Server {
             let Ok(request) = serde_json::from_slice::<Request>(&line) else { return self.close(fd) };
             if request == Request::Shell && peer.shell {
                 client.listening = true;
-                // A session began or was unlocked: what is kept is read again, and checked to be this account's
+                // A session began or was unlocked: what is kept is checked to be this account's still
                 self.engine.store.reload(peer.uid);
             }
+            let forgets = matches!(request, Request::Forget { .. });
             let (actions, reply) = handle(&mut self.engine, peer, request, wall());
             if let Some(reply) = reply {
                 if let Some(client) = self.client(fd) {
                     client.output.extend_from_slice(reply.to_string().as_bytes());
                     client.output.push(b'\n');
                 }
-                // A change asked for is written before it is said done
-                self.engine.store.save();
+                // A change asked for is on the disk before it is said done
+                if forgets {
+                    self.engine.store.save();
+                    self.engine.store.flush();
+                }
                 self.flush(fd);
             }
             self.apply(actions);

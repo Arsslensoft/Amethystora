@@ -760,6 +760,11 @@ settings SETTING="" VALUE="":
                     reboot) echo "$(gettext "The audit log's own part of this takes effect at the next restart.")" ;;
                 esac
             done
+            # With asking off the session's shell watches nothing, so it is told to look for the service
+            if [[ "${key}" == CONNECT_ASK ]]; then
+                gdbus call --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Connect \
+                    --method org.amethystora.UI.Connect.Look >/dev/null 2>&1 || true
+            fi
             echo "${title}: ${value}."
             ;;
     esac

@@ -824,6 +824,12 @@ they are learned and shown only while one person's account has a session, else t
 of sudo or pkexec (they write it to the journal): it goes on standard input. The agent may not read the list. The loop
 pings the unit's watchdog (WatchdogSec=10, SIGKILL, no core), so a hung or stopped service is ended and its table removed. Not an alarm()
 armed only while handling: a process stopped while it sleeps has none armed and would hold every first packet.
+Cost: a batch of queued packets (up to 512) shares one read of the socket table, one walk of an account's control
+groups, at most 1 s of looking through those groups' processes and 200 ms through all of the account's; what is remembered of a socket or a folder is checked
+against the kernel when used, and a program's facts never outlive their batch. Writes go to a second thread, so no
+verdict waits for a disk. Off, the shell holds no watch and no settings signal: it looks for the socket at login and
+unlock, and `ame security settings` calls `org.amethystora.UI.Connect.Look` after changing the switch.
+`measure_a_burst` (ignored; who.rs) is the measurement.
 
 **What a network is trusted with** (`lib/amethystora/netconf`, `ame security wifi|trust|checks|proxy|network check`):
 the account's settings are read by `amethystora-security-reader.d/{net-proxy,net-trust,net-checks}` (keys `NET_PROXY`,

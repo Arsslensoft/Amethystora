@@ -33,7 +33,7 @@ grep -qx 'IPAddressDeny=any' "${UNIT}" || fail "the unit may reach the network"
 ! grep -q '^\(Timer\|OnCalendar\|OnUnitActiveSec\)' "${UNIT}" || fail "a timer"
 
 # A hung service is ended, its table goes with it, and it leaves no dump of what it held in memory
-for line in 'WatchdogSec=10' 'WatchdogSignal=SIGKILL' 'LimitCORE=0' 'Restart=on-failure' \
+for line in 'Type=notify' 'WatchdogSec=10' 'WatchdogSignal=SIGKILL' 'LimitCORE=0' 'Restart=on-failure' \
     'ExecStopPost=-/usr/libexec/amethystora-outbound tidy'; do
     grep -qxF "${line}" "${UNIT}" || fail "the unit has no ${line}"
 done
@@ -43,6 +43,9 @@ grep -q '^ExecStopPost=.*nft delete table inet amethystora-outbound' "${UNIT}" |
 JUST="${ROOT}/usr/share/amethystora/just/security.just"
 grep -qF 'sudo "${program}" forget -' "${JUST}" || fail "forget does not give the key on the input"
 ! grep -qF 'forget "${key}"' "${JUST}" || fail "forget gives the key as an argument"
+
+# Off, the shell watches nothing: the recipe tells it to look once the switch has changed
+grep -qF -- '--method org.amethystora.UI.Connect.Look' "${JUST}" || fail "the shell is not told that the switch changed"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT

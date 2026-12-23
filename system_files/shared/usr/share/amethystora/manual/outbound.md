@@ -56,7 +56,7 @@ knowing.
 
 - Only TCP and UDP are asked about.
 - A program that sends one datagram and closes at once cannot be named: it passes, and is recorded as a program that
-  had already closed.
+  had already closed. So is one that could not be found within a fraction of a second on a very busy computer.
 - Host names are the ones your computer looked up while the service ran. An app that looks them up itself, such as a
   browser with its own encrypted DNS, shows an address.
 - Host names are shown only while one person is signed in. With a second, or with root signed in, you see addresses, so

@@ -37,6 +37,8 @@ const ACCEPT: u32 = 1;
 
 /// Bytes of each packet copied here: enough for an IPv6 header, its extensions and the ports
 const COPY: u32 = 256;
+/// Packets read and looked up together at most, so that a flood cannot keep the loop from the clients and the clock
+pub const BATCH: usize = 512;
 /// Packets the kernel holds at most before it lets further ones pass (fail open)
 const HELD: u32 = 1024;
 
@@ -137,8 +139,7 @@ impl Queue {
     pub fn read(&self) -> io::Result<Vec<Packet>> {
         let mut buffer = vec![0u8; 64 << 10];
         let mut packets = Vec::new();
-        // A bounded batch, so that a flood cannot keep the loop from the clients and the clock
-        while packets.len() < 64 {
+        while packets.len() < BATCH {
             let read = match self.socket.recv(&mut buffer, false) {
                 Ok(read) => read,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,

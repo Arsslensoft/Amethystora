@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,9 @@ pub struct Record {
 pub struct Account {
     pub rules: Vec<Rule>,
     pub records: Vec<Record>,
+    /// Who held the account number when this was read
+    #[serde(skip)]
+    holder: Whose,
 }
 
 impl Account {
@@ -106,11 +110,12 @@ fn app_of(key: &str) -> Option<&str> {
 }
 
 /// Whose an account number is now
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Whose {
     Named(String),
     Nobody,
     /// It could not be asked: nothing is taken away for that
+    #[default]
     Unknown,
 }
 
@@ -131,6 +136,29 @@ pub fn whose(uid: u32) -> Whose {
 
 const RECORDS: &str = "records";
 const RULES: &str = "rules";
+
+/// Writes one file of an account's whole, into place; None takes it away
+fn put(top: &Path, kind: &str, uid: u32, kept: Option<&Kept>) -> io::Result<()> {
+    let folder = top.join(kind);
+    let path = folder.join(format!("{uid}.json"));
+    let Some(kept) = kept else {
+        return match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+    };
+    std::fs::create_dir_all(&folder)?;
+    for private in [top, folder.as_path()] {
+        std::fs::set_permissions(private, std::fs::Permissions::from_mode(0o700))?;
+    }
+    let temporary = folder.join(format!(".{uid}.tmp"));
+    let _ = std::fs::remove_file(&temporary);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
+    file.write_all(&serde_json::to_vec(kept).map_err(io::Error::other)?)?;
+    file.sync_all()?;
+    std::fs::rename(&temporary, path)?;
+    std::fs::File::open(&folder)?.sync_all()
+}
 
 /// One of an account's two files
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -157,17 +185,56 @@ fn open(path: &Path) -> io::Result<Vec<u8>> {
     Ok(words)
 }
 
+/// What the thread that writes is asked
+enum Job {
+    /// One file of an account's to be written, or taken away
+    Put { folder: PathBuf, kind: &'static str, uid: u32, kept: Option<Kept> },
+    /// Answered once everything asked before is done
+    Wait(mpsc::Sender<()>),
+}
+
+/// The thread that writes, so that no packet waits for a disk
+struct Writer {
+    jobs: mpsc::Sender<Job>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+/// Held by a test to keep the writing thread from writing
+#[cfg(test)]
+type Gate = std::sync::Arc<std::sync::Mutex<()>>;
+
 pub struct Store {
     folder: PathBuf,
     accounts: HashMap<u32, Account>,
     dirty: HashSet<u32>,
     /// Asks who holds an account number; a test stands in for it
     pub whose: fn(u32) -> Whose,
+    writer: Option<Writer>,
+    #[cfg(test)]
+    gate: Gate,
+}
+
+impl Drop for Store {
+    /// What is still to be written is written before the store is gone
+    fn drop(&mut self) {
+        if let Some(Writer { jobs, thread }) = self.writer.take() {
+            drop(jobs);
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Store {
     pub fn new(folder: PathBuf) -> Store {
-        Store { folder, accounts: HashMap::new(), dirty: HashSet::new(), whose }
+        Store {
+            folder,
+            accounts: HashMap::new(),
+            dirty: HashSet::new(),
+            whose,
+            writer: None,
+            #[cfg(test)]
+            gate: Gate::default(),
+        }
     }
 
     fn path(&self, kind: &str, uid: u32) -> PathBuf {
@@ -197,7 +264,8 @@ impl Store {
     pub fn account(&mut self, uid: u32, now: u64) -> &mut Account {
         if !self.accounts.contains_key(&uid) {
             let holder = (self.whose)(uid);
-            let mut account = Account { rules: self.read(RULES, uid, &holder).rules, records: self.read(RECORDS, uid, &holder).records };
+            let (rules, records) = (self.read(RULES, uid, &holder).rules, self.read(RECORDS, uid, &holder).records);
+            let mut account = Account { rules, records, holder };
             account.expire(now);
             account.records.truncate(MOST_RECORDS);
             account.rules.truncate(MOST_RULES);
@@ -206,11 +274,14 @@ impl Store {
         self.accounts.entry(uid).or_default()
     }
 
-    /// Forgets what is held in memory of an account, once it is written: the next look reads the files and checks whose
-    /// they are
+    /// Forgets what is held of an account whose number somebody else holds now: the next look reads the files and takes
+    /// the other's away. What is in memory is what was last asked to be written, so nothing else needs reading again.
     pub fn reload(&mut self, uid: u32) {
-        self.save();
-        self.accounts.remove(&uid);
+        let now = (self.whose)(uid);
+        if self.accounts.get(&uid).is_some_and(|account| account.holder != now && now != Whose::Unknown) {
+            self.accounts.remove(&uid);
+            self.dirty.remove(&uid);
+        }
     }
 
     pub fn changed(&mut self, uid: u32) {
@@ -221,49 +292,62 @@ impl Store {
         !self.dirty.is_empty()
     }
 
+    /// Hands what changed to the thread that writes. It does not wait for the disk: `flush` does
     pub fn save(&mut self) {
         for uid in std::mem::take(&mut self.dirty) {
-            if let Err(error) = self.write(uid) {
-                eprintln!("The rules of account {uid} could not be written: {error}");
+            let Some(account) = self.accounts.get(&uid) else { continue };
+            let name = match &account.holder {
+                Whose::Named(name) => name.clone(),
+                _ => String::new(),
+            };
+            // Nothing is kept for a number nobody holds, and an empty file is no file
+            let gone = account.holder == Whose::Nobody;
+            let records = Kept { account: name.clone(), records: account.records.clone(), ..Kept::default() };
+            let records = (!gone && !records.records.is_empty()).then_some(records);
+            let rules = Kept { account: name, rules: account.rules.clone(), ..Kept::default() };
+            let rules = (!gone && !rules.rules.is_empty()).then_some(rules);
+            for (kind, kept) in [(RECORDS, records), (RULES, rules)] {
+                let folder = self.folder.clone();
+                self.send(Job::Put { folder, kind, uid, kept });
             }
         }
     }
 
-    fn write(&self, uid: u32) -> io::Result<()> {
-        let Some(account) = self.accounts.get(&uid) else { return Ok(()) };
-        let holder = (self.whose)(uid);
-        let name = match &holder {
-            Whose::Named(name) => name.clone(),
-            _ => String::new(),
-        };
-        // Nothing is kept for a number nobody holds, and an empty file is no file
-        let gone = holder == Whose::Nobody;
-        let records = Kept { account: name.clone(), records: account.records.clone(), ..Kept::default() };
-        self.put(RECORDS, uid, (!gone && !records.records.is_empty()).then_some(&records))?;
-        let rules = Kept { account: name, rules: account.rules.clone(), ..Kept::default() };
-        self.put(RULES, uid, (!gone && !rules.rules.is_empty()).then_some(&rules))
+    /// Waits until everything handed over is on the disk
+    pub fn flush(&mut self) {
+        if self.writer.is_some() {
+            let (done, wait) = mpsc::channel();
+            self.send(Job::Wait(done));
+            let _ = wait.recv();
+        }
     }
 
-    fn put(&self, kind: &str, uid: u32, kept: Option<&Kept>) -> io::Result<()> {
-        let path = self.path(kind, uid);
-        let Some(kept) = kept else {
-            return match std::fs::remove_file(&path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
-        };
-        let folder = self.folder.join(kind);
-        std::fs::create_dir_all(&folder)?;
-        for private in [&self.folder, &folder] {
-            std::fs::set_permissions(private, std::fs::Permissions::from_mode(0o700))?;
+    fn send(&mut self, job: Job) {
+        if self.writer.is_none() {
+            let (jobs, asked) = mpsc::channel();
+            #[cfg(test)]
+            let gate = self.gate.clone();
+            let thread = std::thread::spawn(move || {
+                for job in asked {
+                    match job {
+                        Job::Put { folder, kind, uid, kept } => {
+                            #[cfg(test)]
+                            let _held = gate.lock();
+                            if let Err(error) = put(&folder, kind, uid, kept.as_ref()) {
+                                eprintln!("The {kind} of account {uid} could not be written: {error}");
+                            }
+                        }
+                        Job::Wait(done) => {
+                            let _ = done.send(());
+                        }
+                    }
+                }
+            });
+            self.writer = Some(Writer { jobs, thread });
         }
-        let temporary = folder.join(format!(".{uid}.tmp"));
-        let _ = std::fs::remove_file(&temporary);
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
-        file.write_all(&serde_json::to_vec(kept).map_err(io::Error::other)?)?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, path)?;
-        std::fs::File::open(&folder)?.sync_all()
+        if let Some(writer) = &self.writer {
+            let _ = writer.jobs.send(job);
+        }
     }
 
     /// Takes away what is not to be kept: everything when switched off (`off`), and always what belongs to an account
@@ -345,6 +429,24 @@ mod tests {
 
     fn there(folder: &Path) -> (bool, bool) {
         (folder.join("records/1000.json").exists(), folder.join("rules/1000.json").exists())
+    }
+
+    #[test]
+    fn saving_does_not_wait_for_the_disk() {
+        let folder = folder("threads");
+        let mut store = kept(&folder, named);
+        let gate = store.gate.clone();
+        let held = gate.lock().unwrap();
+        store.account(1000, 0).set_rule("k", "K", false);
+        store.changed(1000);
+        // With the writing held up, saving comes back and nothing is on the disk yet
+        store.save();
+        assert!(!store.is_dirty());
+        assert_eq!(there(&folder), (false, false));
+        drop(held);
+        store.flush();
+        assert_eq!(there(&folder), (false, true));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
