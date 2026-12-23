@@ -4,9 +4,17 @@ Documentation=file:///usr/share/amethystora/manual/network-security.md
 # Enabled only by `ame security lookalike hold`: off, nothing runs and resolved asks nobody
 ConditionPathExists=/etc/amethystora/lookalike-hold
 After=systemd-resolved.service
+StartLimitIntervalSec=0
 
 [Service]
-Type=exec
+Type=notify
+NotifyAccess=main
+# resolved waits thirty seconds for a hook that says nothing: one that hangs is ended after one, and the lookup passes.
+# The hold sets the watchdog to a second while lookups come, and takes it off after ten without one, so that an idle
+# machine is not woken. Killed at once, so that no dump keeps a looked-up name.
+WatchdogSec=30
+WatchdogSignal=SIGKILL
+LimitCORE=0
 ExecStart=/usr/libexec/amethystora-lookalike-hold serve
 Restart=on-failure
 RestartSec=2
