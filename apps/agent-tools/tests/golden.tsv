@@ -136,6 +136,6 @@ use two accounts of claude code at the same time	manual/agent-profiles*|knowledg
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
 kali on amethystora	manual/security-lab*|knowledge/by-design#kali-on-amethystora
-is this download safe to install	manual/security-downloads*
+check the signature of a downloaded file	manual/security-downloads*
 flipper zero is not detected by qflipper	manual/devices*|manual/kits*
 use firefox with a web proxy for testing	manual/security-downloads*
