@@ -81,15 +81,29 @@ done <<<"${out}"
 same "the engagement room's proof passes" "${code}" 0
 [[ "${code}" == 0 ]] || not_ok "what the room's proof said" "$(tail -n 20 <<<"${out}")"
 
+# Through pasta to another machine: the lab's VM has QEMU's name server at 10.0.2.3, outside the VM
+today="$(date +%F)"
+HOME_DIR="/var/home/${TEST_USER}"
+if ip route show default | grep -q 'via 10\.0\.2\.2 '; then
+    printf '10.0.2.3\n' >"${HOME_DIR}/lab-targets"
+    chown "${TEST_USER}:" "${HOME_DIR}/lab-targets"
+    in_session "amethystora-lab room new forward --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
+    check "a room with a target outside this computer opens" in_session amethystora-lab room open forward --yes
+    same "the target in the scope answers, through pasta" \
+        "$(in_session "amethystora-lab room enter forward -- dig +time=3 +tries=2 @10.0.2.3 localhost >/dev/null 2>&1 && echo answered || echo silent")" answered
+    in_session amethystora-lab room remove forward >/dev/null
+    rm -rf "${HOME_DIR}/Engagements" "${HOME_DIR}/lab-targets"
+else
+    skip "this machine is not on QEMU's user network"
+fi
+
 # The computer's own services are not reachable from a room that goes out by pasta: its own address is local to the gate
 address="$(ip -4 -o route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 if [[ -n "${address}" ]]; then
     python3 -m http.server 8765 --bind 0.0.0.0 >/dev/null 2>&1 &
     server=$!
-    HOME_DIR="/var/home/${TEST_USER}"
     printf '%s\n' "${address}" >"${HOME_DIR}/lab-targets"
     chown "${TEST_USER}:" "${HOME_DIR}/lab-targets"
-    today="$(date +%F)"
     in_session "amethystora-lab room new suite --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
     check "a room opens through pasta" in_session amethystora-lab room open suite --yes
     same "the computer itself is not reached, even when the scope names its address" \
