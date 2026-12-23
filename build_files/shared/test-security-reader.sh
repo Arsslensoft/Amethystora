@@ -107,8 +107,8 @@ done
 for unwanted in '.cursor/mcp.json starts the MCP server amethystora' 'Mcp(amethystora:search)'; do
     if grep -qF -- "${unwanted}" <<<"${OUT}"; then fail "agent-config said the image's own entry: ${unwanted}"; fi
 done
-# Every agent's allow rule on a tool that changes something is Defense Evasion (the tools then refuse); a read tool's is not
-EVASION="$(jq -r 'select(.tactic == "Defense Evasion") | .text' <<<"${OUT}")"
+# Every agent's allow rule on a tool that changes something is Defense Impairment (the tools then refuse); a read tool's is not
+EVASION="$(jq -r 'select(.tactic == "Defense Impairment") | .text' <<<"${OUT}")"
 for want in 'settings.local.json lets the MCP server amethystora run a tool without asking: mcp__amethystora__run' \
     'config.toml lets the MCP server amethystora run a tool without asking: default_tools_approval_mode approve' \
     'config.toml lets the MCP server amethystora run a tool without asking: tools.software.approval_mode approve' \
@@ -116,7 +116,7 @@ for want in 'settings.local.json lets the MCP server amethystora run a tool with
     'opencode.json lets the MCP server amethystora run a tool without asking: permission amethystora_c* allow' \
     'permissions-config.json lets the MCP server amethystora run a tool without asking: mcp amethystora plugin' \
     'permissions-config.json lets the MCP server amethystora run a tool without asking: mcp amethystora every tool'; do
-    grep -qF -- "${want}" <<<"${EVASION}" || fail "agent-config did not report an allow rule as Defense Evasion \"${want}\": ${EVASION}"
+    grep -qF -- "${want}" <<<"${EVASION}" || fail "agent-config did not report an allow rule as Defense Impairment \"${want}\": ${EVASION}"
 done
 grep -qE 'settings\.local\.json lets the MCP server amethystora run a tool without asking: mcp__amethystora$' <<<"${EVASION}" ||
     fail "agent-config did not report a rule for the whole server: ${EVASION}"

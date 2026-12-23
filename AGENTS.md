@@ -482,7 +482,7 @@ agent cleaned and marked as data. Off costs nothing: no daemon, timer or service
   cannot be opened so (`act::root_refusal`). `each` and `terminal` show the person every command and stay open to it. The tools that change things refuse while the agent runs with its own checks off (a flag from
   `agent-cli-flags` on the agent above the server, or a setting the security reader reports: besides a mode that never
   asks, an allow rule on one of the tools that change things in Claude Code's, Codex's, Opencode's, Copilot CLI's,
-  Cursor CLI's or Antigravity CLI's own settings, which the reader says as Defense Evasion). They, and the root helper,
+  Cursor CLI's or Antigravity CLI's own settings, which the reader says as Defense Impairment). They, and the root helper,
   also refuse a tool server that no agent started through the launcher stands above (`checks::launched_by_launcher`: an
   agent found above it by its name, and `AMETHYSTORA_AGENT_LAUNCHED=1` in the tool server's own environment, which the
   `env` of the MCP server entry `amethystora-agent` gives each agent carries: Claude's, Copilot's, Cursor's and

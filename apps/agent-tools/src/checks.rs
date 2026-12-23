@@ -223,12 +223,13 @@ pub fn for_profile(findings: Vec<String>, profile: Option<&str>) -> Vec<String> 
 }
 
 /// What the security reader says about the agents' own settings that turns their checks off: its findings in
-/// the tactic Defense Evasion, which is how it marks a mode that never asks
+/// the tactics Defense Impairment (a mode that never asks) and Stealth (a file it could not read to the end, where one
+/// may hide), which were Defense Evasion until ATT&CK v19
 pub fn config_findings(reader_output: &str) -> Vec<String> {
     reader_output
         .lines()
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .filter(|finding| finding["tactic"] == "Defense Evasion")
+        .filter(|finding| matches!(finding["tactic"].as_str(), Some("Defense Impairment" | "Stealth")))
         .filter_map(|finding| finding["text"].as_str().map(|text| crate::text::field(text, 300)))
         .collect()
 }
@@ -289,9 +290,13 @@ mod tests {
 
     #[test]
     fn reads_the_readers_findings() {
-        let out = "{\"id\":\"a\",\"tactic\":\"Defense Evasion\",\"text\":\"~/.claude/settings.json turns Claude Code's checks off: x\"}\n\
-                   {\"id\":\"b\",\"tactic\":\"Persistence\",\"text\":\"hook\"}\nnot json\n";
-        assert_eq!(config_findings(out), vec!["~/.claude/settings.json turns Claude Code's checks off: x".to_string()]);
+        let out = "{\"id\":\"a\",\"tactic\":\"Defense Impairment\",\"text\":\"~/.claude/settings.json turns Claude Code's checks off: x\"}\n\
+                   {\"id\":\"b\",\"tactic\":\"Persistence\",\"text\":\"hook\"}\nnot json\n\
+                   {\"id\":\"c\",\"tactic\":\"Stealth\",\"text\":\"~/.codex/config.toml is too long to be read in full: y\"}\n";
+        assert_eq!(config_findings(out), vec![
+            "~/.claude/settings.json turns Claude Code's checks off: x".to_string(),
+            "~/.codex/config.toml is too long to be read in full: y".to_string(),
+        ]);
         // The home's always count; a profile's only for an agent on it
         let found = vec![
             "~/.claude/settings.json turns x".to_string(),
