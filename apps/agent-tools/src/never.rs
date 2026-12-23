@@ -10,7 +10,7 @@
 const SECURITY_READS: &[&str] =
     &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories",
     // What only reads this computer's own settings and lists, asked with nothing more
-    "network", "wifi", "trust", "proxy", "checks", "coverage", "erase", "inspect"];
+    "wifi", "trust", "proxy", "checks", "coverage", "erase", "inspect"];
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "adapter-hold", "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
@@ -845,7 +845,6 @@ fn security_refusal(args: &[&str]) -> Option<String> {
         // Asking before apps connect: turning it on tightens; turning it off, taking an answer back, and reading what
         // each app reached (the person's own record, in a file of root's by design) are the person's
         ["ask-before-connect", "watch" | "ask"] | ["settings", "connect-ask", "watch" | "ask"] => true,
-        ["network", "guard", "on"] => true,
         ["wifi", "list"] | ["advisories", "--json"] => true,
         ["while-away", "last"] | ["record", "list"] | ["record", "verify"] | ["record", "verify", _] => true,
         // A folder read for what it would run, running nothing
