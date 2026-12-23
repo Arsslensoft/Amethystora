@@ -237,7 +237,7 @@ test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
 # identity, a service's branch)
 just --justfile /usr/share/amethystora/just/dev.just --dump --dump-format json |
     jq -e '[.recipes[] | select(.name | IN("audit", "ci", "clean", "container", "doctor", "https", "identity", "open", "profile", "projects", "record", "replay", "run-closed",
-        "service", "slow", "try", "vm")) | .attributes | index("no-cd")] | length == 17 and all(. != null)' >/dev/null
+        "secrets", "service", "slow", "try", "vm")) | .attributes | index("no-cd")] | length == 18 and all(. != null)' >/dev/null
 
 # Running code that is not trusted (ame dev run-closed and what is built on it): the programs it needs, its helpers,
 # and the run itself where the build gives namespaces (tests/vm/suites/77-closed-run.sh runs it under SELinux)

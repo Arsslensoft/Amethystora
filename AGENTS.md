@@ -2769,7 +2769,9 @@ every part that changes something. Tests are `test-dev-*.sh`, VM suite `78-dev-t
   mount, no repository inside, nothing git tracks) at that moment, and the deletion never crosses a device or follows a link.
 - **`ame dev profile`** runs `perf record --user-callchains` (works at `perf_event_paranoid` 2) with debuginfod off and draws the page itself, with a CSP that runs its own script only.
 - **`ame dev secrets`** is git's config hook `hook.amethystora-secrets` (git 2.54), so repositories' own hooks still run; the scan is `amethystora-agent-tools secrets`
-  (`secrets.rs`, streamed, bounded), never prints a value, and a failure of its own lets the commit through with a warning.
+  (`secrets.rs`, streamed, bounded), never prints a value, and a failure of its own lets the commit through with a warning. What a repository sets must not hide content: the
+  diff is `--text` with no textconv, external diff, order file, replace refs or `diff.*` setting of its own, a long line is read in overlapping pieces, and what is not read (over
+  100 MiB, an archive, Git LFS) is named. `test-dev-secrets.sh` has a case for each; a new way found gets one.
 - **`ame dev identity`** writes `~/.config/git/identities/NAME.inc` and a conditional include (`worktree:` since git 2.56); the key is the Vault agent's public half. The prompt's
   segment comes from `etc/profile.d/93-amethystora-git-identity.sh`, pure bash.
 - **The developer doctor** is `amethystora-doctor --dev` (or `--only dev-*`), which sources `dev/doctor.sh`; every finding names `playbook/wont-work-here`.
