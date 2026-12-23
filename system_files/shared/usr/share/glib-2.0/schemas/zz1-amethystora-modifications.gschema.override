@@ -140,6 +140,6 @@ always-show-log-out=true
 # never read for it, and heavy build/dependency/cache trees do not burn minutes of CPU right after login; the first four are
 # Fedora's own defaults. Files by what you remember (amethystora-file-find) leaves Private out again itself.
 [org.freedesktop.Tracker3.Miner.Files]
-ignored-directories=['po', 'CVS', 'core-dumps', 'lost+found', 'Private', 'node_modules', 'target', '__pycache__', '.venv', 'venv', '.cargo', '.rustup', '.npm', '.pnpm-store', '.gradle', '.m2', '.cache', 'containers']
+ignored-directories=['po', 'CVS', 'core-dumps', 'lost+found', 'Private', 'node_modules', 'target', 'bin', 'obj', '__pycache__', '.venv', 'venv', '.cargo', '.rustup', '.npm', '.pnpm-store', '.gradle', '.m2', '.cache', 'containers']
 index-on-battery=false
 index-on-battery-first-time=false
