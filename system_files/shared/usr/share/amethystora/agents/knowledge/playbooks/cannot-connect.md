@@ -2,8 +2,8 @@
 
 ## Symptom
 
-One app, site, command or host does not connect, hangs for half a minute or is refused, while the rest works; or
-nothing at all goes out on one network; or `npm`, `pip` or `cargo` is refused a download; or a container, a box or a
+What is blocking my network? One app, site, command or host cannot connect, hangs for half a minute or is
+refused, while the rest works; or nothing at all goes out on one network; or `npm`, `pip` or `cargo` is refused a download; or a container, a box or a
 sandboxed command has no network.
 
 ## Look

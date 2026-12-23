@@ -2,7 +2,8 @@
 
 ## Symptom
 
-"Is someone listening?", "is this Wi-Fi safe?", a man-in-the-middle (MITM) warning, an evil twin, ARP or DNS spoofing,
+"Is someone in the middle of my Wi-Fi?", "is someone listening?", "is this Wi-Fi network safe to use?", a
+man-in-the-middle (MITM) warning, an evil twin, ARP or DNS spoofing,
 a certificate warning on many sites, a changed SSH host key, a notice that the router was replaced, a network that
 keeps disconnecting, or a hotel, café or airport network the user does not trust.
 
