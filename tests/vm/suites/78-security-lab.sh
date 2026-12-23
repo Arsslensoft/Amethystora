@@ -39,11 +39,11 @@ fi
 
 if [[ "${SUITE_PHASE}" == 2 ]]; then
     same "no room and no box to start with" "$(in_session ame lab room list)$(in_session ame lab box list)" ""
-    out="$(in_session amethystora-lab box new suite --yes 2>&1)"
+    out="$(in_session /usr/libexec/amethystora-lab box new suite --yes 2>&1)"
     code=$?
     if [[ "${code}" != 0 ]]; then
         # The image is fetched after a yes at a terminal: asked there
-        out="$(in_terminal 1800 '?Download it now\?' y '?Install the lab' y -- runuser -l "${TEST_USER}" -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) amethystora-lab box new suite' 2>&1)"
+        out="$(in_terminal 1800 '?Download it now\?' y '?Install the lab' y -- runuser -l "${TEST_USER}" -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) /usr/libexec/amethystora-lab box new suite' 2>&1)"
         code=$?
     fi
     if [[ "${code}" != 0 ]]; then
@@ -94,11 +94,11 @@ HOME_DIR="/var/home/${TEST_USER}"
 if ip route show default | grep -q 'via 10\.0\.2\.2 '; then
     printf '10.0.2.3\n' >"${HOME_DIR}/lab-targets"
     chown "${TEST_USER}:" "${HOME_DIR}/lab-targets"
-    in_session "amethystora-lab room new forward --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
-    check "a room with a target outside this computer opens" in_session amethystora-lab room open forward --yes
+    in_session "/usr/libexec/amethystora-lab room new forward --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
+    check "a room with a target outside this computer opens" in_session /usr/libexec/amethystora-lab room open forward --yes
     same "the target in the scope answers, through pasta" \
-        "$(in_session "amethystora-lab room enter forward -- dig +time=3 +tries=2 @10.0.2.3 localhost >/dev/null 2>&1 && echo answered || echo silent")" answered
-    in_session amethystora-lab room remove forward >/dev/null
+        "$(in_session "/usr/libexec/amethystora-lab room enter forward -- dig +time=3 +tries=2 @10.0.2.3 localhost >/dev/null 2>&1 && echo answered || echo silent")" answered
+    in_session /usr/libexec/amethystora-lab room remove forward >/dev/null
     rm -rf "${HOME_DIR}/Engagements" "${HOME_DIR}/lab-targets"
 else
     skip "this machine is not on QEMU's user network"
@@ -111,21 +111,21 @@ if [[ -n "${address}" ]]; then
     server=$!
     printf '%s\n' "${address}" >"${HOME_DIR}/lab-targets"
     chown "${TEST_USER}:" "${HOME_DIR}/lab-targets"
-    in_session "amethystora-lab room new suite --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
-    check "a room opens through pasta" in_session amethystora-lab room open suite --yes
+    in_session "/usr/libexec/amethystora-lab room new suite --client Suite --from ${today} --until ${today} --targets ~/lab-targets" >/dev/null
+    check "a room opens through pasta" in_session /usr/libexec/amethystora-lab room open suite --yes
     same "the computer itself is not reached, even when the scope names its address" \
-        "$(in_session "amethystora-lab room enter suite -- timeout 5 bash -c 'exec 3<>/dev/tcp/${address}/8765' >/dev/null 2>&1 && echo reached || echo blocked")" blocked
+        "$(in_session "/usr/libexec/amethystora-lab room enter suite -- timeout 5 bash -c 'exec 3<>/dev/tcp/${address}/8765' >/dev/null 2>&1 && echo reached || echo blocked")" blocked
     same "no lab container can administer a network" \
         "$(in_session "podman ps --filter label=amethystora.lab -q | xargs -r podman inspect --format '{{.EffectiveCaps}}' | grep -ciE 'net_admin|sys_admin'")" 0
     kill "${server}"
-    in_session amethystora-lab room remove suite >/dev/null
+    in_session /usr/libexec/amethystora-lab room remove suite >/dev/null
     rm -rf "${HOME_DIR}/Engagements" "${HOME_DIR}/lab-targets"
 else
     skip "this machine has no address to try from a room"
 fi
 
-check "the box is removed, its folder too" in_session amethystora-lab box remove suite --yes
-check "the images are removed" in_session amethystora-lab remove --yes
-in_session amethystora-lab network remove >/dev/null 2>&1
+check "the box is removed, its folder too" in_session /usr/libexec/amethystora-lab box remove suite --yes
+check "the images are removed" in_session /usr/libexec/amethystora-lab remove --yes
+in_session /usr/libexec/amethystora-lab network remove >/dev/null 2>&1
 same "no lab container stays" "$(in_session "podman ps -aq --filter label=amethystora.lab | wc -l")" 0
 finish
