@@ -135,3 +135,7 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+open my website on my phone while i build it	manual/dev-projects#see-it-on-your-phone|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/share
+run my github actions workflow on this computer	manual/dev-projects#run-its-ci-here|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/ci
+https for my local dev server with a name	manual/dev-projects#a-name-instead-of-a-port|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/name|ame/dev/names
+start the devcontainer of this repository	manual/dev-projects#its-dev-container|manual/developer#dev-containers|knowledge/dev#projects-dev-containers-ci-names-and-the-phone|ame/dev/container

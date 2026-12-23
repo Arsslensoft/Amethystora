@@ -9,6 +9,9 @@ ame dev service start postgres        # run it
 ame dev service list                  # what you have, whether it runs, and where
 ```
 
+A project can list its services, so that `ame dev open` starts them with its terminals
+([Working on a project](dev-projects.md), developer image).
+
 ## What you can add
 
 | Name | What it is | Port |
