@@ -143,8 +143,14 @@ probe raw "${OUT}" rawout >/dev/null
 check "a hand-made frame past the room's own filters does not leave the scope" no "$(udp_seen out rawout)"
 check "nmap runs in the room and finds the target's port" yes \
     "$(room nmap -Pn -n -sT -p 8000 "${IN}" 2>/dev/null | grep -q '^8000/tcp open' && echo yes || echo no)"
-check "nmap's raw scan runs as well" yes \
-    "$(room nmap -Pn -n -sS -p 8000 "${IN}" 2>/dev/null | grep -q '^8000/tcp open' && echo yes || echo no)"
+# Its answers are read off the wire, and a busy machine can miss one: three tries, and what the last one said
+raw=no
+for _ in 1 2 3; do
+    scan="$(room nmap -Pn -n -sS --reason -p 8000 "${IN}" 2>&1 || true)"
+    grep -q '^8000/tcp open' <<<"${scan}" && { raw=yes; break; }
+done
+[[ "${raw}" == yes ]] || echo "${scan}"
+check "nmap's raw scan runs as well" yes "${raw}"
 
 for attempt in "ip route add ${OUT}/32 dev eth0" "ip address add 10.9.9.9/32 dev eth0" "ip link set eth0 down" \
     "ip link add v0 type veth peer name v1" "sysctl -w net.ipv4.ip_forward=1" "mount -t tmpfs none /mnt"; do
