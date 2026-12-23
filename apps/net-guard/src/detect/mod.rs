@@ -12,6 +12,7 @@ pub mod answers;
 pub mod deauth;
 pub mod poison;
 pub mod router;
+pub mod routes;
 pub mod twin;
 
 /// What the event loop opens for a detector
@@ -66,6 +67,7 @@ pub fn all() -> Vec<Box<dyn Detector>> {
         Box::new(router::Router::default()),
         Box::new(poison::Poison::default()),
         Box::new(answers::Answers::default()),
+        Box::new(routes::Routes::default()),
     ]
 }
 
