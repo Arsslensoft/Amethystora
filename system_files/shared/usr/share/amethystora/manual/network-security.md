@@ -266,8 +266,12 @@ It reads your router's hardware address from the network you are on and keeps it
 claims the router's address from other hardware is dropped. If you have two routers that take over from each other,
 pin one and add the other with `ame security pin-router add`.
 
-If you replace your router, this computer says that its address changed and offers to pin the new one. If you did not
-replace it, something on the network is answering in its place: leave the network.
+The filters stay on the network card while the connection is down, and are put back before the network comes up when the
+computer starts, so that the first answers of a join meet them. Another network on the same card takes them away.
+
+If you replace your router, this computer gets no address from the new one, says within seconds that the router's
+hardware address changed, and offers to pin the new one (**Pin again**). If you did not replace it, something on the
+network is answering in its place: leave the network. A notice nobody was logged in to see is given at the next login.
 
 Pinning does not stop someone who copies your router's hardware address, and it says nothing about what your router
 itself does.
@@ -299,20 +303,28 @@ While such a VPN is up, the local network (printers, the router's own page) and 
 
 ## The tunnel away from home
 
-On every network you have not named home, everything leaves through your tunnel or not at all, from the moment the
+On every network you have not named home, your traffic leaves through your tunnel or not at all, from the moment the
 computer starts. The tunnel is a WireGuard connection you added in Settings, or a Tailscale exit node.
 
 ```bash
 ame security tunnel on
 ```
 
-The network you are on only sees your computer ask for an address and talk to the tunnel. When the tunnel cannot be
-brought up, a notice says so and offers to reconnect, to leave the network, to open the network's login page, or to
-turn the tunnel off.
+The network you are on only sees your computer ask for an address and talk to the tunnel, with two exceptions:
+
+- **Name lookups until the tunnel is up**, when it needs a name to come up: a WireGuard server written as a name, or
+  Tailscale. The network's name server then sees the lookups this computer makes meanwhile, those of your programs
+  too. They cannot be told apart from the tunnel's own. With the server written as an address in the connection, none
+  leave.
+- **The ten minutes for a login page** (below), which you can start without a password.
+
+On each new network the tunnel is checked once, whoever brought it up. When it cannot be brought up, or the other end
+does not answer, a notice says so and offers to reconnect, to leave the network, to open the network's login page, or
+to turn the tunnel off.
 
 **Login pages.** Hotels and trains often want a login before anything goes through. **Open login page** in the notice,
-or `ame security tunnel pause`, lets GNOME's login window, and the name lookups it needs, out for ten minutes. Nothing
-else gets out, and the pause ends by itself.
+or `ame security tunnel pause`, lets GNOME's login window, and name lookups, out for ten minutes. The tunnel is down
+meanwhile, nothing else gets out, and the pause ends by itself.
 
 **Home.** A network named home lifts the block, but only while every wired and wireless connection you have is one you
 named home, and only for the addresses it gave you.

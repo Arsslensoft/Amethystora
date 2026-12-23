@@ -4,7 +4,9 @@
 systemd-resolved asks every socket in /run/systemd/resolve.hook/ about a name before it sends anything
 (io.systemd.Resolve.Hook). This one asks the open Vault, which alone compares, and refuses the lookup when the name is
 the same to the eye as one of its sites. It never waits longer than 50 ms, and whatever goes wrong lets the lookup pass:
-resolved passes it too when this is not there. No name is written or logged; "Allow this name" keeps a salted hash.
+resolved passes it too when this is not there. A Vault that did not answer is not asked again for two seconds. A hold
+that hangs is ended by systemd's watchdog after one second. No name is written or logged; "Allow this name" keeps a
+salted hash.
 
 A refusal can be seen by whoever caused the lookup, so it tells them there is a login for the site the name imitates.
 Two things keep that small: a site's name in front of another domain is never held (the guard's detector says it), and
@@ -49,6 +51,11 @@ MOST_CLIENTS = 64
 MOST_ALLOWED = 1000
 # A verdict is kept this long, so that the two or three lookups of one name ask the Vault once
 REMEMBER = 10.0
+# After the Vault did not answer, everything passes for this long, so that a slow one does not slow lookup after lookup
+QUIET = 2.0
+# The watchdog while lookups come, and how long without one before it is taken off
+WATCH = 1.0
+IDLE = float(os.environ.get("AMETHYSTORA_NET_IDLE") or 10) if ROOT else 10.0
 NAME = re.compile(r"[^\x00-\x20\x7f/\\]{1,253}")
 
 
@@ -163,6 +170,7 @@ def ask_vault(name):
 class Hold:
     def __init__(self):
         self.verdicts = {}
+        self.quiet_until = 0.0
         self.read_allowed()
         try:
             self.sessions = stand_in_sessions if ROOT else logind_sessions()
@@ -201,8 +209,11 @@ class Hold:
         now = time.monotonic()
         kept = self.verdicts.get(hashed)
         fresh = not (kept and now - kept[0] < REMEMBER)
+        if fresh and now < self.quiet_until:
+            return []
         uids = ask_vault(name) if fresh else kept[1]
         if uids is None:
+            self.quiet_until = time.monotonic() + QUIET
             return []
         if fresh:
             if len(self.verdicts) >= 1024:
@@ -258,6 +269,50 @@ class Hold:
         return {"parameters": {}}
 
 
+class Watchdog:
+    """systemd's watchdog, armed only while lookups come. A hang while one is answered ends the service, and resolved then
+    passes the lookup; an idle service blocks without a timer"""
+
+    def __init__(self):
+        path = os.environ.get("NOTIFY_SOCKET", "")
+        self.path = "\0" + path[1:] if path.startswith("@") else path
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK) if path else None
+        self.armed = False
+        self.last = self.pinged = 0.0
+
+    def tell(self, state):
+        try:
+            if self.socket:
+                self.socket.sendto(state.encode(), self.path)
+        except OSError:
+            pass
+
+    def ready(self):
+        self.tell("READY=1\nWATCHDOG_USEC=0")
+
+    def busy(self):
+        """Something came: the watchdog is on before it is looked at"""
+        self.last = time.monotonic()
+        if not self.armed:
+            self.armed, self.pinged = True, self.last
+            self.tell(f"WATCHDOG=1\nWATCHDOG_USEC={int(WATCH * 1000000)}")
+        self.alive()
+
+    def alive(self):
+        now = time.monotonic()
+        if self.armed and now - self.pinged >= WATCH / 4:
+            self.pinged = now
+            self.tell("WATCHDOG=1")
+
+    def wait(self):
+        """How long the loop may wait: for ever when disarmed"""
+        if self.armed and time.monotonic() - self.last >= IDLE:
+            self.armed = False
+            self.tell("WATCHDOG_USEC=0")
+        self.alive()
+        return WATCH / 3 if self.armed else None
+
+
 def peer_uid(client):
     pid, uid, gid = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     return uid
@@ -292,6 +347,8 @@ def serve():
     os.chmod(made, 0o666)
     server.listen(32)
     os.rename(made, HOOK)
+    watchdog = Watchdog()
+    watchdog.ready()
     server.setblocking(False)
     stop_read, stop_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     signal.set_wakeup_fd(stop_write)
@@ -310,9 +367,10 @@ def serve():
 
     try:
         while True:
-            for key, _ in watched.select():
+            for key, _ in watched.select(watchdog.wait()):
                 if key.data == "stop":
                     return
+                watchdog.busy()
                 if key.data == "server":
                     try:
                         client, _ = server.accept()

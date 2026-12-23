@@ -21,6 +21,8 @@ fi
 
 mkdir -p -m 0700 "${NET_RUN}"
 store "${PINNED}/${iface}" <<<"${lines}"$'\n'"uuid ${uuid}" || exit 1
+# For the next start: the filters are there before the first offer (amethystora-net-hold early)
+cmp -s "${PINNED}/${iface}" "${PINNED_ON}/${iface}" || store "${PINNED_ON}/${iface}" <"${PINNED}/${iface}" || exit 1
 pin_load || { echo "The pin's filters could not be loaded." >&2; exit 1; }
 
 # One router: its entry is permanent. Two that take over from each other: the filters hold them to those two

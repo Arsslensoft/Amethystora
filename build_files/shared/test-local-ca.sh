@@ -101,4 +101,23 @@ grep -qxF "${ONE}" "${LIST}" && fail "something was declared without the prompt"
 grep -q '/usr/libexec/amethystora-local-ca list' "${JUSTFILE}" || fail "vault.just does not note what was trusted before"
 grep -q '/usr/libexec/amethystora-local-ca declare' "${JUSTFILE}" || fail "vault.just does not declare the change"
 
+
+# ...and only around a change to what browsers trust: any other subcommand asks nobody for a password
+recipe="${ROOT}/recipe"
+sed -n '/^tls \*ARGS:$/,/^# /{/^    /s/^    //p}' "${JUSTFILE}" >"${recipe}.body"
+grep -q 'run tls' "${recipe}.body" || fail "the recipe was not read"
+printf '#!/usr/bin/bash\necho "$1" >>"%s"\n' "${CALLS}" >"${ROOT}/local-ca"
+chmod +x "${ROOT}/local-ca"
+{
+    echo 'set -euo pipefail'
+    echo 'gettext() { printf %s "$1"; }; run() { :; }'
+    sed -e '/{{ words }}/d' -e '/gettext.sh/d' -e "s|/usr/libexec/amethystora-local-ca|${ROOT}/local-ca|g" "${recipe}.body"
+} >"${recipe}"
+: >"${CALLS}"
+bash "${recipe}" status >/dev/null || fail "the recipe fails on another subcommand"
+bash "${recipe}" trust browsers status >/dev/null || fail "the recipe fails on a question"
+[[ ! -s "${CALLS}" ]] || fail "a question about tls asks for what only a change needs: $(cat "${CALLS}")"
+bash "${recipe}" trust browsers on >/dev/null || fail "the recipe fails on trust browsers on"
+[[ "$(tr '\n' ' ' <"${CALLS}")" == "list declare " ]] || fail "a change of trust is not told: $(cat "${CALLS}")"
+
 echo "test-local-ca: ok"

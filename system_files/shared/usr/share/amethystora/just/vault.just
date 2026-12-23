@@ -398,11 +398,15 @@ tls *ARGS:
     if [[ "${1:-}" == trust && "${2:-}" == browsers && "${3:-}" == on ]]; then
         gettext "Browsers that read your own certificate database will accept a certificate this machine made for a local name, such as printer.local, and nothing for a public website."; echo
     fi
-    # The watcher's check of certificate authorities is told of this one, and untold with it (asks an administrator)
-    before="$(/usr/libexec/amethystora-local-ca list)" || before=
+    # Only a change to what browsers trust is told to the watcher's check of certificate authorities, or untold (which asks
+    # an administrator)
+    if [[ "${1:-}" == trust && "${2:-}" == browsers && "${3:-}" == @(on|off) ]]; then
+        before="$(/usr/libexec/amethystora-local-ca list)" || before=
+        run tls "$@"
+        # shellcheck disable=SC2086
+        exec /usr/libexec/amethystora-local-ca declare ${before}
+    fi
     run tls "$@"
-    # shellcheck disable=SC2086
-    exec /usr/libexec/amethystora-local-ca declare ${before}
 
 # The SSH agent: on points this account's programs at the keys in the vault from your next login, off takes that back, status says how it is
 [positional-arguments]

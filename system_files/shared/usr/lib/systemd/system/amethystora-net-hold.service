@@ -4,6 +4,8 @@ Documentation=file:///usr/share/amethystora/manual/network-security.md
 # Enabled only while the router is pinned or the tunnel is on (amethystora-net-hold): off, nothing runs
 After=NetworkManager.service
 Wants=NetworkManager.service
+# It keeps a block and a pin in step: however often it ends, it is started again
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec

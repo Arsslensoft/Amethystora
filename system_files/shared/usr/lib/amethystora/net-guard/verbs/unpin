@@ -8,6 +8,7 @@ source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
 [[ $# -eq 1 && "$1" =~ ${IF_SHAPE} ]] || { echo "usage: unpin INTERFACE" >&2; exit 64; }
 need_root
 iface="$1"
+rm -f "${PINNED_ON}/${iface}"
 [[ -e "${PINNED}/${iface}" ]] || exit 0
 while read -r kind address _; do
     [[ "${kind}" == v4 || "${kind}" == v6 ]] || continue

@@ -82,7 +82,9 @@ fn is_allowed(file: &Path, name: &str) -> bool {
         return false;
     }
     let mut lines = kept.split_whitespace();
-    let salt = lines.next().filter(|salt| salt.len() == 32 && salt.is_ascii());
+    let salt = lines
+        .next()
+        .filter(|salt| salt.len() == 32 && salt.is_ascii());
     let Some(salt) = salt.and_then(|salt| {
         (0..32)
             .step_by(2)
@@ -253,7 +255,8 @@ mod tests {
 
     #[test]
     fn a_site_in_front_of_another_domain_is_said_like_the_same_looking() {
-        let answer = b"{\"matches\":[{\"uid\":7,\"kind\":\"front\"},{\"uid\":8,\"kind\":\"medium\"}]}";
+        let answer =
+            b"{\"matches\":[{\"uid\":7,\"kind\":\"front\"},{\"uid\":8,\"kind\":\"medium\"}]}";
         assert_eq!(matches(answer), [(7, true), (8, false)]);
     }
 

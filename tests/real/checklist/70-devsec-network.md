@@ -7,19 +7,20 @@ Mark each line `→ PASS` or `→ FAIL: what was seen`.
   then use the network for a while, suspend and resume, and rejoin. Expect: nothing breaks, IPv4 and IPv6; `ip neigh`
   shows the router PERMANENT.
 - [ ] DSN-02 A replaced router. How: with the pin on, change the router's LAN hardware address (or pin a second
-  network's router by hand). Expect: one notice that says the address changed, with Pin again and Turn pinning off;
-  each asks for the password.
+  network's router by hand), then rejoin the network. Expect: no address from the new router, and within seconds one
+  notice that says the router's hardware address changed, with Pin again and Turn pinning off; each asks for the
+  password, and Pin again gets an address from it.
 - [ ] DSN-03 Protected frames. How: `ame security wifi protect <your network>` on your own router. Expect: WPA3 or
   protected frames where the router offers them and the network reconnects; `off` puts it back. A router without
   them is left as it was.
 - [ ] DSN-04 VPN routes first with your own VPN. Expect: the VPN works; printers are not reachable while it is up.
 - [ ] DSN-05 Tunnel away, WireGuard and then a Tailscale exit node. How: tether to a phone, `ame security tunnel
-  on`. Expect: the tunnel comes up by itself; `sudo tcpdump -i <wifi>` shows only DHCP, ARP, ND and the tunnel's UDP;
-  the speed is near what it was.
+  on`. Expect: the tunnel comes up by itself; `sudo tcpdump -i <wifi>` shows only DHCP, ARP, ND and the tunnel's UDP
+  (with a server written as a name, also the lookups before the tunnel is up); the speed is near what it was.
 - [ ] DSN-06 Start and resume away with the tunnel on. Expect: nothing leaves before the tunnel is up, and no hang at
   start.
 - [ ] DSN-07 A login page (hotel, train). Expect: the notice, Open login page shows the network's page in GNOME's
-  window, nothing else gets out (a browser cannot load sites), after logging in the tunnel comes up; after ten
+  window, a browser cannot load sites (only name lookups and that window get out), after logging in the tunnel comes up; after ten
   minutes the pause ends.
 - [ ] DSN-08 The way back without a terminal: the notice's Turn the tunnel off, and the Security app's switch.
 - [ ] DSN-09 Lookalikes, held. How: a Vault login for a site, `ame security lookalike hold`, look up a same-looking
