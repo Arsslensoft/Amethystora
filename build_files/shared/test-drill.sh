@@ -174,4 +174,21 @@ left="$(find "${HOME_DIR}" "${R}/var/tmp" "${R}/run/amethystora" -name '*amethys
 [[ -z "${left}" ]] || fail "the drill left behind: ${left}"
 [[ ! -e "${HOME_DIR}/.gemini" ]] || fail "the folders the drill made are still there"
 
+# With hash reputation on, the drill's own programs are not looked up: only a folder root made is passed over, so a
+# folder of the same name that an account made is looked up as any other
+QUEUE="${T}/reputation-queue"
+mkdir -p "/var/tmp/amethystora-drill-${T##*.}root" "/var/tmp/amethystora-drill-${T##*.}theirs"
+chown 4500 "/var/tmp/amethystora-drill-${T##*.}theirs"
+(
+    declare -A SETTING=([REPUTATION]=on)
+    REPUTATION_QUEUE="${QUEUE}"
+    eval "$(sed -n '/^queue_hash() {$/,/^}$/p' "${WATCH}")"
+    for folder in root theirs; do
+        queue_hash "$(printf '%064d' 0)" "/var/tmp/amethystora-drill-${T##*.}${folder}/drill-sleep"
+    done
+)
+rmdir "/var/tmp/amethystora-drill-${T##*.}root" "/var/tmp/amethystora-drill-${T##*.}theirs"
+[[ "$(cut -f2 "${QUEUE}" 2>/dev/null)" == "/var/tmp/amethystora-drill-${T##*.}theirs/drill-sleep" ]] ||
+    fail "hash reputation: the drill's programs are looked up, or an account's are not: $(cat "${QUEUE}" 2>/dev/null)"
+
 echo "test-drill: ok"
