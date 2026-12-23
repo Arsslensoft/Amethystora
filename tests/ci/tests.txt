@@ -122,6 +122,7 @@ integration	bash $CTX/build_files/shared/test-raid.sh
 integration	bash $CTX/build_files/shared/test-repo-pin.sh
 integration	bash $CTX/build_files/shared/test-reset-settings.sh
 integration	bash $CTX/build_files/shared/test-security-reader.sh
+integration	bash $CTX/build_files/shared/test-net-config.sh
 integration	bash $CTX/build_files/shared/test-security-switches.sh
 integration	bash $CTX/build_files/shared/test-security-watch.sh
 integration	bash $CTX/build_files/shared/test-send-anyone.sh /usr/libexec/amethystora-send-anyone

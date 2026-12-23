@@ -5876,9 +5876,12 @@ grep -q "^events " /usr/share/amethystora/just/security.just
 test -x /usr/libexec/amethystora-security-reader
 grep -q 'timeout 60 setpriv --reuid=' /usr/libexec/amethystora-security-watch
 for mode in $(grep -E '^declare -A READERS=' /usr/libexec/amethystora-security-watch | grep -oE '\]=[a-z-]+' | cut -c3-); do
-    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader
+    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader || test -x "/usr/libexec/amethystora-security-reader.d/${mode}"
 done
 bash /ctx/build_files/shared/test-security-reader.sh
+# Proxies, added certificate authorities and switched-off checks (N12 to N14), the Wi-Fi report (N2) and the network
+# check's probe, which gives up root before it reads a byte (N16)
+bash /ctx/build_files/shared/test-net-config.sh
 # What an account's check prints goes to a file of root's, which no program of the account can open again as it can a
 # pipe, and the process that holds it makes itself non-dumpable before it does anything else; a failed check is said
 grep -qF 'file="${STATE}/accounts/${uid}/${mode}.out"' /usr/libexec/amethystora-security-watch
