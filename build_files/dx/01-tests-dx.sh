@@ -137,5 +137,6 @@ done
 bash /ctx/build_files/shared/test-dev-clean.sh
 bash /ctx/build_files/shared/test-dev-profile.sh
 bash /ctx/build_files/shared/test-dev-states.sh
+bash /ctx/build_files/shared/test-dev-identity.sh
 
 echo "::endgroup::"

@@ -37,3 +37,10 @@ clean *ARGS:
 profile *ARGS:
     @[[ -x /usr/libexec/amethystora-dev-profile ]] || exec /usr/libexec/amethystora-dx-only "ame dev profile"
     @/usr/libexec/amethystora-dev-profile "$@"
+
+# The right name on every commit: a name, address and Vault key for each folder of work. ACTION: nothing (which one git takes here), list, add NAME --email ADDRESS --key VAULT-KEY (--path DIR | --remote PATTERN) [--user-name "Full Name"], or remove NAME (developer image)
+[no-exit-message]
+[positional-arguments]
+identity *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-identity ]] || exec /usr/libexec/amethystora-dx-only "ame dev identity"
+    @/usr/libexec/amethystora-dev-identity "$@"
