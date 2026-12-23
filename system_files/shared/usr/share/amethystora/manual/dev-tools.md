@@ -21,7 +21,8 @@ libvirt group and no password of yours.
 
 `--share DIR` gives the machine a folder to read, at `/mnt/share` inside. It cannot write there, and your home folder as
 a whole, or a hidden folder such as `~/.ssh`, is never shared. The machine reaches the internet and your network, not
-the services on this computer. Closing the window ends everything that was started for it.
+the services on this computer: every address this computer has is closed to it, also one it gets while the machine
+runs. Closing the window ends everything that was started for it.
 
 For Windows, bring the installer yourself; nothing is fetched from Microsoft:
 

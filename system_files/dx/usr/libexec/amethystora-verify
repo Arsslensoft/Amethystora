@@ -11,7 +11,8 @@ Every word says what was checked and what that proves. Nothing is sent unless th
 server (--fetch-key), Sigstore's root keys for a signature that has no key, or a file's digest to GitHub (--repo).
 
 Exit (the worst of the files): 0 at least one check passed and none failed; 1 a check failed; 2 there was nothing to check with, or a check could not be
-made; 64 a wrong command line.
+made; 64 a wrong command line. A check has failed only when the program that reads the signature says it is a bad one: a program
+that could not be fetched or run, or that stopped for another reason, has checked nothing.
 
 What it reads beside a download is somebody else's text: each such file is bounded in size, read once without following a link,
 copied, and checked from the copy; what is printed of it goes through amethystora-security-text.
@@ -26,11 +27,13 @@ import hmac
 import json
 import os
 import re
+import selectors
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 _ = gettext.translation("amethystora", fallback=True).gettext
 
@@ -47,6 +50,19 @@ KEY_LIMIT = 1 << 18
 LINES_LIMIT = 20000
 FILES_LIMIT = 20
 TIMEOUT = 300
+# What a program may print: a signature of a few kilobytes, packed, can hold enough to keep it printing for minutes
+OUTPUT_LIMIT = 1 << 20
+
+# What each program says of a bad signature, and of nothing else: every other way it can stop has checked nothing
+SSH_BAD = re.compile(rb"^Signature verification failed: incorrect signature\s*$", re.M)
+MINISIGN_BAD = re.compile(rb"^(?:Comment signature|Signature) verification failed\s*$", re.M)
+SIGNIFY_BAD = re.compile(rb"^signify: signature verification failed\s*$", re.M)
+COSIGN_BAD = re.compile(rb"^Error: (?:failed to verify signature: could not verify message: )?"
+                        rb"(?:invalid signature when validating ASN\.1 encoded signature|failed to verify signature|crypto/rsa: verification error)\s*$",
+                        re.M)
+# A keyless signature also fails when it was made by somebody else than the one it has to name
+COSIGN_OTHER_SIGNER = re.compile(rb"no matching CertificateIdentity found|none of the expected identities matched")
+GH_BAD = re.compile(rb"Sigstore verification failed|Policy verification failed|failed to verify signature: ")
 
 OK, FAIL, UNCHECKED = "ok", "fail", "unchecked"
 HEX = {64: "sha256", 128: "sha512"}
@@ -114,13 +130,54 @@ def environment(**extra):
     return env
 
 
-def run(argv, **kwargs):
-    kwargs.setdefault("timeout", TIMEOUT)
+def run(argv, timeout=TIMEOUT, **kwargs):
+    """A program's answer, no more of it than OUTPUT_LIMIT and no longer in coming than TIMEOUT: past either, it is stopped and
+    has said nothing (127), so that half an answer is never judged"""
     kwargs.setdefault("env", environment())
     try:
-        return subprocess.run(argv, capture_output=True, check=False, **kwargs)
+        process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
     except (OSError, subprocess.SubprocessError) as error:
         return subprocess.CompletedProcess(argv, 127, b"", str(error).encode())
+    said = {process.stdout: bytearray(), process.stderr: bytearray()}
+    deadline, stopped = time.monotonic() + timeout, ""
+    with process, selectors.DefaultSelector() as ready:
+        for pipe in said:
+            ready.register(pipe, selectors.EVENT_READ)
+        while ready.get_map() and not stopped:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                stopped = _("It took too long.")
+                break
+            for key, _events in ready.select(left):
+                chunk = os.read(key.fd, 65536)
+                if not chunk:
+                    ready.unregister(key.fileobj)
+                    continue
+                said[key.fileobj] += chunk
+                if len(said[key.fileobj]) > OUTPUT_LIMIT:
+                    stopped = _("It printed more than any signature needs.")
+        if not stopped:
+            try:
+                process.wait(max(deadline - time.monotonic(), 0))
+            except subprocess.TimeoutExpired:
+                stopped = _("It took too long.")
+        if stopped:
+            process.kill()
+    if stopped:
+        return subprocess.CompletedProcess(argv, 127, b"", stopped.encode())
+    return subprocess.CompletedProcess(argv, process.returncode, bytes(said[process.stdout]), bytes(said[process.stderr]))
+
+
+def last_line(out):
+    """What a program said last, to show why it could not check"""
+    lines = [line.strip() for line in (out.stderr or out.stdout).decode("utf-8", "replace").splitlines() if line.strip()]
+    return clean(lines[-1]) if lines else ""
+
+
+def not_checked(kind, out):
+    why = last_line(out)
+    return Result(UNCHECKED, _("The %s signature could not be checked, so nothing is known from it.") % kind,
+                  _("It said: %s") % why if why else "")
 
 
 class Target:
@@ -217,7 +274,9 @@ def compare(target, digest, source):
 # --- gpg ----------------------------------------------------------------------------------------------------------------------
 
 GPG_BASE = ["gpg", "--no-options", "--batch", "--no-tty", "--no-auto-key-retrieve", "--no-auto-key-locate",
-            "--no-auto-check-trustdb", "--trust-model", "always"]
+            "--no-auto-check-trustdb", "--trust-model", "always",
+            # What is beside a download may be packed to a thousand times its size: nothing longer than a list is written
+            "--max-output", str(SUMS_LIMIT)]
 
 
 def gpg_home(work, keyfile):
@@ -329,8 +388,10 @@ def gpg_clearsigned(work, options, data):
         output = os.path.join(scratch, "text")
         out = gpg_run(home, ["--output", output, "--decrypt", "--", source])
         result, missing = gpg_judge(gpg_status(out.stdout))
+        if result is None and not missing:
+            return Result(UNCHECKED, _("The signed list could not be read, so its signature is not checked.")), None
         if result is None:
-            key = missing[0] if missing and re.fullmatch(r"[0-9A-Fa-f]{16,64}", missing[0]) else "?"
+            key = missing[0] if re.fullmatch(r"[0-9A-Fa-f]{16,64}", missing[0]) else "?"
             return Result(UNCHECKED, _("The list is signed with GPG key %s, which this account does not have.") % key,
                           _("Get the key from the maker's own page and pass it with --key.")), None
         text = read_bounded(output, SUMS_LIMIT) if result.state == OK else None
@@ -403,12 +464,35 @@ def ssh_check(work, options, signature, data_fd):
     os.lseek(data_fd, 0, os.SEEK_SET)
     out = run(argv, stdin=data_fd)
     if out.returncode != 0:
-        return Result(FAIL, _("The SSH signature does NOT match the file."))
+        return Result(FAIL, _("The SSH signature does NOT match the file.")) if SSH_BAD.search(out.stderr) else not_checked("SSH", out)
     fingerprint = ssh_fingerprint(key)
     return Result(OK, _("The SSH signature matches. Key fingerprint: %s") % fingerprint, signer=fingerprint)
 
 
 # --- minisign and signify, from the tools container ------------------------------------------------------------------------------
+
+def fetched_tools():
+    """The tools container, fetched once on the person's yes, at the terminal: the run that reads the signature has its words
+    captured, where nobody could be asked. "" when it is here, or why nothing was checked"""
+    if not os.access(TOOLS, os.X_OK) or not os.access(FETCH, os.X_OK):
+        return _("The tools container, which checks this signature, is not on this system, so it is not checked.")
+
+    def here():
+        found = run([FETCH, "--path", "tools"])
+        return found.returncode == 0 and b"@sha256:" in found.stdout
+
+    if here():
+        return ""
+    try:
+        status = subprocess.run([FETCH, "container", "tools"], check=False, timeout=3600, env=environment()).returncode
+    except (OSError, subprocess.SubprocessError):
+        status = 1
+    if status == 3:
+        return _("The tools container was not fetched, so this signature is not checked.")
+    if status != 0 or not here():
+        return _("The tools container could not be fetched, so this signature is not checked.")
+    return ""
+
 
 def key_number(data):
     """minisign's and signify's key id: the eight bytes after the algorithm, of the base64 line"""
@@ -433,10 +517,18 @@ def signify_like(work, options, target, signature, kind, sidecar_keys, origin):
     if key is None:
         return Result(UNCHECKED, _("A %s signature is here. Give the maker's public key with --key FILE.") % kind)
     number = key_number(signature)
-    if key_number(key) != number or number is None:
+    if number is None:
+        return Result(UNCHECKED, _("A signature file is here that could not be read."))
+    if key_number(key) is None:
+        return Result(UNCHECKED, _("The key file is not a %s public key.") % kind)
+    if key_number(key) != number:
+        # A key that only lay in the folder may be another program's: the file is not judged by it
+        if from_folder:
+            return Result(UNCHECKED, _("The key beside the file is not the one of this %s signature. Give the maker's public key with --key FILE.") % kind)
         return Result(FAIL, _("The %(kind)s signature was made with another key than the one given.") % {"kind": kind})
-    if not os.access(TOOLS, os.X_OK):
-        return Result(UNCHECKED, _("Checking a %s signature needs the tools container, which is not on this system yet.") % kind)
+    reason = fetched_tools()
+    if reason:
+        return Result(UNCHECKED, reason)
     if target.name in ("signature", "key.pub"):
         return Result(UNCHECKED, _("Rename the file and run the check again."))
     folder = tempfile.mkdtemp(dir=work, prefix="tool-")
@@ -448,10 +540,9 @@ def signify_like(work, options, target, signature, kind, sidecar_keys, origin):
     out = run([TOOLS, "run", "--ro", path, "--ro", sig, "--ro", pub, "--"] + command)
     if not target.unchanged():
         return Result(FAIL, _("The file changed while it was being checked."))
-    if out.returncode in (125, 126, 127, 69):
-        return Result(UNCHECKED, _("The tools container did not run, so the %s signature is not checked.") % kind)
     if out.returncode != 0:
-        return Result(FAIL, _("The %s signature does NOT match the file.") % kind)
+        bad = MINISIGN_BAD if kind == "minisign" else SIGNIFY_BAD
+        return Result(FAIL, _("The %s signature does NOT match the file.") % kind) if bad.search(out.stderr) else not_checked(kind, out)
     return Result(OK, _("The %(kind)s signature matches. Key id: %(key)s") % {"kind": kind, "key": number},
                   _("The key came from the same folder as the file: anyone who could change the file could change the key.") if from_folder else "",
                   signer=number)
@@ -545,7 +636,10 @@ def cosign_check(work, options, target, data, origin):
             argv = ["unshare", "-rn", "--"] + argv
         out = run(argv, pass_fds=(target.fd,), env=environment(HOME=work))
         if out.returncode != 0:
-            return Result(FAIL, _("The Sigstore signature does NOT match the file and this key."))
+            if not COSIGN_BAD.search(out.stderr):
+                return not_checked("Sigstore", out)
+            return Result(FAIL, _("The Sigstore signature does NOT match the file and this key."),
+                          _("The key came from the same folder as the file and may be another one's: check with the maker's, with --key.") if from_folder else "")
         fingerprint = key_digest(work, public)
         return Result(OK, _("The Sigstore signature matches. SHA-256 of the public key: %s") % fingerprint,
                       _("The public log of signatures was not asked, so that nothing was sent."),
@@ -566,6 +660,8 @@ def cosign_check(work, options, target, data, origin):
             f"--certificate-oidc-issuer={issuer}"] + extra + [target.proc]
     out = run(argv, pass_fds=(target.fd,), env=environment(TUF_ROOT=cache))
     if out.returncode != 0:
+        if not (COSIGN_BAD.search(out.stderr) or COSIGN_OTHER_SIGNER.search(out.stderr)):
+            return not_checked("Sigstore", out)
         return Result(FAIL, _("The keyless Sigstore signature does NOT check out for that signer."))
     return Result(OK, _("The keyless Sigstore signature matches: %(identity)s, vouched for by %(issuer)s.") % {
         "identity": clean(identity), "issuer": clean(issuer)}, signer=clean(identity))
@@ -588,7 +684,11 @@ def github_check(options, target):
     out = run([gh, "attestation", "verify", target.proc, f"--repo={options.repo}"], pass_fds=(target.fd,),
               env=environment(**{name: os.environ[name] for name in ("GH_TOKEN", "GH_CONFIG_DIR") if name in os.environ}))
     if out.returncode != 0:
-        return Result(FAIL, _("GitHub did not confirm that %s built this file.") % options.repo)
+        if GH_BAD.search(out.stderr + out.stdout):
+            return Result(FAIL, _("GitHub did not confirm that %s built this file.") % options.repo)
+        why = last_line(out)
+        return Result(UNCHECKED, _("GitHub did not confirm that %s built this file: it may publish no attestation, or gh could not ask.") % options.repo,
+                      _("It said: %s") % why if why else "")
     return Result(OK, _("GitHub says a workflow of %s built this file.") % options.repo, signer=options.repo)
 
 

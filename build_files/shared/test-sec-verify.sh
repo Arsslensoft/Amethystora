@@ -32,22 +32,60 @@ run() {
 }
 said() { grep -qF -- "$1" "${T}/out" || fail "not said: $1"; }
 unsaid() { if grep -qF -- "$1" "${T}/out"; then fail "said: $1"; fi; }
+# yes_run WANTED-CODE ARGS...: the same at a terminal, where every question is answered yes
+yes_run() {
+    local want="$1" got=0
+    shift
+    python3 - "${HELPER}" "$@" >"${T}/out" 2>&1 <<'PY' || got=$?
+import os, pty, sys
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execvp("python3", ["python3", "-I", *sys.argv[1:]])
+seen, answered = b"", 0
+while True:
+    try:
+        chunk = os.read(terminal, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    seen += chunk
+    while seen.count(b"[y/N]") > answered:
+        os.write(terminal, b"y\n")
+        answered += 1
+sys.stdout.write(seen.decode("utf-8", "replace"))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+PY
+    [[ "${got}" == "${want}" ]] || fail "exit ${got}, not ${want}, at a terminal for: $*"
+}
 
-# Stand-ins: a fetch that has cosign already, a tools container that records what it was asked, and no gh until a case adds it
+# Stand-ins: a fetch that has cosign already, and the tools container unless log/no-tools is there; a tools container that records
+# what it was asked and, as the real one does, ends with 3 where it was never fetched; and no gh until a case adds it. Each prints
+# the words in its -err file, so that a case can say what the real program says
 cat >"${T}/bin/fetch" <<EOF
 #!/usr/bin/bash
 echo "\$*" >>"${T}/log/fetch"
-[[ "\$1" == --path ]] && { echo "${T}/bin/cosign"; exit 0; }
-exit 1
+case "\$*" in
+    "--path cosign") echo "${T}/bin/cosign" ;;
+    "--path tools") [[ ! -e "${T}/log/no-tools" ]] && echo "registry.example.invalid/tools@sha256:\$(printf '0%.0s' {1..64})" ;;
+    "container tools")
+        code="\$(cat "${T}/log/fetch-exit" 2>/dev/null || echo 1)"
+        [[ "\${code}" == 0 ]] && rm -f "${T}/log/no-tools"
+        exit "\${code}" ;;
+    *) exit 1 ;;
+esac
 EOF
 cat >"${T}/bin/cosign" <<EOF
 #!/usr/bin/bash
 printf '%s\n' "\$*" >>"${T}/log/cosign"
+cat "${T}/log/cosign-err" >&2 2>/dev/null
 exit "\$(cat "${T}/log/cosign-exit" 2>/dev/null || echo 0)"
 EOF
 cat >"${T}/bin/tools" <<EOF
 #!/usr/bin/bash
+[[ -e "${T}/log/no-tools" ]] && exit 3
 printf '%s\n' "\$*" >>"${T}/log/tools"
+cat "${T}/log/tools-err" >&2 2>/dev/null
 exit "\$(cat "${T}/log/tools-exit" 2>/dev/null || echo 0)"
 EOF
 chmod +x "${T}/bin/"*
@@ -116,7 +154,15 @@ said "does NOT match"
 printf -- '-----BEGIN SSH SIGNATURE-----\nnot base64 at all\n-----END SSH SIGNATURE-----\n' >"${D}/app.tar.sig"
 run 2 "${D}/app.tar"
 said "could not be read"
-rm "${D}/app.tar.sig" "${D}/changed.tar" "${D}/changed.tar.sig"
+rm "${D}/changed.tar.sig"
+# ssh-keygen that stops for another reason has checked nothing
+ssh-keygen -q -Y sign -n file -f "${T}/maker" "${D}/changed.tar" 2>/dev/null
+printf '#!/usr/bin/bash\necho "Could not read the signature" >&2\nexit 255\n' >"${T}/bin/ssh-keygen"
+chmod +x "${T}/bin/ssh-keygen"
+run 2 "${D}/changed.tar"
+said "could not be checked"
+unsaid "does NOT match"
+rm "${T}/bin/ssh-keygen" "${D}/app.tar.sig" "${D}/changed.tar" "${D}/changed.tar.sig"
 # A signed list of checksums, with its SSH signature
 echo "${SHA}  app.tar" >"${D}/SHA256SUMS"
 ssh-keygen -q -Y sign -n file -f "${T}/maker" "${D}/SHA256SUMS" 2>/dev/null
@@ -186,8 +232,22 @@ grep -qF -- '--rekor-threshold=0' "${T}/log/cosign" || fail "a key-signed file a
 grep -qF -- 'verify-blob --bundle' "${T}/log/cosign" || fail "cosign was not asked to verify"
 grep -q 'certificate' "${T}/log/cosign" && fail "a key-signed file was checked as a keyless one"
 echo 1 >"${T}/log/cosign-exit"
-run 1 --key "${T}/cosign.pub" "${D}/app.tar"
-rm "${T}/log/cosign-exit"
+for said_by_cosign in "failed to verify signature: could not verify message: invalid signature when validating ASN.1 encoded signature" \
+    "failed to verify signature: could not verify message: crypto/rsa: verification error" "failed to verify signature" \
+    "invalid signature when validating ASN.1 encoded signature"; do
+    echo "Error: ${said_by_cosign}" >"${T}/log/cosign-err"
+    run 1 --key "${T}/cosign.pub" "${D}/app.tar"
+    said "does NOT match"
+done
+# Any other way cosign stops has checked nothing
+for said_by_cosign in "loading verifier from key opts: loading public key: PEM decoding failed" \
+    "ecdsa: Invalid IEEE_P1363 encoded bytes" "failed to verify signature: could not verify message: context deadline exceeded" ""; do
+    echo "Error: ${said_by_cosign}" >"${T}/log/cosign-err"
+    run 2 --key "${T}/cosign.pub" "${D}/app.tar"
+    said "could not be checked"
+    unsaid "does NOT match"
+done
+rm "${T}/log/cosign-exit" "${T}/log/cosign-err"
 : >"${T}/log/cosign"
 # Keyless: without a yes nothing is asked of Sigstore, and cosign does not run
 CERT="$(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=x -days 1 -keyout /dev/null \
@@ -198,6 +258,16 @@ run 2 "${D}/app.tar"
 said "someone@example.invalid"
 said "tuf-repo-cdn.sigstore.dev"
 [[ ! -s "${T}/log/cosign" ]] || fail "keyless checked without a yes"
+# With a yes: no network is not a bad signature, another signer is a failure
+echo 1 >"${T}/log/cosign-exit"
+echo 'Error: getting trusted root: Get "https://tuf-repo-cdn.sigstore.dev": dial tcp: no route to host' >"${T}/log/cosign-err"
+yes_run 2 "${D}/app.tar"
+said "could not be checked"
+unsaid "does NOT check out"
+echo 'Error: failed to verify certificate identity: no matching CertificateIdentity found' >"${T}/log/cosign-err"
+yes_run 1 "${D}/app.tar"
+said "does NOT check out"
+rm "${T}/log/cosign-exit" "${T}/log/cosign-err"
 echo 'not json' >"${D}/app.tar.sigstore.json"
 run 2 "${D}/app.tar"
 echo '[1]' >"${D}/app.tar.sigstore.json"
@@ -221,16 +291,64 @@ run 0 --key "${T}/mini.pub" "${D}/app.tar"
 grep -qF -- "run --ro ${D}/app.tar --ro " "${T}/log/tools" || fail "the file is not given read-only: $(cat "${T}/log/tools")"
 grep -qF -- '-- minisign -V -m /in/app.tar -x /in/signature -p /in/key.pub' "${T}/log/tools" || fail "minisign's arguments: $(cat "${T}/log/tools")"
 echo 1 >"${T}/log/tools-exit"
+echo 'Signature verification failed' >"${T}/log/tools-err"
 run 1 --key "${T}/mini.pub" "${D}/app.tar"
-echo 125 >"${T}/log/tools-exit"
+said "does NOT match"
+echo 'Comment signature verification failed' >"${T}/log/tools-err"
+run 1 --key "${T}/mini.pub" "${D}/app.tar"
+# The tools container that stops for another reason has checked nothing
+for code in 1 2 3 125 127; do
+    echo "${code}" >"${T}/log/tools-exit"
+    echo 'Error: something else went wrong' >"${T}/log/tools-err"
+    run 2 --key "${T}/mini.pub" "${D}/app.tar"
+    said "could not be checked"
+    unsaid "does NOT match"
+done
+rm "${T}/log/tools-exit" "${T}/log/tools-err"
+# No container yet: it is fetched before the check, on the terminal; refused or failed, nothing is checked and nothing runs
+: >"${T}/log/no-tools"
+: >"${T}/log/tools"
+echo 3 >"${T}/log/fetch-exit"
 run 2 --key "${T}/mini.pub" "${D}/app.tar"
-rm "${T}/log/tools-exit"
+said "was not fetched"
+unsaid "does NOT match"
+echo 1 >"${T}/log/fetch-exit"
+run 2 --key "${T}/mini.pub" "${D}/app.tar"
+said "could not be fetched"
+unsaid "does NOT match"
+[[ ! -s "${T}/log/tools" ]] || fail "the tools container was run although it was not fetched"
+echo 0 >"${T}/log/fetch-exit"
+run 0 --key "${T}/mini.pub" "${D}/app.tar"
+grep -qx 'container tools' "${T}/log/fetch" || fail "the tools container was not fetched first"
+rm "${T}/log/fetch-exit"
 AMETHYSTORA_VERIFY_TOOLS="${T}/none" run 2 --key "${T}/mini.pub" "${D}/app.tar"
 said "tools container"
 sed 's/^RWQ.*/RWQBBBBBBBBAAAA/' "${T}/mini.pub" >"${T}/wrong.pub"
 printf 'untrusted comment: key\n%s\n' "$(python3 -c 'import base64;print(base64.b64encode(b"Ed"+bytes(8)+bytes(32)).decode())')" >"${T}/wrong.pub"
 run 1 --key "${T}/wrong.pub" "${D}/app.tar"
+# The same key only lying in the folder judges nothing, and a key or a signature that cannot be read neither
+cp "${T}/wrong.pub" "${D}/minisign.pub"
+run 2 "${D}/app.tar"
+unsaid "another key than the one given"
+rm "${D}/minisign.pub"
+echo 'not a key' >"${T}/junk.pub"
+run 2 --key "${T}/junk.pub" "${D}/app.tar"
+printf 'untrusted comment: signature\n!!\ntrusted comment: t\nx\n' >"${D}/app.tar.minisig"
+run 2 --key "${T}/mini.pub" "${D}/app.tar"
+said "could not be read"
 rm "${D}/app.tar.minisig"
+# signify's words, for its two-line signature
+python3 -I - "${T}" <<'PY'
+import base64, sys
+t = sys.argv[1]
+open(t + "/d/app.tar.sig", "w").write("untrusted comment: signature\n" + base64.b64encode(b"Ed" + bytes(range(8)) + bytes(64)).decode() + "\n")
+PY
+echo 1 >"${T}/log/tools-exit"
+echo 'signify: signature verification failed' >"${T}/log/tools-err"
+run 1 --key "${T}/mini.pub" "${D}/app.tar"
+echo "signify: can't open /in/key.pub for reading" >"${T}/log/tools-err"
+run 2 --key "${T}/mini.pub" "${D}/app.tar"
+rm "${D}/app.tar.sig" "${T}/log/tools-exit" "${T}/log/tools-err"
 
 # --- GitHub --------------------------------------------------------------------------------------------------------------------------
 cat >"${T}/bin/gh" <<EOF
@@ -241,11 +359,68 @@ chmod +x "${T}/bin/gh"
 run 2 --repo maker/app "${D}/app.tar"
 said "Ask GitHub"
 [[ ! -e "${T}/log/gh" ]] || fail "GitHub was asked without a yes"
+# With a yes: an attestation GitHub finds bad fails; none found, or no way to ask, says nothing about the file
+printf '#!/usr/bin/bash\ncat "%s" >&2\nexit 1\n' "${T}/log/gh-err" >"${T}/bin/gh"
+for said_by_gh in "Sigstore verification failed" "Policy verification failed" 'Error: verifying with issuer "sigstore.dev": failed to verify signature: x'; do
+    echo "${said_by_gh}" >"${T}/log/gh-err"
+    yes_run 1 --repo maker/app "${D}/app.tar"
+    said "did not confirm"
+done
+for said_by_gh in "no attestations found for subject" "To get started with GitHub CLI, please run: gh auth login" "error connecting to api.github.com"; do
+    echo "${said_by_gh}" >"${T}/log/gh-err"
+    yes_run 2 --repo maker/app "${D}/app.tar"
+    said "it may publish no attestation"
+done
 
 # A failed check wins over a passed one
 echo "${SHA}  app.tar" >"${D}/app.tar.sha256"
 run 1 --sha256 "$(printf 'x' | sha256sum | cut -d' ' -f1)" "${D}/app.tar"
 rm "${D}/app.tar.sha256"
+# --- What is beside a download may be packed far larger than it is ----------------------------------------------------------------
+gpg_ --detach-sign --output "${T}/one.sig" "${D}/app.tar"
+python3 -I - "${T}" <<'PY'
+import sys, zlib
+t = sys.argv[1]
+# A compressed packet of a literal message of 16 MiB of zeros, and one of one signature twenty thousand times over
+body = b"b\x00\x00\x00\x00\x00"
+size = 16 << 20
+packet = bytes([0xCB, 0xFF]) + (size + len(body)).to_bytes(4, "big") + body + bytes(size)
+open(t + "/bomb.pgp", "wb").write(bytes([0xA3, 2]) + zlib.compress(packet, 9))
+open(t + "/many.sig", "wb").write(bytes([0xA3, 2]) + zlib.compress(open(t + "/one.sig", "rb").read() * 20000, 9))
+PY
+# A list that names the file, carries the words of a signed message where gpg does not read them, and holds the packed message
+{
+    echo "${SHA}  app.tar"
+    echo 'x -----BEGIN PGP SIGNED MESSAGE-----'
+    gpg_ --enarmor <"${T}/bomb.pgp" | sed 's/ARMORED FILE/MESSAGE/'
+} >"${D}/SHA256SUMS"
+# gpg as it is, keeping the size of what it was told to write
+cat >"${T}/bin/gpg" <<EOF
+#!/usr/bin/bash
+"$(command -v gpg)" "\$@"
+code=\$?
+previous=""
+for argument in "\$@"; do
+    [[ "\${previous}" == --output && -e "\${argument}" ]] && stat -c %s "\${argument}" >>"${T}/log/written"
+    previous="\${argument}"
+done
+exit "\${code}"
+EOF
+chmod +x "${T}/bin/gpg"
+: >"${T}/log/written"
+run 2 "${D}/app.tar"
+said "could not be read"
+[[ -s "${T}/log/written" ]] || fail "gpg did not unpack the list: the case tests nothing"
+while read -r size; do
+    ((size <= 1048576)) || fail "gpg wrote ${size} bytes of a packed list"
+done <"${T}/log/written"
+rm "${T}/bin/gpg" "${D}/SHA256SUMS"
+cp "${T}/many.sig" "${D}/app.tar.gpg"
+run 2 "${D}/app.tar"
+unsaid "matches"
+said "could not be checked"
+rm "${D}/app.tar.gpg"
+
 # A name with control characters is printed without them
 cp "${D}/app.tar" "${D}/$(printf 'bad\x1b[31m.tar')"
 run 2 "${D}/$(printf 'bad\x1b[31m.tar')"
