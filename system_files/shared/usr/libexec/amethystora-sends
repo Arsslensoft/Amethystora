@@ -173,6 +173,13 @@ if /usr/libexec/amethystora-tailscale wanted 2>/dev/null; then
         "ame system tailscale"
 fi
 
+# The developer image's debugger (ame dev crash debug, coredumpctl debug): gdb asks before it fetches symbols
+if [[ -x /usr/libexec/amethystora-dev-crash ]]; then
+    row debuginfod off "$(gettext "Debugging symbols")" \
+        "$(gettext "When the debugger is opened on a program, gdb asks whether to fetch its symbols from debuginfod.fedoraproject.org, which learns this machine's address and which programs and libraries they are for. Nothing is fetched without a yes.")" \
+        "ame dev crash"
+fi
+
 # Only for an account with containers
 if [[ -d "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/amethystora/pkg/containers" ]]; then
     if systemctl --user is-enabled --quiet amethystora-pkg-upgrade.timer 2>/dev/null; then CONTAINERS=on; else CONTAINERS=off; fi

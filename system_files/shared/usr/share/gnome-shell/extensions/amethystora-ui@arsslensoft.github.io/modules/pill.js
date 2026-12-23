@@ -23,6 +23,7 @@ import {Battery, batteryView} from './pill/battery.js';
 import {Capture, Recording} from './pill/capture.js';
 import {Clock, chip, retire} from './pill/clock.js';
 import {Code} from './pill/code.js';
+import {Crash} from './pill/crash.js';
 import {Zone} from './pill/zone.js';
 import {DropTargets} from './pill/drop.js';
 import {Glow} from './pill/glow.js';
@@ -125,6 +126,7 @@ export class Pill {
             'changed::moving', () => this._sync(),
             'changed::music-see', () => this._media?.seeChanged(),
             'changed::music-bars', () => this._media?.seeChanged(),
+            'changed::crash-card', () => this._sync(),
             'changed::hello', () => this._sync(),
             'changed::plugged', () => this._sync(),
             'changed::drop-targets', () => this._sync(),
@@ -159,6 +161,7 @@ export class Pill {
         this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
+        this._stopPart('_crash');
         this._stopPart('_timer2');
         this._stopPart('_stick');
         this._stopPart('_printing');
@@ -264,6 +267,8 @@ export class Pill {
             capture: this._capture,
         }));
         this.codesChanged();
+        // A crash of a project's program (the developer image's key)
+        this._toggle('_crash', !!this._clock && on('crash-card'), () => new Crash(this._activities));
         // The second timer's place, while timer-feel is on or one still runs in it
         this._toggle('_timer2', !!this._clock && (on('timer-feel') || secondRuns()), () => this._newTimer(1));
         // A file just saved is named in the pill, with Show (R8-15): a part of the live pill, as its own key says
@@ -570,6 +575,7 @@ export class Pill {
         this._stopPart('_plugged');
         this._stopPart('_drop');
         this._stopPart('_code');
+        this._stopPart('_crash');
         this._stopPart('_timer2');
         this._stopPart('_saved');
         Main.panel.statusArea.dateMenu?.disconnectObject(this);

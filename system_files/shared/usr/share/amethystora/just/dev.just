@@ -56,3 +56,10 @@ identity *ARGS:
 doctor:
     @[[ -r /usr/lib/amethystora/dev/doctor.sh ]] || exec /usr/libexec/amethystora-dx-only "ame dev doctor"
     @/usr/libexec/amethystora-doctor --dev
+
+# Why did it crash? A program of your projects that dies with a dump is named in the pill, with its stack trace and a debugger. ACTION: nothing (on or off), on, off, last, trace [PID] or debug [PID] (developer image)
+[no-exit-message]
+[positional-arguments]
+crash *ARGS:
+    @[[ -x /usr/libexec/amethystora-dev-crash ]] || exec /usr/libexec/amethystora-dx-only "ame dev crash"
+    @/usr/libexec/amethystora-dev-crash "$@"

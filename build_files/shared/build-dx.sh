@@ -6,6 +6,8 @@ echo "::group:: Copy Files"
 
 # Copy Files to Image
 rsync -rvK /ctx/system_files/dx/ /
+# The developer image's own defaults of the desktop (zz2-amethystora-dx: the crash card, answers in search)
+/ctx/build_files/shared/compile-extension-schemas.sh
 
 mkdir -p /tmp/scripts/helpers
 install -Dm0755 /ctx/build_files/shared/utils/ghcurl /tmp/scripts/helpers/ghcurl

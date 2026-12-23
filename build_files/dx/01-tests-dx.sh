@@ -139,6 +139,12 @@ bash /ctx/build_files/shared/test-dev-profile.sh
 bash /ctx/build_files/shared/test-dev-states.sh
 bash /ctx/build_files/shared/test-dev-identity.sh
 bash /ctx/build_files/shared/test-dev-doctor.sh
+bash /ctx/build_files/shared/test-dev-crash.sh
+# The developer image turns the crash card and the developer answers on, where the shell reads its keys
+ui=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/schemas
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings --schemadir "${ui}" get org.gnome.shell.extensions.amethystora-ui.search dev-answers)" == true ]]
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pill crash-card)" == true ]]
 test -s /usr/share/amethystora/agents/knowledge/playbooks/wont-work-here.md
 # The developer commands run in the folder they were typed in, not in the recipes' (projects, clean, the profile's command,
 # identity, a service's branch)
