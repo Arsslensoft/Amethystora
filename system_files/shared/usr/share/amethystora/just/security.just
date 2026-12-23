@@ -983,6 +983,29 @@ network-daemons ACTION="":
 sends:
     @/usr/libexec/amethystora-sends
 
+# Saved Wi-Fi networks joined anywhere, called out by name or without a check of the server, and their fix
+[positional-arguments]
+wifi ACTION="" NAME="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-wifi list ;; fix) /usr/libexec/amethystora-wifi fix "${2:-}" ;; *) echo "usage: ame security wifi [fix NAME]" >&2; exit 64 ;; esac
+
+# Every certificate authority this computer and your apps trust beyond what the image ships
+trust:
+    @/usr/libexec/amethystora-net-config list net-trust
+
+# Tools told to skip certificate, host-key or signature checks, and how to undo one (checks fix ID)
+[positional-arguments]
+checks ACTION="" ID="":
+    @case "${1:-}" in "") /usr/libexec/amethystora-net-config list net-checks ;; fix) /usr/libexec/amethystora-net-config fix "${2:-}" ;; *) echo "usage: ame security checks [fix ID]" >&2; exit 64 ;; esac
+
+# Every proxy setting of this computer and of your apps
+proxy:
+    @/usr/libexec/amethystora-net-config list net-proxy
+
+# Test the network you are on: ame security network check
+[positional-arguments]
+network ACTION="":
+    @case "${1:-}" in check) /usr/libexec/amethystora-network-check ;; *) echo "usage: ame security network check" >&2; exit 64 ;; esac
+
 # Fedora's count of its machines: once a week, no identifier
 [positional-arguments]
 countme ACTION="":

@@ -20,6 +20,8 @@
 #                     and SSH's settings, npm's, and the editor's extensions
 #   agent-config      AGENT_CONFIG: what the AI agents' own settings have them run, start or send to,
 #                     and a permission mode that turns their checks off
+#   net-proxy, net-trust, net-checks   in amethystora-security-reader.d: proxies, added certificate authorities and
+#                     switched-off certificate and host-key checks (NET_PROXY, NET_TRUST, NET_CHECKS)
 
 set -uo pipefail
 
@@ -549,7 +551,9 @@ case "${1:-}" in
     dev-hooks) dev_hooks ;;
     agent-config) agent_config ;;
     *)
-        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config" >&2
+        # A mode of its own file (amethystora-security-reader.d), by a plain name only
+        if [[ "${1:-}" =~ ^[a-z][a-z-]*$ && -x "$0.d/$1" ]]; then exec "$0.d/$1"; fi
+        echo "usage: ${0##*/} app-permissions | dev-hooks | agent-config | $(cd "$0.d" 2>/dev/null && echo *)" >&2
         exit 64
         ;;
 esac
