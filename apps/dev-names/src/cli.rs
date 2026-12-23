@@ -125,6 +125,16 @@ pub fn remove(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The same for a program (the agent's state): the names with their ports, and whether they answer on port 443
+pub fn list_json() -> Result<(), String> {
+    let names: Vec<serde_json::Value> = names::load(&names::folder())
+        .iter()
+        .map(|(name, port)| serde_json::json!({"name": name, "port": port}))
+        .collect();
+    println!("{}", serde_json::json!({"on": on(), "names": names}));
+    Ok(())
+}
+
 pub fn list() -> Result<(), String> {
     let registry = names::load(&names::folder());
     if registry.is_empty() {

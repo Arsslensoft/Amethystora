@@ -16,6 +16,13 @@ pub fn recipe(words: &[&str]) -> Option<String> {
         ["share", ..] | ["names", "on" | "off", ..] => "showing a program to other devices, and its names' set-up as root, are the user's",
         // What a repository names is downloaded and run, some of it on this computer itself, after a yes that is the person's
         ["container" | "ci", rest @ ..] if rest.first() != Some(&"list") => "running a repository's own container or workflow is the user's: they say yes to what it runs",
+        // Wrappers: what they are given runs where no rule here sees it (`run-closed` alone holds it with no network)
+        ["https" | "slow", ..] => "it runs a command the agent's checks do not see: the user runs it",
+        ["try", rest @ ..] if rest.first() != Some(&"list") => "trying a repository downloads and runs somebody else's code: the user runs it",
+        // Downloading OSV's lists is asked of the person each time: --yes would answer for them
+        ["audit", rest @ ..] if rest.iter().any(|word| *word == "--yes" || *word == "refresh") => {
+            "downloading the lists of known holes is the user's yes: run ame dev audit without --yes and refresh"
+        }
         _ => return None,
     };
     Some(why.into())
@@ -81,6 +88,12 @@ mod tests {
             "names on",
             "container up",
             "ci --secret TOKEN",
+            "https -- curl example.org",
+            "slow 3g -- npm install",
+            "try https://github.com/a/b",
+            "try run -- make",
+            "audit --yes",
+            "audit refresh now",
             "amethystora-dev-names share --network 8080",
             "amethystora-dev-names-setup on",
             "amethystora-dev-project ci",
@@ -105,6 +118,9 @@ mod tests {
             "names",
             "names list",
             "container list",
+            "try list",
+            "audit",
+            "audit --json",
             "amethystora-dev-names list",
             "amethystora-dev-project container list",
             "amethystora-dev-project open .",

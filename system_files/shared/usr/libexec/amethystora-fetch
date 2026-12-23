@@ -242,8 +242,9 @@ def checksum(path, found):
     return sums.hexdigest() == found[kind]
 
 
-def where(found, record):
-    """What --path prints, or None when it is not here or not the one the manifest names"""
+def where(found, record, sums=True):
+    """What --path prints, or None when it is not here or not the one the manifest names. A listing passes sums=False and does not
+    read a file of hundreds of megabytes through only to say it is there: whatever uses it takes its path, which does."""
     kind = found["kind"]
     # A Flatpak or a formula that is here already, whoever installed it, is the one that is used: the image pins neither
     if kind == "flatpak":
@@ -259,6 +260,8 @@ def where(found, record):
         ref = reference(found, record)
         return ref if ref and run("podman", "image", "exists", ref) else None
     path = binary_path(found)
+    if not sums:
+        return path if os.path.isfile(path) and not os.path.islink(path) else None
     # The sum again: the folder is the account's, and a half-written or changed file is not the program
     member = found.get("member")
     if member is None:
@@ -483,7 +486,7 @@ def listing(as_json):
             say(str(problem))
             continue
         record = have.get(name)
-        state = "ready" if where(found, record) is not None else ("older" if record and record.get("pin") != pin(found) else "not here")
+        state = "ready" if where(found, record, sums=False) is not None else ("older" if record and record.get("pin") != pin(found) else "not here")
         rows.append({"name": name, "kind": found["kind"], "title": clean(found["title"], 80), "version": found["version"],
                      "from": origin(found), "size": found["size"], "licence": clean(found["licence"], 120), "state": state})
     for name in sorted(set(have) - set(names)):

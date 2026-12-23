@@ -4,7 +4,7 @@
 //! amethystora-dev-names share [--network] PORT   one loopback port shown to a phone on this network while this runs
 //! amethystora-dev-names add NAME PORT            https://NAME.localhost for the program on 127.0.0.1:PORT
 //! amethystora-dev-names remove NAME
-//! amethystora-dev-names list
+//! amethystora-dev-names list [--json]
 //! amethystora-dev-names serve                    the proxy, started by amethystora-dev-names-proxy.socket
 //! ```
 
@@ -29,6 +29,7 @@ fn main() -> ExitCode {
         ["add", name, port] => cli::add(name, port),
         ["remove", name] => cli::remove(name),
         ["list"] => cli::list(),
+        ["list", "--json"] => cli::list_json(),
         ["serve"] => proxy::serve(),
         _ => Err(USAGE.to_string()),
     };

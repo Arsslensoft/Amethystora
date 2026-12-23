@@ -603,7 +603,7 @@ when you add a page an agent should find. **A new command, switch or unit is doc
 manual; in the agent's skills (`references/security.md`, `references/developer.md`) or knowledge (a playbook when people
 will ask what it makes them ask; `commands.md` for the desktop's own); in the `state` tool where it has a state (a
 projection of its helper, problems first, no network name, host, address or secret); in `never.rs` (what only reads
-allowed, the rest refused by name and by the helper's path, which `tests/recipe_helpers.rs` derives from the just
+allowed, the rest refused by name and by the helper's path, which `recipe_helpers.rs` derives from the just
 files); and in `golden.tsv`. `build_files/shared/check-documented.py` (from `20-tests.sh`) fails on a recipe no manual
 page or no skill or knowledge page names, a security key and a `state` topic the agent's pages do not name.
 `/usr/libexec/amethystora-doctor` (`ame system doctor`, `state
