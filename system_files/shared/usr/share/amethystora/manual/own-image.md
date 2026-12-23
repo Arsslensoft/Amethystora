@@ -24,8 +24,8 @@ release packages.
 - **A `policy/` folder** sets how far the AI agent may go, Security's switches, the stricter hardening,
   GNOME's settings by default or locked for everyone (the screen lock, a notice on the login screen, the
   camera, printing, keyboard layouts and more), when machines update, and the company's proxy, DNS servers,
-  VPN connections and Flatpak remotes. Never with a password or a key in them: each person gives those as
-  they connect.
+  VPN connections, certificate authorities and Flatpak remotes. Never with a password or a key in them: each
+  person gives those as they connect.
 - **A `packages` file** adds Fedora's packages the system itself needs.
 
 The [image editor](https://amethystora.org/build) on Amethystora's website writes these files for you. A

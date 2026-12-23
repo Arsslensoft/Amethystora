@@ -135,3 +135,5 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+is this wifi network safe to use	manual/network-check#*|skill/amethystora/security#the-network|ame/security/network
+who can read my https traffic with their own certificate	manual/network-check#*|ame/security/trust|skill/amethystora/security#the-network

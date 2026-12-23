@@ -274,3 +274,9 @@ build attestation, or needs gh and a GitHub login. Change: wait, pin an older ve
 Symptom: a crash leaves no core for `coredumpctl debug`; the machine powers off after 18 hours locked; the
 boot menu asks for a password to edit an entry; printers and devices are not discovered and mobile broadband
 does not work (Avahi and ModemManager are off by the switch, passim is off in the image). Change: `ame security network-daemons off` (the user's) brings Avahi and ModemManager back; passim stays off unless `systemctl unmask passim.service`.
+
+### The network check finds an authority or a proxy of the organisation's own
+
+Symptom: `ame security network check` or `ame security trust` names a certificate authority or a proxy at work or school.
+By design: it lists what this computer was told to trust; an image of one's own declares it in the policy's `trust` folder
+and it is then expected. Confirm with whoever manages the computer before removing it.

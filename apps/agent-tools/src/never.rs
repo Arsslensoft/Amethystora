@@ -703,6 +703,10 @@ mod tests {
     #[test]
     fn refuses_the_never_list() {
         for words in [
+            // Contacting servers to test a network is the person's to start, and so is changing a saved network or a tool's settings
+            "ame security network check",
+            "ame security wifi fix Cafe",
+            "ame security checks fix 0123456789abcdef",
             "ame security duress setup",
             "ame security ransomware exclude add /var/home/a/Games",
             "ame security ransomware exclude remove /var/home/a/Games",
