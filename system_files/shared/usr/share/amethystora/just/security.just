@@ -2304,3 +2304,55 @@ record *ARGS:
     #!/usr/bin/bash
     [[ -x /usr/libexec/amethystora-evidence-record ]] || exec /usr/libexec/amethystora-dx-only "ame security record"
     exec /usr/libexec/amethystora-evidence-record "$@"
+
+# Freeze what happened (developer image, administrator): collect what is on this machine now, in the order it disappears. Options: --environments, --memory. Or: list, show [ID], export ID FILE
+[group('Security')]
+[positional-arguments]
+freeze *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    export TEXTDOMAIN=amethystora
+    source gettext.sh
+    FREEZE=/usr/libexec/amethystora-freeze
+    [[ -x "${FREEZE}" ]] || exec /usr/libexec/amethystora-dx-only "ame security freeze"
+    case "${1:-}" in
+        list) sudo "${FREEZE}" list ;;
+        show)
+            id="${2:-$(sudo "${FREEZE}" list | tail -n 1)}"
+            [[ -n "${id}" ]] || { echo "$(gettext "Nothing has been frozen yet.")"; exit 0; }
+            sudo "${FREEZE}" show "${id}"
+            ;;
+        export)
+            [[ $# -eq 3 ]] || { echo "usage: ame security freeze export ID FILE" >&2; exit 64; }
+            # A file of your own that did not exist, readable by you alone
+            file="$3"
+            (umask 077; set -o noclobber; sudo "${FREEZE}" export "$2" >"${file}")
+            echo "$(eval_gettext "Written to \${file}. It may hold secrets that were on the screen or in memory.")"
+            ;;
+        "" | --environments | --memory)
+            options=()
+            for word in "$@"; do
+                case "${word}" in
+                    --environments) options+=(--environments) ;;
+                    --memory)
+                        /usr/libexec/amethystora-fetch binary avml || exit
+                        options+=(--memory "$(/usr/libexec/amethystora-fetch --path avml)")
+                        ;;
+                    *) echo "usage: ame security freeze [--environments] [--memory]" >&2; exit 64 ;;
+                esac
+            done
+            id="$(sudo "${FREEZE}" collect "${options[@]}" | tail -n 1)"
+            echo "$(eval_gettext "Frozen as \${id}. It is kept under /var/lib/amethystora/evidence, where only an administrator reads it.")"
+            # The list of hashes, signed by a key in your Vault, kept beside it
+            work="$(mktemp -d)"
+            trap 'rm -rf "${work}"' EXIT
+            sudo "${FREEZE}" manifest "${id}" >"${work}/manifest.sha256"
+            if /usr/libexec/amethystora-vault-sign amethystora-freeze "${work}/manifest.sha256"; then
+                sudo "${FREEZE}" place "${id}" sig <"${work}/manifest.sha256.sig"
+                sudo "${FREEZE}" place "${id}" pub <"${work}/manifest.sha256.pub"
+                echo "$(gettext "Its list of hashes is signed.")"
+            fi
+            echo "$(gettext "See its timeline with: ame security freeze show")"
+            ;;
+        *) echo "usage: ame security freeze [--environments] [--memory] | list | show [ID] | export ID FILE" >&2; exit 64 ;;
+    esac
