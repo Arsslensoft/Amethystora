@@ -2,9 +2,13 @@
 //! container with the whole home in it, so what runs a repository's workflow never gets that socket: it gets this one, which
 //! lets through what running jobs needs and nothing that reaches this computer. Denied unless listed.
 //!
-//!  - One request a connection, read whole and strictly; what is sent on is written again from what was checked, never the
-//!    client's own bytes, so that the engine cannot read it another way (its JSON ignores the case of names: only the names
-//!    listed here are written again).
+//!  - One request a connection, read whole and strictly. What is sent on is built from what was understood: every member of a
+//!    body, however deep, every setting of the target and every header is read, checked for its kind and written again, and
+//!    nothing else is sent (the engine's JSON ignores the case of names, so an object passed on as it came could say more
+//!    than what was looked at). One that is not understood is refused, or left out when it asks for nothing. Only the files
+//!    copied into a container pass as they are.
+//!  - No image is built: a Dockerfile's `RUN --network=host` puts the build on this computer's network, and neither it nor what
+//!    its base image adds can be judged here. Images come from registries.
 //!  - No host path into a container: volumes only, named `act-`, `gcl-` or `gitlab-ci-local-`. No privilege, device, added
 //!    capability, host or other container's namespace, security option or cgroup of the person's choosing.
 //!  - Only containers, commands and networks made through this socket can be worked on. Ports are published on the loopback
@@ -12,7 +16,7 @@
 
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
-use std::net::Shutdown;
+use std::net::{IpAddr, Shutdown};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -21,6 +25,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use amethystora_dev_names::relay;
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use serde_json::{Map, Value, json};
 
 const MOST_HEAD: usize = 32 * 1024;
@@ -34,7 +40,8 @@ const PREFIXES: [&str; 3] = ["act-", "gcl-", "gitlab-ci-local-"];
 
 /// One member of a JSON object: what is written again of it, or None for one that must be nothing
 type Member<'a> = dyn FnMut(&str, &Value) -> Result<Option<Value>, String> + 'a;
-type Check = fn(&str) -> bool;
+/// A setting of the target as it is written again, or None for one that is not taken
+type Check = fn(&str) -> Option<String>;
 
 /// What this run made, the only things it may work on afterwards
 #[derive(Default)]
@@ -53,7 +60,6 @@ pub struct Request {
     pub path: String,
     pub version: String,
     pub query: Vec<(String, String)>,
-    pub content_type: Option<String>,
     pub registry: Vec<(String, String)>,
     pub upgrade: bool,
     pub length: Option<u64>,
@@ -154,6 +160,9 @@ pub fn head(bytes: &[u8]) -> Option<Request> {
     if versioned {
         request.version = format!("/{first}");
         request.path = path[first.len() + 1..].to_string();
+        if request.path.is_empty() {
+            return None;
+        }
     } else {
         request.path = path.to_string();
     }
@@ -183,7 +192,6 @@ pub fn head(bytes: &[u8]) -> Option<Request> {
                 }
                 request.chunked = true;
             }
-            "content-type" => request.content_type = Some(value.to_string()),
             "x-registry-auth" => request
                 .registry
                 .push(("X-Registry-Auth".into(), value.to_string())),
@@ -278,20 +286,132 @@ fn only(value: &Value, what: &str, keep: &mut Member<'_>) -> Result<Map<String, 
     Ok(out)
 }
 
-fn strings(value: &Value, check: fn(&str) -> bool) -> bool {
-    value.is_null()
-        || value
-            .as_array()
-            .is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(check)))
+// What follows reads one member and writes it again. None is a member that is not of the kind asked for: `only` refuses it
+// unless it is nothing.
+
+fn boolean(value: &Value) -> Option<Value> {
+    value.as_bool().map(Value::from)
+}
+
+fn number(value: &Value, least: i64) -> Option<Value> {
+    value.as_i64().filter(|n| *n >= least).map(Value::from)
+}
+
+fn text(value: &Value, check: impl Fn(&str) -> bool) -> Option<Value> {
+    value.as_str().filter(|t| check(t)).map(Value::from)
+}
+
+fn list(value: &Value, check: impl Fn(&str) -> bool) -> Option<Value> {
+    value
+        .as_array()?
+        .iter()
+        .map(|item| text(item, &check))
+        .collect::<Option<Vec<_>>>()
+        .map(Value::from)
+}
+
+/// Letters, digits and `others`, at most `most` of them
+fn made_of(text: &str, others: &str, most: usize) -> bool {
+    text.len() <= most
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || others.as_bytes().contains(&b))
+}
+
+fn no_nul(text: &str) -> bool {
+    !text.contains('\0')
+}
+
+fn user(name: &str) -> bool {
+    made_of(name, "._-$:", 256)
+}
+
+fn detach(keys: &str) -> bool {
+    keys.len() <= 32 && keys.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// A port, or a range of them
+fn range(text: &str) -> bool {
+    text.split('-').count() <= 2
+        && text
+            .split('-')
+            .all(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok())
+}
+
+/// `80`, `80/tcp`
+fn port(text: &str) -> bool {
+    let (number, protocol) = text.split_once('/').unwrap_or((text, "tcp"));
+    matches!(protocol, "tcp" | "udp" | "sctp") && range(number)
+}
+
+/// A command: its words, or one line
+fn command(value: &Value) -> Option<Value> {
+    list(value, no_nul).or_else(|| text(value, no_nul))
+}
+
+/// A terminal's height and width
+fn size(value: &Value) -> Option<Value> {
+    let both = value.as_array().filter(|a| a.len() == 2)?;
+    both.iter()
+        .map(|n| number(n, 0))
+        .collect::<Option<Vec<_>>>()
+        .map(Value::from)
 }
 
 /// `NAME=value`: without the = the engine would take the value from its own environment
-fn environment(value: &Value) -> bool {
-    strings(value, |entry| {
-        entry
-            .split_once('=')
-            .is_some_and(|(name, _)| !name.is_empty())
-    })
+fn variables(value: &Value) -> Result<Option<Value>, String> {
+    let written = list(value, |entry| {
+        no_nul(entry)
+            && entry
+                .split_once('=')
+                .is_some_and(|(name, _)| !name.is_empty())
+    });
+    if written.is_none() && !value.is_null() {
+        return Err(refused(
+            "a variable without a value, which the engine would take from this computer",
+        ));
+    }
+    Ok(written)
+}
+
+/// `{"key": {}}`, the engine's way to write a set
+fn set(value: &Value, what: &str, check: fn(&str) -> bool) -> Result<Option<Value>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let map = value
+        .as_object()
+        .filter(|map| {
+            map.iter().all(|(key, member)| {
+                check(key) && (member.is_null() || member.as_object().is_some_and(Map::is_empty))
+            })
+        })
+        .ok_or_else(|| refused(what))?;
+    Ok(Some(Value::Object(
+        map.keys().map(|key| (key.clone(), json!({}))).collect(),
+    )))
+}
+
+/// Labels, but none the engine or systemd acts on: the unit a label names is restarted by an update, and others add capabilities
+fn labels(value: &Value) -> Result<Option<Value>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let map = value.as_object().ok_or_else(|| refused("labels"))?;
+    let mut out = Map::new();
+    for (key, member) in map {
+        if ["io.containers.", "io.podman.", "PODMAN_"]
+            .iter()
+            .any(|p| key.starts_with(p))
+        {
+            return Err(refused("a label the engine acts on"));
+        }
+        out.insert(
+            key.clone(),
+            text(member, |_| true).ok_or_else(|| refused("labels"))?,
+        );
+    }
+    Ok(Some(Value::Object(out)))
 }
 
 /// `volume:/path[:options]` or an unnamed volume `/path`
@@ -311,6 +431,11 @@ fn bind(entry: &str) -> bool {
     }
 }
 
+/// Where a mount or a tmpfs goes: the engine reads a mount as one comma separated line, and a `-v` value at its colons
+fn target(path: &str) -> bool {
+    container_path(path) && !path.contains([':', ',', '"']) && !path.chars().any(char::is_control)
+}
+
 fn mount(value: &Value) -> Result<Value, String> {
     let kind = value["Type"].as_str().unwrap_or("");
     if !matches!(kind, "volume" | "tmpfs") {
@@ -318,45 +443,103 @@ fn mount(value: &Value) -> Result<Value, String> {
     }
     let checked = only(value, "a mount", &mut |key, member| {
         Ok(match key {
-            "Type" => Some(member.clone()),
-            "Source" => member
-                .as_str()
-                .filter(|s| kind == "volume" && (s.is_empty() || own_name(s)))
-                .map(|_| member.clone()),
-            "Target" => member
-                .as_str()
-                .filter(|p| container_path(p))
-                .map(|_| member.clone()),
-            "ReadOnly" => Some(member.clone()).filter(Value::is_boolean),
-            "Consistency" => Some(member.clone()).filter(Value::is_string),
+            "Type" => text(member, |_| true),
+            "Source" => text(member, |s| {
+                kind == "volume" && (s.is_empty() || own_name(s))
+            }),
+            "Target" => text(member, target),
+            "ReadOnly" => boolean(member),
+            "Consistency" => text(member, |c| {
+                matches!(c, "" | "default" | "consistent" | "cached" | "delegated")
+            }),
+            // Its driver options can bind any folder of this computer into it, and its labels are part of the line
             "VolumeOptions" if member.is_object() => Some(Value::Object(only(
                 member,
                 "a volume's options",
+                &mut |key, member| Ok(boolean(member).filter(|_| key == "NoCopy")),
+            )?)),
+            "TmpfsOptions" if member.is_object() => Some(Value::Object(only(
+                member,
+                "a temporary folder's options",
                 &mut |key, member| {
-                    // A volume's driver options can bind any folder of this computer into it
-                    Ok(matches!(key, "NoCopy" | "Labels" | "Subpath").then(|| member.clone()))
+                    Ok(number(member, 0).filter(|_| matches!(key, "SizeBytes" | "Mode")))
                 },
             )?)),
-            "TmpfsOptions" if member.is_object() => Some(member.clone()),
             _ => None,
         })
     })?;
+    if !checked.contains_key("Target") {
+        return Err(refused("a mount without a place"));
+    }
     Ok(Value::Object(checked))
 }
 
-fn ports(value: &Value) -> Result<Value, String> {
-    let Some(map) = value.as_object() else {
-        return Ok(Value::Null);
-    };
-    let mut out = Map::new();
-    for (port, bindings) in map {
-        let bindings = bindings.as_array().cloned().unwrap_or_default();
-        out.insert(
-            port.clone(),
-            bindings.iter().map(|b| json!({"HostIp": "127.0.0.1", "HostPort": b["HostPort"].as_str().unwrap_or("")})).collect(),
-        );
+/// `{"/run": "rw,size=64m"}`
+fn tmpfs(value: &Value) -> Result<Option<Value>, String> {
+    if value.is_null() {
+        return Ok(None);
     }
-    Ok(Value::Object(out))
+    let option = |o: &str| {
+        matches!(o, "" | "rw" | "ro" | "exec" | "noexec" | "nosuid" | "nodev")
+            || o.strip_prefix("size=").is_some_and(|n| made_of(n, "%", 20))
+            || o.strip_prefix("mode=").is_some_and(|n| made_of(n, "", 4))
+    };
+    let map = value
+        .as_object()
+        .filter(|map| {
+            map.iter().all(|(path, options)| {
+                target(path) && options.as_str().is_some_and(|o| o.split(',').all(option))
+            })
+        })
+        .ok_or_else(|| refused("a temporary folder"))?;
+    Ok(Some(Value::Object(map.clone())))
+}
+
+fn ulimit(value: &Value) -> Result<Value, String> {
+    let checked = only(value, "a limit", &mut |key, member| {
+        Ok(match key {
+            "Name" => text(member, |n| made_of(n, "", 16)),
+            "Soft" | "Hard" => number(member, -1),
+            _ => None,
+        })
+    })?;
+    if !checked.contains_key("Name") {
+        return Err(refused("a limit without a name"));
+    }
+    Ok(Value::Object(checked))
+}
+
+/// The ports a container publishes, on the loopback address whatever was asked
+fn ports(value: &Value) -> Result<Option<Value>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let bad = || refused("a published port");
+    let mut out = Map::new();
+    for (name, bindings) in value.as_object().ok_or_else(bad)? {
+        if !port(name) {
+            return Err(bad());
+        }
+        let bindings = match bindings {
+            Value::Null => &[][..],
+            other => other.as_array().ok_or_else(bad)?,
+        };
+        let mut written = Vec::new();
+        for binding in bindings {
+            let mut one = only(binding, "a published port", &mut |key, member| {
+                Ok(match key {
+                    "HostIp" => member.is_string().then(|| json!("127.0.0.1")),
+                    "HostPort" => text(member, |p| p.is_empty() || range(p)),
+                    _ => None,
+                })
+            })?;
+            one.insert("HostIp".into(), "127.0.0.1".into());
+            one.entry("HostPort").or_insert_with(|| "".into());
+            written.push(Value::Object(one));
+        }
+        out.insert(name.clone(), written.into());
+    }
+    Ok(Some(Value::Object(out)))
 }
 
 fn network_mode(name: &str, made: &Made) -> bool {
@@ -370,12 +553,15 @@ fn host_config(value: &Value, made: &Made) -> Result<Value, String> {
         return Ok(Value::Null);
     }
     let checked = only(value, "a container", &mut |key, member| {
-        let keep = || Ok(Some(member.clone()));
-        match key {
-            "Binds" if strings(member, bind) => keep(),
-            "Binds" => Err(refused("a folder of this computer in a container")),
-            "Mounts" if member.is_null() => keep(),
-            "Mounts" => Ok(Some(
+        Ok(match key {
+            "Binds" => {
+                let written = list(member, bind);
+                if written.is_none() && !member.is_null() {
+                    return Err(refused("a folder of this computer in a container"));
+                }
+                written
+            }
+            "Mounts" if !member.is_null() => Some(
                 member
                     .as_array()
                     .ok_or_else(|| refused("mounts"))?
@@ -383,44 +569,58 @@ fn host_config(value: &Value, made: &Made) -> Result<Value, String> {
                     .map(mount)
                     .collect::<Result<Vec<_>, _>>()?
                     .into(),
-            )),
-            "NetworkMode" if member.as_str().is_some_and(|n| network_mode(n, made)) => keep(),
-            "NetworkMode" => Err(refused(
-                "the network of this computer or of another container (ame dev ci uses its own)",
-            )),
-            "PidMode" | "UTSMode" | "UsernsMode" | "CgroupnsMode"
-                if member.as_str() == Some("private") =>
-            {
-                keep()
+            ),
+            "NetworkMode" => {
+                let written = text(member, |n| network_mode(n, made));
+                if written.is_none() && !zero(member) {
+                    return Err(refused(
+                        "the network of this computer or of another container (ame dev ci uses its own)",
+                    ));
+                }
+                written
             }
-            "IpcMode" if matches!(member.as_str(), Some("private" | "shareable" | "none")) => {
-                keep()
+            "PidMode" | "UTSMode" | "UsernsMode" | "CgroupnsMode" => {
+                text(member, |m| m == "private")
             }
-            "PortBindings" => Ok(Some(ports(member)?)),
-            "ExtraHosts" if strings(member, |h| !h.contains("host-gateway")) => keep(),
-            "SecurityOpt" if strings(member, |o| o == "no-new-privileges") => keep(),
-            "AutoRemove" | "Init" | "ReadonlyRootfs" | "OomKillDisable"
-                if member.is_boolean() || member.is_null() =>
-            {
-                keep()
-            }
+            "IpcMode" => text(member, |m| matches!(m, "private" | "shareable" | "none")),
+            "PortBindings" => ports(member)?,
+            "ExtraHosts" => list(member, |entry| {
+                entry.split_once(':').is_some_and(|(name, address)| {
+                    !name.is_empty()
+                        && made_of(name, "._-", 253)
+                        && address.parse::<IpAddr>().is_ok()
+                })
+            }),
+            "SecurityOpt" => list(member, |o| o == "no-new-privileges"),
+            "AutoRemove" | "Init" | "ReadonlyRootfs" | "OomKillDisable" => boolean(member),
             "Memory" | "KernelMemory" | "MemorySwap" | "MemorySwappiness" | "MemoryReservation"
             | "NanoCpus" | "CpuShares" | "CpuPeriod" | "CpuQuota" | "PidsLimit" | "OomScoreAdj"
-            | "ShmSize"
-                if member.is_null() || member.as_i64().is_some_and(|n| n >= -1) =>
-            {
-                keep()
-            }
-            "CapDrop" | "Dns" | "DnsOptions" | "DnsSearch" if strings(member, |_| true) => keep(),
-            "Tmpfs" | "Ulimits" | "ConsoleSize" => keep(),
-            "RestartPolicy" if matches!(member["Name"].as_str(), None | Some("" | "no")) => keep(),
-            "LogConfig"
-                if member["Type"].as_str().unwrap_or("").is_empty() && zero(&member["Config"]) =>
-            {
-                keep()
-            }
-            _ => Ok(None),
-        }
+            | "ShmSize" => number(member, -1),
+            "CapDrop" => list(member, |c| made_of(c, "_", 64)),
+            "Dns" => list(member, |a| a.parse::<IpAddr>().is_ok()),
+            "DnsOptions" => list(member, |o| made_of(o, "-_:.", 64)),
+            "DnsSearch" => list(member, |d| made_of(d, "._-", 253)),
+            "Tmpfs" => tmpfs(member)?,
+            "Ulimits" if !member.is_null() => Some(
+                member
+                    .as_array()
+                    .ok_or_else(|| refused("limits"))?
+                    .iter()
+                    .map(ulimit)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
+            ),
+            "ConsoleSize" => size(member),
+            "RestartPolicy" if member.is_object() => Some(Value::Object(only(
+                member,
+                "a restart policy",
+                &mut |key, member| {
+                    Ok(text(member, |n| matches!(n, "" | "no")).filter(|_| key == "Name"))
+                },
+            )?)),
+            // LogConfig among the rest: a log driver writes to a path of this computer, so only one that asks for nothing
+            _ => None,
+        })
     })?;
     Ok(Value::Object(checked))
 }
@@ -456,8 +656,12 @@ fn endpoint(value: &Value) -> Result<Value, String> {
     Ok(Value::Object(only(
         value,
         "a network's settings",
+        // act names a job's alias after the job, spaces and all
         &mut |key, member| {
-            Ok((key == "Aliases" && strings(member, |_| true)).then(|| member.clone()))
+            Ok(list(member, |a| {
+                a.len() <= 253 && !a.chars().any(char::is_control)
+            })
+            .filter(|_| key == "Aliases"))
         },
     )?))
 }
@@ -465,21 +669,39 @@ fn endpoint(value: &Value) -> Result<Value, String> {
 fn container_create(body: &Value, made: &Made) -> Result<Value, String> {
     let checked = only(body, "a container", &mut |key, member| {
         Ok(match key {
-            "Image" => Some(member.clone()).filter(|m| m.as_str().is_some_and(image)),
-            "Env" if environment(member) => Some(member.clone()),
-            "Env" => {
-                return Err(refused(
-                    "a variable without a value, which the engine would take from this computer",
-                ));
-            }
+            "Image" => text(member, image),
+            "Env" => variables(member)?,
             "HostConfig" => Some(host_config(member, made)?),
             "NetworkingConfig" => Some(networking(member, made)?),
-            "Hostname" | "Domainname" | "User" | "AttachStdin" | "AttachStdout"
-            | "AttachStderr" | "ExposedPorts" | "Tty" | "OpenStdin" | "StdinOnce" | "Cmd"
-            | "Healthcheck" | "Volumes" | "WorkingDir" | "Entrypoint" | "NetworkDisabled"
-            | "Labels" | "StopSignal" | "StopTimeout" | "Shell" | "ArgsEscaped" => {
-                Some(member.clone())
-            }
+            "Hostname" | "Domainname" => text(member, |n| made_of(n, "._-", 253)),
+            "User" => text(member, user),
+            "AttachStdin" | "AttachStdout" | "AttachStderr" | "Tty" | "OpenStdin" | "StdinOnce"
+            | "NetworkDisabled" | "ArgsEscaped" => boolean(member),
+            "Cmd" | "Entrypoint" | "Shell" => command(member),
+            "Healthcheck" if member.is_object() => Some(Value::Object(only(
+                member,
+                "a health check",
+                &mut |key, member| {
+                    Ok(match key {
+                        "Test" => list(member, no_nul),
+                        "Interval" | "Timeout" | "StartPeriod" | "StartInterval" | "Retries" => {
+                            number(member, 0)
+                        }
+                        _ => None,
+                    })
+                },
+            )?)),
+            // The engine reads each name as a `-v` value: with a colon it is a folder of this computer
+            "Volumes" => set(
+                member,
+                "a volume that is more than a folder of the container",
+                |p| container_path(p) && !p.contains(':'),
+            )?,
+            "ExposedPorts" => set(member, "an exposed port", port)?,
+            "WorkingDir" => text(member, |p| p.is_empty() || container_path(p)),
+            "Labels" => labels(member)?,
+            "StopSignal" => text(member, |s| made_of(s, "+-", 16)),
+            "StopTimeout" => number(member, 0),
             _ => None,
         })
     })?;
@@ -495,14 +717,13 @@ fn exec_create(body: &Value) -> Result<Value, String> {
         "a command in a container",
         &mut |key, member| {
             Ok(match key {
-                "Env" if environment(member) => Some(member.clone()),
-                "Env" => {
-                    return Err(refused(
-                        "a variable without a value, which the engine would take from this computer",
-                    ));
-                }
-                "AttachStdin" | "AttachStdout" | "AttachStderr" | "DetachKeys" | "Tty" | "Cmd"
-                | "User" | "WorkingDir" | "ConsoleSize" => Some(member.clone()),
+                "Env" => variables(member)?,
+                "AttachStdin" | "AttachStdout" | "AttachStderr" | "Tty" => boolean(member),
+                "DetachKeys" => text(member, detach),
+                "Cmd" => command(member),
+                "User" => text(member, user),
+                "WorkingDir" => text(member, |p| p.is_empty() || container_path(p)),
+                "ConsoleSize" => size(member),
                 _ => None,
             })
         },
@@ -512,9 +733,9 @@ fn exec_create(body: &Value) -> Result<Value, String> {
 fn volume_create(body: &Value) -> Result<Value, String> {
     let checked = only(body, "a volume", &mut |key, member| {
         Ok(match key {
-            "Name" => Some(member.clone()).filter(|m| m.as_str().is_some_and(own_name)),
-            "Driver" => Some(member.clone()).filter(|m| matches!(m.as_str(), Some("" | "local"))),
-            "Labels" => Some(member.clone()),
+            "Name" => text(member, own_name),
+            "Driver" => text(member, |d| matches!(d, "" | "local")),
+            "Labels" => labels(member)?,
             _ => None,
         })
     })?;
@@ -527,20 +748,16 @@ fn volume_create(body: &Value) -> Result<Value, String> {
 fn network_create(body: &Value) -> Result<Value, String> {
     let checked = only(body, "a network", &mut |key, member| {
         Ok(match key {
-            "Name" => Some(member.clone()).filter(|m| m.as_str().is_some_and(own_name)),
-            "Driver" => Some(member.clone()).filter(|m| matches!(m.as_str(), Some("" | "bridge"))),
-            "IPAM"
-                if member["Driver"]
-                    .as_str()
-                    .is_none_or(|d| matches!(d, "" | "default"))
-                    && zero(&member["Config"])
-                    && zero(&member["Options"]) =>
-            {
+            "Name" => text(member, own_name),
+            "Driver" => text(member, |d| matches!(d, "" | "bridge")),
+            "IPAM" if member.is_object() => {
+                only(member, "a network's addresses", &mut |key, member| {
+                    Ok(text(member, |d| matches!(d, "" | "default")).filter(|_| key == "Driver"))
+                })?;
                 Some(json!({"Driver": "default"}))
             }
-            "Internal" | "Attachable" | "Labels" | "EnableIPv6" | "CheckDuplicate" => {
-                Some(member.clone())
-            }
+            "Internal" | "Attachable" | "EnableIPv6" | "CheckDuplicate" => boolean(member),
+            "Labels" => labels(member)?,
             _ => None,
         })
     })?;
@@ -553,10 +770,9 @@ fn network_create(body: &Value) -> Result<Value, String> {
 fn network_change(body: &Value, made: &Made) -> Result<Value, String> {
     let checked = only(body, "a network change", &mut |key, member| {
         Ok(match key {
-            "Container" => Some(member.clone())
-                .filter(|m| m.as_str().is_some_and(|c| made.containers.contains(c))),
+            "Container" => text(member, |c| made.containers.contains(c)),
             "EndpointConfig" => Some(endpoint(member)?),
-            "Force" => Some(member.clone()).filter(Value::is_boolean),
+            "Force" => boolean(member),
             _ => None,
         })
     })?;
@@ -566,12 +782,54 @@ fn network_change(body: &Value, made: &Made) -> Result<Value, String> {
     Ok(Value::Object(checked))
 }
 
-/// Only the query keys listed, each checked; another key must be nothing and is dropped
+/// A setting that is written again as it came, when `$ok` holds
+macro_rules! setting {
+    ($name:ident, |$value:ident| $ok:expr) => {
+        fn $name($value: &str) -> Option<String> {
+            ($ok).then(|| $value.to_string())
+        }
+    };
+}
+
+setting!(flag, |v| matches!(
+    v,
+    "0" | "1" | "true" | "false" | "True" | "False"
+));
+setting!(count, |v| v.parse::<i64>().is_ok());
+setting!(tail, |v| v == "all" || v.parse::<i64>().is_ok());
+setting!(time, |v| made_of(v, ".:+-", 40));
+setting!(word, |v| made_of(v, "+-", 32));
+setting!(keys, |v| detach(v));
+setting!(platform, |v| made_of(v, "/._-", 64));
+setting!(own, |v| own_name(v));
+setting!(reference, |v| image(v));
+setting!(place, |v| container_path(v));
+setting!(tag, |v| v.strip_prefix("sha256:").is_some_and(|h| h.len()
+    == 64
+    && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    || (made_of(v, "_.-", 128) && !v.starts_with(['.', '-'])));
+
+/// `{"name": ["x"]}` or `{"name": {"x": true}}`, written again
+fn filters(value: &str) -> Option<String> {
+    let read: Value = serde_json::from_str(value).ok()?;
+    let fine = read.as_object()?.values().all(|one| match one {
+        Value::Array(items) => items.iter().all(Value::is_string),
+        Value::Object(map) => map.values().all(Value::is_boolean),
+        _ => false,
+    });
+    fine.then(|| read.to_string())
+}
+
+/// Only the settings listed, each checked and written once; another must be nothing and is left out
 fn query(request: &mut Request, keep: &[(&str, Check)]) -> Result<(), String> {
-    let mut out = Vec::new();
+    let mut out: Vec<(String, String)> = Vec::new();
     for (key, value) in std::mem::take(&mut request.query) {
-        match keep.iter().find(|(name, _)| *name == key) {
-            Some((_, check)) if check(&value) => out.push((key, value)),
+        let written = keep
+            .iter()
+            .find(|(name, _)| *name == key)
+            .and_then(|(_, check)| check(&value));
+        match written {
+            Some(written) if !out.iter().any(|(k, _)| *k == key) => out.push((key, written)),
             None if matches!(value.as_str(), "" | "0" | "false" | "null" | "{}" | "[]") => {}
             _ => {
                 return Err(refused(&format!(
@@ -585,16 +843,74 @@ fn query(request: &mut Request, keep: &[(&str, Check)]) -> Result<(), String> {
     Ok(())
 }
 
-fn any(_: &str) -> bool {
-    true
+/// The image a pull asks for. The engine puts the two settings together, and `dir` with `Documents` would read a folder.
+fn pulled(request: &Request) -> Result<(), String> {
+    let asked = |name: &str| {
+        request
+            .query
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+    };
+    let bad = || refused("an image that does not come from a registry");
+    let from = asked("fromImage").ok_or_else(bad)?;
+    let whole = match asked("tag").filter(|t| !t.is_empty()) {
+        None => from.to_string(),
+        Some(digest) if digest.contains(':') => format!("{from}@{digest}"),
+        Some(tag) => format!("{from}:{tag}"),
+    };
+    image(&whole).then_some(()).ok_or_else(bad)
 }
 
-/// One file of the build's own context: never a list, which the engine would read as several paths of any kind
-fn relative(path: &str) -> bool {
-    path.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
-        && !path.starts_with('/')
-        && !path.split('/').any(|part| part == "..")
+fn account(value: &Value) -> Result<Value, String> {
+    Ok(Value::Object(only(
+        value,
+        "a registry's credentials",
+        &mut |key, member| {
+            Ok(text(member, |_| true).filter(|_| {
+                matches!(
+                    key,
+                    "username"
+                        | "password"
+                        | "auth"
+                        | "email"
+                        | "serveraddress"
+                        | "identitytoken"
+                        | "registrytoken"
+                )
+            }))
+        },
+    )?))
+}
+
+/// A registry's credentials, read from the headers and written again field by field
+fn credentials(headers: Vec<(String, String)>) -> Result<Vec<(String, String)>, String> {
+    let bad = || refused("credentials it cannot read");
+    let mut out = Vec::new();
+    for (name, value) in headers {
+        let value = value.trim_end_matches('=');
+        let bytes = URL_SAFE_NO_PAD
+            .decode(value)
+            .or_else(|_| STANDARD_NO_PAD.decode(value))
+            .map_err(|_| bad())?;
+        let read: Value = serde_json::from_slice(&bytes).map_err(|_| bad())?;
+        if read.is_null() {
+            continue;
+        }
+        let written = if name == "X-Registry-Config" {
+            let registries = read.as_object().ok_or_else(bad)?;
+            Value::Object(
+                registries
+                    .iter()
+                    .map(|(registry, one)| Ok((registry.clone(), account(one)?)))
+                    .collect::<Result<_, String>>()?,
+            )
+        } else {
+            account(&read)?
+        };
+        out.push((name, URL_SAFE.encode(written.to_string())));
+    }
+    Ok(out)
 }
 
 /// Whether a request needs its whole body before it can be judged
@@ -620,12 +936,9 @@ pub fn judge(request: &mut Request, body: &[u8], made: &Made) -> Result<Plan, St
     };
     let bytes = |value: Value| value.to_string().into_bytes();
     let has_body = request.chunked || request.length.is_some_and(|n| n > 0);
-    // Only a build and a copy into a container carry a body that is streamed through
-    let streamed = (method == "POST" && path == "/build")
-        || (method == "PUT"
-            && parts.len() == 3
-            && parts[0] == "containers"
-            && parts[2] == "archive");
+    // Only a copy into a container carries a body that is streamed through
+    let streamed =
+        method == "PUT" && parts.len() == 3 && parts[0] == "containers" && parts[2] == "archive";
     if has_body
         && !streamed
         && !reads_body(request)
@@ -636,7 +949,7 @@ pub fn judge(request: &mut Request, body: &[u8], made: &Made) -> Result<Plan, St
             return Err(refused("a body where none belongs"));
         }
     }
-    let own = |id: &str| {
+    let ours = |id: &str| {
         if made.containers.contains(id) {
             Ok(())
         } else {
@@ -650,77 +963,84 @@ pub fn judge(request: &mut Request, body: &[u8], made: &Made) -> Result<Plan, St
             Err(refused("a network this run did not make"))
         }
     };
-    Ok(match (method.as_str(), parts.as_slice()) {
-        ("GET" | "HEAD", ["_ping"]) | ("GET", ["version" | "info"]) => Plan::Pass,
-        ("GET", ["images", "json"]) => {
-            query(request, &[("all", any), ("filters", any), ("digests", any)])?;
-            Plan::Pass
-        }
+    // Sent on only where a registry is asked for something, and then written again
+    let registry = std::mem::take(&mut request.registry);
+    // What is done, and the settings of the target it takes
+    let (plan, settings): (Plan, &[(&str, Check)]) = match (method.as_str(), parts.as_slice()) {
+        ("GET" | "HEAD", ["_ping"]) | ("GET", ["version" | "info"]) => (Plan::Pass, &[]),
+        ("GET", ["images", "json"]) => (
+            Plan::Pass,
+            &[("all", flag), ("filters", filters), ("digests", flag)],
+        ),
         ("GET", ["images", name @ .., "json"]) if !name.is_empty() && image(&name.join("/")) => {
-            Plan::Pass
+            (Plan::Pass, &[])
         }
-        ("POST", ["images", "create"]) => {
-            query(
-                request,
+        ("POST", ["images", "create"]) => (
+            Plan::Body(Vec::new()),
+            &[
+                ("fromImage", reference),
+                ("tag", tag),
+                ("platform", platform),
+            ],
+        ),
+        ("DELETE", ["images", name @ ..])
+            if !name.is_empty() && prefixed(&name.join("/")) && image(&name.join("/")) =>
+        {
+            (Plan::Pass, &[("force", flag), ("noprune", flag)])
+        }
+        ("GET", ["containers", "json"]) => (
+            Plan::List(Kind::Container),
+            &[
+                ("all", flag),
+                ("filters", filters),
+                ("limit", count),
+                ("size", flag),
+            ],
+        ),
+        ("POST", ["containers", "create"]) => (
+            Plan::Create(bytes(container_create(&json()?, made)?), Kind::Container),
+            &[("name", own), ("platform", platform)],
+        ),
+        ("GET", ["containers", id, "json"]) => {
+            ours(id)?;
+            (Plan::Pass, &[("size", flag)])
+        }
+        ("GET", ["containers", id, "logs"]) => {
+            ours(id)?;
+            (
+                Plan::Pass,
                 &[
-                    ("fromImage", image),
-                    ("tag", |t| t.is_empty() || image(t)),
-                    ("platform", any),
+                    ("follow", flag),
+                    ("stdout", flag),
+                    ("stderr", flag),
+                    ("timestamps", flag),
+                    ("details", flag),
+                    ("since", time),
+                    ("until", time),
+                    ("tail", tail),
                 ],
-            )?;
-            if !request.query.iter().any(|(k, _)| k == "fromImage") {
-                return Err(refused("an image that does not come from a registry"));
-            }
-            Plan::Body(Vec::new())
+            )
         }
-        ("DELETE", ["images", name @ ..]) if !name.is_empty() && prefixed(&name.join("/")) => {
-            query(request, &[("force", any), ("noprune", any)])?;
-            Plan::Pass
+        // No `ps` words of the client's: the engine can run them as they are
+        ("GET", ["containers", id, "top"]) => {
+            ours(id)?;
+            (Plan::Pass, &[])
         }
-        ("POST", ["build"]) => {
-            query(
-                request,
-                &[
-                    ("t", |t| prefixed(t) && image(t)),
-                    ("dockerfile", relative),
-                    ("buildargs", any),
-                    ("labels", any),
-                    ("rm", any),
-                    ("forcerm", any),
-                    ("nocache", any),
-                    ("pull", any),
-                    ("q", any),
-                    ("platform", any),
-                    ("target", any),
-                    ("version", |v| v == "1"),
-                ],
-            )?;
-            Plan::Pass
+        ("GET" | "HEAD", ["containers", id, "archive"]) => {
+            ours(id)?;
+            (Plan::Pass, &[("path", place)])
         }
-        ("GET", ["containers", "json"]) => {
-            query(request, &[("all", any), ("filters", any), ("limit", any)])?;
-            Plan::List(Kind::Container)
-        }
-        ("POST", ["containers", "create"]) => {
-            query(request, &[("name", own_name), ("platform", any)])?;
-            Plan::Create(bytes(container_create(&json()?, made)?), Kind::Container)
-        }
-        ("GET", ["containers", id, "json" | "logs" | "archive" | "top"])
-        | ("HEAD", ["containers", id, "archive"]) => {
-            own(id)?;
-            Plan::Pass
-        }
+        // The files themselves are data put into the container, and go as they are
         ("PUT", ["containers", id, "archive"]) => {
-            own(id)?;
-            query(
-                request,
+            ours(id)?;
+            (
+                Plan::Pass,
                 &[
-                    ("path", container_path),
-                    ("noOverwriteDirNonDir", any),
-                    ("copyUIDGID", any),
+                    ("path", place),
+                    ("noOverwriteDirNonDir", flag),
+                    ("copyUIDGID", flag),
                 ],
-            )?;
-            Plan::Pass
+            )
         }
         (
             "POST",
@@ -730,91 +1050,97 @@ pub fn judge(request: &mut Request, body: &[u8], made: &Made) -> Result<Plan, St
                 "start" | "stop" | "kill" | "wait" | "restart" | "resize",
             ],
         ) => {
-            own(id)?;
-            query(
-                request,
+            ours(id)?;
+            (
+                Plan::Body(Vec::new()),
                 &[
-                    ("t", any),
-                    ("signal", any),
-                    ("condition", any),
-                    ("h", any),
-                    ("w", any),
+                    ("t", count),
+                    ("signal", word),
+                    ("condition", word),
+                    ("h", count),
+                    ("w", count),
+                    ("detachKeys", keys),
                 ],
-            )?;
-            Plan::Body(Vec::new())
+            )
         }
         ("POST", ["containers", id, "attach"]) => {
-            own(id)?;
-            query(
-                request,
+            ours(id)?;
+            (
+                Plan::Stream(Vec::new()),
                 &[
-                    ("stream", any),
-                    ("stdin", any),
-                    ("stdout", any),
-                    ("stderr", any),
-                    ("logs", any),
+                    ("stream", flag),
+                    ("stdin", flag),
+                    ("stdout", flag),
+                    ("stderr", flag),
+                    ("logs", flag),
+                    ("detachKeys", keys),
                 ],
-            )?;
-            Plan::Stream(Vec::new())
+            )
         }
         ("POST", ["containers", id, "exec"]) => {
-            own(id)?;
-            Plan::Create(bytes(exec_create(&json()?)?), Kind::Exec)
+            ours(id)?;
+            (Plan::Create(bytes(exec_create(&json()?)?), Kind::Exec), &[])
         }
         ("DELETE", ["containers", id]) => {
-            own(id)?;
-            query(request, &[("v", any), ("force", any)])?;
-            Plan::Pass
+            ours(id)?;
+            (Plan::Pass, &[("v", flag), ("force", flag)])
         }
-        ("GET", ["exec", id, "json"]) | ("POST", ["exec", id, "resize"])
-            if made.execs.contains(*id) =>
-        {
-            query(request, &[("h", any), ("w", any)])?;
-            Plan::Pass
+        ("GET", ["exec", id, "json"]) if made.execs.contains(*id) => (Plan::Pass, &[]),
+        ("POST", ["exec", id, "resize"]) if made.execs.contains(*id) => {
+            (Plan::Pass, &[("h", count), ("w", count)])
         }
         ("POST", ["exec", id, "start"]) if made.execs.contains(*id) => {
             let asked = json()?;
             let kept = only(&asked, "a command in a container", &mut |key, member| {
-                Ok(matches!(key, "Detach" | "Tty" | "ConsoleSize").then(|| member.clone()))
+                Ok(match key {
+                    "Detach" | "Tty" => boolean(member),
+                    "ConsoleSize" => size(member),
+                    _ => None,
+                })
             })?;
             let detached = kept.get("Detach") == Some(&Value::Bool(true));
             let kept = bytes(Value::Object(kept));
-            if detached {
+            let plan = if detached {
                 Plan::Body(kept)
             } else {
                 Plan::Stream(kept)
-            }
+            };
+            (plan, &[])
         }
-        ("GET", ["volumes"]) => {
-            query(request, &[("filters", any)])?;
-            Plan::List(Kind::Volume)
-        }
-        ("POST", ["volumes", "create"]) => Plan::Body(bytes(volume_create(&json()?)?)),
-        ("GET" | "DELETE", ["volumes", name]) if own_name(name) => {
-            query(request, &[("force", any)])?;
-            Plan::Pass
-        }
-        ("GET", ["networks"]) => {
-            query(request, &[("filters", any)])?;
-            Plan::List(Kind::Network)
-        }
-        ("POST", ["networks", "create"]) => {
-            Plan::Create(bytes(network_create(&json()?)?), Kind::Network)
-        }
+        ("GET", ["volumes"]) => (Plan::List(Kind::Volume), &[("filters", filters)]),
+        ("POST", ["volumes", "create"]) => (Plan::Body(bytes(volume_create(&json()?)?)), &[]),
+        ("GET" | "DELETE", ["volumes", name]) if own_name(name) => (Plan::Pass, &[("force", flag)]),
+        ("GET", ["networks"]) => (Plan::List(Kind::Network), &[("filters", filters)]),
+        ("POST", ["networks", "create"]) => (
+            Plan::Create(bytes(network_create(&json()?)?), Kind::Network),
+            &[],
+        ),
         ("GET", ["networks", id]) => {
             network(id)?;
-            Plan::Pass
+            (Plan::Pass, &[])
         }
         ("DELETE", ["networks", id]) if *id != "bridge" => {
             network(id)?;
-            Plan::Pass
+            (Plan::Pass, &[])
         }
         ("POST", ["networks", id, "connect" | "disconnect"]) => {
             network(id)?;
-            Plan::Body(bytes(network_change(&json()?, made)?))
+            (Plan::Body(bytes(network_change(&json()?, made)?)), &[])
+        }
+        ("POST", ["build"]) => {
+            return Err(refused(
+                "building an image, which could reach this computer's network. Use an action or a job with a ready image",
+            ));
         }
         _ => return Err(refused(&format!("{method} {path}"))),
-    })
+    };
+    query(request, settings)?;
+    if path == "/images/create" {
+        pulled(request)?;
+        request.registry = credentials(registry)?;
+    }
+    request.upgrade &= matches!(plan, Plan::Stream(_));
+    Ok(plan)
 }
 
 /// The head sent to the engine, written from what was checked
@@ -835,8 +1161,14 @@ fn sent_head(request: &Request, body: Option<usize>) -> Vec<u8> {
     for (name, value) in &request.registry {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
-    if let Some(content_type) = &request.content_type {
-        head.push_str(&format!("Content-Type: {content_type}\r\n"));
+    // The kind of what follows is said from what it is, not from what the client called it
+    match body {
+        Some(0) => {}
+        Some(_) => head.push_str("Content-Type: application/json\r\n"),
+        None if request.chunked || request.length.is_some_and(|n| n > 0) => {
+            head.push_str("Content-Type: application/x-tar\r\n");
+        }
+        None => {}
     }
     match body {
         Some(length) => head.push_str(&format!("Content-Length: {length}\r\n")),

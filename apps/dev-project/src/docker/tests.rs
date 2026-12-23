@@ -153,15 +153,6 @@ fn only_this_runs_things() {
         ),
         Ok(Plan::Create(_, Kind::Exec))
     ));
-    assert_eq!(
-        judged(
-            "POST",
-            "/build?t=act-a:latest&rm=1&networkmode=&shmsize=0&labels=null&version=1",
-            "",
-            &made
-        ),
-        Ok(Plan::Pass)
-    );
     let listed = br#"[{"Id":"1","Names":["/my-database"]},{"Id":"2","Names":["/act-CI-1"]}]"#;
     let shown = String::from_utf8(kept(Kind::Container, listed, &mut made).unwrap()).unwrap();
     assert!(!shown.contains("my-database") && shown.contains("act-CI-1"));
@@ -342,4 +333,270 @@ fn what_the_run_made_is_removed_and_nothing_else() {
         );
     }
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// The engine reads a key of `Volumes` as a `-v` value, so `/home/me:/host` would be a folder of this computer, writable
+#[test]
+fn every_member_of_a_container_is_judged_not_passed_on() {
+    let made = Made::default();
+    for more in [
+        r#""Volumes":{"/home/me:/host":{}}"#,
+        r#""Volumes":{"/h:ro":{}}"#,
+        r#""Volumes":{"home":{}}"#,
+        r#""Volumes":{"/a":{"x":1}}"#,
+        r#""ExposedPorts":{"80:80:80":{}}"#,
+        r#""Labels":{"io.containers.autoupdate":"registry"}"#,
+        r#""Labels":{"PODMAN_SYSTEMD_UNIT":"x.service"}"#,
+        r#""Labels":{"a":{"b":1}}"#,
+        r#""Healthcheck":{"Test":["CMD","true"],"LogDestination":"/home/me"}"#,
+        r#""Cmd":{"a":1}"#,
+        r#""User":"a\nb""#,
+        r#""Hostname":"a b""#,
+        r#""StopSignal":"1;x""#,
+        r#""Tty":"yes""#,
+        r#""NetworkingConfig":{"EndpointsConfig":{"act-n":{"DriverOpts":{"a":"b"}}}}"#,
+        r#""name":"mine""#,
+    ] {
+        let body = format!(r#"{{"Image":"node",{more}}}"#);
+        assert!(
+            judged("POST", "/containers/create", &body, &made).is_err(),
+            "{body}"
+        );
+    }
+    for host in [
+        // The engine does not care about the case of a name: a nested object passed as it is would be read whole
+        r#"{"LogConfig":{"type":"k8s-file","config":{"path":"/home/me/.bashrc"}}}"#,
+        r#"{"RestartPolicy":{"name":"always"}}"#,
+        r#"{"RestartPolicy":{"Name":"no","name":"always"}}"#,
+        // A mount is one comma separated line to the engine
+        r#"{"Mounts":[{"Type":"volume","Source":"act-v","Target":"/e,source=/home"}]}"#,
+        r#"{"Mounts":[{"Type":"tmpfs","Target":"/e,type=bind,source=/home"}]}"#,
+        r#"{"Mounts":[{"Type":"volume","Source":"act-v","Target":"/e","Consistency":"x,source=/home"}]}"#,
+        r#"{"Mounts":[{"Type":"volume","Source":"act-v","Target":"/e","VolumeOptions":{"Labels":{"a":"b,source=/home"}}}]}"#,
+        r#"{"Mounts":[{"Type":"volume","Source":"act-v","Target":"/e","VolumeOptions":{"Subpath":"x,source=/home"}}]}"#,
+        r#"{"Mounts":[{"Type":"tmpfs","Target":"/e","TmpfsOptions":{"Options":[["source=/home"]]}}]}"#,
+        r#"{"Binds":["act-v:/e:O"]}"#,
+        r#"{"Binds":["act-v:/e:U"]}"#,
+        r#"{"Binds":["act-v:/e:rshared"]}"#,
+        r#"{"Tmpfs":{"/a:/b":""}}"#,
+        r#"{"Tmpfs":{"/a":"rw,bind"}}"#,
+        r#"{"PortBindings":{"0.0.0.0:80:80":[{"HostPort":"80"}]}}"#,
+        r#"{"PortBindings":{"80/tcp":[{"HostPort":"0.0.0.0:80"}]}}"#,
+        r#"{"PortBindings":{"80/tcp":[{"hostip":"0.0.0.0"}]}}"#,
+        r#"{"Ulimits":[{"Name":"nofile=1:1,x","Soft":1,"Hard":1}]}"#,
+        r#"{"DnsSearch":["a\nnameserver 1.2.3.4"]}"#,
+        r#"{"ExtraHosts":["h:1.2.3.4\nx"]}"#,
+        r#"{"ConsoleSize":{"a":1}}"#,
+    ] {
+        assert!(create(host).is_err(), "{host}");
+    }
+}
+
+/// The same for the other requests: what is not understood is not sent
+#[test]
+fn every_other_request_is_judged_too() {
+    let mut made = Made::default();
+    made.containers.insert("abc".into());
+    made.execs.insert("e1".into());
+    for (method, target, body) in [
+        // No image is built: a Dockerfile's `RUN --network=host` puts the build on this computer's network
+        ("POST", "/build?t=act-a", ""),
+        // Put together, the two are a transport that reads a folder of this computer
+        ("POST", "/images/create?fromImage=dir&tag=Documents", ""),
+        (
+            "POST",
+            "/images/create?fromImage=docker-archive&tag=x.tar",
+            "",
+        ),
+        ("GET", "/containers/abc/top?ps_args=-ef", ""),
+        ("GET", "/containers/abc/logs?path=/", ""),
+        ("GET", "/containers/abc/json?x=1", ""),
+        ("GET", "/_ping?x=1", ""),
+        ("DELETE", "/containers/abc?link=1", ""),
+        (
+            "POST",
+            "/containers/abc/exec?privileged=1",
+            r#"{"Cmd":["sh"]}"#,
+        ),
+        ("POST", "/exec/e1/start?x=1", "{}"),
+        ("POST", "/exec/e1/start", r#"{"Tty":{"a":1}}"#),
+        ("POST", "/volumes/create?driver=x", r#"{"Name":"act-v"}"#),
+        ("POST", "/networks/create?x=1", r#"{"Name":"act-n"}"#),
+        (
+            "POST",
+            "/volumes/create",
+            r#"{"Name":"act-v","DriverOpts":{"type":"none","o":"bind","device":"/home"}}"#,
+        ),
+        (
+            "POST",
+            "/volumes/create",
+            r#"{"Name":"act-v","driveropts":{"o":"bind"}}"#,
+        ),
+        (
+            "POST",
+            "/volumes/create",
+            r#"{"Name":"act-v","Labels":{"a":[1]}}"#,
+        ),
+        (
+            "POST",
+            "/networks/create",
+            r#"{"Name":"act-n","Internal":{"a":1}}"#,
+        ),
+        (
+            "POST",
+            "/containers/abc/exec",
+            r#"{"Cmd":["sh"],"User":{"a":1}}"#,
+        ),
+    ] {
+        assert!(
+            judged(method, target, body, &made).is_err(),
+            "{method} {target} {body}"
+        );
+    }
+    assert!(head(b"GET /v1.43 HTTP/1.1\r\n\r\n").is_none());
+    // The head is written from what was checked: not the client's content type, nor its upgrade where no stream follows
+    let mut asked = head(
+        b"GET /containers/abc/json HTTP/1.1\r\nContent-Type: multipart/form-data\r\nUpgrade: tcp\r\n\r\n",
+    )
+    .unwrap();
+    judge(&mut asked, b"", &made).unwrap();
+    let sent = String::from_utf8(sent_head(&asked, None)).unwrap();
+    assert!(
+        !sent.contains("multipart") && !sent.contains("Upgrade"),
+        "{sent}"
+    );
+}
+
+/// A registry's credentials are read and written again, field by field
+#[test]
+fn registry_credentials_are_written_again() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE;
+    let pull = |name: &str, json: &str| {
+        let head_text = format!(
+            "POST /images/create?fromImage=node&tag=22 HTTP/1.1\r\n{name}: {}\r\n\r\n",
+            URL_SAFE.encode(json)
+        );
+        let mut asked = head(head_text.as_bytes()).unwrap();
+        judge(&mut asked, b"", &Made::default()).map(|_| {
+            asked
+                .registry
+                .iter()
+                .map(|(_, v)| String::from_utf8(URL_SAFE.decode(v).unwrap()).unwrap())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        pull(
+            "X-Registry-Auth",
+            r#"{"username":"u", "password":"p","email":""}"#
+        ),
+        Ok(vec![
+            r#"{"email":"","password":"p","username":"u"}"#.to_string()
+        ])
+    );
+    assert_eq!(
+        pull("X-Registry-Config", r#"{"r.io":{"auth":"eDp5"}}"#),
+        Ok(vec![r#"{"r.io":{"auth":"eDp5"}}"#.to_string()])
+    );
+    assert_eq!(pull("X-Registry-Auth", "null"), Ok(Vec::new()));
+    assert!(pull("X-Registry-Auth", r#"{"credsStore":"x"}"#).is_err());
+    assert!(pull("X-Registry-Config", r#"{"r.io":{"credHelpers":{"a":"b"}}}"#).is_err());
+}
+
+/// What the Docker clients send for a job: every field of theirs, the ones not asked for as nothing
+#[test]
+fn what_the_clients_of_act_and_gitlab_send_goes_through() {
+    let mut made = Made::default();
+    made.containers.insert("abc".into());
+    made.execs.insert("e1".into());
+    let container = r#"{"Hostname":"","Domainname":"","User":"1000:1000","AttachStdin":false,"AttachStdout":true,"AttachStderr":true,
+        "ExposedPorts":{"5432/tcp":{}},"Tty":true,"OpenStdin":true,"StdinOnce":false,"Env":["CI=true","EMPTY="],"Cmd":null,
+        "Healthcheck":{"Test":["CMD-SHELL","pg_isready"],"Interval":10000000000,"Timeout":5000000000,"Retries":5},
+        "Image":"node:22","Volumes":{"/gcl-builds":{}},"WorkingDir":"/var/home/u/My Project","Entrypoint":["tail","-f","/dev/null"],
+        "OnBuild":null,"Labels":{"com.example.job":"a"},"StopSignal":"SIGINT","StopTimeout":10,"Shell":null,"MacAddress":"",
+        "HostConfig":{"Binds":["act-toolcache:/opt/hostedtoolcache:ro,z"],"ContainerIDFile":"","LogConfig":{"Type":"","Config":{}},
+        "NetworkMode":"act-net","PortBindings":{"5432/tcp":[{"HostIp":"","HostPort":""}]},"RestartPolicy":{"Name":"no","MaximumRetryCount":0},
+        "AutoRemove":true,"VolumeDriver":"","VolumesFrom":null,"ConsoleSize":[40,120],"CapAdd":null,"CapDrop":["NET_RAW"],"CgroupnsMode":"",
+        "Dns":["9.9.9.9"],"DnsOptions":["ndots:1"],"DnsSearch":["lan"],"ExtraHosts":["db:10.0.0.2"],"GroupAdd":null,"IpcMode":"",
+        "Cgroup":"","Links":null,"OomScoreAdj":0,"PidMode":"","Privileged":false,"PublishAllPorts":false,"ReadonlyRootfs":false,
+        "SecurityOpt":["no-new-privileges"],"UTSMode":"","UsernsMode":"","ShmSize":0,"Isolation":"","CpuShares":0,"Memory":0,"NanoCpus":0,
+        "CgroupParent":"","BlkioWeight":0,"Devices":[],"DeviceRequests":null,"MemorySwappiness":-1,"OomKillDisable":false,"PidsLimit":0,
+        "Ulimits":[{"Name":"nofile","Soft":1024,"Hard":4096}],"Tmpfs":{"/tmp":"","/run":"rw,noexec,size=64m"},
+        "Mounts":[{"Type":"volume","Source":"act-env","Target":"/var/run/act","ReadOnly":false},{"Type":"tmpfs","Target":"/scratch","TmpfsOptions":{"SizeBytes":1048576,"Mode":511}}],
+        "MaskedPaths":null,"ReadonlyPaths":null,"Init":true},
+        "NetworkingConfig":{"EndpointsConfig":{"act-net":{"IPAMConfig":null,"Links":null,"Aliases":["postgres","Build and test (ubuntu)-1"],"NetworkID":"","DriverOpts":null}}}}"#;
+    for (method, target, body) in [
+        (
+            "POST",
+            "/v1.47/containers/create?name=act-x&platform=linux%2Famd64",
+            container,
+        ),
+        ("GET", "/_ping", ""),
+        (
+            "GET",
+            "/images/json?filters=%7B%22reference%22%3A%7B%22node%3A22%22%3Atrue%7D%7D",
+            "",
+        ),
+        (
+            "POST",
+            "/images/create?fromImage=docker.io%2Fcatthehacker%2Fubuntu&tag=act-latest&platform=linux%2Famd64",
+            "",
+        ),
+        (
+            "GET",
+            "/containers/json?all=1&filters=%7B%22name%22%3A%5B%22act-x%22%5D%7D",
+            "",
+        ),
+        (
+            "GET",
+            "/containers/abc/logs?follow=1&stdout=1&stderr=1&since=0&tail=all&timestamps=0",
+            "",
+        ),
+        ("HEAD", "/containers/abc/archive?path=%2Fgcl-builds", ""),
+        (
+            "PUT",
+            "/containers/abc/archive?noOverwriteDirNonDir=true&path=%2F",
+            "",
+        ),
+        (
+            "POST",
+            "/containers/abc/start?detachKeys=ctrl-p%2Cctrl-q",
+            "",
+        ),
+        ("POST", "/containers/abc/stop?t=10&signal=SIGKILL", ""),
+        ("POST", "/containers/abc/wait?condition=not-running", ""),
+        ("POST", "/containers/abc/resize?h=40&w=120", ""),
+        (
+            "POST",
+            "/containers/abc/attach?stream=1&stdin=1&stdout=1&stderr=1",
+            "",
+        ),
+        ("DELETE", "/containers/abc?force=1&v=1", ""),
+        (
+            "POST",
+            "/containers/abc/exec",
+            r#"{"User":"","Privileged":false,"Tty":false,"AttachStdin":false,"AttachStderr":true,"AttachStdout":true,"Detach":false,"DetachKeys":"","Env":[],"WorkingDir":"","Cmd":["sh","-c","true"]}"#,
+        ),
+        (
+            "POST",
+            "/exec/e1/start",
+            r#"{"Detach":false,"Tty":false,"ConsoleSize":null}"#,
+        ),
+        ("GET", "/exec/e1/json", ""),
+        (
+            "POST",
+            "/volumes/create",
+            r#"{"Name":"act-v","Driver":"local","DriverOpts":{},"Labels":{},"ClusterVolumeSpec":null}"#,
+        ),
+        (
+            "POST",
+            "/networks/create",
+            r#"{"Name":"act-n","Driver":"bridge","Scope":"","EnableIPv6":false,"IPAM":{"Driver":"default","Options":null,"Config":[]},"Internal":false,"Attachable":false,"Ingress":false,"ConfigOnly":false,"ConfigFrom":null,"Options":null,"Labels":null}"#,
+        ),
+    ] {
+        if let Err(why) = judged(method, target, body, &made) {
+            panic!("{method} {target}: {why}");
+        }
+    }
 }

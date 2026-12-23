@@ -67,8 +67,11 @@ goes into memory for that run and never onto a command line, after you said yes;
 anywhere. While a job runs, Podman holds what the job was given in its own database, and the job's container is removed when
 the run ends. `--secret` is for GitHub workflows only: gitlab-ci-local puts every variable on a command line, where other
 programs can read it, so it is refused with a GitLab pipeline. The first GitHub run downloads a runner image of about 600 MB; GitHub's own are about 17 GB, so a
-job may miss a tool there. act does not do `concurrency`, `permissions` or OpenID Connect, and says so. Docker actions
-and services work; anything that needs the Docker socket inside a job does not.
+job may miss a tool there. act does not do `concurrency`, `permissions` or OpenID Connect, and says so.
+
+Services and actions that come as a ready image (`docker://`) work. No image is built: an action with a Dockerfile is refused,
+because a `RUN --network=host` line in it would put the build on this computer's network. Anything that needs the Docker
+socket inside a job does not work either.
 
 ## A name instead of a port
 
