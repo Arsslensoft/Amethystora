@@ -2380,3 +2380,13 @@ erase DRIVE="":
         /usr/libexec/amethystora-vault-sign amethystora-erase "${mine}/${id}.json" || true
     fi
     exit "${code}"
+
+# What happened while the screen was locked, said at the next unlock (developer image; WHILE_AWAY in security.conf, off). ACTION: on, off, last
+[group('Security')]
+[positional-arguments]
+while-away ACTION="":
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-while-away ]] || exec /usr/libexec/amethystora-dx-only "ame security while-away"
+    [[ "${1:-}" == last ]] && exec /usr/libexec/amethystora-while-away last
+    exec ame security settings while-away "${1:-}"

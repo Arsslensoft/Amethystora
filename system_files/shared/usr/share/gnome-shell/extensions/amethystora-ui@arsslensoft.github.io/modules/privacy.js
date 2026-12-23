@@ -12,7 +12,9 @@
 //    means, with Open Security; it switches nothing (privacy/zone.js);
 //  - the USB question: while USB protection blocks every new device (ame security usb on), a device plugged in brings
 //    a notification that asks whether to allow it, with an administrator's password; Security lists them all to change
-//    one's mind (privacy/usb.js). It has no key: it follows the protection, which is the machine's choice.
+//    one's mind (privacy/usb.js). It has no key: it follows the protection, which is the machine's choice;
+//  - While you were away, a security switch (WHILE_AWAY, off; developer image): at the unlock, what happened behind the
+//    lock (privacy/returned.js).
 //
 // Each part exists only while its key (or, for walk-away lock, a phone leaving) asks for it, and idles on signals: no
 // timer runs while nothing happens. The keys are org.gnome.shell.extensions.amethystora-ui.privacy, written by ame
@@ -23,6 +25,7 @@
 import {Away} from './privacy/away.js';
 import {Connections} from './privacy/connections.js';
 import {Guard} from './privacy/guard.js';
+import {Returned} from './privacy/returned.js';
 import {Shield} from './privacy/shield.js';
 import {UsbQuestion} from './privacy/usb.js';
 import {Zone} from './privacy/zone.js';
@@ -57,6 +60,10 @@ export class Privacy {
             this._away = new Away(this._ext);
             this._away.start();
         });
+        this._part('While you were away', () => {
+            this._returned = new Returned();
+            this._returned.start();
+        });
     }
 
     disable() {
@@ -68,6 +75,8 @@ export class Privacy {
         this._usb = null;
         this._part('walk-away lock', () => this._away?.stop());
         this._away = null;
+        this._part('While you were away', () => this._returned?.stop());
+        this._returned = null;
         this._part('the zone notice', () => this._zone?.stop());
         this._zone = null;
         this._part('network by app', () => this._connections?.stop());

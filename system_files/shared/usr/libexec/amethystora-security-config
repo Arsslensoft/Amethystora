@@ -42,7 +42,7 @@ KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE
     # What sends something to somebody else, each chosen on its own
     OSPREY TRIAGE REPUTATION
     # A lock of the person's own choosing, which no detection profile changes
-    WALK_AWAY PULL_KEY)
+    WALK_AWAY PULL_KEY WHILE_AWAY)
 
 declare -A DEFAULTS=(
     [ON_DETECTION]=report [REALTIME]=off [NETWORK]=off
@@ -85,6 +85,7 @@ declare -A DEFAULTS=(
     [WALK_AWAY]=off
     [ADVISORIES]=off
     [PULL_KEY]=off
+    [WHILE_AWAY]=off
 )
 declare -A ALLOWED=(
     [ON_DETECTION]="report quarantine delete" [REALTIME]="off on" [NETWORK]="off watch block"
@@ -123,6 +124,7 @@ declare -A ALLOWED=(
     [WALK_AWAY]="off on"
     [ADVISORIES]="off on"
     [PULL_KEY]="off lock poweroff"
+    [WHILE_AWAY]="off on"
 )
 # How a change is applied: restart:UNIT (each checks its key as it starts), run (the watcher reads it at its
 # next run), reboot (the kernel's audit rules, which -e 2 locks, and auditd), now (read when used), or reload
@@ -173,6 +175,8 @@ declare -A APPLIES=(
     [ADVISORIES]="restart:amethystora-advisories.timer"
     # The service reads it as a device is pulled; the udev rule it starts from is written by ame security pull-key
     [PULL_KEY]="now"
+    # The shell reads it at the next unlock; the start is recorded at once
+    [WHILE_AWAY]="restart:amethystora-boot-measure.timer"
 )
 declare -A GROUP=(
     [WATCHER]=watching [ON_BATTERY]=watching [WATCH_EVERY]=watching [VIRUS_SCAN_SPEED]=scans [REALTIME_WATCH]=watching [AUDIT_LOG]=watching [IDENTITY]=audit [PRIVILEGE]=audit
@@ -207,6 +211,7 @@ declare -A GROUP=(
     [WALK_AWAY]=logins
     [ADVISORIES]=scans
     [PULL_KEY]=logins
+    [WHILE_AWAY]=logins
 )
 # What leaves the machine: none, or downloads (signatures and rules, fetched on the machine)
 declare -A SENDS=([VIRUS_SCAN]=downloads [NETWORK]=downloads [NETWORK_FEEDS]=downloads [YARA_ELASTIC]=downloads
@@ -310,7 +315,7 @@ PROFILES="off default light balanced thorough"
 
 # Whether KEY sends something to somebody else, or is a lock of the person's own (walk-away lock, pull the key): no
 # profile but off and default touches either
-away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY ]]; }
+away() { [[ -n "${SENDS[$1]:-}" && "${SENDS[$1]}" != downloads ]] || [[ "$1" == WALK_AWAY || "$1" == PULL_KEY || "$1" == WHILE_AWAY ]]; }
 
 # Whether KEY says how often or how fast something runs rather than whether it does: a profile but default
 # leaves it as its owner chose, and which profile the keys match does not depend on it
@@ -463,6 +468,7 @@ list() {
         [WALK_AWAY]="$(gettext "Walk-away lock")"
         [ADVISORIES]="$(gettext "Known vulnerabilities")"
         [PULL_KEY]="$(gettext "Pull the key")"
+        [WHILE_AWAY]="$(gettext "While you were away")"
     )
     declare -A DESCRIBE=(
         [WATCHER]="$(gettext "Every 15 minutes, reads the audit log and the journal, compares the settings with the image's, and says what changed. Every switch below that it reads acts only while it is on.")"
@@ -518,6 +524,7 @@ list() {
         [WALK_AWAY]="$(gettext "Locks the screen when your paired phone has left for a minute and nobody has touched the computer for a minute. It never unlocks anything: a phone that sleeps its Wi-Fi only locks the screen sooner. Needs the phone link.")"
         [ADVISORIES]="$(gettext "Once a day, compares every installed package Fedora built, the image's, the kernel and those you layered, with the security updates Fedora published, and says which are older than a fix. The list is downloaded and compared on this machine: what is installed is never sent.")"
         [PULL_KEY]="$(gettext "Locks the screen, or powers the computer off, when the USB device you chose is pulled out. Plugging it back in unlocks nothing. Choose the device with ame security pull-key device; it must be allowed while USB protection is on.")"
+        [WHILE_AWAY]="$(gettext "When you unlock, says what happened while the screen was locked: wrong passwords, devices plugged in, the lid opened, mains power removed; and at a start, whether the firmware or Secure Boot changed. Nothing runs while it is locked. Needs the developer image.")"
     )
     # What a switch that sends something to somebody else sends, and to whom, said before it is turned on
     declare -A EXPLAIN=(
