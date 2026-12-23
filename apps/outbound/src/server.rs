@@ -21,6 +21,7 @@ use crate::diag::Diag;
 use crate::engine::{Action, Answer, Engine, Mode};
 use crate::names::Names;
 use crate::nfq::{Packet, Queue};
+use crate::watchdog::Watchdog;
 use crate::who::{self, Machine};
 
 pub const SOCKET: &str = "/run/amethystora-outbound/socket";
@@ -86,6 +87,7 @@ pub fn handle(engine: &mut Engine, peer: Peer, request: Request, wall: u64) -> (
                 return (Vec::new(), Some(json!({"error": "not yours"})));
             }
             let mode = if engine.mode == Mode::Ask { "ask" } else { "watch" };
+            engine.store.reload(wanted);
             let account = engine.store.account(wanted, wall);
             account.expire(wall);
             (Vec::new(), Some(json!({"mode": mode, "rules": account.rules, "records": account.records})))
@@ -112,6 +114,33 @@ fn readable(fd: RawFd) -> bool {
     let mut poll = [libc::pollfd { fd, events: libc::POLLIN, revents: 0 }];
     // SAFETY: one entry, no wait
     unsafe { libc::poll(poll.as_mut_ptr(), 1, 0) > 0 }
+}
+
+/// Where a new connection goes
+#[derive(Debug, PartialEq, Eq)]
+pub enum Place {
+    Free,
+    /// In the stead of the one at this index
+    Of(usize),
+    None,
+}
+
+/// Each account has `MOST_EACH` places. The shell and root's commands are never kept out by anybody else: the
+/// `MOST_CLIENTS` of the rest do not count them. An account can act under many numbers (its subordinate ids), so a
+/// limit for each alone would not keep the places free.
+pub fn place(clients: &[Peer], new: Peer) -> Place {
+    let kept = |peer: &Peer| peer.shell || peer.uid == 0;
+    if clients.iter().filter(|c| c.uid == new.uid).count() >= MOST_EACH {
+        // Its own other connections give way to the shell
+        return match clients.iter().position(|c| c.uid == new.uid && !c.shell) {
+            Some(at) if new.shell => Place::Of(at),
+            _ => Place::None,
+        };
+    }
+    if !kept(&new) && clients.iter().filter(|c| !kept(c)).count() >= MOST_CLIENTS {
+        return Place::None;
+    }
+    Place::Free
 }
 
 /// Who connected: its account, and whether its program is `shell`. The process is held by a descriptor while its
@@ -143,6 +172,7 @@ pub struct Server {
     desktops: Desktops,
     names: Names,
     clients: Vec<Client>,
+    watchdog: Watchdog,
     shell: PathBuf,
     dirty_since: Option<Instant>,
 }
@@ -179,6 +209,8 @@ impl Server {
         std::fs::rename(&new, SOCKET)?;
         let mut names = Names::default();
         names.connect();
+        let watchdog = Watchdog::from_environment();
+        watchdog.ready();
         Ok(Server {
             queue,
             listener,
@@ -189,13 +221,15 @@ impl Server {
             desktops: Desktops::system(),
             names,
             clients: Vec::new(),
+            watchdog,
             shell: SHELL.into(),
             dirty_since: None,
         })
     }
 
     fn timeout(&self) -> i32 {
-        let next = [self.engine.deadline(), self.dirty_since.map(|since| since + SAVE_AFTER)].into_iter().flatten().min();
+        let watchdog = self.watchdog.tick().map(|tick| Instant::now() + tick);
+        let next = [self.engine.deadline(), self.dirty_since.map(|since| since + SAVE_AFTER), watchdog].into_iter().flatten().min();
         // A millisecond more, so that the moment has passed when it wakes
         next.map_or(-1, |at| i32::try_from(at.saturating_duration_since(Instant::now()).as_millis() + 1).unwrap_or(i32::MAX))
     }
@@ -203,6 +237,7 @@ impl Server {
     /// Runs until told to stop, then lets every waiting connection go
     pub fn run(mut self) -> io::Result<()> {
         loop {
+            self.watchdog.alive(Instant::now());
             let entry = |fd, events| libc::pollfd { fd, events, revents: 0 };
             let mut fds = vec![
                 entry(self.signals.as_raw_fd(), libc::POLLIN),
@@ -225,14 +260,21 @@ impl Server {
                 let actions = self.engine.let_all_go();
                 self.apply(actions);
                 self.engine.store.save();
+                self.engine.store.flush();
                 // Nothing is listening any more, and the shell is not left to try
                 let _ = std::fs::remove_file(SOCKET);
                 return Ok(());
             }
             // Names first: the answer to a lookup arrives before the connection that uses it
-            self.names.read();
+            self.names.read(self.machine.sole_person());
             if fds[1].revents != 0 {
-                for packet in self.queue.read()? {
+                let packets = self.queue.read()?;
+                // The answer to a lookup that came while the packets were read is theirs too
+                self.names.connect();
+                self.names.read(self.machine.sole_person());
+                self.machine.batch();
+                self.diag.batch();
+                for packet in packets {
                     self.packet(packet);
                 }
             }
@@ -266,15 +308,13 @@ impl Server {
             self.queue.verdict(packet.id, true, None);
             return;
         };
-        self.names.connect();
-        self.names.read();
         let who = self
             .diag
             .find(&flow, uid)
             .and_then(|found| self.machine.holder(found.inode, uid, found.cgroup))
             .map_or_else(who::gone, |facts| who::identify(&facts, &self.desktops));
         let destination = flow.dst.to_canonical();
-        let host = self.names.get(&destination).map(str::to_string).unwrap_or_else(|| destination.to_string());
+        let host = self.names.get(uid, &destination).map(str::to_string).unwrap_or_else(|| destination.to_string());
         let actions = self.engine.packet(Instant::now(), wall(), uid, packet.id, packet.mark, flow, &who, &host);
         self.apply(actions);
     }
@@ -325,16 +365,11 @@ impl Server {
     fn accept(&mut self) {
         let Ok((stream, _)) = self.listener.accept() else { return };
         let Some(peer) = peer(&stream, &self.shell) else { return };
-        let mine = self.clients.iter().filter(|c| c.peer.uid == peer.uid).count();
-        if self.clients.len() >= MOST_CLIENTS || mine >= MOST_EACH {
-            // The account's shell is never kept out by its other programs' connections: one of those goes
-            let other = self.clients.iter().position(|c| c.peer.uid == peer.uid && !c.peer.shell);
-            match other {
-                Some(at) if peer.shell => {
-                    self.clients.remove(at);
-                }
-                _ => return,
-            }
+        let others: Vec<Peer> = self.clients.iter().map(|c| c.peer).collect();
+        match place(&others, peer) {
+            Place::Free => {}
+            Place::Of(at) => self.close(self.clients[at].stream.as_raw_fd()),
+            Place::None => return,
         }
         if stream.set_nonblocking(true).is_err() {
             return;
@@ -375,15 +410,21 @@ impl Server {
             let Ok(request) = serde_json::from_slice::<Request>(&line) else { return self.close(fd) };
             if request == Request::Shell && peer.shell {
                 client.listening = true;
+                // A session began or was unlocked: what is kept is checked to be this account's still
+                self.engine.store.reload(peer.uid);
             }
+            let forgets = matches!(request, Request::Forget { .. });
             let (actions, reply) = handle(&mut self.engine, peer, request, wall());
             if let Some(reply) = reply {
                 if let Some(client) = self.client(fd) {
                     client.output.extend_from_slice(reply.to_string().as_bytes());
                     client.output.push(b'\n');
                 }
-                // A change asked for is written before it is said done
-                self.engine.store.save();
+                // A change asked for is on the disk before it is said done
+                if forgets {
+                    self.engine.store.save();
+                    self.engine.store.flush();
+                }
                 self.flush(fd);
             }
             self.apply(actions);
@@ -399,11 +440,36 @@ mod tests {
     fn engine() -> Engine {
         let folder = std::env::temp_dir().join(format!("outbound-server-{}-{:?}", std::process::id(), std::thread::current().id()));
         let _ = std::fs::remove_dir_all(&folder);
-        Engine::new(Mode::Ask, Store::new(folder))
+        let mut store = Store::new(folder);
+        store.whose = |_| crate::state::Whose::Named("ana".into());
+        Engine::new(Mode::Ask, store)
     }
 
     fn parse(line: &str) -> Option<Request> {
         serde_json::from_str(line).ok()
+    }
+
+    #[test]
+    fn nobody_keeps_an_accounts_shell_out() {
+        let program = |uid| Peer { uid, shell: false };
+        let shell = |uid| Peer { uid, shell: true };
+        let mut full: Vec<Peer> = Vec::new();
+        // One person under many numbers, four idle connections each
+        for uid in 100_000..100_008 {
+            for _ in 0..MOST_EACH {
+                assert_eq!(place(&full, program(uid)), Place::Free);
+                full.push(program(uid));
+            }
+            assert_eq!(place(&full, program(uid)), Place::None, "no more than its share");
+        }
+        assert_eq!(place(&full, program(100_009)), Place::None);
+        assert_eq!(place(&full, shell(1000)), Place::Free);
+        assert_eq!(place(&full, program(0)), Place::Free);
+        // And the account's own other programs give way to its shell
+        let own = vec![program(1000); MOST_EACH];
+        assert_eq!(place(&own, shell(1000)), Place::Of(0));
+        assert_eq!(place(&own, program(1000)), Place::None);
+        assert_eq!(place(&[shell(1000); MOST_EACH], shell(1000)), Place::None);
     }
 
     #[test]

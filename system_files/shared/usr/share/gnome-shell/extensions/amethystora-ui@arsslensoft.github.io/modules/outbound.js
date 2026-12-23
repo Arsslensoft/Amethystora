@@ -6,7 +6,9 @@
 // written here. A lock stops the extension, which closes the socket: the service then lets what waits pass, and asks
 // again after the unlock. With the live pill off nothing connects, so nothing is held.
 //
-// Off costs a watch on one folder that stays empty: the socket is there only while the service runs.
+// The socket is there only while the service runs. Off, this looks for it once at each login and unlock and holds
+// nothing: no watch, no settings signal. ame security settings calls Look (org.amethystora.UI.Connect) when it has
+// changed the switch, so that asking starts at once.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -23,6 +25,8 @@ import {answerLine, parseLine, reduce} from './outbound/model.js';
 
 const FOLDER = '/run/amethystora-outbound';
 const SOCKET = `${FOLDER}/socket`;
+const PATH = '/org/amethystora/UI/Connect';
+const XML = '<node><interface name="org.amethystora.UI.Connect"><method name="Look"/></interface></node>';
 // Milliseconds a new question's Allow and Always ignore a click, so that one meant for what was there is not taken
 const SETTLE = 700;
 
@@ -54,22 +58,45 @@ export class Outbound {
         this.plate = 'agent-ask';
         this._questions = [];
         this._gicon = new Gio.ThemedIcon({name: 'network-transmit-receive-symbolic'});
-        this._pillSettings = this._ext.getSettings('org.gnome.shell.extensions.amethystora-ui.pill');
-        this._pillSettings.connectObject('changed::live', () => this._later(), this);
-        // The socket is moved into the folder when the service is ready, and again after each restart of it
-        try {
-            this._monitor = Gio.File.new_for_path(FOLDER).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
-            this._monitor.connect('changed', (m, file, other) => {
-                if (file.get_path() === SOCKET || other?.get_path() === SOCKET)
-                    this._later();
-            });
-        } catch (e) {
-            console.warn(`Amethystora UI: the folder of ask before connect cannot be watched: ${e.message}`);
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {Look: () => this._look()});
+        this._dbus.export(Gio.DBus.session, PATH);
+        this._look();
+    }
+
+    disable() {
+        this._dbus?.unexport();
+        this._dbus = null;
+        this._off();
+        this._gicon = null;
+    }
+
+    // Is the service there? With it off this one look is all that happens
+    _look() {
+        if (GLib.file_test(SOCKET, GLib.FileTest.EXISTS))
+            this._on();
+        else
+            this._off();
+    }
+
+    _on() {
+        if (!this._monitor) {
+            this._pillSettings = this._ext.getSettings('org.gnome.shell.extensions.amethystora-ui.pill');
+            this._pillSettings.connectObject('changed::live', () => this._later(), this);
+            // The socket is moved into the folder when the service is ready, and again after each restart of it
+            try {
+                this._monitor = Gio.File.new_for_path(FOLDER).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+                this._monitor.connect('changed', (m, file, other) => {
+                    if (file.get_path() === SOCKET || other?.get_path() === SOCKET)
+                        this._later();
+                });
+            } catch (e) {
+                console.warn(`Amethystora UI: the folder of ask before connect cannot be watched: ${e.message}`);
+            }
         }
         this._later();
     }
 
-    disable() {
+    _off() {
         if (this._idle)
             GLib.source_remove(this._idle);
         this._idle = 0;
@@ -79,7 +106,6 @@ export class Outbound {
         this._pillSettings?.run_dispose();
         this._pillSettings = null;
         this._drop();
-        this._gicon = null;
     }
 
     // Once the pill module has settled what a key change means
@@ -283,7 +309,7 @@ export class Outbound {
     // --- For the suites ------------------------------------------------------------------------------------------------
 
     state() {
-        return {connected: !!this._connection, questions: this._questions.map(q => ({id: q.id, name: q.name, host: q.host, note: q.note})),
+        return {connected: !!this._connection, watching: !!this._monitor, signals: !!this._pillSettings, questions: this._questions.map(q => ({id: q.id, name: q.name, host: q.host, note: q.note})),
             text: this.text, card: !!this._body};
     }
 }

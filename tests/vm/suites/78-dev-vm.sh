@@ -52,11 +52,13 @@ if wait_for 60 pgrep -u "${TEST_USER}" -f 'qemu-system-x86_64 -name labbox'; the
     ok "the machine runs in a window"
     pgrep -u "${TEST_USER}" -af passt | grep -q -- '--map-host-loopback none' && ok "its network does not reach this computer" ||
         not_ok "its network does not reach this computer" "$(pgrep -u "${TEST_USER}" -af passt)"
+    pgrep -u "${TEST_USER}" -af -- '--inside-network' | grep -q . && ok "in a namespace of its own, closed to this computer's addresses" ||
+        not_ok "in a namespace of its own, closed to this computer's addresses" "$(pgrep -u "${TEST_USER}" -af 'pasta|passt')"
     pgrep -u "${TEST_USER}" -af virtiofsd | grep -q -- '--readonly' && ok "the folder is shared read-only" || not_ok "the folder is shared read-only"
     in_session /usr/libexec/amethystora-dev-vm list --json | jq -e '.[] | select(.name == "labbox") | .running' >/dev/null &&
         ok "list says it runs" || not_ok "list says it runs"
     check "stop ends it" in_session ame dev vm stop labbox
-    wait_for 30 bash -c "! pgrep -u ${TEST_USER} -f 'qemu-system-x86_64|passt --foreground|virtiofsd --socket-path'" &&
+    wait_for 30 bash -c "! pgrep -u ${TEST_USER} -f 'qemu-system-x86_64|passt --foreground|--inside-network|virtiofsd --socket-path'" &&
         ok "nothing started for it stays" || not_ok "nothing started for it stays" "$(pgrep -u "${TEST_USER}" -af 'qemu|passt|virtiofsd')"
 else
     not_ok "the machine runs in a window" "$(user_bus journalctl --user -u amethystora-test-vm --no-pager -n 30 2>&1)"

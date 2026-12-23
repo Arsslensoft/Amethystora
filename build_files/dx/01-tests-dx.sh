@@ -189,6 +189,7 @@ for program in /usr/bin/qemu-system-x86_64 /usr/bin/qemu-img /usr/bin/genisoimag
     test -e "${program}"
 done
 bash /ctx/build_files/shared/test-dev-vm.sh
+bash /ctx/build_files/shared/test-dev-rr.sh
 
 # `ame system try-image`: signed images only, asked before a download, root's part taking nothing but a signed digest
 test -x /usr/libexec/amethystora-try-image

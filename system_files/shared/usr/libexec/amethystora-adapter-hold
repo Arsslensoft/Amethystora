@@ -1,10 +1,12 @@
 #!/usr/bin/bash -p
 # Holds a network adapter that is plugged in while every screen is locked (ame security adapter-hold; the rules are
 # 86-amethystora-adapter-hold.rules). No daemon: udev runs this for the event, and the shell, at the next unlock, lets
-# NetworkManager use an adapter this machine has used before and asks about a new one (modules/adapters.js).
+# NetworkManager use an adapter this machine has used before and asks about a new one (modules/adapters.js). One that
+# was in use when it went and is back at once, on the same port, is not held.
 #
 #   amethystora-adapter-hold add ADDRESS        from udev, its properties in the environment: prints NM_UNMANAGED=1
 #                                               when the adapter is to be held
+#   amethystora-adapter-hold gone               from udev, as one of those adapters is unplugged
 #   amethystora-adapter-hold arm                at the end of start-up: the adapters there are known from now on
 #   amethystora-adapter-hold release NAME       NetworkManager uses a held adapter again, and it is known from now on
 #   amethystora-adapter-hold release-all        every held adapter (the switch going off)
@@ -20,6 +22,12 @@ NET="${AMETHYSTORA_SYS_NET:-/sys/class/net}"
 # The most adapters remembered, the oldest going first, and the days one is remembered unseen
 REMEMBERED=200
 FORGET_AFTER=365
+# An adapter that was in use when it went, and is back within this many seconds of its own removal, on the same port,
+# with the same maker, model and address, is not held: a driver reset, a dock's firmware or a resume does that, and
+# somebody reaching this computer over the network would lose it until the screen was unlocked. Somebody who can stage
+# that could as well sit on that adapter's cable, so nothing is given away. The seconds are the monotonic clock's,
+# which stands still while the machine sleeps
+RETURNS_WITHIN=15
 
 # What an adapter is called in the known list, in ID: its maker's and model's numbers and its address. The event's
 # way through this file forks as little as it can
@@ -64,7 +72,8 @@ write_known() {
         return 0
     fi
     [[ -d "${KNOWN%/*}" ]] || mkdir -p -m 0700 "${KNOWN%/*}" || return 1
-    (umask 077 && printf '%s\n' "${kept[@]}" >"${KNOWN}.tmp") && sync "${KNOWN}.tmp" && mv "${KNOWN}.tmp" "${KNOWN}"
+    # No sync: udev waits for this, the rename keeps the list whole, and a line lost to a power cut costs one question
+    (umask 077 && printf '%s\n' "${kept[@]}" >"${KNOWN}.tmp") && mv "${KNOWN}.tmp" "${KNOWN}"
 }
 
 # Written once a day at most for an adapter
@@ -108,12 +117,50 @@ present() {
 # The report says when it could not be told whether the screen was locked
 failed() { mkdir -p "${STATE}" && : >"${STATE}/failed"; }
 
+# The port an adapter is on, in PORT: its device's path without the interface's own name
+port_of() { PORT="${1%/net/*}"; }
+
+# The adapters plugged in, one file an interface index, "ID PORT": what is known of one once it has gone
+here() {
+    [[ -d "${STATE}/here" ]] || mkdir -p "${STATE}/here" || return 1
+    printf '%s %s\n' "$2" "$3" >"${STATE}/here/$1"
+}
+
+# Whether the adapter ID on PORT went, while in use, less than RETURNS_WITHIN ago; one removal lets one return through
+returned() {
+    local seconds="" port=""
+    [[ -f "${STATE}/gone/$1" ]] || return 1
+    read -r seconds port <"${STATE}/gone/$1"
+    [[ -n "${port}" && "${port}" == "$2" && "${seconds}" =~ ^[0-9]{1,12}$ && -n "${BASH_MONOSECONDS:-}" ]] || return 1
+    ((BASH_MONOSECONDS - seconds < RETURNS_WITHIN)) || return 1
+    rm -f "${STATE}/gone/$1"
+}
+
+# Unplugged: one that was in use, not held, is written down as gone/ID, "SECONDS PORT"
+gone() {
+    local index="${IFINDEX:-}" id="" port="" record seconds
+    [[ "${index}" =~ ^[0-9]{1,9}$ && -f "${STATE}/here/${index}" ]] || return 0
+    read -r id port <"${STATE}/here/${index}"
+    for record in "${STATE}"/gone/*; do
+        [[ -f "${record}" ]] || continue
+        read -r seconds _ <"${record}"
+        [[ "${seconds}" =~ ^[0-9]{1,12}$ ]] && ((BASH_MONOSECONDS - seconds < RETURNS_WITHIN)) || rm -f "${record}"
+    done
+    if [[ ! -e "${STATE}/held/${index}" && "${id}" =~ ^[0-9a-fx:-]+$ && -n "${port}" ]]; then
+        [[ -d "${STATE}/gone" ]] || mkdir -p "${STATE}/gone" &&
+            printf '%s %s\n' "${BASH_MONOSECONDS}" "${port}" >"${STATE}/gone/${id}"
+    fi
+    rm -f "${STATE}/here/${index}" "${STATE}/held/${index}"
+}
+
 add() {
     local address="${1:-}" index="${IFINDEX:-}" id label known=0
     [[ -e "${STATE}/armed" && "${index}" =~ ^[0-9]{1,9}$ ]] || return 0
     identity "${ID_VENDOR_ID:-}" "${ID_MODEL_ID:-}" "${address}" || return 0
     id="${ID}"
-    if present; then
+    port_of "${DEVPATH:-}"
+    here "${index}" "${id}" "${PORT}"
+    if returned "${id}" "${PORT}" || present; then
         remember "${id}"
         return 0
     fi
@@ -133,22 +180,26 @@ add() {
 }
 
 arm() {
-    local device name key value vendor model bus id
+    local device name key value vendor model bus index
     mkdir -p "${STATE}/held" || return 1
     # What a year has passed over goes at each start, whatever is plugged in
     write_known
     for device in "${NET}"/*; do
         name="${device##*/}"
-        vendor="" model="" bus=""
+        vendor="" model="" bus="" index="" PORT=""
         while IFS='=' read -r key value; do
             case "${key}" in
                 ID_VENDOR_ID) vendor="${value}" ;;
                 ID_MODEL_ID) model="${value}" ;;
                 ID_BUS) bus="${value}" ;;
+                IFINDEX) index="${value}" ;;
+                DEVPATH) port_of "${value}" ;;
             esac
         done < <(udevadm info --query=property --path="${device}" 2>/dev/null)
         [[ "${bus}" == usb || "$(cat "${device}/device/removable" 2>/dev/null)" == removable ]] || continue
-        identity "${vendor}" "${model}" "$(cat "${device}/address" 2>/dev/null)" && remember "${ID}"
+        identity "${vendor}" "${model}" "$(cat "${device}/address" 2>/dev/null)" || continue
+        remember "${ID}"
+        [[ "${index}" =~ ^[0-9]{1,9}$ ]] && here "${index}" "${ID}" "${PORT}"
     done
     : >"${STATE}/armed"
 }
@@ -164,6 +215,8 @@ release() {
     nmcli device set "${name}" managed yes || return 1
     [[ "${id}" =~ ^[0-9a-fx:-]+$ ]] && remember "${id}"
     rm -f "${record}"
+    # udev forgets NM_UNMANAGED now the record is gone, so that a restarted NetworkManager uses the adapter too
+    udevadm trigger --action=change "${NET}/${name}" || true
 }
 
 release_all() {
@@ -176,16 +229,17 @@ release_all() {
         rm -f "${record}"
     done
     # Off keeps no list of adapters
-    rm -f "${STATE}/armed" "${KNOWN}" "${KNOWN}.tmp"
+    rm -rf "${STATE}/armed" "${STATE}/here" "${STATE}/gone" "${KNOWN}" "${KNOWN}.tmp"
 }
 
 case "${1:-}" in
     add) add "${2:-}" ;;
+    gone) gone ;;
     arm) arm ;;
     release) release "${2:-}" ;;
     release-all) release_all ;;
     *)
-        echo "usage: ${0##*/} add ADDRESS | arm | release NAME | release-all" >&2
+        echo "usage: ${0##*/} add ADDRESS | gone | arm | release NAME | release-all" >&2
         exit 64
         ;;
 esac

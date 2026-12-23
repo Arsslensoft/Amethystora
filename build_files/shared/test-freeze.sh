@@ -128,6 +128,54 @@ try:
 except FileExistsError:
     pass
 
+# A full disk (a largest file size stands for it): said, the rest goes on, and a bundle that did not end says so
+import collections, contextlib, resource
+m.shutil.disk_usage = lambda _path: collections.namedtuple("usage", "free")(1 << 60)
+m.COMMANDS, m.LOGS = (), ()
+m.homes, m.snapshot = (lambda: []), (lambda _bundle: None)
+m.NET_EVIDENCE = m.AUDIT_LOG = m.EVENTS = m.STATUS = os.path.join(work, "none")
+m.Bundle.command = lambda self, name, argv, **kwargs: None
+
+
+@contextlib.contextmanager
+def room_for(size):
+    before = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, before[1]))
+    try:
+        yield
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, before)
+
+
+def frozen(shelf, started):
+    m.processes = lambda environments=False: ([{"started": started, "name": "n" * 100, "pid": n, "exe": "/x"}
+                                               for n in range(50)], [], [])
+    said = io.StringIO()
+    with contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()), room_for(2000):
+        status = m.collect(False, None, shelf)
+    with contextlib.redirect_stdout(io.StringIO()) as listed:
+        m.listing(shelf)
+    return status, listed.getvalue().split(), said.getvalue()
+
+
+status, listed, said = frozen(os.path.join(work, "full"), 100.0)
+if status != 1 or listed[1:] != ["(unfinished)"] or "freeze remove" not in said:
+    fail(f"a freeze a full disk ended: {status} {listed} {said}")
+with contextlib.redirect_stdout(io.StringIO()) as shown:
+    m.show(listed[0], os.path.join(work, "full"))
+if "unfinished" not in shown.getvalue():
+    fail("an unfinished bundle is shown as a whole one")
+status, listed, said = frozen(os.path.join(work, "part"), 0)
+if status != 0 or len(listed) != 1 or "processes.jsonl: not written whole" not in said:
+    fail(f"one part that did not fit: {status} {listed} {said}")
+pinned = f"#!/bin/sh\ntouch {work}/ran-in-part\n#{'x' * 5000}\n".encode()
+put(pin, json.dumps({"sha256": hashlib.sha256(pinned).hexdigest()}).encode())
+put(program, pinned)
+with room_for(2000):
+    m.memory(bundle, program, pin)
+if os.path.exists(os.path.join(work, "ran-in-part")) or os.path.exists(os.path.join(bundle.path, "acquire")):
+    fail("a program written in part ran or was kept")
+
 # Removing: the one named, or all of them, never through a link and never anything but a bundle
 shelf = os.path.join(work, "shelf")
 for name in ("20260101-000000", "20260102-000000", "20260103-000000"):

@@ -103,6 +103,7 @@ integration	bash $CTX/build_files/shared/test-clean-copy-kinds.sh
 integration	bash $CTX/build_files/shared/test-cover-private.sh
 integration	bash $CTX/build_files/shared/test-dev-services.sh
 integration	bash $CTX/build_files/shared/test-dev-vm.sh $CTX/system_files/dx/usr/libexec
+integration	bash $CTX/build_files/shared/test-dev-rr.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-rr
 integration	bash $CTX/build_files/shared/test-try-image.sh $CTX/system_files/dx/usr/libexec /usr/libexec $CTX/iso/build-installer-iso.sh
 integration	bash $CTX/build_files/shared/test-fetch.sh /usr/libexec $CTX/system_files/dx/usr/libexec /usr/share/amethystora/fetch $CTX/system_files/dx/usr/share/amethystora/fetch
 integration	bash $CTX/build_files/shared/test-dev-clean.sh $CTX/system_files/dx/usr/libexec/amethystora-dev-clean $CTX/system_files/dx/usr/libexec/amethystora-dev-projects $CTX/system_files/dx/usr/lib/amethystora/dev

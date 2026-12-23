@@ -45,6 +45,15 @@ def redact(value):
     return value
 
 
+def expand(value, home):
+    """(VALUE with $HOME and a leading ~ put in, whether that is all it takes to know what it is). Nothing is run.
+    HOME is "" for the system's files, which name no account."""
+    if home:
+        value = re.sub(r"^~(?=/|$)", lambda _: home, value)
+        value = re.sub(r"\$(?:HOME(?![A-Za-z0-9_])|\{HOME\})", lambda _: home, value)
+    return value, not ("$" in value or "`" in value or value.startswith("~"))
+
+
 def tilde(path, home):
     return "~" + path[len(home):] if home and path.startswith(home + "/") else path
 

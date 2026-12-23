@@ -33,6 +33,7 @@ echo "$*" >>"${T_JOURNAL}"
 STUB
 cat >"${T}/bin/udevadm" <<'STUB'
 #!/usr/bin/sh
+[ "$1" != trigger ] || { echo "udevadm $*" >>"${T_LOG}"; exit 0; }
 for a in "$@"; do case "$a" in --path=*) p="${a#--path=}" ;; esac; done
 cat "$p/properties" 2>/dev/null
 STUB
@@ -47,8 +48,11 @@ session() { # ID CLASS TYPE REMOTE [STATE]
 lock() { echo "$2" >"${T_LOCKS}/$1"; }
 reset() { rm -rf "${T}/sessions" "${T_LOCKS}" "${T}/run" "${T}/lib"; mkdir -p "${T}/sessions" "${T_LOCKS}" "${T}/run"; : >"${T}/run/armed"; }
 ADDRESS=00:e0:4c:68:00:01
-add() { IFINDEX="${1:-7}" ID_VENDOR_ID=0bda ID_MODEL_ID=8153 ID_MODEL="${MODEL:-USB_10/100/1000_LAN}" \
-    "${HELPER}" add "${2:-${ADDRESS}}"; }
+# The port the adapter is on, another one where AT says
+USB=/devices/pci0000:00/0000:00:14.0/usb2/2-4/2-4:1.0
+add() { IFINDEX="${1:-7}" DEVPATH="${AT:-${USB}}/net/eth0" ID_VENDOR_ID="${VENDOR:-0bda}" ID_MODEL_ID="${PRODUCT:-8153}" \
+    ID_MODEL="${MODEL:-USB_10/100/1000_LAN}" "${HELPER}" add "${2:-${ADDRESS}}"; }
+gone() { IFINDEX="${1:-7}" "${HELPER}" gone; }
 
 # Nothing is held before start-up is over
 reset
@@ -121,6 +125,7 @@ done
 [[ ! -e "${T_LOG}" ]] || fail "nmcli ran for a refused release: $(cat "${T_LOG}")"
 "${HELPER}" release enx7
 grep -qx 'device set enx7 managed yes' "${T_LOG}" || fail "release: $(cat "${T_LOG}" 2>/dev/null)"
+grep -qx "udevadm trigger --action=change ${T}/net/enx7" "${T_LOG}" || fail "udev keeps NM_UNMANAGED of a released adapter"
 [[ ! -e "${T}/run/held/7" ]] && grep -q ":${ADDRESS} " "${T}/lib/known" || fail "a released adapter is not remembered"
 # ...the net guard's verb is the same release
 grep -qxF 'exec /usr/libexec/amethystora-adapter-hold release "$@"' "${ROOT}/usr/lib/amethystora/net-guard/verbs/hold-release" ||
@@ -131,6 +136,62 @@ add >/dev/null
 "${HELPER}" release-all
 grep -qx 'device set enx7 managed yes' "${T_LOG}" && [[ ! -e "${T}/run/held/7" && ! -e "${T}/run/armed" ]] || fail "release-all"
 [[ ! -e "${T}/lib/known" ]] || fail "the switch going off keeps the list of adapters: $(cat "${T}/lib/known")"
+
+# Back at once: an adapter that went while in use and returns to its port within seconds is not held, so that a driver
+# reset or a dock does not cut off who reaches the machine through it. Each condition that is not met holds it
+went() { # in use on interface 7, then, the screen locked, unplugged
+    reset
+    session 2 user wayland 0
+    lock _32 false
+    add 7 >/dev/null
+    lock _32 true
+    gone 7
+}
+RECORD="${T}/run/gone/0bda:8153:${ADDRESS}"
+went
+[[ -z "$(add 8)" && ! -e "${T}/run/held/8" ]] || fail "held, back at once on its port after going while in use"
+[[ "$(add 9)" == NM_UNMANAGED=1 ]] || fail "one removal let two adapters through"
+reset
+session 2 user wayland 0
+lock _32 true
+add 7 >/dev/null
+gone 7
+[[ ! -e "${RECORD}" && ! -e "${T}/run/held/7" && ! -e "${T}/run/here/7" ]] || fail "a held adapter unplugged leaves a file"
+[[ "$(add 8)" == NM_UNMANAGED=1 ]] || fail "not held, though it was held when it went"
+went
+echo "$((BASH_MONOSECONDS - 10)) ${USB}" >"${RECORD}"
+[[ -z "$(add 8)" ]] || fail "held, back after 10 seconds"
+went
+echo "$((BASH_MONOSECONDS - 15)) ${USB}" >"${RECORD}"
+[[ "$(add 8)" == NM_UNMANAGED=1 ]] || fail "not held, back after 15 seconds"
+went
+[[ "$(AT="${USB%2-4*}2-3/2-3:1.0" add 8)" == NM_UNMANAGED=1 ]] || fail "not held on another port"
+went
+[[ "$(VENDOR=0b95 add 8)" == NM_UNMANAGED=1 ]] || fail "not held with another maker"
+went
+[[ "$(PRODUCT=8156 add 8)" == NM_UNMANAGED=1 ]] || fail "not held with another model"
+went
+[[ "$(add 8 00:e0:4c:68:00:02)" == NM_UNMANAGED=1 ]] || fail "not held with another address"
+# Only its own removal counts: a second adapter of the kind, plugged in with the first still there
+reset
+session 2 user wayland 0
+lock _32 false
+add 7 >/dev/null
+lock _32 true
+[[ "$(add 8)" == NM_UNMANAGED=1 ]] || fail "not held, though nothing was unplugged"
+# One let go by the shell is in use too
+mkdir -p "${T}/net/enx7"
+echo 7 >"${T}/net/enx7/ifindex"
+reset
+session 2 user wayland 0
+lock _32 true
+add 7 >/dev/null
+"${HELPER}" release enx7
+gone 7
+[[ -z "$(add 8)" ]] || fail "held, back at once after being let go and used"
+# An interface the helper was never asked about leaves nothing
+gone 99
+[[ ! -e "${T}/run/gone/0bda:8153:${ADDRESS}" ]] || fail "a removal of an unknown interface wrote a record"
 
 # The list is root's alone, and what was not seen for a year is forgotten
 reset
@@ -158,7 +219,7 @@ grep -qx "0bda:8153:${ADDRESS} ${TODAY}" "${T}/lib/known" || fail "seen again, n
 # Arming: the USB and removable adapters there are are known, the built-in ones are not
 reset
 rm "${T}/run/armed"
-printf 'ID_BUS=usb\nID_VENDOR_ID=0bda\nID_MODEL_ID=8153\n' >"${T}/net/enx7/properties"
+printf 'ID_BUS=usb\nID_VENDOR_ID=0bda\nID_MODEL_ID=8153\nIFINDEX=7\nDEVPATH=%s/net/enx7\n' "${USB}" >"${T}/net/enx7/properties"
 echo 00:e0:4c:68:00:07 >"${T}/net/enx7/address"
 printf 'ID_BUS=pci\n' >"${T}/net/enp2s0/properties"
 echo 00:11:22:33:44:55 >"${T}/net/enp2s0/address"
@@ -166,6 +227,15 @@ echo 00:11:22:33:44:55 >"${T}/net/enp2s0/address"
 [[ -e "${T}/run/armed" ]] || fail "not armed"
 grep -qx "0bda:8153:00:e0:4c:68:00:07 ${TODAY}" "${T}/lib/known" || fail "the adapter there at start-up is not known"
 grep -q '00:11:22:33:44:55' "${T}/lib/known" && fail "a built-in adapter was remembered"
+# ...and one there at start-up is in use: back at once, it is not held
+session 2 user wayland 0
+lock _32 true
+gone 7
+[[ -z "$(add 8 00:e0:4c:68:00:07)" ]] || fail "held, one there at start-up back at once"
+# The switch off keeps none of these files
+"${HELPER}" release-all
+[[ ! -e "${T}/run/here" && ! -e "${T}/run/gone" ]] || fail "release-all leaves the adapters' files"
+"${HELPER}" arm
 for i in {1..250}; do printf -v a '00:00:00:00:%02x:%02x' $((i / 256)) $((i % 256)); add "$i" "$a" >/dev/null; done 2>/dev/null
 [[ "$(wc -l <"${T}/lib/known")" -le 200 ]] || fail "the known list grows without end"
 
@@ -216,5 +286,7 @@ if udevadm_real="$(PATH="${PATH#*:}" command -v udevadm)" && "${udevadm_real}" v
     "${udevadm_real}" verify "${RULES}" >"${T}/verify" 2>&1 || fail "the udev rules: $(cat "${T}/verify")"
 fi
 grep -q 'IMPORT{program}="/usr/libexec/amethystora-adapter-hold add %s{address}"' "${RULES}" || fail "the rules run the helper"
+grep -qF 'TEST=="/run/amethystora/adapter-hold/here/$env{IFINDEX}", RUN+="/usr/libexec/amethystora-adapter-hold gone"' "${RULES}" ||
+    fail "the rules tell the helper of a removal"
 
 echo "test-adapter-hold: ok"

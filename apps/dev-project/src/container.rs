@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -96,26 +97,22 @@ pub fn named_files(found: &Found) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Somebody else's text as a person is asked about it: whole, so that nothing hides past a cut, and with what a terminal would
+/// act on or leave out written out
 fn shown(value: &Value) -> String {
     let text = match value {
         Value::String(text) => text.clone(),
         other => other.to_string(),
     };
-    let mut out: String = text
-        .chars()
-        .take(300)
-        .map(|c| {
-            if c.is_control()
-                || matches!(c as u32, 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f)
-            {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
-    if text.chars().count() > 300 {
-        out.push_str(" …");
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control()
+            || matches!(c as u32, 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0xfeff | 0xe0000..=0xe007f)
+        {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
     }
     out
 }
@@ -155,22 +152,24 @@ pub fn reaches(json: &Value) -> (Vec<String>, Vec<String>) {
     }
     let whole = json.to_string();
     let mut rest = whole.as_str();
-    let mut variables = Vec::new();
+    let mut variables = std::collections::BTreeSet::new();
     while let Some(at) = rest.find("${localEnv:") {
         rest = &rest[at + "${localEnv:".len()..];
-        let name: String = rest
-            .chars()
-            .take_while(|c| !matches!(c, '}' | ':'))
-            .take(64)
-            .collect();
-        if !variables.contains(&name) && variables.len() < 32 {
-            variables.push(name);
-        }
+        variables.insert(
+            rest.chars()
+                .take_while(|c| !matches!(c, '}' | ':'))
+                .collect::<String>(),
+        );
     }
     if !variables.is_empty() {
         here.push(trf(
             "reads these variables of yours: {names}",
-            &[("names", &shown(&Value::from(variables.join(", "))))],
+            &[(
+                "names",
+                &shown(&Value::from(
+                    variables.into_iter().collect::<Vec<_>>().join(", "),
+                )),
+            )],
         ));
     }
     for key in [
@@ -262,10 +261,18 @@ pub fn image_reaches(label: &str) -> Vec<String> {
     let entries: Vec<Value> = match serde_json::from_str::<Value>(label) {
         Ok(Value::Array(items)) => items,
         Ok(one) if one.is_object() => vec![one],
-        _ => return Vec::new(),
+        // No label at all
+        _ if matches!(label, "" | "<no value>") => return Vec::new(),
+        // What is not read here may still be read by the program: all of it is asked about
+        _ => {
+            return vec![format!(
+                "devcontainer.metadata: {}",
+                shown(&Value::from(label))
+            )];
+        }
     };
     let mut out = Vec::new();
-    for entry in entries.iter().take(256) {
+    for entry in &entries {
         for key in ["privileged", "capAdd", "securityOpt", "mounts"] {
             let value = &entry[key];
             if !value.is_null() && value != &json!(false) && value != &json!([]) {
@@ -320,7 +327,10 @@ fn consent(found: &Found, files: &str) -> Result<(), String> {
     if found.json["workspaceMount"].is_null() && found.json["dockerComposeFile"].is_null() {
         say(&trf(
             "\nThe folder is mounted into the container, which can change everything in it. It is labelled for containers; restorecon -RF {folder} puts the labels back.",
-            &[("folder", &clean(&found.folder.display().to_string()))],
+            &[(
+                "folder",
+                &shown(&Value::from(found.folder.display().to_string())),
+            )],
         ));
     }
     if !util::confirm(&tr("Build and start it?")) {
@@ -329,9 +339,48 @@ fn consent(found: &Found, files: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The reference program asks containers.dev for a list (Features reported as harmful) whenever the copy in its folder under
+/// TMPDIR is over five minutes old, and has no switch for that. It is given a TMPDIR of its own, `tmp`, holding an empty list
+/// dated years ahead, so nothing is asked of that server.
+pub fn no_fetch(tmp: &Path, user: &str) -> std::io::Result<()> {
+    let folder = tmp.join(format!("devcontainercli-{user}"));
+    let list = folder.join("control-manifest.json");
+    util::write_new(
+        &list,
+        br#"{"disallowedFeatures":[],"featureAdvisories":[]}"#,
+    )?;
+    fs::File::options()
+        .write(true)
+        .open(&list)?
+        .set_modified(SystemTime::now() + Duration::from_secs(10 * 365 * 24 * 3600))?;
+    // What the program unpacked for earlier builds: /tmp would have been emptied at a restart, this folder is not
+    let day = Duration::from_secs(24 * 3600);
+    for entry in fs::read_dir(folder.join("container-features"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let old = entry.metadata().is_ok_and(|m| {
+            m.is_dir()
+                && m.modified()
+                    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > day))
+        });
+        if old {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(())
+}
+
 /// `up` reads the copy of the configuration that was shown (`overridden`); `build` takes no such copy and runs nothing on this
 /// computer, so the files are looked at again after it
-fn devcontainer(program: &str, verb: &str, found: &Found, overridden: Option<&Path>) -> Command {
+pub fn devcontainer(
+    program: &str,
+    verb: &str,
+    found: &Found,
+    overridden: Option<&Path>,
+    tmp: &Path,
+) -> Command {
     let mut command = Command::new(program);
     command
         .arg(verb)
@@ -341,7 +390,8 @@ fn devcontainer(program: &str, verb: &str, found: &Found, overridden: Option<&Pa
         .arg("--config")
         .arg(&found.config)
         // The folder's files stay the person's inside a rootless container
-        .env("PODMAN_USERNS", "keep-id");
+        .env("PODMAN_USERNS", "keep-id")
+        .env("TMPDIR", tmp);
     if let Some(overridden) = overridden {
         command.arg("--override-config").arg(overridden);
     }
@@ -425,9 +475,12 @@ fn up(folder: &Path) -> Result<(), String> {
     let _temporary = Temporary(vec![overridden.clone()]);
     util::write_new(&overridden, labelled(&found.json).to_string().as_bytes())
         .map_err(|e| e.to_string())?;
+    let tmp = util::cache().join("container-tmp");
+    let user = util::username().ok_or_else(|| tr("The container could not be made."))?;
+    no_fetch(&tmp, &user).map_err(|e| e.to_string())?;
     let mut added = String::new();
     if found.json["dockerComposeFile"].is_null() {
-        let built = outcome(&mut devcontainer(&program, "build", &found, None))?;
+        let built = outcome(&mut devcontainer(&program, "build", &found, None, &tmp))?;
         let names: Vec<&str> = list(&built["imageName"])
             .iter()
             .filter_map(|n| n.as_str())
@@ -465,7 +518,13 @@ fn up(folder: &Path) -> Result<(), String> {
             "The files changed while the image was built, so nothing is started. Run it again.",
         ));
     }
-    let started = outcome(&mut devcontainer(&program, "up", &found, Some(&overridden)))?;
+    let started = outcome(&mut devcontainer(
+        &program,
+        "up",
+        &found,
+        Some(&overridden),
+        &tmp,
+    ))?;
     approve(&found.folder, &files, &added);
     let state = json!({
         "id": started["containerId"], "user": started["remoteUser"], "workspace": started["remoteWorkspaceFolder"],

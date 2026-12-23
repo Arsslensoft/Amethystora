@@ -14,7 +14,9 @@ ame security record export case-12  # a report to edit, with how anyone can chec
 ```
 
 Each thing added is a line holding the hash of its content and of the line before, and the last line's hash is signed.
-Changing, removing or adding a line afterwards shows. It does not prove who you are or when it happened. For the time,
+Changing, removing or adding a line afterwards shows. Closing the terminal ends a recording as leaving the shell does.
+If the computer stops before one ends, `verify` names its files, and the next recording of the same name adds them as
+files that cannot be checked. It does not prove who you are or when it happened. For the time,
 choose a time-stamp server, which receives the hash and nothing else:
 
 ```bash
@@ -38,7 +40,8 @@ ame security freeze export ID evidence.tar
 It takes, in the order it disappears: processes with their program's hash, what they hold open, connections, routes and
 neighbours, sessions, loaded modules and BPF programs, what starts by itself and differs from the image, the journal and
 audit log of the last hours, the watcher's events, and a read-only snapshot of the homes. The bundle stays in
-`/var/lib/amethystora/evidence`, readable by administrators only, and nothing sends it anywhere.
+`/var/lib/amethystora/evidence`, readable by administrators only, and nothing sends it anywhere. If the disk
+fills up or the freeze is stopped, the bundle is marked unfinished.
 
 A bundle holds names, addresses and command lines, and nothing removes it by itself. Delete it when you are done:
 

@@ -101,7 +101,8 @@ What each is for, and how it is turned on. All are off as shipped unless said.
   network and login pages are out of reach while it is up.
 - **Lookalike sites** (`ame security lookalike`): a name that looks like a site in the Vault is said, or held until
   `allow NAME`. **Ask before apps connect** (`ame security ask-before-connect watch|ask`, `CONNECT_ASK`): records, or
-  holds, each app's first connection to a host; it passes after 30 s without an answer.
+  holds, each app's first connection to a host; it passes after 30 s without an answer. Never run
+  `ame security ask-before-connect list`: it is a month of the hosts they reached.
 - **Read-only looks:** `ame security trust` (certificate authorities beyond the image's), `checks` (tools told to skip
   certificate or host-key checks), `proxy` (every proxy setting), `wifi` (saved networks joined anywhere or without a
   check of the server).
@@ -110,9 +111,11 @@ What each is for, and how it is turned on. All are off as shipped unless said.
   `check HOST` for a changed key), and a network adapter plugged in while locked is held (`adapter-hold`).
 - **Network protection** (`NETWORK` `off|watch|block`, `amethystora-ips.service`): Suricata inline. With `block`, a
   site or app that cannot connect may be one it blocked: `ame security connections` lists them, and
-  `ame security connections allow <rule>` leaves one rule out. It fails open.
+  `ame security connections allow <rule>` leaves one rule out (kept in
+  `/etc/amethystora/ips-allowed`). It fails open (`amethystora-ips.service`, `/usr/libexec/amethystora-ips`).
 - **Encrypted DNS** (`ame security dns`): every lookup to one resolver over TLS. A login page that will not load:
-  `ame security dns pause` (ten minutes). **A different address on each network** (`ame security mac`): a network that
+  `ame security dns pause` (ten minutes; `/usr/libexec/amethystora-dns status` and `name` say what is set). **A
+  different address on each network** (`ame security mac`, `away` leaves out networks named home): a network that
   registers devices then refuses the machine.
 - `ame security sends` lists everything that sends something somewhere.
 

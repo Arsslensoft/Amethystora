@@ -834,6 +834,19 @@ pose as another, but an unsandboxed program of the same account can make a sandb
 desktop file of the account's is read. No host or address goes to the journal. The rules and the unit are tested
 by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
 queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.
+What it keeps is private: records and rules in separate root-only folders, each file naming its account; CONNECT_ASK=off
+deletes both (`amethystora-outbound tidy`, the unit's ExecStopPost), a deleted account's too, and systemd-tmpfiles ages
+the records at 30 days while nothing runs. Host names come from the resolver, which does not say whose lookup was whose:
+they are learned and shown only while one person's account has a session, else the address. A key is never an argument
+of sudo or pkexec (they write it to the journal): it goes on standard input. The agent may not read the list. The loop
+pings the unit's watchdog (WatchdogSec=10, SIGKILL, no core), so a hung or stopped service is ended and its table removed. Not an alarm()
+armed only while handling: a process stopped while it sleeps has none armed and would hold every first packet.
+Cost: a batch of queued packets (up to 512) shares one read of the socket table, one walk of an account's control
+groups, at most 1 s of looking through those groups' processes and 200 ms through all of the account's; what is remembered of a socket or a folder is checked
+against the kernel when used, and a program's facts never outlive their batch. Writes go to a second thread, so no
+verdict waits for a disk. Off, the shell holds no watch and no settings signal: it looks for the socket at login and
+unlock, and `ame security settings` calls `org.amethystora.UI.Connect.Look` after changing the switch.
+`measure_a_burst` (ignored; who.rs) is the measurement.
 
 **What a network is trusted with** (`lib/amethystora/netconf`, `ame security wifi|trust|checks|proxy|network check`):
 the account's settings are read by `amethystora-security-reader.d/{net-proxy,net-trust,net-checks}` (keys `NET_PROXY`,
@@ -1251,7 +1264,8 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   `amethystora-known-hosts` as `KnownHostsCommand`, which prints the keys of `/usr/share/amethystora/ssh/known_hosts`,
   each line with its `# source:`). ssh runs it up to three times a connection and ends the connection if it
   fails, so it **always exits 0**, takes at most 5 ms, and forks `ssh-keygen` only when a file of the account's
-  may name the host; a key any file of the account's holds wins and is not warned about.
+  may name the host; a key any file of the account's holds wins and is not warned about. A file of over 200 lines is
+  left to `grep` and `ssh-keygen`, so that your own saved host costs one `grep` however long the file.
   `test-known-hosts.sh` holds each key to the published fingerprint: add a host only with its published keys.
   `check-code-host-keys.yml` compares them with the hosts' own pages weekly (`check-code-host-keys.sh`), never an image
   build; changing a key is by hand.
@@ -1262,6 +1276,10 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   all holds nothing, a lock state that cannot be read holds nothing (and the report says so), the shell's
   `adapters` module releases a known adapter at unlock with `nmcli`, replugging while unlocked uses it, and
   turning the switch off releases all. `hold-release NAME` is the net guard's verb for it.
+  One exception: an adapter in use when it went, back within 15 s (`BASH_MONOSECONDS`, so suspend does not count) on
+  the same port with the same maker, model and address, is not held, or a driver reset would cut off SSH; do not
+  widen it. NM_UNMANAGED is kept on later events only while the record in `held/` exists, and `release` triggers a
+  change event to drop it.
   The list of adapters used (`/var/lib/amethystora/adapter-hold/known`, `ID DAY` a line) holds hardware addresses:
   0600 in a 0700 folder, dropped a year after last seen, deleted when the switch goes off.
 - **Both rest on `amethystora-pam.cil`**, an SELinux module `08-hardening.sh` installs. Fedora's policy lets
@@ -2746,7 +2764,7 @@ without `--pull` or `--deep`**, which say the size first and ask in a terminal; 
 no driver. `test-gpu-compute.sh` (stand-ins for the card, `/dev`, the helpers, nvidia-smi, nvidia-ctk and podman), VM suite 78, the manual's Hardware page, playbook `gpu-compute`.
 
 **Developer image only.** A recipe for a dx feature lives in the shared `dev.just` or `system.just` and starts `[[ -x /usr/libexec/HELPER ]] || exec /usr/libexec/amethystora-dx-only "ame ..."`, one line and exit 69 elsewhere; the helpers are in `system_files/dx`.
-**`amethystora-fetch`** is the only way a feature gets a program the image lacks: a manifest in `/usr/share/amethystora/fetch/NAME.json` (no other names), asked once, then checked before anything of it can run (binary: pinned SHA-256/512, HTTPS only, no path from an archive; container: pinned digest under `policy.json`, the project's own `ghcr.io/arsslensoft/` only with its signature, an empty digest there taking the signed tag once and keeping that digest; flatpak: Flathub with its GPG checks). A new version or digest in a manifest replaces nothing without another yes. State in `~/.local/state/amethystora/fetched.json`; root (try-image) in `/var/lib/amethystora/fetch`. **The tools container** (`containers/tools/Containerfile`, built and signed by CI) runs through `amethystora-dev-tools run`: `--network=none`, read-only, no capability, `--log-driver=none`, on copies of the files (never a mount of the account's own, never `:Z` on them). **`amethystora-dev-vm`** starts QEMU as the account, no libvirt: an overlay on a base never written, passt with no path to the host's services, virtiofsd `--readonly` for a shared folder that is never the home or a hidden folder, everything ending with the window. A disk naming a backing or data file is refused and its format is never guessed. **`ame system try-image`** takes only what `policy.json` demands a signature for, and root's part takes only a `repo@sha256` it checks again. `ame dev record` (rr) says where it cannot work: AMD with lockdown, `ptrace_scope` 2. The agent may only list (`never.rs`). `test-fetch.sh`, `test-dev-vm.sh`, `test-try-image.sh`, VM suite `78-dev-vm.sh`, the manual's `dev-tools.md`.
+**`amethystora-fetch`** is the only way a feature gets a program the image lacks: a manifest in `/usr/share/amethystora/fetch/NAME.json` (no other names), asked once, then checked before anything of it can run (binary: pinned SHA-256/512, HTTPS only, no path from an archive; container: pinned digest under `policy.json`, the project's own `ghcr.io/arsslensoft/` only with its signature, an empty digest there taking the signed tag once and keeping that digest; flatpak: Flathub with its GPG checks). A new version or digest in a manifest replaces nothing without another yes. State in `~/.local/state/amethystora/fetched.json`; root (try-image) in `/var/lib/amethystora/fetch`. **The tools container** (`containers/tools/Containerfile`, built and signed by CI) runs through `amethystora-dev-tools run`: `--network=none`, read-only, no capability, `--log-driver=none`, on copies of the files (never a mount of the account's own, never `:Z` on them). **`amethystora-dev-vm`** starts QEMU as the account, no libvirt: an overlay on a base never written, passt inside a network namespace of pasta's whose nftables refuses every address the computer has, a new one within two seconds (passt's own options leave a service on `0.0.0.0` reachable through any address but the one the guest copies; pasta's death signal does not survive its change of user, so the helper's stdin ending is what stops it), virtiofsd `--readonly` for a shared folder that is never the home or a hidden folder, everything ending with the window. A disk naming a backing or data file is refused and its format is never guessed. **`ame system try-image`** takes only what `policy.json` demands a signature for, and root's part takes only a `repo@sha256` it checks again. `ame dev record` (rr) says where it cannot work: AMD with lockdown, `ptrace_scope` 2. The agent may only list (`never.rs`). `test-fetch.sh`, `test-dev-vm.sh`, `test-try-image.sh`, VM suite `78-dev-vm.sh`, the manual's `dev-tools.md`.
 
 **The developer image's commands** (dx only; `dev.just` is shared, each recipe answers through `amethystora-dx-only` where its helper is missing, and those that take paths or
 read "here" are `[no-cd]`). Helpers are in `system_files/dx/usr/libexec` (Python `-I` or bash), as the account, never root; `amethystora-agent-tools`' `never_dev.rs` refuses the agent

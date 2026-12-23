@@ -202,6 +202,32 @@ hasnt "${OUT}" '.npmrc' "a link into the image"
 hasnt "${OUT}" '.curlrc' "a link to /dev/null"
 has "${OUT}" '.wgetrc is a link' "a link out through /usr/tmp"
 
+# $HOME and ~ are put in, nothing else is: what only a shell could work out is said as such, never left out or run
+VARS="${T}/variables"
+install -d -o 4600 "${VARS}"
+cat >"${VARS}/.profile" <<EOF
+export NODE_EXTRA_CA_CERTS="\$HOME/.x/ca.pem"
+export SSL_CERT_FILE=~/y.pem
+export REQUESTS_CA_BUNDLE="\${HOME}/own.pem"
+export CURL_CA_BUNDLE="\$(touch ${VARS}/ran)/ca.pem"
+export GIT_SSL_CAINFO="/etc/pki/../..${VARS}/z.pem"
+export https_proxy="\$CORP_PROXY"
+export NODE_TLS_REJECT_UNAUTHORIZED=\$INSECURE
+export MAVEN_OPTS="\$MAVEN_OPTS -Xmx1g"
+EOF
+vars_of() { setpriv --reuid=4600 --regid=4600 --clear-groups env -i HOME="${VARS}" /usr/libexec/amethystora-security-reader "$1"; }
+OUT="$(vars_of net-trust)"
+has "${OUT}" 'trust the authorities in ~/.x/ca.pem (NODE_EXTRA_CA_CERTS' '$HOME in a CA variable'
+has "${OUT}" 'trust the authorities in ~/y.pem (SSL_CERT_FILE' '~ in a CA variable'
+has "${OUT}" 'trust the authorities in ~/own.pem (REQUESTS_CA_BUNDLE' '${HOME} in a CA variable'
+has "${OUT}" 'which cannot be worked out without running it (CURL_CA_BUNDLE' 'a CA variable only a shell knows'
+has "${OUT}" 'z.pem (GIT_SSL_CAINFO' 'a path that only begins like the system'
+has "$(vars_of net-proxy)" 'sets https_proxy to $CORP_PROXY, which cannot be worked out' 'a proxy from a variable'
+OUT="$(vars_of net-checks)"
+has "${OUT}" 'NODE_TLS_REJECT_UNAUTHORIZED=$INSECURE, which cannot be worked out' 'a check switched by a variable'
+hasnt "${OUT}" 'MAVEN_OPTS' 'options that only add to themselves'
+[[ ! -e "${VARS}/ran" ]] || fail "a variable's command ran"
+
 # --- The saved networks and the network check ---------------------------------------------------------------
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "${T}/ca/ca.key" -out "${T}/ca/root.pem" -subj '/CN=Test root' \

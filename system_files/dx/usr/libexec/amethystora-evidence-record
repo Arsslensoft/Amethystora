@@ -94,6 +94,30 @@ class Record:
             out.flush()
             os.fsync(out.fileno())
 
+    def entries(self):
+        for line in self.lines():
+            try:
+                entry = json.loads(line)
+                yield entry["kind"], entry["file"]
+            except (ValueError, KeyError, TypeError):
+                continue
+
+    def found(self):
+        """The files added after their recording ended without sealing: what they held before cannot be checked."""
+        return [clean(str(file)) for kind, file in self.entries() if kind == "found"]
+
+    def unchained(self):
+        """The session files the chain does not name, those of a recording that is running left out."""
+        try:
+            files = os.listdir(os.path.join(self.path, "sessions"))
+        except OSError:
+            return []
+        if running(self):
+            last = max((int(f.split(".")[0]) for f in files if f.split(".")[0].isdecimal()), default=0)
+            files = [f for f in files if f.split(".")[0] != str(last)]
+        named = {file for _kind, file in self.entries()}
+        return sorted(f"sessions/{f}" for f in files if f"sessions/{f}" not in named)
+
     def head(self):
         lines = self.lines()
         return hashlib.sha256(lines[-1]).hexdigest() if lines else ""
@@ -131,6 +155,8 @@ class Record:
             except (OSError, ValueError, KeyError, TypeError):
                 wrong.append(_("Line %d could not be read.") % number)
             previous = hashlib.sha256(line).hexdigest()
+        for file in self.unchained():
+            wrong.append(_("%s is not in the record's chain: its recording did not end, so it cannot be checked.") % clean(file))
         try:
             with open(os.path.join(self.path, "head")) as handle:
                 if handle.read().strip() != previous:
@@ -200,6 +226,10 @@ def current():
     return Record(name)
 
 
+def say_found(file):
+    return _("{file} was added after its recording did not end: what it held before that cannot be checked.").format(file=file)
+
+
 def say_sealed(signed, stamped):
     if not signed:
         print(_("The record is not signed: unlock your Vault, or make an SSH key in it, and run: ame security record verify"))
@@ -218,6 +248,10 @@ def start(name):
     while os.path.exists(os.path.join(record.path, "sessions", f"{number}.log")):
         number += 1
     log, timing, history = (f"sessions/{number}.{ext}" for ext in ("log", "timing", "history"))
+    # What a recording that was killed left behind goes into the chain as what it is, so that it is not passed over later
+    for file in record.unchained():
+        record.add("found", file)
+        print(say_found(clean(file)))
     record.add("start")
     print(_("Recording into {name}. Leave the shell, or run ame security record stop, to end it.").format(name=name))
     # No greeting in the recorded shell: it is not the person's work, and it asks the terminal questions that swallow
@@ -229,6 +263,10 @@ def start(name):
     with open(pidfile, "w") as out:
         out.write(str(process.pid))
     ignored = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGQUIT)}
+    # The terminal closed, or the session ending: the recorded shell is ended, and the record sealed as after any end
+    pidfd = os.pidfd_open(process.pid)
+    for which in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(which, lambda _signum, _frame: end_shell(process.pid, pidfd))
     try:
         process.wait()
     finally:
@@ -240,8 +278,13 @@ def start(name):
                 record.add(kind, file)
         record.add("stop")
         signed, stamped = record.seal()
-        print(_("Recording ended."))
-        say_sealed(signed, stamped)
+        try:
+            print(_("Recording ended."))
+            say_sealed(signed, stamped)
+            sys.stdout.flush()
+        except OSError:
+            # The terminal is gone: there is nobody to tell, and the record is sealed
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
     return 0
 
 
@@ -307,21 +350,24 @@ def stop():
     found = running(record)
     if not found:
         raise SystemExit(_("The recording is not running any more."))
-    pid, pidfd = found
-    # The recorded shell is hung up, which has it keep its history and leave, and the recorder ends with it
+    end_shell(*found)
+    return 0
+
+
+def end_shell(pid, pidfd):
+    """Hangs up the shell that recorder PID records, which has it keep its history and leave, and the recorder ends with it."""
     try:
         with open(f"/proc/{pid}/task/{pid}/children") as handle:
             children = [int(c) for c in handle.read().split()]
     except (OSError, ValueError):
         children = []
-    if not children:
-        signal.pidfd_send_signal(pidfd, signal.SIGTERM)
-    for child in children:
-        try:
+    try:
+        if not children:
+            signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+        for child in children:
             hang_up(child, os.pidfd_open(child))
-        except ProcessLookupError:
-            continue
-    return 0
+    except ProcessLookupError:
+        pass
 
 
 def screenshot():
@@ -403,6 +449,7 @@ def export(record, folder):
     out = [f"# {record.name}\n", "Summary: (write what you did and what you found)\n"]
     if wrong:
         out.append("**The record does not check out:**\n\n" + "".join(f"- {w}\n" for w in wrong))
+    out += [f"**{say_found(file)}**\n" for file in record.found()]
     for line in record.lines():
         try:
             entry = json.loads(line)
@@ -410,6 +457,8 @@ def export(record, folder):
             source = os.path.join(record.path, file) if file and re.match(r"^(sessions|shots)/[A-Za-z0-9._-]+$", file) else None
             if kind == "start":
                 out.append(f"## Recording started {entry['time']}\n")
+            elif kind == "found" and source and not file.endswith(".timing"):
+                out.append(f"### Added after a recording that did not end: {file}\n\n" + fenced(excerpt(source)))
             elif kind == "commands" and source:
                 out.append("### Commands\n\n" + fenced(excerpt(source)))
             elif kind == "terminal" and source:
@@ -474,13 +523,15 @@ def main(argv):
         # A recording ended while the Vault was locked is signed now, if nothing is wrong with it
         if not wrong and record.signature() is None:
             say_sealed(*record.seal())
-        for sentence in wrong:
+        found = record.found()
+        for sentence in wrong + [say_found(file) for file in found]:
             print(sentence)
         signature = record.signature() if record.lines() else None
         if signature is False:
             print(_("The signature does not match."))
         if not wrong and signature is not False:
-            print(_("{name} is as it was recorded.").format(name=record.name)
+            whole = _("{name} is as it was recorded, except what is named above.") if found else _("{name} is as it was recorded.")
+            print(whole.format(name=record.name)
                   + (" " + _("Signed.") if signature else " " + _("Not signed.")))
         return 1 if wrong or signature is False else 0
     if verb == "export" and len(rest) <= 2:

@@ -41,6 +41,9 @@ ame dev container shell         # a terminal in it
 ame dev container editor        # VSCodium on it, over SSH through podman; no port is opened
 ```
 
+The `devcontainer` program would ask containers.dev for Microsoft's list of Features reported as harmful. It is not asked, so
+no Feature is refused for being on that list: look at what a repository's Features are before you say yes.
+
 Before anything starts, you see what the files would run or reach on this computer, such as `initializeCommand` (it runs
 on your computer, not in the container), mounts and `runArgs`, and you say yes or no. The question comes back when a file
 changes, and when the image or a feature asks for more than the files did. It runs with rootless Podman, through the
@@ -60,10 +63,15 @@ ame dev ci --secret NPM_TOKEN   # a password of your vault named NPM_TOKEN, for 
 GitHub workflows run with [act](https://github.com/nektos/act), GitLab pipelines with gitlab-ci-local, in containers. The
 runner program sees the repository and nothing else of your home, and reaches the container engine only through a filter:
 no folder of this computer can be mounted into a job, no job can be privileged or use the computer's network. A secret
-goes into memory for that run, never onto a command line or the disk, after you said yes; the workflow you run can read it
-and send it anywhere. The first GitHub run downloads a runner image of about 600 MB; GitHub's own are about 17 GB, so a
-job may miss a tool there. act does not do `concurrency`, `permissions` or OpenID Connect, and says so. Docker actions
-and services work; anything that needs the Docker socket inside a job does not.
+goes into memory for that run and never onto a command line, after you said yes; the workflow you run can read it and send it
+anywhere. While a job runs, Podman holds what the job was given in its own database, and the job's container is removed when
+the run ends. `--secret` is for GitHub workflows only: gitlab-ci-local puts every variable on a command line, where other
+programs can read it, so it is refused with a GitLab pipeline. The first GitHub run downloads a runner image of about 600 MB; GitHub's own are about 17 GB, so a
+job may miss a tool there. act does not do `concurrency`, `permissions` or OpenID Connect, and says so.
+
+Services and actions that come as a ready image (`docker://`) work. No image is built: an action with a Dockerfile is refused,
+because a `RUN --network=host` line in it would put the build on this computer's network. Anything that needs the Docker
+socket inside a job does not work either.
 
 ## A name instead of a port
 

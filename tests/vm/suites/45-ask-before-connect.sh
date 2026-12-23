@@ -68,10 +68,16 @@ client() {
 }
 # reach SECONDS: one connection from the app, each in a scope of its own as GNOME starts them
 reach() { client "app-gnome-${APP}-${RANDOM}${RANDOM}.scope" curl -s -o /dev/null -m "${1:-60}" "http://${SERVER}:8000/"; }
+# What ame security settings does once it has written the switch: the shell watches nothing while it is off
+look() {
+    user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Connect \
+        --method org.amethystora.UI.Connect.Look >/dev/null 2>&1
+}
 turn() {
     "${CONFIG}" set CONNECT_ASK "$1" >/dev/null
     systemctl restart "${UNIT}"
     wait_for 30 test -S /run/amethystora-outbound/socket
+    look
 }
 records() { "${PROGRAM}" list 2>/dev/null; }
 # The test account's records, read as it
@@ -134,6 +140,32 @@ else
 fi
 if ! journalctl -u "${UNIT}" --no-pager | grep -q "${SERVER}"; then ok "no address in the journal"; else not_ok "an address is in the journal"; fi
 
+# --- A service that hangs -----------------------------------------------------------------------------------------
+restarts="$(systemctl show -P NRestarts "${UNIT}")"
+# The reliability review's check: stopped as it sleeps, the account's `curl -m 20` must still get through
+systemctl kill -s STOP "${UNIT}"
+start=${SECONDS}
+if reach 20; then
+    ok "the service stopped in its tracks: the connection goes through ($((SECONDS - start)) s)"
+else
+    not_ok "a stopped service held the connection: curl timed out after $((SECONDS - start)) s"
+fi
+systemctl kill -s CONT "${UNIT}" 2>/dev/null
+restarted() { [[ "$(systemctl show -P NRestarts "${UNIT}")" -gt "${restarts}" ]] && systemctl is-active --quiet "${UNIT}"; }
+if wait_for 60 restarted; then ok "the watchdog ended it and it started again"; else not_ok "the watchdog did not end a hung service"; fi
+if ! coredumpctl list --no-legend --no-pager "${PROGRAM}" >/dev/null 2>&1; then ok "with no core dump"; else not_ok "it left a core dump"; fi
+
+# --- Many at once -------------------------------------------------------------------------------------------------
+# The performance review's case: 300 containers' control groups, and 500 connections at once. Nothing listens on port
+# 9, so each is refused as soon as it has its verdict: the time for all of them is the worst wait
+groups="/sys/fs/cgroup/user.slice/user-${UID_TEST}.slice/user@${UID_TEST}.service"
+for i in $(seq 300); do mkdir "${groups}/vmlab-burst-${i}"; done
+start="$(date +%s%3N)"
+client "app-gnome-${APP}-${RANDOM}${RANDOM}.scope" bash -c 'for i in $(seq 500); do (exec 3<>"/dev/tcp/$1/9") 2>/dev/null & done; wait' _ "${SERVER}"
+took=$(($(date +%s%3N) - start))
+for i in $(seq 300); do rmdir "${groups}/vmlab-burst-${i}"; done
+if ((took < 10000)); then ok "500 connections at once among 300 control groups: the last after ${took} ms"; else not_ok "500 connections at once took ${took} ms"; fi
+
 # --- Ask ----------------------------------------------------------------------------------------------------------
 forget_all() { SUDO_UID="${UID_TEST}" "${PROGRAM}" forget --all; }
 ev() {
@@ -175,6 +207,13 @@ again() {
     wait_for 30 connected
 }
 if wait_for 30 connected; then ok "the shell listens"; else not_ok "the shell did not connect"; finish; fi
+"${CONFIG}" set CONNECT_ASK off >/dev/null
+systemctl restart "${UNIT}"
+look
+held_off() { [[ "$(ev "[${module}.state().watching, ${module}.state().signals, ${module}.state().connected].join()")" == false,false,false ]]; }
+if wait_for 15 held_off; then ok "off: the shell holds no watch, no signal and no connection"; else not_ok "off left the shell $(ev "JSON.stringify(${module}.state())")"; fi
+turn ask
+if wait_for 30 connected; then ok "turned on again, it listens at once"; else not_ok "the shell did not come back"; fi
 
 start=${SECONDS}
 reach 60 &
@@ -195,6 +234,12 @@ wait_for 10 asked
 answer block
 if ! wait "${held}" && ((SECONDS - start < 25)); then ok "Block refuses it"; else not_ok "a blocked connection went through, or hung"; fi
 if ! reach 5; then ok "and refuses the next one without asking"; else not_ok "the next connection of a blocked app went through"; fi
+rule="$(mine | jq -r '.rules[0].key')"
+if printf '%s\n' "${rule}" | SUDO_UID="${UID_TEST}" "${PROGRAM}" forget - && mine | jq -e '.rules == []' >/dev/null; then
+    ok "an answer is taken back with its key on the input"
+else
+    not_ok "forget - did not take the answer back" "$(mine | jq -c .rules)"
+fi
 
 # A hundred while the card shows: every one passes or is answered, none is lost
 again
@@ -247,5 +292,15 @@ if ! nft list table inet amethystora-outbound >/dev/null 2>&1 && ! pgrep -f "${P
     ok "off again: nothing left"
 else
     not_ok "off left the table or the process"
+fi
+left() { find /var/lib/amethystora/outbound -type f 2>/dev/null; }
+if [[ -z "$(left)" ]]; then ok "off deletes every record and answer"; else not_ok "off left what was kept" "$(left)"; fi
+# Switched off while the service was not running: the skipped start at the next boot deletes it too
+install -D -m 0600 /dev/null /var/lib/amethystora/outbound/records/"${UID_TEST}".json
+systemctl restart "${UNIT}" 2>/dev/null
+if wait_for 20 sh -c '[ -z "$(find /var/lib/amethystora/outbound -type f)" ]'; then
+    ok "a skipped start deletes it as well"
+else
+    not_ok "a skipped start left the records" "$(left)"
 fi
 finish

@@ -1178,12 +1178,19 @@ pub async fn ask_connect() -> AskConnect {
     parse_ask_connect(&process::run(OUTBOUND, &["list"]).await.stdout)
 }
 
+/// What pkexec is given to take a rule away: the key on the input, since pkexec writes its arguments to the journal
+fn forget_call(key: &str) -> ([&'static str; 3], String) {
+    ([OUTBOUND, "forget", "-"], format!("{key}\n"))
+}
+
 /// Takes one rule and its records away, which asks for an administrator's password. Only a rule the list names.
 pub async fn forget_connect_rule(key: &str) -> RuleOutcome {
     if key.starts_with('-') || !ask_connect().await.rules.iter().any(|rule| rule.key == key) {
         return RuleOutcome::Error(t!("That answer is no longer there."));
     }
-    let output = run_for(PKEXEC, &[OUTBOUND, "forget", key], 600).await;
+    let (args, input) = forget_call(key);
+    let options = Options { timeout: Duration::from_secs(600), stdin: Some(input), ..Default::default() };
+    let output = process::run_with(PKEXEC, &args, options).await;
     match output.code {
         0 => RuleOutcome::Allowed,
         // pkexec: 126 when the password was not given, 127 when it was refused
@@ -1703,6 +1710,13 @@ pub async fn set_network(list: &[App], id: &str, allow: bool) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rule_is_taken_away_without_its_key_on_the_command_line() {
+        let (args, input) = super::forget_call("app:org.x:/var/home/ana/bin/x");
+        assert_eq!(args, [super::OUTBOUND, "forget", "-"]);
+        assert_eq!(input, "app:org.x:/var/home/ana/bin/x\n");
+    }
+
     use super::*;
 
     #[test]

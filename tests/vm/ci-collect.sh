@@ -8,7 +8,7 @@ vm="${VMLAB_VOLUME:-${RUNNER_TEMP}/vm}"
 out="${RUNNER_TEMP}/runs"
 mkdir -p "${out}"
 if [[ -d "${vm}/runs" ]]; then
-    sudo tar -C "${vm}/runs" --exclude='./last*' -cf - . | tar -xf - -C "${out}"
+    sudo tar -C "${vm}/runs" --exclude='./last*' --exclude='*.usb' -cf - . | tar -xf - -C "${out}"
 fi
 if [[ -d "${vm}/vms" ]]; then
     mkdir -p "${out}/vms"
