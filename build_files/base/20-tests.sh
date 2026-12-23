@@ -528,7 +528,7 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 8 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
@@ -6291,7 +6291,7 @@ grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/sha
     done
 bash /ctx/build_files/shared/test-dev-services.sh
 # The developer image's commands (dev-security): on this image each of them answers with one line that names that image
-for recipe in share names name ci; do
+for recipe in share names name container ci; do
     grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
 done
 bash /ctx/build_files/shared/test-gpu-compute.sh

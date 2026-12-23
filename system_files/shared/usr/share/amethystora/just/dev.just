@@ -64,6 +64,15 @@ name *ARGS:
         *) echo "usage: ame dev name NAME PORT | ame dev name remove NAME"; exit 64 ;;
     esac
 
+# Work in a repository's devcontainer (VERB: up, shell, editor; FOLDER, this one without it). What the files would run or reach on this computer is shown and asked before anything starts
+[no-cd]
+[positional-arguments]
+container *ARGS:
+    #!/usr/bin/bash
+    set -euo pipefail
+    [[ -x /usr/libexec/amethystora-dev-project ]] || exec /usr/libexec/amethystora-dx-only "ame dev container"
+    exec /usr/libexec/amethystora-dev-project container "$@"
+
 # Run this repository's CI here, in containers: its GitHub workflow or GitLab pipeline. [WORKFLOW] [JOB], --secret NAME to give it a password of the vault for this run, --gitlab for the GitLab one
 [no-cd]
 [positional-arguments]

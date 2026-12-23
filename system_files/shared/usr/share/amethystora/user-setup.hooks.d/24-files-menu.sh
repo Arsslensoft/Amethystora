@@ -15,7 +15,7 @@ source /usr/lib/amethystora/setup-services/libsetup.sh
 
 command -v jq >/dev/null || exit 0
 
-version-script files-menu user 7 || exit 0
+version-script files-menu user 8 || exit 0
 
 set -uo pipefail
 
@@ -141,6 +141,12 @@ entry "${SCRIPTS}/$(entry_name "$(gettext "Send to nearby")" "Send to nearby")" 
 # Translators: an entry of Files' Scripts menu, which opens the share sheet on the files picked: the phone, a nearby computer,
 # the TV, mail, to anyone (three words), a QR code, a copy and a folder, those that work now first (R9-05)
 entry "${SCRIPTS}/$(entry_name "$(gettext "Share")" "Share")" amethystora-share
+
+# Developer image: the folder picked, in the devcontainer its files describe. What it would run is shown and asked first
+if [[ -x /usr/libexec/amethystora-dev-project ]]; then
+    # Translators: an entry of Files' Scripts menu (developer image), which starts the dev container a folder describes and opens a terminal in it
+    entry "${SCRIPTS}/$(entry_name "$(gettext "Open in its container")" "Open in its container")" /usr/libexec/amethystora-dev-container-open
+fi
 
 # The list, written whole beside a copy, so that a file cut short never loses it
 mkdir -p -- "${STATE%/*}"
