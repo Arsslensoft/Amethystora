@@ -17,6 +17,7 @@ IMPORTANT_PACKAGES_DX=(
     ltrace
     perf
     qemu
+    rr
     strace
     valgrind
     wireshark

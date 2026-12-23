@@ -51,6 +51,7 @@ FEDORA_PACKAGES=(
     qemu-system-x86-core
     qemu-user-binfmt
     qemu-user-static
+    rr
     strace
     sysprof
     incus

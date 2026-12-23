@@ -137,3 +137,4 @@ keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
 run an ubuntu vm without libvirt	manual/dev-tools#another-system-in-one-line|knowledge/dev#another-system-in-a-virtual-machine-developer-image|ame/dev/vm
 remove the tools container it downloaded	manual/dev-tools#what-is-fetched-and-taking-it-away|knowledge/dev#programs-fetched-on-first-use|ame/dev/tools
+step backwards through a crash with a time travel debugger	manual/dev-tools#step-backwards-through-a-bug|knowledge/dev#step-backwards-through-a-bug-developer-image|ame/dev/record|ame/dev/replay

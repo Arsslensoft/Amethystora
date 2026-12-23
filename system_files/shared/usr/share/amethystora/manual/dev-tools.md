@@ -29,6 +29,25 @@ For Windows, bring the installer yourself; nothing is fetched from Microsoft:
 ame dev vm new windows --iso ~/Downloads/Win11.iso
 ```
 
+## Step backwards through a bug
+
+`ame dev record` runs a program once and keeps everything that happened; `ame dev replay` plays that same run again in
+gdb, forwards and backwards (`reverse-continue`, `reverse-step`), as often as you like. A bug that happens one time in a
+hundred only has to happen once.
+
+```bash
+ame dev record -- ./app --port 8080
+ame dev replay
+```
+
+It uses [rr](https://rr-project.org). It does not work everywhere, and the command says so before it starts:
+
+- **An AMD processor with Secure Boot on**: rr needs a processor feature turned off, which the locked-down kernel refuses.
+- **The strict kernel settings** (`ame security kernel strict`): they refuse debuggers.
+
+A recording holds the program's memory and everything it read, passwords and keys included. It stays in
+`~/.local/share/rr`, readable by you; delete it when you are done.
+
 ## What is fetched, and taking it away
 
 What a feature needs and the image does not hold is downloaded the first time, only after you say yes, and checked

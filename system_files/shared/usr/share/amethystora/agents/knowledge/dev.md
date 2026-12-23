@@ -50,3 +50,10 @@ pinned digest or checksum, or the project's signature for its own tools containe
 tools remove NAME` takes one away. "Nobody can be asked here" means it was started without a terminal: the person runs
 `ame dev tools fetch NAME` in one.
 
+## Step backwards through a bug (developer image)
+
+`ame dev record -- CMD` records one run with rr; `ame dev replay [TRACE]` replays it in gdb, where `reverse-continue`,
+`reverse-step` and watchpoints work backwards. Both are the person's to run (hand over with `run`). It refuses, saying why,
+on an AMD processor while Secure Boot is on (lockdown) and under `ame security kernel strict`. The trace holds the
+program's memory: never read it or upload it.
+
