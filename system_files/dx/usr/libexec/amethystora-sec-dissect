@@ -13,6 +13,9 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import bounded, entry  # noqa: E402
+
 _ = gettext.translation("amethystora", fallback=True).gettext
 RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
 DEV_TOOLS = os.environ.get("AMETHYSTORA_DEV_TOOLS", "/usr/libexec/amethystora-dev-tools")
@@ -26,10 +29,9 @@ def printable(text):
 
 
 def look(path, *command):
-    """A tool of the image, in the closed run: no network, the file read-only, nothing of the home"""
-    done = subprocess.run([RUN, "--quiet", "--ro", path, "--", *command, path], stdin=subprocess.DEVNULL, capture_output=True,
-                          text=True, errors="replace", timeout=180, check=False)
-    return done.stdout if done.returncode == 0 else ""
+    """A tool of the image, in the closed run: no network, the file read-only, an empty folder, nothing of the home"""
+    status, out = bounded([RUN, "--quiet", "--empty", "--ro", path, "--", *command, path], 180)
+    return out if status == 0 else ""
 
 
 def main(argv):
@@ -71,7 +73,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (KeyboardInterrupt, subprocess.TimeoutExpired):
-        sys.exit(130)
+    sys.exit(entry(main, sys.argv[1:]))

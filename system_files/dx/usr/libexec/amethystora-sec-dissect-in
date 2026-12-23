@@ -120,8 +120,12 @@ def addresses(path):
     if zipfile.is_zipfile(path):
         try:
             with zipfile.ZipFile(path) as bundle:
+                # Of what the members unpack to, together: a small file can name 200 of 4 MiB each. (zipfile reads no more
+                # of a member than the size it states.)
+                left = SCAN
                 for info in bundle.infolist()[:200]:
-                    if info.file_size <= 4 << 20:
+                    if info.file_size <= min(4 << 20, left):
+                        left -= info.file_size
                         found += [m.group().decode("latin-1") for m in URL.finditer(bundle.read(info))]
         except Exception:
             pass

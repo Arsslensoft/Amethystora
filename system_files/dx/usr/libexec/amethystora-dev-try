@@ -9,8 +9,8 @@ everything after that is in the closed run: the clone writable, your keys hidden
     amethystora-dev-try list
     amethystora-dev-try end [ID|--all]                     delete the clone and what it fetched
 
-AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS and AMETHYSTORA_TRY_REMOTE (the address git fetches in place of the one in the URL)
-are for build_files/shared/test-closed-helpers.sh."""
+AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS, AMETHYSTORA_DEV_LIB and AMETHYSTORA_TRY_REMOTE (the address git fetches in place
+of the one in the URL) are for build_files/shared/test-closed-helpers.sh."""
 
 import gettext
 import json
@@ -22,6 +22,9 @@ import stat
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import entry  # noqa: E402
 
 _ = gettext.translation("amethystora", fallback=True).gettext
 RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
@@ -75,15 +78,21 @@ def fetch(url):
     clone = os.path.join(top, "repo")
     os.makedirs(clone, mode=0o700)
     print(_("Fetching it into a folder of its own, with your own git login. Nothing in it is run."))
-    done = (git(clone, "init", "--quiet", "--template=", "--initial-branch=base") == 0
-            and git(clone, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--depth=50", "--", remote, f"+{ref}:refs/heads/try") == 0
-            and git(clone, "remote", "add", "origin", repository) == 0
-            and git(clone, "checkout", "--quiet", "try") == 0)
-    if not done:
-        remove(top)
-        fail(_("It could not be fetched."))
-    with open(os.path.join(top, "about.json"), "x", encoding="utf-8") as handle:
-        json.dump({"url": url, "made": int(time.time())}, handle)
+    # Half a clone is not left behind, however the fetch ends: it would have no address, and `run` would ask which
+    complete = False
+    try:
+        done = (git(clone, "init", "--quiet", "--template=", "--initial-branch=base") == 0
+                and git(clone, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--depth=50", "--", remote, f"+{ref}:refs/heads/try") == 0
+                and git(clone, "remote", "add", "origin", repository) == 0
+                and git(clone, "checkout", "--quiet", "try") == 0)
+        if not done:
+            fail(_("It could not be fetched."))
+        with open(os.path.join(top, "about.json"), "x", encoding="utf-8") as handle:
+            json.dump({"url": url, "made": int(time.time())}, handle)
+        complete = True
+    finally:
+        if not complete:
+            remove(top)
     print()
     subprocess.run([TOOLS, "closed", "inspect", clone], check=False)
     print()
@@ -193,7 +202,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except KeyboardInterrupt:
-        sys.exit(130)
+    sys.exit(entry(main, sys.argv[1:]))
