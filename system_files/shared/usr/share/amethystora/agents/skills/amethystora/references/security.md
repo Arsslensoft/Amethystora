@@ -95,3 +95,13 @@ are the user's. Read the state of the pools and of the system's disks with
 `/usr/libexec/amethystora-raid status --json`, which needs no root. Never edit `/boot/grub2/custom.cfg`
 between its `amethystora-raid` markers, the boot entries, `/etc/crypttab` or the `md-boot` array by
 hand.
+
+## Evidence and careful opening
+
+`ame apps open-safely FILE` opens a file in its app with no network, no home folder and a read-only copy.
+`ame security advisories` (ADVISORIES, off) says which Fedora packages are older than a security fix; suggest
+it when asked whether the computer has known holes, and never claim packages Fedora did not build are safe.
+The developer image adds `ame security record` (a tamper-evident record of work), `ame security
+while-away` and `ame dev audit`. `ame security freeze` and `ame security erase` are the user's to run: they
+read every account or destroy a drive, and the agent's tools refuse them. Never run their helpers, and
+never choose the drive or type what `erase` asks.

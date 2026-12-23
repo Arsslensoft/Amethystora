@@ -285,6 +285,14 @@ if [[ -x /usr/libexec/amethystora-plugin-host ]]; then
         | map(tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' 2>/dev/null)
 fi
 
+# ame security record's time-stamp server (developer image): none until the account chooses one
+STAMP_FILE="${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}/amethystora/record/timestamp-server"
+if [[ -x /usr/libexec/amethystora-evidence-record && -s "${STAMP_FILE}" ]]; then
+    row record-timestamp on "$(gettext "Time stamps of your records")" \
+        "$(gettext "When a recording ends, the hash of its record, and nothing else, goes to the time-stamp server you chose.")" \
+        "ame security record timestamp off" "$(/usr/libexec/amethystora-security-text --max 200 "$(head -c 2000 "${STAMP_FILE}")")"
+fi
+
 # The developer image's ame dev audit: OSV's lists, fetched when it is run, or weekly once asked for
 if [[ -x /usr/libexec/amethystora-dev-audit ]]; then
     if systemctl --user is-enabled --quiet amethystora-audit-lists.timer 2>/dev/null; then AUDIT=on; else AUDIT=off; fi

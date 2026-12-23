@@ -135,3 +135,6 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+how do I open a suspicious pdf without it reaching the network	manual/security-tools#open-a-file-safely|ame/apps/open-safely
+does my computer have packages with known security holes	manual/security-tools#know-which-software-has-a-known-hole|ame/security/advisories|setting/advisories
+how do I wipe a usb drive before selling it	manual/evidence#erase-a-drive-for-good|ame/security/erase
