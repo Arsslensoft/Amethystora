@@ -133,4 +133,15 @@ done
 # image at hand): then this line becomes [[ "$UNEXPECTED" == 0 ]]
 [[ "$UNEXPECTED" == 0 ]] || echo "::warning::01-tests-dx.sh: the list of privileged programs is not complete"
 
+# Running code that is not trusted (ame dev run-closed and what is built on it): the programs it needs, its helpers,
+# and the run itself where the build gives namespaces (tests/vm/suites/77-closed-run.sh runs it under SELinux)
+for program in pasta tc bwrap strace tshark editcap; do
+    command -v "${program}" >/dev/null || { echo "Missing program: ${program}"; exit 1; }
+done
+for helper in closed-run dev-run-closed dev-try dev-slow dev-install-guard dev-https sec-capture sec-watch-run sec-inspect sec-dissect sec-dissect-in; do
+    test -x "/usr/libexec/amethystora-${helper}"
+done
+bash /ctx/build_files/shared/test-closed-helpers.sh
+bash /ctx/build_files/shared/test-closed-run.sh
+
 echo "::endgroup::"
