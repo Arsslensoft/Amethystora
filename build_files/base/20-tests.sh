@@ -2885,6 +2885,8 @@ NODE=(env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stag
 # opens it.
 "${NODE[@]}" /ctx/build_files/shared/check-manual.js
 "${NODE[@]}" /ctx/build_files/shared/check-manual.js /ctx/system_files/shared/usr/share/amethystora/manual
+# Every command is in the manual and in what the agent reads, and so is every security key and `state` topic
+/usr/bin/python3 -I /ctx/build_files/shared/check-documented.py /ctx
 # The top bar's peek leaves the way up to a screen above open
 "${NODE[@]}" /ctx/build_files/shared/test-bars-edge.mjs
 # The dock and the glass are made again once the screens have settled, and only if they really changed: a burst of
