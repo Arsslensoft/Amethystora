@@ -2485,7 +2485,7 @@ freeze *ARGS:
     case "${1:-}" in
         list) sudo "${FREEZE}" list ;;
         show)
-            id="${2:-$(sudo "${FREEZE}" list | tail -n 1)}"
+            id="${2:-$(sudo "${FREEZE}" list | tail -n 1 | cut -d' ' -f1)}"
             [[ -n "${id}" ]] || { echo "$(gettext "Nothing has been frozen yet.")"; exit 0; }
             sudo "${FREEZE}" show "${id}"
             ;;
