@@ -1,11 +1,14 @@
-//! What is kept for each account: the rules it answered, and the first connection of each app to each host. One file
-//! per account in a folder only root can read, written whole and moved into place; an address or a name is never
-//! written anywhere else, and a record is dropped after 30 days.
+//! What is kept for each account: the rules it answered (rules/UID.json), and the first connection of each app to each
+//! host (records/UID.json), in folders only root can read, written whole and moved into place. An address or a name is
+//! never written anywhere else. A record is dropped after 30 days: by the service while it runs, and by
+//! systemd-tmpfiles (usr/lib/tmpfiles.d/amethystora-outbound.conf) when it does not. Switched off, both go (`tidy`), and
+//! so does what belongs to an account that no longer exists; each file says whose it is, so that the next holder of an
+//! account number reads none of it.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -64,8 +67,9 @@ impl Account {
     #[allow(clippy::too_many_arguments)]
     pub fn note(&mut self, now: u64, key: &str, name: &str, host: &str, port: u16, udp: bool, outcome: &str) -> bool {
         if let Some(record) = self.records.iter_mut().find(|r| r.key == key && r.host == host && r.port == port && r.udp == udp) {
+            // Written again on a new day too: the file's age is what ages it while nothing runs
+            let changed = record.outcome != outcome || record.last / 86400 != now / 86400;
             record.last = now;
-            let changed = record.outcome != outcome;
             record.outcome = outcome.into();
             return changed;
         }
@@ -101,41 +105,112 @@ fn app_of(key: &str) -> Option<&str> {
     key.strip_prefix("app:")?.split(':').next()
 }
 
+/// Whose an account number is now
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Whose {
+    Named(String),
+    Nobody,
+    /// It could not be asked: nothing is taken away for that
+    Unknown,
+}
+
+pub fn whose(uid: u32) -> Whose {
+    let mut buffer = vec![0u8; 16 << 10];
+    // SAFETY: plain data
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: the entry, the buffer with its length and the result are locals
+    let failed = unsafe { libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr().cast(), buffer.len(), &mut found) };
+    match failed {
+        0 if found.is_null() => Whose::Nobody,
+        // SAFETY: found, so the name is a C string in the buffer
+        0 => Whose::Named(unsafe { std::ffi::CStr::from_ptr(entry.pw_name) }.to_string_lossy().into_owned()),
+        _ => Whose::Unknown,
+    }
+}
+
+const RECORDS: &str = "records";
+const RULES: &str = "rules";
+
+/// One of an account's two files
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    /// The account's name when it was written
+    account: String,
+    rules: Vec<Rule>,
+    records: Vec<Record>,
+}
+
+/// Whether what was written for `stored` is not for who holds the number now
+fn another(now: &Whose, stored: &str) -> bool {
+    match now {
+        Whose::Named(name) => !stored.is_empty() && stored != name,
+        Whose::Nobody => true,
+        Whose::Unknown => false,
+    }
+}
+
+fn open(path: &Path) -> io::Result<Vec<u8>> {
+    let mut words = Vec::new();
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?.take(LARGEST).read_to_end(&mut words)?;
+    Ok(words)
+}
+
 pub struct Store {
     folder: PathBuf,
     accounts: HashMap<u32, Account>,
     dirty: HashSet<u32>,
+    /// Asks who holds an account number; a test stands in for it
+    pub whose: fn(u32) -> Whose,
 }
 
 impl Store {
     pub fn new(folder: PathBuf) -> Store {
-        Store { folder, accounts: HashMap::new(), dirty: HashSet::new() }
+        Store { folder, accounts: HashMap::new(), dirty: HashSet::new(), whose }
     }
 
-    fn path(&self, uid: u32) -> PathBuf {
-        self.folder.join(format!("{uid}.json"))
+    fn path(&self, kind: &str, uid: u32) -> PathBuf {
+        self.folder.join(kind).join(format!("{uid}.json"))
     }
 
-    /// The account's data, read from its file the first time. A file that cannot be read whole is set aside rather
-    /// than written over, so that what was blocked can be looked at.
+    /// One file of the account's. A file that cannot be read whole is set aside rather than written over, so that what
+    /// was blocked can be looked at; one that was another's is taken away.
+    fn read(&self, kind: &str, uid: u32, now: &Whose) -> Kept {
+        let path = self.path(kind, uid);
+        let Ok(words) = open(&path) else { return Kept::default() };
+        match serde_json::from_slice::<Kept>(&words) {
+            Ok(kept) if another(now, &kept.account) => {
+                let _ = std::fs::remove_file(&path);
+                Kept::default()
+            }
+            Ok(kept) => kept,
+            Err(_) => {
+                eprintln!("The {kind} of account {uid} could not be read and are set aside");
+                let _ = std::fs::rename(&path, path.with_extension("json.bad"));
+                Kept::default()
+            }
+        }
+    }
+
+    /// The account's data, read from its files the first time
     pub fn account(&mut self, uid: u32, now: u64) -> &mut Account {
-        let path = self.path(uid);
-        self.accounts.entry(uid).or_insert_with(|| {
-            let mut words = Vec::new();
-            let read = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&path).and_then(|f| f.take(LARGEST).read_to_end(&mut words));
-            let mut account = match read {
-                Ok(_) => serde_json::from_slice::<Account>(&words).unwrap_or_else(|_| {
-                    eprintln!("The rules of account {uid} could not be read; they are set aside and it is asked again");
-                    let _ = std::fs::rename(&path, path.with_extension("json.bad"));
-                    Account::default()
-                }),
-                Err(_) => Account::default(),
-            };
+        if !self.accounts.contains_key(&uid) {
+            let holder = (self.whose)(uid);
+            let mut account = Account { rules: self.read(RULES, uid, &holder).rules, records: self.read(RECORDS, uid, &holder).records };
             account.expire(now);
             account.records.truncate(MOST_RECORDS);
             account.rules.truncate(MOST_RULES);
-            account
-        })
+            self.accounts.insert(uid, account);
+        }
+        self.accounts.entry(uid).or_default()
+    }
+
+    /// Forgets what is held in memory of an account, once it is written: the next look reads the files and checks whose
+    /// they are
+    pub fn reload(&mut self, uid: u32) {
+        self.save();
+        self.accounts.remove(&uid);
     }
 
     pub fn changed(&mut self, uid: u32) {
@@ -156,15 +231,60 @@ impl Store {
 
     fn write(&self, uid: u32) -> io::Result<()> {
         let Some(account) = self.accounts.get(&uid) else { return Ok(()) };
-        std::fs::create_dir_all(&self.folder)?;
-        std::fs::set_permissions(&self.folder, std::fs::Permissions::from_mode(0o700))?;
-        let temporary = self.folder.join(format!(".{uid}.tmp"));
+        let holder = (self.whose)(uid);
+        let name = match &holder {
+            Whose::Named(name) => name.clone(),
+            _ => String::new(),
+        };
+        // Nothing is kept for a number nobody holds, and an empty file is no file
+        let gone = holder == Whose::Nobody;
+        let records = Kept { account: name.clone(), records: account.records.clone(), ..Kept::default() };
+        self.put(RECORDS, uid, (!gone && !records.records.is_empty()).then_some(&records))?;
+        let rules = Kept { account: name, rules: account.rules.clone(), ..Kept::default() };
+        self.put(RULES, uid, (!gone && !rules.rules.is_empty()).then_some(&rules))
+    }
+
+    fn put(&self, kind: &str, uid: u32, kept: Option<&Kept>) -> io::Result<()> {
+        let path = self.path(kind, uid);
+        let Some(kept) = kept else {
+            return match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            };
+        };
+        let folder = self.folder.join(kind);
+        std::fs::create_dir_all(&folder)?;
+        for private in [&self.folder, &folder] {
+            std::fs::set_permissions(private, std::fs::Permissions::from_mode(0o700))?;
+        }
+        let temporary = folder.join(format!(".{uid}.tmp"));
         let _ = std::fs::remove_file(&temporary);
         let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
-        file.write_all(&serde_json::to_vec(account).map_err(io::Error::other)?)?;
+        file.write_all(&serde_json::to_vec(kept).map_err(io::Error::other)?)?;
         file.sync_all()?;
-        std::fs::rename(&temporary, self.path(uid))?;
-        std::fs::File::open(&self.folder)?.sync_all()
+        std::fs::rename(&temporary, path)?;
+        std::fs::File::open(&folder)?.sync_all()
+    }
+
+    /// Takes away what is not to be kept: everything when switched off (`off`), and always what belongs to an account
+    /// number nobody holds, or somebody else does now
+    pub fn tidy(&self, off: bool) {
+        for kind in [RECORDS, RULES] {
+            let Ok(list) = std::fs::read_dir(self.folder.join(kind)) else { continue };
+            for entry in list.flatten() {
+                let path = entry.path();
+                // UID.json, UID.json.bad or .UID.tmp
+                let uid = entry.file_name().to_str().and_then(|n| n.trim_start_matches('.').split('.').next()?.parse::<u32>().ok());
+                let take = off
+                    || uid.is_none_or(|uid| {
+                        let stored = open(&path).ok().and_then(|words| serde_json::from_slice::<Kept>(&words).ok()).map(|k| k.account);
+                        another(&(self.whose)(uid), stored.as_deref().unwrap_or_default())
+                    });
+                if take && let Err(error) = std::fs::remove_file(&path) {
+                    eprintln!("A file of {kind} could not be taken away: {error}");
+                }
+            }
+        }
     }
 }
 
@@ -203,20 +323,89 @@ mod tests {
         assert!(account.records.is_empty());
     }
 
+    fn named(_: u32) -> Whose {
+        Whose::Named("ana".into())
+    }
+
+    fn kept(folder: &Path, whose: fn(u32) -> Whose) -> Store {
+        let mut store = Store::new(folder.to_path_buf());
+        store.whose = whose;
+        store
+    }
+
+    /// An account with one answer and one record, saved
+    fn saved(folder: &Path) {
+        let mut store = kept(folder, named);
+        let account = store.account(1000, 0);
+        account.set_rule("flatpak:org.x", "X", false);
+        account.note(0, "flatpak:org.x", "X", "private.example", 443, false, "blocked");
+        store.changed(1000);
+        store.save();
+    }
+
+    fn there(folder: &Path) -> (bool, bool) {
+        (folder.join("records/1000.json").exists(), folder.join("rules/1000.json").exists())
+    }
+
+    #[test]
+    fn switched_off_nothing_of_it_stays() {
+        let folder = folder("off");
+        saved(&folder);
+        std::fs::write(folder.join("records/.1000.tmp"), "half").unwrap();
+        kept(&folder, named).tidy(false);
+        assert_eq!(there(&folder), (true, true), "on, it is kept");
+        kept(&folder, named).tidy(true);
+        assert_eq!(there(&folder), (false, false));
+        assert_eq!(std::fs::read_dir(folder.join("records")).unwrap().count(), 0);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_next_holder_of_an_account_number_reads_none_of_it() {
+        let folder = folder("gone");
+        saved(&folder);
+        kept(&folder, |_| Whose::Unknown).tidy(false);
+        assert_eq!(there(&folder), (true, true), "not knowing takes nothing away");
+        kept(&folder, |_| Whose::Nobody).tidy(false);
+        assert_eq!(there(&folder), (false, false), "a deleted account's");
+
+        saved(&folder);
+        let mut store = kept(&folder, |_| Whose::Named("ben".into()));
+        let account = store.account(1000, 0);
+        assert!(account.records.is_empty() && account.rules.is_empty(), "the next account reads none of it");
+        assert_eq!(there(&folder), (false, false));
+
+        saved(&folder);
+        kept(&folder, |_| Whose::Named("ben".into())).tidy(false);
+        assert_eq!(there(&folder), (false, false));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_record_seen_again_on_another_day_is_written_again() {
+        let mut account = Account::default();
+        assert!(account.note(10, "k", "K", "h", 443, false, "seen"));
+        assert!(!account.note(20, "k", "K", "h", 443, false, "seen"));
+        assert!(account.note(86400 + 10, "k", "K", "h", 443, false, "seen"));
+    }
+
+    #[test]
+    fn whose_an_account_number_is() {
+        assert!(matches!(whose(0), Whose::Named(name) if name == "root"));
+        assert_eq!(whose(3_999_999_999), Whose::Nobody);
+    }
+
     #[test]
     fn saved_privately_and_a_broken_file_is_set_aside() {
         let folder = folder("save");
-        let mut store = Store::new(folder.clone());
-        store.account(1000, 0).set_rule("flatpak:org.x", "X", false);
-        store.changed(1000);
-        store.save();
-        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!((mode(&folder), mode(&folder.join("1000.json"))), (0o700, 0o600));
-        assert_eq!(Store::new(folder.clone()).account(1000, 0).rule("flatpak:org.x"), Some(false));
+        saved(&folder);
+        let mode = |p: &str| std::fs::metadata(folder.join(p)).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(""), mode("rules"), mode("rules/1000.json"), mode("records/1000.json")), (0o700, 0o700, 0o600, 0o600));
+        assert_eq!(kept(&folder, named).account(1000, 0).rule("flatpak:org.x"), Some(false));
 
-        std::fs::write(folder.join("1000.json"), "{\"rules\":[{\"ke").unwrap();
-        assert_eq!(Store::new(folder.clone()).account(1000, 0).rule("flatpak:org.x"), None);
-        assert!(folder.join("1000.json.bad").exists());
+        std::fs::write(folder.join("rules/1000.json"), "{\"rules\":[{\"ke").unwrap();
+        assert_eq!(kept(&folder, named).account(1000, 0).rule("flatpak:org.x"), None);
+        assert!(folder.join("rules/1000.json.bad").exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

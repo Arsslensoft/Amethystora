@@ -32,6 +32,45 @@ grep -qx 'RestrictAddressFamilies=AF_UNIX AF_NETLINK' "${UNIT}" || fail "the uni
 grep -qx 'IPAddressDeny=any' "${UNIT}" || fail "the unit may reach the network"
 ! grep -q '^\(Timer\|OnCalendar\|OnUnitActiveSec\)' "${UNIT}" || fail "a timer"
 
+# A hung service is ended, its table goes with it, and it leaves no dump of what it held in memory
+for line in 'WatchdogSec=10' 'WatchdogSignal=SIGKILL' 'LimitCORE=0' 'Restart=on-failure' \
+    'ExecStopPost=-/usr/libexec/amethystora-outbound tidy'; do
+    grep -qxF "${line}" "${UNIT}" || fail "the unit has no ${line}"
+done
+grep -q '^ExecStopPost=.*nft delete table inet amethystora-outbound' "${UNIT}" || fail "a stop leaves the table"
+
+# A key never goes to sudo as an argument, which sudo writes to the journal
+JUST="${ROOT}/usr/share/amethystora/just/security.just"
+grep -qF 'sudo "${program}" forget -' "${JUST}" || fail "forget does not give the key on the input"
+! grep -qF 'forget "${key}"' "${JUST}" || fail "forget gives the key as an argument"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+if command -v just >/dev/null && command -v gettext.sh >/dev/null; then
+    mkdir "${WORK}/bin"
+    printf '#!/usr/bin/bash\nprintf "%%s\\n" "$*" >"%s/args"\ncat >"%s/input"\n' "${WORK}" "${WORK}" >"${WORK}/bin/sudo"
+    chmod +x "${WORK}/bin/sudo"
+    PATH="${WORK}/bin:${PATH}" just --justfile "${JUST}" ask-before-connect forget app:org.x:/var/home/ana/x >/dev/null ||
+        fail "the recipe's forget failed"
+    [[ "$(<"${WORK}/args")" == "/usr/libexec/amethystora-outbound forget -" ]] || fail "sudo was given: $(<"${WORK}/args")"
+    [[ "$(<"${WORK}/input")" == app:org.x:/var/home/ana/x ]] || fail "the key did not come on the input"
+fi
+
+# Records age while nothing runs, by systemd's own cleaning; the answers stay
+if command -v systemd-tmpfiles >/dev/null; then
+    mkdir -p "${WORK}/outbound/records" "${WORK}/outbound/rules"
+    sed -n "s|^e /var/lib/amethystora/outbound\(.*\) root root |e ${WORK}/outbound\1 - - |p" \
+        "${ROOT}/usr/lib/tmpfiles.d/amethystora-outbound.conf" >"${WORK}/age.conf"
+    echo x >"${WORK}/outbound/records/1000.json"
+    echo x >"${WORK}/outbound/records/1001.json"
+    echo x >"${WORK}/outbound/rules/1000.json"
+    touch -d '31 days ago' "${WORK}/outbound/records/1000.json" "${WORK}/outbound/rules/1000.json"
+    touch -d '29 days ago' "${WORK}/outbound/records/1001.json"
+    systemd-tmpfiles --clean "${WORK}/age.conf"
+    [[ ! -e "${WORK}/outbound/records/1000.json" ]] || fail "a record older than 30 days stays while it is off"
+    [[ -e "${WORK}/outbound/records/1001.json" && -e "${WORK}/outbound/rules/1000.json" ]] || fail "cleaning took too much"
+fi
+
 # --- In a namespace ----------------------------------------------------------------------------------------------
 
 if ! command -v nft >/dev/null || ! unshare -n true 2>/dev/null && ! unshare -Urn true 2>/dev/null; then
@@ -41,8 +80,6 @@ fi
 UNSHARE=(unshare -n)
 unshare -n true 2>/dev/null || UNSHARE=(unshare -Urn)
 
-WORK="$(mktemp -d)"
-trap 'rm -rf "${WORK}"' EXIT
 # The queue is stood in for by counters and by the two marks the service sets, chosen by port
 sed -e '/meta skuid/d' \
     -e 's/.*queue flags bypass to 40/        udp dport 82 meta mark set meta mark | 0x08000000\n        udp dport 83 meta mark set meta mark | 0x04000000\n        meta l4proto { tcp, udp } counter comment "asked"/' \

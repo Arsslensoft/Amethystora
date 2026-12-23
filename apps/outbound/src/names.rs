@@ -1,5 +1,8 @@
 //! The names behind addresses, from what systemd-resolved answers while the service runs (its monitor's stream over
 //! varlink). Nothing is asked of any server. Kept in memory only, at most `MOST` addresses: never written, never logged.
+//!
+//! The resolver does not say whose lookup an answer was, so names are learned and shown only while one person's account
+//! has a session, and are forgotten when that changes: another account never reads a name this one looked up.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
@@ -23,11 +26,28 @@ pub struct Names {
     buffer: Vec<u8>,
     skipping: bool,
     stream: Option<UnixStream>,
+    /// The one person's account with a session, whose names these are
+    owner: Option<u32>,
 }
 
 impl Names {
-    pub fn get(&self, address: &IpAddr) -> Option<&str> {
-        self.known.get(address).map(String::as_str)
+    /// The name of `address`, for `uid` alone: the account the names were learned for
+    pub fn get(&self, uid: u32, address: &IpAddr) -> Option<&str> {
+        (self.owner == Some(uid)).then(|| self.known.get(address).map(String::as_str)).flatten()
+    }
+
+    /// Whose session it is now, or none when there is not exactly one; true when that changed, and all was forgotten
+    pub fn turn(&mut self, owner: Option<u32>) -> bool {
+        if owner == self.owner {
+            return false;
+        }
+        self.owner = owner;
+        self.known.clear();
+        self.order.clear();
+        // A reply half read is thrown away to its end
+        self.skipping = self.skipping || !self.buffer.is_empty();
+        self.buffer.clear();
+        true
     }
 
     /// Subscribes, when not yet subscribed. A machine without systemd-resolved shows addresses.
@@ -46,8 +66,22 @@ impl Names {
         self.stream.as_ref().map(|s| s.as_raw_fd())
     }
 
-    /// Takes in what has arrived, without waiting
-    pub fn read(&mut self) {
+    /// Takes in what has arrived, without waiting, as `owner`'s. What had arrived when the owner changed is the
+    /// other's, and is read away.
+    pub fn read(&mut self, owner: Option<u32>) {
+        let changed = self.turn(owner);
+        if changed {
+            self.owner = None;
+        }
+        self.drain();
+        self.owner = owner;
+        if changed && !self.buffer.is_empty() {
+            self.buffer.clear();
+            self.skipping = true;
+        }
+    }
+
+    fn drain(&mut self) {
         let mut chunk = [0u8; 16 << 10];
         // A bounded share of one turn of the loop
         for _ in 0..64 {
@@ -93,6 +127,9 @@ impl Names {
             return;
         }
         let Some(parameters) = reply.get("parameters") else { return };
+        if self.owner.is_none() {
+            return;
+        }
         // The name that was asked for, whatever chain of aliases answered it
         let Some(name) = parameters["question"][0]["name"].as_str().and_then(crate::clean::host) else { return };
         for answer in parameters["answer"].as_array().into_iter().flatten().take(64) {
@@ -154,19 +191,49 @@ mod tests {
         r
     }
 
+    /// As one person's session has them
+    fn theirs() -> Names {
+        let mut names = Names::default();
+        names.turn(Some(1000));
+        names
+    }
+
+    #[test]
+    fn another_account_never_reads_a_name_this_one_looked_up() {
+        let mut names = theirs();
+        let address: IpAddr = "93.184.216.34".parse().unwrap();
+        let looked_up = reply("private.example", "[93,184,216,34]");
+        names.take(&looked_up);
+        assert_eq!(names.get(1000, &address), Some("private.example"));
+        assert_eq!(names.get(1001, &address), None, "the other account sees the address");
+        // A second person signs in: all is forgotten, and nothing more is learned
+        assert!(names.turn(None));
+        names.take(&looked_up);
+        assert!(names.known.is_empty());
+        assert_eq!(names.get(1000, &address), None);
+        // They leave: what was looked up meanwhile is not there either
+        names.turn(Some(1000));
+        assert_eq!(names.get(1000, &address), None);
+        // A reply half read when the owner changes is not learned for the next one
+        names.take(&looked_up[..20]);
+        names.turn(Some(1001));
+        names.take(&looked_up[20..]);
+        assert!(names.known.is_empty());
+    }
+
     #[test]
     fn an_address_gets_the_name_that_was_asked_for_however_the_bytes_arrive() {
-        let mut names = Names::default();
+        let mut names = theirs();
         let bytes = reply("Example.ORG", "[93,184,216,34]");
         for piece in bytes.chunks(7) {
             names.take(piece);
         }
-        assert_eq!(names.get(&"93.184.216.34".parse().unwrap()), Some("example.org"));
+        assert_eq!(names.get(1000, &"93.184.216.34".parse().unwrap()), Some("example.org"));
     }
 
     #[test]
     fn garbage_hostile_names_and_endless_replies_are_bounded() {
-        let mut names = Names::default();
+        let mut names = theirs();
         names.take(b"not json\0{}\0{\"parameters\":{}}\0");
         names.take(&reply("<script>", "[1,2,3,4]"));
         names.take(&reply("ok.example", "[1,2,3,4,5]"));
@@ -178,7 +245,7 @@ mod tests {
         }
         names.take(b"tail\0");
         names.take(&reply("after.example", "[1,2,3,4]"));
-        assert_eq!(names.get(&"1.2.3.4".parse().unwrap()), Some("after.example"));
+        assert_eq!(names.get(1000, &"1.2.3.4".parse().unwrap()), Some("after.example"));
         for i in 0..(MOST as u32 + 100) {
             names.remember(IpAddr::from(i.to_be_bytes()), "n".into());
         }

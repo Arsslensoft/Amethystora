@@ -1361,7 +1361,7 @@ events ACTION="":
     sudo /usr/libexec/amethystora-security-watch --seen
 
 # Ask before apps connect (CONNECT_ASK in security.conf, off as the image ships): off, watch or ask sets it, list
-# shows what each app reached and your answers, forget KEY takes an answer back (--all: everything)
+# shows what each app reached and your answers, forget KEY takes an answer back (--all: everything). off deletes both
 [positional-arguments]
 ask-before-connect ACTION="" APP="":
     #!/usr/bin/bash
@@ -1371,7 +1371,11 @@ ask-before-connect ACTION="" APP="":
     action="${1:-}" key="${2:-}"
     program=/usr/libexec/amethystora-outbound
     case "${action}" in
-        "" | off | watch | ask) exec ame security settings connect-ask "${action}" ;;
+        off)
+            echo "$(gettext "Turning it off deletes what each app reached and your answers.")"
+            exec ame security settings connect-ask off
+            ;;
+        "" | watch | ask) exec ame security settings connect-ask "${action}" ;;
         list)
             reply="$("${program}" list)" || { echo "$(gettext "It is off. ame security ask-before-connect watch records, ask asks.")"; exit 0; }
             jq -r --arg answers "$(gettext "Your answers:")" --arg reached "$(gettext "Reached:")" \
@@ -1382,7 +1386,11 @@ ask-before-connect ACTION="" APP="":
             ;;
         forget)
             [[ -n "${key}" ]] || { echo "$(gettext "Which one? The key in brackets from ame security ask-before-connect list, or --all.")" >&2; exit 64; }
-            exec sudo "${program}" forget "${key}"
+            if [[ "${key}" == --all ]]; then
+                exec sudo "${program}" forget --all
+            fi
+            # On the input, never as an argument: sudo writes its command line to the journal
+            printf '%s\n' "${key}" | sudo "${program}" forget -
             ;;
         *) echo "usage: ame security ask-before-connect [off|watch|ask|list|forget KEY|--all]" >&2; exit 64 ;;
     esac

@@ -225,13 +225,18 @@ fn holds(folder: RawFd, inode: u64) -> bool {
     list.flatten().any(|e| e.file_name().to_str().is_some_and(|name| link_at(fds.as_raw_fd(), name).as_deref() == Some(wanted.as_str())))
 }
 
+/// Whether the account can change a program's file, from its owner and mode. One that cannot be looked at, as on the
+/// account's own FUSE mount (an AppImage), which refuses even root, is the account's: never a program that has gone.
+fn writable(file: io::Result<(u32, u32)>) -> bool {
+    file.map_or(true, |(owner, mode)| owner != 0 || mode & 0o002 != 0)
+}
+
 /// The facts of the process whose /proc folder this is
 fn facts(folder: RawFd) -> Option<Facts> {
     let program = link_at(folder, "exe")?;
     let program = program.strip_suffix(" (deleted)").unwrap_or(&program).to_string();
     // The file it runs, through the kernel's own link: not the path, which may name another file by now
-    let meta = std::fs::metadata(format!("/proc/self/fd/{folder}/exe")).ok()?;
-    let writable = meta.uid() != 0 || meta.mode() & 0o002 != 0;
+    let writable = writable(std::fs::metadata(format!("/proc/self/fd/{folder}/exe")).map(|meta| (meta.uid(), meta.mode())));
     let stat = String::from_utf8_lossy(&read_at(folder, "stat", 4096)?).into_owned();
     // After the name in parentheses, which may hold anything: state, parent, group, session, terminal
     let terminal = stat.rsplit_once(')')?.1.split_whitespace().nth(4).is_some_and(|tty| tty != "0");
@@ -263,6 +268,22 @@ pub struct Machine {
 impl Machine {
     pub fn real() -> Machine {
         Machine { proc: "/proc".into(), cgroups: "/sys/fs/cgroup".into() }
+    }
+
+    /// The one person's account that has a session (root counts as one), or None when there are none or several
+    pub fn sole_person(&self) -> Option<u32> {
+        let mut found = None;
+        for entry in std::fs::read_dir(self.cgroups.join("user.slice")).ok()?.flatten() {
+            let name = entry.file_name();
+            let uid = name.to_str().and_then(|n| n.strip_prefix("user-")?.strip_suffix(".slice")?.parse::<u32>().ok());
+            // Accounts of people, systemd-homed's among them; not the system's, a greeter's or a passing one
+            if let Some(uid) = uid.filter(|uid| *uid == 0 || (1000..=60513).contains(uid))
+                && found.replace(uid).is_some()
+            {
+                return None;
+            }
+        }
+        found
     }
 
     /// The facts of the process that holds the socket. The control group the socket was made in is looked through
@@ -426,5 +447,32 @@ mod tests {
         assert_eq!(read_at(dir.as_raw_fd(), "link", 100), None);
         assert_eq!(read_at(dir.as_raw_fd(), "pipe", 100), None);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_looked_at_is_the_accounts_not_gone() {
+        assert!(writable(Err(io::Error::from(io::ErrorKind::PermissionDenied))), "an AppImage's own mount");
+        assert!(writable(Ok((1000, 0o100_755))) && writable(Ok((0, 0o100_757))));
+        assert!(!writable(Ok((0, 0o100_755))));
+    }
+
+    #[test]
+    fn one_persons_session_and_no_other() {
+        let root = std::env::temp_dir().join(format!("outbound-sessions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let machine = Machine { proc: "/proc".into(), cgroups: root.clone() };
+        let slice = |name: &str| std::fs::create_dir_all(root.join("user.slice").join(name)).unwrap();
+        assert_eq!(machine.sole_person(), None);
+        // The display manager's and a greeter's are nobody's
+        for name in ["user-42.slice", "user-60578.slice", "user-1000.slice"] {
+            slice(name);
+        }
+        assert_eq!(machine.sole_person(), Some(1000));
+        slice("user-1001.slice");
+        assert_eq!(machine.sole_person(), None);
+        std::fs::remove_dir(root.join("user.slice/user-1001.slice")).unwrap();
+        slice("user-0.slice");
+        assert_eq!(machine.sole_person(), None, "root's lookups are not the person's either");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

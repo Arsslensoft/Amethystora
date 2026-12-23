@@ -817,6 +817,13 @@ pose as another, but an unsandboxed program of the same account can make a sandb
 desktop file of the account's is read. No host or address goes to the journal. The rules and the unit are tested
 by `build_files/shared/test-outbound.sh`, the shell's model by `test-outbound-model.mjs`, the attribution and the
 queue by `tests/vm/suites/45-ask-before-connect.sh`: without that suite's spike 20 passing, `ask` is not released.
+What it keeps is private: records and rules in separate root-only folders, each file naming its account; CONNECT_ASK=off
+deletes both (`amethystora-outbound tidy`, the unit's ExecStopPost), a deleted account's too, and systemd-tmpfiles ages
+the records at 30 days while nothing runs. Host names come from the resolver, which does not say whose lookup was whose:
+they are learned and shown only while one person's account has a session, else the address. A key is never an argument
+of sudo or pkexec (they write it to the journal): it goes on standard input. The agent may not read the list. The loop
+pings the unit's watchdog (WatchdogSec=10, SIGKILL, no core), so a hung or stopped service is ended and its table removed. Not an alarm()
+armed only while handling: a process stopped while it sleeps has none armed and would hold every first packet.
 
 **What a network is trusted with** (`lib/amethystora/netconf`, `ame security wifi|trust|checks|proxy|network check`):
 the account's settings are read by `amethystora-security-reader.d/{net-proxy,net-trust,net-checks}` (keys `NET_PROXY`,
