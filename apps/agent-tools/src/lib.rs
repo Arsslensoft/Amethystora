@@ -15,6 +15,7 @@ pub mod index;
 pub mod logs;
 pub mod mcp;
 pub mod never;
+pub mod never_dev;
 pub mod policy;
 pub mod root;
 pub mod routines;

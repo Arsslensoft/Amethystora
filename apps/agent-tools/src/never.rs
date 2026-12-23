@@ -263,6 +263,9 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program == "amethystora-dev-services" && !matches!(argv.get(1).map(String::as_str), None | Some("list" | "ports")) {
         return Some("a development service pulls an image, runs a container and may delete its data: the user adds, starts, stops and removes it".into());
     }
+    if let Some(why) = crate::never_dev::helper(program, &argv[1..]) {
+        return Some(why);
+    }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
     }
@@ -556,6 +559,9 @@ fn short_flags(name: &str) -> bool {
 
 fn ame_refusal(args: &[String]) -> Option<String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let ["dev", rest @ ..] = args.as_slice() && let Some(why) = crate::never_dev::recipe(rest) {
+        return Some(why);
+    }
     match args.as_slice() {
         // `ame agent`, alone, `ask` and `diagnose` are amethystora-agent opening an agent: never the agent's to start
         ["agent"] | ["agent", "open" | "ask" | "diagnose", ..] => Some("the agent may not start another agent".into()),
