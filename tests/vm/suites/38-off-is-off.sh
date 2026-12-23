@@ -21,8 +21,8 @@ UNITS=(auditd.service audit-rules.service amethystora-audit-rules.service amethy
     clamd@scan.service clamav-freshclam.service clamav-freshclam-once.service amethystora-clamd-idle.service amethystora-clamav-scan.service
     amethystora-clamav-onaccess.service amethystora-yara.service amethystora-ips.service amethystora-ips-rules.service
     amethystora-dns-names.service amethystora-behaviour.service amethystora-integrity.service
-    amethystora-outbound.service
-    amethystora-net-guard.service amethystora-security-watch-net.service)
+    amethystora-outbound.service amethystora-advisories.service amethystora-net-guard.service
+    amethystora-security-watch-net.service amethystora-net-hold.service amethystora-tunnel-early.service amethystora-lookalike-hold.service)
 PATTERNS=('amethystora-security-*.service' 'amethystora-clamav-*.service' 'amethystora-lynis-*.service')
 
 if ! wait_for 300 has_session; then

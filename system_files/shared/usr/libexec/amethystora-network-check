@@ -269,6 +269,12 @@ def distribution_bundle(folder):
     return path if os.path.getsize(path) > 1000 else None
 
 
+def request(method, host, path):
+    """An HTTP request that does not say what sends it: the headers NetworkManager's connectivity check sends to the
+    same host (libcurl's, with no User-Agent), so the network under test does not learn which system is testing it."""
+    return f"{method} {path} HTTP/1.1\r\nHost: {host}\r\nAccept: */*\r\nConnection: close\r\n\r\n".encode()
+
+
 def handshake(host, context, port=443):
     """'ok' with the server's date, 'untrusted', or 'unreachable'."""
     try:
@@ -276,7 +282,7 @@ def handshake(host, context, port=443):
             tls.settimeout(TIMEOUT)
             date = ""
             try:
-                tls.sendall(f"HEAD / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: amethystora-network-check\r\n\r\n".encode())
+                tls.sendall(request("HEAD", host, "/"))
                 date = header(tls.recv(4096), "date")
             except OSError:
                 pass
@@ -328,7 +334,7 @@ def plain_page(result, port=80):
     try:
         with socket.create_connection((host, port), timeout=TIMEOUT) as raw:
             raw.settimeout(TIMEOUT)
-            raw.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nUser-Agent: amethystora-network-check\r\n\r\n".encode())
+            raw.sendall(request("GET", host, path))
             reply = b""
             while len(reply) < 16384:
                 chunk = raw.recv(4096)

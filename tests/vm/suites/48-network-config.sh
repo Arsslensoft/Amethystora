@@ -27,7 +27,7 @@ as_tester mkdir -p "${PIP%/*}"
 printf '[global]\ntrusted-host = vmlab.invalid\n' | as_tester tee "${PIP}" >/dev/null
 printf 'proxy=http://alice:VMLABSECRET@proxy.invalid:8080\n' | as_tester tee "${NPMRC}" >/dev/null
 
-OUT="$(as_tester /usr/libexec/amethystora-net-config list net-checks,net-proxy 2>&1)"
+OUT="$(as_tester /usr/libexec/amethystora-net-config list net-checks 2>&1; as_tester /usr/libexec/amethystora-net-config list net-proxy 2>&1)"
 grep -q 'pip.conf' <<<"${OUT}" && ok "a switched-off check is listed" || not_ok "pip's trusted-host is not listed" "${OUT}"
 grep -q 'proxy.invalid' <<<"${OUT}" && ok "a proxy is listed" || not_ok "npm's proxy is not listed" "${OUT}"
 grep -q VMLABSECRET <<<"${OUT}" && not_ok "a proxy's password is printed" || ok "a proxy's password is not printed"

@@ -230,6 +230,8 @@ fi
 
 # The shells follow the folder for the AI agent, while ame agent hook is on (its profile and sandbox, for the prompt too)
 [[ -r /usr/share/amethystora/agent-hook/hook.sh ]] && source /usr/share/amethystora/agent-hook/hook.sh
+# Installs that cannot read your keys, while ame dev install-guard is on (the developer image)
+[[ -r /usr/share/amethystora/install-guard/hook.sh ]] && source /usr/share/amethystora/install-guard/hook.sh
 
 # Starship
 if type "starship" > /dev/null; then

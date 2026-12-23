@@ -104,6 +104,7 @@ case "${PHASE}" in
 3)
     check "held again while locked" wait_for 30 held
     same "recorded as a known one" "$(record | cut -c1)" 1
+    same "only root reads the list of adapters used" "$(stat -c %a /var/lib/amethystora/adapter-hold/known)" 600
     unlock
     check "the shell lets a known adapter go by itself at the unlock" wait_for 60 managed
     next '{"unplug": ["nic"]}'
@@ -122,6 +123,7 @@ case "${PHASE}" in
     check "held while locked" wait_for 30 held
     "${H}" set adapter-hold off
     check "the switch turned off lets it go" wait_for 30 managed
+    check "off keeps no list of adapters" test ! -e /var/lib/amethystora/adapter-hold/known
     check "off masks the rules" test -L /etc/udev/rules.d/86-amethystora-adapter-hold.rules
     "${H}" set adapter-hold on
     check "on again: armed" test -e /run/amethystora/adapter-hold/armed

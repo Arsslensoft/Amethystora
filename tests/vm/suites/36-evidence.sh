@@ -64,7 +64,10 @@ if [[ "${SUITE_PHASE}" == 1 ]]; then
     check "its hashes hold" bash -c "cd '${BUNDLE}' && sha256sum --check --quiet manifest.sha256"
     [[ ! -e "${BUNDLE}/environments.jsonl" ]] && ok "no environments unless asked" || not_ok "environments were kept"
     check "the processes and connections are in it" test -s "${BUNDLE}/processes.jsonl" -a -s "${BUNDLE}/network/sockets.txt"
-    grep -q '"failed": \[\]' "${BUNDLE}/summary.json" && ok "everything was collected" || not_ok "parts were not collected" "$(cat "${BUNDLE}/summary.json")"
+    # A home folder that cannot be snapshotted is said in the bundle, and is the only part that may be missing there
+    jq -e --arg homes "$(findmnt -no FSTYPE --target /var/home)" \
+        '.failed == [] or ($homes != "btrfs" and .failed == ["no snapshot of the homes was taken"])' "${BUNDLE}/summary.json" >/dev/null &&
+        ok "everything was collected" || not_ok "parts were not collected" "$(cat "${BUNDLE}/summary.json")"
 
     out="$(session_terminal 120 'Recording into' $'echo vmlab-record\rame security record stop\r' -- ame security record start vmlab)"
     same "a recording ends from inside" "$?" 0

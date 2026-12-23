@@ -27,13 +27,17 @@ cat >"${T}/bin/nmcli" <<'STUB'
 #!/usr/bin/sh
 echo "$*" >>"${T_LOG}"
 STUB
+cat >"${T}/bin/logger" <<'STUB'
+#!/usr/bin/sh
+echo "$*" >>"${T_JOURNAL}"
+STUB
 cat >"${T}/bin/udevadm" <<'STUB'
 #!/usr/bin/sh
 for a in "$@"; do case "$a" in --path=*) p="${a#--path=}" ;; esac; done
 cat "$p/properties" 2>/dev/null
 STUB
 chmod +x "${T}/bin/"*
-export PATH="${T}/bin:${PATH}" T_LOCKS="${T}/locks" T_LOG="${T}/nmcli.log"
+export PATH="${T}/bin:${PATH}" T_LOCKS="${T}/locks" T_LOG="${T}/nmcli.log" T_JOURNAL="${T}/journal"
 mkdir -p "${T_LOCKS}"
 
 session() { # ID CLASS TYPE REMOTE [STATE]
@@ -70,7 +74,8 @@ read -r known id label <"${T}/run/held/7" || fail "no record of the held adapter
 lock _32 false
 rm -rf "${T}/run/held"
 [[ -z "$(add)" ]] || fail "held while unlocked"
-grep -qx "0bda:8153:${ADDRESS}" "${T}/lib/known" || fail "an adapter used while unlocked is not remembered"
+TODAY=$((EPOCHSECONDS / 86400))
+grep -qx "0bda:8153:${ADDRESS} ${TODAY}" "${T}/lib/known" || fail "an adapter used while unlocked is not remembered"
 lock _32 true
 add >/dev/null
 read -r known _ <"${T}/run/held/7"
@@ -102,6 +107,9 @@ lock _32 true
 MODEL=$'\e]0;x\a$(reboot)<b>'"$(printf 'A%.0s' {1..200})" add >/dev/null
 read -r _ _ label <"${T}/run/held/7"
 [[ "${label}" =~ ^[A-Za-z0-9\ .()+-]{1,60}$ ]] || fail "the label: ${label@Q}"
+# The journal gets the name of a held adapter, for the "while you were away" notice, and never its address
+grep -q '^-t amethystora-adapter-hold -- ' "${T_JOURNAL}" || fail "a held adapter is not in the journal"
+grep -q "${ADDRESS}" "${T_JOURNAL}" && fail "the journal has the adapter's address"
 
 # Letting go: only a held adapter, by a plain name, and it is remembered
 mkdir -p "${T}/net/enx7" "${T}/net/enp2s0"
@@ -113,7 +121,7 @@ done
 [[ ! -e "${T_LOG}" ]] || fail "nmcli ran for a refused release: $(cat "${T_LOG}")"
 "${HELPER}" release enx7
 grep -qx 'device set enx7 managed yes' "${T_LOG}" || fail "release: $(cat "${T_LOG}" 2>/dev/null)"
-[[ ! -e "${T}/run/held/7" ]] && grep -q ":${ADDRESS}$" "${T}/lib/known" || fail "a released adapter is not remembered"
+[[ ! -e "${T}/run/held/7" ]] && grep -q ":${ADDRESS} " "${T}/lib/known" || fail "a released adapter is not remembered"
 # ...the net guard's verb is the same release
 grep -qxF 'exec /usr/libexec/amethystora-adapter-hold release "$@"' "${ROOT}/usr/lib/amethystora/net-guard/verbs/hold-release" ||
     fail "the hold-release verb"
@@ -122,6 +130,30 @@ add >/dev/null
 : >"${T_LOG}"
 "${HELPER}" release-all
 grep -qx 'device set enx7 managed yes' "${T_LOG}" && [[ ! -e "${T}/run/held/7" && ! -e "${T}/run/armed" ]] || fail "release-all"
+[[ ! -e "${T}/lib/known" ]] || fail "the switch going off keeps the list of adapters: $(cat "${T}/lib/known")"
+
+# The list is root's alone, and what was not seen for a year is forgotten
+reset
+session 2 user wayland 0
+lock _32 false
+add >/dev/null
+[[ "$(stat -c %a "${T}/lib/known") $(stat -c %a "${T}/lib")" == "600 700" ]] ||
+    fail "others can read the list: $(stat -c '%a %n' "${T}/lib" "${T}/lib/known")"
+grep -qx 'd /var/lib/amethystora/adapter-hold 0700 root root -' "${ROOT}/usr/lib/tmpfiles.d/amethystora-adapter-hold.conf" ||
+    fail "the list's folder"
+printf '%s\n' "1:1:00:00:00:00:00:01 $((TODAY - 366))" "1:1:00:00:00:00:00:02 $((TODAY - 365))" \
+    "0bda:8153:${ADDRESS} $((TODAY - 400))" garbage "1:1:00:00:00:00:00:03" >"${T}/lib/known"
+lock _32 true
+add >/dev/null
+read -r known _ <"${T}/run/held/7"
+[[ "${known}" == 0 ]] || fail "an adapter not seen for over a year is still known"
+"${HELPER}" arm
+[[ "$(cat "${T}/lib/known")" == "1:1:00:00:00:00:00:02 $((TODAY - 365))" ]] ||
+    fail "old or broken lines are kept, or a year-old one dropped a day early: $(cat "${T}/lib/known")"
+# A known adapter held is seen again, so it does not run out while it is in use
+printf '0bda:8153:%s %s\n' "${ADDRESS}" "$((TODAY - 300))" >"${T}/lib/known"
+add >/dev/null
+grep -qx "0bda:8153:${ADDRESS} ${TODAY}" "${T}/lib/known" || fail "seen again, not kept: $(cat "${T}/lib/known")"
 
 # Arming: the USB and removable adapters there are are known, the built-in ones are not
 reset
@@ -132,7 +164,7 @@ printf 'ID_BUS=pci\n' >"${T}/net/enp2s0/properties"
 echo 00:11:22:33:44:55 >"${T}/net/enp2s0/address"
 "${HELPER}" arm
 [[ -e "${T}/run/armed" ]] || fail "not armed"
-grep -qx '0bda:8153:00:e0:4c:68:00:07' "${T}/lib/known" || fail "the adapter there at start-up is not known"
+grep -qx "0bda:8153:00:e0:4c:68:00:07 ${TODAY}" "${T}/lib/known" || fail "the adapter there at start-up is not known"
 grep -q '00:11:22:33:44:55' "${T}/lib/known" && fail "a built-in adapter was remembered"
 for i in {1..250}; do printf -v a '00:00:00:00:%02x:%02x' $((i / 256)) $((i % 256)); add "$i" "$a" >/dev/null; done 2>/dev/null
 [[ "$(wc -l <"${T}/lib/known")" -le 200 ]] || fail "the known list grows without end"

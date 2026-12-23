@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 #
 # Files' scripts menu: Folder colour (the six colours and No colour), Back in time, Earlier versions, Copy without hidden
-# data, Open safely, Sign a PDF, What is using this?, Send to nearby and Share, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
+# data, Open safely, Sign a PDF, What is using this?, Send to nearby, Share and, in the developer image, Open in its container and What would this run?, in the account's language, as tiny scripts in ~/.local/share/nautilus/scripts that hand Files' arguments to
 # /usr/libexec/amethystora-folder-colour, /usr/libexec/amethystora-back-in-time, /usr/libexec/amethystora-clean-copy and
 # /usr/libexec/amethystora-what-uses show. Files shows them under Scripts in the menu of a selection. Convert, which is
 # offered and off, is written by /usr/libexec/amethystora-convert menu instead (ame desktop files-convert).
@@ -150,6 +150,11 @@ if [[ -x /usr/libexec/amethystora-dev-project ]]; then
     # Translators: an entry of Files' Scripts menu (developer image), which starts the dev container a folder describes and opens a terminal in it
     entry "${SCRIPTS}/$(entry_name "$(gettext "Open in its container")" "Open in its container")" /usr/libexec/amethystora-dev-container-open
 fi
+
+# Translators: an entry of Files' Scripts menu (developer image), which lists what the folder picked would run by itself,
+# without running any of it
+[[ -x /usr/libexec/amethystora-sec-inspect ]] &&
+    entry "${SCRIPTS}/$(entry_name "$(gettext "What would this run?")" "What would this run?")" /usr/libexec/amethystora-sec-inspect files
 
 # The list, written whole beside a copy, so that a file cut short never loses it
 mkdir -p -- "${STATE%/*}"

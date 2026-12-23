@@ -6,7 +6,7 @@ set -euo pipefail
 
 # Needs the tool program's newer subcommands (profile, sandbox, agent-run): in the Unit and Integration workflows, which run the last
 # published image with only this change's system_files over it, this waits for the image that has them (tests/ci/in-image.sh)
-if ! /usr/libexec/amethystora-agent-tools 2>&1 | grep -q agent-run; then
+if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
     echo "::warning::test-agent-sandbox.sh waits for an image whose amethystora-agent-tools has agent-run"
     exit 0
 fi
@@ -101,6 +101,15 @@ command="$(jq -r .command <<<"${shown}")"
 [[ ${command} == *"--tmpfs /run "* && ${command} != *"/run/user/"*"/bus"* ]] || fail "the bus"
 # A closed sandbox replaces the home
 [[ "$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --sandbox closed --json | jq -r .command)" == *"--tmpfs ${H} "* ]] || fail "a closed sandbox"
+# A .git is a file of the folder's: one that names the home, which would then be bound over the hiding, stops the launch
+# (an image from before this check accepts it: the Unit and Integration workflows run the published tools)
+if [[ "$("${TOOLS}" closed 2>&1 || true)" == *"closed run|"* ]]; then
+    mkdir -p "${H}/code/borrowed"
+    echo "gitdir: ${H}" >"${H}/code/borrowed/.git"
+    jq -e '.refused | contains("git did not make")' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/borrowed" --sandbox closed --json)" >/dev/null ||
+        fail "a .git that names the home was taken"
+    rm -rf "${H}/code/borrowed"
+fi
 # A build cache is a layer of the launch's own, never writable: a package changed there would run at the next plain build
 mkdir -p "${H}/.cargo/registry"
 shown="$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site/src" --json)"

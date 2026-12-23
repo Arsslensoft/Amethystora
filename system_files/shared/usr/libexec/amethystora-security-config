@@ -46,7 +46,6 @@ KEYS=(WATCHER ON_BATTERY WATCH_EVERY REALTIME_WATCH AUDIT_LOG IDENTITY PRIVILEGE
     WALK_AWAY PULL_KEY WHILE_AWAY
     # A choice of the person's own about what their apps may reach, which no detection profile changes
     CONNECT_ASK
-    WALK_AWAY PULL_KEY
     # The network guard: what says a network looks like a middleman is at work
     NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS
     CLOCK_JUMP NET_EVIDENCE NET_RESPONSE)

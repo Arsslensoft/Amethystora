@@ -27,8 +27,12 @@ for file; do
                 { wrong "${file}" "${name}: ${source}@${digest} is not in its registry"; continue; }
             ;;
         brew)
-            now="$(curl -fsS --proto '=https' --retry 3 --retry-all-errors --max-time 60 "https://formulae.brew.sh/api/formula/${formula}.json" |
-                jq -r .versions.stable)" || { wrong "${file}" "${name}: Homebrew has no formula ${formula}"; continue; }
+            rc=0
+            answer="$(curl -fsS --proto '=https' --retry 2 --connect-timeout 15 --max-time 60 "https://formulae.brew.sh/api/formula/${formula}.json")" || rc=$?
+            # 22: Homebrew answered, and has none (404); anything else is no answer, which says nothing about the formula
+            ((rc != 22)) || { wrong "${file}" "${name}: Homebrew has no formula ${formula}"; continue; }
+            ((rc == 0)) || { wrong "${file}" "${name}: Homebrew did not answer (curl ${rc}): run this again"; continue; }
+            now="$(jq -r .versions.stable <<<"${answer}")"
             [[ "${now}" == "${version}" ]] || echo "::notice file=${file}::${name}: Homebrew has ${now}, and the manifest says ${version}"
             echo "${name}: in Homebrew"
             continue

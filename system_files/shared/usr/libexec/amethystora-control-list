@@ -3767,6 +3767,14 @@ if [[ "${DEVMODE}" == on ]]; then
     item system dx-group action "${ gettext "Developer groups"; }" \
         "${ gettext "Docker, Incus and virtual machines without sudo, and serial devices. Docker, Incus and libvirt each let any program you run become root without your password."; }" \
         "" developer#groups
+
+    if [[ -e "${CONFIG_DIR}/install-guard" ]]; then GUARD=on; else GUARD=off; fi
+    switch_choices false ame dev install-guard
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev install-guard on|off"
+    item system install-guard switch "${ gettext "Installs cannot read your keys"; }" \
+        "${ gettext "In new terminals, npm, pip, cargo and the other package managers install and build with the project writable, your keys and logins hidden, and the network held to registries and code hosts."; }" \
+        "${GUARD}" untrusted-code#installs-that-cannot-read-your-keys
 fi
 
 # Docker's socket, in the developer image only

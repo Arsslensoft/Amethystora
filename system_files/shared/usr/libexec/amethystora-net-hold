@@ -604,7 +604,8 @@ ask() {
                 hold | on | "Hold them") set_it lookalike on ;;
                 off) set_it lookalike off ;;
                 # Said by the network guard's detector, which this turns on
-                say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on ;;
+                say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on &&
+                    sudo systemctl restart amethystora-net-guard.service ;;
                 allow | forget)
                     [[ -n "${network}" ]] || { echo "Which name? ame security lookalike ${action} NAME" >&2; return 64; }
                     if [[ "${action}" == forget && "${network}" == all ]]; then
@@ -677,7 +678,7 @@ case "${1:-}" in
                     }
                     # A site's name in front of another domain is never held, only said, by the guard's detector
                     [[ "$("${SECURITY_CONFIG}" NET_LOOKALIKE 2>/dev/null)" != off ]] ||
-                        "${SECURITY_CONFIG}" set NET_LOOKALIKE on >/dev/null ||
+                        { "${SECURITY_CONFIG}" set NET_LOOKALIKE on >/dev/null && systemctl restart amethystora-net-guard.service; } ||
                         echo "A lookalike that is not held is not said: ame security lookalike say turns that on." >&2
                     note lookalike on
                 else
