@@ -16,3 +16,10 @@ ports *ARGS:
 [positional-arguments]
 gpu *ARGS:
     @/usr/libexec/amethystora-gpu-compute "$@"
+
+# A project's dependencies with known holes (developer image): reads the lock files under DIR (here by default) against OSV's lists, downloaded whole, with nothing about the project sent. refresh [now|weekly|off] renews the lists; --json for a program
+[positional-arguments]
+audit *ARGS:
+    #!/usr/bin/bash
+    [[ -x /usr/libexec/amethystora-dev-audit ]] || exec /usr/libexec/amethystora-dx-only "ame dev audit"
+    exec /usr/libexec/amethystora-dev-audit "$@"
