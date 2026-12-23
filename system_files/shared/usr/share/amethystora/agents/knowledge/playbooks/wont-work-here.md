@@ -3,8 +3,8 @@
 ## Symptom
 
 A build, a dev server, a test run, a compose file or a dev container fails on this computer and works elsewhere:
-"too many open files", "no space left" from a watcher, "address already in use", "permission denied" on a mounted
-folder, "Cannot connect to the Docker daemon", a missing `.h` file, or a debugger that cannot attach.
+"too many open files", "no space left" from a watcher, "address already in use", a mounted folder the container may
+not read, "Cannot connect to the Docker daemon", a missing `.h` file, or a debugger that cannot attach.
 
 ## Look
 

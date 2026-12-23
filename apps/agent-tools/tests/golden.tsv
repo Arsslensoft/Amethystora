@@ -32,7 +32,7 @@ change the keyboard layout	knowledge/desktop#keyboard-and-input|manual/common-pr
 floating windows like on windows	manual/tiling#classic-windows|manual/tiling#floating-windows
 open a port in the firewall for a dev server	knowledge/by-design#the-firewall-answers-only-what-a-desktop-needs
 dmesg says operation not permitted	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted
-the debugger cannot attach to a process	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted
+the debugger cannot attach to a process	knowledge/by-design#dmesg-ptrace-and-core-dumps-are-restricted|playbook/wont-work-here#*
 virtualbox kernel module will not load	knowledge/by-design#kernel-lockdown-keeps-unsigned-modules-out
 sudo cannot find a tool I installed with homebrew	knowledge/by-design#the-sudo-path-is-fixed
 a script in /tmp fails with permission denied	knowledge/by-design#noexec-temp
