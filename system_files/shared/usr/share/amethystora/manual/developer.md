@@ -132,3 +132,8 @@ from the Cloud Native Computing Foundation's projects ([Homebrew](software.md#co
 
 Your SSH keys, Git and Docker logins, AWS and Kubernetes credentials and an AI agent's login can stay in the
 [Vault](vault-secrets.md) and be handed to each tool only when it asks, with your say-so.
+
+## Code you do not trust
+
+`ame dev run-closed`, `ame dev try` and `ame dev install-guard` run a program with its own folder and none of your
+keys: [Running code you do not trust](untrusted-code.md).
