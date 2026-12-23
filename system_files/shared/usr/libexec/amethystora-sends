@@ -160,6 +160,26 @@ fi
 row clock on "$(gettext "The clock")" "${CLOCK}" "ame security time" \
     "$(gettext "Without a time server, the clock drifts.")"
 
+# --- Programs fetched when a feature first needs them (amethystora-fetch) -------------------------------------
+
+# One row each: nothing is contacted until a person runs the feature and says yes to the download
+# shellcheck disable=SC2034  # used inside eval_gettext
+while IFS=$'\x1f' read -r fetch_name title from; do
+    [[ "${fetch_name}" =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || continue
+    row "fetch-${fetch_name}" off "${title}" \
+        "$(eval_gettext "When a feature first needs it, and only after you say yes, it is downloaded from \${from}, and checked before it runs. Nothing about this machine is sent.")" \
+        "ame dev tools remove ${fetch_name}"
+done < <(jq -r '[.name, .title, (if .kind == "binary" then (.url | split("/")[2]) elif .kind == "container" then (.source | split("/")[0])
+        elif .kind == "flatpak" then "dl.flathub.org" else "ghcr.io (Homebrew)" end)] | map(gsub("[[:cntrl:]]"; " ")) | join("\u001f")' \
+    "${AMETHYSTORA_FETCH_MANIFESTS:-/usr/share/amethystora/fetch}"/*.json 2>/dev/null)
+
+# Trying another image (developer image): nothing until a person runs it
+if [[ -x /usr/libexec/amethystora-try-image ]]; then
+    row try-image off "$(gettext "Trying another system image")" \
+        "$(gettext "Only when you run it, the registry of the image you name (ghcr.io for Amethystora's own) is asked which build is the newest, and the image is downloaded from it after you say yes.")" \
+        "ame system try-image"
+fi
+
 # --- What is off already, and what runs only once it was set up ------------------------------------------------
 
 if grep -qx 'HOMEBREW_NO_ANALYTICS=1' /etc/homebrew/brew.env 2>/dev/null; then BREW=off; else BREW=on; fi

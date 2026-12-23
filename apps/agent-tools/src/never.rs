@@ -25,7 +25,7 @@ const RUNNERS: &[&str] = &[
     "gdb", "ltrace",
     // ...and util-linux's and others' wrappers, which run the command they are given as they are given it
     "setarch", "linux32", "linux64", "chrt", "taskset", "prlimit", "time", "capsh", "fakeroot", "dbus-run-session",
-    "daemonize", "start-stop-daemon", "valgrind", "catchsegv", "perf",
+    "daemonize", "start-stop-daemon", "valgrind", "catchsegv", "perf", "rr", "amethystora-dev-rr",
 ];
 /// Interpreters, refused when given code on the command line rather than a file
 const INTERPRETERS: &[&str] = &["python", "python3", "perl", "ruby", "node", "lua", "php", "awk", "gawk", "osascript", "gjs"];
@@ -265,6 +265,15 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     }
     if program == "amethystora-gpu-compute" && argv.iter().skip(1).any(|arg| matches!(arg.as_str(), "--pull" | "--deep")) {
         return Some("fetching the image the graphics card check runs is the user's: the agent may run it without --pull or --deep".into());
+    }
+    // The developer image's helpers that download a program, make or remove a virtual machine, or make a disk as root
+    let first = argv.get(1).map(String::as_str);
+    if (program == "amethystora-fetch" && !matches!(first, None | Some("list" | "--path")))
+        || (program == "amethystora-dev-vm" && !matches!(first, None | Some("list")))
+        || (program == "amethystora-dev-tools" && !matches!(first, None | Some("list" | "run")))
+        || program.starts_with("amethystora-try-image")
+    {
+        return Some("downloading programs, virtual machines and their disks are the user's: the agent may list them".into());
     }
     if program == "grdctl" && !(argv.len() == 2 && argv[1] == "status") {
         return Some("GNOME's remote desktop is the user's: it lets another computer see the screen, and `status` is the only part that does not".into());
@@ -660,6 +669,12 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["dev", "gpu", rest @ ..] if rest.iter().any(|word| matches!(*word, "--pull" | "--deep")) => {
             Some("fetching the image the graphics card check runs is the user's: the agent may run ame dev gpu without --pull or --deep".into())
         }
+        ["dev", "vm" | "tools", verb, ..] if *verb != "list" => {
+            Some("downloading programs, virtual machines and their disks are the user's: the agent may list them".into())
+        }
+        // rr runs the program it is given, and replays it in gdb: as the debuggers themselves
+        ["dev", "record" | "replay", ..] => Some("recording and replaying a program is the user's: a debugger runs whatever it is given".into()),
+        ["system", "try-image", ..] => Some("trying another system image downloads it and makes a disk as root: the user runs it".into()),
         ["security", rest @ ..] => security_refusal(rest),
         _ => None,
     }
@@ -888,6 +903,18 @@ mod tests {
             "ame dev service start postgres",
             "ame dev service stop postgres",
             "ame dev service remove postgres",
+            "ame dev vm new fedora",
+            "ame dev vm remove fedora",
+            "ame dev tools fetch tools",
+            "ame dev record -- ./a.out",
+            "ame system try-image next",
+            "rr record ./a.out",
+            "/usr/libexec/amethystora-dev-rr record -- ./a.out",
+            "amethystora-fetch binary vm-fedora",
+            "/usr/libexec/amethystora-fetch remove tools",
+            "amethystora-dev-vm new box --from fedora",
+            "amethystora-try-image next",
+            "/usr/libexec/amethystora-try-image-disk clean",
             "ame dev gpu --pull",
             "ame dev gpu --deep --json",
             "ame -q dev::gpu --deep",
@@ -1157,6 +1184,12 @@ mod tests {
             "ame security dns quad9",
             "ame system raid status",
             "ame dev service list --json",
+            "ame dev vm",
+            "ame dev vm list --json",
+            "ame dev tools list",
+            "amethystora-fetch --path tools",
+            "amethystora-dev-vm list",
+            "/usr/libexec/amethystora-dev-tools run -- shellcheck x.sh",
             "/usr/libexec/amethystora-dev-services list --json",
             "amethystora-dev-services ports",
             "amethystora-dev-services",

@@ -17,6 +17,7 @@ IMPORTANT_PACKAGES_DX=(
     ltrace
     perf
     qemu
+    rr
     strace
     valgrind
     wireshark
@@ -132,5 +133,21 @@ done
 # A warning until a dx build has shown the list whole (it was first written from Fedora's packages, without a dx
 # image at hand): then this line becomes [[ "$UNEXPECTED" == 0 ]]
 [[ "$UNEXPECTED" == 0 ]] || echo "::warning::01-tests-dx.sh: the list of privileged programs is not complete"
+
+# What `ame dev` fetches and runs beyond the image (amethystora-fetch, the tools container) and the virtual machines of `ame dev vm`,
+# against stand-ins: nothing fetched without a yes and unchecked, a tool with no network, a guest that cannot reach this computer
+bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /usr/libexec /usr/share/amethystora/fetch
+test -x /usr/libexec/amethystora-dev-vm
+test -x /usr/libexec/virtiofsd
+for program in /usr/bin/qemu-system-x86_64 /usr/bin/qemu-img /usr/bin/genisoimage /usr/bin/passt /usr/share/edk2/ovmf/OVMF_CODE.fd \
+    /usr/share/edk2/ovmf/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_CODE.secboot.fd /usr/share/edk2/ovmf/OVMF_VARS.secboot.fd; do
+    test -e "${program}"
+done
+bash /ctx/build_files/shared/test-dev-vm.sh
+
+# `ame system try-image`: signed images only, asked before a download, root's part taking nothing but a signed digest
+test -x /usr/libexec/amethystora-try-image
+test -x /usr/libexec/amethystora-try-image-disk
+bash /ctx/build_files/shared/test-try-image.sh
 
 echo "::endgroup::"

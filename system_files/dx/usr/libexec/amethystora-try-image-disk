@@ -1,0 +1,146 @@
+#!/usr/bin/python3 -I
+"""amethystora-try-image-disk, root's part of `ame system try-image`, run through sudo by amethystora-try-image:
+
+    amethystora-try-image-disk make REPOSITORY@sha256:DIGEST   pull that signed image and make a disk of it with bootc-image-builder,
+                                                               into /var/lib/amethystora/try/UID/, the account's to read
+    amethystora-try-image-disk clean                           take away the account's disks and the images pulled for them
+
+It takes nothing else from the account: not an environment, not a path, not a name. The reference is checked against the machine's
+policy.json again here, since the caller's word is not taken for it. Everything it writes is in root's own folders.
+
+build_files/shared/test-try-image.sh runs a copy of it with its folders rewritten: the file as shipped has no switch a test or anyone
+else could turn."""
+import gettext
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+LIBEXEC = "/usr/libexec"
+TRY = "/var/lib/amethystora/try"
+PATH = "/usr/sbin:/usr/bin"
+ROOT_UID = 0
+REFERENCE = re.compile(r"^[a-z0-9.-]+(\.[a-z0-9-]+|:[0-9]+)(/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$")
+
+
+def fail(text, status=1):
+    print(text, file=sys.stderr)
+    sys.exit(status)
+
+
+def environment():
+    """Only the language is kept from the account: everything else is root's own"""
+    keep = {k: os.environ[k] for k in ("LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "TERM") if k in os.environ}
+    os.environ.clear()
+    os.environ.update(keep, PATH=PATH, HOME="/root")
+
+
+def account():
+    """The account sudo ran for, from sudo's own variables"""
+    try:
+        uid, gid = int(os.environ.get("SUDO_UID", "0")), int(os.environ.get("SUDO_GID", "0"))
+    except ValueError:
+        uid, gid = 0, 0
+    if uid < 0 or gid < 0 or uid > 2**32 - 2 or gid > 2**32 - 2:
+        fail("amethystora-try-image-disk: not an account")
+    return uid, gid
+
+
+def pulled_list():
+    try:
+        with open(os.path.join(TRY, "pulled.json"), encoding="utf-8") as handle:
+            found = json.loads(handle.read(1 << 20))
+    except (OSError, ValueError):
+        return []
+    return [r for r in found if isinstance(r, str) and REFERENCE.match(r)] if isinstance(found, list) else []
+
+
+def remember(references):
+    handle, temporary = tempfile.mkstemp(dir=TRY, prefix=".pulled-")
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        json.dump(references, file)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, os.path.join(TRY, "pulled.json"))
+
+
+def make(reference, uid, gid):
+    if not REFERENCE.match(reference) or len(reference) > 400:
+        fail("usage: amethystora-try-image-disk make REPOSITORY@sha256:DIGEST", 64)
+    if subprocess.run([os.path.join(LIBEXEC, "amethystora-image-signed"), reference], check=False).returncode:
+        fail(_("Only signed images are taken."))
+    fetch = os.path.join(LIBEXEC, "amethystora-fetch")
+    done = subprocess.run([fetch, "container", "bib"], check=False)
+    if done.returncode:
+        sys.exit(done.returncode)
+    builder = subprocess.run([fetch, "--path", "bib"], capture_output=True, text=True, check=False).stdout.strip()
+    if not REFERENCE.match(builder):
+        fail(_("bootc-image-builder is not there."))
+    os.makedirs(TRY, mode=0o755, exist_ok=True)
+    folder = os.path.join(TRY, str(uid))
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    had = subprocess.run(["podman", "image", "exists", reference], check=False).returncode == 0
+    if not had:
+        # Recorded before it is pulled, so that a pull that is interrupted is still taken back by clean
+        remember(sorted(set(pulled_list()) | {reference}))
+    if subprocess.run(["podman", "pull", "--tls-verify=true", "--signature-policy=/etc/containers/policy.json", reference], stdout=subprocess.DEVNULL, check=False).returncode:
+        fail(_("The image could not be fetched, or its signature does not hold."))
+    work = tempfile.mkdtemp(prefix=".work-", dir=TRY)
+    try:
+        done = subprocess.run(["podman", "run", "--rm", "--privileged", "--pull=never", "--security-opt=label=type:unconfined_t",
+                               "--volume", "/var/lib/containers/storage:/var/lib/containers/storage", "--volume", f"{work}:/output",
+                               builder, "build", "--output", "/output", "--type", "raw", "--rootfs", "btrfs", reference], check=False)
+        made = os.path.join(work, "image", "disk.raw")
+        if done.returncode or not os.path.isfile(made) or not stat.S_ISREG(os.lstat(made).st_mode):
+            fail(_("The disk could not be made."))
+        target = os.path.join(folder, reference.rsplit(":", 1)[1][:12] + ".raw")
+        os.chmod(made, 0o600)
+        os.chown(made, uid, gid)
+        os.replace(made, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return 0
+
+
+def take_back(uid):
+    folder = os.path.join(TRY, str(uid))
+    shutil.rmtree(folder, ignore_errors=True)
+    if os.path.isdir(TRY):
+        for entry in os.listdir(TRY):
+            if entry.startswith(".work-"):
+                shutil.rmtree(os.path.join(TRY, entry), ignore_errors=True)
+    left = []
+    for reference in pulled_list():
+        if subprocess.run(["podman", "image", "exists", reference], check=False).returncode == 0 and \
+                subprocess.run(["podman", "rmi", reference], stdout=subprocess.DEVNULL, check=False).returncode:
+            left.append(reference)
+    if os.path.isdir(TRY):
+        remember(left)
+    # bootc-image-builder was fetched only to make these disks
+    subprocess.run([os.path.join(LIBEXEC, "amethystora-fetch"), "remove", "bib"], check=False)
+    print(_("The disks and the images pulled for them are gone."))
+    return 0
+
+
+def main(argv):
+    if os.geteuid() != ROOT_UID:
+        fail("amethystora-try-image-disk runs as root: ame system try-image runs it through sudo", 64)
+    uid, gid = account()
+    environment()
+    os.umask(0o022)
+    if len(argv) == 3 and argv[1] == "make":
+        return make(argv[2], uid, gid)
+    if argv[1:] == ["clean"]:
+        return take_back(uid)
+    fail("usage: amethystora-try-image-disk make REPOSITORY@sha256:DIGEST | clean", 64)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
