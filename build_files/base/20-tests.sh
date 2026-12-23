@@ -2710,6 +2710,8 @@ grep -q "^ExecCondition=/usr/libexec/amethystora-raid present-system$" /usr/lib/
 # id: by position the second entry can be the firmware settings
 test -x /usr/libexec/amethystora-boot-guard
 test ! -e /var/lib/amethystora/boot-guard/on
+# "Restart into the boot menu" is written by the guard, Fedora's script having no writable /boot
+systemctl cat grub2-systemd-integration.service | grep '^ExecStart=' | tail -n 1 | grep -qx 'ExecStart=/usr/libexec/amethystora-boot-guard ask'
 for unit in amethystora-boot-guard amethystora-boot-guard-good; do
     # The owner's mark, or the one a turn-off leaves when /boot would not take it (either); never on a sealed image. A
     # skipped unit must pull in nothing: ordered after /boot's mount, never requiring it, and no ProtectClock, which

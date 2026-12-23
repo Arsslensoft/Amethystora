@@ -1284,7 +1284,8 @@ weighing that anyone at the power button can hold a machine on the old system wi
 
 **The boot menu is hidden after a start that worked.** `amethystora-boot-success.service` runs `amethystora-boot-guard menu`, which sets
 `boot_success=1` in `grubenv` once the desktop is up, and `amethystora-grub-theme`'s block in GRUB uses the flag up as it hides the menu: a start that
-fails shows it. It counts where the guard could (a plain ext4 `/boot`), whether the guard is on or not.
+fails shows it. A restart that asks for the menu (`amethystora-boot-guard ask`, in place of Fedora's script, which cannot write a read-only `/boot`)
+shows it once: through `menu_show_once`, since GRUB's `14_menu_show_once` has unset the timeout before the block reads it. It counts where the guard could (a plain ext4 `/boot`), whether the guard is on or not.
 
 **The image's kernel arguments at the same restart** (`plans/done/PLAN-kargs-same-restart.md`, `/usr/libexec/amethystora-kargs`). rpm-ostree
 ignores `kargs.d`, and a machine with layered packages is updated by rpm-ostree alone, so the helper gives the staged update bootc's arithmetic

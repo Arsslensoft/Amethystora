@@ -29,6 +29,7 @@
 #           ostree flips the boot version) and the default is the old system. If /var says the new system did start, /boot
 #           just could not be written then: nothing is rolled back, and the count is cleared.
 #   menu    amethystora-boot-success.service, the same moment, the guard on or off: the next start needs no boot menu
+#   ask     grub2-systemd-integration.service, at a restart that asked for the boot menu: it is shown once
 #   begin   ExecStart of the same unit: what the last start knew goes (a soft reboot keeps /run)
 #
 #   status [--json]   {on, can, why, armed, tries, went_back}; an account may not be able to read /boot's half of it
@@ -525,6 +526,20 @@ cmd_menu() {
     return 0
 }
 
+# A restart that asked for the boot menu (Boot Options in the restart dialog, `systemctl reboot --boot-loader-menu=`). Fedora's
+# script writes the same two variables, and cannot where /boot is mounted read-only
+cmd_ask() {
+    local usec
+    read -r usec 2>/dev/null <"${R}/run/systemd/reboot-to-boot-loader-menu" || [[ -n "${usec:-}" ]] || return 0
+    [[ "${usec}" =~ ^[0-9]{1,15}$ ]] || return 0
+    ask_write() {
+        [[ -s "${BOOT}/grub2/grubenv" ]] || editenv create || return 1
+        editenv set "menu_show_once_timeout=$(((usec + 500000) / 1000000))" menu_show_once=1
+    }
+    boot_write ask_write || say "/boot could not be changed, so the boot menu was not asked for"
+    return 0
+}
+
 cmd_set() {
     case "${1:-}" in
         on)
@@ -614,12 +629,13 @@ case "${1:-}" in
     arm) cmd_arm ;;
     good) cmd_good ;;
     menu) cmd_menu ;;
+    ask) cmd_ask ;;
     set) shift && cmd_set "$@" ;;
     status) shift && cmd_status "$@" ;;
     update-ok) cmd_update_ok ;;
     would) cmd_would ;;
     *)
-        echo "usage: amethystora-boot-guard begin|arm|good|menu|set on|off|status [--json]|update-ok|would" >&2
+        echo "usage: amethystora-boot-guard begin|arm|good|menu|ask|set on|off|status [--json]|update-ok|would" >&2
         exit 64
         ;;
 esac
