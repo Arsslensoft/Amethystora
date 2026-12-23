@@ -80,13 +80,14 @@ once a session when the first page is opened; its key stays in memory. Nothing o
 WebSockets work. One account holds the names at a time. Some programs, Go's among them, do not resolve `shop.localhost`:
 use `localhost:5174` there.
 
-## See it on your phone
+## Open your website on your phone
 
 ```bash
 ame dev share 5174              # until you press Enter
 ```
 
-The port is forwarded to your network for as long as the command runs. With one paired phone connected
+While you build a website, open it on your phone: the port your server listens on is forwarded to your network for as long as
+the command runs. With one paired phone connected
 ([Phone](phone.md)), only that phone is let in, and the link is sent to it; `--network` lets any device of the network in.
 A QR code shows the link. The firewall asks an administrator, and closes when the command ends, however it ends, or when
 the network changes. It is plain HTTP: your phone does not trust this computer's certificates. Django needs the address in

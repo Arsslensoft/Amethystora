@@ -58,4 +58,4 @@ ame dev tools                # what may be fetched, and what is here
 ame dev tools remove tools   # take one away
 ```
 
-[What leaves this computer](what-leaves.md) lists where each one comes from.
+`ame security sends` lists where each one comes from. [What leaves this computer](what-leaves.md) explains that list.

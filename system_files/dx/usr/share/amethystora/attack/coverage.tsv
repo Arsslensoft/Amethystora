@@ -1,7 +1,7 @@
 # What the alarms cover, as `ame security coverage` reads it: one line a switch and a technique of MITRE ATT&CK
 # (Enterprise 20.1, whose Defense Evasion is Stealth and Defense Impairment). Fields apart by tabs:
 #   switch  technique  tactic  needs (other switches, - for none)  what is caught  what is not  the technique's name
-# A switch of "-" is a technique nothing here watches for. Chains of steps (CHAINS) cover no technique of their own.
+# Chains of steps (CHAINS) cover no technique of their own.
 # A technique listed is not a promise: the last column says where it ends.
 #
 # Technique IDs, names and tactics: (c) 2015-2026 The MITRE Corporation. This work is reproduced and distributed with the
@@ -72,21 +72,3 @@ NET_PROXY	T1090	Command and Control	WATCHER	a proxy setting that appeared or cha
 NET_TRUST	T1553.004	Defense Impairment	WATCHER	a certificate authority added to a store	an authority pinned inside one program	Install Root Certificate
 NET_CHECKS	T1553	Defense Impairment	WATCHER	a tool told to skip certificate or host-key checks	a program that never checked	Subvert Trust Controls
 CLOCK_JUMP	T1553	Defense Impairment	-	the clock stepped by more than five minutes	a clock that drifts slowly	Subvert Trust Controls
--	T1041	Exfiltration	-	-	data leaving over a command server's own connection, unless that server is on a list	Exfiltration Over C2 Channel
--	T1567	Exfiltration	-	-	data sent to an ordinary web service	Exfiltration Over Web Service
--	T1048	Exfiltration	-	-	data sent over another protocol, apart from DNS names	Exfiltration Over Alternative Protocol
--	T1005	Collection	-	-	your own files being read and copied by a program of yours	Data from Local System
--	T1113	Collection	-	-	screen capture by an app that was allowed it	Screen Capture
--	T1125	Collection	-	-	video capture by an app that was allowed it	Video Capture
--	T1123	Collection	-	-	audio capture by an app that was allowed it	Audio Capture
--	T1115	Collection	-	-	clipboard reads	Clipboard Data
--	T1083	Discovery	-	-	listing files and folders	File and Directory Discovery
--	T1082	Discovery	-	-	reading what the system is	System Information Discovery
--	T1046	Discovery	-	-	scanning other machines from this one	Network Service Discovery
--	T1040	Credential Access	-	-	a program listening to the network, once it has the right to	Network Sniffing
--	T1070.003	Stealth	-	-	shell history being cleared	Clear Command History
--	T1070.006	Stealth	-	-	file times being rewritten	Timestomp
--	T1496.001	Impact	-	-	cryptocurrency mining by a program installed the ordinary way	Compute Hijacking
--	T1490	Impact	-	-	backups deleted at their far end	Inhibit System Recovery
--	T1561	Impact	-	-	a disk wiped by a program with administrator rights	Disk Wipe
--	T1542	Stealth	-	-	the firmware or boot loader changed below the system	Pre-OS Boot

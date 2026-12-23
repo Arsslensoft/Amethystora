@@ -4560,6 +4560,7 @@ dock *ARGS:
 # on a file, the words people already know, files by what is remembered of them, and, offered and off, Firefox's
 # bookmarks, Notes while it is unlocked, files by meaning and your photos by what is in them after `photo:` (WHAT: answers, times,
 # reminders, timers, settings, manual, windows, clipboard, agent, glance, old-words, remembered, plugins, bookmarks, notes, meaning, photos, game, projects (developer image) or put-away; STATE: on or off). Without STATE it says what WHAT is; without WHAT, all of them
+[no-exit-message]
 [positional-arguments]
 search WHAT="" STATE="":
     #!/usr/bin/bash

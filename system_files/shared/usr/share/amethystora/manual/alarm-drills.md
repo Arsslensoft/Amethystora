@@ -33,11 +33,10 @@ The Wi-Fi alarms need a radio and are not drilled.
 ## What is covered
 
 `ame security coverage`, on the developer image, lists the techniques of MITRE ATT&CK, the public
-catalogue of how attacks work, in three lists:
+catalogue of how attacks work, in two lists:
 
 - **Covered and on**: what your alarms watch for now, what they catch of it and what they do not.
 - **Covered but off**: with the command that turns it on.
-- **Not covered**: what nothing here watches for.
 
 `ame security coverage --layer coverage.json` also writes it as a layer for the
 [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/), which you open there yourself

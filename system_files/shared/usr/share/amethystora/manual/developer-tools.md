@@ -1,7 +1,7 @@
 # Tools for developers
 
 *Developer image.* Small tools for the parts of the day that go wrong: a secret in a commit, the wrong name on it, a
-build that will not run, a crash, a disk full of old builds. All of them work on this computer and send nothing.
+build that will not run, a crash, a disk full of old builds. All of them work on this computer, and send nothing without asking.
 On the other images the same commands say that they need the [developer image](developer.md).
 
 ## Your projects

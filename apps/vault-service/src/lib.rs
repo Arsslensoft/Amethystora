@@ -5,6 +5,7 @@ pub mod alloc;
 pub mod bus;
 pub mod confine;
 pub mod desktop;
+pub mod lookalike;
 pub mod outside;
 pub mod peer;
 pub mod plugs;

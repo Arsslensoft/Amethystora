@@ -1,0 +1,5 @@
+MITRE ATT&CK, whose technique numbers, names and tactics /usr/share/amethystora/attack/coverage.tsv (developer image) uses for
+`ame security coverage`, and whose tactics' names the security watcher's findings carry.
+
+  Data:     https://github.com/mitre-attack/attack-stix-data, ATT&CK Enterprise 20.1
+  Licence:  LICENSE, that repository's LICENSE.txt, unchanged

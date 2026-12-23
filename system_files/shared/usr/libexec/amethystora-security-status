@@ -1741,6 +1741,18 @@ else
         "$(gettext "The computer powers off when the USB device you chose is pulled out")"
 fi
 
+# The two locks and records of the person's own choosing beside it (WALK_AWAY; WHILE_AWAY, whose helper the developer image has)
+if [[ "$(/usr/libexec/amethystora-security-config WALK_AWAY)" == on ]]; then WALK_AWAY_STATE=on; else WALK_AWAY_STATE=off; fi
+COMMAND="ame security walk-away"
+report optional walk-away "${WALK_AWAY_STATE}" "$(gettext "Walk-away lock")" \
+    "$(gettext "Lock the screen when your paired phone leaves and nobody uses the computer")"
+if [[ -x /usr/libexec/amethystora-while-away ]]; then
+    if [[ "$(/usr/libexec/amethystora-security-config WHILE_AWAY)" == on ]]; then AWAY_STATE=on; else AWAY_STATE=off; fi
+    COMMAND="ame security while-away"
+    report optional while-away "${AWAY_STATE}" "$(gettext "While you were away")" \
+        "$(gettext "Say at the unlock what happened while the screen was locked")"
+fi
+
 # This account's own, in its home (amethystora-private-folder)
 if [[ -f "${HOME:-}/.local/share/amethystora/private/gocryptfs.conf" ]]; then PRIVATE=on; else PRIVATE=off; fi
 COMMAND="ame security private-folder"

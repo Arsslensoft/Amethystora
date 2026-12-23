@@ -237,7 +237,7 @@ rules. Change: the person makes a new room for a new scope (`ame lab room new`, 
 Symptom: `apt`, `pip` or `curl` fails in `ame lab box`. By design: its network is internal. Change: the person adds packages
 with `ame lab box add NAME PACKAGE`, which builds the box again (the user's).
 
-### Kali on Amethystora
+### Kali Linux in the security lab
 
 The developer image has the security lab, `ame lab`: Kali Linux's official image in rootless containers, pinned by digest,
 its tools installed into the container and never into the system (KALI LINUX ™ is a trademark of OffSec). Its manual page

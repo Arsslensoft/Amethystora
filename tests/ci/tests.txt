@@ -58,6 +58,7 @@ unit	$NODE $CTX/build_files/shared/test-your-year.mjs
 unit	$NODE $CTX/build_files/shared/check-guides.mjs "$UI" /usr/share/amethystora/manual /usr/lib /usr/share/applications
 integration	HELPER=/usr/libexec/amethystora-charge-limit bash $CTX/build_files/shared/test-charge-limit.sh
 integration	bash $CTX/build_files/shared/test-agent-ask-here.sh
+integration	bash $CTX/build_files/shared/test-net-tunnel.sh
 integration	bash $CTX/build_files/shared/test-record.sh
 integration	REQUIRE_NETNS=1 bash $CTX/build_files/shared/test-network-drill.sh
 integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
@@ -181,6 +182,7 @@ integration	bash $CTX/build_files/shared/test-update-check.sh
 integration	bash $CTX/build_files/shared/test-usb.sh
 integration	bash $CTX/build_files/shared/test-vault-keep.sh
 integration	bash $CTX/build_files/shared/test-vault.sh $CTX
+integration	bash $CTX/build_files/shared/test-local-ca.sh
 integration	bash $CTX/build_files/shared/test-whats-new.sh
 integration	bash $CTX/build_files/shared/test-while-playing.sh /usr/libexec/amethystora-metered
 integration	bash $CTX/build_files/shared/test-will-it-run.sh

@@ -1,0 +1,32 @@
+name: Check Fetch Manifests
+on:
+  schedule:
+    - cron: "15 7 * * 1" # Mondays
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - system_files/*/usr/share/amethystora/fetch/**
+      - build_files/shared/check-fetch-manifests.sh
+      - .github/workflows/check-fetch-manifests.yml
+
+# amethystora-fetch downloads some programs, containers and system images when a feature first needs them, each pinned in the image
+# (system_files/*/usr/share/amethystora/fetch/*.json). A pinned address can go away, and the size a person is told before they say yes can
+# grow wrong as Renovate moves a version: this asks each source, without downloading, and fails when a feature could no longer fetch.
+
+permissions: {}
+
+jobs:
+  there:
+    name: Still there
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Ask each source
+        run: bash build_files/shared/check-fetch-manifests.sh

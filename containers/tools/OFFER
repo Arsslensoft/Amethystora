@@ -1,0 +1,6 @@
+Amethystora's tools container is built from packages of Fedora Linux 45, unchanged. The Fedora Project neither provides nor
+endorses it. SOURCES, beside this file, names every package with its licence and the address of its source package.
+
+Written offer: for at least three years after this container was last published, Arsslen Idadi will give anyone who asks the
+complete corresponding source code of any software in it whose licence requires its source to be made available, as a download
+at no charge. Ask through https://github.com/arsslensoft/amethystora/issues, naming the container and its digest.

@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# unpin IF (root): what `pin IF` put there is taken away: the permanent neighbour entries and the filters of that
+# interface. It reads only what is under /run, so it works with no network, no NetworkManager and no profile.
+set -uo pipefail
+# shellcheck source=../lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+
+[[ $# -eq 1 && "$1" =~ ${IF_SHAPE} ]] || { echo "usage: unpin INTERFACE" >&2; exit 64; }
+need_root
+iface="$1"
+[[ -e "${PINNED}/${iface}" ]] || exit 0
+while read -r kind address _; do
+    [[ "${kind}" == v4 || "${kind}" == v6 ]] || continue
+    # Only an entry that is permanent: one the kernel learned since is its own
+    [[ "$(ip neigh show "${address}" dev "${iface}" 2>/dev/null)" == *PERMANENT* ]] &&
+        ip neigh del "${address}" dev "${iface}" 2>/dev/null
+done < <(pin_lines "${PINNED}/${iface}")
+rm -f "${PINNED}/${iface}"
+pin_load || { echo "The pin's filters could not be removed." >&2; exit 1; }

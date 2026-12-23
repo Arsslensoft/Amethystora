@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+
+  <vendor>Amethystora</vendor>
+  <vendor_url>https://github.com/arsslensoft/amethystora</vendor_url>
+
+  <!-- The way back from the tunnel and the pinned router without a terminal (amethystora-net-hold, from its notices and
+       `ame security tunnel pause`). pkexec picks each action by the helper's path and its first argument, so nothing
+       else of the helper is reachable through them. Nobody away from the machine gets any of them. -->
+
+  <!-- Ten minutes for a network's login page: GNOME's login-page window and name lookups, nothing else, and it ends by
+       itself. Without a password, so that whoever is at the screen can get through a hotel's login. -->
+  <action id="org.amethystora.nethold.pause">
+    <description>Open a network's login page while the tunnel is on</description>
+    <message>Opening the login page requires authentication</message>
+    <icon_name>network-wireless</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pause</annotate>
+  </action>
+
+  <action id="org.amethystora.nethold.tunnel-off">
+    <description>Turn the tunnel away from home off</description>
+    <message>Turning the tunnel off requires authentication</message>
+    <icon_name>network-vpn</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">off</annotate>
+  </action>
+
+  <action id="org.amethystora.nethold.pin-off">
+    <description>Stop pinning the router</description>
+    <message>Turning the router pin off requires authentication</message>
+    <icon_name>network-wired</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pin-off</annotate>
+  </action>
+
+  <action id="org.amethystora.nethold.pin-again">
+    <description>Pin the router connected now in place of the one pinned</description>
+    <message>Pinning another router requires authentication</message>
+    <icon_name>network-wired</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pin-again</annotate>
+  </action>
+
+  <action id="org.amethystora.nethold.lookalike-allow">
+    <description>Allow a name that was held as a lookalike</description>
+    <message>Allowing a held name requires authentication</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-hold</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">lookalike-allow</annotate>
+  </action>
+
+</policyconfig>

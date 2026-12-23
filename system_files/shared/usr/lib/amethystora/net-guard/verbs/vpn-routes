@@ -1,0 +1,72 @@
+#!/usr/bin/bash
+# vpn-routes UUID on|off (root): a VPN's routes in a table of their own, looked up before the routes a network hands
+# out, so that a network cannot send traffic meant for the VPN past it (plans/dev-security, N10). It is
+# NetworkManager's own recipe for that. While such a VPN is up, the local network and login pages are not reachable.
+set -uo pipefail
+# shellcheck source=../lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+
+TABLE=75
+RULE="priority 32000 from all table ${TABLE}"
+
+[[ $# -eq 2 && "$1" =~ ${UUID_SHAPE} && ( "$2" == on || "$2" == off ) ]] || { echo "usage: vpn-routes UUID on|off" >&2; exit 64; }
+need_root
+uuid="$1"
+saved="${NET_STATE}/vpn-routes/${uuid}"
+
+type="$(connection_get "${uuid}" connection.type)"
+if [[ -z "${type}" ]]; then
+    # A profile that is gone has nothing left to change
+    [[ "$2" == off ]] && { rm -f "${saved}"; exit 0; }
+    echo "There is no such saved connection." >&2
+    exit 1
+fi
+[[ "${type}" == vpn || "${type}" == wireguard ]] || { echo "$(connection_name "${uuid}") is not a VPN." >&2; exit 1; }
+
+# The two families, each on its own: one that is turned off in the profile may refuse the properties
+modify() {
+    local table="$1" rules="$2" family method
+    for family in ipv4 ipv6; do
+        if ! nm connection modify uuid "${uuid}" "${family}.route-table" "${table}" "${family}.routing-rules" "${rules}"; then
+            method="$(connection_get "${uuid}" "${family}.method")"
+            [[ "${method}" == disabled || "${method}" == ignore ]] || return 1
+        fi
+    done
+}
+
+# What is up takes it at its next activation: do that now
+reactivate() {
+    [[ -n "$(device_of "${uuid}")" ]] || return 0
+    nm --wait 45 connection up uuid "${uuid}" >/dev/null ||
+        { echo "$(connection_name "${uuid}") did not come back up: connect it again in Settings." >&2; return 1; }
+}
+
+if [[ "$2" == on ]]; then
+    if [[ ! -e "${saved}" ]]; then
+        for family in ipv4 ipv6; do
+            current="$(connection_get "${uuid}" "${family}.route-table")"
+            rules="$(connection_get "${uuid}" "${family}.routing-rules")"
+            [[ -z "${current}" || "${current}" == 0 || "${current}" == default ]] && [[ -z "${rules}" ]] || {
+                echo "$(connection_name "${uuid}") already has a routing table or rules of its own, which this would replace." >&2
+                exit 1
+            }
+        done
+        store "${saved}" <<<"on" || exit 1
+    fi
+    note "vpn-routes:${uuid}" on
+    if ! modify "${TABLE}" "${RULE}"; then
+        modify 0 ""
+        rm -f "${saved}"
+        echo "NetworkManager refused the change to $(connection_name "${uuid}")." >&2
+        exit 1
+    fi
+    reactivate || exit 1
+    echo "$(connection_name "${uuid}"): its routes now come first. While it is up, the local network and login pages are not reachable."
+else
+    [[ -e "${saved}" ]] || exit 0
+    note "vpn-routes:${uuid}" off
+    modify 0 "" || { echo "NetworkManager refused the change to $(connection_name "${uuid}")." >&2; exit 1; }
+    rm -f "${saved}"
+    reactivate || exit 1
+    echo "$(connection_name "${uuid}"): back to NetworkManager's usual routes."
+fi

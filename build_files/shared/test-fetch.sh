@@ -33,6 +33,27 @@ code=$?
 out="$(bash "${LIBEXEC}/amethystora-dx-only" $'x\e[31m$(id)')"
 [[ "${out}" != *$'\e'* && "${out}" != *'$('* ]] || fail "dx-only printed what it was given"
 
+# ...and `just` adds no line of its own about an error after it: every recipe that gives that answer says [no-exit-message]
+python3 -I - "${LIBEXEC%/libexec}/share/amethystora/just" <<'PY' || fail "a recipe answers for the developer image without [no-exit-message]"
+import pathlib, re, sys
+files, bad = list(pathlib.Path(sys.argv[1]).glob("*.just")), []
+for path in files:
+    lines = path.read_text().split("\n")
+    for number, line in enumerate(lines):
+        if "amethystora-dx-only" not in line or line.lstrip().startswith("#"):
+            continue
+        while number and (not lines[number] or lines[number][0] in " \t"):
+            number -= 1
+        recipe, attributes = lines[number], ""
+        while number and lines[number - 1].startswith("["):
+            number -= 1
+            attributes += lines[number]
+        if "no-exit-message" not in attributes:
+            bad.append(f"{path.name}: {recipe}")
+print("\n".join(bad), end="")
+sys.exit(not files or bool(bad))
+PY
+
 # --- The signature policy -----------------------------------------------------------------------------------------
 cat >"${AMETHYSTORA_POLICY}" <<'EOF'
 {"default": [{"type": "reject"}], "transports": {"docker": {

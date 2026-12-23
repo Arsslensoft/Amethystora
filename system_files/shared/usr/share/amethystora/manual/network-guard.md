@@ -69,8 +69,9 @@ For each network it keeps the access points, the router's and address server's h
 for the last 256 networks, readable by root alone. `ame security network list` shows them and
 `ame security network forget NAME` or `forget all` deletes them; a network you delete in Settings is forgotten too.
 
-Nothing goes to a third party. On networks not named home it asks the other machines on the network for a made-up computer
-name; `net-answers` asks the network's own name server for one, once for each network. `ame security sends` lists both.
+It sends two things, both to the network itself and neither about you. On networks not named home it asks the other machines
+for a made-up computer name, again from time to time; `net-answers` asks the network's own name server for a made-up name,
+once for each network, and that server may pass the question on. `ame security sends` lists both.
 
 It sees what reaches this computer. An attacker who only listens, without sending anything, is not seen by any of this:
 use a VPN on networks you do not trust.

@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# tunnel load|lift|pause (root): the block that keeps everything in the tunnel away from home (plans/dev-security, N11).
+#
+#   load    the table for what is connected now
+#   lift    the same: it is rebuilt from what is connected, and only a connection named home lifts anything, so that
+#           no caller can lift the block on a network that is not home
+#   pause   ten minutes for the login page and its name lookups (amethystora-net-hold pause)
+set -uo pipefail
+# shellcheck source=../lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+
+[[ $# -eq 1 && "$1" =~ ^(load|lift|pause)$ ]] || { echo "usage: tunnel load|lift|pause" >&2; exit 64; }
+need_root
+[[ -f "${TUNNEL_CONF}" ]] || exit 0
+if [[ "$1" == pause ]]; then
+    exec "${AMETHYSTORA_NET_HOLD:-/usr/libexec/amethystora-net-hold}" pause
+fi
+tunnel_load
