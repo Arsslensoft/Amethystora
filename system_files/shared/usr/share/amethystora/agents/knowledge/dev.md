@@ -57,3 +57,11 @@ tools remove NAME` takes one away. "Nobody can be asked here" means it was start
 on an AMD processor while Secure Boot is on (lockdown) and under `ame security kernel strict`. The trace holds the
 program's memory: never read it or upload it.
 
+## Try an image before switching (developer image)
+
+`ame system try-image IMAGE[:TAG]|next|clean` boots another image in a virtual machine and switches nothing. `next` is the
+`beta` stream of the running image, never the waiting update. Signed images only, as `rebase` (an own image needs `ame
+system trust-image` first). It downloads several gigabytes after asking and makes the disk with bootc-image-builder
+through sudo, so it is the person's command: hand it over with `run`. `clean` takes the disks and pulled images back. A
+refusal "would be taken with no signature" means the repository has no signature entry in `/etc/containers/policy.json`.
+

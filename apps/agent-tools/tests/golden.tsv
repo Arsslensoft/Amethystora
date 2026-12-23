@@ -138,3 +138,4 @@ the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-re
 run an ubuntu vm without libvirt	manual/dev-tools#another-system-in-one-line|knowledge/dev#another-system-in-a-virtual-machine-developer-image|ame/dev/vm
 remove the tools container it downloaded	manual/dev-tools#what-is-fetched-and-taking-it-away|knowledge/dev#programs-fetched-on-first-use|ame/dev/tools
 step backwards through a crash with a time travel debugger	manual/dev-tools#step-backwards-through-a-bug|knowledge/dev#step-backwards-through-a-bug-developer-image|ame/dev/record|ame/dev/replay
+test an image before rebasing	manual/own-image#try-it-before-you-switch|knowledge/dev#try-an-image-before-switching-developer-image|ame/system/try-image
