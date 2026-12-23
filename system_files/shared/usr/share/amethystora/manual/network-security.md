@@ -332,5 +332,24 @@ ame security lookalike say    # the network guard says when one was looked up
 ame security lookalike hold   # and the lookup is refused before anything is sent
 ```
 
-Held, such a lookup is refused before anything is sent, and you are told which site it resembles; if it is a name you
-want, allow it. Without holding, it is only said. With the Vault closed, nothing is compared.
+Held, a name that looks the same to the eye as one of your sites (`paypa1.com` for `paypal.com`) is refused before
+anything is sent, and a notice says so. It does not name the site or what was looked up: your browser's address bar
+shows the name. If it is one you want, press **Allow this name…** on the notice, or run the first command below. The
+others take that back; turning the hold off forgets every allowed name too.
+
+```bash
+ame security lookalike allow NAME     # look this name up from now on
+ame security lookalike forget NAME    # no longer
+ame security lookalike forget all
+```
+
+A name one letter off, or with a word such as `login` beside yours, is only said, by the network guard's lookalike
+detector, which holding turns on. So is a site's name written in front of another domain (`paypal.com.example.net`): it
+is never held, since whoever owns that domain could otherwise learn from the refusal that you have a login for the site
+in front. With the Vault closed, nothing is compared.
+
+**What holding still tells others.** A refused lookup can be seen by whoever caused it. A web page, or a program of
+yours, can make the computer look up `paypa1.com` and see that it was refused: it then knows that your open Vault has a
+login for `paypal.com`. It has to try each site it wants to know about, but it needs no domain of its own. If that
+matters more to you than being stopped, use `say`, which changes nothing a page could see. Nothing is held while more
+than one person's account is logged in or kept running (lingering), so that no one can ask this about another's Vault.

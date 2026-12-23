@@ -22,8 +22,9 @@ Mark each line `→ PASS` or `→ FAIL: what was seen`.
   window, nothing else gets out (a browser cannot load sites), after logging in the tunnel comes up; after ten
   minutes the pause ends.
 - [ ] DSN-08 The way back without a terminal: the notice's Turn the tunnel off, and the Security app's switch.
-- [ ] DSN-09 Lookalikes, held. How: a Vault login for a site, `ame security lookalike hold`, look up a one-letter-off
-  name of your own choosing with a digit for a letter (`ping paypa1.com`). Expect: the lookup fails at once, a notice
-  offers Allow this name, neither name is in `journalctl -b`; with the Vault locked the lookup passes.
+- [ ] DSN-09 Lookalikes, held. How: a Vault login for a site, `ame security lookalike hold`, look up a same-looking
+  name of your own choosing, with a digit for a letter (`ping paypa1.com`). Expect: the lookup fails at once, a notice
+  offers Allow this name, neither name is in `journalctl -b`; with the Vault locked the lookup passes. The site's name
+  in front of another domain passes, and so does the first name while a second account is logged in.
 - [ ] DSN-10 Idle cost. How: with every one of these off, `systemctl list-units 'amethystora-*'` and `sudo nft list
   ruleset`. Expect: none of their units runs and no table of theirs is loaded.

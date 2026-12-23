@@ -1051,7 +1051,7 @@ words() {
         [pin-router]="$(gettext "On the networks you named home, your router's hardware address is fixed: forged ARP answers, router advertisements and DHCP offers that claim to be your router are dropped. If you replace the router, this computer says so and offers to pin the new one.")"
         [vpn-routes]="$(gettext "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not reachable.")"
         [tunnel]="$(gettext "On every network you have not named home, everything leaves through your WireGuard connection or Tailscale exit node, or not at all, from the moment the computer starts. Login pages get ten minutes of their own when you ask. A program that runs as root and writes raw network frames is not held.")"
-        [lookalike]="$(gettext "A lookup of a name that looks almost like a site you have a login for in the Vault is refused before anything is sent, until you allow that name. Off, such a lookup is only said, when the network guard's lookalike detector is on.")"
+        [lookalike]="$(gettext "A lookup of a name that looks the same as a site you have a login for in the Vault is refused before anything is sent, until you allow that name. A web page can see the refusal, and so learn of the login. Nothing is held while more than one person is logged in. Off, such a lookup is only said, when the network guard's lookalike detector is on.")"
     )
     # When the change takes effect: turning one off of what the image enforces, or turning a stricter one on
     declare -gA WHEN=(

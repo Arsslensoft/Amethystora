@@ -16,7 +16,8 @@
 #   amethystora-net-hold reconnect        the tunnel brought up again
 #   amethystora-net-hold off|pin-off|pin-again   the tunnel or the pins turned off, or learned anew, from a notice
 #   amethystora-net-hold lookalike-notice UID[-ID]   says that a lookalike was looked up, or held
-#   amethystora-net-hold lookalike-allow ID | lookalike-allow-name NAME
+#   amethystora-net-hold lookalike-allow ID | lookalike-allow-name | lookalike-forget-name | lookalike-forget-all
+#                                         (the names on standard input)
 #
 # The block fails closed: whatever goes wrong here leaves it in place. The way out is always the same switch that
 # turned it on, which needs no network.
@@ -596,16 +597,22 @@ ask() {
             ;;
         lookalike)
             echo "A lookup of a name that looks almost like a site you have a login for in the Vault is said. Held, it"
-            echo "is also refused before anything is sent, until you allow that name."
+            echo "is also refused before anything is sent, until you allow that name. Whoever can make this computer look a"
+            echo "name up can see that it was refused, and so learn that you have a login for the site it imitates."
             [[ -n "${action}" ]] || action="$(gum choose --header "Lookalike sites" "Hold them" "Only say them" Cancel)"
             case "${action}" in
                 hold | on | "Hold them") set_it lookalike on ;;
                 off) set_it lookalike off ;;
                 # Said by the network guard's detector, which this turns on
                 say | "Only say them") set_it lookalike off && sudo "${SECURITY_CONFIG}" set NET_LOOKALIKE on ;;
-                allow)
-                    [[ -n "${network}" ]] || { echo "Which name? ame security lookalike allow NAME" >&2; return 64; }
-                    sudo "${SELF}" lookalike-allow-name "${network}" ;;
+                allow | forget)
+                    [[ -n "${network}" ]] || { echo "Which name? ame security lookalike ${action} NAME" >&2; return 64; }
+                    if [[ "${action}" == forget && "${network}" == all ]]; then
+                        sudo "${SELF}" lookalike-forget-all
+                    else
+                        # On standard input: sudo writes its command line to the journal, and no name is written anywhere
+                        printf '%s\n' "${network}" | sudo "${SELF}" "lookalike-${action}-name"
+                    fi ;;
             esac
             ;;
         wifi-protect)
@@ -668,10 +675,16 @@ case "${1:-}" in
                         echo "The service that holds them could not be started." >&2
                         exit 1
                     }
+                    # A site's name in front of another domain is never held, only said, by the guard's detector
+                    [[ "$("${SECURITY_CONFIG}" NET_LOOKALIKE 2>/dev/null)" != off ]] ||
+                        "${SECURITY_CONFIG}" set NET_LOOKALIKE on >/dev/null ||
+                        echo "A lookalike that is not held is not said: ame security lookalike say turns that on." >&2
                     note lookalike on
                 else
                     rm -f "${LOOKALIKE_HOLD}"
                     systemctl disable --now amethystora-lookalike-hold.service >/dev/null 2>&1 || true
+                    # The names allowed past the hold go with it, and what a notice still waited with
+                    rm -rf "${NET_STATE}/lookalike-allowed" "${NET_STATE}/lookalike-allowed.new" "${NET_ROOT}/run/amethystora/lookalike"
                     note lookalike off
                 fi
                 ;;
@@ -682,7 +695,9 @@ case "${1:-}" in
     pause) need_root; pause "${CALLER:-${2:-}}" ;;
     lookalike-notice) need_root; [[ $# -eq 2 ]] || usage; lookalike_notice "$2" ;;
     lookalike-allow) need_root; [[ $# -eq 2 ]] || usage; "${HOLDER_OF_NAMES}" allow "$2" ;;
-    lookalike-allow-name) need_root; [[ $# -eq 2 ]] || usage; "${HOLDER_OF_NAMES}" allow-name "$2" ;;
+    # The name is on standard input, never on the command line
+    lookalike-allow-name | lookalike-forget-name | lookalike-forget-all)
+        need_root; [[ $# -eq 1 ]] || usage; "${HOLDER_OF_NAMES}" "${1#lookalike-}" ;;
     off) need_root; "${HARDENING}" set tunnel off ;;
     pin-off) need_root; "${HARDENING}" set pin-router off ;;
     pin-again) need_root; locked pin_again ;;

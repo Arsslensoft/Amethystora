@@ -6,10 +6,11 @@ use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use super::{Detector, Needs};
 use crate::config::{Key, Mode};
@@ -21,11 +22,14 @@ const REMEMBERED: usize = 1024;
 /// The Vault answers from memory; past this the lookup is simply not said
 const PATIENCE: Duration = Duration::from_millis(200);
 const MOST_ANSWER: u64 = 64 * 1024;
+const MOST_ALLOWED: u64 = 128 * 1024;
 
 pub struct Lookalike {
     vault: PathBuf,
     /// There only while a vault is open, so that a lookup never starts the Vault's service
     marker: PathBuf,
+    /// The names the person allowed, as `amethystora-lookalike-hold` keeps them: they are not said either
+    allowed: PathBuf,
     /// Says to one account that one of its sites was imitated
     tell: fn(u32),
     keys: RandomState,
@@ -45,6 +49,7 @@ impl Default for Lookalike {
         Lookalike::new(
             "/run/amethystora/vault.sock".into(),
             "/run/amethystora-vault/open".into(),
+            "/var/lib/amethystora/net-guard/lookalike-allowed".into(),
             tell,
         )
     }
@@ -60,17 +65,46 @@ fn matches(answer: &[u8]) -> Vec<(u32, bool)> {
         .filter_map(|one| {
             Some((
                 u32::try_from(one["uid"].as_u64()?).ok()?,
-                one["kind"].as_str()? == "strong",
+                // A site's name in front of another domain is said as the same-looking kind is; only the hold tells them apart
+                matches!(one["kind"].as_str()?, "strong" | "front"),
             ))
         })
         .collect()
 }
 
+/// Whether the name is among the allowed: a salt on the first line, then SHA-256 of the salt and each name, in hex
+fn is_allowed(file: &Path, name: &str) -> bool {
+    let mut kept = String::new();
+    let Ok(file) = std::fs::File::open(file) else {
+        return false;
+    };
+    if file.take(MOST_ALLOWED).read_to_string(&mut kept).is_err() {
+        return false;
+    }
+    let mut lines = kept.split_whitespace();
+    let salt = lines.next().filter(|salt| salt.len() == 32 && salt.is_ascii());
+    let Some(salt) = salt.and_then(|salt| {
+        (0..32)
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&salt[at..at + 2], 16).ok())
+            .collect::<Option<Vec<u8>>>()
+    }) else {
+        return false;
+    };
+    let digest = Sha256::new()
+        .chain_update(salt)
+        .chain_update(name)
+        .finalize();
+    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    lines.any(|line| line == digest)
+}
+
 impl Lookalike {
-    fn new(vault: PathBuf, marker: PathBuf, tell: fn(u32)) -> Lookalike {
+    fn new(vault: PathBuf, marker: PathBuf, allowed: PathBuf, tell: fn(u32)) -> Lookalike {
         Lookalike {
             vault,
             marker,
+            allowed,
             tell,
             keys: RandomState::new(),
             asked: HashSet::new(),
@@ -139,6 +173,9 @@ impl Detector for Lookalike {
         if name.len() > 253 || !name.contains('.') || !self.first_time(&name) {
             return;
         }
+        if is_allowed(&self.allowed, &name) {
+            return;
+        }
         // A vault that does not answer costs the lookup nothing: it has been made
         let Ok(found) = self.ask(&name) else { return };
         for (uid, strong) in found {
@@ -149,7 +186,7 @@ impl Detector for Lookalike {
                 level: Level::Quiet,
                 tactic: tactic::INITIAL_ACCESS,
                 text: if strong {
-                    "A looked-up name looks the same as a site in an open Vault".into()
+                    "A looked-up name imitates a site in an open Vault".into()
                 } else {
                     "A looked-up name looks nearly like a site in an open Vault".into()
                 },
@@ -194,7 +231,7 @@ mod tests {
                 .unwrap();
             line
         });
-        let mut detector = Lookalike::new(socket, marker.clone(), count);
+        let mut detector = Lookalike::new(socket, marker.clone(), dir.join("allowed"), count);
         let mut guard = Guard::seeded(config(&[Key::Lookalike]));
         let seen = DnsAnswer {
             ifindex: 2,
@@ -212,6 +249,47 @@ mod tests {
         assert!(!guard.found[0].text.to_lowercase().contains("paypa"));
         assert_eq!(TOLD.load(Ordering::SeqCst), 1000);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_site_in_front_of_another_domain_is_said_like_the_same_looking() {
+        let answer = b"{\"matches\":[{\"uid\":7,\"kind\":\"front\"},{\"uid\":8,\"kind\":\"medium\"}]}";
+        assert_eq!(matches(answer), [(7, true), (8, false)]);
+    }
+
+    #[test]
+    fn an_allowed_name_is_not_said() {
+        let file = std::env::temp_dir().join(format!("ng-allowed-{}", std::process::id()));
+        // As the hold writes it: sha256 of the sixteen bytes 00 to 0f, then `paypa1.com`
+        let kept = "000102030405060708090a0b0c0d0e0f\n\
+                    8b2e50785f8a8e5e597388d687c7a52c499459f202be4d3a75feb211513e8102\n";
+        std::fs::write(&file, kept).unwrap();
+        assert!(is_allowed(&file, "paypa1.com"));
+        assert!(!is_allowed(&file, "paypa1.net"));
+        for broken in ["", "zz\n", "000102030405060708090a0b0c0d0e0z\n"] {
+            std::fs::write(&file, broken).unwrap();
+            assert!(!is_allowed(&file, "paypa1.com"));
+        }
+        // Allowed: the Vault is not even asked
+        std::fs::write(&file, kept).unwrap();
+        let marker = file.with_extension("open");
+        std::fs::write(&marker, b"").unwrap();
+        let mut detector = Lookalike::new(
+            "/nonexistent/vault.sock".into(),
+            marker.clone(),
+            file.clone(),
+            count,
+        );
+        let mut guard = Guard::seeded(config(&[Key::Lookalike]));
+        let seen = DnsAnswer {
+            ifindex: 2,
+            name: "PayPa1.com.".into(),
+            addresses: Vec::new(),
+        };
+        detector.event(&mut guard, &Event::Dns(&seen));
+        assert!(guard.found.is_empty());
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(&marker);
     }
 
     #[test]

@@ -77,6 +77,8 @@ esac
 EOF
 cat >"${T}/bin/security-config" <<'EOF'
 #!/usr/bin/bash
+# Asked for a key, it says what the test set
+[[ "$*" != NET_LOOKALIKE ]] || { cat "${STATE}/net-lookalike" 2>/dev/null; exit 0; }
 echo "note $*" >>"${STATE}/notes"
 EOF
 # What would change the machine only says that it was asked to
@@ -374,8 +376,45 @@ AMETHYSTORA_NET_APPLY="${T}/bin/apply" bash -c '
 grep -q '^apply disconnect ' <<<"$(calls)" || fail "leaving from a notice did not go through the guard's helper: $(calls)"
 
 "${HOLD}" switch pin-router sideways 2>/dev/null && fail "switch took sideways"
+# Holding turns the guard's detector on, which says what is not held; a person's own `record` is left alone
+echo off >"${STATE}/net-lookalike"
+: >"${STATE}/notes"
 "${HOLD}" switch lookalike on && [[ -f "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold on"
+grep -q '^note set NET_LOOKALIKE on$' "${STATE}/notes" || fail "holding did not turn the detector on: $(cat "${STATE}/notes")"
+echo record >"${STATE}/net-lookalike"
+: >"${STATE}/notes"
+"${HOLD}" switch lookalike on || fail "lookalike hold on again"
+grep -q 'set NET_LOOKALIKE' "${STATE}/notes" && fail "holding replaced the person's own setting of the detector"
+# ...and off forgets every name allowed past it, with what a notice still waited for
+mkdir -p "${ROOT}/var/lib/amethystora/net-guard" "${ROOT}/run/amethystora/lookalike"
+: >"${ROOT}/var/lib/amethystora/net-guard/lookalike-allowed"
+: >"${ROOT}/run/amethystora/lookalike/0123456789abcdef"
 "${HOLD}" switch lookalike off && [[ ! -e "${ROOT}/etc/amethystora/lookalike-hold" ]] || fail "lookalike hold off"
+[[ ! -e "${ROOT}/var/lib/amethystora/net-guard/lookalike-allowed" && ! -e "${ROOT}/run/amethystora/lookalike" ]] ||
+    fail "lookalike off kept the allowed names"
+
+# A name to allow or to forget goes to root on standard input: sudo writes its command line to the journal
+printf '#!/usr/bin/bash\necho "sudo $*" >>"${STATE}/calls"\ncat >"${STATE}/sudo-input"\n' >"${T}/bin/sudo"
+chmod +x "${T}/bin/sudo"
+for action in allow forget; do
+    forget
+    "${HOLD}" ask lookalike "${action}" canary-name.example >/dev/null || fail "lookalike ${action}"
+    grep -q "^sudo .*amethystora-net-hold lookalike-${action}-name$" <<<"$(calls)" || fail "lookalike ${action} asked: $(calls)"
+    grep -q canary <<<"$(calls)" && fail "lookalike ${action} put the name on sudo's command line: $(calls)"
+    [[ "$(cat "${STATE}/sudo-input")" == canary-name.example ]] || fail "lookalike ${action} did not pass the name"
+done
+forget
+"${HOLD}" ask lookalike forget all </dev/null >/dev/null || fail "lookalike forget all"
+grep -q '^sudo .*amethystora-net-hold lookalike-forget-all$' <<<"$(calls)" || fail "lookalike forget all asked: $(calls)"
+rm "${T}/bin/sudo"
+"${HOLD}" lookalike-allow-name canary-name.example 2>/dev/null </dev/null && fail "a name was taken from the command line"
+
+# The manual says what the notice does, and how a name is allowed and taken back
+manual="${SRC}/usr/share/amethystora/manual/network-security.md"
+grep -q 'which site it resembles' "${manual}" && fail "the manual says the notice names the site"
+for said in 'ame security lookalike allow NAME' 'ame security lookalike forget NAME' 'What holding still tells others'; do
+    grep -qF "${said}" "${manual}" || fail "the manual does not say: ${said}"
+done
 
 # `ame security wifi protect` goes through the guard's one helper, and takes "off" or nothing
 printf '#!/usr/bin/bash\necho "sudo $*" >>"${STATE}/calls"\n' >"${T}/bin/sudo"
@@ -409,7 +448,8 @@ def vault_serve():
         asked.append(name)
         if name.startswith("slow"):
             stuck.wait(2)
-        kind = {"paypa1.com": "strong", "paypall.com": "medium"}.get(name)
+        kind = {"paypa1.com": "strong", "paypall.com": "medium", "paypal.com.evil.example": "front",
+                "arnazon.com": "strong"}.get(name)
         try:
             client.sendall(json.dumps({"ok": True, "matches": [{"uid": 1000, "kind": kind}] if kind else []}).encode() + b"\n")
         except OSError:
@@ -476,13 +516,65 @@ for n in range(200):
     times.append(time.monotonic() - start)
 times.sort()
 print("test-net-tunnel: the hold answers in %.2f ms (median), %.2f ms (99th) with a stand-in Vault" % (times[100] * 1000, times[198] * 1000))
-if subprocess.run([sys.executable, "-I", helper, "allow-name", "PayPa1.com"], env=env, stdout=subprocess.DEVNULL).returncode:
+# A site's name in front of another domain passes, whatever else: a refusal would tell its owner of the login
+if rcode("paypal.com.evil.example") is not None:
+    fail("a site's name in front of another domain was held")
+
+# Nothing is held while more than one person has a session; a greeter is nobody, and one account's manager is the same one
+sessions = root + "/run/systemd/sessions"
+os.makedirs(sessions)
+
+def logged_in(*listed):
+    for one in os.listdir(sessions):
+        os.unlink(os.path.join(sessions, one))
+    for number, session in enumerate(listed):
+        with open(os.path.join(sessions, str(number)), "w") as file:
+            file.write(session)
+
+logged_in("1000 user", "1000 manager", "42 greeter", "0 user", "61000 greeter")
+if rcode("paypa1.com") != 3:
+    fail("one person, a greeter and root were taken for two people")
+for second in ("1001 user", "1001 manager", "60123 user"):
+    logged_in("1000 user", second)
+    if rcode("paypa1.com") is not None:
+        fail("held with another person's session: " + second)
+logged_in("not a session")
+if rcode("paypa1.com") is not None:
+    fail("held though who is logged in cannot be told")
+logged_in("1000 user")
+if rcode("paypa1.com") != 3:
+    fail("not held again")
+
+def names(verb, name=None, *more):
+    return subprocess.run([sys.executable, "-I", helper, verb, *more], env=env, input=(name or "") + "\n", text=True,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+if names("allow-name", "PayPa1.com"):
     fail("allow-name")
+if names("allow-name", None, "arnazon.com") != 64:
+    fail("a name was taken from the command line")
 if rcode("paypa1.com") is not None:
     fail("an allowed name is still held")
 kept = open(root + "/var/lib/amethystora/net-guard/lookalike-allowed").read()
 if "paypa" in kept or len(kept.split()) != 2:
     fail("what is allowed is kept as a name: %r" % kept)
+# An allowed name passes after the same work as any other: the Vault is asked about it too
+if names("allow-name", "arnazon.com"):
+    fail("allow-name, a second")
+before = len(asked)
+if rcode("arnazon.com") is not None or len(asked) != before + 1:
+    fail("an allowed name was passed without the Vault being asked, which its timing would tell")
+# Taken back
+if names("forget-name", "paypa1.com"):
+    fail("forget-name")
+if names("forget-name", "never-allowed.example") != 1:
+    fail("forgetting a name that was not allowed said it did")
+if rcode("paypa1.com") != 3 or rcode("arnazon.com") is not None:
+    fail("forget-name did not take back that name alone")
+if names("forget-all") or os.path.exists(root + "/var/lib/amethystora/net-guard/lookalike-allowed"):
+    fail("forget-all")
+if rcode("arnazon.com") != 3:
+    fail("still allowed after forget-all")
 pending = root + "/run/amethystora/lookalike"
 if not os.listdir(pending) or any("paypa" in open(os.path.join(pending, f)).read() for f in os.listdir(pending)):
     fail("the notice's file")
@@ -572,12 +664,12 @@ python3 "${T}/packets.py" far0 arp 02:66:66:66:66:66 02:00:00:00:00:02
 python3 "${T}/packets.py" far0 dhcp 02:66:66:66:66:66 02:00:00:00:00:02
 python3 "${T}/packets.py" far0 dhcp 02:00:00:00:00:01 02:00:00:00:00:02
 sleep 0.3
-nft list table arp amethystora-guard | grep -q 'counter packets 1 ' || fail "a forged ARP reply was not dropped: $(nft list table arp amethystora-guard)"
-nft list counters table netdev amethystora-guard | grep -q 'packets 1 ' || fail "a forged DHCP offer was not counted: $(nft list ruleset)"
+grep -q 'counter packets 1 ' <<<"$(nft list table arp amethystora-guard)" || fail "a forged ARP reply was not dropped: $(nft list table arp amethystora-guard)"
+grep -q 'packets 1 ' <<<"$(nft list counters table netdev amethystora-guard)" || fail "a forged DHCP offer was not counted: $(nft list ruleset)"
 ip neigh replace 10.0.0.1 lladdr 02:00:00:00:00:01 nud permanent dev eth0
 python3 "${T}/packets.py" far0 arp 02:66:66:66:66:66 02:00:00:00:00:02
 sleep 0.3
-ip neigh show 10.0.0.1 dev eth0 | grep -q '02:00:00:00:00:01 PERMANENT' || fail "the pinned entry changed: $(ip neigh)"
+grep -q '02:00:00:00:00:01 PERMANENT' <<<"$(ip neigh show 10.0.0.1 dev eth0)" || fail "the pinned entry changed: $(ip neigh)"
 rm "${PINNED}/eth0"
 pin_load || fail "the filters do not go"
 [[ -z "$(nft list ruleset)" ]] || fail "filters left with nothing pinned: $(nft list ruleset)"
@@ -587,7 +679,7 @@ mkdir -p "${TUNNEL_CONF%/*}"
 printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TUNNEL_CONF}"
 : >"${STATE}/active"
 send() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b"x", (sys.argv[1], int(sys.argv[2])))' "$1" "$2" 2>/dev/null; }
-tunnel_ruleset away | grep -q 'socket ' && fail "a socket match would load a kernel module on this machine: not loaded"
+grep -q 'socket ' <<<"$(tunnel_ruleset away)" && fail "a socket match would load a kernel module on this machine: not loaded"
 tunnel_load away || fail "the block does not load"
 tunnel_load away || fail "the block does not load twice"
 send 10.0.0.1 53 && fail "a packet left beside the tunnel"
