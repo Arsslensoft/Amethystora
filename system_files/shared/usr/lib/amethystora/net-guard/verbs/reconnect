@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Back onto a network disconnect left. Called by amethystora-net-guard-apply, which checked the UUID.
+
+set -uo pipefail
+
+/usr/lib/amethystora/net-guard/verbs/restore "$1"
+exec nmcli connection up uuid "$1"
