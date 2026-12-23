@@ -111,9 +111,14 @@ The manual page is `untrusted-code`. All of these are the person's: hand the com
 - `ame dev run-closed -- COMMAND` runs a program with its folder writable, keys and logins hidden and no network;
   `--net list` (registries and code hosts), `--net open` or `--net slow:train|3g|lossy|edge` give it one.
 - `ame dev try URL` fetches a pull request into a throwaway clone, held; `ame dev try run -- npm test`, `ame dev try end`.
-- `ame dev install-guard on` makes installs and builds (npm, pip, cargo, go and the rest) unable to read the keys, in
-  new terminals. A refused host is why a held install fails: it names the host and offers to allow it once.
+- `ame dev install-guard on` makes installs and builds (npm, npx, pip, uv, cargo, go and the rest) unable to read the
+  keys, in new terminals. A refused host is why a held install fails: it names the host and offers to allow it once.
+  Other subcommands run unheld and say so; `cargo run` builds held, then runs unheld. `--with-token VARIABLE=NAME`
+  holds that command and passes one vault secret. `ame dev install-guard clear` deletes the per-project downloads.
 - `ame security inspect`, `inspect-script URL` and `dissect FILE` read without running. `watch-run -- COMMAND` records
   the files, programs and hosts a held program reached for, `capture -- COMMAND` its packets only.
 - `ame dev https -- COMMAND` reads that program's own HTTPS; `ame dev slow 3g -- COMMAND` puts it behind a bad network.
+  These two and `capture` hold the program with the home closed; `--open-home` when it needs a file there.
+- No held program, the agent sandbox included, can read `~/Captures` or the watch-run reports, or reach what this
+  computer serves (but a port named with `--local`).
 - "Read-only file system" or "No such file" for something in the home, inside one of these, is the hold working.
