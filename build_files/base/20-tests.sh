@@ -4726,6 +4726,8 @@ for module in firewire_core firewire_ohci firewire_sbp2; do
 done
 jq -e '.[] | select(.name == "firewire") | .state == "on" and .default == "on"' \
     <<<"$(/usr/libexec/amethystora-hardening status --json)" >/dev/null
+# The Vault's reports read the Public Suffix List as text
+test -s /usr/share/publicsuffix/public_suffix_list.dat
 # What the machine sends by itself (ame security sends): every name in the helper's SENDS table is a switch it knows,
 # and the three that stop Fedora's count, its connectivity check and the firmware catalogue are on
 for switch in $(sed -n '/^declare -A SENDS=/,/)$/p' /usr/libexec/amethystora-hardening | grep -o '\[[a-z-]*\]=' | tr -d '[]='); do
