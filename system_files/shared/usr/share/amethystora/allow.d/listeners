@@ -39,7 +39,3 @@
 # of the network just joined, for ten minutes at most and only while the window is open. The firewall opens it for that network and window only
 # (amethystora-hardening hold-port phone-setup)
 /usr/lib/amethystora-phone-setup/amethystora-phone-setup 44598
-
-# See it on your phone (`ame dev share PORT`, developer image): a forwarder on one port, bound to the connected network's address, only while
-# the command runs. The firewall opens it for that network, or one phone of it, and only until then (amethystora-hardening hold-port dev-share)
-/usr/libexec/amethystora-dev-names 44597

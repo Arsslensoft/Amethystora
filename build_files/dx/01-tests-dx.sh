@@ -111,6 +111,8 @@ for program in amethystora-dev-names amethystora-dev-project amethystora-dev-nam
 done
 # Not grep -q: it stops at the first match, and what still writes (this script's own trace too) then dies of SIGPIPE
 { /usr/libexec/amethystora-dev-names || true; } 2>&1 | grep '^usage:' >/dev/null
+# The port it shares on is the image's own to the watcher, in this image alone (build-dx.sh)
+[[ "$(grep -cxF '/usr/libexec/amethystora-dev-names 44597' /usr/share/amethystora/allow.d/listeners)" == 1 ]]
 { /usr/libexec/amethystora-dev-project || true; } 2>&1 | grep '^usage:\|never runs as root' >/dev/null
 bash /ctx/build_files/shared/test-dev-names.sh
 [[ "$(systemctl is-enabled amethystora-dev-names.socket 2>/dev/null)" != enabled ]]

@@ -18,6 +18,13 @@ echo "::endgroup::"
 # The developer commands' programs, built in the apps layer and installed in this image alone
 install -Dpm0755 /apps-stage/out/amethystora-dev-names /usr/libexec/amethystora-dev-names
 install -Dpm0755 /apps-stage/out/amethystora-dev-project /usr/libexec/amethystora-dev-project
+# ...and what one of them listens on, for the watcher: the image's list names no program the image does not have
+cat >>/usr/share/amethystora/allow.d/listeners <<'EOF'
+
+# See it on your phone (`ame dev share PORT`, developer image): a forwarder on one port, bound to the connected network's address, only while
+# the command runs. The firewall opens it for that network, or one phone of it, and only until then (amethystora-hardening hold-port dev-share)
+/usr/libexec/amethystora-dev-names 44597
+EOF
 
 # Load iptable_nat module for docker-in-docker.
 # See https://github.com/devcontainers/features/issues/1235
