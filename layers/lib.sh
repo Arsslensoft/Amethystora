@@ -62,7 +62,14 @@ layer_pull() {
 # for the apps of that Fedora release (the annotation org.amethystora.layer), so that nothing else that key ever signed can
 # stand in for it
 APPS_REF=""
+# The commit it was built from, off its label, which the image's list of sources names
+APPS_REVISION=""
 layers_apps() {
+    layers_apps_ref || return 1
+    APPS_REVISION="$(${PODMAN} image inspect "${APPS_REF}" | jq -er '.[0].Labels["org.opencontainers.image.revision"]')" || return 1
+    [[ "${APPS_REVISION}" =~ ^[0-9a-f]{40}$ ]] || { echo "${APPS_REF} names no commit it was built from" >&2; return 1; }
+}
+layers_apps_ref() {
     local name=amethystora-layer-apps pinned follow
     if [[ -n "${AMETHYSTORA_APPS_LAYER:-}" ]]; then
         APPS_REF="${AMETHYSTORA_APPS_LAYER}"

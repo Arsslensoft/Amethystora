@@ -34,6 +34,8 @@ FROM ${ASSETS_IMAGE} AS assets
 FROM ${PACKAGES_IMAGE} AS base
 
 # When the base image was built, in seconds since the epoch (00-image-info.sh)
+# The commit of Amethystora-Apps the apps were built from, for SOURCES (source-manifest.sh)
+ARG APPS_REVISION=""
 ARG BASE_IMAGE_CREATED=""
 ARG BASE_IMAGE_NAME="silverblue"
 ARG FEDORA_MAJOR_VERSION="40"

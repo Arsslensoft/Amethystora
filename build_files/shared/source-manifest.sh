@@ -109,12 +109,19 @@ done < <(awk -F'\t' -v copyleft="${COPYLEFT}" '$4 != "Fedora Project" && $2 ~ co
     print $4 "\t" $3 "\t" ($2 ~ /GPL/ ? "gpl" : "other") }' "${PACKAGES}" | sort -u)
 
 # The packages layers fetched the source packages of what they installed (Amethystora-Layers' copy of this), which are
-# found in place above. The commit they were built from, which the image keeps for the sealed images' run of this
+# found in place above. The commit they were built from, which the image keeps for the sealed images' run of this (and
+# clean-stage.sh for dx's, which cleans up before this runs)
 LAYERS_REVISION=/usr/share/licenses/amethystora/LAYERS-REVISION
 if [[ -s /usr/lib/amethystora-build/revision ]]; then
     install -Dpm0644 /usr/lib/amethystora-build/revision "${LAYERS_REVISION}"
 fi
 layers_revision="$(cat "${LAYERS_REVISION}")"
+# The commit the apps were built from, off their layer's label (layers/lib.sh, the Justfile), kept the same way
+APPS_REVISION_FILE=/usr/share/licenses/amethystora/APPS-REVISION
+if [[ -n "${APPS_REVISION:-}" ]]; then
+    echo "${APPS_REVISION}" >"${APPS_REVISION_FILE}"
+fi
+apps_revision="$(cat "${APPS_REVISION_FILE}")"
 
 {
     cat <<EOF
@@ -124,7 +131,8 @@ Each package in this image, with its licence, the source package it was built fr
 source package is: an address in Fedora's build system for what Fedora built, a file in
 ${SOURCES_DIR} for the source packages this image carries, and otherwise the package's maker and the
 address its source is published at. Everything not installed from a package is built from
-https://github.com/arsslensoft/amethystora at commit ${BUILD_ID:-unknown} and
+https://github.com/arsslensoft/amethystora at commit ${BUILD_ID:-unknown},
+https://github.com/Arsslensoft/Amethystora-Apps at commit ${apps_revision} (the apps) and
 https://github.com/Arsslensoft/Amethystora-Layers at commit ${layers_revision}, whose build_files pin each
 upstream release they fetch. The written offer for the source of anything under a licence that asks
 for it is in NOTICE, beside this file.

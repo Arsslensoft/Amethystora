@@ -181,6 +181,7 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
     fi
     BUILD_ARGS+=("--build-arg" "PACKAGES_IMAGE=${PACKAGES_REF}")
     BUILD_ARGS+=("--build-arg" "APPS_IMAGE=${APPS_REF}")
+    BUILD_ARGS+=("--build-arg" "APPS_REVISION=${APPS_REVISION}")
     BUILD_ARGS+=("--build-arg" "ASSETS_IMAGE=${ASSETS_REF}")
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE_NAME=${base_image_name}")
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE_CREATED=${base_created}")

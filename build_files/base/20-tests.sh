@@ -3542,6 +3542,12 @@ rm -rf "${RENDER_HOME}"
 diff <(rpm -qa --queryformat '%{NAME}\n' | grep -vx gpg-pubkey | sort) \
     <(awk -F'\t' 'NF == 4 && $1 != "PACKAGE" { print $1 }' /usr/share/licenses/amethystora/SOURCES | sort)
 grep -q "^Written offer" /usr/share/licenses/amethystora/NOTICE
+# ...and it names the commits of the two repositories the layers come from
+for from in Amethystora-Layers:LAYERS-REVISION Amethystora-Apps:APPS-REVISION; do
+    commit="$(cat "/usr/share/licenses/amethystora/${from#*:}")"
+    [[ "${commit}" =~ ^[0-9a-f]{40}$ ]]
+    grep -qF "https://github.com/Arsslensoft/${from%%:*} at commit ${commit}" /usr/share/licenses/amethystora/SOURCES
+done
 # What is not installed from a package has no package to carry its licence: Starship is one binary
 # from its release (05-override-install.sh), and the *-gdu.rules are game-devices-udev's
 test -x /usr/bin/starship

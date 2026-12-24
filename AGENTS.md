@@ -3368,6 +3368,7 @@ The `Containerfile` is the image's own build, once per commit, on the layers `la
 
 **Build Arguments:**
 - `PACKAGES_IMAGE`, `APPS_IMAGE`, `ASSETS_IMAGE` - The layers the image builds on (see Build layers)
+- `APPS_REVISION` - The commit of Amethystora-Apps the pinned apps were built from, off the layer's label, which SOURCES names
 - `BASE_IMAGE_CREATED` - When the base image was built (seconds since the epoch), which `00-image-info.sh` writes into `image-info.json` as `base-created` for the report's image-age check
 - `BASE_IMAGE_NAME` - Upstream base (silverblue/kinoite)
 - `FEDORA_MAJOR_VERSION` - The pinned layers'

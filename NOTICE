@@ -383,9 +383,11 @@ built from, and where that source package is:
 
 Everything not installed from a package is built from
 https://github.com/arsslensoft/amethystora at the commit the image names as
-BUILD_ID in /usr/lib/os-release, and from
+BUILD_ID in /usr/lib/os-release, from
+https://github.com/Arsslensoft/Amethystora-Apps at the commit in
+APPS-REVISION beside this file, and from
 https://github.com/Arsslensoft/Amethystora-Layers at the commit in
-LAYERS-REVISION beside this file; their build_files pin each upstream release
+LAYERS-REVISION beside it; their build_files pin each upstream release
 they fetch.
 
 An installer ISO carries one image and the installer that puts it on a disk.
