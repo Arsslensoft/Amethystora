@@ -49,8 +49,15 @@ cd "${P}"
 
 held() { "${RUN}" --quiet --project "${P}" "$@"; }
 
+# What lies beside the home (another account's, a drive's folder) is no leftover of a run's: a sweep that took the home for a
+# run's folder would take it away (found 2026-12-23, before it reached an image)
+BESIDE="$(mktemp -d -p "${H%/*}" beside.XXXXXX)"
+echo kept >"${BESIDE}/file"
+
 # It runs, passes the exit status, and writes the project
 held -- sh -c 'echo inside >made' || fail "a plain run failed"
+[[ "$(cat "${BESIDE}/file" 2>/dev/null)" == kept ]] || fail "a run took away a folder beside the home"
+rm -r "${BESIDE}"
 [[ "$(cat "${P}/made")" == inside ]] || fail "the project was not writable"
 status=0
 held -- sh -c 'exit 42' || status=$?

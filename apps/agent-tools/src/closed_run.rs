@@ -768,6 +768,8 @@ fn signals_at_start() -> &'static [(libc::c_int, libc::sighandler_t); 3] {
 
 /// One phase, run: the launcher's part of the chain
 fn run_phase(launch: &Launch, options: &Options, net: Net, command: &[String], stage: &Stage, asked: &Arc<Mutex<Asked>>) -> Result<i32, String> {
+    // (A second command's run counts as alive again: the first one's end took its mark back)
+    begin(&launch.run)?;
     let (recipe, request) = phase_recipe(launch, options, net, stage)?;
     if !options.quiet {
         eprintln!("{}", say_phase(&request, net, options));
@@ -973,6 +975,8 @@ fn launch_of(options: &Options) -> Result<(Launch, Option<PathBuf>), String> {
     let cwd = std::env::current_dir().and_then(std::fs::canonicalize).map_err(|error| error.to_string())?;
     let run = runs_dir(&home).join(format!("{}-{}", std::process::id(), crate::history::new_id()));
     let tries = try_dir();
+    // Alive, and what a killed run left taken away, before anything of it is made or looked at
+    begin(&run)?;
     // An empty folder of the run's own, gone after
     let empty = || -> Result<(Project, Option<PathBuf>), String> {
         let scratch = run.join("work");
@@ -1020,7 +1024,6 @@ fn start(args: &[String]) -> Result<i32, (i32, String)> {
             None => (None, PathBuf::new()),
         });
     }
-    sweep(&launch.home);
     let stage = Stage::new().map_err(fail)?;
     if options.keys.is_some() {
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&stage.1).map_err(|error| fail(format!("{}: {error}", stage.1.display())))?;
