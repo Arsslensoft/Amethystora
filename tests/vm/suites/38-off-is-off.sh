@@ -20,7 +20,9 @@ UNITS=(auditd.service audit-rules.service amethystora-audit-rules.service amethy
     amethystora-security-watch.service amethystora-security-realtime.service amethystora-lynis-audit.service
     clamd@scan.service clamav-freshclam.service clamav-freshclam-once.service amethystora-clamd-idle.service amethystora-clamav-scan.service
     amethystora-clamav-onaccess.service amethystora-yara.service amethystora-ips.service amethystora-ips-rules.service
-    amethystora-dns-names.service amethystora-behaviour.service amethystora-integrity.service)
+    amethystora-dns-names.service amethystora-behaviour.service amethystora-integrity.service
+    amethystora-outbound.service amethystora-advisories.service amethystora-net-guard.service
+    amethystora-security-watch-net.service amethystora-net-hold.service amethystora-tunnel-early.service amethystora-lookalike-hold.service)
 PATTERNS=('amethystora-security-*.service' 'amethystora-clamav-*.service' 'amethystora-lynis-*.service')
 
 if ! wait_for 300 has_session; then
@@ -59,8 +61,14 @@ said_during() {
 # Each unit started as its timer or a person would start it, one line each in starts, then the login's security
 # alert, which says what the scans found while nobody was there
 start_each() {
-    local unit
+    local unit result
     : >"${STATE}/starts"
+    # systemd forgets a unit nothing refers to as soon as it ends, and why it was skipped with it: this one refers to each,
+    # and starts none
+    mkdir -p /run/systemd/system
+    printf '[Unit]\nAfter=%s\n' "${UNITS[*]}" >/run/systemd/system/vmlab-38-refers.target
+    systemctl daemon-reload
+    systemctl start vmlab-38-refers.target
     for unit in "${UNITS[@]}"; do
         [[ "${unit}" == "${SKIP_START:-}" ]] && continue
         timeout 120 systemctl start "${unit}" >/dev/null 2>&1
@@ -68,7 +76,14 @@ start_each() {
         if [[ "${unit}" == amethystora-yara.service && "$(systemctl show -P Result "${unit}")" == success ]]; then
             timeout 120 systemctl start "${unit}" >/dev/null 2>&1
         fi
-        echo "${unit} $(systemctl show -P ActiveState "${unit}") $(systemctl show -P Result "${unit}")" >>"${STATE}/starts"
+        # A timer that has not fired since the start draws its random delay anew when its unit is started, and may fire at
+        # once: that run ends at the condition too, a moment later
+        wait_for 20 sh -c "[ \"\$(systemctl show -P ActiveState '${unit}')\" != activating ]"
+        # Skipped by a Condition= of its own, its Result stays success, and ConditionResult says no
+        result="$(systemctl show -P Result "${unit}")"
+        [[ "$(systemctl show -P ConditionResult "${unit}")" == no && "$(systemctl show -P ConditionTimestampMonotonic "${unit}")" != 0 ]] &&
+            result=skipped
+        echo "${unit} $(systemctl show -P ActiveState "${unit}") ${result}" >>"${STATE}/starts"
     done
     user_systemctl restart amethystora-security-alert.service
 }
@@ -118,7 +133,7 @@ check_off() {
     else
         not_ok "${how}: the kernel's audit is on, and none of its records reached the journal"
     fi
-    out="$(awk '$2 != "inactive" || $3 != "exec-condition"' "${STATE}/starts")"
+    out="$(awk '$2 != "inactive" || ($3 != "exec-condition" && $3 != "skipped")' "${STATE}/starts")"
     [[ -n "$(cat "${STATE}/starts")" && -z "${out}" ]] && ok "${how}: each unit, started by hand, ends at its condition" ||
         not_ok "${how}: units ran when started" "${out}"
     # clamd's socket stays, at no cost: a connection to it is refused, and starts nothing and fails nothing

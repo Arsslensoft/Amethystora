@@ -166,6 +166,17 @@ class ReachMenu {
         this._item.add_child(box);
         // First in the menu, above the networks
         this._menu.addMenuItem(this._item, 0);
+        // Under it, the way to the fuller test (ame security network check): it only opens Security's Network page
+        this._safe = new PopupMenu.PopupMenuItem(_('Is this network safe to use?'));
+        this._safe.visible = false;
+        this._safe.connectObject('activate', () => {
+            try {
+                Gio.Subprocess.new(['/usr/bin/amethystora-security', 'network'], Gio.SubprocessFlags.NONE);
+            } catch (e) {
+                console.warn(`Amethystora UI: Security did not open: ${e.message}`);
+            }
+        }, this);
+        this._menu.addMenuItem(this._safe, 1);
         this._menu.connectObject('open-state-changed', (menu, open) => {
             if (open)
                 this._opened();
@@ -181,6 +192,8 @@ class ReachMenu {
         this._menu = null;
         this._item?.destroy();
         this._item = null;
+        this._safe?.destroy();
+        this._safe = null;
     }
 
     _opened() {
@@ -206,7 +219,7 @@ class ReachMenu {
         this._cancellable?.cancel();
         this._cancellable = null;
         if (!device) {
-            this._item.visible = false;
+            this._item.visible = this._safe.visible = false;
             this._reading = null;
             return;
         }
@@ -218,7 +231,7 @@ class ReachMenu {
         const host = isMain(this._client, device) && this._client.connectivity_check_enabled
             ? hostOf(this._client.connectivity_check_uri) : null;
         this._reading = {router: 'wait', name: host ? 'wait' : 'skip'};
-        this._item.visible = true;
+        this._item.visible = this._safe.visible = true;
         this._show();
         const fill = (key, ask) => ask.then(value => {
             if (cancellable.is_cancelled() || !this._reading)

@@ -83,12 +83,18 @@ const SCREEN_PNG = '/var/lib/vmlab-tests/screen.png';
 // device it is.
 const USB_DEVICES = {
   stick: { driver: 'usb-storage', serial: 'VMLAB-STICK-1', port: '2' },
+  // A stick that keeps what is written to it, on a file made anew at each plug (36-evidence.sh formats and erases it), on
+  // the first stick's port: no suite plugs both
+  'stick-kept': { driver: 'usb-storage', serial: 'VMLAB-ERASE-1', port: '2', kept: true },
   keyboard: { driver: 'usb-kbd', port: '3' },
   stick2: { driver: 'usb-storage', serial: 'VMLAB-STICK-2', port: '4' },
   // An FTDI serial adapter (0403:6001, ttyUSB0 in the guest), its other end nowhere (78-lab-devices.sh)
   // It is a full-speed device, which the controller takes on its first four ports only (5 to 8 are USB 3), so it has the
   // second stick's port: no suite plugs both
   serial: { driver: 'usb-serial', chardev: true, port: '4' },
+  // A network adapter (CDC Ethernet), on a QEMU hub with nothing else on it, so that it reaches nothing
+  // (94-network-switches.sh). Full speed as well, so it shares that port: no suite plugs it with another of them
+  nic: { driver: 'usb-net', netdev: true, port: '4' },
 };
 // The lab's disk passphrase, and the PIN a suite enrols the TPM with, both handed to systemd-cryptsetup as
 // credentials so that nobody has to type them (next_boot can have one typed instead). The PIN goes under both of
@@ -450,6 +456,7 @@ async function screenNext(vm) {
 // USB devices plugged out, then in, as a phase that ended with 101 asked (usb_next), before the next one
 let drives = 0;
 let chardevs = 0;
+let netdevs = 0;
 async function usb(vm) {
   let request = null;
   try {
@@ -468,7 +475,16 @@ async function usb(vm) {
     const args = { driver: device.driver, id: `vmlab-${name}`, port: device.port };
     if (device.serial) {
       const node = `vmlab-drive-${++drives}`;
-      await qmp(vm, 'blockdev-add', { driver: 'null-co', 'node-name': node, size: 64 * 1024 * 1024, 'read-zeroes': true });
+      const size = 64 * 1024 * 1024;
+      if (device.kept) {
+        const filename = `${RUN}/${vm}-${name}.usb`;
+        fs.rmSync(filename, { force: true });
+        fs.writeFileSync(filename, '');
+        fs.truncateSync(filename, size);
+        await qmp(vm, 'blockdev-add', { driver: 'raw', 'node-name': node, file: { driver: 'file', filename } });
+      } else {
+        await qmp(vm, 'blockdev-add', { driver: 'null-co', 'node-name': node, size, 'read-zeroes': true });
+      }
       Object.assign(args, { drive: node, serial: device.serial });
     }
     if (device.chardev) {
@@ -476,6 +492,11 @@ async function usb(vm) {
       // A ring buffer: QEMU attaches a usb-serial only once its other end is open, which a null one never is
       await qmp(vm, 'chardev-add', { id, backend: { type: 'ringbuf', data: { size: 65536 } } });
       args.chardev = id;
+    }
+    if (device.netdev) {
+      const id = `vmlab-netdev-${++netdevs}`;
+      await qmp(vm, 'netdev_add', { type: 'hubport', id, hubid: 57 });
+      Object.assign(args, { netdev: id, mac: '52:54:00:77:00:01' });
     }
     await qmp(vm, 'device_add', args);
   }
@@ -497,10 +518,17 @@ async function install(vm) {
     const answer = await agent(vm, { op: 'write', path: target, data: fs.readFileSync(`${FIXTURES}/${file}`).toString('base64'), mode: '0755' });
     if (answer.rc !== 0) throw new Error(`could not write fixtures/${file} into the VM: ${answer.error}`);
   }
+  // `ame security drill`'s stand-ins, which 35 runs on any image
+  await agent(vm, { op: 'exec', command: `mkdir -p ${GUEST_DIR}/fixtures/drill` });
+  for (const name of fs.readdirSync(DRILL)) {
+    const answer = await agent(vm, { op: 'write', path: `${GUEST_DIR}/fixtures/drill/${name}`, data: fs.readFileSync(`${DRILL}/${name}`).toString('base64'), mode: '0644' });
+    if (answer.rc !== 0) throw new Error(`could not write fixtures/drill/${name} into the VM: ${answer.error}`);
+  }
 }
 
 // Every file under tests/vm/fixtures, by its path there
 const FIXTURES = `${HERE}/fixtures`;
+const DRILL = `${HERE}/../../system_files/dx/usr/share/amethystora/drill`;
 const fixtureFiles = (dir = '') => (fs.existsSync(`${FIXTURES}/${dir}`) ? fs.readdirSync(`${FIXTURES}/${dir}`, { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? fixtureFiles(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
 

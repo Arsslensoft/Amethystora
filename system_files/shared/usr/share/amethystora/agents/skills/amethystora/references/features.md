@@ -69,6 +69,7 @@ something, or with which command; then read the page: `read` with `manual/PAGE`,
 | `phone.md`, `phone-sharing.md`, `phone-calls.md` | The phone link: pairing, files, notifications, texts, calls | `ame desktop phone`; showing codes, taking files unasked and the phone's camera are theirs |
 | `ai-agent.md`, `agent-desktop.md` | You: the agent, its tools, the pill, questions about what is on the screen | `ame agent status`, `ame agent selection on`, `ame agent doing on` (theirs) |
 | `agent-control.md`, `agent-profiles.md`, `agent-sandbox.md` | Root commands and the lock, several logins, being held to a project (this skill's `sandbox.md`) | `ame agent history`, `ame agent profile which`, `ame agent sandbox show`; every other one is theirs |
+| `agent-container.md` | An agent in a container of its own: its image, home, folders, network, limits and secrets (this skill's `sandbox.md`) | `state agent-sandbox`; every command of it is theirs |
 | `routines.md` | "When I join this Wi-Fi, do that" (this skill's `routines.md`) | `ame agent routines list`, `ame agent routines check`; keeping and running one is theirs |
 
 ## Software and development
@@ -79,7 +80,11 @@ something, or with which command; then read the page: `read` with `manual/PAGE`,
 | `windows-programs.md`, `games.md` | `.exe` files; Steam, Android apps | `ame apps will-it-run`, `ame apps gaming` (password), `ame apps android` (password) |
 | `kits.md`, `terminal.md` | A dozen apps at once; the terminal | `ame apps kit`, `ame apps cli` |
 | `developer.md`, `dev-services.md` | The developer image; databases and caches for a project | `ame dev ports`, `ame dev gpu`, `ame dev service list`, `ame dev service add` (theirs), `ame system dx-group` (theirs) |
-| `own-image.md` | An image of one's own | `ame system trust-image` (theirs) |
+| `developer-tools.md` | A secret in a commit, the name on commits, a build that will not run, a crash, old builds | `ame dev secrets status`, `ame dev identity list`, `ame dev doctor`, `ame dev crash last`, `ame dev projects list`, `ame dev clean` (theirs), `ame dev profile` (theirs) |
+| `dev-projects.md` | A project opened whole, its dev container, its CI here, a name in the browser, a phone | `ame dev open`, `ame dev close`, `ame dev container` (theirs), `ame dev ci` (theirs), `ame dev name`, `ame dev names`, `ame dev share` (theirs) |
+| `dev-tools.md` | Programs fetched when needed, other systems in a machine, stepping back through a run | `ame dev tools list`, `ame dev vm list`, `ame dev record` (theirs), `ame dev replay` (theirs) |
+| `untrusted-code.md` | A stranger's project, script or file: read first, then run held | `ame security inspect`, `ame security inspect-script` (theirs), `ame security dissect` (theirs), `ame dev run-closed`, `ame dev try` (theirs), `ame dev install-guard status`, `ame dev https` (theirs), `ame dev slow` (theirs), `ame security watch-run` (theirs), `ame security capture` (theirs), `ame dev audit` |
+| `own-image.md` | An image of one's own, tried first in a machine | `ame system trust-image` (theirs), `ame system try-image` (theirs) |
 
 ## Updates
 
@@ -99,6 +104,11 @@ This skill's `security.md` reference has what you may do with each. To look, `st
 | `viruses.md` | Scans; the hourly snapshots of the home folders and where they are kept | `ame security scan now` (password), `ame security ransomware on` (password); `ame security ransomware location` and `ame security ransomware frequency` say, and changing either is theirs |
 | `app-permissions.md`, `what-leaves.md` | What each app may reach; what this machine sends by itself | `ame security apps`, `ame security sends` |
 | `network-security.md`, `screen-privacy.md` | Browsers, DNS, addresses, blocked connections; what the screen shows while shared | `ame security dns quad9` (password), `ame security connections` (password), `ame security mac on` (password), `ame desktop share-guard`, `ame desktop shield` |
+| `network-check.md`, `network-guard.md` | Is this network safe; somebody in the middle of it | `state network`, `ame security network status` (theirs), `ame security wifi`, `ame security trust`, `ame security proxy`, `ame security checks` |
+| `outbound.md` | Ask before an app connects | `ame security ask-before-connect list` (theirs) |
+| `security-tools.md`, `alarm-drills.md` | A file opened safely, known holes, what happened while away; testing the alarms | `ame apps open-safely` (theirs), `ame security advisories`, `ame security while-away last`, `ame security coverage`, `ame security drill` (theirs) |
+| `evidence.md` | Freezing what happened, a record of one's work, erasing a drive | `ame security freeze` (theirs), `ame security record list`, `ame security erase` (theirs) |
+| `security-downloads.md`, `security-lab.md` | Checking a download, a test browser; challenge boxes, engagement rooms, machines with no network | `ame security verify` (theirs), `ame security test-browser` (theirs), `ame lab box list`, `ame lab room list`, `ame lab vm` (theirs), `ame lab network` (theirs), `ame lab remove` (theirs) |
 | `logins.md`, `pull-the-key.md` | Fingerprints, security keys, codes, lockout; locking when a USB key is pulled | `ame security fingerprint` (theirs), `ame security key` (theirs), `ame security walk-away on` (password), `ame security pull-key lock` (password) |
 | `devices-security.md` | USB devices, remote control of the screen | `ame security usb on` (password), `ame security remote-screen` (theirs) |
 | `disk-encryption.md`, `forensic-start.md` | The disk's PIN, the private folder; looking at a machine without changing it | `ame security disk-unlock` (theirs), `ame security private-folder` (theirs) |

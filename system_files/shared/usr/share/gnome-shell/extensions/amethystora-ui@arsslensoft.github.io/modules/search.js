@@ -91,6 +91,11 @@ export class Search {
         return this._providers?.degraded ?? false;
     }
 
+    // Developer answers, while their key is on (the clipboard's text actions decode with it), or null
+    get devAnswers() {
+        return this._providers?.get('dev-answers') ?? null;
+    }
+
     // The window being typed in when the card opened, where a pasted item goes; the focused one when it is closed
     get typingWindow() {
         return this._open || this._lent ? this._typingWindow : global.display.focus_window;
@@ -477,10 +482,13 @@ export class Search {
         // A result was opened from the box (or from its menu, or by its Ctrl key): the box is gone at once, so that
         // the app appears without it, and no overview comes. Anything else that wants the overview gets it, without
         // the box, which gives the search back as the overview starts to show. The search itself is given back only
-        // once the result has finished, since giving it back empties the results.
+        // once the result has finished, since giving it back empties the results. Enter on a window may have moved the
+        // keyboard to that window already: the key then belongs to the stage, and is the box's all the same.
         const source = event ? global.stage.get_event_actor(event) : null;
-        const fromBox = this._activating || (source !== null && this._box.contains(source) &&
-            (isKey ? OPENING_KEYS.includes(event.get_key_symbol()) : POINTER_EVENTS.includes(event.type())));
+        const inBox = source !== null && this._box.contains(source);
+        const fromBox = this._activating || (isKey
+            ? OPENING_KEYS.includes(event.get_key_symbol()) && (inBox || source === null || source === global.stage)
+            : inBox && POINTER_EVENTS.includes(event.type()));
         this._close('quick');
         return toggling && fromBox;
     }

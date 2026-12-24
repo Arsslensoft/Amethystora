@@ -49,13 +49,17 @@ same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "f
 
 # Eval's answer: a string as it is, a number or boolean as JSON; false and nothing when it threw
 ev() {
-    local out
-    out="$(user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" 2>/dev/null)" || return 1
-    [[ "${out}" == "(true, '"* ]] || return 1
-    out="${out#\(true, \'}"
-    out="${out%\'\)}"
-    [[ "${out}" == \"*\" ]] && out="${out:1:-1}"
-    printf '%s\n' "${out//\\\"/\"}"
+    user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" 2>/dev/null |
+        python3 -c 'import json, sys
+from gi.repository import GLib
+done, answer = GLib.Variant.parse(None, sys.stdin.read().strip() or "(false, \"\")", None, None)
+if not done:
+    sys.exit(1)
+try:
+    answer = json.loads(answer)
+except ValueError:
+    pass
+print(answer if isinstance(answer, str) else json.dumps(answer))' 2>/dev/null
 }
 # One field of the pill's state, by a jq filter (null when the part is not there)
 pst() { ev "JSON.stringify(${P}.state())" | jq -r "$1" 2>/dev/null; }
@@ -169,9 +173,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# send ID: a notification whose title and body hold ID's string, as an app sends one (the script carries it, not a command line)
+# send ID: a notification whose title and body hold ID's string (the script carries it, not a command line). In no app's name: GNOME
+# takes an app's notifications away as its sender leaves the bus, which notify-send does at once
 send() {
-    printf '#!/usr/bin/bash\nexec notify-send -a vmlab-canary -h string:desktop-entry:org.gnome.Nautilus %q %q\n' "$(canary "$1")" "$(canary "$1") body" >"${WORK}/send-$1.sh"
+    printf '#!/usr/bin/bash\nexec notify-send -a vmlab-canary %q %q\n' "$(canary "$1")" "$(canary "$1") body" >"${WORK}/send-$1.sh"
     chmod 0644 "${WORK}/send-$1.sh"
     as_tester bash "${WORK}/send-$1.sh"
 }
@@ -245,12 +250,17 @@ if wants r8-15; then
     install -d -o "${TEST_USER}" -g "${TEST_USER}" "${DOCS}"
     sleep 2
     cat >"${WORK}/save.py" <<'EOF'
-import datetime, os, sys
+import datetime, os, sys, zipfile
 name = sys.argv[1]
 home = os.path.expanduser("~")
 document = os.path.join(home, "Documents", name)
-with open(document, "wb") as handle:
-    handle.write(b"PK\x03\x04 a document, saved just now\n")
+# A document that opens: the file index says the name of one that does not in the journal
+OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+with zipfile.ZipFile(document + ".new", "w") as odt:
+    odt.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+    odt.writestr("meta.xml", f'<?xml version="1.0"?><office:document-meta xmlns:office="{OFFICE}"><office:meta/></office:document-meta>')
+    odt.writestr("content.xml", f'<?xml version="1.0"?><office:document-content xmlns:office="{OFFICE}"><office:body><office:text/></office:body></office:document-content>')
+os.rename(document + ".new", document)
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 bookmark = (f'<bookmark href="file://{document}" added="{now}" modified="{now}" visited="{now}">\n'
             f'  <info><metadata owner="http://freedesktop.org">'
@@ -349,7 +359,7 @@ EOF
     as_tester env PATH="${WORK}/bin:${PATH}" ame desktop space-names on >/dev/null 2>&1
     if [[ -s "${HISTORY_JSON}" ]]; then
         listing="$(as_tester /usr/libexec/amethystora-settings-history list --json 2>/dev/null)"
-        grep -q window-gap <<<"${listing}" && ok "R8-17: the number the run changed is in the history" ||
+        jq -e '.rows[] | select(.title == "Tiling: window gap" and .to == "13")' <<<"${listing}" >/dev/null && ok "R8-17: the number the run changed is in the history" ||
             not_ok "R8-17: the number the run changed is not in the history" "$(head -c 600 <<<"${listing}")"
         grep -qF "$(canary r8-17)" <<<"${listing}" && not_ok "R8-17: the history lists a value that holds the string" ||
             ok "R8-17: neither the workspace's name nor the shortcut's command is in the history"

@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# A command in the closed run (`ame dev run-closed`): the folder writable, your keys and logins hidden, no network unless you
+# say which. The options are amethystora-closed-run's.
+set -euo pipefail
+exec "${AMETHYSTORA_CLOSED_RUN:-/usr/libexec/amethystora-closed-run}" "$@"

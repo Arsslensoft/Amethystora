@@ -67,6 +67,11 @@ fn main() -> ExitCode {
     let service = Service::new(Config { state, log_n: LOG_N, worker }, Arc::new(SystemdCreds), Box::new(Desktop::new()));
     match Server::new(listener, signals(), service, IDLE_EXIT) {
         Ok(server) => {
+            // Where the network guard learns that a vault is open, without starting this service for every lookup
+            let server = match std::env::var_os("RUNTIME_DIRECTORY") {
+                Some(folder) => server.with_marker(PathBuf::from(folder).join("open")),
+                None => server,
+            };
             match agent {
                 Some(agent) => server.with_ssh(agent).run(),
                 None => server.run(),

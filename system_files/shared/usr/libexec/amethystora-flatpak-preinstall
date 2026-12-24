@@ -1,0 +1,21 @@
+#!/usr/bin/bash
+# amethystora-flatpak-preinstall: installs the apps every machine comes with (/usr/share/flatpak/preinstall.d), once for each
+# state of those lists. flatpak-preinstall.service runs it, and again, less often each time, until it exits 0.
+#
+# AMETHYSTORA_BOOT_STAMP, AMETHYSTORA_FLATPAK and AMETHYSTORA_RELOAD_BUSES are stand-ins for build_files/shared/test-boot-stamp.sh.
+set -uo pipefail
+
+STAMP="${AMETHYSTORA_BOOT_STAMP:-/usr/libexec/amethystora-boot-stamp}"
+FLATPAK="${AMETHYSTORA_FLATPAK:-/usr/bin/flatpak}"
+
+"${STAMP}" check flatpak-preinstall || exit 0
+# With no network `flatpak preinstall` says "Nothing to do" and exits 0, as on a machine that has every app: whether Flathub
+# answers is asked first. Where the owner took Flathub away, there is nothing to wait for
+if "${FLATPAK}" remotes --system --columns=name | grep -x flathub >/dev/null; then
+    "${FLATPAK}" remote-ls --system flathub >/dev/null || exit 1
+fi
+"${FLATPAK}" preinstall -y || exit 1
+# Only now that they are in: a download cut off by a restart is taken up at the next one
+"${STAMP}" stamp flatpak-preinstall
+# Every session's D-Bus reads their services, or D-Bus-activated apps would not open until the next login
+exec "${AMETHYSTORA_RELOAD_BUSES:-/usr/libexec/amethystora-reload-session-buses}"

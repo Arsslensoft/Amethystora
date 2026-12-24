@@ -11,6 +11,9 @@ ame dev service start postgres        # run it
 ame dev service list                  # what you have, whether it runs, and where
 ```
 
+A project can list its services, so that `ame dev open` starts them with its terminals
+([Working on a project](dev-projects.md), developer image).
+
 ## What you can add
 
 | Name | What it is | Port |
@@ -45,6 +48,24 @@ ame dev service remove postgres       # asks, in a terminal, before the data goe
 it. Without a terminal it never deletes data. `ame dev service add` with the same name uses kept data and its password
 again.
 
+## Saved states
+
+*Developer image.* Keep a database as it is before a migration or a test that changes it:
+
+```bash
+ame dev service save postgres before-migration     # stops it, copies its data, starts it again
+ame dev service states postgres                    # what is saved
+ame dev service restore postgres before-migration  # asks, then puts that data back
+ame dev service drop postgres before-migration     # asks, then deletes the state
+```
+
+A state is a volume of its own, on the same disk, so it costs little until the data changes. A copy that fails halfway,
+on a full disk for instance, changes nothing: the live data and the state are replaced only once the copy is whole.
+
+`ame dev service branch postgres on`, run in a project, keeps one set of data for each git branch: a checkout saves the
+data of the branch you leave and brings back that of the branch you take. A branch with no data of its own yet keeps
+what is there. `branch postgres off` stops that; the states stay until you drop them.
+
 ## Which program holds a port
 
 ```bash
@@ -70,3 +91,5 @@ PostgreSQL, MariaDB, Valkey (the open fork of Redis, under the BSD licence) and 
 
 The system's own updates bring them to the newest build of the same version. A new major version, PostgreSQL 19 for
 instance, comes only with a change of the system's, since it changes what the data on disk is.
+
+See also: [The developer image's tools](developer-tools.md), [Developer mode](developer.md).

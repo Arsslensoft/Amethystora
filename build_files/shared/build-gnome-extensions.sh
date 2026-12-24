@@ -62,26 +62,8 @@ for metadata in /usr/share/gnome-shell/extensions/amethystora-*@arsslensoft.gith
     printf '%s\n' "${stamped}" >"${metadata}"
 done
 
-# GNOME Shell's getSettings() reads an extension's own compiled schemas before the system's, and the
-# overrides in /usr/share/glib-2.0/schemas never reach those: without this, every extension above ran
-# on its own defaults. So each one's schemas are compiled again with its sections of zz0- and
-# zz1-amethystora-modifications, strictly, so that a key it no longer has fails the build rather than
-# being dropped without a word.
-for schemas in /usr/share/gnome-shell/extensions/*/schemas; do
-    # Some schema files spread a tag over several lines
-    ids="$(cat "${schemas}"/*.gschema.xml | tr -s '[:space:]' ' ' | grep -oE '<schema [^>]*id="[^"]+"' |
-        sed -E 's/.*id="([^"]+)".*/\1/' | tr '\n' ' ')"
-    awk -v ids="${ids}" 'BEGIN { n = split(ids, list, " "); for (i = 1; i <= n; i++) own["[" list[i] "]"] = 1 }
-        /^\[/ { keep = ($0 in own) } keep' \
-        /usr/share/glib-2.0/schemas/zz0-amethystora-modifications.gschema.override \
-        /usr/share/glib-2.0/schemas/zz1-amethystora-modifications.gschema.override \
-        >"${schemas}/zz-amethystora-modifications.gschema.override"
-    glib-compile-schemas --strict "${schemas}"
-    rm "${schemas}/zz-amethystora-modifications.gschema.override"
-done
-
-rm /usr/share/glib-2.0/schemas/gschemas.compiled
-glib-compile-schemas /usr/share/glib-2.0/schemas
+# Each extension's schemas with the image's overrides, and the system's
+/ctx/build_files/shared/compile-extension-schemas.sh
 
 # Cleanup
 if [[ "${GLIB_DEVEL_ADDED}" == true ]]; then

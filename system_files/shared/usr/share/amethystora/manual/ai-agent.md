@@ -65,6 +65,10 @@ The tools only work while the agent was started from here (`Super+Ctrl+Shift+A`,
 features are on. An agent started with its own checks turned off (such as `--dangerously-skip-permissions`)
 gets no tool that changes anything.
 
+Ask in your own words, for example: *Why can this app not connect?*, *Is somebody in the middle of this network?*,
+*I think this computer was broken into*, *Is this repository safe to run?*, *Which dev services do I have?* It looks
+before it answers, and what loosens a protection stays a command you run yourself.
+
 ## Turning it on and off
 
 The agent features are off on a new machine and for every new account; an update turned them off for every account
@@ -112,7 +116,7 @@ a fix.
 
 | Command | Does |
 | --- | --- |
-| `amethystora-agent` | Open the agent (the same as `Super+Ctrl+Shift+A`); also `ame agent` |
+| `amethystora-agent` | Open the agent (the same as `Super+Ctrl+Shift+A`); also `ame agent` or `ame agent open` |
 | `amethystora-agent ask "<question>"` | Open it with a first question; also `ame agent ask` |
 | `amethystora-agent diagnose [...]` | Find out why something broke, changing nothing; also `ame agent diagnose` |
 | `amethystora-agent use <agent>` | Choose the agent: `claude`, `opencode`, `codex`, `agy`, `copilot` or `cursor-agent`; also `ame agent use` |
@@ -120,14 +124,15 @@ a fix.
 | `amethystora-agent list` | Each agent, and whether it is installed; also `ame agent list` |
 | `amethystora-agent status` | Whether the agent features are on for your account, and which agent; also `ame agent status` |
 | `ame agent toggle on` | Turn the agent features on for your account, or `off` again |
+| `ame agent hook on` | Your shells follow your folder: an agent typed there starts on the folder's [profile](agent-profiles.md) and in its [sandbox](agent-sandbox.md); or `off` |
 | `ame agent tools on` | Let the agent make changes, asking each time, or `off` again |
 | `ame agent history [ID]` | What the agent changed, or one change and how it ended |
 | `ame agent lock`, `ame agent root` | What your account may turn on, the lock and the root mode, changing nothing; also `amethystora-agent policy` |
 | `amethystora-agent search "<question>"` | Search the manual and the image's reference as the agent does; `-k N` gives N passages instead of 4 |
 | `amethystora-agent read ID` | Read a whole passage a search found, by its id |
-| `amethystora-agent state TOPIC` | This machine's state as the agent reads it: `overview`, `health`, `settings`, `security`, `security-settings`, `app-permissions`, `software`, `updates`, `backups`, `disks`, `setup-diff`, `units` or `crashes` |
+| `amethystora-agent state TOPIC` | This machine's state as the agent reads it: `overview`, `health`, `settings`, `security`, `security-settings`, `app-permissions`, `software`, `updates`, `backups`, `disks`, `setup-diff`, `units`, `crashes`, `network` (what watches this network and what could be stopping a connection, naming no network or host) or `developer` (services, machines, fetched programs and a project's last crash) |
 
-`ame agent search`, `read` and `state` are the same three. `toggle` and `tools` without `on` or `off` switch to the other. The search, `read`, `state` and the history work
+`ame agent search`, `ame agent read` and `ame agent state` are the same three. `toggle` and `tools` without `on` or `off` switch to the other. The search, `read`, `state` and the history work
 only while the agent features are on. [Control](control.md)'s **AI agent** page has the same switches and
 choice, and installs the chosen agent.
 

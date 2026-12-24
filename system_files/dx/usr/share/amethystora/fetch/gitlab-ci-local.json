@@ -1,0 +1,9 @@
+{
+  "name": "gitlab-ci-local",
+  "kind": "brew",
+  "title": "gitlab-ci-local, which runs GitLab pipelines on this computer",
+  "version": "4.79.1",
+  "formula": "gitlab-ci-local",
+  "size": 32000000,
+  "licence": "MIT"
+}

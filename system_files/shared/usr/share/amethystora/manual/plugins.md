@@ -93,6 +93,12 @@ network, no files) and the agent's sample of what it will print. Its card has **
 - **You see all of them.** [Control](control.md), **Desktop**, lists *Made by the agent*: every plugin and draft it wrote,
   when, and where it shows, each with **Fix**, **Pause** or **Remove**, and **Remove all**.
 
+The buttons are commands: `ame plugin draft FOLDER` (what the agent runs to show one), `ame plugin keep ID`,
+`ame plugin change ID`, `ame plugin discard ID`, `ame plugin try ID` (one run in its sandbox, printing what the top bar
+would be given) and `ame plugin remove-agent-made`.
+
+`ame desktop plugins off` draws nothing any plugin or script shows, until `ame desktop plugins on`.
+
 ## When one stops itself
 
 A plugin is paused, and says so once, when it:

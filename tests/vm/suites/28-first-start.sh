@@ -197,7 +197,10 @@ user_bus systemd-run --user --collect --quiet amethystora-manual "desktop#gestur
 if atspi amethystora-manual wait 20 "Four fingers for Today" >/dev/null 2>&1; then
     ev "global.display.list_all_windows().find(w => w.get_wm_class() === 'org.amethystora.Manual')?.activate(global.get_current_time()); true" >/dev/null
     sleep 3
-    same "17 with animations off, every card is still" "$(cards_named 'button.*, paused')" 8
+    # The eight above, and any the page has had since: none may move
+    still="$(cards_named 'button.*, paused')"
+    same "17 with animations off, every card is still" "$(cards_named 'button.*, playing') playing, $((still >= 8)): eight or more paused" \
+        "0 playing, 1: eight or more paused"
 else
     not_ok "17 the Manual did not show the cards with animations off"
 fi

@@ -22,11 +22,13 @@ BEGAN="$(date +%s)"
 mkdir -p "${OWN}"
 chown "${TEST_USER}" "${OWN}"
 
-# A script run as the account, on its user manager's bus, its output kept
+# A script run in the account's session, as a terminal there runs it (a process of the lab's own service has another SELinux
+# type, which the container's policy lets nowhere near the ssh agent), its output kept
 user_script() {
     cat >"${OWN}/$1.sh"
     chmod 0755 "${OWN}/$1.sh"
-    user_bus env HOME="${H}" TOOLS="${TOOLS}" OWN="${OWN}" bash "${OWN}/$1.sh" 2>&1
+    user_bus systemd-run --user --pipe --wait --quiet --collect -E "HOME=${H}" -E "TOOLS=${TOOLS}" -E "OWN=${OWN}" \
+        bash "${OWN}/$1.sh" 2>&1
 }
 # One line of the output, whole
 says() { if grep -qxF -- "$2" <<<"${out}"; then ok "$1"; else not_ok "$1" "expected the line: $2" "${out}"; fi; }

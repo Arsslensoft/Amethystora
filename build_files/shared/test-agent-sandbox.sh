@@ -87,7 +87,7 @@ rm "${H}/run/amethystora/agent-sessions/$$"
 # The security reader reads a profile's settings as the home's, and names the profile
 mkdir -p "${H}/.local/share/amethystora/agent-profiles/work/.claude"
 echo '{"permissions": {"defaultMode": "bypassPermissions"}}' >"${H}/.local/share/amethystora/agent-profiles/work/.claude/settings.json"
-/usr/libexec/amethystora-security-reader agent-config | jq -e 'select(.tactic == "Defense Evasion") | select(.text | startswith("~/.local/share/amethystora/agent-profiles/work/.claude/settings.json"))' \
+/usr/libexec/amethystora-security-reader agent-config | jq -e 'select(.tactic == "Defense Impairment") | select(.text | startswith("~/.local/share/amethystora/agent-profiles/work/.claude/settings.json"))' \
     >/dev/null || fail "the reader did not look into the profile"
 
 # The sandbox: the project is the repository, never the home, a dot-folder of it or a hidden place; its keys hidden, the other
@@ -105,6 +105,16 @@ command="$(jq -r .command <<<"${shown}")"
 [[ ${command} == *"--tmpfs /run "* && ${command} != *"/run/user/"*"/bus"* ]] || fail "the bus"
 # A closed sandbox replaces the home
 [[ "$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --sandbox closed --json | jq -r .command)" == *"--tmpfs ${H} "* ]] || fail "a closed sandbox"
+# A .git is a file of the folder's: one that names the home, which would then be bound over the hiding, stops the launch
+# (an image from before this check accepts it: the Unit and Integration workflows run the published tools)
+if [[ "$("${TOOLS}" closed 2>&1 || true)" == *"closed run|"* ]]; then
+    mkdir -p "${H}/code/borrowed"
+    echo "gitdir: ${H}" >"${H}/code/borrowed/.git"
+    jq -e --arg home "${H}" '((.error // .refused) | type == "string" and contains($home + " as this folder")) and (has("command") or has("writable") | not)' \
+        <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/borrowed" --sandbox closed --json)" >/dev/null ||
+        fail "a .git that names the home was taken"
+    rm -rf "${H}/code/borrowed"
+fi
 # A build cache is a layer of the launch's own, never writable: a package changed there would run at the next plain build
 mkdir -p "${H}/.cargo/registry"
 shown="$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site/src" --json)"
@@ -473,6 +483,11 @@ jq -e '.network == "list" and (.hosts | index("api.anthropic.com")) and (.hosts 
 command="$(jq -r .command <<<"${held}")"
 [[ ${command} == *" --unshare-net "* && ${command} == *" /run/amethystora-agent-proxy.sock "* ]] || fail "a held network is not its own"
 [[ ${command} == *"-- /usr/libexec/amethystora-agent-tools net-shim /run/amethystora-agent-proxy.sock -- claude" ]] || fail "the forwarder in front of the command"
+# Not even the resolver's socket: a name looked up there carries data past the list (the tools of an image from before
+# this still bind it; tests/vm/suites/77-closed-run.sh makes the call)
+if [[ "$("${TOOLS}" closed run --help 2>&1 || true)" == *"--empty"* ]]; then
+    [[ ${command} != *"/run/systemd/resolve"* ]] || fail "the resolver's socket in a network held to a list"
+fi
 while read -r who host; do
     [[ ${host} =~ ^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$ && ! ${host} =~ ^[0-9.]+$ ]] || fail "${host} in agent-network-hosts is not a name"
     [[ ${who} == - || " ${agents[*]} " == *" ${who} "* ]] || fail "${who} in agent-network-hosts is not an agent"

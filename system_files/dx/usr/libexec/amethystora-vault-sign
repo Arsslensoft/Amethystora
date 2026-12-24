@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# Signs a file with an SSH key that stays in the Vault, for the records that say what was done (ame security record, freeze, erase).
+#
+#   amethystora-vault-sign NAMESPACE FILE     writes FILE.sig and FILE.pub beside FILE
+#
+# The Vault's agent asks the person for each signature and says what it signs for. With more than one key, the one is chosen
+# at the terminal; without a terminal, the first. Nothing is signed while the Vault is closed or holds no SSH key: it says so,
+# and exits 1. Check a signature with: ssh-keygen -Y check-novalidate -n NAMESPACE -s FILE.sig < FILE
+# and whose it is by comparing the fingerprint (ssh-keygen -lf FILE.pub) with the one you already know.
+
+set -uo pipefail
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+SOCKET="${AMETHYSTORA_VAULT_SSH_SOCKET:-/run/amethystora/vault-ssh.sock}"
+
+[[ $# -eq 2 && "$1" =~ ^[a-z][a-z-]{0,40}$ && -f "$2" && ! -L "$2" ]] || { echo "usage: ${0##*/} NAMESPACE FILE" >&2; exit 64; }
+namespace="$1" file="$2"
+
+mapfile -t keys < <(SSH_AUTH_SOCK="${SOCKET}" timeout 30 ssh-add -L 2>/dev/null | grep -E '^(ssh|ecdsa|sk)-[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+' | head -n 20)
+if ((${#keys[@]} == 0)); then
+    echo "$(gettext "The Vault offers no SSH key, so nothing was signed. Open the Vault, or add a key to it (ame vault ssh on), and sign again.")" >&2
+    exit 1
+fi
+key="${keys[0]}"
+if ((${#keys[@]} > 1)) && [[ -t 0 && -t 1 ]]; then
+    key="$(printf '%s\n' "${keys[@]}" | gum choose --header "$(gettext "Sign with which key?")")" || exit 1
+fi
+rm -f -- "${file}.sig" "${file}.pub"
+(umask 077 && printf '%s\n' "${key}" >"${file}.pub") || exit 1
+if ! SSH_AUTH_SOCK="${SOCKET}" ssh-keygen -Y sign -f "${file}.pub" -n "${namespace}" -- "${file}" >/dev/null; then
+    rm -f -- "${file}.sig"
+    echo "$(gettext "The Vault did not sign it.")" >&2
+    exit 1
+fi

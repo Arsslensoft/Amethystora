@@ -1,0 +1,40 @@
+# The tools a security lab starts with (ame lab), installed in the Kali Linux container when the lab is made, never in the
+# image. One Debian package a line; more go into a lab with ame lab box add or ame lab room add. About 2 GB at most.
+
+# Network
+nmap
+ncat
+tcpdump
+iproute2
+iputils-ping
+traceroute
+dnsutils
+whois
+curl
+wget
+ca-certificates
+
+# Web testing
+nikto
+sqlmap
+gobuster
+ffuf
+wordlists
+
+# Passwords and wireless
+john
+hydra
+aircrack-ng
+
+# A challenge box: debugger, disassembler and Python tools
+gdb
+radare2
+binutils
+file
+strace
+ltrace
+python3
+python3-pwntools
+python3-requests
+vim-tiny
+less

@@ -220,6 +220,8 @@ ev "${P}.unmake_above(); 'x'" >/dev/null
 
 # --- 57.5 See-through windows ---------------------------------------------------------------------------------------
 level() { ev "${W}.seeThrough.level(${P})"; }
+# Each step draws the window again, which takes the lab's processor a good part of a second
+level_is() { [[ "$(level)" == "$1" ]]; }
 surface() { ev "${P}.get_compositor_private().get_children().filter(c => /Surface(Container)?Actor/.test(c.constructor.name)).map(c => c.opacity).join(',')"; }
 centre="$(point_in "${P}" 0.5 0.6)"
 ws="$(ev "global.workspace_manager.get_active_workspace_index()")"
@@ -229,13 +231,16 @@ ame_ desktop windows see-through on >/dev/null
 sleep 1
 ev "Main.activateWindow(${P}); 'a'" >/dev/null
 wheel ${centre/,/ } DOWN 4
+wait_for 15 level_is 80
 same "on, four steps down make it 80 %" "$(level)" 80
 same "the window's surfaces are drawn at 80 %" "$(surface)" 204
 same "the window actor's own opacity is left alone" "$(ev "${P}.get_compositor_private().opacity")" 255
 same "the workspace did not change" "$(ev "global.workspace_manager.get_active_workspace_index()")" "${ws}"
 wheel ${centre/,/ } DOWN 20
+wait_for 15 level_is 40
 same "it goes no lower than 40 %" "$(level)" 40
 wheel ${centre/,/ } UP 30
+wait_for 15 level_is 100
 same "and back up to solid" "$(level)" 100
 ame_ desktop windows see-through-app org.vmlab.Plain57.desktop 70 >/dev/null
 sleep 1
@@ -327,8 +332,9 @@ check "Super+Alt+T opens the app again" wait_for 30 at_least org.vmlab.Plain57 1
 sleep 2
 same "at its place" "$(rect_of "${P}")" "${before}"
 check "on its workspace, which is shown" is_true "${P}.get_workspace().index() === 1 && global.workspace_manager.get_active_workspace_index() === 1"
-# places.json is the places module's own record of where each app's window sat (older, and on), not reopen's
-check "nothing of it is on disk" bash -c "! grep -rqs --exclude='places.json*' 'Plain57' '${HOME_DIR}/.local/state/amethystora' '${HOME_DIR}/.config/amethystora'"
+# places.json and desks.json are the places and desks modules' own records of where each app's window sat (older, and on),
+# not reopen's; desks.json is written some time later, so a second run finds the first one's
+check "nothing of it is on disk" bash -c "! grep -rqs --exclude='places.json*' --exclude='desks.json*' 'Plain57' '${HOME_DIR}/.local/state/amethystora' '${HOME_DIR}/.config/amethystora'"
 for i in 1 2 3 4 5 6; do
     open_plain
 done

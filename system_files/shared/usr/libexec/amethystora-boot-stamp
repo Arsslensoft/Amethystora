@@ -119,6 +119,8 @@ fingerprint() {
                 tree_meta "${ROOT}/boot/bootupd-state.json"
                 ;;
             flatpak-preinstall)
+                # Until 2026-12-24 it was recorded as the download started, and with no network: those records count no more
+                echo "once the apps are in"
                 local f
                 for f in "${ROOT}"/usr/share/flatpak/preinstall.d/*.preinstall "${ROOT}"/etc/flatpak/preinstall.d/*.preinstall; do
                     if [[ -f "${f}" ]]; then

@@ -16,6 +16,7 @@
 //!                                                    into the account's own index (paths and vectors only)
 //!   amethystora-agent-tools files-search [-k N] [--dir DIR] [--model DIR] (-- WORDS... | --stdin --)
 //!                                                    the files nearest to WORDS, as JSON, for the desktop's search
+//!   amethystora-agent-tools secrets                  git's pre-commit hook of `ame dev secrets` (commit_secrets.rs)
 //!   amethystora-agent-tools routines check FILE | list | show ID | add FILE | pause|resume|remove ID | run ID | undo ID | triggers
 //!                                                    little routines, sealed in the Vault (ame agent routines)
 //!   amethystora-agent-tools agent-run --agent A [--profile P] [--sandbox open|closed|container|no] [--dir D] [--quiet] -- COMMAND...
@@ -85,6 +86,8 @@ fn main() -> ExitCode {
     let Some(command) = args.first() else { return usage() };
     let rest = &args[1..];
     match command.as_str() {
+        // git's pre-commit hook while `ame dev secrets` is on: the lines the commit adds are looked at for secrets
+        "secrets" => amethystora_agent_tools::commit_secrets::hook(),
         "mcp" => {
             // Named in the account's runtime folder while it runs, for the live pill and Stop
             let _session = history::Session::start();
@@ -189,6 +192,7 @@ fn main() -> ExitCode {
         // Profiles and the sandbox (plans/done/PLAN-agent-accounts.md, plans/done/PLAN-agent-sandbox.md): a launch, what it would get, and
         // the account's two maps
         "agent-run" => ExitCode::from(amethystora_agent_tools::sandbox::agent_run(rest).clamp(0, 255) as u8),
+        "closed" => ExitCode::from(amethystora_agent_tools::sandbox::closed::main(rest).clamp(0, 255) as u8),
         "net-shim" => ExitCode::from(amethystora_agent_tools::sandbox::net_shim(rest).clamp(0, 255) as u8),
         // A container's three helpers, which its launch starts (container.rs)
         "container-watch" => ExitCode::from(amethystora_agent_tools::container::watch(rest).clamp(0, 255) as u8),

@@ -1,0 +1,97 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-watch-run (`ame security watch-run`): everything a program tried. It runs in the closed run, held to its folder and
+to a network list, with every file, program and connection recorded from outside it; afterwards it says what it reached for outside the
+folder, what was refused, what it started and whom it asked for.
+
+    amethystora-sec-watch-run [--raw] [--net list|none|open] -- COMMAND [ARGUMENT...]
+
+The summary is kept in ~/.local/state/amethystora/watch-run, the newest 20 runs' alone; --raw keeps the whole trace too (it can hold
+what was on the command lines). AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS and AMETHYSTORA_DEV_LIB are for
+build_files/shared/test-closed-helpers.sh."""
+
+import gettext
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import entry, folder, wait_through  # noqa: E402
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+TOOLS = os.environ.get("AMETHYSTORA_AGENT_TOOLS", "/usr/libexec/amethystora-agent-tools")
+USAGE = "usage: ame security watch-run [--raw] [--net list|none|open] -- COMMAND..."
+KEPT = 20
+RECORD = re.compile(r"^(\d{8}-\d{6}-[0-9a-f]{6})\.(?:json|trace)$")
+
+
+def state():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    folder = os.path.join(base, "amethystora", "watch-run")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    return folder
+
+
+def prune(records):
+    """The newest KEPT runs stay, and the folders of runs that were killed (with their traces) go"""
+    names = os.listdir(records)
+    for name in names:
+        found = re.match(r"^amethystora-watch-(\d+)-", name)
+        if found and not os.path.exists(f"/proc/{found[1]}"):
+            shutil.rmtree(os.path.join(records, name), ignore_errors=True)
+    old = sorted({match[1] for match in map(RECORD.match, names) if match})[:-KEPT]
+    for name in names:
+        match = RECORD.match(name)
+        if match and match[1] in old:
+            os.unlink(os.path.join(records, name))
+
+
+def main(argv):
+    raw, net = False, "list"
+    while argv and argv[0] != "--":
+        if argv[0] == "--raw":
+            raw, argv = True, argv[1:]
+        elif argv[0] == "--net" and len(argv) > 1 and argv[1] in ("list", "none", "open"):
+            net, argv = argv[1], argv[2:]
+        else:
+            print(USAGE, file=sys.stderr)
+            return 0 if argv[0] in ("-h", "--help") else 64
+    command = argv[1:]
+    if not command:
+        print(USAGE, file=sys.stderr)
+        return 64
+    print(_("Recording everything it does. This slows it: a program that opens many files many times over."))
+    records = state()
+    prune(records)
+    run = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    # The trace is made in a folder that goes with the run, however it ends; --raw moves it out
+    with folder(records, "watch") as temporary:
+        trace = os.path.join(temporary, "trace")
+        report = os.path.join(temporary, "report.json")
+        status = wait_through([RUN, "--net", net, "--trace", trace, "--report", report, "--", *command]).returncode
+        try:
+            with open(report, encoding="utf-8") as handle:
+                project = json.load(handle)["project"]
+        except (OSError, ValueError, KeyError):
+            print(_("The run did not start, so there is nothing to tell."), file=sys.stderr)
+            return status or 1
+        print()
+        summary = os.path.join(records, run + ".json")
+        subprocess.run([TOOLS, "closed", "trace-summary", "--trace", trace, "--project", project, "--report", report, "--json", summary],
+                       check=False)
+        if raw and os.path.exists(trace):
+            os.replace(trace, os.path.join(records, run + ".trace"))
+    prune(records)
+    print(_("Kept: {path} (the newest {count} runs are kept)").format(path=summary, count=KEPT))
+    if raw:
+        print(_("The whole trace: {path}").format(path=os.path.join(records, run + ".trace")))
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(entry(main, sys.argv[1:]))

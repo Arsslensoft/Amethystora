@@ -8,6 +8,7 @@
 #                                              path, or one starting with ~/), or a restic pattern such as **/build
 #   amethystora-backup-exclude remove PATTERN  back it up again, as it was written
 #   amethystora-backup-exclude reset           go back to the image's list
+#   amethystora-backup-exclude upgrade         (amethystora-backup) an old copy of the image's list keeps game saves
 #
 # The first change copies the image's list, comments and all, so that the account's list starts from what was
 # left out before and nothing it held comes back into the backup by surprise. The file is the account's own: it
@@ -118,6 +119,32 @@ cmd_remove() {
     echo "Backed up again from its next run: ${pattern}"
 }
 
+# For amethystora-backup, before it reads the account's list: a copy made from the image's list before game saves
+# were backed up leaves out all of Steam. Only where that line stands as the image wrote it, between its two
+# neighbours, is it replaced by the image's games section, so a line the account moved or added stays as it is.
+cmd_upgrade() {
+    [[ $# -eq 0 ]] || usage
+    [[ -f "${OWN}" && -r "${SHIPPED}" ]] || return 0
+    local games tmp
+    games="$(sed -n '/^# Games: the saves/,$p' -- "${SHIPPED}")"
+    [[ -n "${games}" ]] || return 0
+    awk 'BEGIN { RS = "\0" } index($0, "\n**/.steam\n**/.local/share/Steam\n**/.gvfs\n") { found = 1 } END { exit !found }' \
+        < <(printf '\n'; cat -- "${OWN}"; printf '\n') || return 0
+    tmp="$(mktemp "${OWN}.XXXXXX")"
+    games="${games}" awk '{ line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (line[i] == "**/.local/share/Steam" && line[i - 1] == "**/.steam" && line[i + 1] == "**/.gvfs") {
+                    print "**/.gvfs"; print ""; print ENVIRON["games"]; i++
+                } else {
+                    print line[i]
+                }
+            }
+        }' "${OWN}" >"${tmp}"
+    mv -f -- "${tmp}" "${OWN}"
+    echo "Your list of what the backup leaves out now keeps your game saves (ame backup exclude list)."
+}
+
 cmd_reset() {
     [[ $# -eq 0 ]] || usage
     rm -f -- "${OWN}"
@@ -129,5 +156,6 @@ case "${1:-}" in
     add) shift; cmd_add "$@" ;;
     remove) shift; cmd_remove "$@" ;;
     reset) shift; cmd_reset "$@" ;;
+    upgrade) shift; cmd_upgrade "$@" ;;
     *) usage ;;
 esac

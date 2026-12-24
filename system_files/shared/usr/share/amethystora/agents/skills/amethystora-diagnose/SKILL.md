@@ -75,7 +75,9 @@ Read the `amethystora` skill too: it says what may be changed on this system and
    replace NAME` (or `replace system`) to the user, never run it.
 6. **SELinux**, when something is denied that should be allowed: `journalctl -b -t setroubleshoot`.
    The full audit log needs root (`sudo ausearch -m avc -ts recent`); ask first.
-7. **A connection that fails**, when the rest of the network works: with
+7. **A connection that fails**, when the rest of the network works: `state network` says first what on
+   this machine could be stopping it (a question waiting, the tunnel, the guard, encrypted DNS, a held
+   adapter), and `read` `playbook/cannot-connect` gives the order to settle it. With
    `/usr/libexec/amethystora-security-config NETWORK` saying `block`, network protection may have cut
    it off. `/var/lib/amethystora/security/network.json` (readable by wheel) lists what it blocked, with
    the time, the rule (`sid`) and the host; a block of that host at that time is the likely cause, and
@@ -83,13 +85,16 @@ Read the `amethystora` skill too: it says what may be changed on this system and
    With `/usr/libexec/amethystora-dns status` saying `on`, names go to one resolver over DNS-over-TLS:
    `resolvectl query <host>` shows what it answers, and a network that blocks DNS-over-TLS (port 853),
    or wants a login first, answers nothing. `ame security dns pause` is the fix there; propose it.
-8. **A login that is refused**: `journalctl -b -g 'pam_|sshd|login' --no-pager` around the time.
+8. **A project's program that crashed**: `state developer`, then `ame dev crash last` and `ame dev crash
+   trace PID` (developer image). Someone who fears the machine was broken into: `read`
+   `playbook/broken-into` before anything else, and never clean up first.
+9. **A login that is refused**: `journalctl -b -g 'pam_|sshd|login' --no-pager` around the time.
    At a text console or over SSH, Parental Controls refuses a child's account outside its allowed
    hours ("has no time remaining"). With one-time codes for SSH on
    (`/usr/libexec/amethystora-ssh-codes status`), an SSH password login also needs the account's own
    code, and an account without `~/.google_authenticator` can then log in over SSH only with a key. A
    domain account: `realm list`, then `journalctl -b -u sssd --no-pager`.
-9. **A finding of the app integrity check**: `ame security app-integrity` lists what the last check found
+10. **A finding of the app integrity check**: `ame security app-integrity` lists what the last check found
    (the `integrity` part of `/var/lib/amethystora/security/status.json`, which anyone can read; the
    sentences about an account's own apps are in `ame security events`). A Flatpak app's file that changed
    outside an update, or a launcher that runs something other than its app, is how malware stays, or gets
@@ -98,7 +103,7 @@ Read the `amethystora` skill too: it says what may be changed on this system and
    `/boot`) means something with administrator rights changed the system, and the machine cannot vouch
    for its own repair: the fix is backing up and reinstalling from the installer
    (`starting-over.md#starting-over`), the user's to decide. Never try to restore such a file.
-10. **A deeper backtrace**, only when the recorded one is not enough. The dx image has gdb
+11. **A deeper backtrace**, only when the recorded one is not enough. The dx image has gdb
    (`command -v gdb`); on the base image it is not there, so this installs something: ask first.
    `brew install gdb`, or a toolbox container
    (`toolbox create`, then `sudo dnf install gdb` inside it). Then `coredumpctl debug <pid>` and

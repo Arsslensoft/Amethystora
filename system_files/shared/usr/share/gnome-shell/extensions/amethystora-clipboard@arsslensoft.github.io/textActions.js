@@ -6,6 +6,9 @@
 //
 // Plain functions of the text already held: nothing is sent or run. Its words are in the image's own catalog,
 // domain amethystora, and never set as markup.
+//
+// On the developer image, a copied token or base64 also offers Decode (the search's developer answers): what it gives is
+// put on the clipboard named secret, and never becomes an item of the history.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -116,6 +119,10 @@ function toolsModule() {
     return Main.extensionManager.lookup(UI)?.stateObj?.modules?.get('tools') ?? null;
 }
 
+function devAnswers() {
+    return Main.extensionManager.lookup(UI)?.stateObj?.modules?.get('search')?.devAnswers ?? null;
+}
+
 export const TextActionsDialog = GObject.registerClass(
 class TextActionsDialog extends ModalDialog.ModalDialog {
     // onCopy(text) makes the new item; onClose() runs once it is closed whatever was picked
@@ -136,6 +143,15 @@ class TextActionsDialog extends ModalDialog.ModalDialog {
         this.textActions = actionsFor(text);
         for (const action of this.textActions)
             list.add_child(this._row(action.label, action.detail, () => this._copy(action.result)));
+        // What a copied token or base64 holds: never a new item of the history
+        const dev = devAnswers();
+        this.decoded = dev?.decode(text) ?? [];
+        for (const answer of this.decoded) {
+            list.add_child(this._row(_('Decode, kept out of the history'), answer.description.split(' · ')[0], () => {
+                this.close();
+                dev.copySecret(answer.copy);
+            }));
+        }
         const tools = toolsModule();
         if (tools?.canShowQrCode?.(text)) {
             list.add_child(this._row(_('Show as QR code'), '', () => {

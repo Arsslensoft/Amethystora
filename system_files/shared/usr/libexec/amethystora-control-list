@@ -512,6 +512,8 @@ gsettings_read phone-photo org.amethystora.Connect photo
 gsettings_read phone-music org.amethystora.Connect music
 gsettings_read phone-clicker org.amethystora.Connect clicker
 gsettings_read phone-codes org.amethystora.Connect codes
+gsettings_read crash-card org.gnome.shell.extensions.amethystora-ui.pill crash-card
+read_in_background dev-secrets git config --global --get hook.amethystora-secrets.event
 gsettings_read captions org.gnome.shell.extensions.amethystora-ui.captions
 read_in_background waydroid-enabled systemctl is-enabled waydroid-container.service
 read_in_background waydroid-active systemctl is-active waydroid-container.service
@@ -1891,6 +1893,13 @@ search_item plugins "${ gettext "Plugins"; }" \
     "${ gettext "What each plugin that asks for search last printed, when you type its prefix. What you type never goes to a plugin."; }"
 search_item game "${ gettext "Will it run?"; }" \
     "${ gettext "Type game: and a game's name to see what a community list says of its anti-cheat on Linux, from a copy in this system."; }"
+# Decoded and worked out in the search box, on the developer image
+if [[ -x /usr/libexec/amethystora-dev-crash ]]; then
+    search_item dev-answers "${ gettext "Developer answers"; }" \
+        "${ gettext "A token, base64, a Unix time, a cron line, a colour and the like are read as you type, on this computer. What was decoded never enters the clipboard history."; }"
+fi
+[[ ! -x /usr/libexec/amethystora-dev-project ]] || search_item projects "${ gettext "Your projects"; }" \
+    "${ gettext "Type project: and a name to open a project of ame dev open."; }"
 # Offered and off (plans/ui-ideas/spec-later.md): bookmarks, Notes while unlocked, and files by meaning
 search_item bookmarks "${ gettext "Bookmarks"; }" \
     "${ gettext "Firefox's bookmarks, never its history, read from a copy of its bookmarks file. Firefox is left as it is."; }"
@@ -3743,6 +3752,21 @@ if [[ "${DEVMODE}" == on ]]; then
         GROUPS_JOINED="${joined[*]}"
         DETAIL="${ eval_gettext "Your account is in: \${GROUPS_JOINED}"; }"
     fi
+    # The developer commands that are on or off
+    if [[ "${ said crash-card; }" == true ]]; then CHOSEN=on; else CHOSEN=off; fi
+    switch_choices false ame dev crash
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev crash on|off"
+    item system dev-crash-card switch "${ gettext "Why did it crash, in the pill"; }" \
+        "${ gettext "When a program of one of your projects crashes, the clock's pill names it, with its stack trace and a debugger one click away. Nothing is kept."; }" \
+        "${CHOSEN}" developer-tools#why-did-it-crash
+    if [[ "${ said dev-secrets; }" == pre-commit* ]]; then CHOSEN=on; else CHOSEN=off; fi
+    switch_choices false ame dev secrets
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev secrets on|off"
+    item system dev-secrets switch "${ gettext "Stop a secret before it is committed"; }" \
+        "${ gettext "A commit that adds a key, a token or a private key is stopped, naming the file and the line, never the value. git commit --no-verify skips it."; }" \
+        "${CHOSEN}" developer-tools#stop-a-secret-before-it-is-committed
     COMMAND=(ame system dx-group)
     BUTTON="${ gettext "Choose…"; }"
     GROUP="${ gettext "The system"; }"
@@ -3750,6 +3774,24 @@ if [[ "${DEVMODE}" == on ]]; then
     item system dx-group action "${ gettext "Developer groups"; }" \
         "${ gettext "Docker, Incus and virtual machines without sudo, and serial devices. Docker, Incus and libvirt each let any program you run become root without your password."; }" \
         "" developer#groups
+
+    if [[ -e "${CONFIG_DIR}/install-guard" ]]; then GUARD=on; else GUARD=off; fi
+    switch_choices false ame dev install-guard
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev install-guard on|off"
+    item system install-guard switch "${ gettext "Installs cannot read your keys"; }" \
+        "${ gettext "In new terminals, npm, pip, cargo and the other package managers install and build with the project writable, your keys and logins hidden, and the network held to registries and code hosts."; }" \
+        "${GUARD}" untrusted-code#installs-that-cannot-read-your-keys
+fi
+
+# Docker's socket, in the developer image only
+if [[ -x /usr/libexec/amethystora-docker-socket ]]; then
+    switch_choices true ame dev docker
+    GROUP="${ gettext "The system"; }"
+    USAGE="ame dev docker on|off"
+    item system docker-socket switch "${ gettext "Docker"; }" \
+        "${ gettext "Docker listens for the docker command and editors. Off until you turn it on: whoever is in the docker group can become root through it."; }" \
+        "${ /usr/libexec/amethystora-docker-socket status 2>/dev/null; }" developer#docker
 fi
 
 # The repository and the key come from the window, which checks the one against the rule

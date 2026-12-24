@@ -11,7 +11,9 @@ Documentation=file:///usr/share/amethystora/manual/security.md
 # nothing an account does goes unrecorded; the rest of the boot goes on beside it. It never holds the logins
 # past 30 s (LOGIN_WAIT in run.rs), and one that keeps failing lets them in once systemd stops restarting it.
 DefaultDependencies=no
-After=local-fs.target amethystora-audit-rules.service
+# After audit-rules.service too: its augenrules writes /etc/audit/audit.rules whenever the rules differ from the last start's
+# (a new home, a new login file), and a sensor already watching had the watcher say that a security setting changed
+After=local-fs.target amethystora-audit-rules.service audit-rules.service
 Before=systemd-user-sessions.service shutdown.target
 Conflicts=shutdown.target
 # Stopping it is itself worth recording: a stop from a console takes a reboot, as the locked audit rules do.

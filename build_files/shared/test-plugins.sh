@@ -135,8 +135,8 @@ grep -q 'org.amethystora.Plugins' "${SRC}/plugin-host/dbus/org.amethystora.Plugi
 for flag in --unshare-all --unshare-user --disable-userns --new-session --die-with-parent '"ALL"' --clearenv --seccomp --slice=amethystora-plugins.slice MemoryMax=256M MemorySwapMax=0 OOMPolicy=continue CPUQuota=25% TasksMax=64; do
     grep -qF -- "${flag}" "${SRC}/plugin-host/src/sandbox.rs" || fail "the sandbox recipe lacks ${flag}"
 done
-# Only one place builds the command line a plugin runs under
-if grep -rn --include=*.rs '"--unshare-all"' "${SRC}" | grep -v 'plugin-host/src/sandbox.rs' | grep -q .; then
+# Only one place builds the command line a plugin runs under (`ame dev ci`'s is a repository's workflow, never a plugin)
+if grep -rn --include=*.rs '"--unshare-all"' "${SRC}" | grep -vE '(plugin-host/src/sandbox|dev-project/src/ci)\.rs:' | grep . >/dev/null; then
     fail "a second place builds a sandbox command line"
 fi
 

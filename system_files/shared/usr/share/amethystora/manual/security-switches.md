@@ -113,6 +113,9 @@ is recorded by it.
 | `ame security ipv6-privacy` | A temporary IPv6 address that changes, on every connection | From each network's next connection |
 | `ame security bluetooth-privacy` | Bluetooth's random address, and visible and pairable for 30 seconds at a time | At once; Bluetooth restarts |
 | `ame security plugin-approval` | An administrator approves installing a [plugin](plugins.md), in the system's own dialog | At once. Off, any program running as an administrator, an AI agent's shell included, can install a plugin and give it what it asks for; each time is recorded and said afterwards. Widening, unblocking and rolling back still ask |
+| `ame security network-time` | [The time servers a network hands out](network-security.md#a-networks-time-servers) ignored (`ignore`); `use` takes them again | From each network's next connection |
+| `ame security known-hosts` | [The code hosts' published SSH keys](network-security.md#the-code-hosts-ssh-keys) checked, so that a first connection is not trusted on sight; `check HOST` compares a host's keys with the published ones | From the next SSH connection |
+| `ame security adapter-hold` | [A network adapter plugged in while the screen is locked](network-security.md#adapters-plugged-in-while-locked) held until you unlock | At once; every held adapter is used |
 
 ## Stricter settings
 
@@ -143,3 +146,4 @@ on, in case one is why something stopped working.
 | `ame security audit-locked` | The kernel's audit log records what the file-watch sensor would, locked until the next restart, so that stopping the sensor cannot stop them | Every program a little slower. From the next restart |
 | `ame security boot-password` | A password before anyone edits a boot entry or opens the boot menu's command line; `off` takes it away | Forget it and only a USB stick changes it. Not on a sealed image |
 | `ame security vscodium-extensions` | VSCodium updates no extension by itself, and with names in `/etc/amethystora/vscodium-extensions` installs only those | Updates by hand. Developer mode only |
+| `ame security short-names on` | [Names without a dot](network-security.md#short-names) looked up on the local network (LLMNR), as Fedora does. It loosens: any device there may answer | Nothing to you, until a device answers with a lie |

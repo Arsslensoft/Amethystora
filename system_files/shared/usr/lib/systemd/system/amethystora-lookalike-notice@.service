@@ -1,0 +1,21 @@
+[Unit]
+Description=Amethystora says that a lookalike of one of your sites was looked up (%i)
+Documentation=file:///usr/share/amethystora/manual/network-security.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/amethystora-net-hold lookalike-notice %i
+# The notice waits for an answer; nothing is lost when it is taken away
+TimeoutStartSec=10min
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

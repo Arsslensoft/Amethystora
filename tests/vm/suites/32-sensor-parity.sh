@@ -124,12 +124,17 @@ fi
 umount "/etc/systemd/system/amethystora-sensor-tree.d/m/mnt" 2>/dev/null
 rm -rf /etc/systemd/system/amethystora-sensor-tree.d
 
+test_past() { (($(date +%s) > $1)); }
 # How much the sensor's maps and ring buffer cost, for the record
 rss="$(systemctl show -p MemoryCurrent --value amethystora-sensor.service 2>/dev/null)"
 [[ "${rss}" =~ ^[0-9]+$ ]] && echo "# sensor memory: $((rss / 1024 / 1024)) MB"
 
 # What is done to the sensor is said: a signal it lives through, which it records itself, and a kill, which
 # systemd undoes within a second and the watcher says by the restart. Last, since it restarts the sensor.
+# What happens within two minutes of a switch's own command (security_on, at the start) is taken for the person's, and only
+# recorded: on a fast machine this comes that soon
+noted_at="$(cut -f1 /var/lib/amethystora/security/notes 2>/dev/null | tail -n 1)"
+[[ "${noted_at}" =~ ^[0-9]+$ ]] && wait_for 130 test_past "$((noted_at + 122))"
 before="$(wc -l <"${HISTORY}" 2>/dev/null || echo 0)"
 # Counted from here: the sensor may have been restarted already this boot (a live push of a new sensor kills it)
 restarts="$(systemctl show -p NRestarts --value amethystora-sensor.service)"

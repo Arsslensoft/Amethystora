@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# amethystora-dx-only NAME: what a command of the developer image answers on any other image. One line, exit 69
+# (EX_UNAVAILABLE). Every developer recipe starts with:
+#
+#   [[ -x /usr/libexec/HELPER ]] || exec /usr/libexec/amethystora-dx-only "ame dev ..."
+#
+# NAME is what the person ran. It is printed with anything but plain characters taken out.
+
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+
+name="${1:-}"
+name="${name//[^A-Za-z0-9 ._-]/}"
+name="${name:0:60}"
+[[ -n "${name}" ]] || name="$(gettext "This command")"
+
+eval_gettext "\${name} is part of the developer image. Switch to it with: ame system devmode on (or ame system rebase)."
+echo
+exit 69

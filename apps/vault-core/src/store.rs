@@ -272,6 +272,11 @@ impl Store {
         Ok(self.folder.join("items").join(entry_key(kind, id)))
     }
 
+    /// Counts every change of the items: what was made from them is out of date when this moves
+    pub fn generation(&self) -> u64 {
+        self.index.generation
+    }
+
     pub fn entry(&self, kind: &str, id: &str) -> Option<&Entry> {
         self.index.items.get(&entry_key(kind, id))
     }

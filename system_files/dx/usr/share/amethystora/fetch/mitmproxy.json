@@ -1,0 +1,10 @@
+{
+    "name": "mitmproxy",
+    "kind": "container",
+    "title": "mitmproxy, the proxy that reads your own program's HTTPS (ame dev https)",
+    "version": "12.3.2",
+    "source": "docker.io/mitmproxy/mitmproxy",
+    "digest": "sha256:1287b9c8624fb66542863408db36775f990404ad3963df85557ad430057e7687",
+    "size": 100300987,
+    "licence": "MIT, with the licences of what its image holds"
+}

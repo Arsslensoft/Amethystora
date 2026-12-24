@@ -289,6 +289,8 @@ printf '%s.000001 host pkexec[12]: carol: Executing command [USER=root] [TTY=unk
 # journal); the latest before bbbbbb, they must not count
 printf '%s.000001 host sudo[13]:  carol : command not allowed ; TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/libexec/amethystora-snapshot-exclude add %s\n' \
     "$((now - 15))" "${H}/carol/Forged" >>"${T}/journal"
+printf '%s.000001 host sudo[16]:  carol : 3 incorrect password attempts ; PWD=/ ; USER=root ; COMMAND=/usr/libexec/amethystora-snapshot-exclude add %s\n' \
+    "$((now - 13))" "${H}/carol/Forged3" >>"${T}/journal"
 printf '%s.000001 host carol[14]: COMMAND=/usr/libexec/amethystora-snapshot-exclude add %s\n' "$((now - 12))" "${H}/carol/Forged2" >>"${T}/journal"
 # A copy root made as a subvolume and had not handed over yet: its owner is the one the record names, and it comes back a plain
 # folder of theirs, never an unlisted subvolume the snapshots would skip without a word
@@ -300,7 +302,8 @@ chown 65534:65534 "${STAGE}/dddddd/new/f.txt"
 install -m 0600 -o root -g root /dev/null "${STAGE}/dddddd/new/root-only"
 install -m 0600 -o root -g root /dev/null "${STAGE}/aaaaaa/old/src/root-only"
 : >"${STAGE}/dddddd/new/.amethystora-test-subvolume"
-printf '%s.000001 host sudo[15]:  carol : TTY=pts/0 ; PWD=/ ; USER=root ; COMMAND=/usr/libexec/amethystora-snapshot-exclude add %s\n' \
+# Run without a terminal, which sudo then says nothing of
+printf '%s.000001 host sudo[15]:  carol : PWD=/ ; USER=root ; COMMAND=/usr/libexec/amethystora-snapshot-exclude add %s\n' \
     "$((now - 6))" "${H}/carol/Data" >>"${T}/journal"
 touch -d "@$((now - 25))" "${STAGE}/aaaaaa"
 touch -d "@$((now - 10))" "${STAGE}/bbbbbb"
@@ -314,7 +317,7 @@ said="$(snap recover 2>&1)" || fail "recovering: ${said}"
 [[ "$(cat "${H}/carol/Recovered folder (recovered "*")/what.txt")" == "?" ]] || fail "a folder from no known command was not put in the home folder: ${said}"
 [[ ! -e "${STAGE}" ]] || fail "the folder of root's was left: $(ls -lAR "${STAGE}")"
 [[ "$(stat -c %u "${H}/carol/Projects")" == 65534 ]] || fail "the folder put back changed hands"
-[[ ! -e "${H}/carol/Forged" && ! -e "${H}/carol/Forged2" ]] || fail "a record of no command run decided where a folder went"
+[[ ! -e "${H}/carol/Forged" && ! -e "${H}/carol/Forged2" && ! -e "${H}/carol/Forged3" ]] || fail "a record of no command run decided where a folder went"
 [[ "$(cat "${H}/carol/Data/f.txt")" == data && ! -e "${H}/carol/Data/.amethystora-test-subvolume" && ! -e "${H}/carol/.Data.amethystora-plain" ]] ||
     fail "the copy root had made did not come back a plain folder: ${said}"
 [[ "$(stat -c %u "${H}/carol/Data/f.txt")" == 65534 ]] || fail "the copy root had made is not its owner's"
@@ -442,6 +445,8 @@ settings show --json | jq -e --arg id "${S##*/}" '.sizes == {state: "ready", on:
     (.snapshots[] | select(.id == $id) | .exclusive == 4096)' >/dev/null || fail "sizes when measured: $(settings show --json)"
 take
 grep -qx 1/100 "${T}/sys/joined" || fail "a new snapshot did not join the group"
+# btrfs marks its numbers wrong when one joins, and counts again only when asked to
+[[ "$(tail -n 1 "${T}/sys/log")" == "quota rescan "* ]] || fail "btrfs was not asked to count again: $(cat "${T}/sys/log")"
 echo squota >"${T}/sys/qgroups/mode"
 settings show --json | jq -e '.sizes.state == "simple" and .sizes.total == null' >/dev/null || fail "sizes with simple quotas: $(settings show --json)"
 rm -f "${T}/sys/qgroups/mode"

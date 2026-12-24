@@ -22,6 +22,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 
 import {Section} from './section.js';
 import {AnswersProvider} from './answers.js';
+import {DevProvider} from './devProvider.js';
 import {SettingsProvider} from './settings.js';
 import {WindowsProvider} from './windows.js';
 import {ManualProvider} from './manual.js';
@@ -35,6 +36,7 @@ import {NotesProvider} from './notes.js';
 import {MeaningProvider} from './meaning.js';
 import {PhotosProvider} from './photos.js';
 import {GamesProvider} from './games.js';
+import {ProjectsProvider} from './projects.js';
 import {WordsProvider} from './wordsProvider.js';
 import {RememberedProvider} from './rememberProvider.js';
 import {PluginsProvider} from './plugins.js';
@@ -45,6 +47,8 @@ import {MeasureProvider} from './measure.js';
 const PROVIDERS = [
     {key: 'clipboard', rank: 0, max: 8},
     {key: 'answers', rank: 1, max: 1},
+    // What a developer pasted or typed, decoded (the developer image's key)
+    {key: 'dev-answers', rank: 1, max: 4},
     {key: 'times', rank: 1, max: 2},
     {key: 'reminders', rank: 1, max: 2},
     {key: 'old-words', rank: 1, max: 3},
@@ -67,6 +71,8 @@ const PROVIDERS = [
     {key: 'photos', rank: 5, max: 6},
     // Read-only and local: what a community list says of a game's anti-cheat, after game:
     {key: 'game', rank: 5, max: 1},
+    // Your own projects (ame dev open), after project: (on in the developer image)
+    {key: 'projects', rank: 5, max: 5},
     {key: 'agent', rank: 7, max: 1},
 ];
 const GNOME_RANK = 4;
@@ -146,6 +152,7 @@ export class Providers {
     _make(key) {
         switch (key) {
         case 'answers': return new AnswersProvider();
+        case 'dev-answers': return new DevProvider();
         case 'settings': return new SettingsProvider();
         case 'windows': return new WindowsProvider();
         case 'manual': return new ManualProvider();
@@ -160,6 +167,7 @@ export class Providers {
         case 'meaning': return new MeaningProvider();
         case 'photos': return new PhotosProvider();
         case 'game': return new GamesProvider();
+        case 'projects': return new ProjectsProvider();
         case 'old-words': return new WordsProvider();
         case 'remembered': return new RememberedProvider();
         case 'plugins': return new PluginsProvider(this._ext);
@@ -175,6 +183,7 @@ export class Providers {
                 note: _('The history Amethystora Clipboard already keeps, in memory. Search stores nothing new.'),
             },
             answers: {},
+            'dev-answers': {title: _('For developers'), tag: _('Worked out on this computer')},
             times: {},
             reminders: {title: _('Remind me')},
             timers: {},
@@ -191,6 +200,7 @@ export class Providers {
             plugins: {title: _('Plugins'), tag: _('What each last printed')},
             photos: {title: _('Photos'), tag: _('While the vault is open')},
             game: {title: _('Will it run?'), tag: _('What a community list says')},
+            projects: {title: _('Projects')},
             agent: {title: _('The agent'), tag: _('Only while it is on')},
         }[key];
     }

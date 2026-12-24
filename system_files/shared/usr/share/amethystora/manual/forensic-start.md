@@ -109,3 +109,6 @@ sudo amethystora-forensic writable /dev/sdY
 ## After
 
 Shut down and take the stick out. Nothing of the session is kept: its files were in memory.
+
+On your own computer, while it still runs, [freeze what happened](evidence.md#freeze-what-happened) first: a restart
+loses it.

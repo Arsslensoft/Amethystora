@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# The notice of a certain network finding (amethystora-net-guard-notice@ID.service): what was seen, with Disconnect (or
+# Reconnect, when NET_RESPONSE already left the network), This is expected and Open Security. The buttons act in the
+# session of whoever pressed one, through polkit: an answer alone changes nothing as root.
+#
+# AMETHYSTORA_NET_NOTICES and AMETHYSTORA_NET_NOTIFY are for build_files/shared/test-net-guard.sh.
+
+set -uo pipefail
+
+[[ $# -eq 1 && "$1" =~ ^[0-9]{1,20}-[0-9]{1,20}$ ]] || { echo "usage: ${0##*/} ID" >&2; exit 64; }
+ID="$1"
+NOTICES="${AMETHYSTORA_NET_NOTICES:-/run/amethystora-net-guard/notice}"
+NOTIFY="${AMETHYSTORA_NET_NOTIFY:-/usr/libexec/amethystora-notify-users}"
+file="${NOTICES}/${ID}.json"
+[[ -f "${file}" && ! -L "${file}" ]] || exit 0
+IFS=$'\x1f' read -r action iface uuid text < <(jq -r '[.action, .iface, .uuid, .text]
+    | map((. // "") | tostring | gsub("[[:cntrl:]]"; " ")) | join("\u001f")' "${file}" 2>/dev/null)
+[[ -n "${text}" && "${iface}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ && "${uuid}" =~ ^[0-9a-fA-F-]{36}$ ]] || exit 0
+
+# Marks a message for po/amethystora.pot; amethystora-notify-users translates it for each account
+N_() { printf '%s' "$1"; }
+if [[ "${action}" == disconnected ]]; then
+    summary="$(N_ 'Left a network that may be under attack')"
+    footer="$(N_ 'Reconnect if you know it is safe.')"
+    first="reconnect=$(N_ 'Reconnect')"
+else
+    summary="$(N_ 'This network may be under attack')"
+    footer="$(N_ 'Disconnect unless you know why this happens.')"
+    first="disconnect=$(N_ 'Disconnect')"
+fi
+
+# As USER, in its own session
+in_session() {
+    local user="$1" uid
+    shift
+    uid="$(id -u "${user}" 2>/dev/null)" || return 0
+    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus" "XDG_RUNTIME_DIR=/run/user/${uid}" \
+        systemd-run --user --collect --quiet --expand-environment=no -- "$@"
+}
+
+# One line for each answer, as each is given
+# The finding names the network: not for the journal
+"${NOTIFY}" --security --private --action "${first}" --action "expected=$(N_ 'This is expected')" --action "open=$(N_ 'Open Security')" \
+    --msgid-summary --footer "${footer}" "${summary}" "${text}" critical | while read -r user answer; do
+    case "${answer}" in
+        disconnect) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply disconnect "${iface}" ;;
+        reconnect) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply reconnect "${uuid}" ;;
+        expected) in_session "${user}" pkexec /usr/libexec/amethystora-net-guard-apply expected "${ID}" ;;
+        open) in_session "${user}" /usr/bin/amethystora-security ;;
+    esac
+done
+exit 0

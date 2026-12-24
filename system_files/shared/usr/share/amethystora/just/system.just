@@ -59,6 +59,13 @@ drivers *ARGS:
 trust-image REPOSITORY KEY:
     @sudo /usr/libexec/amethystora-trust-image "$1" "$2"
 
+# Start another version of the system in a virtual machine, without switching to it (developer image): IMAGE[:TAG], next (the next, testing, stream), or clean. It takes signed images only, asks before it downloads, and makes the disk as root
+[no-cd]
+[no-exit-message]
+[positional-arguments]
+try-image *ARGS:
+    @[[ -x /usr/libexec/amethystora-try-image ]] || exec /usr/libexec/amethystora-dx-only "ame system try-image"; exec /usr/libexec/amethystora-try-image "$@"
+
 # Turn automatic updates on or off (ACTION: on or off; without it, you are asked)
 [positional-arguments]
 auto-updates ACTION="prompt":
@@ -281,6 +288,9 @@ dx-group *GROUPS:
         echo "$(eval_gettext 'Left ${group}.')"
     done
     echo "$(gettext "Log out and back in for it to apply.")"
+    if [[ " ${joins[*]} " == *" docker "* ]] && ! systemctl is-enabled --quiet docker.socket 2>/dev/null; then
+        echo "$(gettext "Docker's socket is off: ame dev docker on turns it on.")"
+    fi
 
 # One line on the login and lock screens, for whoever finds this computer: off takes it away, a line sets it, and
 # without one it explains and asks
@@ -471,7 +481,7 @@ clean:
         podman volume prune -f
     fi
 
-    if command -v docker >/dev/null 2>&1; then
+    if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker.socket; then
       docker system df
       if gum confirm "$(gettext "Prune all Docker images and volumes?")"; then
         docker image prune -af
@@ -504,6 +514,7 @@ free-space:
     apps="$(jq -r .apps <<<"${found}" | numfmt --to=iec)"
     trash="$(jq -r .trash <<<"${found}" | numfmt --to=iec)"
     echo "$(eval_gettext "Old app versions and caches: \${apps}")"
+    if [[ "$(jq -r .dev_clean <<<"${found}")" == true ]]; then echo "$(gettext "ame dev clean lists what your projects can build again.")"; fi
     days="$(jq -r .trash_days <<<"${found}")"
     if [[ "${days}" == null ]]; then
         echo "$(gettext "The trash stays until you empty it, so none of it counts.")"

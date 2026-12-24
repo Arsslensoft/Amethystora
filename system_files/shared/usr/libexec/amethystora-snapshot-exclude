@@ -252,7 +252,8 @@ make_plain() {
 
 # The commands that changed the list, from the journal: "seconds<TAB>path" a line. Only what sudo and pkexec themselves
 # wrote (the journal's own _EXE, which no account's program can pretend to), and of that only a command they ran: sudo's
-# "user : TTY=" line, never its "command not allowed" or "incorrect password attempts", and pkexec's "Executing command"
+# "user : TTY=" line, or "user : PWD=" when it had no terminal (since sudo 1.9.17), never its "command not allowed" or
+# "incorrect password attempts", and pkexec's "Executing command"
 journal_records() {
     if [[ -n "${JOURNAL}" ]]; then
         cat -- "${JOURNAL}" 2>/dev/null || true
@@ -261,7 +262,7 @@ journal_records() {
             --grep 'amethystora-snapshot-exclude (add|remove) /' 2>/dev/null || true
     fi | sed -nE \
         -e 's/^([0-9]+)(\.[0-9]+)? [^ ]+ pkexec\[[0-9]+\]: [^ ]+: Executing command .*\[COMMAND=[^ ]*amethystora-snapshot-exclude (add|remove) (\/.*)\]$/\1\t\4/p;t' \
-        -e 's/^([0-9]+)(\.[0-9]+)? [^ ]+ sudo\[[0-9]+\]: +[^ ]+ : TTY=[^;]* ;.* ; COMMAND=[^ ]*amethystora-snapshot-exclude (add|remove) (\/.*)$/\1\t\4/p'
+        -e 's/^([0-9]+)(\.[0-9]+)? [^ ]+ sudo\[[0-9]+\]: +[^ ]+ : (TTY|PWD)=[^;]* ;.* ; COMMAND=[^ ]*amethystora-snapshot-exclude (add|remove) (\/.*)$/\1\t\5/p'
 }
 
 # Where what is in WORK came from: the path of the last command inside HOME that started before WORK last changed,

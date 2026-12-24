@@ -16,14 +16,13 @@ COPY /build_files/shared/build-apps.sh /build_files/shared/build-apps.sh
 COPY /build_files/shared/model.sh /build_files/shared/model.sh
 # What the tests compare the apps with (AMETHYSTORA_ROOT): the palette's checks and the themes (Control's contrast),
 # the watcher's list of credential files and vault.just (the Vault's), the shipped plugins and their examples (the
-# plugin host's), polkit's PAM file (the PAM module's), the entry justfile, whose old names of ame's commands the
-# agent's never list resolves, and the table of the agents' folders (the sandbox's). A test that reads another file of
-# system_files needs its line here
+# plugin host's), polkit's PAM file (the PAM module's), the table of the agents' folders (the sandbox's), and every justfile: the
+# agent's never list resolves ame's old names by the entry one, and is held to refusing each recipe's helper for what it refuses
+# the recipe for. A test that reads another file of system_files needs its line here
 COPY /system_files/shared/usr/lib/amethystora/theme/palette.awk /system_files/shared/usr/lib/amethystora/theme/palette.awk
 COPY /system_files/shared/usr/share/amethystora/themes /system_files/shared/usr/share/amethystora/themes
 COPY /system_files/shared/usr/share/amethystora/credential-files /system_files/shared/usr/share/amethystora/credential-files
-COPY /system_files/shared/usr/share/amethystora/just/vault.just /system_files/shared/usr/share/amethystora/just/vault.just
-COPY /system_files/shared/usr/share/amethystora/just/00-entry.just /system_files/shared/usr/share/amethystora/just/00-entry.just
+COPY /system_files/shared/usr/share/amethystora/just /system_files/shared/usr/share/amethystora/just
 COPY /system_files/shared/usr/share/amethystora/agent-paths /system_files/shared/usr/share/amethystora/agent-paths
 COPY /system_files/shared/usr/share/amethystora/plugins /system_files/shared/usr/share/amethystora/plugins
 COPY /system_files/shared/usr/share/amethystora/plugin-examples /system_files/shared/usr/share/amethystora/plugin-examples

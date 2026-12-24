@@ -7,6 +7,8 @@
 #   amethystora-doctor              the findings, for a terminal
 #   amethystora-doctor --json       {findings: [{id, level, evidence, playbook}], seconds}
 #   amethystora-doctor --only ID    one check, to verify a fix: exits 1 while it still finds something
+#   amethystora-doctor --dev        why a project won't build or run here (`ame dev doctor`, developer image; its checks
+#                                   are /usr/lib/amethystora/dev/doctor.sh, IDs dev-*)
 #
 # A finding's level is problem (something is broken), warning (something will break or is slowed) or info. Its
 # playbook is what the agent's `read` tool takes: playbook/<name>, or a page of the manual.
@@ -15,12 +17,15 @@ set -uo pipefail
 
 JSON=false
 ONLY=""
+DEV=false
+DEV_CHECKS="${AMETHYSTORA_DEV_LIB:-/usr/lib/amethystora/dev}/doctor.sh"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --json) JSON=true; shift ;;
         --only) ONLY="${2:-}"; shift 2 ;;
+        --dev) DEV=true; shift ;;
         -h | --help) sed -n '2,/^$/p' "$0" | sed 's/^# \?//'; exit 0 ;;
-        *) echo "usage: amethystora-doctor [--json] [--only ID]" >&2; exit 64 ;;
+        *) echo "usage: amethystora-doctor [--json] [--only ID | --dev]" >&2; exit 64 ;;
     esac
 done
 
@@ -37,7 +42,12 @@ found() {
 }
 
 # Whether a check runs: all of them, or the one asked for
-wanted() { [[ -z "${ONLY}" || "${ONLY}" == "$1" ]]; }
+wanted() {
+    if [[ -n "${ONLY}" ]]; then [[ "${ONLY}" == "$1" ]]
+    elif [[ "${DEV}" == true ]]; then [[ "$1" == dev-* ]]
+    else [[ "$1" != dev-* ]]
+    fi
+}
 
 t() { timeout 5 "$@" 2>/dev/null; }
 
@@ -203,6 +213,12 @@ fi
 if wanted firmware; then
     firmware="$(t fwupdmgr get-updates --json | jq -r '[.Devices[]? | select((.Releases // []) | length > 0) | .Name] | join(", ")' 2>/dev/null)"
     [[ -z "${firmware}" ]] || found firmware info manual/updates#firmware "Firmware updates are waiting for: ${firmware}"
+fi
+
+# --- a developer's project (developer image) -------------------------------------------------------------------
+if [[ ("${DEV}" == true || "${ONLY}" == dev-*) && -r "${DEV_CHECKS}" ]]; then
+    # shellcheck source=/dev/null
+    . "${DEV_CHECKS}"
 fi
 
 # --- the security watcher, said only ------------------------------------------------------------------------

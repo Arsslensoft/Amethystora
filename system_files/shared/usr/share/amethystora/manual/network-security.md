@@ -1,7 +1,11 @@
 # On the network
 
 What your browsers may install and send, who sees the names you look up, how networks tell this machine apart, and the
-inspection of its connections. Each section says whether its part is on or off as the image ships it.
+inspection of its connections. Each section says whether its part is on or off as the image ships it. To test the network
+you are on, and to see the proxies, certificate authorities and switched-off checks on this computer, see
+[Is this network safe to use?](network-check.md).
+
+Which hosts each app reaches, and asking before an app connects, have [a page of their own](outbound.md).
 
 ## Browser protection
 
@@ -151,7 +155,8 @@ address and are told its name, so that your router's reservation and Wake-on-LAN
 a new one included, sees none of it.
 
 - **A wired connection named home** is the one used on every wired network.
-- **Away from home**, the machine also stops asking networks about single-word names over LLMNR.
+- **Away from home**, the machine also stops asking networks about single-word names over LLMNR, when
+  [short names](#short-names) are looked up at all.
 - **An address you set to Permanent by hand stays**: naming a network home, or taking it off the list, changes only the
   settings this command set.
 
@@ -164,6 +169,47 @@ home with `away`.
 Avahi, which lets printers and other devices find this machine by name, still announces the machine's name on every
 network, as it can be told about interfaces and not networks. `ame security network-daemons` turns it off
 ([Stricter settings](security-switches.md#stricter-settings)).
+
+## Short names
+
+A name without a dot, `nas` or `printer`, is not asked of the devices on the network (LLMNR): any of them may answer
+such a question, and have a program connect to it instead of what you meant. Names with a dot, and `.local` names
+(mDNS, which printers use), are looked up as usual. If a device of yours is found only by a short name,
+`ame security short-names on` brings Fedora's way back; `off` takes it away again.
+
+## A network's time servers
+
+A network can hand out time servers with the address it gives your machine. A wrong clock can make an expired
+certificate look valid, so they are ignored, and the clock is set from the image's own servers. A company network
+that allows no other may need `ame security network-time use`; `ignore` goes back. It applies from each network's next
+connection. [Authenticated time](security-switches.md#stricter-settings) (`ame security time`) goes further, and takes
+the time only from servers that prove who they are.
+
+## The code hosts' SSH keys
+
+The first time SSH connects to a server, it asks you to trust whatever key it is offered, on whatever network you
+are on. The image knows the keys GitHub, GitLab, Bitbucket, SourceHut and Codeberg publish, and SSH checks them: a
+different key is refused, and you are told in the terminal and in a notice not to type a password. `git`, `scp` and
+`rsync` go through the same check. A key you saved yourself in `~/.ssh/known_hosts` still wins.
+
+A host changes its keys now and then. `ame security known-hosts check github.com` asks the host for its keys and
+fetches the ones it publishes over HTTPS, and, when every key matches, offers to save them in place of the old
+ones. Azure DevOps publishes no keys, so it is checked as any other server. `ame security known-hosts off` turns the
+check off.
+
+## Adapters plugged in while locked
+
+A small device in a port of a locked computer can present itself as a network card and become the machine's
+network. So a network adapter on a USB or Thunderbolt port that appears while every screen is locked is not used.
+When you unlock, an adapter this machine has used before is used at once, and for a new one a notice asks:
+**Use it** or **Leave it off**. Unplugging it and plugging it in again while unlocked uses it too. A text console you
+are logged in to counts as unlocked, and a machine with nothing on screen holds nothing. An adapter you were using that
+drops out and is back in the same port within 15 seconds, as after a driver reset or a resume, is not held, so that a
+computer you reach over the network stays reachable.
+`ame security adapter-hold off` turns it off and lets go of every adapter held.
+
+To know which adapters you have used, the machine keeps their maker, model and hardware address in a list only root
+can read; one not seen for a year is dropped from it, and turning the switch off deletes it.
 
 ## Network protection
 
@@ -220,3 +266,121 @@ the names of its command servers, or one long enough to carry data, as DNS tunne
 - **What goes past it:** a browser that sends its own encrypted DNS. Firefox does not unless you turn that on in its
   settings.
 - **Allowed already:** CDNs, which name their servers at random.
+
+## The router at home, pinned
+
+On a network you named home (`ame security home-networks`), your computer can stop believing anything that claims to be
+your router but is not: a forged ARP answer, a forged IPv6 router advertisement, a second DHCP server.
+
+```bash
+ame security pin-router on
+```
+
+It reads your router's hardware address from the network you are on and keeps it. From then on, on that network, what
+claims the router's address from other hardware is dropped. If you have two routers that take over from each other,
+pin one and add the other with `ame security pin-router add`.
+
+The filters stay on the network card while the connection is down, and are put back before the network comes up when the
+computer starts, so that the first answers of a join meet them. Another network on the same card takes them away.
+
+If you replace your router, this computer gets no address from the new one, says within seconds that the router's
+hardware address changed, and offers to pin the new one (**Pin again**). If you did not replace it, something on the
+network is answering in its place: leave the network. A notice nobody was logged in to see is given at the next login.
+
+Pinning does not stop someone who copies your router's hardware address, and it says nothing about what your router
+itself does.
+
+## Protected management frames on Wi-Fi
+
+A forged "you are disconnected" message can throw any device off a Wi-Fi network that does not protect its management
+frames, which is often the first step of a fake access point.
+
+```bash
+ame security wifi protect "My network"
+ame security wifi protect "My network" off
+```
+
+Only what your access point offers is asked for: WPA3 where it has it, protected frames where it can require them. The
+network reconnects; after two failed attempts the old settings come back. Where the access point offers neither,
+nothing is changed and you are told.
+
+## VPN routes first
+
+A network can hand your computer a route that leads around your VPN. With the VPN's routes looked up first, it cannot.
+
+```bash
+ame security vpn-routes on
+```
+
+While such a VPN is up, the local network (printers, the router's own page) and login pages are not reachable.
+`ame security vpn-routes off` gives the connection its usual routes back.
+
+## The tunnel away from home
+
+On every network you have not named home, your traffic leaves through your tunnel or not at all, from the moment the
+computer starts. The tunnel is a WireGuard connection you added in Settings, or a Tailscale exit node.
+
+```bash
+ame security tunnel on
+```
+
+The network you are on only sees your computer ask for an address and talk to the tunnel, with two exceptions:
+
+- **Name lookups until the tunnel is up**, when it needs a name to come up: a WireGuard server written as a name, or
+  Tailscale. The network's name server then sees the lookups this computer makes meanwhile, those of your programs
+  too. They cannot be told apart from the tunnel's own. With the server written as an address in the connection, none
+  leave.
+- **The ten minutes for a login page** (below), which you can start without a password.
+
+On each new network the tunnel is checked once, whoever brought it up. When it cannot be brought up, or the other end
+does not answer, a notice says so and offers to reconnect, to leave the network, to open the network's login page, or
+to turn the tunnel off.
+
+**Login pages.** Hotels and trains often want a login before anything goes through. **Open login page** in the notice,
+or `ame security tunnel pause`, lets GNOME's login window, and name lookups, out for ten minutes. The tunnel is down
+meanwhile, nothing else gets out, and the pause ends by itself.
+
+**Home.** A network named home lifts the block, but only while every wired and wireless connection you have is one you
+named home, and only for the addresses it gave you.
+
+**The way back** never needs a terminal or a network: **Turn the tunnel off** in the notice, the switch in the
+Security app, or `ame security tunnel off`. It asks for an administrator's password.
+
+What it does not hold: a program running as root that writes raw network frames, and what a virtual machine or a
+container with its own network card sends on its own. A WireGuard connection needs a name server in its settings;
+other kinds of VPN cannot be the tunnel.
+
+## Lookalike sites
+
+A site that imitates one of yours often differs by one letter. While the Vault is open, the computer can compare each
+name it looks up with the sites you have logins for. The comparison happens inside the Vault: the list of your sites
+never leaves it, and no name is written anywhere.
+
+```bash
+ame security lookalike say    # the network guard says when one was looked up
+ame security lookalike hold   # and the lookup is refused before anything is sent
+```
+
+Held, a name that looks the same to the eye as one of your sites (`paypa1.com` for `paypal.com`) is refused before
+anything is sent, and a notice says so. It does not name the site or what was looked up: your browser's address bar
+shows the name. If it is one you want, press **Allow this name…** on the notice, or run the first command below. The
+others take that back; turning the hold off forgets every allowed name too.
+
+```bash
+ame security lookalike allow NAME     # look this name up from now on
+ame security lookalike forget NAME    # no longer
+ame security lookalike forget all
+```
+
+A name one letter off, or with a word such as `login` beside yours, is only said, by the network guard's lookalike
+detector, which holding turns on. So is a site's name written in front of another domain (`paypal.com.example.net`): it
+is never held, since whoever owns that domain could otherwise learn from the refusal that you have a login for the site
+in front. With the Vault closed, nothing is compared.
+
+**What holding still tells others.** A refused lookup can be seen by whoever caused it. A web page, or a program of
+yours, can make the computer look up `paypa1.com` and see that it was refused: it then knows that your open Vault has a
+login for `paypal.com`. It has to try each site it wants to know about, but it needs no domain of its own. If that
+matters more to you than being stopped, use `say`, which changes nothing a page could see. Nothing is held while more
+than one person's account is logged in or kept running (lingering), so that no one can ask this about another's Vault.
+
+See also: [The network guard](network-guard.md).

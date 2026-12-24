@@ -462,7 +462,7 @@ EOF
         atspi click "System" >/dev/null 2>&1
         atspi wait 30 "Free space" >/dev/null 2>&1
         atspi click "Free space" >/dev/null 2>&1
-        if wait_for 60 pgrep -u "${TEST_USER}" -f "amethystora-in-terminal ame system clean"; then
+        if wait_for 60 pgrep -u "${TEST_USER}" -f "amethystora-in-terminal (env AMETHYSTORA_BY=control )?ame system clean"; then
             ok "Free space… opens ame system clean in a terminal"
         else
             not_ok "Free space… opened no terminal" "$(pgrep -a -u "${TEST_USER}" | tail -n 15)"
@@ -477,7 +477,7 @@ EOF
         check "the terminal has the focus, not Control" wait_for 20 window_inactive
         rm -f "${CONFIG}/no-greeting"
         # The terminal closed as a person closes it: its window, with what runs in it
-        pkill -u "${TEST_USER}" -f "amethystora-in-terminal ame system clean"
+        pkill -u "${TEST_USER}" -f "amethystora-in-terminal (env AMETHYSTORA_BY=control )?ame system clean"
         pkill -u "${TEST_USER}" -x kitty
         if wait_for 30 window_active; then
             ok "the window has the focus back once the terminal closes"
@@ -700,7 +700,7 @@ fi
 # --- Phase 7: games ----------------------------------------------------------------------------------------
 if [[ "${SUITE_PHASE}" == 7 ]] && preinstall_ready; then
     allow_root
-    in_card 1500 'Set up gaming\?' y 'Also install\?' $'\x03' 'Turn on While you play\?' n -- gaming on
+    in_card 1500 'Set up gaming\?' y 'Also install\?' $'\x03' '?Turn on While you play\?' n -- gaming on
     card_ok "games set up: ${CARD}" "[[ \"\$(state gaming)\" == on ]]" "flatpak info com.vysp3r.ProtonPlus" \
         "as_user 'flatpak override --user --show com.valvesoftware.Steam' | grep -q 'sockets=.*x11'" \
         "item gaming-launchers | jq -e '.available'"
@@ -743,7 +743,7 @@ if [[ "${SUITE_PHASE}" == 9 ]]; then
     else
         skip "the chosen agent (${chosen}) is installed already"
     fi
-    in_card 900 'Install JetBrains Toolbox' y -- jetbrains-toolbox
+    in_card 900 'Install JetBrains Toolbox|Install it again\?' y -- jetbrains-toolbox
     card_ok "JetBrains Toolbox installed: ${CARD}" "[[ -x ${HOME_DIR}/.local/share/jetbrains-toolbox/bin/jetbrains-toolbox ]]" \
         "item jetbrains-toolbox | jq -e '.state == \"installed\"'"
     pkill -u "${TEST_USER}" -f jetbrains-toolbox || true

@@ -88,6 +88,52 @@ needs_run flatpak-preinstall || fail "flatpak-preinstall did not notice changed 
 stamp flatpak-preinstall
 needs_run flatpak-preinstall && fail "flatpak-preinstall did not settle after re-stamping"
 
+# --- flatpak-preinstall's program: done once the apps are in, not as their download starts, and never while offline ---
+PREINSTALL="${PREINSTALL:-$(dirname "${HELPER}")/amethystora-flatpak-preinstall}"
+cat >"${T}/flatpak" <<'EOF'
+#!/usr/bin/bash
+echo "$1" >>"${T}/flatpak-calls"
+case "$1" in
+    remotes) [[ -e "${T}/no-flathub" ]] || printf 'fedora\nflathub\n' ;;
+    remote-ls) [[ ! -e "${T}/offline" ]] ;;
+    # As flatpak does: with no network there is nothing to do, and that is no failure
+    preinstall)
+        [[ ! -e "${T}/offline" ]] || { echo "Nothing to do."; exit 0; }
+        [[ ! -e "${AMETHYSTORA_BOOT_STAMP_ROOT}/var/lib/amethystora/boot-stamps/flatpak-preinstall.stamp" ]] || echo early >>"${T}/flatpak-calls"
+        [[ ! -e "${T}/cut-off" ]]
+        ;;
+esac
+EOF
+printf '#!/usr/bin/bash\necho reload >>"%s"\n' "${T}/flatpak-calls" >"${T}/reload"
+chmod +x "${T}/flatpak" "${T}/reload"
+preinstall() {
+    : >"${T}/flatpak-calls"
+    T="${T}" AMETHYSTORA_BOOT_STAMP="${HELPER}" AMETHYSTORA_FLATPAK="${T}/flatpak" AMETHYSTORA_RELOAD_BUSES="${T}/reload" \
+        bash "${PREINSTALL}" >/dev/null 2>&1
+}
+calls() { paste -sd' ' "${T}/flatpak-calls"; }
+rm -f "${R}/var/lib/amethystora/boot-stamps/flatpak-preinstall.stamp"
+touch "${T}/offline"
+preinstall && fail "the default apps count as installed with no network"
+needs_run flatpak-preinstall || fail "the default apps are not tried again after a start with no network"
+rm "${T}/offline"
+touch "${T}/cut-off"
+preinstall && fail "the default apps count as installed with their download cut off"
+needs_run flatpak-preinstall || fail "the default apps are not tried again after their download was cut off"
+rm "${T}/cut-off"
+preinstall || fail "the default apps' installation failed: $(calls)"
+[[ "$(calls)" == "remotes remote-ls preinstall reload" ]] || fail "the default apps' installation: $(calls)"
+needs_run flatpak-preinstall && fail "the default apps are installed again at every start"
+preinstall && [[ -z "$(calls)" ]] || fail "flatpak runs with the default apps in: $(calls)"
+# A record made as the download started, as until 2026-12-24, counts for nothing: those machines may lack every app
+{ for f in "${R}"/usr/share/flatpak/preinstall.d/*.preinstall; do printf 'FILE:%s\n' "${f#"${R}"}"; cat "${f}"; printf '\n'; done; } |
+    sha256sum | cut -d' ' -f1 >"${R}/var/lib/amethystora/boot-stamps/flatpak-preinstall.stamp"
+needs_run flatpak-preinstall || fail "a record of a download that only started still counts"
+# Where the owner took Flathub away, nothing is waited for
+touch "${T}/offline" "${T}/no-flathub"
+preinstall || fail "without Flathub the default apps are tried for ever"
+rm "${T}/offline" "${T}/no-flathub"
+
 # --- OS deployment update invalidates all OS-keyed targets ---
 printf 'ID=amethystora\nBUILD_ID=20261130.1\n' >"${R}/usr/lib/os-release"
 for target in ca-trust crypto-policies dconf bootloader libvirt-workaround system-setup; do

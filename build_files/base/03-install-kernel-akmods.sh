@@ -75,7 +75,8 @@ dnf5 -y install \
 # the names an older xone asked for: `ame apps xbox-adapter on` fetches it from Microsoft on the machine instead.
 # Its blacklist of mt76x2u, which would take Wi-Fi from every MT7612U USB stick, is copied into /etc by the same
 # command only, from here.
-rm -f /usr/lib/firmware/xow_dongle*.bin
+# (negativo17's xpad-kmod-common, which takes both common packages' place, has it under the names the driver asks for now)
+rm -f /usr/lib/firmware/{xow,xone}_dongle*.bin
 install -Dpm0644 /usr/lib/modprobe.d/xone.conf /usr/share/amethystora/xone/xone.conf
 rm -f /usr/lib/modprobe.d/xone.conf
 
@@ -103,6 +104,30 @@ rm -f /etc/rpm/macros.zz-amethystora-nosign
 EVDI_KO="/usr/lib/modules/${KERNEL_VERSION}/extra/evdi/evdi.ko.xz"
 modinfo "${EVDI_KO}" >/dev/null ||
     { find /var/cache/akmods/evdi/ -name '*.log' -print -exec cat {} \; && exit 1; }
+
+# xpadneo's source packages, which the GPL has travel with it (source-manifest.sh finds them in place). negativo17
+# publishes its newest release alone, and Universal Blue's modules can stay behind it: on 2026-12-24 every build failed
+# on 0.10.5-1, replaced that day. A source package is the maker's recipe, kept in kept-sources as it was in theirs, and
+# the program's own release, which its author keeps: made again here, where rpmbuild is, for the very release that is
+# installed. A release with no recipe there is fetched from its maker as any other
+SOURCES_DIR=/usr/src/amethystora
+XPADNEO_SHA256=084c1ef57b4567c54cb4e4c01c9ae47b180c59a001457ad1e0ed574fdd09b59b # xpadneo-0.10.5.tar.gz
+for package in kmod-xpadneo xpadneo-kmod-common; do
+    release="$(rpm -q --queryformat '%{VERSION}-%{RELEASE}' "${package}")"
+    # The module's own is named by its akmod: kmod-NAME is built from NAME-kmod
+    name="${package/#kmod-xpadneo/xpadneo-kmod}"
+    source="${name}-${release}"
+    recipe="/ctx/build_files/shared/kept-sources/${source%.fc*}/${name}.spec"
+    [[ -f "${recipe}" ]] || continue
+    tarball="/tmp/kept/xpadneo-${release%-*}.tar.gz"
+    mkdir -p /tmp/kept "${SOURCES_DIR}"
+    [[ -s "${tarball}" ]] || curl --fail --silent --show-error --location --retry 8 --retry-all-errors -o "${tarball}" \
+        "https://github.com/atar-axis/xpadneo/archive/v${release%-*}.tar.gz"
+    sha256sum --check <<<"${XPADNEO_SHA256}  ${tarball}"
+    rpmbuild -bs --nodeps --define "_topdir /tmp/kept" --define "_sourcedir /tmp/kept" --define "_srcrpmdir ${SOURCES_DIR}" "${recipe}"
+    test -s "${SOURCES_DIR}/${source}.src.rpm"
+done
+rm -rf /tmp/kept
 dnf5 -y remove akmod-evdi
 # Any key akmods made on its own: never ship it
 AKMODS_CERT=/etc/pki/akmods/certs/amethystora-modules.der

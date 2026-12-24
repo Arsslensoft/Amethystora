@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""amethystora-sec-dissect (`ame security dissect`): take a file apart without running it. It is looked at in places with no network and
+nothing to write to: what it really is (file, exiftool) in the closed run, the rest (archives, packed data, a program's sections and
+imports, Office macros, what a PDF starts, addresses in it, a fuzzy hash, YARA rules when the virus scan has them) in the tools container.
+
+    amethystora-sec-dissect FILE
+
+AMETHYSTORA_CLOSED_RUN and AMETHYSTORA_DEV_TOOLS are for build_files/shared/test-closed-helpers.sh."""
+
+import gettext
+import glob
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import bounded, entry  # noqa: E402
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+DEV_TOOLS = os.environ.get("AMETHYSTORA_DEV_TOOLS", "/usr/libexec/amethystora-dev-tools")
+INSIDE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "amethystora-sec-dissect-in")
+RULES = os.environ.get("AMETHYSTORA_YARA_DATABASE", "/var/lib/clamav")
+LARGEST = 200 << 20
+
+
+def printable(text):
+    return "".join(c if c.isprintable() or c in "\n\t" else "?" for c in text)
+
+
+def look(path, *command):
+    """A tool of the image, in the closed run: no network, the file read-only, an empty folder, nothing of the home"""
+    status, out = bounded([RUN, "--quiet", "--empty", "--ro", path, "--", *command, path], 180)
+    return out if status == 0 else ""
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0].startswith("-"):
+        print("usage: ame security dissect FILE", file=sys.stderr)
+        return 0 if argv[:1] in (["-h"], ["--help"]) else 64
+    path = os.path.realpath(argv[0])
+    if not os.path.isfile(path):
+        print(_("That is not a file."), file=sys.stderr)
+        return 2
+    if os.path.getsize(path) > LARGEST:
+        print(_("It is too large to take apart here."), file=sys.stderr)
+        return 2
+    print("== " + _("What it really is"))
+    print(printable(look(path, "file", "--brief") or "  " + _("could not be read")).rstrip()[:600])
+    described = look(path, "exiftool", "-a", "-G1", "-s")
+    if described:
+        print("== " + _("What it says about itself"))
+        print(printable("\n".join(line[:200] for line in described.splitlines()[:40])))
+    if not os.access(DEV_TOOLS, os.X_OK):
+        print(_("The rest needs the tools container, which is not set up here."))
+        return 1
+    rules = sorted(glob.glob(os.path.join(RULES, "amethystora-yara-*.yar")))
+    options = ["--ro", INSIDE, "--ro", path]
+    for rule in rules:
+        if os.access(rule, os.R_OK):
+            options += ["--ro", rule]
+    # -I: the folder the script runs from holds the stranger's file, under its own name, which must never be imported
+    status = subprocess.run([DEV_TOOLS, "run", *options, "--", "python3", "-I", INSIDE, path, *[r for r in rules if os.access(r, os.R_OK)]],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False)
+    if status.stdout:
+        print(printable(status.stdout[:200_000]).rstrip())
+    if status.returncode:
+        print(printable(status.stderr[-2000:]).rstrip(), file=sys.stderr)
+        return status.returncode
+    print()
+    print(_("Nothing of it was run. To open it with no network and no home: ame apps open-safely FILE"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(entry(main, sys.argv[1:]))

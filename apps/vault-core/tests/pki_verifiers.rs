@@ -1170,26 +1170,38 @@ impl Drop for Server {
     }
 }
 
-fn s_server(cert: &Path, key: &Path, chain: &Path, port: u16) -> Server {
-    let server = Server(Command::new("openssl")
-        .args(["s_server", "-www", "-accept", &port.to_string(), "-cert"])
-        .arg(cert)
-        .arg("-key")
-        .arg(key)
-        .arg("-cert_chain")
-        .arg(chain)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap());
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            return server;
+/// The server and its port: one that is free now, and another where something took it first. A fixed port can be the one an
+/// ordinary connection of the machine goes out from, and the server then ends at once
+fn s_server(cert: &Path, key: &Path, chain: &Path) -> (Server, u16) {
+    let mut said = String::new();
+    for _ in 0..5 {
+        let port = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+        let mut server = Server(Command::new("openssl")
+            .args(["s_server", "-www", "-accept", &port.to_string(), "-cert"])
+            .arg(cert)
+            .arg("-key")
+            .arg(key)
+            .arg("-cert_chain")
+            .arg(chain)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap());
+        // Up to thirty seconds: a machine that builds six images is slow
+        for _ in 0..600 {
+            if server.0.try_wait().unwrap().is_some() {
+                break;
+            }
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return (server, port);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = server.0.kill();
+        let _ = std::io::Read::read_to_string(&mut server.0.stderr.take().unwrap(), &mut said);
     }
-    panic!("s_server did not start");
+    panic!("s_server did not start: {said}");
 }
 
 fn s_client(port: u16, ca: &Path, options: &[&str]) -> (bool, String) {
@@ -1219,12 +1231,11 @@ fn local_tls_in_a_real_handshake() {
     let local_ca = write_pem(&scratch, "local.pem", &machine.local.cert);
     let other = write_pem(&scratch, "other.pem", &other_machine().root);
     let chain = scratch.write("chain.pem", pem_chain(&machine.local.cert, &[]).unwrap().as_bytes());
-    for (index, key_type) in [KeyType::EcdsaP256, KeyType::Rsa3072].into_iter().enumerate() {
+    for key_type in [KeyType::EcdsaP256, KeyType::Rsa3072] {
         let server = leaf(key_type, Request { profile: "local-tls", local_names: &["printer.local", "localhost", "127.0.0.1"], ..Request::default() });
         let cert = write_pem(&scratch, "server.pem", &server.issued.cert);
         let key_path = scratch.write("server.key", &server.key.export_plain().unwrap());
-        let port = 38443 + index as u16;
-        let _server = s_server(&cert, &key_path, &chain, port);
+        let (_server, port) = s_server(&cert, &key_path, &chain);
 
         // Trusting the root, and the name checked
         let (ok, said) = s_client(port, &root, &["-verify_hostname", "printer.local", "-x509_strict"]);

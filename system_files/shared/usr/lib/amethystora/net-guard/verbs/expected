@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# The finding of notice ID is what the owner expected: it goes on the allowlist of its detector, and a network left over
+# it is joined again. Called by amethystora-net-guard-apply, which checked the ID and runs as root after polkit asked for
+# an administrator.
+
+set -uo pipefail
+
+notice="/run/amethystora-net-guard/notice/$1.json"
+[[ -f "${notice}" && ! -L "${notice}" ]] || { echo "That notice is gone." >&2; exit 66; }
+IFS=$'\x1f' read -r key uuid entry < <(jq -r '[.key, .uuid, (.allow // "")] | map(tostring | gsub("[[:cntrl:]]"; "")) | join("\u001f")' "${notice}")
+[[ "${key}" =~ ^net-(twin|deauth|router|poison|routes)$ && -n "${entry}" ]] || { echo "That notice allows nothing." >&2; exit 65; }
+/usr/libexec/amethystora-security-allow add "${key}" "${entry}" || exit
+if [[ "${uuid}" =~ ^[0-9a-fA-F-]{36}$ && -e "/run/amethystora-net-guard/aside/${uuid}" ]]; then
+    exec /usr/lib/amethystora/net-guard/verbs/reconnect "${uuid}"
+fi
+exit 0

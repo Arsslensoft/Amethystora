@@ -21,7 +21,7 @@
 #   amethystora-hardening home [UUID...]          the saved connections named home, in place of the ones
 #                                                 before (root): the only networks the phone link is open on
 #   amethystora-hardening ask-home                choose them: `ame security home-networks`
-#   amethystora-hardening hold-port NAME [standard]
+#   amethystora-hardening hold-port NAME [standard | --only ADDRESS]
 #                                                 (root, through polkit) the firewall opened for one session's own port on the connected
 #                                                 network, until standard input closes: Move in from another computer (R9-02)
 #
@@ -46,19 +46,21 @@ KARGS_PENDING=/run/amethystora/kargs-pending
 # On until turned off
 NAMES=(kernel blocked-modules firewire kernel-args firewall failed-logins lockout app-sandbox virtual-input
     ssh-settings signed-updates ipv6-privacy bluetooth-privacy countme connectivity-check firmware-metadata
-    plugin-approval)
+    plugin-approval network-time known-hosts adapter-hold)
 # What a switch governs that sends something off the machine by itself: to whom. The report's "What this machine
 # sends" group says the rest (when, what stops working) beside the switch's command.
 declare -A SENDS=([countme]="Fedora" [connectivity-check]="Fedora" [firmware-metadata]="LVFS" [time]="time servers"
-    [network-daemons]="the local network")
+    [network-daemons]="the local network" [short-names]="the local network")
 # Off until turned on
 STRICTER=(time firewall-away network-daemons block-bluetooth block-webcam block-automount block-user-extensions
     block-xwayland flathub-verified flatpak-password noexec-temp no-coredumps package-cooldown brew-attestations
-    boot-password locked-poweroff audit-locked vscodium-extensions guest-login remote-screen backup-store)
+    boot-password locked-poweroff audit-locked vscodium-extensions guest-login remote-screen backup-store short-names
+    pin-router vpn-routes tunnel lookalike)
 # ...of which some loosen rather than tighten: a login that needs no password, for a visitor (amethystora-guest;
 # plans/ui-ideas/spec-later.md, R6-36), and a port opened in the home zone for another computer to see or extend this screen
-# (R7-26, R7-50) or to back up to this one (R7-35). The report names them on their own, never among the stricter settings
-LOOSER=(guest-login remote-screen backup-store)
+# (R7-26, R7-50) or to back up to this one (R7-35), or name lookups that any device on the network may answer
+# (short-names). The report names them on their own, never among the stricter settings
+LOOSER=(guest-login remote-screen backup-store short-names)
 # The Settings page's category of each switch, beside the detection switches' own (amethystora-security-config)
 declare -A GROUP=([kernel]=system [blocked-modules]=system [firewire]=devices [kernel-args]=system [firewall]=network
     [failed-logins]=logins [lockout]=logins [app-sandbox]=apps [virtual-input]=devices [ssh-settings]=logins
@@ -68,7 +70,8 @@ declare -A GROUP=([kernel]=system [blocked-modules]=system [firewire]=devices [k
     [flathub-verified]=apps [flatpak-password]=apps [noexec-temp]=system [no-coredumps]=system [package-cooldown]=apps
     [brew-attestations]=apps [boot-password]=system [locked-poweroff]=logins [audit-locked]=audit
     [vscodium-extensions]=apps [guest-login]=logins [remote-screen]=network [backup-store]=network
-    [plugin-approval]=apps)
+    [plugin-approval]=apps [short-names]=network [network-time]=network [known-hosts]=network [adapter-hold]=devices
+    [pin-router]=network [vpn-routes]=network [tunnel]=network [lookalike]=network)
 # The switches with a level above on, and their levels
 declare -A LEVELS=([kernel]="off standard strict" [package-cooldown]="off on strict")
 # Kernel arguments a switch adds one by one, off until turned on, each with what it puts on the command line
@@ -99,6 +102,10 @@ CONNECTIVITY=NetworkManager/conf.d/60-amethystora-connectivity.conf
 CHRONY=chrony.conf
 NO_BLUETOOTH=modprobe.d/61-amethystora-no-bluetooth.conf
 NO_WEBCAM=modprobe.d/61-amethystora-no-webcam.conf
+SHORT_NAMES=systemd/resolved.conf.d/50-amethystora-short-names.conf
+SYSCONFIG_NETWORK=sysconfig/network
+KNOWN_HOSTS_CONF=ssh/ssh_config.d/40-amethystora-known-hosts.conf
+ADAPTER_HOLD_RULES=udev/rules.d/86-amethystora-adapter-hold.rules
 # The home zone as the image ships it, with the service of each of these switches that is on added: a copy of that file, in place of
 # it. A switch that opens a port in the home zone joins this list (and nothing else writes the file)
 HOME_ZONE_FILE=firewalld/zones/amethystora-home.xml
@@ -146,7 +153,7 @@ HOME_ZONE=amethystora-home
 usage() {
     echo "usage: ${0##*/} status [--json] | is-on NAME [ARGUMENT] | set NAME on|off|strict [ARGUMENT...]" \
         "| ask NAME [ARGUMENT] [on|off] | managed" \
-        "| expected PATH | home [UUID...] | ask-home | hold-port NAME [standard] (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
+        "| expected PATH | home [UUID...] | ask-home | hold-port NAME [standard|--only ADDRESS] (switches: ${NAMES[*]} ${STRICTER[*]})" >&2
     exit 64
 }
 
@@ -277,6 +284,10 @@ expected() {
         "${FLATPAK_PASSWORD}") cat "${SHARE}/${FLATPAK_PASSWORD##*/}" ;;
         "${PLUGIN_APPROVAL}") cat "${SHARE}/${PLUGIN_APPROVAL##*/}" ;;
         "${COREDUMP}") cat "${SHARE}/coredump-off.conf" ;;
+        "${SHORT_NAMES}") echo "# Written by ame security short-names on, in place of the image's file of this name" ;;
+        # The image's file without the line that keeps a network's time servers away
+        "${SYSCONFIG_NETWORK}") grep -v '^PEERNTP=' "${IMAGE_ETC}/${SYSCONFIG_NETWORK}" ;;
+        "${KNOWN_HOSTS_CONF}") echo "# Written by ame security known-hosts off, in place of the image's file of this name" ;;
         "${COOLDOWN_ENV}") cooldown env ;;
         "${COOLDOWN_PROFILE}") cooldown profile ;;
         "${BREW_ENV}") echo "HOMEBREW_VERIFY_ATTESTATIONS=1" ;;
@@ -367,8 +378,28 @@ managed() {
     is_on package-cooldown && printf '%s\tfile\n%s\tfile\n' "${COOLDOWN_ENV}" "${COOLDOWN_PROFILE}"
     is_on brew-attestations && printf '%s\tfile\n%s\tfile\n' "${BREW_ENV}" "${BREW_PROFILE}"
     is_on vscodium-extensions && printf '%s\tfile\n' "${VSCODIUM}"
+    is_on short-names && printf '%s\tfile\n' "${SHORT_NAMES}"
+    is_off network-time && printf '%s\tfile\n' "${SYSCONFIG_NETWORK}"
+    is_off known-hosts && printf '%s\tfile\n' "${KNOWN_HOSTS_CONF}"
+    is_off adapter-hold && printf '%s\tmask\n' "${ADAPTER_HOLD_RULES}"
     is_on guest-login && /usr/libexec/amethystora-guest files 2>/dev/null
     return 0
+}
+
+# Sets /etc/sysconfig/network's PEERNTP to VALUE, or takes the line out with an empty one, and leaves every other
+# line as it is; a machine without the file gets the image's
+set_peerntp() {
+    local value="$1" file="/etc/${SYSCONFIG_NETWORK}" kept
+    mkdir -p "${file%/*}"
+    if [[ -f "${file}" ]]; then
+        kept="$(grep -v '^PEERNTP=' "${file}")"
+    else
+        kept="$(expected "${SYSCONFIG_NETWORK}")"
+    fi
+    { printf '%s\n' "${kept}"; [[ -z "${value}" ]] || echo "PEERNTP=${value}"; } >"${file}.new" || return 1
+    chmod 0644 "${file}.new"
+    mv "${file}.new" "${file}" || return 1
+    restorecon "${file}" 2>/dev/null || true
 }
 
 # Puts the content expected() gives at /etc/PATH, or the image's own copy back with "image", or takes it
@@ -535,6 +566,13 @@ EOF
 set_switch() {
     local name="$1" switched="$2" argument="${3:-}" arg
     case "${name}" in
+        # Held by their own helper, which keeps one setting a saved network: on while any is left. `set` takes the network
+        # (and pin-router add; the tunnel and whether the local network stays reachable)
+        pin-router | vpn-routes | tunnel | lookalike)
+            /usr/libexec/amethystora-net-hold switch "${name}" "${switched}" "${@:3}" || return 1
+            if /usr/libexec/amethystora-net-hold in-use "${name}"; then record "${name}" on; else record "${name}" off; fi
+            return 0
+            ;;
         kernel)
             mask "${SYSCTL}" "$([[ "${switched}" == off ]] && echo off || echo on)"
             if [[ "${switched}" == strict ]]; then
@@ -711,6 +749,45 @@ set_switch() {
                 place "${CHRONY}" image
             fi
             systemctl try-restart chronyd.service 2>/dev/null
+            ;;
+        short-names)
+            # On lets names without a dot be looked up over LLMNR again, as Fedora does
+            if [[ "${switched}" == on ]]; then
+                place "${SHORT_NAMES}" || return 1
+            else
+                place "${SHORT_NAMES}" remove
+            fi
+            systemctl try-reload-or-restart systemd-resolved.service 2>/dev/null
+            ;;
+        network-time)
+            # On is the image's: a network's time servers are ignored. Only the PEERNTP line of the file changes
+            if [[ "${switched}" == on ]]; then
+                set_peerntp no || return 1
+                # What a network handed out before goes at once
+                rm -f /run/chrony-dhcp/*.sources
+                chronyc reload sources >/dev/null 2>&1
+            else
+                set_peerntp "" || return 1
+            fi
+            ;;
+        known-hosts)
+            if [[ "${switched}" == off ]]; then
+                place "${KNOWN_HOSTS_CONF}" || return 1
+            else
+                place "${KNOWN_HOSTS_CONF}" image
+            fi
+            ;;
+        adapter-hold)
+            if [[ "${switched}" == off ]]; then
+                mask "${ADAPTER_HOLD_RULES}" off
+                udevadm control --reload 2>/dev/null
+                # Every adapter held now is let go: turning the switch off is a way back to the network
+                /usr/libexec/amethystora-adapter-hold release-all
+            else
+                mask "${ADAPTER_HOLD_RULES}" on
+                udevadm control --reload 2>/dev/null
+                /usr/libexec/amethystora-adapter-hold arm
+            fi
             ;;
         network-daemons)
             # On is these daemons off: printer and device discovery, mobile broadband, and firmware sharing
@@ -910,6 +987,10 @@ words() {
         [flathub-verified]="$(gettext "Verified Flathub apps only")"
         [flatpak-password]="$(gettext "A password for app installs")"
         [plugin-approval]="$(gettext "Plugin approval")"
+        [short-names]="$(gettext "Look up short names on the local network")"
+        [network-time]="$(gettext "Ignore a network's time servers")"
+        [known-hosts]="$(gettext "Check the code hosts' SSH keys")"
+        [adapter-hold]="$(gettext "Hold network adapters plugged in while locked")"
         [noexec-temp]="$(gettext "Nothing runs from temporary folders")"
         [no-coredumps]="$(gettext "No core dumps")"
         [package-cooldown]="$(gettext "Package release cooldown")"
@@ -919,6 +1000,10 @@ words() {
         [locked-poweroff]="$(gettext "Power off when locked for long")"
         [audit-locked]="$(gettext "Locked audit rules")"
         [guest-login]="$(gettext "Guest login")"
+        [pin-router]="$(gettext "Pin the router at home")"
+        [vpn-routes]="$(gettext "VPN routes first")"
+        [tunnel]="$(gettext "Tunnel away from home")"
+        [lookalike]="$(gettext "Hold lookalike sites")"
     )
     declare -gA TEXT=(
         [kernel]="$(gettext "Hides kernel addresses and messages, keeps programs from reading each other's memory, and turns off unprivileged BPF. Off, gdb -p, strace -p, perf and dmesg work without sudo, from the next restart. Strict also turns off io_uring, lets only root attach a debugger, randomises more of each program's memory layout and blocks IPsec; QEMU, Samba and some Node programs lose io_uring, gdb -p and strace -p need sudo, sanitizers stop working and libreswan and strongSwan cannot connect.")"
@@ -948,6 +1033,10 @@ words() {
         [block-user-extensions]="$(gettext "GNOME extensions cannot be installed from extensions.gnome.org or Extension Manager. An extension runs inside the desktop and sees every key and pixel. The image's own extensions are not affected.")"
         [block-xwayland]="$(gettext "Xwayland does not start, so no app can use X11, where any app reads the keys typed into another. Steam, Wine, Proton and older apps stop working. From your next login.")"
         [flathub-verified]="$(gettext "Bazaar and flatpak show only the Flathub apps whose makers Flathub verified. Installed apps from anyone else stay but stop updating.")"
+        [short-names]="$(gettext "A name without a dot, such as nas or printer, is asked of every device on the network (LLMNR), and any of them may answer and have this machine connect to it. Off, only names with a dot and .local names are looked up, as the image has it.")"
+        [network-time]="$(gettext "The time servers a network hands out are ignored, so that the clock is set only from the image's own authenticated servers: a wrong clock can make an expired certificate look valid. Off (ame security network-time use), the network's servers are used too, as Fedora does; some company networks allow no other.")"
+        [known-hosts]="$(gettext "The first connection over SSH to GitHub, GitLab, Bitbucket, SourceHut or Codeberg is checked against the keys each publishes, and a different key is refused. A key you saved yourself still wins. Off, ssh asks you to trust whatever key it is offered, as usual.")"
+        [adapter-hold]="$(gettext "A network adapter plugged into a port while every screen is locked is not used until you unlock: a device in a port of a locked computer can otherwise become its network. One you have used before is used at once after you unlock, and a new one is asked about. Off, every adapter is used as soon as it is plugged in.")"
         [plugin-approval]="$(gettext "Installing a plugin, or giving one more, asks an administrator through GNOME's own dialog, with a finger or a security key where the machine has one. Off, installing asks nobody: any program running as an administrator on this computer, an AI agent's own shell included, could then install a plugin and give it any permission without asking you. Each time is recorded and said, afterwards.")"
         [flatpak-password]="$(gettext "Installing or removing a Flatpak app for the whole machine asks for an administrator's password, so a program running as you cannot do it unseen. Updates still need none.")"
         [noexec-temp]="$(gettext "Programs cannot be started from /tmp, /var/tmp and /dev/shm, where downloaded malware likes to run from. Some installers, build scripts and go test stop working. A script run through its interpreter still runs.")"
@@ -959,6 +1048,10 @@ words() {
         [vscodium-extensions]="$(gettext "VSCodium stops updating extensions by itself: worms have spread through Open VSX as updates to extensions people already had. Update them yourself, after reading what changed. With extensions or publishers listed one a line in /etc/amethystora/vscodium-extensions, only those can be installed.")"
         [audit-locked]="$(gettext "Changes to accounts, sudo, what starts by itself and the security settings are watched by the kernel's own audit rules, locked until the next restart, instead of by the file-watch sensor. The records are the same, and killing the sensor can no longer stop them without a reboot, but every program on the machine runs a little slower, as audit makes the kernel weigh every system call.")"
         [guest-login]="$(gettext "A visitor's login, Guest, on the login screen: no password, a home folder kept in memory and emptied when they log out, and none of your files to see. It is a standard account, not an administrator, and only the login screen lets it in without a password: the text consoles, SSH, sudo and su refuse it. Anyone at the machine can use it, and what they do online is done from your network.")"
+        [pin-router]="$(gettext "On the networks you named home, your router's hardware address is fixed: forged ARP answers, router advertisements and DHCP offers that claim to be your router are dropped. If you replace the router, this computer says so and offers to pin the new one.")"
+        [vpn-routes]="$(gettext "A VPN's routes are looked up before the routes a network hands out, so that a network cannot send traffic meant for the VPN past it. While such a VPN is up, the local network and login pages are not reachable.")"
+        [tunnel]="$(gettext "On every network you have not named home, everything leaves through your WireGuard connection or Tailscale exit node, or not at all, from the moment the computer starts. When the tunnel needs a name to come up (its server written as a name, or Tailscale), name lookups leave until it is up. Login pages get ten minutes of their own when you ask, without a password. A program that runs as root and writes raw network frames is not held.")"
+        [lookalike]="$(gettext "A lookup of a name that looks the same as a site you have a login for in the Vault is refused before anything is sent, until you allow that name. A web page can see the refusal, and so learn of the login. Nothing is held while more than one person is logged in. Off, such a lookup is only said, when the network guard's lookalike detector is on.")"
     )
     # When the change takes effect: turning one off of what the image enforces, or turning a stricter one on
     declare -gA WHEN=(
@@ -991,6 +1084,10 @@ words() {
         [flathub-verified]="$(gettext "At once.")"
         [flatpak-password]="$(gettext "At once.")"
         [plugin-approval]="$(gettext "At once.")"
+        [short-names]="$(gettext "At once.")"
+        [network-time]="$(gettext "From each network's next connection.")"
+        [known-hosts]="$(gettext "From the next SSH connection.")"
+        [adapter-hold]="$(gettext "At once. Turned off, every adapter held now is used.")"
         [noexec-temp]="$(gettext "At once for /tmp and /dev/shm, from the next restart for all three.")"
         [no-coredumps]="$(gettext "At once.")"
         [package-cooldown]="$(gettext "In new terminals, and for every app from your next login.")"
@@ -1000,6 +1097,10 @@ words() {
         [locked-poweroff]="$(gettext "At once: the 18 hours count from the next time every session is locked.")"
         [audit-locked]="$(gettext "From the next restart, when the audit rules are written.")"
         [guest-login]="$(gettext "At once: Guest is on the login screen the next time it shows. Turned off, a guest still logged in is logged out.")"
+        [pin-router]="$(gettext "At once, on the home network connected now, and each time you connect to it.")"
+        [vpn-routes]="$(gettext "At once: a VPN that is up reconnects.")"
+        [tunnel]="$(gettext "At once.")"
+        [lookalike]="$(gettext "At once.")"
     )
 }
 
@@ -1049,6 +1150,12 @@ ask() {
     local name="$1" argument="" action state choice header chosen
     local -a homes=()
     words
+    # These ask which network or tunnel in their own helper, which holds what `set` needs
+    if [[ "${name}" =~ ^(pin-router|vpn-routes|tunnel|lookalike)$ ]]; then
+        echo "${TITLE[${name}]}: $(is_on "${name}" && echo on || echo off)"
+        fold -s -w 96 <<<"${TEXT[${name}]}"
+        exec /usr/libexec/amethystora-net-hold ask "${name}" "${2:-}"
+    fi
     if [[ "${name}" == kernel-args ]]; then
         argument="${2:-}"
         action="${3:-}"
@@ -1059,6 +1166,13 @@ ask() {
         fi
     else
         action="${2:-}"
+    fi
+    # `ame security network-time ignore|use`: ignore is the switch on
+    if [[ "${name}" == network-time ]]; then
+        case "${action}" in
+            ignore) action=on ;;
+            use) action=off ;;
+        esac
     fi
     if [[ -n "${LEVELS[${name}]+set}" ]]; then
         state="$(level "${name}")"
@@ -1186,18 +1300,19 @@ status() {
 
 # --- A port held open for one session ------------------------------------------------------------------------------------------
 #
-# hold-port NAME [standard] (root, through polkit's org.amethystora.hardening.hold-port): the firewall opened for one named
+# hold-port NAME [standard | --only ADDRESS] (root, through polkit's org.amethystora.hardening.hold-port): the firewall opened for one named
 # port and for the one network the computer is connected through, and only while standard input stays open. It is how a share
 # that lives for one window (Move in from another computer, R9-02; setting up with a phone, R9-14) is let in without a standing
 # rule: the rules are runtime-only (nothing in /etc, gone at a restart), source-limited to the connected network's own subnets
 # and removed when the caller closes the pipe, however it ends. firewalld ends them by itself after HOLD_MAX seconds as well,
 # so a helper killed in its sleep leaves nothing open. `standard` (move-in-share only) sends port 445 of the same network to
-# the share's port, for an old computer that cannot name a port; it is refused when something listens on 445.
+# the share's port, for an old computer that cannot name a port; it is refused when something listens on 445. `--only` narrows the
+# rules to one address of the connected network (a paired phone, for `ame dev share`); an address outside it opens nothing.
 # Prints one line, "open INTERFACE SUBNET...", when the rules are in; a refusal says why on standard error and exits 1.
-declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598)
+declare -A HOLD_PORTS=([move-in-share]=44599 [phone-setup]=44598 [dev-share]=44597)
 # How long firewalld keeps the rules if this helper is killed where it cannot clean up (a session's own limit, and a little over): four hours
 # and five minutes for the share, fifteen minutes for the phone's page, which lives for ten
-declare -A HOLD_LIMITS=([move-in-share]=14700 [phone-setup]=900)
+declare -A HOLD_LIMITS=([move-in-share]=14700 [phone-setup]=900 [dev-share]=14700)
 HOLD_MAX=14700
 HOLD_ZONE=""
 HOLD_RULES=()
@@ -1211,7 +1326,7 @@ hold_cleanup() {
 }
 
 hold_port() {
-    local name="$1" standard="${2:-}" port iface cidr family prefix rule
+    local name="$1" standard="${2:-}" only="${3:-}" port iface cidr family prefix rule
     local -a cidrs=()
     port="${HOLD_PORTS[${name}]:-}"
     [[ -n "${port}" ]] || usage
@@ -1237,6 +1352,14 @@ hold_port() {
     done < <(ip -o -4 route show dev "${iface}" proto kernel scope link 2>/dev/null | awk '{ print $1 }'
         ip -o -6 route show dev "${iface}" proto kernel 2>/dev/null | awk '{ print $1 }')
     ((${#cidrs[@]} > 0)) || { echo "The network of ${iface} is not one a share is opened to (too wide, or none)." >&2; return 1; }
+    if [[ -n "${only}" ]]; then
+        # One address of those networks, written as the kernel writes it, or nothing is opened
+        only="$(python3 -I -c 'import ipaddress, sys
+a = ipaddress.ip_address(sys.argv[1])
+print(a) if any(a in ipaddress.ip_network(c, strict=False) for c in sys.argv[2:]) else sys.exit(1)' "${only}" "${cidrs[@]}" 2>/dev/null)" &&
+            [[ "${only}" =~ ^[0-9a-fA-F:.]+$ ]] || { echo "That address is not on the network of ${iface}, so nothing is opened." >&2; return 1; }
+        if [[ "${only}" == *:* ]]; then cidrs=("${only}/128"); else cidrs=("${only}/32"); fi
+    fi
     if firewall-cmd --state >/dev/null 2>&1; then
         HOLD_ZONE="$(firewall-cmd --get-zone-of-interface="${iface}" 2>/dev/null)"
         [[ "${HOLD_ZONE}" =~ ^[A-Za-z0-9_-]+$ ]] || HOLD_ZONE="$(firewall-cmd --get-default-zone 2>/dev/null)"
@@ -1289,7 +1412,7 @@ case "${1:-}" in
             standard) [[ "$2" == kernel ]] || usage ;;
             *) usage ;;
         esac
-        [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away ]] || usage
+        [[ $# -le 3 || "$2" == kernel-args || "$2" == firewall-away || "$2" =~ ^(pin-router|vpn-routes|tunnel)$ ]] || usage
         need_root
         name="$2" switched="$3"
         [[ "${switched}" == standard ]] && switched=on
@@ -1312,9 +1435,14 @@ case "${1:-}" in
         ask_home
         ;;
     hold-port)
-        [[ $# -ge 2 && $# -le 3 ]] || usage
+        [[ $# -ge 2 && $# -le 4 ]] || usage
         need_root
-        hold_port "$2" "${3:-}"
+        case "$#:${3:-}" in
+            2:) hold_port "$2" ;;
+            3:standard) hold_port "$2" standard ;;
+            4:--only) [[ -n "$4" ]] || usage; hold_port "$2" "" "$4" ;;
+            *) usage ;;
+        esac
         ;;
     *)
         usage

@@ -1,0 +1,234 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-crash: why did it crash? (`ame dev crash`). A program of one of your projects that dies with a dump is
+named by a card in the pill, with its stack trace and a debugger one click away.
+
+    amethystora-dev-crash [status]        whether the card is on
+    amethystora-dev-crash on | off        the card (the pill's crash-card key)
+    amethystora-dev-crash last            the crashes of your projects' programs that are still known
+    amethystora-dev-crash trace [PID]     the stack trace systemd made at the crash (the last one without a PID)
+    amethystora-dev-crash debug [PID]     the debugger (gdb) on the dump
+    amethystora-dev-crash card PID        what the pill shows of a crash, as JSON; nothing for another program's
+
+Only the account's own journal is read, and of a crash only the fields named below: never its environment or its command
+line, which the journal holds too. Nothing is stored.
+
+AMETHYSTORA_DEV_COREDUMP_OFF and AMETHYSTORA_DEV_LIB are for build_files/shared/test-dev-crash.sh."""
+
+import gettext
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+import projects  # noqa: E402
+
+_translation = gettext.translation("amethystora", fallback=True)
+_ = _translation.gettext
+
+SCHEMA = "org.gnome.shell.extensions.amethystora-ui.pill"
+MESSAGE_ID = "fc2e22bc6ee647b6b90729ab34a250b1"
+# Never COREDUMP_ENVIRON or COREDUMP_CMDLINE
+FIELDS = "COREDUMP_PID,COREDUMP_EXE,COREDUMP_CWD,COREDUMP_SIGNAL_NAME"
+OFF_CONFIG = os.environ.get("AMETHYSTORA_DEV_COREDUMP_OFF", "/etc/systemd/coredump.conf.d/60-amethystora-off.conf")
+TEXT = "/usr/libexec/amethystora-security-text"
+FRAME = re.compile(r"^#\d{1,3}\s+0x[0-9a-f]+\s+(.{1,300}?)\s+\((.{1,300}?)(?: \+ 0x[0-9a-f]+)?\)\s*$")
+MOST_ENTRIES = 50
+MOST_MESSAGE = 200_000
+
+
+def clean(text, most=120, lines=False):
+    """Text from a crash (a program's own names), only ever to be read"""
+    if os.access(TEXT, os.X_OK):
+        done = subprocess.run([TEXT, "--max", str(most), *(["--lines"] if lines else [])], input=text, capture_output=True,
+                              text=True, errors="replace", check=False)
+        if done.returncode == 0:
+            return done.stdout.rstrip("\n")
+    keep = "\n" if lines else ""
+    return "\n".join(line[:most] for line in "".join(c if c.isprintable() or c in keep else " " for c in text).split("\n"))
+
+
+def entries(*matches, fields=FIELDS, count=MOST_ENTRIES):
+    """The account's own crash entries, the newest first"""
+    try:
+        done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--reverse", "-o", "json", f"--output-fields={fields}",
+                               "-n", str(count), "--all", f"MESSAGE_ID={MESSAGE_ID}", f"COREDUMP_UID={os.getuid()}", *matches],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for line in done.stdout.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and str(entry.get("COREDUMP_PID", "")).isdigit():
+            found.append(entry)
+    return found
+
+
+def project_of(entry):
+    """The project the crashed program belongs to: where its file is, or else the folder it ran in"""
+    for field in ("COREDUMP_EXE", "COREDUMP_CWD"):
+        path = entry.get(field)
+        if isinstance(path, str) and path.startswith("/"):
+            top = projects.top_of(path)
+            if top:
+                return top
+    return None
+
+
+def described(entry, top):
+    exe = entry.get("COREDUMP_EXE")
+    name = os.path.basename(exe) if isinstance(exe, str) else "?"
+    try:
+        when = int(entry.get("__REALTIME_TIMESTAMP", 0)) // 1_000_000
+    except (TypeError, ValueError):
+        when = 0
+    return {"pid": int(entry["COREDUMP_PID"]), "program": clean(name, 60), "signal": clean(str(entry.get("COREDUMP_SIGNAL_NAME", "")), 20),
+            "project": clean(os.path.basename(top), 60), "when": when}
+
+
+def ours(pid=None, count=MOST_ENTRIES):
+    matches = [f"COREDUMP_PID={pid}"] if pid else []
+    return [(entry, top) for entry in entries(*matches, count=count) if (top := project_of(entry))]
+
+
+def message_of(pid):
+    found = entries(f"COREDUMP_PID={pid}", fields="COREDUMP_PID,MESSAGE", count=1)
+    message = found[0].get("MESSAGE") if found else None
+    if isinstance(message, list):
+        # Bytes that are no UTF-8 come as a list of numbers
+        message = bytes(b for b in message[:MOST_MESSAGE] if isinstance(b, int) and 0 <= b < 256).decode("utf-8", "replace")
+    return message[:MOST_MESSAGE] if isinstance(message, str) else ""
+
+
+def frames(message, most=3):
+    found = []
+    for line in message.splitlines():
+        match = FRAME.match(line.strip())
+        if match:
+            function, where = match.group(1), os.path.basename(match.group(2))
+            found.append(clean(where if function == "n/a" else f"{function} ({where})", 80))
+            if len(found) == most:
+                break
+        elif found and not line.strip():
+            break
+    return found
+
+
+def card(pid):
+    for entry, top in ours(pid, count=1):
+        top_frames = frames(message_of(pid))
+        # With dumps turned off there is no stack and nothing for a debugger: no card
+        if top_frames or not os.path.exists(OFF_CONFIG):
+            print(json.dumps({**described(entry, top), "frames": top_frames}))
+
+
+def nothing_known():
+    if os.path.exists(OFF_CONFIG):
+        print(_("Crash dumps are turned off on this computer, so there is nothing to show: ame security no-coredumps off turns them on."))
+    else:
+        print(_("No crash of a program of your projects is known."))
+
+
+def listing():
+    found = ours()
+    if not found:
+        nothing_known()
+        return
+    for entry, top in found[:20]:
+        crash = described(entry, top)
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(crash["when"]))
+        print(f"{crash['pid']:<8} {when}  {crash['program']:<24} {crash['signal']:<8} {crash['project']}")
+    print(_("ame dev crash trace PID shows the stack trace, ame dev crash debug PID opens the debugger."))
+
+
+def chosen(pid):
+    """The PID asked about, or the newest crash of a project's program"""
+    found = ours(pid, count=MOST_ENTRIES)
+    if not found:
+        nothing_known()
+        return None
+    return int(found[0][0]["COREDUMP_PID"])
+
+
+def trace(pid):
+    pid = chosen(pid)
+    if pid is None:
+        return 1
+    message = message_of(pid)
+    print(clean(message, 300, lines=True))
+    if not frames(message) and os.path.exists(OFF_CONFIG):
+        nothing_known()
+    return 0
+
+
+def debug(pid):
+    pid = chosen(pid)
+    if pid is None:
+        return 1
+    print(_("gdb may ask to fetch debugging symbols from Fedora's debuginfod server: it learns this computer's address and which programs and libraries they are for."))
+    sys.stdout.flush()
+    os.execvp("coredumpctl", ["coredumpctl", "debug", str(pid)])
+
+
+def switch(word):
+    def get(key):
+        done = subprocess.run(["gsettings", "get", SCHEMA, key], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    if word == "status":
+        value = get("crash-card")
+        if value is None:
+            print(_("The pill is not here, so there is no crash card. ame dev crash last still lists crashes."))
+            return 0
+        print(_("On: a crash of a program of your projects shows in the pill.") if value == "true" else _("Off: ame dev crash on turns the card on."))
+    elif subprocess.run(["gsettings", "set", SCHEMA, "crash-card", "true" if word == "on" else "false"], check=False).returncode:
+        return 1
+    elif word == "off":
+        print(_("Off: no card, and nothing follows the journal."))
+        return 0
+    else:
+        print(_("On: a crash of a program of your projects shows in the pill."))
+        if get("live") == "false":
+            print(_("The live pill is off, so the card waits until it is on (ame desktop pill live)."))
+    if os.path.exists(OFF_CONFIG) and word != "off":
+        print(_("Crash dumps are turned off on this computer, so there will be nothing to show: ame security no-coredumps off turns them on."))
+    return 0
+
+
+def main(argv):
+    action = argv[0] if argv else "status"
+    pid = None
+    if argv == ["last", "--json"]:
+        # For a program (the agent's state): the card's switch, and the crashes of projects' programs, never a command line
+        asked = subprocess.run(["gsettings", "get", SCHEMA, "crash-card"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        card_on = asked.stdout.strip() == "true" if asked.returncode == 0 else None
+        print(json.dumps({"card": card_on, "crashes": [described(entry, top) for entry, top in ours()[:5]]}))
+        return 0
+    if len(argv) == 2 and action in ("trace", "debug", "card") and argv[1].isdigit() and 0 < int(argv[1]) < 2**31:
+        pid = int(argv[1])
+    elif len(argv) > 1:
+        action = ""
+    if action in ("on", "off", "status"):
+        return switch(action)
+    if action == "last":
+        listing()
+    elif action == "card" and pid:
+        card(pid)
+    elif action == "trace":
+        return trace(pid)
+    elif action == "debug":
+        return debug(pid) or 0
+    else:
+        print("usage: ame dev crash on|off|status|last|trace [PID]|debug [PID]", file=sys.stderr)
+        return 64
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

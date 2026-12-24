@@ -1,0 +1,547 @@
+#!/usr/bin/python3 -I
+"""ame security record: a record of your own work that shows if it was changed afterwards.
+
+    amethystora-evidence-record start [NAME]               record this terminal until you leave the shell
+    amethystora-evidence-record shot                       add a screenshot, which you choose on screen
+    amethystora-evidence-record stop                       end the recording this terminal is in
+    amethystora-evidence-record list
+    amethystora-evidence-record verify [NAME]              whether anything was changed since
+    amethystora-evidence-record export [NAME] [FOLDER]     a report to edit, with how anyone can check it
+    amethystora-evidence-record timestamp [URL|off]        the time-stamp server you chose (none as shipped)
+
+A record is in ~/.local/share/amethystora/records/NAME, yours and 0700. chain.jsonl has one line for each thing added: its
+number, the time, what it is, the SHA-256 of its content and the hash of the line before. The hash of the last line is signed by
+a key in your Vault when a recording ends, so a line changed, removed or added later shows. Who you are is not proven by it, and
+a key of this account can sign a record anew: a time-stamp server, if you chose one, fixes when the record was as it is. Only the
+hash goes to it.
+
+It records what the terminal shows and the commands the shell kept, never what is typed where nothing is echoed.
+"""
+
+import fcntl
+import gettext
+import hashlib
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+SIGN = os.path.join(os.path.dirname(os.path.realpath(__file__)), "amethystora-vault-sign")
+NAMESPACE = "amethystora-record"
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# Terminal control sequences: CSI, OSC and the short ones
+ESCAPES = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]{0,2000}(\x07|\x1b\\)|[@-Z\\-_()][A-Z0-9]?)")
+MOST_EXCERPT = 400
+
+
+def data_folder():
+    return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "amethystora", "records")
+
+
+def server_file():
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "amethystora", "record", "timestamp-server")
+
+
+def digest(path):
+    with open(path, "rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+class Record:
+    def __init__(self, name, folder=None):
+        if not NAME.match(name):
+            raise SystemExit(_("A record's name is letters, digits, dots, dashes and underscores."))
+        self.name = name
+        self.path = os.path.join(folder or data_folder(), name)
+        self.chain = os.path.join(self.path, "chain.jsonl")
+
+    def make(self):
+        for folder in (self.path, os.path.join(self.path, "sessions"), os.path.join(self.path, "shots")):
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+
+    def lines(self):
+        try:
+            with open(self.chain, "rb") as handle:
+                return handle.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def add(self, kind, file=None):
+        """One line at the end of the chain, holding the content's hash and the hash of the line before."""
+        lock = os.open(os.path.join(self.path, "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.append(kind, file)
+        finally:
+            os.close(lock)
+
+    def append(self, kind, file):
+        lines = self.lines()
+        entry = {"n": len(lines) + 1, "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": kind,
+                 "file": file, "sha256": digest(os.path.join(self.path, file)) if file else None,
+                 "previous": hashlib.sha256(lines[-1]).hexdigest() if lines else ""}
+        fd = os.open(self.chain, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            out.write(json.dumps(entry, sort_keys=True).encode() + b"\n")
+            out.flush()
+            os.fsync(out.fileno())
+
+    def entries(self):
+        for line in self.lines():
+            try:
+                entry = json.loads(line)
+                yield entry["kind"], entry["file"]
+            except (ValueError, KeyError, TypeError):
+                continue
+
+    def found(self):
+        """The files added after their recording ended without sealing: what they held before cannot be checked."""
+        return [clean(str(file)) for kind, file in self.entries() if kind == "found"]
+
+    def unchained(self):
+        """The session files the chain does not name, those of a recording that is running left out."""
+        try:
+            files = os.listdir(os.path.join(self.path, "sessions"))
+        except OSError:
+            return []
+        if running(self):
+            last = max((int(f.split(".")[0]) for f in files if f.split(".")[0].isdecimal()), default=0)
+            files = [f for f in files if f.split(".")[0] != str(last)]
+        named = {file for _kind, file in self.entries()}
+        return sorted(f"sessions/{f}" for f in files if f"sessions/{f}" not in named)
+
+    def head(self):
+        lines = self.lines()
+        return hashlib.sha256(lines[-1]).hexdigest() if lines else ""
+
+    def seal(self, sign=None, send=None):
+        """The last line's hash written down, signed, and time-stamped by the chosen server. Returns (signed, stamped)."""
+        head = os.path.join(self.path, "head")
+        for old in ("head.sig", "head.pub", "head.tsq", "head.tsr"):
+            if os.path.exists(os.path.join(self.path, old)):
+                os.remove(os.path.join(self.path, old))
+        with open(head, "w") as out:
+            out.write(self.head() + "\n")
+        signed = (sign or (lambda path: subprocess.run([SIGN, NAMESPACE, path]).returncode == 0))(head)
+        url = server()
+        stamped = None
+        if url:
+            stamped = (send or stamp)(url, head)
+        return signed, stamped
+
+    def check(self):
+        """What is wrong with the record, as a list of sentences; empty when nothing is."""
+        wrong, previous = [], ""
+        lines = self.lines()
+        if not lines:
+            return [_("There is no record of that name.")]
+        for number, line in enumerate(lines, 1):
+            try:
+                entry = json.loads(line)
+                file = entry["file"]
+                if entry["n"] != number or entry["previous"] != previous:
+                    wrong.append(_("Line %d is out of place: a line was changed, removed or added.") % number)
+                if file is not None:
+                    if not re.match(r"^(sessions|shots)/[A-Za-z0-9._-]+$", file) or digest(os.path.join(self.path, file)) != entry["sha256"]:
+                        wrong.append(_("%s is not what was recorded.") % clean(str(file)))
+            except (OSError, ValueError, KeyError, TypeError):
+                wrong.append(_("Line %d could not be read.") % number)
+            previous = hashlib.sha256(line).hexdigest()
+        for file in self.unchained():
+            wrong.append(_("%s is not in the record's chain: its recording did not end, so it cannot be checked.") % clean(file))
+        try:
+            with open(os.path.join(self.path, "head")) as handle:
+                if handle.read().strip() != previous:
+                    wrong.append(_("The record goes on after what was signed, or was cut short."))
+        except OSError:
+            wrong.append(_("The record was never sealed: no recording of it was ended."))
+        return wrong
+
+    def signature(self):
+        """True, False, or None when there is none."""
+        sig = os.path.join(self.path, "head.sig")
+        if not os.path.exists(sig):
+            return None
+        with open(os.path.join(self.path, "head"), "rb") as head:
+            return subprocess.run(["ssh-keygen", "-Y", "check-novalidate", "-n", NAMESPACE, "-s", sig], stdin=head,
+                                  capture_output=True).returncode == 0
+
+
+def clean(text):
+    return "".join(c if c.isprintable() or c == "\n" else "" for c in ESCAPES.sub("", text).replace("\t", "    "))
+
+
+def server():
+    try:
+        with open(server_file()) as handle:
+            return handle.read(2048).strip() or None
+    except OSError:
+        return None
+
+
+def valid_server(url):
+    parts = urlsplit(url)
+    return bool(parts.scheme in ("http", "https") and parts.hostname and not parts.username and len(url) < 2000
+                and url.isprintable() and " " not in url)
+
+
+def stamp(url, head):
+    """An RFC 3161 time stamp of the head: only its hash is in the question."""
+    folder = os.path.dirname(head)
+    query, reply = os.path.join(folder, "head.tsq"), os.path.join(folder, "head.tsr")
+    if not valid_server(url):
+        return False
+    if subprocess.run(["openssl", "ts", "-query", "-data", head, "-sha256", "-cert", "-out", query],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
+        return False
+    sent = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--max-time", "30", "--max-filesize", "1048576",
+                           "--proto", "=http,https", "--header", "Content-Type: application/timestamp-query",
+                           "--data-binary", "@" + query, "--output", reply, "--", url])
+    return sent.returncode == 0
+
+
+def latest(folder=None):
+    folder = folder or data_folder()
+    try:
+        names = [n for n in os.listdir(folder) if NAME.match(n) and os.path.isdir(os.path.join(folder, n))]
+    except OSError:
+        names = []
+    if not names:
+        raise SystemExit(_("There is no record yet. Start one with: ame security record start"))
+    return max(names, key=lambda n: os.path.getmtime(os.path.join(folder, n)))
+
+
+def current():
+    name = os.environ.get("AMETHYSTORA_RECORD")
+    if not name:
+        raise SystemExit(_("This terminal is not being recorded."))
+    return Record(name)
+
+
+def say_found(file):
+    return _("{file} was added after its recording did not end: what it held before that cannot be checked.").format(file=file)
+
+
+def say_sealed(signed, stamped):
+    if not signed:
+        print(_("The record is not signed: unlock your Vault, or make an SSH key in it, and run: ame security record verify"))
+    if stamped is False:
+        print(_("The time-stamp server did not answer: the record has no time stamp."))
+
+
+def start(name):
+    if os.environ.get("AMETHYSTORA_RECORD"):
+        raise SystemExit(_("This terminal is already being recorded."))
+    record = Record(name)
+    record.make()
+    if running(record):
+        raise SystemExit(_("This record is being written by another terminal."))
+    number = 1
+    while os.path.exists(os.path.join(record.path, "sessions", f"{number}.log")):
+        number += 1
+    log, timing, history = (f"sessions/{number}.{ext}" for ext in ("log", "timing", "history"))
+    # What a recording that was killed left behind goes into the chain as what it is, so that it is not passed over later
+    for file in record.unchained():
+        record.add("found", file)
+        print(say_found(clean(file)))
+    record.add("start")
+    print(_("Recording into {name}. Leave the shell, or run ame security record stop, to end it.").format(name=name))
+    # No greeting in the recorded shell: it is not the person's work, and it asks the terminal questions that swallow
+    # what is typed before its prompt
+    environment = dict(os.environ, AMETHYSTORA_RECORD=name, AMETHYSTORA_GREETED="1", HISTFILE=os.path.join(record.path, history), HISTCONTROL="ignorespace")
+    process = subprocess.Popen(["script", "--quiet", "--flush", "--output-limit", "200MiB", "--log-out", os.path.join(record.path, log),
+                                "--log-timing", os.path.join(record.path, timing)], env=environment)
+    pidfile = os.path.join(record.path, "recording")
+    with open(pidfile, "w") as out:
+        out.write(str(process.pid))
+    ignored = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGQUIT)}
+    # The terminal closed, or the session ending: the recorded shell is ended, and the record sealed as after any end
+    pidfd = os.pidfd_open(process.pid)
+    for which in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(which, lambda _signum, _frame: end_shell(process.pid, pidfd))
+    try:
+        process.wait()
+    finally:
+        for which, handler in ignored.items():
+            signal.signal(which, handler)
+        os.remove(pidfile)
+        for kind, file in (("terminal", log), ("timing", timing), ("commands", history)):
+            if os.path.isfile(os.path.join(record.path, file)):
+                record.add(kind, file)
+        record.add("stop")
+        signed, stamped = record.seal()
+        try:
+            print(_("Recording ended."))
+            say_sealed(signed, stamped)
+            sys.stdout.flush()
+        except OSError:
+            # The terminal is gone: there is nobody to tell, and the record is sealed
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+    return 0
+
+
+def running(record):
+    """A descriptor of the recorder writing this record, or None. It is the recorder only if its command line says so."""
+    try:
+        with open(os.path.join(record.path, "recording")) as handle:
+            pid = int(handle.read(20))
+        pidfd = os.pidfd_open(pid)
+        with open(f"/proc/{pid}/cmdline", "rb") as handle:
+            words = handle.read().split(b"\0")
+    except (OSError, ValueError):
+        return None
+    if os.path.basename(words[0]) != b"script" or not any(word.startswith(os.fsencode(record.path) + b"/") for word in words):
+        os.close(pidfd)
+        return None
+    return pid, pidfd
+
+
+def parent_of(pid):
+    with open(f"/proc/{pid}/stat", "rb") as handle:
+        return int(handle.read().rpartition(b")")[2].split()[1])
+
+
+def command_under(shell):
+    """The shell's child this command runs in (`ame` and its recipe, or this program itself), or None."""
+    pid = os.getpid()
+    try:
+        while pid > 1:
+            above = parent_of(pid)
+            if above == shell:
+                return pid
+            pid = above
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def hang_up(shell, pidfd):
+    """Hangs the recorded shell up once this command is over: a shell hung up passes it on to the command it is running,
+    which would then be recorded as killed."""
+    command = command_under(shell)
+    if command:
+        waited = os.pidfd_open(command)
+        if os.fork():
+            return
+        # Apart from the shell's jobs and off the terminal, waiting on the command's own descriptor
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for stream in (0, 1, 2):
+            os.dup2(null, stream)
+        select.select([waited], [], [], 60)
+    try:
+        signal.pidfd_send_signal(pidfd, signal.SIGHUP)
+    except ProcessLookupError:
+        pass
+    if command:
+        os._exit(0)
+
+
+def stop():
+    record = current()
+    found = running(record)
+    if not found:
+        raise SystemExit(_("The recording is not running any more."))
+    end_shell(*found)
+    return 0
+
+
+def end_shell(pid, pidfd):
+    """Hangs up the shell that recorder PID records, which has it keep its history and leave, and the recorder ends with it."""
+    try:
+        with open(f"/proc/{pid}/task/{pid}/children") as handle:
+            children = [int(c) for c in handle.read().split()]
+    except (OSError, ValueError):
+        children = []
+    try:
+        if not children:
+            signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+        for child in children:
+            hang_up(child, os.pidfd_open(child))
+    except ProcessLookupError:
+        pass
+
+
+def screenshot():
+    """The file the portal saved, after the person chose what to take; None when they did not."""
+    from gi.repository import Gio, GLib
+
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    token = f"amethystora{os.getpid()}"
+    sender = bus.get_unique_name()[1:].replace(".", "_")
+    path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+    loop, got = GLib.MainLoop(), []
+
+    def answered(_bus, _sender, _path, _iface, _signal, parameters):
+        code, results = parameters.unpack()
+        if code == 0:
+            got.append(results.get("uri"))
+        loop.quit()
+
+    bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response", path, None,
+                         Gio.DBusSignalFlags.NONE, answered)
+    bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Screenshot",
+                  "Screenshot", GLib.Variant("(sa{sv})", ("", {"handle_token": GLib.Variant("s", token),
+                                                             "interactive": GLib.Variant("b", True)})),
+                  GLib.VariantType("(o)"), Gio.DBusCallFlags.NONE, -1, None)
+    GLib.timeout_add_seconds(300, loop.quit)
+    loop.run()
+    if not got or not got[0]:
+        return None
+    return Gio.File.new_for_uri(got[0]).get_path()
+
+
+def shot(take=screenshot):
+    record = current() if os.environ.get("AMETHYSTORA_RECORD") else Record(latest())
+    taken = take()
+    if not taken:
+        print(_("No screenshot was taken."))
+        return 1
+    record.make()
+    number = 1
+    while os.path.exists(os.path.join(record.path, "shots", f"{number}.png")):
+        number += 1
+    name = f"shots/{number}.png"
+    shutil.copyfile(taken, os.path.join(record.path, name))
+    record.add("screenshot", name)
+    # During a recording the end of it seals everything; a shot added afterwards is sealed now
+    if not os.path.exists(os.path.join(record.path, "recording")):
+        say_sealed(*record.seal())
+    print(_("Added {file} to {name}.").format(file=name, name=record.name))
+    return 0
+
+
+def fenced(text):
+    """In a code block whose fence is longer than any run of backticks inside, so that nothing in it ends it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text.rstrip()}\n{fence}\n"
+
+
+def excerpt(path):
+    with open(path, "rb") as handle:
+        data = handle.read(4 * 1024 * 1024)
+    lines = clean(data.decode("utf-8", "replace").replace("\r\n", "\n")).splitlines()
+    if len(lines) > MOST_EXCERPT:
+        lines = lines[:MOST_EXCERPT // 2] + [f"... ({len(lines) - MOST_EXCERPT} lines left out) ..."] + lines[-MOST_EXCERPT // 2:]
+    return "\n".join(line[:500] for line in lines)
+
+
+def export(record, folder):
+    wrong = record.check()
+    if not record.lines():
+        raise SystemExit(wrong[0])
+    os.makedirs(folder, mode=0o700)
+    for part in ("chain.jsonl", "head", "head.sig", "head.pub", "head.tsq", "head.tsr", "sessions", "shots"):
+        source = os.path.join(record.path, part)
+        if os.path.isdir(source):
+            shutil.copytree(source, os.path.join(folder, part), symlinks=True)
+        elif os.path.isfile(source):
+            shutil.copy2(source, os.path.join(folder, part))
+    out = [f"# {record.name}\n", "Summary: (write what you did and what you found)\n"]
+    if wrong:
+        out.append("**The record does not check out:**\n\n" + "".join(f"- {w}\n" for w in wrong))
+    out += [f"**{say_found(file)}**\n" for file in record.found()]
+    for line in record.lines():
+        try:
+            entry = json.loads(line)
+            kind, file = entry["kind"], entry["file"]
+            source = os.path.join(record.path, file) if file and re.match(r"^(sessions|shots)/[A-Za-z0-9._-]+$", file) else None
+            if kind == "start":
+                out.append(f"## Recording started {entry['time']}\n")
+            elif kind == "found" and source and not file.endswith(".timing"):
+                out.append(f"### Added after a recording that did not end: {file}\n\n" + fenced(excerpt(source)))
+            elif kind == "commands" and source:
+                out.append("### Commands\n\n" + fenced(excerpt(source)))
+            elif kind == "terminal" and source:
+                out.append("### What the terminal showed\n\n" + fenced(excerpt(source)))
+            elif kind == "screenshot" and source:
+                out.append(f"### Screenshot, {entry['time']}\n\n![{file}]({file})\n")
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    steps = ["## How to check this record\n",
+             "1. Each line of chain.jsonl holds the SHA-256 of the line before (`previous`) and of the file it names: check them with sha256sum.",
+             "2. head holds the SHA-256 of the last line."]
+    if os.path.exists(os.path.join(record.path, "head.sig")):
+        steps.append("3. The signature over head: `printf 'me %s\\n' \"$(cat head.pub)\" > allowed_signers` then "
+                     f"`ssh-keygen -Y verify -f allowed_signers -I me -n {NAMESPACE} -s head.sig < head`. Compare head.pub with a key you "
+                     "were given some other way: the file alone only shows that whoever holds that key signed it.")
+    if os.path.exists(os.path.join(record.path, "head.tsr")):
+        steps.append("4. The time stamp: `openssl ts -verify -data head -in head.tsr -CAfile` with the time-stamp server's certificate.")
+    out.append("\n".join(steps) + "\n")
+    with open(os.path.join(folder, "report.md"), "w") as handle:
+        handle.write("\n".join(out))
+    print(os.path.join(folder, "report.md"))
+    return 0
+
+
+def timestamp(value):
+    path = server_file()
+    if value is None:
+        print(server() or _("No time-stamp server is chosen: records are not time-stamped."))
+    elif value == "off":
+        if os.path.exists(path):
+            os.remove(path)
+        print(_("Records are not time-stamped."))
+    elif valid_server(value):
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with open(path, "w") as out:
+            out.write(value + "\n")
+        print(_("When a recording ends, the hash of its record goes to {server}, and nothing else.").format(server=value))
+    else:
+        print(_("That is not the address of a time-stamp server."), file=sys.stderr)
+        return 64
+    return 0
+
+
+def main(argv):
+    usage = "usage: amethystora-evidence-record start [NAME] | shot | stop | list | verify [NAME] | export [NAME] [FOLDER] | timestamp [URL|off]"
+    verb, rest = (argv[0], argv[1:]) if argv else ("", [])
+    os.umask(0o077)
+    if verb == "start" and len(rest) <= 1:
+        return start(rest[0] if rest else time.strftime("%Y-%m-%d"))
+    if verb == "shot" and not rest:
+        return shot()
+    if verb == "stop" and not rest:
+        return stop()
+    if verb == "list" and not rest:
+        if os.path.isdir(data_folder()):
+            for name in sorted(os.listdir(data_folder())):
+                print(name)
+        return 0
+    if verb == "verify" and len(rest) <= 1:
+        record = Record(rest[0] if rest else latest())
+        wrong = record.check()
+        # A recording ended while the Vault was locked is signed now, if nothing is wrong with it
+        if not wrong and record.signature() is None:
+            say_sealed(*record.seal())
+        found = record.found()
+        for sentence in wrong + [say_found(file) for file in found]:
+            print(sentence)
+        signature = record.signature() if record.lines() else None
+        if signature is False:
+            print(_("The signature does not match."))
+        if not wrong and signature is not False:
+            whole = _("{name} is as it was recorded, except what is named above.") if found else _("{name} is as it was recorded.")
+            print(whole.format(name=record.name)
+                  + (" " + _("Signed.") if signature else " " + _("Not signed.")))
+        return 1 if wrong or signature is False else 0
+    if verb == "export" and len(rest) <= 2:
+        record = Record(rest[0] if rest else latest())
+        return export(record, rest[1] if len(rest) == 2 else f"{record.name}-report")
+    if verb == "timestamp" and len(rest) <= 1:
+        return timestamp(rest[0] if rest else None)
+    print(usage, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

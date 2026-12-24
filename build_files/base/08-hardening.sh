@@ -258,6 +258,10 @@ grep -qx "type_transition sshd_session_t user_home_dir_t:file auth_home_t;" /tmp
 semodule -i /usr/share/selinux/packages/amethystora-clamd.cil
 POLICY="$(echo /etc/selinux/targeted/policy/policy.*)"
 [[ -n "$(sesearch -A -s antivirus_t -t pidfs_t -c filesystem -p getattr "${POLICY}")" ]]
+# resolved asks the hold of lookalike names, whose service runs unconfined, before it sends a lookup (amethystora-resolve-hook.cil)
+semodule -i /usr/share/selinux/packages/amethystora-resolve-hook.cil
+POLICY="$(echo /etc/selinux/targeted/policy/policy.*)"
+[[ -n "$(sesearch -A -s systemd_resolved_t -t unconfined_service_t -c unix_stream_socket -p connectto "${POLICY}")" ]]
 rm /tmp/transitions
 # ...which are the domains the two programs run in
 [[ "$(matchpathcon -n /usr/bin/login)" == *:login_exec_t:* ]]
@@ -376,6 +380,10 @@ for program in /usr/bin/pam_timestamp_check /usr/libexec/lxc/lxc-user-nic; do
         chmod u-s "${program}"
     fi
 done
+# dbus-daemon's helper starts services for a system bus that is dbus-daemon; here that is dbus-broker, which has systemd do it
+if [[ -u /usr/libexec/dbus-1/dbus-daemon-launch-helper ]]; then
+    chmod u-s /usr/libexec/dbus-1/dbus-daemon-launch-helper
+fi
 # Apache's suexec has file capabilities and runs only for the apache group, which no service of the image uses
 if [[ -n "$(getcap /usr/bin/suexec)" ]]; then
     setcap -r /usr/bin/suexec
@@ -394,6 +402,10 @@ sed -i -e 's/^#DiscoverableTimeout = 0$/DiscoverableTimeout = 30/' -e 's/^#Paira
 grep -qx 'DiscoverableTimeout = 30' /etc/bluetooth/main.conf
 grep -qx 'PairableTimeout = 30' /etc/bluetooth/main.conf
 grep -qx 'Privacy = network' /etc/bluetooth/main.conf
+
+# A network adapter plugged in while every screen is locked is held until the unlock (ame security
+# adapter-hold); this arms the hold once the machine has started up
+systemctl enable amethystora-adapter-hold-arm.service
 
 # Lynis knows a system by the ID in /etc/os-release and reports every ID it has no case for as an
 # exception, at the top of each audit. This one is Fedora underneath, so it gets Fedora's case.

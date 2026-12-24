@@ -14,6 +14,8 @@ update.
 A database, a cache or a mail catcher for a project is one line, `ame dev service add postgres` ([Services for a
 project](dev-services.md)), on every image, not only this one.
 
+What this image adds for the rest of the day is on [Tools for developers](developer-tools.md).
+
 ## Turning it on
 
 The **Developer mode** switch on [Control](control.md)'s **System** page switches to the dx image on the stream and
@@ -62,12 +64,25 @@ whole system, Incus can make privileged containers, and a system virtual machine
 The security report names the accounts in them. Podman, which is rootless, and virtual machines on your own connection
 (`qemu:///session`, the default for GNOME Boxes) need no group at all.
 
+### Docker
+
+Docker's socket is off as the image ships it, since whoever reaches it is as good as root. Turn it on once and Docker
+starts when first used, after every restart:
+
+```bash
+ame dev docker           # on or off
+ame dev docker on        # an administrator
+ame dev docker off       # stops running containers too
+```
+
+A machine whose `docker` group already had a member when this arrived kept it on.
+
 ## What it adds
 
 | Tool | For |
 | --- | --- |
 | VSCodium | The editor: VS Code built from its open source code, without Microsoft's telemetry or licence. Extensions come from [Open VSX](https://open-vsx.org); Open Remote SSH is installed, as published by its maker. Its colours follow the [theme](themes.md). It updates with the system, never by itself. |
-| Docker Engine | With buildx, compose and `docker model` for local AI models. Its socket is on, so it starts when first used. The default for dev containers. |
+| Docker Engine | With buildx, compose and `docker model` for local AI models. Its socket is off until you [turn it on](#docker). The default for dev containers. |
 | Podman | With `podman-compose`, `podman machine` and `podman-tui`. Always there, rootless, and the Podman socket is on. |
 | qemu-user-static | Containers and programs built for other processors, such as `podman run --platform linux/arm64` |
 | Incus | System containers and virtual machines, managed like cloud instances |
@@ -102,19 +117,10 @@ A dev container is a `.devcontainer/devcontainer.json` in the project: the image
 extensions the project needs. Everything the project installs stays in there.
 
 Microsoft's Dev Containers extension only works in Microsoft's own VS Code, so here dev containers run
-through the `devcontainer` command line, the reference implementation of
-[the specification](https://containers.dev), which JetBrains IDEs follow too:
-
-```bash
-brew install devcontainer
-devcontainer up --workspace-folder .
-devcontainer exec --workspace-folder . bash
-```
-
-- **Podman instead of Docker:** add `--docker-path podman --docker-compose-path podman-compose` to
-  `devcontainer up`.
-- **SELinux and a mounted folder:** if a container cannot read it, relabel the folder rather than turning
-  SELinux off: `restorecon -R -v ~/code/myproject`.
+through `ame dev container up`, `shell` and `editor`, which show what the files would do before anything
+starts ([Working on a project](dev-projects.md#its-dev-container)). It drives the `devcontainer` command
+line, the reference implementation of [the specification](https://containers.dev), which JetBrains IDEs
+follow too, with rootless Podman. To use it by hand, `brew install devcontainer`.
 
 ## Other editors
 
@@ -122,6 +128,17 @@ devcontainer exec --workspace-folder . bash
   installs and updates the IDEs. The IDEs' Flatpaks are not recommended.
 - **Neovim, Helix and friends:** `brew install neovim`, and `brew install devcontainer` for the dev
   container command line.
+
+## Known holes in a project
+
+```bash
+ame dev audit                    # the lock files under this folder
+ame dev audit refresh weekly     # keep the lists fresh by itself; off to stop
+```
+
+It reads npm, Python, Go, Rust, Ruby and PHP lock files against OSV's lists, downloaded whole, and says which version
+to move to. OSV-Scanner is fetched on first use and runs with no network, so nothing about the project leaves. A
+project's own scanner settings are ignored, so that it cannot hide a finding.
 
 ## Kubernetes and the cloud
 
@@ -137,3 +154,10 @@ from the Cloud Native Computing Foundation's projects ([Homebrew](software.md#co
 
 Your SSH keys, Git and Docker logins, AWS and Kubernetes credentials and an AI agent's login can stay in the
 [Vault](vault-secrets.md) and be handed to each tool only when it asks, with your say-so.
+
+## Code you do not trust
+
+`ame dev run-closed`, `ame dev try` and `ame dev install-guard` run a program with its own folder and none of your
+keys: [Running code you do not trust](untrusted-code.md).
+
+See also: [Virtual machines and tools on demand](dev-tools.md), [The security lab](security-lab.md).

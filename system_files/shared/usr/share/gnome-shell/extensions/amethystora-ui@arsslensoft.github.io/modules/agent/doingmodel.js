@@ -6,7 +6,8 @@
 export const TOOLS = ['search', 'read', 'state', 'logs', 'history'];
 // `state`'s topics, as the tools list them (apps/agent-tools/src/state.rs TOPICS)
 export const TOPICS = ['overview', 'health', 'settings', 'security', 'security-settings', 'app-permissions', 'software', 'updates',
-    'backups', 'disks', 'setup-diff', 'units', 'crashes', 'agent-sandbox'];
+    'backups', 'disks', 'setup-diff', 'units', 'crashes', 'network', 'developer',
+    'agent-sandbox'];
 // Seconds a finished step stays in the pill with its tick, so that the line does not flicker between two calls
 export const LINGER = 4;
 // Steps older than this many seconds are not a thing it is doing: a server that died unseen leaves its file behind
@@ -114,6 +115,8 @@ export function phrase(item, present, _) {
         'setup-diff': [_('Comparing your setup'), _('Compared your setup')],
         units: [_('Checking the services'), _('Checked the services')],
         crashes: [_('Looking at the crashes'), _('Looked at the crashes')],
+        network: [_('Checking the network'), _('Checked the network')],
+        developer: [_('Looking at the developer tools'), _('Looked at the developer tools')],
         'agent-sandbox': [_('Checking the sandbox'), _('Checked the sandbox')],
     };
     const tool = {

@@ -3,7 +3,7 @@
 #
 # Usage: amethystora-notify-users [--security] [--admins | --user NAME] [--action KEY=LABEL]...
 #            [--msgid | --msgid-summary | --msgid-body] [--plural MSGID --count N] [--footer MSGID]
-#            SUMMARY BODY [URGENCY]
+#            [--private] SUMMARY BODY [URGENCY]
 #
 # --security marks a security finding, which NOTIFY in /etc/amethystora/security.conf may quieten: all
 # (the default) says it, critical says only what is critical, none says nothing. Either way it is still
@@ -12,6 +12,9 @@
 # --admins tells only the administrators (wheel) logged in: for what names other accounts' files and
 # programs, which only they may read in the events and the journal too. --user tells that one account's
 # sessions alone, for what is about its own things.
+#
+# --private is for a BODY that holds what only its reader may see, such as the name of a network: the journal
+# line is the SUMMARY alone.
 #
 # Text is English unless it is translated here, for each account in its own language: root has none, and a
 # service is not told whose session it reaches. The label of every --action is looked up in the text
@@ -46,7 +49,7 @@ set -uo pipefail
 source gettext.sh
 export TEXTDOMAIN=amethystora
 
-USAGE="usage: $0 [--security] [--admins | --user NAME] [--action KEY=LABEL]... [--agent KEY=LABEL | --agent-unit UNIT] [--msgid | --msgid-summary | --msgid-body] [--plural MSGID --count N] [--footer MSGID] SUMMARY BODY [URGENCY]"
+USAGE="usage: $0 [--security] [--admins | --user NAME] [--action KEY=LABEL]... [--agent KEY=LABEL | --agent-unit UNIT] [--msgid | --msgid-summary | --msgid-body] [--plural MSGID --count N] [--footer MSGID] [--private] SUMMARY BODY [URGENCY]"
 SECURITY=false
 ADMINS=false
 ONLY=""
@@ -58,6 +61,7 @@ MSGID_BODY=false
 PLURAL=""
 COUNT=""
 FOOTER=""
+PRIVATE=false
 while true; do
     case "${1:-}" in
         --security) SECURITY=true; shift ;;
@@ -72,6 +76,7 @@ while true; do
         --plural) PLURAL="${2:?${USAGE}}"; shift 2 ;;
         --count) COUNT="${2:?${USAGE}}"; shift 2 ;;
         --footer) FOOTER="${2:?${USAGE}}"; shift 2 ;;
+        --private) PRIVATE=true; shift ;;
         *) break ;;
     esac
 done
@@ -146,10 +151,18 @@ TRANSLATE=false
 [[ "${MSGID_SUMMARY}" == true || "${MSGID_BODY}" == true || -n "${FOOTER}" || ${#ACTIONS[@]} -gt 0 || -n "${AGENT}${AGENT_UNIT}" ]] &&
     TRANSLATE=true
 
+journal_line() {
+    if [[ "${PRIVATE}" == true ]]; then
+        printf '%s\n' "${SUMMARY_EN}"
+    else
+        printf '%s\n%s\n' "${SUMMARY_EN}" "${BODY_EN}"
+    fi
+}
+
 # The part that cannot be missed: this is what `systemctl status` of the failed unit shows. With
 # actions, stdout is for the answers.
 if [[ ${#ACTIONS[@]} -eq 0 && -z "${AGENT}" ]]; then
-    printf '%s\n%s\n' "${SUMMARY_EN}" "${BODY_EN}"
+    journal_line
     command -v notify-send >/dev/null || exit 0
     if [[ "${SECURITY}" == true ]]; then
         case "$(/usr/libexec/amethystora-security-config NOTIFY)" in
@@ -158,7 +171,7 @@ if [[ ${#ACTIONS[@]} -eq 0 && -z "${AGENT}" ]]; then
         esac
     fi
 else
-    printf '%s\n%s\n' "${SUMMARY_EN}" "${BODY_EN}" >&2
+    journal_line >&2
     command -v notify-send >/dev/null || exit 1
     # A security notice that offers the agent is quietened as one without it would be
     if [[ "${SECURITY}" == true ]]; then

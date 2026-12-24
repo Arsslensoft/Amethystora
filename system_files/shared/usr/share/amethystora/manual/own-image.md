@@ -24,7 +24,7 @@ builds, signs and publishes the image.
 | --- | --- |
 | A [setup file](setup.md) (`ame setup save setup.json` writes this machine's) | Its defaults |
 | A `branding/` folder | Your name, wallpaper, logo, login screen, desktop style, icons and fonts (About says "*your name*, built on Amethystora") |
-| A `policy/` folder | How far the AI agent may go, Security's switches, the stricter hardening, when machines update, GNOME's settings by default or locked for everyone (the screen lock, a notice on the login screen, the camera, printing, keyboard layouts and more), and the company's proxy, DNS servers, VPN connections and Flatpak remotes |
+| A `policy/` folder | How far the AI agent may go, Security's switches, the stricter hardening, when machines update, GNOME's settings by default or locked for everyone (the screen lock, a notice on the login screen, the camera, printing, keyboard layouts and more), and the company's proxy, DNS servers, VPN connections, certificate authorities and Flatpak remotes |
 | A `packages` file | Fedora's packages the system itself needs |
 
 **Never put a password or a key in `policy/`:** each person gives those as they connect.
@@ -48,6 +48,23 @@ sudo bootc switch --enforce-container-sigpolicy ghcr.io/<you>/<your-image>:stabl
 [Control](control.md)'s **System** page does the first line for you: type the repository (in lower case, with its
 registry, without a tag; Amethystora's own are refused) and choose the `cosign.pub`. It opens in a terminal, where it
 asks for your password, and then shows the `bootc switch` line to run next.
+
+### Test an image before rebasing
+
+Developer image.
+
+```bash
+ame system try-image ghcr.io/<you>/<your-image>:stable
+ame system try-image next      # the next stream of the image you run
+ame system try-image clean     # take the disks back
+```
+
+`try-image` tests an image before you rebase to it: it starts it in a virtual machine in a window, and this computer is
+not switched. It takes what `rebase` takes, a signed image, so trust your own first (above). It says the size and asks before it downloads; then it makes a disk with
+[bootc-image-builder](https://github.com/osbuild/bootc-image-builder), which runs as root, and runs programs from the
+image as it does, as switching to it would, so your password is asked for. It needs some 30 GB free. The machine has four
+gigabytes of memory, two processors, no folder of yours, and what you do in it is thrown away when you close the window;
+the disk is kept until `clean`, so the next try starts at once. It shows that an image starts, not that it is safe.
 
 ### Why trust comes first
 

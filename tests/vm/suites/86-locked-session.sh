@@ -190,10 +190,15 @@ if [[ "${SUITE_PHASE}" == 3 ]]; then
             not_ok "the login screen kept new devices blocked: $(policy)"
         fi
         # The login screen's account gets none of the notices with buttons (audit 2026-12-23, L-2): its user manager
-        # says their ExecCondition skipped them (the security alert comes by its timer, five seconds in). The DNS one is
-        # held back by its own condition while encrypted DNS is off, so 20-tests.sh reads its line
+        # says their ConditionEnvironment, or the ExecCondition behind it, skipped them (the security alert comes by its
+        # timer, five seconds in). The DNS one is held back by its own condition while encrypted DNS is off, so 20-tests.sh
+        # reads its line
         greeter_uid="$(id -u "$(loginctl show-session "${GREETER}" -p Name --value)")"
-        skipped() { [[ -n "$(journalctl -b -q --no-pager -o cat _UID="${greeter_uid}" USER_UNIT="$1.service" UNIT_RESULT=exec-condition)" ]]; }
+        skipped() {
+            [[ -n "$(journalctl -b -q --no-pager -o cat _UID="${greeter_uid}" USER_UNIT="$1.service" UNIT_RESULT=exec-condition)" ]] ||
+                journalctl -b -q --no-pager -o cat _UID="${greeter_uid}" USER_UNIT="$1.service" |
+                    grep -q 'skipped.*ConditionEnvironment=XDG_SESSION_CLASS=user'
+        }
         for unit in amethystora-update-alert amethystora-security-alert; do
             if wait_for 60 skipped "${unit}"; then
                 ok "${unit} is not run for the login screen's account"

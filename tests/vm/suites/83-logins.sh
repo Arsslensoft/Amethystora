@@ -406,9 +406,9 @@ fi
 # gdm-password-auth-substack asks the password first, and pam_u2f only after an empty or wrong one (AGENTS.md, Logins). The
 # lab has no security key, so a registered one is never plugged in: a right password signs in without a word about the key,
 # an empty one is refused at once, and neither waits. The child's account gets a key of its own for this, which goes again.
-gdm_login() { # PASSWORD: pamtester's words, and how long it took in seconds, in ${WORK}/gdm.out and ${WORK}/gdm.time
+gdm_login() { # PASSWORD: what PAM says (pam.py), and how long it took in seconds, in ${WORK}/gdm.out and ${WORK}/gdm.time
     local started=${SECONDS} status=0
-    printf '%s\n' "$1" | timeout 60 pamtester gdm-password "${KID}" authenticate >"${WORK}/gdm.out" 2>&1 || status=$?
+    printf '%s\n' "$1" | timeout 60 python3 "$(dirname "$0")/pam.py" gdm-password "${KID}" >"${WORK}/gdm.out" 2>&1 || status=$?
     echo $((SECONDS - started)) >"${WORK}/gdm.time"
     return "${status}"
 }

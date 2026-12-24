@@ -31,6 +31,10 @@ it runs written under it. [Show me](guide:something-wrong)
 
 ![Say what is wrong, press once](media/help-one-press.webm)
 
+Each fix is a command you can type too: `ame system sound` (`use ID`, `unmute` or `off`), `ame system network`
+(`on`, `reconnect` or `restart`), `ame system printer` (`resume NAME` or `settings`) and `ame system power-mode MODE`
+(`power-saver`, `balanced` or `performance`).
+
 ### What it reads, and what it may do
 
 - **Until you press, it only reads,** with one exception. For **No internet**, unless NetworkManager's own check says

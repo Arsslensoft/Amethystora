@@ -18,6 +18,24 @@ fail() { echo "test-security-switches: $*" >&2; exit 1; }
 
 # --- The settings helper ----------------------------------------------------------------------------
 
+# A key written twice in one of the helper's tables: bash keeps the last without a word, so a merge can turn a value back
+python3 - "${CONFIG}" <<'PYTHON' || fail "a key is twice in one table"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+twice, tables = [], 0
+for table in re.finditer(r"^[ \t]*(?:declare -[Ag]+ )?(\w+)=\((.*?)\)[ \t]*$", text, re.M | re.S):
+    name, body = table.groups()
+    body = re.sub(r"^[ \t]*#.*$", "", body, flags=re.M)
+    keys = re.findall(r"^[ \t]*\[([A-Z_]+)\]=|(?<=[ \t(])\[([A-Z_]+)\]=|^\[([A-Z_]+)\]=", body, re.M)
+    keys = [a or b or c for a, b, c in keys] if keys else body.split() if name == "KEYS" else []
+    tables += bool(keys)
+    twice += [f"{name}: {key}" for key in sorted(set(keys)) if keys.count(key) > 1]
+if tables < 8:
+    sys.exit(f"only {tables} tables were read: the check no longer matches the helper")
+if twice:
+    sys.exit("; ".join(twice))
+PYTHON
+
 # What watches and scans is opt-in: off as the image ships
 [[ "$("${CONFIG}" WATCHER)" == off && "$("${CONFIG}" AUDIT_LOG)" == off && "$("${CONFIG}" VIRUS_SCAN)" == off &&
     "$("${CONFIG}" SETTINGS_AUDIT)" == off ]] || fail "defaults"
@@ -241,8 +259,15 @@ for id in security-watcher audit-log virus-scan settings-audit; do
         fail "${id} does not say it ships off, with the command that turns it on"
 done
 jq -e '.settings.profile == "default" and .settings.virus_scan == "off"' <<<"${REPORT}" >/dev/null || fail "the report's default settings"
+# The network guard ships off: with nothing written it is offered. A profile or the person writes it off, and that is a choice
+mv "${AMETHYSTORA_SECURITY_CONF}" "${T}/written.conf"
+/usr/libexec/amethystora-security-status --json | jq -e 'any(.checks[]; .id == "network-guard" and .state == "off" and .group == "optional")' >/dev/null ||
+    fail "the network guard is not offered"
+mv "${T}/written.conf" "${AMETHYSTORA_SECURITY_CONF}"
 "${CONFIG}" profile off
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
+jq -e 'any(.checks[]; .id == "network-guard" and .state == "info" and .command != null and .switched_off)' <<<"${REPORT}" >/dev/null ||
+    fail "the report warns about a network guard that was switched off"
 jq -e '[.checks[] | select(.id | IN("security-watcher", "audit-log", "audit-rules", "virus-scan",
     "virus-scan-schedule", "signatures", "settings-audit", "listeners", "image-settings", "setuid-sweep",
     "realtime-running")) | select(.state == "check" or .state == "off")] | length == 0' <<<"${REPORT}" >/dev/null ||
@@ -326,7 +351,14 @@ sed -i '/^flathub-verified$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/ha
 MANAGED="$("${HARDENING}" managed)"
 grep -qxP 'sysctl.d/61-amethystora-strict.conf\tfile' <<<"${MANAGED}" || fail "managed: the strict kernel settings"
 grep -qxP 'chrony.conf\tfile' <<<"${MANAGED}" || fail "managed: the time servers"
-grep -qx 'server time.cloudflare.com iburst nts' <<<"$("${HARDENING}" expected chrony.conf)" || fail "the time servers use NTS"
+TIME_CONF="$("${HARDENING}" expected chrony.conf)"
+grep -qx 'server time.cloudflare.com iburst nts' <<<"${TIME_CONF}" || fail "the time servers use NTS"
+# Six, each of them with NTS, and none from an operator whose terms forbid naming them in a product (time.nl)
+[[ "$(grep -c '^server .* nts$' <<<"${TIME_CONF}")" == 6 && "$(grep -c '^server ' <<<"${TIME_CONF}")" == 6 ]] ||
+    fail "the authenticated time servers"
+grep -q 'time\.nl' <<<"${TIME_CONF}" && fail "a time server of TimeNL"
+grep -qx 'server ohio.time.system76.com iburst nts' <<<"${TIME_CONF}" &&
+    grep -qx 'server oregon.time.system76.com iburst nts' <<<"${TIME_CONF}" || fail "System76's two time servers"
 COOLDOWN="$("${HARDENING}" expected environment.d/60-amethystora-cooldown.conf)"
 grep -qx 'npm_config_min_release_age=7' <<<"${COOLDOWN}" && grep -qx 'npm_config_ignore_scripts=true' <<<"${COOLDOWN}" ||
     fail "the strict cooldown"
@@ -369,6 +401,36 @@ grep -qx 'enabled=false' <<<"$("${HARDENING}" expected NetworkManager/conf.d/60-
 "${HARDENING}" status --json | jq -e 'all(.[] | select(.name | IN("countme", "connectivity-check", "firmware-metadata")); .state == "off" and .sends != null)' >/dev/null ||
     fail "the status of the switches that stop what is sent"
 sed -i '/^\(countme\|connectivity-check\|firmware-metadata\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+# Short names (LLMNR) are off until turned on, a loosening switch; a network's time servers ignored, the code
+# hosts' keys and adapters held while locked are on until turned off, each writing only what managed names
+"${HARDENING}" is-on short-names && fail "short-names is on by default"
+"${HARDENING}" status --json | jq -e 'any(.[]; .name == "short-names" and .default == "off" and .loosens == true and .sends != null)' >/dev/null ||
+    fail "short-names is not a loosening switch that sends, off by default"
+for name in network-time known-hosts adapter-hold; do
+    "${HARDENING}" is-on "${name}" || fail "${name} is not on by default"
+done
+grep -qx 'PEERNTP=no' /etc/sysconfig/network || fail "the image does not ignore a network's time servers"
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf || fail "the image asks LLMNR for short names"
+printf 'short-names\n' >"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+printf 'network-time\nknown-hosts\nadapter-hold\n' >>"${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+MANAGED="$("${HARDENING}" managed)"
+for rel in systemd/resolved.conf.d/50-amethystora-short-names.conf sysconfig/network \
+    ssh/ssh_config.d/40-amethystora-known-hosts.conf; do
+    grep -qxP "${rel//./\\.}\tfile" <<<"${MANAGED}" || fail "managed: ${rel}"
+done
+grep -qxP 'udev/rules\.d/86-amethystora-adapter-hold\.rules\tmask' <<<"${MANAGED}" || fail "managed: the adapter hold's mask"
+grep -q '^PEERNTP' <<<"$("${HARDENING}" expected sysconfig/network)" && fail "network-time off keeps PEERNTP"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected ssh/ssh_config.d/40-amethystora-known-hosts.conf)" &&
+    fail "known-hosts off still sets something for ssh"
+grep -qE '^[^#]' <<<"$("${HARDENING}" expected systemd/resolved.conf.d/50-amethystora-short-names.conf)" &&
+    fail "short-names on still sets something for resolved"
+/usr/libexec/amethystora-security-status --json | jq -e 'all(.checks[] | select(.id | IN("network-time", "known-hosts", "adapter-hold")); .switched_off)
+    and ([.checks[].id] | contains(["network-time", "known-hosts", "adapter-hold", "short-names"]))' >/dev/null ||
+    fail "the report does not name the switched-off network protections"
+rm "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-on"
+sed -i '/^\(network-time\|known-hosts\|adapter-hold\)$/d' "${AMETHYSTORA_HARDENING_ROOT}/etc/amethystora/hardening-off"
+/usr/libexec/amethystora-sends --json | jq -e 'any(.[]; .id == "sends-short-names" and .state == "off") and
+    any(.[]; .id == "sends-known-hosts-check" and .state == "off")' >/dev/null || fail "what the network switches send"
 REPORT="$(/usr/libexec/amethystora-security-status --json)"
 # ...and the report says what is sent: a record for each, and none of them a thing to look at
 jq -e 'any(.checks[]; .group == "sends" and .id == "sends-countme" and (.state | IN("on", "off")) and .command == "ame security countme")

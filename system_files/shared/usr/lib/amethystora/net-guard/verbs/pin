@@ -1,0 +1,36 @@
+#!/usr/bin/bash
+# pin IF (root): on the home network active on IF, the router's hardware address is fixed (plans/dev-security, N6).
+# A PERMANENT neighbour entry refuses every ARP and neighbour update, and three filters drop what claims to be the
+# router from other hardware: ARP, router advertisements, and DHCP offers (at ingress, before the DHCP client).
+# What to pin is what `pin-router on` learned (amethystora-net-hold). Doing it again changes nothing.
+# Exit: 0 pinned or nothing to pin, 3 the router's address is not the one pinned, 1 failed.
+set -uo pipefail
+# shellcheck source=../lib.sh
+source "${AMETHYSTORA_NET_LIB:-/usr/lib/amethystora/net-guard/lib.sh}"
+
+[[ $# -eq 1 && "$1" =~ ${IF_SHAPE} ]] || { echo "usage: pin INTERFACE" >&2; exit 64; }
+need_root
+iface="$1"
+uuid="$(connection_on "${iface}")"
+[[ -n "${uuid}" ]] && lines="$(pin_lines "${PINS}/${uuid}")" && [[ -n "${lines}" ]] || exit 0
+
+gateway="$(LC_ALL=C ip -4 route show default dev "${iface}" 2>/dev/null | awk '$2 == "via" { print $3; exit }')"
+if grep -q '^v4 ' <<<"${lines}" && [[ -n "${gateway}" ]] && ! grep -q "^v4 ${gateway//./\\.} " <<<"${lines}"; then
+    exit 3
+fi
+
+mkdir -p -m 0700 "${NET_RUN}"
+store "${PINNED}/${iface}" <<<"${lines}"$'\n'"uuid ${uuid}" || exit 1
+# For the next start: the filters are there before the first offer (amethystora-net-hold early)
+cmp -s "${PINNED}/${iface}" "${PINNED_ON}/${iface}" || store "${PINNED_ON}/${iface}" <"${PINNED}/${iface}" || exit 1
+pin_load || { echo "The pin's filters could not be loaded." >&2; exit 1; }
+
+# One router: its entry is permanent. Two that take over from each other: the filters hold them to those two
+for address in $(awk '$1 == "v4" || $1 == "v6" { print $2 }' <<<"${lines}" | sort -u); do
+    mapfile -t macs < <(awk -v a="${address}" '$2 == a { print $3 }' <<<"${lines}" | sort -u)
+    if ((${#macs[@]} == 1)); then
+        ip neigh replace "${address}" lladdr "${macs[0]}" nud permanent dev "${iface}" || exit 1
+    else
+        ip neigh del "${address}" dev "${iface}" 2>/dev/null || true
+    fi
+done

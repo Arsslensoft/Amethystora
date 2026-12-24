@@ -151,8 +151,26 @@ STUB_FIREWALL_REFUSE_AFTER=1 hold move-in-share
 gone "${T}/pids/hold" || fail "hold-port went on after a refused rule"
 [[ "$(grep -c -- '--add-rich-rule' "${FW}")" == 2 && "$(grep -c -- '--remove-rich-rule' "${FW}")" == 1 ]] || fail "a refused rule left one behind: $(cat "${FW}")"
 kill "$(cat "${T}/pids/hold-writer")"
+# `ame dev share` (D11): its own port, narrowed to the one address asked for, and to nothing outside the network
+hold dev-share
+grep -q 'source address="192.168.1.0/24" port port="44597" protocol="tcp" accept' "${FW}" || fail "no rule for the dev share: $(cat "${FW}")"
+kill "$(cat "${T}/pids/hold-writer")"
+gone "${T}/pids/hold" || fail "hold-port dev-share did not end"
+hold dev-share --only 192.168.1.33
+[[ "$(cat "${T}/hold.out")" == "open eno1 192.168.1.33/32" ]] || fail "--only said: $(cat "${T}/hold.out" "${T}/hold.err")"
+[[ "$(grep -c -- '--add-rich-rule' "${FW}")" == 1 ]] || fail "--only added more than one rule: $(cat "${FW}")"
+grep -q 'family="ipv4" source address="192.168.1.33/32" port port="44597"' "${FW}" || fail "--only did not narrow the rule: $(cat "${FW}")"
+kill "$(cat "${T}/pids/hold-writer")"
+gone "${T}/pids/hold" || fail "hold-port --only did not end"
+[[ "$(grep -c -- '--remove-rich-rule' "${FW}")" == 1 ]] || fail "--only left its rule behind"
+for address in 192.168.2.33 8.8.8.8 10.1.2.3 192.168.1.0/24 'x" source address="0.0.0.0/0' fe80::1; do
+    hold dev-share --only "${address}"
+    gone "${T}/pids/hold" || fail "hold-port opened for ${address}"
+    grep -q -- '--add-rich-rule' "${FW}" && fail "a rule was added for ${address}"
+    kill "$(cat "${T}/pids/hold-writer")"
+done
 # A name or an argument it does not know
-for args in "nothing" "move-in-share extra" "phone-setup standard" "" ; do
+for args in "nothing" "move-in-share extra" "phone-setup standard" "dev-share --only" "dev-share --only 1.2.3.4 x" "" ; do
     # shellcheck disable=SC2086
     bash "${HARDENING}" hold-port ${args} </dev/null >/dev/null 2>&1
     [[ $? == 64 ]] || fail "hold-port ${args} was not refused as a usage error"

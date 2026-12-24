@@ -11,9 +11,9 @@ use crate::policy::Policy;
 use crate::run::{self, Cache};
 use crate::text;
 
-pub const TOPICS: [&str; 14] = [
+pub const TOPICS: [&str; 16] = [
     "overview", "health", "settings", "security", "security-settings", "app-permissions", "software", "updates", "backups", "disks",
-    "setup-diff", "units", "crashes", "agent-sandbox",
+    "setup-diff", "units", "crashes", "network", "developer", "agent-sandbox",
 ];
 
 const LONG: Duration = Duration::from_secs(120);
@@ -46,6 +46,8 @@ pub fn topic(cache: &Cache, topic: &str, filter: &str) -> Result<String, String>
         "setup-diff" => setup_diff(cache),
         "units" => Ok(units(cache, filter)),
         "crashes" => Ok(crashes(cache)),
+        "network" => Ok(crate::state_network::topic()),
+        "developer" => Ok(crate::state_developer::topic()),
         "agent-sandbox" => agent_sandbox(cache, filter),
         _ => Err(format!("no such topic: {topic}. Topics: {}", TOPICS.join(", "))),
     }

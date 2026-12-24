@@ -1,0 +1,149 @@
+#!/usr/bin/bash
+# The network commands (`ame security network`): turning the guard on or off as one, what it learned of each network,
+# the proof it kept, and the check and the drill, which other parts of the image bring.
+#
+#   amethystora-network guard on|off                  every network key on (proof kept away from home), or off (root)
+#   amethystora-network list                          the networks learned (root)
+#   amethystora-network forget <<<NAME|all            forget what was learned of a network, and take its name out of the
+#                                                     security events (root). On standard input: sudo logs arguments.
+#   amethystora-network evidence list                 the proof kept (root)
+#   amethystora-network evidence cat ID               one file of proof, a pcapng capture, to standard output (root)
+#   amethystora-network evidence forget               delete all the proof (root)
+#   amethystora-network check|drill ARGS...           amethystora-network-check, amethystora-network-drill
+#
+# AMETHYSTORA_NET_ROOT, and with it AMETHYSTORA_NET_SYSTEMCTL and AMETHYSTORA_NET_WATCH, are for
+# build_files/shared/test-net-guard.sh.
+
+set -uo pipefail
+
+ROOT="${AMETHYSTORA_NET_ROOT:-}"
+SYSTEMCTL=systemctl
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_NET_SYSTEMCTL:-}" ]] && SYSTEMCTL="${AMETHYSTORA_NET_SYSTEMCTL}"
+# The events are the watcher's, and it alone writes them
+WATCH=/usr/libexec/amethystora-security-watch
+[[ -n "${ROOT}" && -n "${AMETHYSTORA_NET_WATCH:-}" ]] && WATCH="${AMETHYSTORA_NET_WATCH}"
+CONFIG="${AMETHYSTORA_SECURITY_CONFIG:-/usr/libexec/amethystora-security-config}"
+STATE="${ROOT}/var/lib/amethystora/net-guard"
+NETWORKS="${STATE}/networks.json"
+EVIDENCE="${STATE}/evidence"
+UNIT=amethystora-net-guard.service
+KEYS=(NET_TWIN NET_DEAUTH NET_ROUTER NET_POISON NET_ANSWERS NET_LOOKALIKE NET_ROUTES NET_PROXY NET_TRUST NET_CHECKS CLOCK_JUMP)
+
+usage() {
+    echo "usage: ${0##*/} guard on|off | list | forget <<<NAME|all | evidence list|cat ID|forget | check | drill" >&2
+    exit 64
+}
+
+need_root() {
+    [[ "${EUID}" -eq 0 ]] || { echo "${0##*/} $1 needs root." >&2; exit 77; }
+}
+
+# Another part's command, run as it is; one plain sentence where this image does not have it
+other() {
+    local helper="$1"
+    shift
+    [[ -x "${helper}" ]] || { echo "This system does not have that command yet." >&2; exit 69; }
+    exec "${helper}" "$@"
+}
+
+[[ $# -ge 1 ]] || usage
+case "$1" in
+    guard)
+        [[ $# -eq 2 && ( "$2" == on || "$2" == off ) ]] || usage
+        need_root guard
+        for key in "${KEYS[@]}"; do
+            "${CONFIG}" set "${key}" "$2" || exit
+        done
+        evidence=away
+        [[ "$2" == on ]] || evidence=off
+        "${CONFIG}" set NET_EVIDENCE "${evidence}" || exit
+        # A notice still waiting for its button is a process of the guard's too
+        [[ "$2" == on ]] || "${SYSTEMCTL}" stop 'amethystora-net-guard-notice@*.service' 2>/dev/null || true
+        # It reads its keys as it starts; with every key off the restart stops it
+        "${SYSTEMCTL}" restart "${UNIT}"
+        ;;
+    list)
+        [[ $# -eq 1 ]] || usage
+        need_root list
+        [[ -s "${NETWORKS}" ]] || { echo "No network has been learned."; exit 0; }
+        jq -r '.networks // {} | to_entries | sort_by(.value.name)[] | .value
+            | [(.name | gsub("[[:cntrl:]]"; " ")), ((.joins // 0) | tostring) + " joins",
+               "last " + ((.last_seen // 0) | strflocaltime("%F"))] | join("\t")' "${NETWORKS}" |
+            /usr/libexec/amethystora-security-text --lines
+        ;;
+    forget)
+        [[ $# -eq 1 ]] || usage
+        need_root forget
+        IFS= read -r name || true
+        [[ -n "${name}" ]] || usage
+        # Stopped while its file is changed, or it would write its own copy back, and while the events are
+        was=$("${SYSTEMCTL}" is-active "${UNIT}" 2>/dev/null)
+        [[ "${was}" != active ]] || "${SYSTEMCTL}" stop "${UNIT}" || exit
+        umask 077
+        # The names it is known by, where an ID was given
+        names="${name}"
+        if [[ "${name}" == all ]]; then
+            rm -f -- "${NETWORKS}"
+            echo "Every network forgotten."
+        elif [[ -s "${NETWORKS}" ]] &&
+            count="$(jq --arg name "${name}" '[.networks // {} | to_entries[] | select(.value.name == $name or .key == $name)] | length' "${NETWORKS}")" &&
+            [[ "${count}" =~ ^[1-9][0-9]*$ ]]; then
+            names="$(jq -r --arg name "${name}" \
+                '.networks | to_entries[] | select(.value.name == $name or .key == $name) | .value.name' "${NETWORKS}")"
+            jq -c --arg name "${name}" '.networks |= with_entries(select(.value.name != $name and .key != $name))' \
+                "${NETWORKS}" >"${NETWORKS}.new" && mv "${NETWORKS}.new" "${NETWORKS}"
+            echo "Forgotten."
+        else
+            echo "No network of that name has been learned."
+        fi
+        # A notice not answered yet holds the name too
+        rm -f -- "${ROOT}/run/amethystora-net-guard/notice"/*.json
+        code=0
+        printf '%s\n' "${names}" | "${WATCH}" --forget-network || code=$?
+        [[ "${code}" == 0 ]] || echo "The security events could not be cleaned of the name." >&2
+        [[ "${was}" != active ]] || "${SYSTEMCTL}" start "${UNIT}"
+        exit "${code}"
+        ;;
+    evidence)
+        [[ $# -ge 2 ]] || usage
+        need_root evidence
+        case "$2" in
+            list)
+                [[ $# -eq 2 ]] || usage
+                found=false
+                for file in "${EVIDENCE}"/*.pcapng; do
+                    [[ -f "${file}" && ! -L "${file}" ]] || continue
+                    id="${file##*/}"
+                    id="${id%.pcapng}"
+                    [[ "${id}" =~ ^[0-9]+-[0-9]+$ ]] || continue
+                    found=true
+                    printf '%s\t%s\t%s bytes\n' "${id}" "$(date -d "@${id%-*}" '+%F %T')" "$(stat -c %s -- "${file}")"
+                done
+                [[ "${found}" == true ]] || echo "No proof has been kept."
+                ;;
+            cat)
+                [[ $# -eq 3 && "$3" =~ ^[0-9]{1,20}-[0-9]{1,20}$ ]] || usage
+                file="${EVIDENCE}/$3.pcapng"
+                [[ -f "${file}" && ! -L "${file}" ]] || { echo "No such proof: ame security network evidence list" >&2; exit 66; }
+                exec cat -- "${file}"
+                ;;
+            forget)
+                [[ $# -eq 2 ]] || usage
+                rm -f -- "${EVIDENCE}"/*.pcapng
+                echo "The proof is deleted."
+                ;;
+            *) usage ;;
+        esac
+        ;;
+    check)
+        shift
+        other /usr/libexec/amethystora-network-check "$@"
+        ;;
+    drill)
+        shift
+        other /usr/libexec/amethystora-network-drill "$@"
+        ;;
+    *)
+        usage
+        ;;
+esac

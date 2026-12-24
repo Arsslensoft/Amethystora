@@ -191,7 +191,7 @@ PILL_KEYS='{
     "removable-writes": ["b"],
     "printing": ["b"], "get-through": ["b"],
     "second-zone": ["s-zone"],
-    "just-dismissed": ["b"], "quiet-ignored": ["b"], "saved-where": ["b"]
+    "just-dismissed": ["b"], "quiet-ignored": ["b"], "saved-where": ["b"], "crash-card": ["b"]
 }'
 # Quick settings' tiles: the order they come first in and the ones put away, each a tile's short name
 QUICK=org.gnome.shell.extensions.amethystora-ui.quick
@@ -219,7 +219,7 @@ SEARCH=org.gnome.shell.extensions.amethystora-ui.search
 SEARCH_KEYS='{
     "answers": ["b"], "settings": ["b"], "manual": ["b"], "windows": ["b"], "clipboard": ["b"], "agent": ["b"],
     "glance": ["b"], "times": ["b"], "reminders": ["b"], "timers": ["b"], "bookmarks": ["b"], "notes": ["b"], "old-words": ["b"],
-    "remembered": ["b"], "plugins": ["b"], "put-away": ["b"], "game": ["b"], "actions": ["b"]
+    "remembered": ["b"], "plugins": ["b"], "put-away": ["b"], "game": ["b"], "actions": ["b"], "dev-answers": ["b"], "projects": ["b"]
 }'
 # The emoji picker's skin tone. Never emoji-picker, its key, which the keybindings part keeps.
 EMOJI=org.gnome.shell.extensions.amethystora-ui.emoji

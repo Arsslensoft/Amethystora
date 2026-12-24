@@ -153,6 +153,18 @@ expect aftertranscript kept "sandboxed: this project's transcript stays"
 expect othermemory yes "sandboxed: another project's folder can be written, in the layer"
 expect afterother gone "sandboxed: another project's memory it made is thrown away"
 expect snapshot yes "sandboxed: a shell snapshot can be written, in the layer"
+expect aftersnapshot before "sandboxed: a shell snapshot the next session sources is unchanged"
+expect ide no "sandboxed: the editor's connection and its key are not there"
+expect status no "sandboxed: the status line's script is read-only"
+expect hook no "sandboxed: a hook's script is read-only"
+expect movehook no "sandboxed: a hook's folder cannot be moved away and made again"
+expect afterhook "echo guard" "sandboxed: the hook's script is unchanged"
+expect import no "sandboxed: a file CLAUDE.md brings in is read-only"
+expect gitcredentials no "sandboxed: ~/.config/git/credentials is hidden"
+expect pgpass no "sandboxed: ~/.pgpass is hidden"
+expect dburl no "sandboxed: an address with a password in it is not passed on"
+expect bwsession no "sandboxed: a password manager's session is not passed on"
+expect path yes "sandboxed: PATH is passed on"
 
 # A script its settings name but that is not there yet: the agent cannot make it, and the empty file that held its place is
 # taken back when the launch ends, so nothing is left in the agent's folder
@@ -185,18 +197,6 @@ expect disk yes "sandboxed: what it writes in a build cache is on disk, in the l
 expect memory no "sandboxed: a build cache's layer takes no memory"
 expect gone yes "sandboxed: the layer's folder goes when the launch ends"
 expect leaked no "sandboxed: nothing of the layer reaches the cache"
-expect aftersnapshot before "sandboxed: a shell snapshot the next session sources is unchanged"
-expect ide no "sandboxed: the editor's connection and its key are not there"
-expect status no "sandboxed: the status line's script is read-only"
-expect hook no "sandboxed: a hook's script is read-only"
-expect movehook no "sandboxed: a hook's folder cannot be moved away and made again"
-expect afterhook "echo guard" "sandboxed: the hook's script is unchanged"
-expect import no "sandboxed: a file CLAUDE.md brings in is read-only"
-expect gitcredentials no "sandboxed: ~/.config/git/credentials is hidden"
-expect pgpass no "sandboxed: ~/.pgpass is hidden"
-expect dburl no "sandboxed: an address with a password in it is not passed on"
-expect bwsession no "sandboxed: a password manager's session is not passed on"
-expect path yes "sandboxed: PATH is passed on"
 
 # The session's file while it runs, and Stop by its number ends the sandbox and everything in it
 user_script long <<EOF >/dev/null &
@@ -213,8 +213,8 @@ if [[ -n "${runner}" ]]; then
         not_ok "the running sessions list it" "$(as_account "${TOOLS}" profile running 2>&1)"
     fi
     user_bus env HOME="${H}" amethystora-agent stop "${runner}" >/dev/null 2>&1
-    sleep 2
-    check "Stop ends the sandbox and everything in it" bash -c "! pgrep -u ${TEST_USER} -f 'sleep 300' >/dev/null"
+    all_ended() { ! pgrep -u "${TEST_USER}" -f 'sleep 300' >/dev/null; }
+    check "Stop ends the sandbox and everything in it" wait_for 15 all_ended
 else
     not_ok "a sandbox's runner names its session: agent, profile and sandboxed" "$(ls -la "/run/user/$(id -u "${TEST_USER}")/amethystora/agent-sessions" 2>&1)"
 fi

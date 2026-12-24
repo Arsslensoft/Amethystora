@@ -89,8 +89,8 @@ impl Server {
             tool("read", "One passage in full, by an id from search or a manual link (updates#rolling-back), with the ids before and after it.",
                 json!({"id": {"type": "string"}}), &["id"], true),
             tool("state", "This machine's state on one topic, problems first. settings lists Control's entries with their ids and values; units takes a unit \
-                as filter; security takes filter all for every check; agent-sandbox (what holds the agents: containers, network, profile, limits, \
-                secrets) takes a folder.",
+                as filter; security takes filter all for every check; network also says what could be stopping a connection; \
+                agent-sandbox (what holds the agents: containers, network, profile, limits, secrets) takes a folder.",
                 json!({"topic": {"type": "string", "enum": state::TOPICS}, "filter": {"type": "string"}}), &["topic"], true),
             tool("logs", "The journal as this user, repeats collapsed, oldest first, at most 50 lines. One of unit, user_unit, identifier; \
                 priority (err, warning...); boot (0, -1...) or since (-2h, today); grep.",

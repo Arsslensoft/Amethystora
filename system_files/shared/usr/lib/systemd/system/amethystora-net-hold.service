@@ -1,0 +1,45 @@
+[Unit]
+Description=Amethystora's pinned router and tunnel, kept in step with the network
+Documentation=file:///usr/share/amethystora/manual/network-security.md
+# Enabled only while the router is pinned or the tunnel is on (amethystora-net-hold): off, nothing runs, started by hand too
+ConditionPathExists=|/etc/amethystora/tunnel.conf
+ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on
+After=NetworkManager.service
+Wants=NetworkManager.service
+# It keeps a block and a pin in step: however often it ends, it is started again
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/amethystora-net-hold watch
+Restart=always
+RestartSec=2
+CPUWeight=20
+MemoryHigh=64M
+MemoryMax=128M
+StateDirectory=amethystora/net-guard
+StateDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+# The filters and neighbour entries, the router asked for its address, and the notices raised in the sessions
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_DAC_READ_SEARCH
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6 AF_PACKET
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

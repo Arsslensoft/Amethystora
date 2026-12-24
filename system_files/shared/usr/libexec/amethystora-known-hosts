@@ -1,0 +1,100 @@
+#!/usr/bin/bash -p
+# ssh's KnownHostsCommand (ssh_config.d/40-amethystora-known-hosts.conf): prints the keys the image ships for the host
+# ssh asks about, and says in the terminal, and in a notice, when the server's key is not one a shipped host publishes
+# or has changed from the one you saved.
+#
+#   amethystora-known-hosts HOST KEYTYPE KEY REASON        ssh's %H %t %K %I
+#
+# It must never cost ssh a connection: ssh ends the connection when it fails, so it exits 0 whatever happens. ssh
+# runs it up to three times a connection, so it does its work with the shell alone (-p: no BASH_ENV, no exported
+# functions), and forks only grep, for a file of yours too long for the shell, and ssh-keygen, for a key your files do
+# not hold.
+export LC_ALL=C
+# No globbing: a line of a file is split into its fields by the shell itself, with nothing forked
+set -f
+trap 'exit 0' EXIT
+
+SHIPPED="${AMETHYSTORA_KNOWN_HOSTS:-/usr/share/amethystora/ssh/known_hosts}"
+[[ $# -eq 4 ]] || exit 0
+host="${1,,}" type="$2" key="$3" why="$4"
+
+shipped=0 offers=0 match=0
+if [[ -r "${SHIPPED}" ]]; then
+    mapfile -t lines <"${SHIPPED}"
+    for line in "${lines[@]}"; do
+        [[ "${line}" == \#* || ",${line%% *}," != *",${host},"* ]] && continue
+        fields=(${line})
+        t="${fields[1]:-}" k="${fields[2]:-}"
+        # Only the host asked about on the line: ssh matches what is printed as it does its own files
+        printf '%s %s %s\n' "${host}" "${t}" "${k}"
+        shipped=1
+        [[ "${t}" == "${type}" ]] || continue
+        offers=1
+        [[ "${k}" == "${key}" ]] && match=1
+    done
+fi
+
+# What follows speaks, and only once ssh holds the server's key
+[[ "${why}" == HOSTNAME && "${type}" != NONE && -n "${key}" && "${match}" == 0 ]] || exit 0
+[[ -n "${HOME:-}" ]] || exit 0
+
+# The files ssh reads by itself. A key one of them holds for this host is one you have accepted, and ssh takes it
+# whatever this image ships: no word then. A host of your own, whose key your files hold, goes no further
+saved=0 named=() long=()
+for file in "${HOME}/.ssh/known_hosts" "${HOME}/.ssh/known_hosts2" /etc/ssh/ssh_known_hosts; do
+    [[ -r "${file}" ]] || continue
+    # The shell reads a short file with nothing forked. A long one is left to grep and ssh-keygen: the shell would
+    # take tens of milliseconds over it
+    mapfile -t -n 201 lines <"${file}"
+    if ((${#lines[@]} > 200)); then
+        long+=("${file}")
+        continue
+    fi
+    all=" ${lines[*]} "
+    [[ "${all}" == *" ${key} "* ]] && saved=1
+    # Only a file that may name this host (by name, a pattern or a hashed name) is worth asking ssh-keygen about:
+    # a first connection to a new host forks nothing
+    # (a regular expression, which bash matches several times faster than a pattern on a long file)
+    [[ "${all}" =~ [\ ,]"${host}"[\ ,]|'|1|'|[*?] ]] && named+=("${file}")
+done
+if ((${#long[@]})); then
+    grep -qsF -e " ${key}" -- "${long[@]}" && saved=1
+fi
+[[ "${saved}" == 0 || "${offers}" == 1 ]] || exit 0
+# The same test as above for the long ones, asked only now: your own host with its key saved has gone by one grep
+for file in "${long[@]}"; do
+    grep -qsF -e "${host} " -e "${host}," -e '|1|' -e '*' -e '?' -- "${file}" && named+=("${file}")
+done
+
+# Whether your files hold this key, or another of its type, for this host (hashed names too, which ssh-keygen reads)
+changed=0
+for file in "${named[@]}"; do
+    while read -r first second third _; do
+        [[ "${first}" == @* || "${second}" != "${type}" ]] && continue
+        [[ "${third}" == "${key}" ]] && exit 0
+        changed=1
+    done < <(ssh-keygen -F "${host}" -f "${file}" 2>/dev/null)
+done
+
+# A shipped host that offers a key none of its published ones is, or any host whose saved key changed
+[[ "${changed}" == 1 || ( "${shipped}" == 1 && "${offers}" == 1 ) ]] || exit 0
+
+# The name comes from a command line or a repository's address: only what a host name holds is shown
+name="${host//[^a-z0-9.:_\[\]-]/?}"
+name="${name:0:80}"
+export TEXTDOMAIN=amethystora
+# shellcheck source=/dev/null
+source gettext.sh
+if [[ "${shipped}" == 1 ]]; then
+    head="$(eval_gettext "The key \${name} offers is not one it publishes.")"
+    next="$(eval_gettext "Somebody may be between you and \${name}: do not type a password. ame security known-hosts check \${name} says whether the host has changed its key.")"
+else
+    head="$(eval_gettext "The key \${name} offers is not the one you saved.")"
+    next="$(eval_gettext "Somebody may be between you and \${name}, or its owner changed the key: ask them before you go on, and do not type a password.")"
+fi
+printf 'amethystora: %s\namethystora: %s\n' "${head}" "${next}" >&2
+# In the background with nothing of ssh's held, so that it waits for nothing
+if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v notify-send >/dev/null; then
+    notify-send -u critical -a Amethystora -- "${head}" "${next}" </dev/null >/dev/null 2>&1 &
+fi
+exit 0

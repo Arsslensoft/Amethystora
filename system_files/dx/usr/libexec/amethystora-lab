@@ -1,0 +1,1030 @@
+#!/usr/bin/python3 -I
+"""amethystora-lab: the security lab (`ame lab`), on the developer image, as the account, with rootless podman and no group.
+
+    amethystora-lab network [remove]                     the internal network the challenge boxes share: nothing leaves it
+    amethystora-lab box new NAME | enter NAME [--device /dev/ttyACM0] [-- CMD] | add NAME PACKAGE... | list | remove NAME
+    amethystora-lab room new NAME --client C --from DATE --until DATE --targets FILE [--vpn FILE]
+    amethystora-lab room open NAME | enter NAME [-- CMD] | add NAME PACKAGE... | status NAME | list | close NAME | remove NAME
+    amethystora-lab vm DISK|ISO [--keep] [--files FOLDER]
+    amethystora-lab remove                               delete the lab's container images; folders and records stay
+
+An engagement room reaches only the addresses written in its scope, and only until its end date, and nothing inside the room
+can lift either. Its tools run in a container with no network of its own, joined by one cable to a second container that holds
+the rules: the tools container has no way to reach, see or change them. The rules are there before the cable is, so that every
+failure leaves the room with no way out. The scope is kept outside the folder the room can write to.
+
+The lab's container is Kali Linux's official image, pinned by digest; its tools are installed into it and never into this
+system. KALI LINUX ™ is a trademark of OffSec.
+
+AMETHYSTORA_LAB_IMAGE (an image to use as it is), AMETHYSTORA_LAB_UPLINK (the podman network a room's outside is, in place of
+pasta), AMETHYSTORA_LIBEXEC, AMETHYSTORA_LAB_SHARE and AMETHYSTORA_LAB_PODMAN are for the build's tests."""
+
+import base64
+import binascii
+import datetime
+import gettext
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+
+LIBEXEC = os.environ.get("AMETHYSTORA_LIBEXEC", "/usr/libexec")
+SHARE = os.environ.get("AMETHYSTORA_LAB_SHARE", "/usr/share/amethystora/pkg/templates")
+PODMAN = os.environ.get("AMETHYSTORA_LAB_PODMAN", "podman")
+TEMPLATE = "kali-linux"
+NETWORK = "amethystora-lab"
+LABEL = "amethystora.lab"
+IMAGES = "localhost/amethystora-lab"
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"), "amethystora", "lab")
+BOXES = os.path.join(HOME, "Lab", "boxes")
+SAMPLES = os.path.join(HOME, "Lab", "samples")
+ENGAGEMENTS = os.path.join(HOME, "Engagements")
+# A folder holding this file is left out of backups (amethystora-backup): a room's records may hold secrets
+NO_BACKUP = ".amethystora-no-backup"
+
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
+PACKAGE = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,127}$")
+HOSTNAME = re.compile(r"^(?=.{1,253}$)(?=.*[A-Za-z])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+                      r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$")
+DIGEST_REF = re.compile(r"^[a-z0-9.-]+(?:/[a-z0-9._-]+)+@sha256:[0-9a-f]{64}$")
+TARGETS_LIMIT, TARGET_LINES, ADDRESSES_PER_NAME = 65536, 256, 32
+# No wider than this: a scope is a written list, not the internet
+SHORTEST_PREFIX = {4: 16, 6: 48}
+
+# The cable between a room's two containers, from ranges no real network uses
+ROOM_IF, TUNNEL_IF = "ame-room", "ame-wg"
+LINK4 = ("198.18.255.253", "198.18.255.254", 30)
+LINK6 = ("fd5a:11ab:e::1", "fd5a:11ab:e::2", 126)
+FORBIDDEN = [ipaddress.ip_network(n) for n in (
+    "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "240.0.0.0/4", "198.18.255.252/30",
+    "::/128", "::1/128", "fe80::/10", "ff00::/8", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "fd5a:11ab:e::/64")]
+
+# What a room's tools may do in their own network, and nothing that could change a route, a rule or another namespace
+ROOM_CAPS = ("chown", "dac_override", "fowner", "fsetid", "kill", "net_bind_service", "net_raw", "setfcap", "setgid",
+             "setpcap", "setuid", "sys_chroot")
+# A challenge box: the same without raw sockets, and with the debugger's right to trace
+BOX_CAPS = tuple(c for c in ROOM_CAPS if c != "net_raw") + ("sys_ptrace",)
+
+
+class Refused(Exception):
+    def __init__(self, message, code=1):
+        super().__init__(message)
+        self.code = code
+
+
+def say(text=""):
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
+
+
+def clean(text, limit=200):
+    try:
+        out = subprocess.run([os.environ.get("AMETHYSTORA_SECURITY_TEXT", "/usr/libexec/amethystora-security-text"), "--max", str(limit),
+                              "--", str(text)[:4096].replace("\0", " ")], capture_output=True, timeout=10, check=True)
+        return out.stdout.decode("utf-8", "replace").rstrip("\n")
+    except (OSError, subprocess.SubprocessError):
+        return "".join(c if c.isprintable() else " " for c in str(text))[:limit]
+
+
+def confirm(question, yes):
+    if yes:
+        return True
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        say(question)
+        say(_("Nobody is at a terminal to say yes, so this is not done (--yes says it for a script)."))
+        return False
+    try:
+        if shutil.which("gum"):
+            return subprocess.run(["gum", "confirm", "--default=false", question], check=False).returncode == 0
+        return input(question + " [y/N] ").strip().lower().startswith("y")
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
+def run(argv, check=True, capture=True, stdin_text=None, timeout=1800):
+    try:
+        done = subprocess.run(argv, input=stdin_text, capture_output=capture, text=True, timeout=timeout, check=False,
+                              errors="replace")
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Refused(_("%(program)s could not be run: %(why)s") % {"program": argv[0], "why": error}) from None
+    if check and done.returncode != 0:
+        lines = (done.stderr or "").strip().splitlines() if capture else []
+        raise Refused(_("%(program)s failed: %(why)s") % {"program": " ".join(argv[:3]),
+                                                          "why": clean(lines[-1] if lines else done.returncode, 300)})
+    return done
+
+
+def podman(*argv, **kwargs):
+    return run([PODMAN, *argv], **kwargs)
+
+
+def start(*argv):
+    """Starts a container in a scope of its own: what a terminal, an agent or a unit started is stopped as that ends, and a
+    room whose pasta was stopped looks open and reaches nothing"""
+    scope = []
+    if os.path.exists(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "systemd", "private")):
+        scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--"]
+    return run([*scope, PODMAN, *argv])
+
+
+# --- Files --------------------------------------------------------------------------------------------------------------------
+
+def private(folder):
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        raise Refused(_("%s is not a folder of yours.") % folder)
+    return folder
+
+
+def no_backup(folder):
+    path = os.path.join(folder, NO_BACKUP)
+    if not os.path.lexists(path):
+        with open(path, "x", encoding="utf-8") as out:
+            out.write(_("Backups leave this folder out because of this file. Remove it to have the folder backed up.") + "\n")
+
+
+def write_state(path, data):
+    folder = private(os.path.dirname(path))
+    handle, temporary = tempfile.mkstemp(dir=folder, prefix=".state-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(data, out, indent=1)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def state_path(kind, name):
+    if not NAME.match(name):
+        raise Refused(_("A name has lower-case letters, digits and - only, at most 31."), 64)
+    return os.path.join(STATE, kind, name + ".json")
+
+
+def read_state(kind, name):
+    """A missing, truncated or older file is said as such; nothing is guessed from it"""
+    try:
+        with open(state_path(kind, name), encoding="utf-8") as handle:
+            found = json.loads(handle.read(1 << 20))
+        if not isinstance(found, dict) or found.get("version") != 1:
+            raise ValueError("version")
+        found["packages"] = [p for p in found.get("packages", []) if isinstance(p, str) and PACKAGE.match(p)]
+        if kind == "rooms":
+            int(found["from_time"]), int(found["until_time"])
+            found["targets"] = [str(t) for t in found["targets"]]
+        return found
+    except FileNotFoundError:
+        raise Refused(_("There is no %(kind)s called %(name)s.") % {"kind": _("room") if kind == "rooms" else _("box"), "name": name}) from None
+    except (OSError, ValueError, KeyError, TypeError):
+        raise Refused(_("The record of %s cannot be read. Remove it and make it again.") % name) from None
+
+
+def names_of(kind):
+    try:
+        return sorted(f[:-5] for f in os.listdir(os.path.join(STATE, kind)) if f.endswith(".json") and NAME.match(f[:-5]))
+    except OSError:
+        return []
+
+
+# --- The image ----------------------------------------------------------------------------------------------------------------
+
+def template():
+    try:
+        with open(os.path.join(SHARE, TEMPLATE + ".json"), encoding="utf-8") as handle:
+            found = json.load(handle)
+        base = found["base"]
+        repository, digest = base.split("@", 1)
+        if ":" in repository.rsplit("/", 1)[-1]:
+            repository = repository.rsplit(":", 1)[0]
+        reference = f"{repository}@{digest}"
+        if not DIGEST_REF.match(reference):
+            raise ValueError(reference)
+        with open(os.path.join(SHARE, "lab-core.list"), encoding="utf-8") as handle:
+            core = [line.strip() for line in handle if line.strip() and not line.lstrip().startswith("#")]
+        if not core or not all(PACKAGE.match(p) for p in core):
+            raise ValueError("core")
+        return reference, core
+    except (OSError, ValueError, KeyError):
+        raise Refused(_("The lab's template cannot be read.")) from None
+
+
+def exists(image):
+    return podman("image", "exists", image, check=False).returncode == 0
+
+
+def tag(*parts):
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+
+def build(tag_name, base, packages):
+    """An image of BASE with PACKAGES. Nothing from any box or room goes into it: only the pinned image and the mirrors"""
+    with tempfile.TemporaryDirectory(dir=private(STATE), prefix="build-") as context:
+        # The names are arguments of the shell, never part of its text. Then the capabilities written on programs go: a room
+        # and a box run them as root, which has what the container was given, and a program that asks for more than that (nmap
+        # asks for the network's administration) would not start at all
+        command = ["sh", "-c", 'apt-get update && apt-get install -y --no-install-recommends "$@" && apt-get clean '
+                   "&& rm -rf /var/lib/apt/lists/* && getcap -r /usr /opt 2>/dev/null | cut -d' ' -f1 | xargs -r -n1 setcap -r",
+                   "sh", *packages]
+        recipe = os.path.join(context, "Containerfile")
+        with open(recipe, "w", encoding="utf-8") as out:
+            out.write(f"FROM {base}\nENV DEBIAN_FRONTEND=noninteractive\nRUN {json.dumps(command)}\nLABEL {LABEL}.image=1\n")
+        podman("build", "--pull=never", "--file", recipe, "--tag", tag_name, context, capture=False, timeout=7200)
+
+
+def lab_image(extra, yes):
+    """The image a box or a room runs: Kali Linux with the core tools, and EXTRA on top of it"""
+    if os.environ.get("AMETHYSTORA_LAB_IMAGE"):
+        return os.environ["AMETHYSTORA_LAB_IMAGE"]
+    base, core = template()
+    core_image = f"{IMAGES}:core-{tag(base, *sorted(core))}"
+    if not exists(core_image):
+        fetch = os.path.join(LIBEXEC, "amethystora-fetch")
+        if not os.access(fetch, os.X_OK):
+            raise Refused(_("The lab's image is fetched by amethystora-fetch, which is not on this system yet."))
+        say(_("The lab runs Kali Linux's official image. KALI LINUX ™ is a trademark of OffSec."))
+        done = run([fetch, "container", TEMPLATE], check=False, capture=False)
+        if done.returncode != 0:
+            raise Refused(_("Kali Linux was not fetched."), 3 if done.returncode == 3 else 1)
+        reference = run([fetch, "--path", TEMPLATE], check=False).stdout.strip()
+        if reference != base:
+            raise Refused(_("The image fetched is not the one the lab's template pins."))
+        if not confirm(_("Install the lab's tools in it now? About 2 GB of disk, downloaded from Kali Linux's package mirrors."), yes):
+            raise Refused(_("The tools were not installed."), 3)
+        build(core_image, base, core)
+    if not extra:
+        return core_image
+    image = f"{IMAGES}:with-{tag(core_image, *sorted(extra))}"
+    if not exists(image):
+        if not confirm(_("Download %s from Kali Linux's package mirrors and add it?") % ", ".join(sorted(extra)), yes):
+            raise Refused(_("Nothing was added."), 3)
+        build(image, core_image, sorted(extra))
+    return image
+
+
+# --- Containers ----------------------------------------------------------------------------------------------------------------
+
+def inspect(container):
+    """A container of the lab's own, or None; one of that name that is not the lab's stops everything"""
+    done = podman("container", "inspect", container, check=False)
+    if done.returncode != 0:
+        return None
+    try:
+        found = json.loads(done.stdout)[0]
+        labels = found["Config"].get("Labels") or {}
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise Refused(_("podman's answer could not be read.")) from None
+    if LABEL not in labels:
+        raise Refused(_("A container called %s is there and the lab did not make it. Rename or remove it first.") % container)
+    return found
+
+
+def drop(container):
+    if inspect(container) is not None:
+        podman("rm", "--force", "--time", "1", container, timeout=120)
+
+
+def running(found):
+    return bool(found and found["State"].get("Running"))
+
+
+def common_run(name, kind):
+    return ["run", "--detach", "--name", name, "--label", f"{LABEL}={kind}", "--pull=never", "--http-proxy=false",
+            "--cap-drop=all", "--security-opt=no-new-privileges", "--restart=no"]
+
+
+def execute(container, command):
+    """Hands the terminal to a shell inside"""
+    flags = ["--interactive"] + (["--tty"] if sys.stdin.isatty() and sys.stdout.isatty() else [])
+    return subprocess.run([PODMAN, "exec", *flags, "--workdir", "/room" if container.startswith(room_name("")) else "/box", container,
+                           *(command or ["bash"])], check=False).returncode
+
+
+# --- The network and the boxes --------------------------------------------------------------------------------------------------
+
+def network():
+    """The boxes' network: internal, with no name server, so that nothing leaves it. Refused if it is anything else"""
+    done = podman("network", "inspect", NETWORK, check=False)
+    if done.returncode != 0:
+        podman("network", "create", "--internal", "--disable-dns", "--label", f"{LABEL}=network", NETWORK)
+        done = podman("network", "inspect", NETWORK)
+    try:
+        internal = json.loads(done.stdout)[0]["internal"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        internal = False
+    if internal is not True:
+        raise Refused(_("A network called %s is there and it is not internal, so the lab does not use it. Remove it: podman network rm %s")
+                      % (NETWORK, NETWORK))
+
+
+def box_name(name):
+    return f"amethystora-lab-box-{name}"
+
+
+def samples_folder():
+    if not os.path.isdir(SAMPLES):
+        private(os.path.join(HOME, "Lab"))
+        private(SAMPLES)
+        no_backup(SAMPLES)
+        say(_("Samples can go in %s, which backups leave out. The virus scans act on a sample they know: keep one in an archive with a password, and open it only inside the lab.") % SAMPLES)
+
+
+def box_start(state, name, yes):
+    image = lab_image(state["packages"], yes)
+    network()
+    private(os.path.join(HOME, "Lab"))
+    folder = private(os.path.join(private(BOXES), name))
+    drop(box_name(name))
+    argv = common_run(box_name(name), "box") + [f"--network={NETWORK}", "--dns=none", "--hostname=box", "--volume", f"{folder}:/box:Z"]
+    argv += [f"--cap-add={cap}" for cap in BOX_CAPS]
+    start(*argv, image, "sleep", "infinity")
+
+
+def serial_device(text):
+    """A serial port of a board or a tool the person plugged in, and nothing else of /dev"""
+    path = os.path.realpath(text)
+    if not re.fullmatch(r"/dev/tty(?:ACM|USB)\d{1,3}", path) or not os.path.exists(path):
+        raise Refused(_("%s is not a serial port (/dev/ttyACM0, /dev/ttyUSB0).") % clean(text))
+    if not os.access(path, os.R_OK | os.W_OK):
+        raise Refused(_("%s cannot be opened by you. For a lab device: ame system lab-devices on") % path)
+    return path
+
+
+def box_with_device(state, name, device, command, yes):
+    """One run with a serial port passed in, in a container of its own that goes when it ends. SELinux keeps it confined,
+    in the domain made for containers that are given devices"""
+    image = lab_image(state["packages"], yes)
+    network()
+    folder = os.path.join(BOXES, name)
+    container = f"amethystora-lab-device-{name}"
+    drop(container)
+    flags = ["--interactive"] + (["--tty"] if sys.stdin.isatty() and sys.stdout.isatty() else [])
+    argv = ["run", "--rm", *flags, "--name", container, "--label", f"{LABEL}=box", "--pull=never", "--http-proxy=false",
+            "--cap-drop=all", "--security-opt=no-new-privileges", "--security-opt=label=type:container_device_t",
+            f"--network={NETWORK}", "--dns=none", "--hostname=box", "--volume", f"{folder}:/box:Z", "--device", device,
+            "--workdir", "/box", *(f"--cap-add={cap}" for cap in BOX_CAPS), image, *(command or ["bash"])]
+    return subprocess.run([PODMAN, *argv], check=False).returncode
+
+
+def box(args, yes):
+    verb = args[0] if args else "list"
+    if verb == "list":
+        for name in names_of("boxes"):
+            say("%-31s %s" % (name, _("running") if running(inspect(box_name(name))) else _("stopped")))
+        return 0
+    if len(args) < 2:
+        raise Refused("ame lab box new|enter|add|remove NAME", 64)
+    name, rest = args[1], args[2:]
+    path = state_path("boxes", name)
+    if verb == "new":
+        if os.path.exists(path):
+            raise Refused(_("There is a box called %s already.") % name)
+        state = {"version": 1, "packages": []}
+        box_start(state, name, yes)
+        write_state(path, state)
+        samples_folder()
+        say(_("Made the box %(name)s. Its folder is %(folder)s, seen as /box inside. It reaches no network. Enter it: ame lab box enter %(name)s")
+            % {"name": name, "folder": os.path.join(BOXES, name)})
+        return 0
+    state = read_state("boxes", name)
+    if verb == "enter":
+        device = None
+        if rest[:1] == ["--device"]:
+            if len(rest) < 2:
+                raise Refused(_("--device needs a serial port, such as /dev/ttyACM0."), 64)
+            device, rest = serial_device(rest[1]), rest[2:]
+        command = rest[1:] if rest[:1] == ["--"] else rest
+        if device:
+            return box_with_device(state, name, device, command, yes)
+        network()
+        found = inspect(box_name(name))
+        if found is None:
+            box_start(state, name, yes)
+        elif not running(found):
+            podman("start", box_name(name))
+        return execute(box_name(name), command)
+    if verb == "add":
+        state["packages"] = add_packages(state["packages"], rest)
+        say(_("The box is made again with them: what is in %s stays, anything else changed inside it is reset.") % "/box")
+        box_start(state, name, yes)
+        write_state(path, state)
+        return 0
+    if verb == "remove":
+        folder = os.path.join(BOXES, name)
+        if not confirm(_("Delete the box %(name)s and everything in %(folder)s?") % {"name": name, "folder": folder}, yes):
+            return 3
+        drop(box_name(name))
+        remove_tree(folder)
+        os.unlink(path)
+        return 0
+    raise Refused("ame lab box new|enter|add|list|remove", 64)
+
+
+def remove_tree(folder):
+    if not os.path.isdir(folder) or os.path.islink(folder):
+        return
+    shutil.rmtree(folder, ignore_errors=True)
+    if os.path.exists(folder):
+        # Files made inside the container by another account of its own belong to a subordinate id
+        podman("unshare", "rm", "-rf", "--", folder, check=False)
+    if os.path.exists(folder):
+        raise Refused(_("%s could not be deleted.") % folder)
+
+
+def add_packages(have, wanted):
+    if not wanted:
+        raise Refused(_("Name the packages to add."), 64)
+    bad = [p for p in wanted if not PACKAGE.match(p)]
+    if bad:
+        raise Refused(_("Not a package's name: %s") % clean(bad[0]), 64)
+    return sorted(set(have) | set(wanted))[:200]
+
+
+# --- The scope ----------------------------------------------------------------------------------------------------------------
+
+def forbidden(net):
+    return any(net.version == other.version and net.overlaps(other) for other in FORBIDDEN)
+
+
+def target_network(text):
+    """The network one written line is, or None when it is a name"""
+    if "%" in text:
+        raise Refused(_("Not an address: %s") % clean(text))
+    try:
+        net = ipaddress.ip_network(text, strict=True)
+    except ValueError:
+        if "/" in text:
+            raise Refused(_("%s is not a network: write its first address, such as 10.0.0.0/24.") % clean(text)) from None
+        if not HOSTNAME.match(text):
+            raise Refused(_("Not an address or a name: %s") % clean(text)) from None
+        return None
+    if net.prefixlen < SHORTEST_PREFIX[net.version]:
+        raise Refused(_("%(target)s is too wide: at most a /%(prefix)d.") % {"target": text, "prefix": SHORTEST_PREFIX[net.version]})
+    if forbidden(net):
+        raise Refused(_("%s is this computer's own, local or special addresses, which a room never reaches.") % text)
+    return net
+
+
+def read_targets(path):
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(TARGETS_LIMIT + 1)
+    except OSError:
+        raise Refused(_("The targets file could not be read.")) from None
+    if len(data) > TARGETS_LIMIT:
+        raise Refused(_("The targets file is too large."))
+    try:
+        lines = data.decode("ascii").splitlines()
+    except UnicodeDecodeError:
+        raise Refused(_("The targets file holds something that is not plain text.")) from None
+    targets = []
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        target_network(line)
+        if line not in targets:
+            targets.append(line)
+    if not targets or len(targets) > TARGET_LINES:
+        raise Refused(_("The targets file names between 1 and %d addresses, networks or names.") % TARGET_LINES)
+    return targets
+
+
+def resolve(name):
+    try:
+        answers = socket.getaddrinfo(name, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        raise Refused(_("%s could not be looked up.") % name) from None
+    found = []
+    for family, _type, _proto, _canon, address in answers:
+        if family in (socket.AF_INET, socket.AF_INET6):
+            value = ipaddress.ip_address(address[0].split("%")[0])
+            if value not in found:
+                found.append(value)
+    if not found:
+        raise Refused(_("%s has no address.") % name)
+    if any(forbidden(ipaddress.ip_network(value)) for value in found):
+        raise Refused(_("%s answers with a local or special address, so the room is not opened.") % name)
+    return found[:ADDRESSES_PER_NAME]
+
+
+def resolve_scope(targets):
+    """(networks by version, the names' addresses) as the room will hold them now"""
+    nets, names = {4: [], 6: []}, []
+    for target in targets:
+        net = target_network(target)
+        if net is not None:
+            nets[net.version].append(net)
+            continue
+        host = target.rstrip(".")
+        addresses = resolve(host)
+        names.append((host, addresses))
+        for address in addresses:
+            nets[address.version].append(ipaddress.ip_network(address))
+    return {version: list(ipaddress.collapse_addresses(found)) for version, found in nets.items()}, names
+
+
+# --- WireGuard ------------------------------------------------------------------------------------------------------------------
+
+def vpn_config(path):
+    """The keys a WireGuard file needs to bring its tunnel up, and nothing that would run a command (PostUp and the like)"""
+    try:
+        with open(path, "rb") as handle:
+            text = handle.read(8193)
+        if len(text) > 8192:
+            raise ValueError
+        text = text.decode("ascii")
+    except (OSError, ValueError):
+        raise Refused(_("The VPN file could not be read.")) from None
+    section, found, peers = None, {}, 0
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("["):
+            section = line.strip("[]").lower()
+            peers += section == "peer"
+            continue
+        key, sep, value = line.partition("=")
+        if sep:
+            found[(section, key.strip().lower())] = value.strip()
+    key = re.compile(r"^[A-Za-z0-9+/]{43}=$")
+    try:
+        if peers != 1:
+            raise ValueError
+        private_key, public_key = found[("interface", "privatekey")], found[("peer", "publickey")]
+        preshared = found.get(("peer", "presharedkey"))
+        if not all(key.match(k) for k in (private_key, public_key) + ((preshared,) if preshared else ())):
+            raise ValueError
+        addresses = [ipaddress.ip_interface(a.strip()) for a in found[("interface", "address")].split(",")]
+        host, _sep, port = found[("peer", "endpoint")].rpartition(":")
+        host = host.strip("[]")
+        if not 0 < int(port) < 65536 or not (HOSTNAME.match(host) or ipaddress.ip_address(host)):
+            raise ValueError
+        mtu = int(found.get(("interface", "mtu"), "1420"))
+        keepalive = int(found.get(("peer", "persistentkeepalive"), "25"))
+        if not 576 <= mtu <= 65535 or not 0 <= keepalive <= 65535:
+            raise ValueError
+    except (KeyError, ValueError, binascii.Error):
+        raise Refused(_("The VPN file is not a WireGuard file with one [Interface] and one [Peer].")) from None
+    return {"private": private_key, "public": public_key, "preshared": preshared, "addresses": addresses,
+            "host": host, "port": int(port), "mtu": mtu, "keepalive": keepalive}
+
+
+def wireguard_file(vpn, endpoint, nets):
+    """What `wg setconf` is given: the tunnel carries the scope and nothing else, whatever the file said it carries"""
+    allowed = ", ".join(str(n) for n in nets[4] + nets[6])
+    shown = f"[{endpoint}]" if endpoint.version == 6 else str(endpoint)
+    lines = ["[Interface]", f"PrivateKey = {vpn['private']}", "[Peer]", f"PublicKey = {vpn['public']}",
+             f"AllowedIPs = {allowed}", f"Endpoint = {shown}:{vpn['port']}", f"PersistentKeepalive = {vpn['keepalive']}"]
+    if vpn["preshared"]:
+        lines.append(f"PresharedKey = {vpn['preshared']}")
+    return "\n".join(lines) + "\n"
+
+
+# --- The rules ----------------------------------------------------------------------------------------------------------------
+
+def rules(nets, since, until, tunnel=None):
+    """The gate's whole table. TUNNEL is (endpoint address, port) when the room leaves through a VPN"""
+    out = f'oifname "{TUNNEL_IF}"' if tunnel else f'oifname != "{ROOM_IF}"'
+    back = f'iifname "{TUNNEL_IF}"' if tunnel else f'iifname != "{ROOM_IF}"'
+    sets, accepts = [], []
+    for version, family, kind in ((4, "ip", "ipv4_addr"), (6, "ip6", "ipv6_addr")):
+        elements = ", ".join(str(n) for n in nets[version])
+        sets.append(f"\tset scope{version} {{ type {kind}; flags interval;" + (f" elements = {{ {elements} }};" if elements else "") + " }")
+        accepts.append(f'\t\tiifname "{ROOM_IF}" {out} {family} daddr @scope{version} accept')
+        accepts.append(f'\t\t{back} oifname "{ROOM_IF}" {family} saddr @scope{version} ct state established,related accept')
+    # Errors about a connection that was let through, from a router on the way
+    accepts.append(f'\t\t{back} oifname "{ROOM_IF}" meta l4proto {{ icmp, ipv6-icmp }} ct state related accept')
+    endpoint = ""
+    if tunnel:
+        address, port = tunnel
+        family = "ip" if address.version == 4 else "ip6"
+        endpoint = f"\t\tmeta time >= {since} meta time < {until} {family} daddr {address} udp dport {port} accept\n"
+    nd = "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept"
+    return "\n".join([
+        "table inet amethystora_room {", *sets,
+        "\tchain input {", "\t\ttype filter hook input priority filter; policy drop;",
+        '\t\tiifname "lo" accept', f"\t\t{nd}", f'\t\tiifname != "{ROOM_IF}" ct state established,related accept', "\t}",
+        "\tchain output {", "\t\ttype filter hook output priority filter; policy drop;",
+        '\t\toifname "lo" accept', f"\t\t{nd}", f'\t\toifname "{ROOM_IF}" meta l4proto {{ icmp, ipv6-icmp }} ct state related accept',
+        endpoint + "\t}",
+        "\tchain forward {", "\t\ttype filter hook forward priority filter; policy drop;",
+        # The dates first: after the end, nothing passes, however old the connection
+        f"\t\tmeta time < {since} drop", f"\t\tmeta time >= {until} drop", "\t\tct state invalid drop", *accepts, "\t}",
+        "\tchain nat {", "\t\ttype nat hook postrouting priority srcnat; policy accept;",
+        f'\t\toifname != "{ROOM_IF}" masquerade', "\t}", "}", ""])
+
+
+# --- A room's two containers ------------------------------------------------------------------------------------------------------
+
+def gate_name(name):
+    # Not under the rooms' own prefix: a room called NAME-gate would be taken for this one's
+    return f"amethystora-lab-gate-{name}"
+
+
+def room_name(name):
+    return f"amethystora-lab-room-{name}"
+
+
+def netns(container):
+    found = inspect(container)
+    if not running(found):
+        raise Refused(_("The room's container did not stay up."))
+    path = found["NetworkSettings"].get("SandboxKey") or f"/proc/{int(found['State']['Pid'])}/ns/net"
+    if not path.startswith(("/run/", "/proc/")):
+        raise Refused(_("podman's answer could not be read."))
+    return path, found["Id"], found["State"]["Pid"]
+
+
+def inside(path, *argv, **kwargs):
+    """A program of this system, run as the account's own namespace owner inside a container's network"""
+    return run([PODMAN, "unshare", "nsenter", f"--net={path}", "--", *argv], **kwargs)
+
+
+def gate_holds(name):
+    """The room's rules are there and drop by default: the one thing that must be true before anything enters it"""
+    found = inspect(gate_name(name))
+    if not running(found):
+        return False
+    path = netns(gate_name(name))[0]
+    done = inside(path, "nft", "-j", "list", "table", "inet", "amethystora_room", check=False)
+    if done.returncode != 0:
+        return False
+    try:
+        chains = {o["chain"]["name"]: o["chain"].get("policy") for o in json.loads(done.stdout)["nftables"] if "chain" in o}
+    except (ValueError, KeyError, TypeError):
+        return False
+    return all(chains.get(c) == "drop" for c in ("input", "output", "forward"))
+
+
+def gate_has_uplink(name):
+    """The gate still has a way out: pasta takes its interface, and the routes over it, with it when it ends"""
+    path = netns(gate_name(name))[0]
+    for flag in ("-4", "-6"):
+        done = inside(path, "ip", flag, "-j", "route", "show", check=False)
+        try:
+            if any(route["dev"] not in (ROOM_IF, TUNNEL_IF) for route in json.loads(done.stdout or "[]")):
+                return True
+        except (ValueError, KeyError, TypeError):
+            return False
+    return False
+
+
+def close_room(name):
+    drop(room_name(name))
+    drop(gate_name(name))
+
+
+def open_room(name, state, yes):
+    now = int(time.time())
+    if now >= state["until_time"]:
+        raise Refused(_("The engagement ended on %s, so the room stays closed.") % state["until"])
+    nets, names = resolve_scope(state["targets"])
+    vpn = vpn_config(state["vpn"]) if state.get("vpn") else None
+    say(_("The room %(name)s reaches only these, from %(from)s to %(until)s (both days included):")
+        % {"name": name, "from": state["from"], "until": state["until"]})
+    for version in (4, 6):
+        for net in nets[version]:
+            say(f"  {net}")
+    for host, addresses in names:
+        say(_("  %(name)s is %(addresses)s (looked up now; if it moves, open the room again)")
+            % {"name": host, "addresses": ", ".join(str(a) for a in addresses)})
+    if now < state["from_time"]:
+        say(_("It is not %s yet: until then the room reaches nothing.") % state["from"])
+    if vpn:
+        say(_("Only through the VPN: %s") % clean(f"{vpn['host']}:{vpn['port']}"))
+    if not confirm(_("Is this the scope you were given in writing?"), yes):
+        return 3
+    tunnel = None
+    if vpn:
+        try:
+            endpoint = ipaddress.ip_address(vpn["host"])
+        except ValueError:
+            endpoint = resolve(vpn["host"])[0]
+        tunnel = (endpoint, vpn["port"])
+    image = lab_image(state["packages"], yes)
+    work = private(os.path.join(private(os.path.join(ENGAGEMENTS, name)), "work"))
+    close_room(name)
+    try:
+        uplink = os.environ.get("AMETHYSTORA_LAB_UPLINK") or "pasta:-t,none,-u,none,-T,none,-U,none,--no-map-gw"
+        gate = common_run(gate_name(name), "gate") + [
+            f"--network={uplink}", "--dns=none", "--read-only", "--hostname=gate", "--sysctl=net.ipv4.ip_forward=1",
+            "--sysctl=net.ipv6.conf.all.forwarding=1"]
+        start(*gate, image, "sleep", "infinity")
+        gate_ns, gate_id, gate_pid = netns(gate_name(name))
+        # The rules first, then the cable: a failure anywhere leaves no way out
+        inside(gate_ns, "nft", "-f", "-", stdin_text=rules(nets, state["from_time"], state["until_time"], tunnel))
+        # No name server of this computer's is told to the room: it knows the scope's names, and asks what it is told to
+        tools = common_run(room_name(name), "room") + [
+            "--network=none", "--volume=/dev/null:/etc/resolv.conf:ro", "--hostname=room", "--volume", f"{work}:/room:Z"]
+        tools += [f"--cap-add={cap}" for cap in ROOM_CAPS]
+        tools += [f"--add-host={host}:{address}" for host, addresses in names for address in addresses]
+        start(*tools, image, "sleep", "infinity")
+        room_ns, _room_id, _room_pid = netns(room_name(name))
+        with_v6 = bool(nets[6])
+        inside(gate_ns, "ip", "link", "add", ROOM_IF, "type", "veth", "peer", "name", "eth0", "netns", room_ns)
+        inside(gate_ns, "sysctl", "-qw", f"net.ipv6.conf.{ROOM_IF}.accept_ra=0", f"net.ipv6.conf.{ROOM_IF}.accept_redirects=0",
+               f"net.ipv4.conf.{ROOM_IF}.accept_redirects=0", f"net.ipv4.conf.{ROOM_IF}.accept_source_route=0")
+        for side, path, dev, own, other in (("gate", gate_ns, ROOM_IF, LINK4[0], None), ("room", room_ns, "eth0", LINK4[1], LINK4[0])):
+            inside(path, "ip", "address", "add", f"{own}/{LINK4[2]}", "dev", dev)
+            if with_v6:
+                inside(path, "ip", "-6", "address", "add", f"{LINK6[0] if side == 'gate' else LINK6[1]}/{LINK6[2]}", "dev", dev, "nodad")
+            inside(path, "ip", "link", "set", dev, "up")
+            if other:
+                inside(path, "ip", "route", "add", "default", "via", other)
+                if with_v6:
+                    inside(path, "ip", "-6", "route", "add", "default", "via", LINK6[0])
+        if vpn:
+            tunnel_up(gate_ns, vpn, tunnel[0], nets)
+        if not gate_holds(name):
+            raise Refused(_("The room's rules did not hold, so it was closed."))
+        after = inspect(gate_name(name))
+        if not after or after["Id"] != gate_id or after["State"]["Pid"] != gate_pid:
+            raise Refused(_("The room's gate was replaced while it was opened, so it was closed."))
+    except BaseException:
+        close_room(name)
+        raise
+    say(_("The room is open. Enter it: ame lab room enter %s") % name)
+    return 0
+
+
+def tunnel_up(gate_ns, vpn, endpoint, nets):
+    """WireGuard in the gate: its packets leave by the gate's uplink, and the scope's only way is through it. The keys
+    reach wg on its standard input, never a file or a command line"""
+    inside(gate_ns, "ip", "link", "add", TUNNEL_IF, "type", "wireguard")
+    inside(gate_ns, "wg", "setconf", TUNNEL_IF, "/dev/stdin", stdin_text=wireguard_file(vpn, endpoint, nets))
+    for address in vpn["addresses"]:
+        inside(gate_ns, "ip", "address", "add", str(address), "dev", TUNNEL_IF)
+    inside(gate_ns, "ip", "link", "set", TUNNEL_IF, "mtu", str(vpn["mtu"]), "up")
+    # Loose, or an answer from the tunnel would be dropped for not arriving the way the gate itself would send to it
+    inside(gate_ns, "sysctl", "-qw", "net.ipv4.conf.all.rp_filter=0", f"net.ipv4.conf.{TUNNEL_IF}.rp_filter=2")
+    # A routing table of the room's own traffic: the gate's packets to the VPN server keep their way out, even when the
+    # server's address or the gate's network is in the scope
+    for version, flag in ((4, "-4"), (6, "-6")):
+        if not nets[version]:
+            continue
+        inside(gate_ns, "ip", flag, "rule", "add", "iif", ROOM_IF, "lookup", "100")
+        for net in nets[version]:
+            inside(gate_ns, "ip", flag, "route", "add", str(net), "dev", TUNNEL_IF, "table", "100")
+
+
+def date(text):
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise ValueError
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        raise Refused(_("A date is written YYYY-MM-DD."), 64) from None
+
+
+def midnight(day):
+    """The moment a day begins, here"""
+    return int(time.mktime(day.timetuple()))
+
+
+def options_of(args, known):
+    found = {}
+    while args:
+        if args[0] not in known or len(args) < 2:
+            raise Refused(_("Unknown option: %s") % clean(args[0]), 64)
+        found[args[0]] = args[1]
+        args = args[2:]
+    return found
+
+
+def room_new(name, args):
+    path = state_path("rooms", name)
+    if os.path.exists(path):
+        raise Refused(_("There is a room called %s already.") % name)
+    options = options_of(args, ("--client", "--from", "--until", "--targets", "--vpn"))
+    missing = [o for o in ("--client", "--from", "--until", "--targets") if o not in options]
+    if missing:
+        raise Refused(_("An engagement room needs: %s") % " ".join(missing), 64)
+    since, until = date(options["--from"]), date(options["--until"])
+    if until < since or until < datetime.date.today():
+        raise Refused(_("The end date is before the start, or has passed."))
+    client = clean(options["--client"], 100).strip()
+    if not client:
+        raise Refused(_("Name the client."), 64)
+    targets = read_targets(options["--targets"])
+    vpn = os.path.abspath(options["--vpn"]) if "--vpn" in options else None
+    if vpn:
+        vpn_config(vpn)
+    folder = os.path.join(ENGAGEMENTS, name)
+    if os.path.isdir(folder) and os.listdir(folder):
+        raise Refused(_("%s is there already and not empty.") % folder)
+    private(ENGAGEMENTS)
+    private(folder)
+    private(os.path.join(folder, "work"))
+    no_backup(folder)
+    state = {"version": 1, "client": client, "from": since.isoformat(), "until": until.isoformat(),
+             "from_time": midnight(since), "until_time": midnight(until + datetime.timedelta(days=1)),
+             "targets": targets, "vpn": vpn, "packages": []}
+    private(STATE)
+    no_backup(STATE)
+    write_state(path, state)
+    with open(os.path.join(folder, "scope.md"), "w", encoding="utf-8") as out:
+        out.write("# Scope\n\nClient: %s\nFrom %s to %s, both days included.\n\nTargets:\n%s\n\n"
+                  % (client, state["from"], state["until"], "".join(f"- {t}\n" for t in targets)))
+        out.write("The room holds this list in the lab's own record, not this file: changing this file changes nothing.\n")
+    with open(os.path.join(folder, "notes.md"), "a", encoding="utf-8") as out:
+        out.write(f"# Notes: {name}\n\n")
+    say(_("Made the room %(name)s. Its folder is %(folder)s; %(work)s is /room inside it.")
+        % {"name": name, "folder": folder, "work": os.path.join(folder, "work")})
+    say(_("Open it: ame lab room open %s") % name)
+    return 0
+
+
+def room_line(name):
+    try:
+        state = read_state("rooms", name)
+    except Refused as refused:
+        return f"{name:<31} {refused}"
+    if time.time() >= state["until_time"]:
+        word = _("ended")
+    else:
+        word = _("open") if running(inspect(room_name(name))) and gate_holds(name) else _("closed")
+    return "%-31s %-8s %s .. %s  %s" % (name, word, state["from"], state["until"], state["client"])
+
+
+def room(args, yes):
+    verb = args[0] if args else "list"
+    if verb == "list":
+        for name in names_of("rooms"):
+            say(room_line(name))
+        return 0
+    if len(args) < 2:
+        raise Refused("ame lab room new|open|enter|add|status|close|remove NAME", 64)
+    name, rest = args[1], args[2:]
+    path = state_path("rooms", name)
+    if verb == "new":
+        return room_new(name, rest)
+    if verb == "close":
+        read_state("rooms", name)
+        close_room(name)
+        say(_("Closed. The folder and the record stay."))
+        return 0
+    if verb == "remove":
+        if os.path.exists(path):
+            close_room(name)
+            os.unlink(path)
+        else:
+            raise Refused(_("There is no %(kind)s called %(name)s.") % {"kind": _("room"), "name": name})
+        say(_("Removed the room. Its folder, with your notes and records, stays: %s") % os.path.join(ENGAGEMENTS, name))
+        return 0
+    state = read_state("rooms", name)
+    if verb == "open":
+        return open_room(name, state, yes)
+    if verb == "status":
+        say(room_line(name))
+        for target in state["targets"]:
+            say(f"  {target}")
+        if state.get("vpn"):
+            say(_("Only through the VPN of %s") % clean(state["vpn"]))
+        return 0
+    if verb == "enter":
+        # Every time: the rules are there and so is the way out, or nothing is run in it
+        if not (running(inspect(room_name(name))) and gate_holds(name) and gate_has_uplink(name)):
+            code = open_room(name, state, yes)
+            if code:
+                return code
+        if time.time() >= state["until_time"]:
+            say(_("The engagement ended on %s: the room reaches nothing now.") % state["until"])
+        return execute(room_name(name), rest[1:] if rest[:1] == ["--"] else rest)
+    if verb == "add":
+        state["packages"] = add_packages(state["packages"], rest)
+        lab_image(state["packages"], yes)
+        write_state(path, state)
+        if running(inspect(room_name(name))):
+            say(_("The room is opened again with them: what is in /room stays, anything else changed inside it is reset."))
+            return open_room(name, state, yes)
+        return 0
+    raise Refused("ame lab room new|open|enter|add|status|list|close|remove", 64)
+
+
+# --- A virtual machine with no network ---------------------------------------------------------------------------------------------
+
+def vm(args, yes):
+    helper = os.path.join(LIBEXEC, "amethystora-dev-vm")
+    keep = "--keep" in args
+    args = [a for a in args if a != "--keep"]
+    files = None
+    if "--files" in args:
+        at = args.index("--files")
+        if at + 1 >= len(args):
+            raise Refused(_("--files needs a folder."), 64)
+        files = os.path.abspath(args[at + 1])
+        args = args[:at] + args[at + 2:]
+    if len(args) != 1 or args[0].startswith("-"):
+        raise Refused("ame lab vm DISK|ISO [--keep] [--files FOLDER]", 64)
+    disk = os.path.realpath(args[0])
+    if not os.path.isfile(disk):
+        raise Refused(_("%s is not a file.") % clean(args[0]))
+    if files and not os.path.isdir(files):
+        raise Refused(_("%s is not a folder.") % clean(files))
+    iso = disk.lower().endswith(".iso")
+    if files and iso:
+        raise Refused(_("A machine started from an ISO has no shared folder: put the files on the ISO, or start a disk image."))
+    if not os.access(helper, os.X_OK):
+        raise Refused(_("The virtual machine helper is not on this system yet."))
+    slug = re.sub(r"[^a-z0-9]+", "-", os.path.basename(disk).lower()).strip("-")[:18] or "disk"
+    name = f"lab-{slug}-{hashlib.sha256(disk.encode()).hexdigest()[:6]}"
+    samples_folder()
+    share = ["--share-ro", files] if files else []
+    listed = run([helper, "list", "--json"], check=False).stdout
+    try:
+        there = any(m.get("name") == name for m in json.loads(listed))
+    except (ValueError, AttributeError, TypeError):
+        there = False
+    say(_("The machine has no network card at all."))
+    if not there:
+        source = ["--iso", disk] if iso else ["--disk", disk]
+        run([helper, "new", name, *source, "--no-network", *share], capture=False)
+    try:
+        run([helper, "start", name, "--no-network", *share], capture=False, timeout=None)
+    finally:
+        if not keep:
+            run([helper, "remove", name], check=False, capture=False)
+        else:
+            say(_("Kept. Start it again with the same command and --keep, or delete it: ame dev vm remove %s") % name)
+    return 0
+
+
+# --- The rest ------------------------------------------------------------------------------------------------------------------------
+
+def remove_images(yes):
+    listed = podman("images", "--filter", f"label={LABEL}.image=1", "--format", "{{.Repository}}:{{.Tag}}", check=False).stdout.split()
+    if not listed:
+        say(_("No lab images to delete."))
+        return 0
+    if not confirm(_("Delete the lab's images? Boxes and rooms are made again, and download again, when next used."), yes):
+        return 3
+    for name in names_of("boxes"):
+        drop(box_name(name))
+    for name in names_of("rooms"):
+        close_room(name)
+    for image in listed:
+        if image.startswith(IMAGES + ":"):
+            podman("rmi", image, check=False)
+    return 0
+
+
+USAGE = """ame lab box new|enter|add|list|remove NAME          (enter: --device /dev/ttyACM0 passes a serial port in)
+ame lab room new|open|enter|add|status|list|close|remove NAME
+ame lab vm DISK|ISO [--keep] [--files FOLDER]
+ame lab network [remove]
+ame lab remove"""
+
+
+def main(argv):
+    if os.getuid() == 0 and not os.environ.get("AMETHYSTORA_LAB_ROOT_OK"):
+        print(_("The lab runs as you, never as root."), file=sys.stderr)
+        return 77
+    os.umask(0o077)
+    yes = "--yes" in argv[: argv.index("--") if "--" in argv else len(argv)]
+    cut = argv.index("--") if "--" in argv else len(argv)
+    args = [a for a in argv[:cut] if a != "--yes"] + argv[cut:]
+    try:
+        if not args or args[0] in ("-h", "--help", "help"):
+            say(USAGE)
+            return 0
+        kind, rest = args[0], args[1:]
+        if kind == "box":
+            return box(rest, yes)
+        if kind == "room":
+            return room(rest, yes)
+        if kind == "vm":
+            return vm(rest, yes)
+        if kind == "network" and rest in ([], ["remove"]):
+            if rest:
+                podman("network", "rm", NETWORK)
+            else:
+                network()
+                say(_("The boxes' network is %s: internal, nothing leaves it.") % NETWORK)
+            return 0
+        if kind == "remove" and not rest:
+            return remove_images(yes)
+        print(USAGE, file=sys.stderr)
+        return 64
+    except Refused as refused:
+        print(str(refused), file=sys.stderr)
+        return refused.code
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

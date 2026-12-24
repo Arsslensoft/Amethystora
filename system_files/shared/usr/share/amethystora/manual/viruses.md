@@ -82,7 +82,8 @@ ame security ransomware sizes on       # measure the space they hold; off stops
 ```
 
 **Measure their size…** in Backups turns the measuring on too. It uses btrfs quota groups, which cost a little time
-whenever a snapshot is taken or deleted, and the first count takes a while. Each snapshot's size is what it alone holds,
+whenever a snapshot is taken or deleted, and the first count takes a while. After each new snapshot btrfs counts again in
+the background, and the sizes say they are being measured until it has. Each snapshot's size is what it alone holds,
 which deleting it would free; the total is what all of them hold together, for every account's home folder.
 
 ### Where they are kept

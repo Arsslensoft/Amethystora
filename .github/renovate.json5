@@ -29,6 +29,26 @@
   "separateMajorMinor": false,
 
     customManagers: [
+    // What amethystora-fetch downloads on first use (fetch/*.json). `version` is the very tag a thing is fetched by, so that
+    // one match moves the version, the address and the checksum together; `size`, which Renovate cannot write, is held
+    // to the real one by check-fetch-manifests.yml. The system images of `ame dev vm` have no source Renovate knows:
+    // that workflow says when one is gone. A Homebrew formula follows Homebrew.
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^system_files/(shared|dx)/usr/share/amethystora/fetch/[^/]+\\.json$/'],
+      matchStrings: [
+        '"version": "(?<currentValue>[^"]+)",\\s*"url": "https://github\\.com/(?<depName>[^/"]+/[^/"]+)/releases/download/[^"]+",\\s*"sha256": "(?<currentDigest>[a-f0-9]{64})"',
+      ],
+      datasourceTemplate: 'github-release-attachments',
+    },
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^system_files/(shared|dx)/usr/share/amethystora/fetch/[^/]+\\.json$/'],
+      matchStrings: [
+        '"version": "(?<currentValue>[^"]+)",\\s*"source": "(?<depName>[^"]+)",\\s*(?:"tag": "[^"]+",\\s*)?"digest": "(?<currentDigest>sha256:[a-f0-9]{64})"',
+      ],
+      datasourceTemplate: 'docker',
+    },
     // The base images in image-versions.yml, each pinned by digest under its
     // tag. bump-base-images.yml proposes the same updates daily, verified
     // against Universal Blue's key; whichever is merged first, the other
@@ -58,14 +78,15 @@
       depNameTemplate: 'anchore/syft',
       datasourceTemplate: 'github-release-attachments',
     },
-    // The bootc-image-builder build-iso.yml makes the installer ISO with
+    // The bootc-image-builder build-iso.yml makes the installer ISO with. fetch/bib.json holds the same one for
+    // `ame system try-image` (test-try-image.sh compares them): both follow the same tag, in the one pull request
     {
       customType: 'regex',
       managerFilePatterns: [
-        '/^\\.github/workflows/build-iso\\.yml$/',
+        '/^iso/build-installer-iso\\.sh$/',
       ],
       matchStrings: [
-        'BUILDER: (?<depName>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
+        'BUILDER=(?<depName>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
       ],
       currentValueTemplate: 'latest',
       datasourceTemplate: 'docker',
@@ -187,7 +208,7 @@
     {
       customType: 'regex',
       managerFilePatterns: [
-        '/^system_files/shared/usr/share/amethystora/pkg/(aur/)?templates/[^/]+\\.json$/',
+        '/^system_files/(shared|dx)/usr/share/amethystora/pkg/(aur/)?templates/[^/]+\\.json$/',
       ],
       matchStrings: [
         '"base": "(?<depName>[^":@]+):(?<currentValue>[^"@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"',

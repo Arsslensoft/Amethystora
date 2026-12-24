@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+
+  <vendor>Amethystora</vendor>
+  <vendor_url>https://github.com/arsslensoft/amethystora</vendor_url>
+
+  <!-- The network guard's changes (amethystora-net-guard-apply), for the buttons of its notices and the recipes. pkexec
+       picks the action by the helper's path and its first argument. Leaving a network, or letting a held adapter through,
+       is what the person at the machine can do anyway; saying an attack was expected, or changing what protects a
+       network, asks for an administrator. Nobody away from the machine. -->
+  <action id="org.amethystora.netguard.disconnect">
+    <description>Leave a network the guard warned about</description>
+    <message>Leaving the network requires authentication</message>
+    <icon_name>network-offline</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">disconnect</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.reconnect">
+    <description>Join a network the guard left again</description>
+    <message>Joining the network again requires authentication</message>
+    <icon_name>network-wireless</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">reconnect</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.hold-release">
+    <description>Let a held network adapter through</description>
+    <message>Letting the network adapter through requires authentication</message>
+    <icon_name>network-wired</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hold-release</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.expected">
+    <description>Say that what the network guard saw is expected</description>
+    <message>Allowing what the network guard saw requires authentication. It is not said again for this network.</message>
+    <icon_name>security-medium</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">expected</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.pin">
+    <description>Hold a router's hardware address</description>
+    <message>Holding the router's hardware address requires authentication</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pin</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.unpin">
+    <description>Stop holding a router's hardware address</description>
+    <message>Releasing the router's hardware address requires authentication</message>
+    <icon_name>security-medium</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">unpin</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.protect">
+    <description>Change how a network is protected</description>
+    <message>Changing how a network is protected requires authentication</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">protect</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.vpn-routes">
+    <description>Change which routes may go past a VPN</description>
+    <message>Changing the VPN's routes requires authentication</message>
+    <icon_name>network-vpn</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">vpn-routes</annotate>
+  </action>
+
+  <action id="org.amethystora.netguard.tunnel">
+    <description>Change the VPN's block on everything else</description>
+    <message>Changing the VPN's block requires authentication</message>
+    <icon_name>network-vpn</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-net-guard-apply</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">tunnel</annotate>
+  </action>
+
+</policyconfig>

@@ -1,0 +1,32 @@
+name: Check Code Host Keys
+on:
+  schedule:
+    - cron: "45 6 * * 1" # Mondays
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - system_files/shared/usr/share/amethystora/ssh/known_hosts
+      - build_files/shared/check-code-host-keys.sh
+      - .github/workflows/check-code-host-keys.yml
+
+# The image ships the SSH keys the code hosts publish, so that a first connection to one of them is checked rather than trusted on sight
+# (ame security known-hosts). A host that replaces a key would leave everybody with a refused connection, so this looks weekly whether each
+# shipped key is still on its host's page and fails when one is not. Changing a key is by hand, after reading the host's own word on it.
+
+permissions: {}
+
+jobs:
+  published:
+    name: Still published
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Compare with the hosts' pages
+        run: bash build_files/shared/check-code-host-keys.sh

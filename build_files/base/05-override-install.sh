@@ -7,8 +7,9 @@ set -eoux pipefail
 # shellcheck source=build_files/shared/copr-helpers.sh
 source /ctx/build_files/shared/copr-helpers.sh
 
-# We do not need anything here at all
-rm -rf /usr/src
+# We do not need anything here but the source packages the kernel layer made (03-install-kernel-akmods.sh), which the
+# licence has travel with the image
+find /usr/src -mindepth 1 -maxdepth 1 ! -name amethystora -exec rm -rf {} +
 # Except the licences. Some 120 of Fedora's packages keep their licence, copyright or NOTICE file among
 # their documentation and nowhere else (libX11, pixman, zsh, the Apache NOTICE of httpd and apr), and
 # the MIT, BSD and Apache licences ask for that text to travel with the program. So those files move

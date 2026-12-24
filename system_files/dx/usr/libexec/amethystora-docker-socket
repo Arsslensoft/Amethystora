@@ -1,0 +1,94 @@
+#!/usr/bin/bash
+# Docker's socket in the developer image (ame dev docker). Off as the image ships it: whoever can reach it is as good
+# as root, so it listens only once somebody says so.
+#
+#   amethystora-docker-socket status        on or off (exit 0 when on)
+#   amethystora-docker-socket ask [on|off]  say what it does, ask, and set it with sudo (ame dev docker)
+#   amethystora-docker-socket on|off        (root) enable and start the socket, or disable it and stop it and Docker
+#   amethystora-docker-socket migrate       (root, once at the update: system-setup.hooks.d) on where the docker group
+#                                           has a member, so it goes on working for them, off everywhere else
+set -euo pipefail
+
+SOCKET=docker.socket
+
+usage() {
+    echo "usage: ${0##*/} status | ask [on|off] | on | off | migrate" >&2
+    exit 64
+}
+
+need_root() { [[ "${EUID}" -eq 0 ]] || { echo "Changing Docker's socket needs root." >&2; exit 77; }; }
+
+state() {
+    if systemctl is-enabled --quiet "${SOCKET}" 2>/dev/null; then echo on; else echo off; fi
+}
+
+# Whether anybody is in the docker group, by name or as their first group
+members() {
+    local line gid
+    line="$(getent group docker)" || return 1
+    [[ -n "$(cut -d: -f4 <<<"${line}")" ]] && return 0
+    gid="$(cut -d: -f3 <<<"${line}")"
+    getent passwd | awk -F: -v gid="${gid}" '$4 == gid { found = 1 } END { exit !found }'
+}
+
+case "${1:-}" in
+    status)
+        [[ $# -eq 1 ]] || usage
+        state
+        [[ "$(state)" == on ]]
+        ;;
+    on)
+        [[ $# -eq 1 ]] || usage
+        need_root
+        systemctl enable --now "${SOCKET}"
+        ;;
+    off)
+        [[ $# -eq 1 ]] || usage
+        need_root
+        systemctl disable --now "${SOCKET}"
+        systemctl stop docker.service
+        ;;
+    migrate)
+        [[ $# -eq 1 ]] || usage
+        need_root
+        # A socket the owner masked stays masked, and a Docker somebody enabled to start by itself needs it
+        [[ "$(systemctl is-enabled "${SOCKET}" 2>/dev/null)" != masked* ]] || exit 0
+        systemctl is-enabled --quiet docker.service 2>/dev/null && exit 0
+        if members; then
+            systemctl enable "${SOCKET}"
+            systemctl start --no-block "${SOCKET}"
+        else
+            systemctl disable "${SOCKET}"
+        fi
+        ;;
+    ask)
+        [[ $# -le 2 ]] || usage
+        action="${2:-}"
+        # shellcheck source=/dev/null
+        export TEXTDOMAIN=amethystora && source gettext.sh
+        now="$(state)"
+        echo "$(gettext "Docker's socket is how the docker command and editors reach Docker. Whoever is in the docker group can start a container that mounts the whole system, so it is as good as root: it listens only when you turn it on.")"
+        if [[ -z "${action}" ]]; then
+            if [[ "${now}" == on ]]; then
+                echo "$(gettext "It is on. ame dev docker off turns it off.")"
+            else
+                echo "$(gettext "It is off. ame dev docker on turns it on.")"
+            fi
+            exit 0
+        fi
+        case "${action}" in
+            on)
+                gum confirm "$(gettext "Turn Docker's socket on?")" || exit 0
+                sudo "$0" on
+                echo "$(gettext "On. ame system dx-group docker lets your account use it without sudo.")"
+                ;;
+            off)
+                gum confirm "$(gettext "Turn Docker's socket off? Containers that Docker is running are stopped.")" || exit 0
+                sudo "$0" off
+                echo "$(gettext "Off.")"
+                ;;
+            *) usage ;;
+        esac
+        ;;
+    *) usage ;;
+esac

@@ -326,6 +326,12 @@ impl Mounts {
     }
 }
 
+/// The machine's own time zone, where it has one: podman refuses to start with --tz=local on a machine that nobody gave a zone
+/// (no /etc/localtime), which goes by UTC, as a container does by itself
+fn time_zone(localtime: &Path) -> &'static [&'static str] {
+    if localtime.exists() { &["--tz=local"] } else { &[] }
+}
+
 /// A path as podman's options carry one
 fn text(path: &Path) -> Result<String, String> {
     match path.to_str() {
@@ -422,13 +428,23 @@ const TERMS: &[&str] = &["xterm", "xterm-256color", "screen", "screen-256color",
 /// The container of a launch. Pure but for looking at what is there: nothing is made, no program runs, and `lookup` reads the
 /// caller's environment.
 pub fn boxed(table: &Table, request: &Request, command: &[String], identity: Vec<(String, String)>, lookup: &dyn Fn(&str) -> Option<String>) -> Result<Boxed, String> {
+    boxed_with(table, request, command, identity, lookup, &sandbox::closed::records(&request.home))
+}
+
+/// `recorded` is where the developer image's tools keep what they recorded, traffic with its TLS keys among it: hidden as a
+/// secret is, and made first where it is not there yet, or a first capture made later would appear in a folder that was allowed
+fn boxed_with(
+    table: &Table, request: &Request, command: &[String], identity: Vec<(String, String)>, lookup: &dyn Fn(&str) -> Option<String>, recorded: &[PathBuf],
+) -> Result<Boxed, String> {
     let home = &request.home;
     let place = request.place.as_ref().ok_or("a container needs a place")?;
     let project: &Project = request.project.as_ref().ok_or("a sandbox needs a project")?;
     let paths: &AgentPaths = table.agent(&request.agent)?;
     let mut recipe = Recipe::default();
     let mut mounts = Mounts::default();
-    let secrets = sandbox::hidden_places(table, home);
+    let mut secrets = sandbox::hidden_places(table, home);
+    secrets.extend(recorded.iter().cloned());
+    let mut make: Vec<Make> = Vec::new();
 
     // The project, a worktree's repository, and what was allowed. A secret place is never written, and one inside a folder
     // that was allowed is hidden over it again
@@ -460,8 +476,15 @@ pub fn boxed(table: &Table, request: &Request, command: &[String], identity: Vec
             if given.iter().any(|(shown, kind)| *kind == Kind::Read && secret.starts_with(shown) && shown != path && shown.starts_with(path)) {
                 continue;
             }
-            let Ok(meta) = std::fs::metadata(secret) else { continue };
-            mounts.add(secret, secret, if meta.is_dir() { Kind::HideFolder } else { Kind::HideFile });
+            let folder = match std::fs::metadata(secret) {
+                Ok(meta) => meta.is_dir(),
+                Err(_) if recorded.contains(secret) => {
+                    make.push(Make::Dir(secret.clone()));
+                    true
+                }
+                Err(_) => continue,
+            };
+            mounts.add(secret, secret, if folder { Kind::HideFolder } else { Kind::HideFile });
             recipe.hidden.push(secret.clone());
         }
     }
@@ -477,7 +500,8 @@ pub fn boxed(table: &Table, request: &Request, command: &[String], identity: Vec
             _ => return Err("the project's read-only places could not be worked out, so nothing starts".into()),
         }
     }
-    recipe.make = held.make;
+    recipe.make = make;
+    recipe.make.extend(held.make);
     recipe.watched = held.watched;
 
     // A profile of this computer's, as container_profile.rs works it out
@@ -538,7 +562,8 @@ pub fn boxed(table: &Table, request: &Request, command: &[String], identity: Vec
     push(&["--cap-drop=all", "--security-opt", "no-new-privileges", "--security-opt", &format!("label=type:{TYPE}")]);
     // One plain level, not the pair of categories podman picks at random: the files it makes in the project would carry them
     push(&["--security-opt", "label=level:s0"]);
-    push(&["--hostname", "agent-box", "--tz=local", "--workdir", &text(&request.dir)?]);
+    push(&["--hostname", "agent-box", "--workdir", &text(&request.dir)?]);
+    push(time_zone(Path::new("/etc/localtime")));
 
     // The network
     let ports: Vec<u16> = request.allow.iter().filter_map(|permission| match permission {
@@ -1487,6 +1512,12 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_without_a_time_zone_starts_a_container_all_the_same() {
+        assert_eq!(time_zone(Path::new("/etc/passwd")), ["--tz=local"]);
+        assert!(time_zone(Path::new("/nonexistent/localtime")).is_empty());
+    }
+
+    #[test]
     fn it_starts_from_nothing_and_has_the_project_its_volume_and_what_was_allowed() {
         let home = home("nothing");
         std::fs::create_dir_all(home.join("data")).unwrap();
@@ -1540,6 +1571,23 @@ mod tests {
         let box_ = made(&home, &request(&home, vec![Permission::Write(home.join(".config")), Permission::Show(home.join(".config/gh"))]));
         assert_eq!(mount(&box_, &home.join(".config/gh")), "ro");
         assert_eq!(mount(&made(&home, &request(&home, Vec::new())), &home.join(".ssh")), "none");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn what_the_developer_tools_recorded_is_hidden_even_before_it_is_there() {
+        let home = home("recorded");
+        let recorded = [home.join("Captures"), home.join(".local/state/amethystora/watch-run")];
+        let made = |allow| boxed_with(&table(), &request(&home, allow), &["claude".into()], Vec::new(), &none, &recorded);
+        std::fs::create_dir_all(home.join(".local/state")).unwrap();
+        let box_ = made(vec![Permission::Write(home.join(".local/state"))]).unwrap();
+        assert_eq!(mount(&box_, &recorded[1]), "hidden");
+        assert!(box_.recipe.make.iter().any(|make| matches!(make, Make::Dir(path) if *path == recorded[1])), "made first, so that there is a place to hide");
+        // Not in what was allowed, it is not in the container, and nothing is made
+        assert_eq!(mount(&box_, &recorded[0]), "none");
+        assert!(!box_.recipe.make.iter().any(|make| matches!(make, Make::Dir(path) if *path == recorded[0])));
+        std::fs::create_dir_all(&recorded[0]).unwrap();
+        assert!(made(vec![Permission::Write(recorded[0].clone())]).is_err(), "never writable");
         std::fs::remove_dir_all(&home).unwrap();
     }
 

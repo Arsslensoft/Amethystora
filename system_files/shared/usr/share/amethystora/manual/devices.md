@@ -103,9 +103,10 @@ ame system lab-devices off
 - **Probes:** ST-LINK, J-Link, DAPLink, Black Magic and Raspberry Pi, and the USB port of ESP32 chips.
 - **Serial adapters and boards:** FTDI, CP210x, CH340 and PL2303, Arduino Uno and Leonardo.
 - **Logic analysers:** Saleae and sigrok.
+- **Radio and card tools:** Flipper Zero, Proxmark3, ChameleonUltra and Bus Pirate 5.
 - **Nothing needed:** radios (RTL-SDR, HackRF, Airspy, bladeRF, SDRplay) and many analysers are yours already.
 
-Each is given by its vendor and product, to you and to the apps that may reach devices, never to every account or over
+Each is given by its vendor and product (the Flipper's with its maker's name), to you and to the apps that may reach devices, never to every account or over
 SSH. Keyboards are never given this way, whatever chip they are built on.
 
 **It is a choice because of what they reach.** A debug probe reads and writes the memory of the board it is connected
@@ -114,6 +115,9 @@ its other end. Security's report says when it is on.
 
 The same switch is **Lab devices** on [Control](control.md)'s **System** page. A device already plugged in may need to
 be plugged in again.
+
+A Flipper in its update or repair mode shows a number every chip of its maker shares, so it is not covered. To the USB
+guard (`ame security usb`) a device in its update mode is a new device: allow it when it asks.
 
 ## Cameras
 

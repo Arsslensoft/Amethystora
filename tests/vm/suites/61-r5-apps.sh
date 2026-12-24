@@ -112,7 +112,7 @@ sleep 3
 
 # --- 1: the keys as the image ships them -----------------------------------------------------------------------------
 same "1 the app grid's keys" "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" \
-    "hidden icons names order recent"
+    "hidden icons names order plates recent"
 same "1 nothing hidden, renamed or sorted" "$(gs get "${APPGRID}" order) $(gs get "${APPGRID}" hidden) $(gs get "${APPGRID}" names)" \
     "'custom' @as [] @a{ss} {}"
 same "1 the backup disk is recognized as the image ships" "$(gs get "${BACKUPDISK}" ask)" true

@@ -327,6 +327,8 @@ same "9 its row" "$(q '[.sections[] | select(.id == "amethystora-windows")][0].r
 keys return
 switched() { [[ "$(ev "global.workspace_manager.get_active_workspace_index() + ' ' + global.display.focus_window?.get_title()")" == "1 vmlab-16-window-${RUN}" ]]; }
 check "9 Enter switches to it, on its workspace" soon 5 switched
+# GNOME asks the overview to go once the window has the keyboard: taken for a request of its own, it came over the window
+same "9 ...and no overview comes over it" "$(ev "Main.overview.visible")" false
 ev "global.workspace_manager.get_workspace_by_index(0).activate(global.get_current_time()); 'back'" >/dev/null
 soon 3 on_first
 search "vmlab-16"
@@ -381,6 +383,8 @@ same "12 clip: shows the history" "$(q '[.sections[] | select(.id == "amethystor
 search "clip: clip-${RUN}"
 same "12 clip: WORDS keeps what holds them" "$(section_rows amethystora-clipboard)" "vmlab-clip-${RUN}"
 close_card
+# A draft it kept from an earlier suite would open in place of the new document
+rm -rf "${HOME_DIR}/.var/app/org.gnome.TextEditor/data/org.gnome.TextEditor/"{drafts,session.gvariant}
 user_bus systemd-run --user --collect --unit=vmlab-16-editor flatpak run org.gnome.TextEditor --new-window >/dev/null
 editor_up() { user_bus python3 "${HERE}/atspi.py" gnome-text-editor has "New Document" >/dev/null 2>&1; }
 editor_focused() { [[ "$(ev "global.display.focus_window?.get_wm_class()")" == *TextEditor* ]]; }

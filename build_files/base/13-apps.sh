@@ -31,7 +31,12 @@ done
 # Amethystora's own code, dual-licensed so it may use the kernel's GPL-only BPF helpers; the Rust crates
 # built into it are listed with the apps' in ${LICENSE_DIR}/crates.
 install -Dpm0755 /apps-stage/out/amethystora-sensor /usr/libexec/amethystora-sensor
+install -Dpm0755 /apps-stage/out/amethystora-net-guard /usr/libexec/amethystora-net-guard
 install -Dpm0644 /ctx/apps/sensor/src/bpf/COPYING /usr/share/licenses/amethystora-sensor/COPYING
+
+# Ask before connect's daemon (amethystora-outbound.service), off until CONNECT_ASK is watch or ask: no GTK, its
+# crates listed with the apps'
+install -Dpm0755 /apps-stage/out/amethystora-outbound /usr/libexec/amethystora-outbound
 
 # The AI agent's tools (no GTK either): the MCP server the launcher gives each agent, and the model its search
 # ranks by meaning with, as downloaded and checked in the apps stage. The index itself is written once every

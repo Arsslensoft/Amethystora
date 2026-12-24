@@ -1,0 +1,78 @@
+#!/usr/bin/python3 -I
+"""amethystora-image-signed REF: whether the container policy of this machine takes REF only with a signature, as containers-policy.json(5)
+reads it for the `docker` transport. It is what `amethystora-fetch` and `ame system try-image` ask before they pull, so that an image
+the policy would take unsigned is never pulled by them.
+
+    exit 0   REF needs a signature (sigstoreSigned or signedBy)
+    exit 1   it does not: the policy takes it with no signature at all, or refuses it; why is printed on stderr
+    exit 64  REF is not an image reference
+
+AMETHYSTORA_POLICY names another policy file for build_files/shared/test-fetch.sh. What pulls after this names /etc/containers/policy.json
+itself, so the variable can only say what this program answers."""
+
+import json
+import os
+import re
+import sys
+
+# registry[:port]/path[:tag][@sha256:hex], lower case path, as trust-image takes repositories
+REFERENCE = re.compile(r"^(?P<repo>[a-z0-9]([a-z0-9.-]*[a-z0-9])?(\.[a-z0-9-]+|:[0-9]+)(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)+)"
+                       r"(?::(?P<tag>[A-Za-z0-9_][A-Za-z0-9._-]{0,127}))?(?:@(?P<digest>sha256:[0-9a-f]{64}))?$")
+
+
+def policy_file():
+    return os.environ.get("AMETHYSTORA_POLICY") or "/etc/containers/policy.json"
+
+
+def scopes(match):
+    """The scopes of the policy a reference is looked up under, the most particular first"""
+    repo = match["repo"]
+    if match["tag"] and match["digest"]:
+        yield f"{repo}:{match['tag']}@{match['digest']}"
+    if match["tag"]:
+        yield f"{repo}:{match['tag']}"
+    if match["digest"]:
+        yield f"{repo}@{match['digest']}"
+    parts = repo.split("/")
+    while parts:
+        yield "/".join(parts)
+        parts = parts[:-1]
+    host = repo.split("/")[0].split(":")[0].split(".")
+    while len(host) > 1:
+        host = host[1:]
+        yield "*." + ".".join(host)
+
+
+def requirements(policy, match):
+    docker = policy.get("transports", {}).get("docker", {})
+    for scope in scopes(match):
+        if scope in docker:
+            return docker[scope]
+    if "" in docker:
+        return docker[""]
+    return policy.get("default", [])
+
+
+def main(argv):
+    match = REFERENCE.match(argv[1]) if len(argv) == 2 and len(argv[1]) < 512 else None
+    if not match:
+        print("amethystora-image-signed: not an image reference", file=sys.stderr)
+        return 64
+    try:
+        with open(policy_file(), encoding="utf-8") as handle:
+            found = requirements(json.loads(handle.read(1 << 20)), match)
+        kinds = [r.get("type") for r in found]
+    except (OSError, ValueError, AttributeError, TypeError):
+        print("the container policy could not be read", file=sys.stderr)
+        return 1
+    if "reject" in kinds or not kinds:
+        print("the container policy refuses this image", file=sys.stderr)
+        return 1
+    if not any(kind in ("sigstoreSigned", "signedBy") for kind in kinds):
+        print("the container policy takes this image with no signature", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

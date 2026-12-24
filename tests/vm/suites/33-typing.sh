@@ -380,7 +380,10 @@ same "T0 the four shortcuts" "$(ame_as desktop text-shortcut list | paste -sd ' 
 same "T0 a text from stdin is kept as it came" "$(ame_as desktop text-shortcut show ';sig' | od -c | head -2 | md5sum)" \
     "$(printf 'Best wishes,\nSam' | od -c | head -2 | md5sum)"
 
-# A document of its own, read through AT-SPI as one line (its lines joined by |)
+# A document of its own, read through AT-SPI as one line (its lines joined by |). Not the draft that the editor of the steps above
+# left when the session restarted: Text Editor brings it back whatever it is told, under a bar that has the keyboard
+user_bus flatpak kill org.gnome.TextEditor >/dev/null 2>&1
+rm -rf "${HOME_DIR}/.var/app/org.gnome.TextEditor/data/org.gnome.TextEditor/"{drafts,session.gvariant}
 user_bus systemd-run --user --collect --unit=vmlab-33-sc-editor flatpak run org.gnome.TextEditor --new-window >/dev/null
 editor_here() {
     ev "global.display.get_tab_list(0, null).find(w => /TextEditor/.test(w.get_wm_class() ?? ''))?.activate(global.get_current_time()); 'back'" >/dev/null

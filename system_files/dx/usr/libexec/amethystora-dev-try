@@ -1,0 +1,205 @@
+#!/usr/bin/python3 -I
+"""amethystora-dev-try (`ame dev try`): a pull request, tried. It is fetched into a clone of its own that is thrown away (never a
+worktree of your repository, whose hooks and settings a worktree shares), with your own git login and nothing of the repository run;
+everything after that is in the closed run: the clone writable, your keys hidden, the network held to registries and code hosts.
+
+    amethystora-dev-try URL                                fetch it, and say what would run by itself
+    amethystora-dev-try run [--id ID] [--offline|--then-offline] -- COMMAND... [--then COMMAND...]
+    amethystora-dev-try shell [--id ID]                    a shell in it
+    amethystora-dev-try list
+    amethystora-dev-try end [ID|--all]                     delete the clone and what it fetched
+
+AMETHYSTORA_CLOSED_RUN, AMETHYSTORA_AGENT_TOOLS, AMETHYSTORA_DEV_LIB and AMETHYSTORA_TRY_REMOTE (the address git fetches in place
+of the one in the URL) are for build_files/shared/test-closed-helpers.sh."""
+
+import gettext
+import json
+import os
+import re
+import secrets
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("AMETHYSTORA_DEV_LIB", "/usr/lib/amethystora/dev"))
+from closedrun import entry  # noqa: E402
+
+_ = gettext.translation("amethystora", fallback=True).gettext
+RUN = os.environ.get("AMETHYSTORA_CLOSED_RUN", "/usr/libexec/amethystora-closed-run")
+TOOLS = os.environ.get("AMETHYSTORA_AGENT_TOOLS", "/usr/libexec/amethystora-agent-tools")
+CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+TRIES = os.path.join(CACHE, "amethystora", "try")
+HELD = os.path.join(CACHE, "amethystora", "held")
+ID = re.compile(r"^[0-9a-f]{8}$")
+PART = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
+# A pull request's page on GitHub and Forgejo, a merge request's on GitLab: only https, only names a path may hold
+URL = re.compile(rf"^https://([A-Za-z0-9](?:[A-Za-z0-9.-]{{0,251}}[A-Za-z0-9])?(?::[0-9]{{1,5}})?)/((?:{PART}/){{1,8}}{PART}?)"
+                 rf"/(pull|pulls|-/merge_requests|merge_requests)/([0-9]{{1,9}})(?:/(?:files|commits|diffs))?/?(?:[?#].*)?$")
+USAGE = "usage: ame dev try URL | run [--id ID] [--offline|--then-offline] -- COMMAND... | shell [--id ID] | list | end [ID|--all]"
+
+
+def fail(text, status=1):
+    print(text, file=sys.stderr)
+    sys.exit(status)
+
+
+def parse(url):
+    """(https address of the repository, the ref of the request, its number), or nothing"""
+    found = URL.match(url)
+    if not found:
+        return None
+    host, path, kind, number = found.groups()
+    path = path.removesuffix(".git").rstrip("/")
+    if not path or any(part in (".", "..") for part in path.split("/")):
+        return None
+    ref = f"refs/merge-requests/{number}/head" if "merge_requests" in kind else f"refs/pull/{number}/head"
+    return f"https://{host}/{path}.git", ref, number
+
+
+def git(folder, *arguments):
+    """git with nothing of the repository run: no hooks, no filters that download, no other protocols"""
+    environment = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}
+    return subprocess.run(["git", "-C", folder, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                           "-c", "protocol.ext.allow=never", "-c", "protocol.file.allow=user", "-c", "submodule.recurse=false",
+                           *arguments], env=environment, check=False).returncode
+
+
+def fetch(url):
+    parsed = parse(url)
+    if not parsed:
+        fail(_("That is not a pull request's address: https://HOST/OWNER/REPOSITORY/pull/NUMBER (or .../-/merge_requests/NUMBER)."), 64)
+    repository, ref, number = parsed
+    remote = os.environ.get("AMETHYSTORA_TRY_REMOTE") or repository
+    os.makedirs(TRIES, mode=0o700, exist_ok=True)
+    name = secrets.token_hex(4)
+    top = os.path.join(TRIES, name)
+    clone = os.path.join(top, "repo")
+    os.makedirs(clone, mode=0o700)
+    print(_("Fetching it into a folder of its own, with your own git login. Nothing in it is run."))
+    # Half a clone is not left behind, however the fetch ends: it would have no address, and `run` would ask which
+    complete = False
+    try:
+        done = (git(clone, "init", "--quiet", "--template=", "--initial-branch=base") == 0
+                and git(clone, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--depth=50", "--", remote, f"+{ref}:refs/heads/try") == 0
+                and git(clone, "remote", "add", "origin", repository) == 0
+                and git(clone, "checkout", "--quiet", "try") == 0)
+        if not done:
+            fail(_("It could not be fetched."))
+        with open(os.path.join(top, "about.json"), "x", encoding="utf-8") as handle:
+            json.dump({"url": url, "made": int(time.time())}, handle)
+        complete = True
+    finally:
+        if not complete:
+            remove(top)
+    print()
+    subprocess.run([TOOLS, "closed", "inspect", clone], check=False)
+    print()
+    print(_("It is {id}. Run something in it, held: ame dev try run -- COMMAND").format(id=name))
+    print(_("Delete it when you are done: ame dev try end {id}").format(id=name))
+    return 0
+
+
+def tries():
+    try:
+        return sorted(n for n in os.listdir(TRIES) if ID.match(n) and os.path.isdir(os.path.join(TRIES, n, "repo")))
+    except OSError:
+        return []
+
+
+def pick(name):
+    found = tries()
+    if name:
+        if name not in found:
+            fail(_("There is no pull request {id} being tried (ame dev try list).").format(id=name), 64)
+        return name
+    if len(found) != 1:
+        fail(_("Say which with --id (ame dev try list)."), 64)
+    return found[0]
+
+
+def run(arguments, shell=False):
+    name, offline, then_offline, command = None, False, False, []
+    while arguments:
+        word, arguments = arguments[0], arguments[1:]
+        if word == "--id" and arguments:
+            name, arguments = arguments[0], arguments[1:]
+        elif word == "--offline":
+            offline = True
+        elif word == "--then-offline":
+            then_offline = True
+        elif word == "--":
+            command, arguments = arguments, []
+        else:
+            fail(USAGE, 64)
+    if shell:
+        command = [os.environ.get("SHELL") or "/usr/bin/bash"]
+    if not command or (offline and then_offline):
+        fail(USAGE, 64)
+    name = pick(name)
+    options = ["--project", os.path.join(TRIES, name, "repo"), "--net", "none" if offline else "list", "--held", f"try-{name}"]
+    if then_offline:
+        options.append("--then-offline")
+    os.chdir(os.path.join(TRIES, name, "repo"))
+    os.execv(RUN, [RUN, *options, "--", *command])
+
+
+def remove(path):
+    """Everything under one of our folders, read-only files too (a Go module cache), never through a link"""
+    if not os.path.isdir(path) or os.path.islink(path):
+        return
+    for folder, folders, _files in os.walk(path, followlinks=False):
+        for sub in [folder, *(os.path.join(folder, d) for d in folders)]:
+            try:
+                if not os.path.islink(sub):
+                    os.chmod(sub, stat.S_IRWXU)
+            except OSError:
+                pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def end(arguments):
+    names = tries() if arguments == ["--all"] else [pick(arguments[0] if arguments else None)]
+    for name in names:
+        remove(os.path.join(TRIES, name))
+        remove(os.path.join(HELD, f"try-{name}"))
+        print(_("Deleted {id}.").format(id=name))
+    return 0
+
+
+def listing():
+    found = tries()
+    if not found:
+        print(_("No pull request is being tried."))
+    for name in found:
+        try:
+            with open(os.path.join(TRIES, name, "about.json"), encoding="utf-8") as handle:
+                url = str(json.load(handle).get("url", ""))
+        except (OSError, ValueError):
+            url = ""
+        print(f"{name}  {''.join(c for c in url if c.isprintable())[:200]}")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(USAGE)
+        return 0 if argv else 64
+    verb, rest = argv[0], argv[1:]
+    if verb == "run":
+        return run(rest)
+    if verb == "shell":
+        return run(rest, shell=True)
+    if verb == "list" and not rest:
+        return listing()
+    if verb == "end" and len(rest) <= 1:
+        return end(rest)
+    if not rest and verb.startswith("https://"):
+        return fetch(verb)
+    print(USAGE, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(entry(main, sys.argv[1:]))

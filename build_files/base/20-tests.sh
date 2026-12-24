@@ -92,7 +92,10 @@ systemctl cat uupd.service | grep -qx "Wants=network-online.target"
 test ! -e /etc/systemd/system/timers.target.wants/dnf-makecache.timer
 # ...and tells the sessions already there about the apps it put in, which flatpak run as root cannot: the
 # ones that start over D-Bus did not open until the next login (25-every-app.sh on a new machine)
-grep -q "flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses" /usr/lib/systemd/system/flatpak-preinstall.service
+grep -qx "ExecStart=/usr/libexec/amethystora-flatpak-preinstall" /usr/lib/systemd/system/flatpak-preinstall.service
+grep -q "^ExecStartPost=" /usr/lib/systemd/system/flatpak-preinstall.service && false
+test -x /usr/libexec/amethystora-flatpak-preinstall
+grep -q 'exec .*/usr/libexec/amethystora-reload-session-buses' /usr/libexec/amethystora-flatpak-preinstall
 test -x /usr/libexec/amethystora-reload-session-buses
 test -x /usr/libexec/amethystora-boot-stamp
 test -x /usr/lib/NetworkManager/dispatcher.d/90-amethystora-flatpak-preinstall
@@ -528,12 +531,27 @@ bash -n /usr/libexec/amethystora-back-in-time
 # picture's metadata for it
 test -x /usr/libexec/amethystora-clean-copy
 bash -n /usr/libexec/amethystora-clean-copy
-grep -q "^version-script files-menu user 7 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+grep -q "^version-script files-menu user 8 " /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -q '"Copy without hidden data")" /usr/libexec/amethystora-clean-copy$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
 grep -vh '^ *#' /usr/libexec/amethystora-clean-copy | grep -qE 'NAUTILUS_SCRIPT_|eval |bash -c|sh -c|--inplace' && false
 grep -q 'mv -n -- ' /usr/libexec/amethystora-clean-copy
 [[ "$(/usr/libexec/amethystora-clean-copy /tmp/x >/dev/null 2>&1; echo $?)" == 64 ]]
 bash /ctx/build_files/shared/test-clean-copy-kinds.sh
+# Open safely: Files' entry and `ame apps open-safely`, a copy opened in a Flatpak with no network and no home, on a session bus
+# of its own with a stand-in portal that closes every sandbox it is asked for
+test -x /usr/libexec/amethystora-open-safely
+test -x /usr/bin/dbus-run-session
+grep -q '"Open safely")" /usr/libexec/amethystora-open-safely$' /usr/share/amethystora/user-setup.hooks.d/24-files-menu.sh
+ame --show apps open-safely >/dev/null
+bash /ctx/build_files/shared/test-open-safely.sh
+
+# Known vulnerabilities: off as shipped, its unit skipped while off, the comparison against a made-up list
+test -x /usr/libexec/amethystora-advisories
+[[ "$(/usr/libexec/amethystora-security-config ADVISORIES)" == off ]]
+grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is ADVISORIES on$" \
+    /usr/lib/systemd/system/amethystora-advisories.service
+ame --show security advisories | grep -F "amethystora-advisories status" >/dev/null
+bash /ctx/build_files/shared/test-advisories.sh
 # Sign a PDF (R7-42): Files' entry over the Vault's own `pdf sign`, with a card that says a reader calls the signer unknown. It
 # reads argv only, runs no shell on a path and never signs without the card
 test -x /usr/libexec/amethystora-pdf-sign
@@ -753,7 +771,7 @@ rm -rf "${UI_RENDER}"
 # The search box is on Super+Space alone, which GNOME's input-source switch must not take (zz0 moves it to
 # Shift+Super+Space): on a base without that line the box never opened
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.search | sort | paste -sd ' ')" == \
-    "actions agent answers bookmarks clipboard game glance manual meaning notes old-words open photos plugins put-away remembered reminders settings timers times windows" ]]
+    "actions agent answers bookmarks clipboard dev-answers game glance manual meaning notes old-words open photos plugins projects put-away remembered reminders settings timers times windows" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.search open)" == "['<Super>space']" ]]
 # Search that answers (plans/beyond/spec-search.md): each part on, the emoji picker on Super+. in the yellow tone
 for key in answers times reminders timers put-away settings manual windows clipboard agent glance old-words remembered game; do
@@ -1011,7 +1029,7 @@ grep -q "shouldShowApp" "${UI_EXTENSION}/modules/fuzzy.js"
 # apps, its three recipes, and quiet holding banners in memory only: nothing of it writes GNOME's show-banners
 PILL=org.gnome.shell.extensions.amethystora-ui.pill
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${PILL}" | sort | paste -sd ' ')" == \
-    "digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
+    "crash-card digest digest-through digest-times digest-wait drop-targets get-through glow hello just-dismissed later later-times live meeting-mirror meetings moving music-bars music-see muted-alerts plugged printing privacy-dots quiet quiet-ignored quiet-night removable-writes saved-where saving-data second-zone stay-awake timer-feel two-at-once weight whats-new" ]]
 for key in live privacy-dots glow quiet later whats-new meetings printing get-through just-dismissed saved-where plugged; do
     [[ "$(GSETTINGS_BACKEND=memory gsettings get "${PILL}" "${key}")" == true ]]
 done
@@ -1540,7 +1558,7 @@ test -s /usr/share/amethystora/themed/shell-quit.css.tpl
 # In order, not side by side: other groups' modules may come between (focus is last, checked with Focus profiles)
 [[ "$(grep -oE "^    \['(bezel|agent|quit|focus)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == \
     "    ['bezel',     ['agent',     ['quit',     ['focus'," ]]
-grep -q "'ask', 'agent', 'routine', 'waiting'" "${UI_EXTENSION}/modules/pill/activities.js"
+grep -q "'connect', 'ask', 'agent', 'crash', 'routine', 'waiting'" "${UI_EXTENSION}/modules/pill/activities.js"
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/agent.js" "${UI_EXTENSION}/modules/agent" \
     "${UI_EXTENSION}/modules/quit.js" "${UI_EXTENSION}/modules/quit")" ]]
 # The selection reaches the agent only as the one argument after --, from a read with a size, never the clipboard's
@@ -1622,7 +1640,7 @@ grep -q '^walk-away ACTION="":' /usr/share/amethystora/just/security.just
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/privacy.js" \
     "${UI_EXTENSION}/modules/privacy")" ]]
 [[ "$(grep -rhoE "Util\.spawn\([^)]*\)|Subprocess\.new\(\[[A-Z_]+" "${UI_EXTENSION}/modules/privacy" | LC_ALL=C sort -u | paste -sd ' ')" == \
-    "Subprocess.new([CONFIG Subprocess.new([PKEXEC Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/devices']) Util.spawn([SECURITY, 'settings/network']) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
+    "Subprocess.new([CONFIG Subprocess.new([PKEXEC Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/devices']) Util.spawn([SECURITY, 'settings/network']) Util.spawn([SECURITY]) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
 grep -q "^const SECURITY = '/usr/bin/amethystora-security';" "${UI_EXTENSION}/modules/privacy/shield.js"
 grep -q "^const CONFIG = '/usr/libexec/amethystora-security-config';" "${UI_EXTENSION}/modules/privacy/away.js"
 [[ "$(/usr/libexec/amethystora-security-config WALK_AWAY)" == off ]]
@@ -1940,6 +1958,10 @@ grep -q '^share STATE="":' /usr/share/amethystora/just/desktop.just
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-howto.mjs
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-recwrap.mjs
 bash /ctx/build_files/shared/test-record.sh
+
+# `ame security network drill`: its attacker stays on the virtual cable. An image build may make no network
+# namespace, so it says it skipped; the Integration workflow runs it (tests/ci/tests.txt)
+bash /ctx/build_files/shared/test-network-drill.sh
 for file in howto howtologic recwrap; do
     test -s "${UI_EXTENSION}/modules/screenshot/${file}.js"
     if grep -nE '[a-z]_sync\(|file_get_contents|file_test|query_exists|communicate_utf8\(|\.spawn_sync|wait_check\(|spawn_command_line|use_markup = true|key-press|key-release|KEY_PRESS|KEY_RELEASE|add_filter|XInput|libinput|/dev/input|captured-event' \
@@ -2692,6 +2714,28 @@ done
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-truth.mjs
 bash /ctx/build_files/shared/test-sleep-report.sh
 bash /ctx/build_files/shared/test-usb.sh
+# The pinned router, protected Wi-Fi, VPN routes first and the tunnel: their helpers against stand-ins and, where the
+# build may make a network namespace, their filters with real packets. Off as shipped, and a password for every way of
+# loosening them but the ten-minute login page.
+bash /ctx/build_files/shared/test-net-tunnel.sh
+for unit in amethystora-net-hold amethystora-tunnel-early amethystora-lookalike-hold; do
+    systemd-analyze verify --man=no --recursive-errors=no "/usr/lib/systemd/system/${unit}.service"
+    systemctl is-enabled "${unit}.service" 2>/dev/null | grep -x enabled >/dev/null && false
+done
+test ! -e /etc/amethystora/tunnel.conf
+test ! -e /etc/amethystora/lookalike-hold
+test -x /usr/libexec/amethystora-lookalike-hold
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-lookalike-notice@.service
+python3 - <<'PY'
+import xml.etree.ElementTree as ET
+got = {}
+for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.nethold.policy").getroot().findall("action"):
+    defaults = action.find("defaults")
+    notes = {a.get("key"): a.text for a in action.findall("annotate")}
+    assert defaults.find("allow_any").text == "no" and defaults.find("allow_inactive").text == "no", action.get("id")
+    got[notes["org.freedesktop.policykit.exec.argv1"]] = defaults.find("allow_active").text
+assert got == {"pause": "yes", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
+PY
 bash /ctx/build_files/shared/test-disk-health.sh
 # The name looked up is the one NetworkManager's own connectivity check asks, read from its address, and none while that check is off
 grep -q 'connectivity_check_enabled' "${UI_EXTENSION}/modules/tools/reach.js"
@@ -2891,6 +2935,9 @@ grep -q '^ExecCondition=/usr/libexec/amethystora-sensor --check$' /usr/lib/syste
 # Nobody logs in before it is watching, and it sees the real /tmp and /var/tmp, which it watches programs run from
 grep -q '^Type=notify$' /usr/lib/systemd/system/amethystora-sensor.service
 grep -q '^Before=systemd-user-sessions\.service' /usr/lib/systemd/system/amethystora-sensor.service
+# ...nor before the rules are loaded, whose own file it would report as changed; that load may not hold the logins for ever
+grep -qE '^After=.* audit-rules\.service( |$)' /usr/lib/systemd/system/amethystora-sensor.service
+grep -q '^TimeoutStartSec=30$' /usr/lib/systemd/system/audit-rules.service.d/10-amethystora.conf
 [[ -z "$(grep '^PrivateTmp=' /usr/lib/systemd/system/amethystora-sensor.service)" ]]
 systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-sensor.service
 bash /ctx/build_files/shared/test-sensor-records.sh
@@ -2906,6 +2953,8 @@ NODE=(env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stag
 # opens it.
 "${NODE[@]}" /ctx/build_files/shared/check-manual.js
 "${NODE[@]}" /ctx/build_files/shared/check-manual.js /ctx/system_files/shared/usr/share/amethystora/manual
+# Every command is in the manual and in what the agent reads, and so is every security key and `state` topic
+/usr/bin/python3 -I /ctx/build_files/shared/check-documented.py /ctx
 # The top bar's peek leaves the way up to a screen above open
 "${NODE[@]}" /ctx/build_files/shared/test-bars-edge.mjs
 # The dock and the glass are made again once the screens have settled, and only if they really changed: a burst of
@@ -4371,6 +4420,8 @@ HELPER=/usr/libexec/amethystora-charge-limit bash /ctx/build_files/shared/test-c
 bash /ctx/build_files/shared/test-vault-keep.sh
 bash /ctx/build_files/shared/test-start-from-backup.sh
 bash /ctx/build_files/shared/test-backup-other.sh
+# The backup keeps game saves and not the games, and brings an account's old list up to it
+bash /ctx/build_files/shared/test-backup-excludes.sh
 for helper in amethystora-vault-keep amethystora-charge-limit amethystora-backup-pair amethystora-backup-secret amethystora-backup-recovery \
     amethystora-backup-store amethystora-backup-other amethystora-backup-other-ready amethystora-start-from-backup; do
     test -x "/usr/libexec/${helper}"
@@ -4751,6 +4802,15 @@ for program in /usr/bin/pam_timestamp_check /usr/libexec/lxc/lxc-user-nic; do
     fi
 done
 [[ -z "$(getcap /usr/bin/suexec)" ]]
+# dbus-daemon is there for Open safely's private bus alone: its helper is not setuid, and no bus of the system or the session is it
+[[ ! -u /usr/libexec/dbus-1/dbus-daemon-launch-helper ]]
+[[ "$(systemctl is-enabled dbus-daemon.service)" == disabled && "$(systemctl is-enabled dbus-broker.service)" == enabled ]]
+[[ "$(systemctl --global is-enabled dbus-daemon.service)" == disabled && "$(systemctl --global is-enabled dbus-broker.service)" == enabled ]]
+# The first-run setup's name is the account GDM makes for it and no other's (17-cleanup.sh); its group is there
+[[ "$(cat /usr/lib/passwd /etc/passwd | grep -c '^gnome-initial-setup:')" == 0 ]]
+[[ "$(cat /usr/lib/sysusers.d/*.conf | grep -c '^u!\? *gnome-initial-setup ')" == 0 ]]
+getent group gnome-initial-setup
+[[ "$(cat /usr/lib/tmpfiles.d/*.conf | grep -cE '^[^#]* 0?[0-7]{3} gnome-initial-setup ')" == 0 ]]
 # Input Remapper's bus name is root's, and only root and wheel may send to it (08-hardening.sh)
 INPUT_REMAPPER_BUS=/usr/share/dbus-1/system.d/inputremapper.Control.conf
 [[ "$(sed -n '/<policy context="default">/,/<\/policy>/p' "${INPUT_REMAPPER_BUS}" | grep -c '<allow')" == 0 ]]
@@ -4775,6 +4835,40 @@ cp /usr/share/amethystora/hardening/dconf-automount /usr/share/amethystora/harde
 dconf compile "${DCONF_TEST}.db" "${DCONF_TEST}"
 rm -rf "${DCONF_TEST}" "${DCONF_TEST}.db"
 grep -qx "ExecStart=/usr/bin/gnome-shell --mode=%i" /usr/lib/systemd/user/org.gnome.Shell@.service
+# Every module the image blocks, by the file of its own or by a switch's, is one this kernel has, as a module or
+# built in, or is named below with why it is not: a name that matches nothing blocks nothing, which is how
+# af_802154 stood for years while the real module, ieee802154_socket, loaded.
+declare -A BLOCKED_ABSENT=(
+    [appletalk]="AppleTalk: not built by Fedora's kernel"
+    [ax25]="amateur radio: not built by Fedora's kernel"
+    [netrom]="amateur radio: not built by Fedora's kernel"
+    [rose]="amateur radio: not built by Fedora's kernel"
+    [x25]="CONFIG_X25 is not set"
+    [cramfs]="CONFIG_CRAMFS is not set"
+    [dccp]="removed from Linux"
+    [decnet]="removed from Linux"
+    [econet]="removed from Linux"
+    [ipx]="removed from Linux"
+    [freevxfs]="not built by Fedora's kernel"
+    [p8022]="not built as a module of its own"
+    [p8023]="not built as a module of its own"
+)
+BLOCKING_FILES=(/usr/lib/modprobe.d/6*-amethystora-*.conf /usr/share/amethystora/hardening/6*-amethystora-*.conf)
+BLOCKED_NAMES="$(awk '$1 == "install" && $3 == "/usr/bin/false" { print $2 } $1 == "blacklist" { print $2 }' "${BLOCKING_FILES[@]}" | sort -u)"
+[[ "$(wc -l <<<"${BLOCKED_NAMES}")" -ge 60 ]]
+grep -qx ieee802154_socket <<<"${BLOCKED_NAMES}"
+for kernel in /usr/lib/modules/*/; do
+    kernel="${kernel%/}"; kernel="${kernel##*/}"
+    for module in ${BLOCKED_NAMES}; do
+        if modinfo -k "${kernel}" "${module}" >/dev/null 2>&1; then
+            [[ -z "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is in ${kernel} now: take it off BLOCKED_ABSENT" >&2; exit 1; }
+        else
+            [[ -n "${BLOCKED_ABSENT[${module}]:-}" ]] ||
+                { echo "${module} is blocked, but ${kernel} has no such module: a name that blocks nothing" >&2; exit 1; }
+        fi
+    done
+done
 # modprobe reports module names with underscores, whichever spelling the config file uses
 MODPROBE_CONFIG="$(modprobe --showconfig)"
 for module in dccp sctp rds tipc n_hdlc firewire_core firewire_sbp2 cramfs hfs vivid f2fs nilfs2; do
@@ -4788,6 +4882,24 @@ for module in firewire_core firewire_ohci firewire_sbp2; do
 done
 jq -e '.[] | select(.name == "firewire") | .state == "on" and .default == "on"' \
     <<<"$(/usr/libexec/amethystora-hardening status --json)" >/dev/null
+# The Vault's reports read the Public Suffix List as text
+test -s /usr/share/publicsuffix/public_suffix_list.dat
+# A network's time servers are ignored (ame security network-time), short names are not asked of the network
+# (short-names), the code hosts' keys are checked (known-hosts) and an adapter plugged in while locked is held
+# (adapter-hold, armed at the end of start-up)
+grep -qx 'PEERNTP=no' /etc/sysconfig/network
+grep -q 'PEERNTP' /usr/lib/NetworkManager/dispatcher.d/20-chrony-dhcp
+grep -qx 'LLMNR=no' /usr/lib/systemd/resolved.conf.d/50-amethystora-short-names.conf
+grep -qx '    KnownHostsCommand /usr/libexec/amethystora-known-hosts %H %t %K %I' /etc/ssh/ssh_config.d/40-amethystora-known-hosts.conf
+test -x /usr/libexec/amethystora-known-hosts
+test -x /usr/libexec/amethystora-known-hosts-check
+[[ "$(ssh -G -F /etc/ssh/ssh_config github.com | grep -c '^knownhostscommand /usr/libexec/amethystora-known-hosts ')" == 1 ]]
+test -x /usr/libexec/amethystora-adapter-hold
+test -x /usr/lib/amethystora/net-guard/verbs/hold-release
+test -L /etc/systemd/system/graphical.target.wants/amethystora-adapter-hold-arm.service
+grep -qx "    \['adapters', 'Adapters'\]," "${UI_EXTENSION}/extension.js"
+NODE_CMD="${NODE[*]}" bash /ctx/build_files/shared/test-adapter-hold.sh
+bash /ctx/build_files/shared/test-known-hosts.sh
 # What the machine sends by itself (ame security sends): every name in the helper's SENDS table is a switch it knows,
 # and the three that stop Fedora's count, its connectivity check and the firmware catalogue are on
 for switch in $(sed -n '/^declare -A SENDS=/,/)$/p' /usr/libexec/amethystora-hardening | grep -o '\[[a-z-]*\]=' | tr -d '[]='); do
@@ -5927,9 +6039,23 @@ done
 # key off, the prevention switches and accepted checks, against stand-ins.
 for unit in amethystora-security-watch amethystora-clamav-scan amethystora-clamav-onaccess amethystora-lynis-audit \
     amethystora-audit-rules amethystora-security-realtime amethystora-ips amethystora-ips-rules amethystora-signed-updates \
-    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity; do
+    amethystora-dns-names amethystora-yara amethystora-behaviour amethystora-integrity \
+    amethystora-net-guard amethystora-security-watch-net; do
     grep -q "^ExecCondition=" "/usr/lib/systemd/system/${unit}.service"
 done
+# The network guard: off as the image ships it, its units skipped while every network key is off, and what it changes
+# only by the fixed verbs of its apply helper
+for unit in amethystora-net-guard amethystora-security-watch-net; do
+    grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --any NET_TWIN " "/usr/lib/systemd/system/${unit}.service"
+done
+for helper in net-guard net-guard-apply net-guard-notice net-guard-ask network; do
+    test -x "/usr/libexec/amethystora-${helper}"
+done
+for verb in disconnect reconnect restore expected; do
+    test -x "/usr/lib/amethystora/net-guard/verbs/${verb}"
+done
+bash /ctx/build_files/shared/test-net-response.sh
+bash /ctx/build_files/shared/test-net-guard.sh
 grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is APP_INTEGRITY on$" \
     /usr/lib/systemd/system/amethystora-integrity.service
 for unit in auditd.service audit-rules.service clamav-freshclam.service clamav-freshclam-once.service clamd@.service; do
@@ -5966,9 +6092,12 @@ grep -q "^events " /usr/share/amethystora/just/security.just
 test -x /usr/libexec/amethystora-security-reader
 grep -q 'timeout 60 setpriv --reuid=' /usr/libexec/amethystora-security-watch
 for mode in $(grep -E '^declare -A READERS=' /usr/libexec/amethystora-security-watch | grep -oE '\]=[a-z-]+' | cut -c3-); do
-    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader
+    grep -qE "^    ${mode}\) " /usr/libexec/amethystora-security-reader || test -x "/usr/libexec/amethystora-security-reader.d/${mode}"
 done
 bash /ctx/build_files/shared/test-security-reader.sh
+# Proxies, added certificate authorities and switched-off checks (N12 to N14), the Wi-Fi report (N2) and the network
+# check's probe, which gives up root before it reads a byte (N16)
+bash /ctx/build_files/shared/test-net-config.sh
 # What an account's check prints goes to a file of root's, which no program of the account can open again as it can a
 # pipe, and the process that holds it makes itself non-dumpable before it does anything else; a failed check is said
 grep -qF 'file="${STATE}/accounts/${uid}/${mode}.out"' /usr/libexec/amethystora-security-watch
@@ -6057,6 +6186,18 @@ suricata -T -c "${IPS_CONFIG}" -S "${IPS_TEST}/test.rules" -l "${IPS_TEST}" \
 rm -rf "${IPS_TEST}"
 # Only block cuts anything off: while watching, a rule a source ships as drop or reject alerts (modify-watch.conf)
 bash /ctx/build_files/shared/test-ips-modify.sh
+
+# Ask before connect: its daemon, unit, table and shell part, off until CONNECT_ASK says otherwise
+test -x /usr/libexec/amethystora-outbound
+systemctl is-enabled --quiet amethystora-outbound.service
+systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/amethystora-outbound.service
+[[ "$(/usr/libexec/amethystora-security-config CONNECT_ASK)" == off ]]
+grep -q "^ask-before-connect " /usr/share/amethystora/just/security.just
+bash /ctx/build_files/shared/test-outbound.sh
+# The shell's part: nothing waits in the shell's thread, and no name from the network is read as markup
+[[ -z "$(grep -nE '[a-z0-9]_sync\(|file_get_contents|file_test|query_exists|wait_check\(|use_markup = true' /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js)" ]]
+grep -qx "    \['outbound', 'Outbound'\]," /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/extension.js
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-outbound-model.mjs
 for dir in "lib/suricata 2770" "log/suricata 0750"; do
     grep -q "^d /var/${dir} suricata suricata " /usr/lib/tmpfiles.d/amethystora-security.conf
 done
@@ -6374,13 +6515,27 @@ test -x /usr/libexec/amethystora-gpu-compute
 ame --show dev::service >/dev/null
 ame --show dev::ports >/dev/null
 ame --show dev::gpu >/dev/null
+ame --show dev::docker >/dev/null
 (($(ls /usr/share/amethystora/dev-services/*.json | wc -l) >= 4))
 grep -hoE '"image": "[^"]+"' /usr/share/amethystora/dev-services/*.json /usr/share/amethystora/gpu-compute/images.json |
     while read -r _ image; do
         [[ "${image}" =~ ^\"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}\"$ ]] || { echo "an image of ame dev is not pinned by digest: ${image}"; exit 1; }
     done
 bash /ctx/build_files/shared/test-dev-services.sh
+# The developer image's commands (dev-security): on this image each of them answers with one line that names that image
+for recipe in share names name open close container ci; do
+    grep -qF "exec /usr/libexec/amethystora-dx-only \"ame dev ${recipe}\"" /usr/share/amethystora/just/dev.just
+done
 bash /ctx/build_files/shared/test-gpu-compute.sh
+# The developer image's commands answer on this one in one line, and what a feature needs beyond the image is fetched only after a yes,
+# checked against a pinned digest, checksum or the project's signature (amethystora-fetch, amethystora-image-signed)
+test -x /usr/libexec/amethystora-dx-only
+test -x /usr/libexec/amethystora-fetch
+test -x /usr/libexec/amethystora-image-signed
+for recipe in dev::vm dev::record dev::replay dev::tools system::try-image; do
+    ame --show "${recipe}" >/dev/null
+done
+bash /ctx/build_files/shared/test-fetch.sh /usr/libexec /ctx/system_files/dx/usr/libexec /usr/share/amethystora/fetch /ctx/system_files/dx/usr/share/amethystora/fetch
 # Looking for updates without installing them (amethystora-update-check): what it finds against stand-ins, an update
 # that waits for the look rather than failing beside it, and a look the person at the machine starts without a password
 bash /ctx/build_files/shared/test-update-check.sh
@@ -6625,6 +6780,9 @@ done
 # every recipe, every sentence of the service a line of the recipes' catalog, no rsa crate, the data and licences it ships
 # (tests/vm/suites/74-vault.sh is what runs it)
 bash /ctx/build_files/shared/test-vault.sh /ctx
+# The Vault's local CA in the browsers, told to the watcher's authorities check and untold with it
+test -x /usr/libexec/amethystora-local-ca
+bash /ctx/build_files/shared/test-local-ca.sh
 
 # The plugin system (plans/done/PLAN-plugins.md): the root helper and the host installed, the polkit policy with an administrator for
 # every verb that gives more and no kept answer, `grant` with no --yes, the host's unit with no namespace setting and enabled for
