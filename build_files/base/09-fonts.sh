@@ -82,7 +82,8 @@ for entry in "${FONTS[@]}"; do
     file="${path#*/}"
     # Brackets and commas in a variable font's name, escaped for the URL
     url_file="$(sed -e 's/\[/%5B/g' -e 's/\]/%5D/g' -e 's/,/%2C/g' <<<"${file}")"
-    curl --fail --silent --show-error --location --retry 3 --retry-all-errors -o "${WORK}/${file}" "${GOOGLE_FONTS_URL}/${family}/${url_file}"
+    # Up to about four minutes of tries, each wait twice the last: GitHub limits how much one runner asks for (429)
+    curl --fail --silent --show-error --location --retry 8 --retry-all-errors -o "${WORK}/${file}" "${GOOGLE_FONTS_URL}/${family}/${url_file}"
     echo "${sum}  ${WORK}/${file}" | sha256sum -c -
     if [[ ${file} == OFL.txt ]]; then
         install -Dpm0644 "${WORK}/${file}" "${ASSETS}/usr/share/licenses/google-fonts/${family}/OFL.txt"
