@@ -1,7 +1,9 @@
 [Unit]
 Description=Amethystora's pinned router and tunnel, kept in step with the network
 Documentation=file:///usr/share/amethystora/manual/network-security.md
-# Enabled only while the router is pinned or the tunnel is on (amethystora-net-hold): off, nothing runs
+# Enabled only while the router is pinned or the tunnel is on (amethystora-net-hold): off, nothing runs, started by hand too
+ConditionPathExists=|/etc/amethystora/tunnel.conf
+ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on
 After=NetworkManager.service
 Wants=NetworkManager.service
 # It keeps a block and a pin in step: however often it ends, it is started again

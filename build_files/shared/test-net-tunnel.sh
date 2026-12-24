@@ -664,8 +664,10 @@ unset AMETHYSTORA_NET_WAIT
 # router's filters come back at boot, and a hold that hangs is ended
 units="${SRC}/usr/lib/systemd/system"
 grep -qx 'TimeoutStartSec=15' "${units}/amethystora-tunnel-early.service" || fail "the early unit may hold NetworkManager back"
-grep -qx 'ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on' "${units}/amethystora-tunnel-early.service" ||
-    fail "the early unit does not run for a pinned router"
+for unit in amethystora-tunnel-early amethystora-net-hold; do
+    [[ "$(grep '^Condition' "${units}/${unit}.service" | sort)" == $'ConditionDirectoryNotEmpty=|/var/lib/amethystora/net-guard/pinned-on\nConditionPathExists=|/etc/amethystora/tunnel.conf' ]] ||
+        fail "${unit} runs with nothing to hold, or not with a pin or the tunnel"
+done
 for unit in net-hold lookalike-hold; do
     grep -qx 'StartLimitIntervalSec=0' "${units}/amethystora-${unit}.service" || fail "${unit} can be given up on"
 done
