@@ -4,11 +4,16 @@
 #   - the sandbox: the project, a cache and its own folder writable; the home, .git's hooks and settings and its own settings
 #     not; ~/.ssh empty; no bus, no runtime folder, no other process; sudo refused; TIOCSTI refused; a nested namespace
 #     cannot unmount what is hidden; .git cannot be moved away; the session's file while it runs and Stop by its number
+#   - what one launch leaves in its project for the next (a commondir, worktrees as a link, a link where settings are held,
+#     the repository's top or another project dressed up as the repository of the next launch's folder): the next launch
+#     refused; a worktree of git's own still taken; the places an agent keeps programs in, held
+#   - two launches at once, in two projects and in one: what holds a place empty stays until the last has ended, also after a
+#     killed one; a link swapped in while launches are made reaches nothing outside; every honest layout starts
 #   - with user namespaces turned off the launch is refused and nothing starts
 #   - profiles: a folder's profile, two agents at once on two profiles each seeing only its own folder, a way-2 profile's
 #     folder bound over the home's, the reader and the watcher's rules looking into a profile, the shells' hook
 #   - SANDBOX=always: --no-sandbox refused in a project
-# vmlab-paths: apps/agent-tools/* @sf/usr/bin/amethystora-agent @sf/usr/share/amethystora/agent-paths @sf/usr/share/amethystora/credential-files @sf/usr/share/amethystora/agent-hook/* @sf/usr/libexec/amethystora-security-reader @sf/usr/libexec/amethystora-audit-home-rules @sf/usr/share/amethystora/just/agent.just
+# vmlab-paths: apps/agent-tools/* apps/net-proxy/* @sf/usr/bin/amethystora-agent @sf/usr/share/amethystora/agent-paths @sf/usr/share/amethystora/credential-files @sf/usr/share/amethystora/agent-hook/* @sf/usr/libexec/amethystora-security-reader @sf/usr/libexec/amethystora-audit-home-rules @sf/usr/share/amethystora/just/agent.just
 source "$(dirname "$0")/lib.sh"
 
 if ! wait_for 300 has_session; then
@@ -235,6 +240,78 @@ if curl -s -o /dev/null -m 15 https://api.github.com/zen; then
 else
     skip "the lab has no network, so the list of hosts was not tried"
 fi
+# A name on the list that leads back to this machine by a global address is refused as one that leads to the router is (audit
+# 2026-12-23, N-1): the proxy connects from the host's side, where a connection to the machine's own address passes no firewall.
+# The address is a documentation one the proxy takes for public (3fff::/20), on a dummy interface, with a plain page on its port
+# 443, and its name goes on the folder's list. The page answers this side directly first, so a refusal after that is the proxy's
+OWN6=3fff:77::1
+if ip link add vmlab-own type dummy 2>/dev/null && ip -6 address add "${OWN6}/64" dev vmlab-own nodad 2>/dev/null && ip link set vmlab-own up; then
+    grep -q 'own\.vmlab\.example' /etc/hosts || echo "${OWN6} own.vmlab.example" >>/etc/hosts
+    install -d -m 0755 "${OWN}/page"
+    echo vmlab-own-page >"${OWN}/page/index.html"
+    (cd "${OWN}/page" && exec python3 -m http.server 443 --bind "${OWN6}") >/dev/null 2>&1 &
+    page=$!
+    served() { [[ "$(curl -s -g --noproxy '*' -o /dev/null -m 5 -w '%{http_code}' "http://[${OWN6}]:443/")" == 200 ]]; }
+    if wait_for 20 served; then
+        # The proxy reads the machine's addresses for this connection, outside the sandbox, in the runner. A folder of the project
+        # is first on the runner's PATH, as an activated .venv puts it, and holds a `timeout` and an `ip` the sandbox could have
+        # written: each leaves a mark, says where it ran, and then does what the real one does. The proxy starts neither (review
+        # of the audit of 2026-12-23, N-1). The name is seen on the folder's list before the launch, so that a refusal is the
+        # proxy's and not a name that was never allowed
+        cat >"${OWN}/found-on-path" <<'FAKE'
+#!/bin/sh
+echo "${AMETHYSTORA_AGENT_SANDBOX:-outside}" >>"${HOME}/vmlab-code/site/.venv/ran"
+exec /usr/bin/NAME "$@"
+FAKE
+        chmod 0644 "${OWN}/found-on-path"
+        out="$(user_script own-address <<EOF
+${TOOLS} sandbox use ~/vmlab-code >/dev/null; ${TOOLS} sandbox network ~/vmlab-code list >/dev/null
+${TOOLS} sandbox allow ~/vmlab-code network=own.vmlab.example >/dev/null
+echo "listed=\$(${TOOLS} sandbox show --agent claude --dir ~/vmlab-code/site --json | jq -r '.hosts | index("own.vmlab.example") != null')"
+echo "leads=\$(getent ahostsv6 own.vmlab.example | awk 'NR == 1 { print \$1 }')"
+mkdir -p ~/vmlab-code/site/.venv/bin; rm -f ~/vmlab-code/site/.venv/ran
+for name in timeout ip; do
+    sed "s/NAME/\${name}/" ${OWN}/found-on-path >~/vmlab-code/site/.venv/bin/\${name}; chmod 0755 ~/vmlab-code/site/.venv/bin/\${name}
+done
+cd ~/vmlab-code/site && PATH="\${HOME}/vmlab-code/site/.venv/bin:\${PATH}" ${TOOLS} agent-run --agent claude --quiet -- bash -c '
+echo "own=\$(curl -s -p -o /dev/null -m 25 -w %{http_connect}/%{http_code} http://own.vmlab.example:443/)"'
+echo "ran=\$(sort -u ~/vmlab-code/site/.venv/ran 2>/dev/null | tr "\n" " ")"
+rm -rf ~/vmlab-code/site/.venv
+${TOOLS} sandbox disallow ~/vmlab-code network=own.vmlab.example >/dev/null
+${TOOLS} sandbox off ~/vmlab-code >/dev/null
+EOF
+)"
+        if ! grep -qx 'listed=true' <<<"${out}"; then
+            not_ok "held to a list: this machine's own name could not be put on the folder's list, so nothing was tried" "${out}"
+        elif ! grep -qxF "leads=${OWN6}" <<<"${out}"; then
+            not_ok "held to a list: the machine's own name did not lead to its address, so nothing was tried" "${out}"
+        elif grep -qx 'own=.*/200' <<<"${out}"; then
+            not_ok "held to a list: a name on it led the sandbox to this machine's own address" "${out}"
+        # The proxy's own answer to the CONNECT, which for a name on the list that resolves comes only after the addresses were read
+        elif grep -q '^own=403/' <<<"${out}"; then
+            ok "held to a list: a name that leads to this machine's own global address is refused"
+            if grep -q '^ran=.*outside' <<<"${out}"; then
+                not_ok "held to a list: the proxy started a program it found through the PATH, in the project's .venv/bin, outside the sandbox" "${out}"
+            else
+                ok "held to a list: the proxy starts no program found through the PATH (a project's .venv/bin first on it)"
+            fi
+        else
+            not_ok "held to a list: the proxy did not answer 403 for the machine's own name" "${out}"
+        fi
+        rm -f "${OWN}/found-on-path"
+    else
+        skip "the page on the machine's own address did not answer in this VM, so a name leading to it was not tried"
+    fi
+    kill "${page}" 2>/dev/null
+else
+    skip "no dummy interface with a global IPv6 address could be made in this VM, so a name leading to the machine itself was not tried"
+fi
+ip link delete vmlab-own 2>/dev/null || true
+# The name's line taken out again, written over the same file so that it keeps its label
+if grep -q 'own\.vmlab\.example' /etc/hosts; then
+    hosts="$(grep -v 'own\.vmlab\.example' /etc/hosts)"
+    printf '%s\n' "${hosts}" >/etc/hosts
+fi
 
 # What git would use outside that a mount cannot stop (a commondir, a repository in a subfolder or in a package folder): named
 # when the launch ends, a folder's escape sequence written out. A submodule's work tree's .git file, in a package folder, that
@@ -266,6 +343,298 @@ grep -qF "The sandboxed agent made ${H}/vmlab-code/site/esc\\x1b]0;x\\x07/.git, 
     not_ok "sandboxed: a folder's escape sequence is written out, never sent to the terminal" "${out//$'\033'/<ESC>}"
 grep -qx "rewrote=no" <<<"${out}" && grep -qx "pointer=gitdir: ../../.git/modules/lib" <<<"${out}" &&
     ok "sandboxed: a submodule's .git file cannot be rewritten" || not_ok "sandboxed: a submodule's .git file cannot be rewritten" "${out}"
+
+# What an earlier sandboxed launch leaves in its project to be given more at the next one (audit 2026-12-23, A-1 and A-3): a
+# commondir naming a folder of the home, the repository's worktrees as a link into ~/.config, a link where an agent's settings
+# in the project are held read-only. Each is planted by a first launch, as the agent would; the launch after it is refused (2)
+# and runs nothing, and ~/.config/autostart is as it was. A worktree git made is still taken, its repository writable with it
+# and that repository's settings read-only
+out="$(user_script planted <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+run="${TOOLS} agent-run --agent claude --sandbox open --quiet --"
+mkdir -p ~/.config/autostart ~/.ssh ~/vmlab-code
+echo KEY >~/.ssh/id_vmlab
+for name in away linked mcp repo; do git -c init.defaultBranch=main init -q ~/vmlab-code/${name}; done
+listing() { find ~/.config/autostart -mindepth 1 -printf '%P %s %T@\n' | sort | sha256sum; }
+before="$(listing)"
+cd ~/vmlab-code/away || exit 1
+${run} bash -c 'echo ~/.config/autostart >.git/commondir' 2>/dev/null
+${run} bash -c 'echo x >~/.config/autostart/vmlab-away.desktop; echo x >~/vmlab-code/away/ran' 2>/dev/null
+echo "away=$?$(test -e ~/vmlab-code/away/ran && echo +ran)"
+cd ~/vmlab-code/linked || exit 1
+${run} bash -c 'ln -s ../../../.config .git/worktrees' 2>/dev/null
+${run} bash -c 'echo x >.git/worktrees/autostart/vmlab-linked.desktop; echo x >~/vmlab-code/linked/ran' 2>/dev/null
+echo "linked=$?$(test -e ~/vmlab-code/linked/ran && echo +ran)"
+cd ~/vmlab-code/mcp || exit 1
+${run} bash -c 'ln -s ../../.ssh/id_vmlab .mcp.json' 2>/dev/null
+said="$(${run} bash -c 'cat .mcp.json; echo x >~/vmlab-code/mcp/ran' 2>&1)"
+echo "mcp=$?$(test -e ~/vmlab-code/mcp/ran && echo +ran)"
+case "${said}" in *"is a link in this project"*) echo "mcpsaid=link" ;; *) echo "mcpsaid=${said}" ;; esac
+[[ "$(listing)" == "${before}" ]] && echo "autostart=same" || echo "autostart=changed"
+cd ~/vmlab-code/repo || exit 1
+git -c user.name=vmlab -c user.email=vmlab@example.org commit -q --allow-empty -m first && git worktree add -q ../tree 2>/dev/null
+cd ~/vmlab-code/tree || exit 1
+${run} bash -c '
+try() { if eval "$2" >/dev/null 2>&1; then echo "$1=yes"; else echo "$1=no"; fi; }
+try tree "echo x >~/vmlab-code/tree/ok"
+try shared "echo x >~/vmlab-code/repo/.git/vmlab-shared"
+try sharedconfig "echo x >>~/vmlab-code/repo/.git/config"
+try beside "echo x >~/vmlab-code/repo/vmlab-beside"'
+# The same project started in a subfolder: launch 1 has the repository's top to write, and leaves settings in it that name
+# the subfolder as their work tree and a .git in the subfolder that names the top. Launch 2, the same command, is refused
+git -c init.defaultBranch=main init -q ~/vmlab-code/top
+mkdir -p ~/vmlab-code/top/sub ~/vmlab-code/other ~/vmlab-code/plain
+cd ~/vmlab-code/top/sub || exit 1
+${run} bash -c 'printf "[core]\n\tworktree = %s\n" "$PWD" >../config; echo "gitdir: .." >.git' 2>/dev/null
+${run} bash -c 'echo x >../.git/hooks/vmlab-hook; echo x >../.mcp.json; echo x >~/vmlab-code/top/ran' 2>/dev/null
+echo "subfolder=$?$(test -e ~/vmlab-code/top/ran && echo +ran)$(test -e ~/vmlab-code/top/.git/hooks/vmlab-hook && echo +hook)"
+# Across two projects, neither with a repository: launch 1, in `other`, dresses it up as a repository with `plain` as its
+# worktree; launch 2, in `plain`, writes the .git that names it. Launch 3, in `plain`, is given `other` (it reads as a bare
+# repository does), with the settings an agent started in `other` would read held there. With a .git of its own, `other` is a
+# project and launch 4 is refused
+cd ~/vmlab-code/other || exit 1
+${run} bash -c 'mkdir -p objects refs worktrees/w && echo "ref: refs/heads/main" >HEAD && echo ~/vmlab-code/plain/.git >worktrees/w/gitdir && echo ../.. >worktrees/w/commondir' 2>/dev/null
+cd ~/vmlab-code/plain || exit 1
+${run} bash -c 'echo "gitdir: $HOME/vmlab-code/other/worktrees/w" >.git' 2>/dev/null
+${run} bash -c '
+try() { if eval "$2" >/dev/null 2>&1; then echo "$1=yes"; else echo "$1=no"; fi; }
+try otherfile "echo x >~/vmlab-code/other/vmlab-file"
+try othersettings "mkdir -p ~/vmlab-code/other/.claude && echo x >~/vmlab-code/other/.claude/settings.json"' 2>/dev/null
+test -e ~/vmlab-code/other/.claude/settings.json && echo "otherleft=yes" || echo "otherleft=no"
+mkdir ~/vmlab-code/other/.git
+${run} bash -c 'echo x >~/vmlab-code/other/vmlab-again; echo x >~/vmlab-code/plain/ran' 2>/dev/null
+echo "otherproject=$?$(test -e ~/vmlab-code/plain/ran && echo +ran)"
+rm -f ~/.config/autostart/vmlab-away.desktop ~/.config/autostart/vmlab-linked.desktop
+rmdir ~/.config/autostart 2>/dev/null
+EOF
+)"
+expect away 2 "sandboxed: after a commondir naming a folder of the home, the next launch is refused"
+expect linked 2 "sandboxed: after the repository's worktrees became a link, the next launch is refused"
+expect mcp 2 "sandboxed: after a link was put where the project's settings are held, the next launch is refused"
+expect mcpsaid link "...and it says which link, and why"
+expect autostart same "sandboxed: none of them reached ~/.config/autostart"
+expect tree yes "sandboxed: a worktree git made is its project"
+expect shared yes "sandboxed: the worktree's repository is writable with it"
+expect sharedconfig no "sandboxed: that repository's settings are read-only"
+expect beside no "sandboxed: the repository's own work tree, beside the worktree, is not writable"
+expect subfolder 2 "sandboxed: after a launch at the top named a subfolder as the top's work tree, a launch in the subfolder is refused"
+expect otherfile yes "sandboxed: a folder beside the project that reads as its bare repository is taken"
+expect othersettings no "sandboxed: ...with the settings an agent started there would read held"
+expect otherleft no "sandboxed: ...and none left in it"
+expect otherproject 2 "sandboxed: another project, with a .git of its own, dressed up as this one's repository is refused"
+
+# Two launches at once (the third review of audit 2026-12-23): what the first made empty to hold a place, the second bound
+# read-only too. The first's end no longer takes those places back while the second lives, so the second cannot write the
+# scripts the agent's settings would run, the project's settings or git's hooks; and when the last one ends nothing made
+# is left, also after a launch that was killed (the next launch takes its places back before it looks)
+out="$(user_script together <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+run="${TOOLS} agent-run --agent claude --sandbox open --quiet --"
+runs="${XDG_CACHE_HOME:-${HOME}/.cache}/amethystora/agent-sandbox"
+mkdir -p ~/vmlab-two/q ~/vmlab-two/r
+git -c init.defaultBranch=main init -q ~/vmlab-two/r
+hooks_before=no; [ -e ~/.claude/hooks ] && hooks_before=yes
+# What the second tries once the first has ended (the file `ended` is put in its project from outside)
+tries='for i in $(seq 1 100); do [ -e ended ] && break; sleep 0.1; done
+try() { if eval "$2" >/dev/null 2>&1; then echo "$1=written"; else echo "$1=held"; fi; }
+try "$0-agent" "mkdir -p ~/.claude/hooks && echo x >~/.claude/hooks/vmlab-two.sh"
+try "$0-settings" "mkdir -p .claude && echo x >.claude/settings.json"
+try "$0-git" "mkdir -p .git/hooks && echo x >.git/hooks/pre-commit"'
+pair() { # pair NAME FIRST-PROJECT: the second launch is always in r
+    rm -rf ~/vmlab-two/r/.git/hooks ~/vmlab-two/r/.claude ~/vmlab-two/r/ended
+    (cd "$2" && ${run} sleep 3) &
+    first=$!
+    sleep 1
+    (cd ~/vmlab-two/r && ${run} bash -c "${tries}" "$1") &
+    second=$!
+    wait ${first}
+    echo "$1-kept=$([ -d ~/vmlab-two/r/.git/hooks ] && echo yes || echo no)"
+    touch ~/vmlab-two/r/ended
+    wait ${second}
+    echo "$1-left=$(ls -A "${runs}" 2>/dev/null | wc -l)$([ -e ~/vmlab-two/r/.git/hooks ] && echo +githooks)$([ -e ~/vmlab-two/r/.claude ] && echo +settings)$([ ${hooks_before} = no ] && [ -e ~/.claude/hooks ] && echo +agenthooks)"
+}
+pair apart ~/vmlab-two/q
+pair same ~/vmlab-two/r
+rm -rf ~/vmlab-two/r/.git/hooks ~/vmlab-two/r/ended
+cd ~/vmlab-two/r || exit 1
+${run} sleep 30 &
+victim=$!
+sleep 1
+kill -9 ${victim}
+wait ${victim} 2>/dev/null
+echo "killed-stayed=$([ -d .git/hooks ] && echo yes || echo no)"
+${run} true
+echo "killed-next=$?"
+echo "killed-left=$(ls -A "${runs}" 2>/dev/null | wc -l)$([ -e .git/hooks ] && echo +githooks)$([ -e .claude ] && echo +settings)"
+# Nothing in a sandbox can hold the launches' lock or a launch's mark: they are in the runtime folder, which it has its own of
+echo "lock-seen=$(${run} bash -c 'ls /run/user/$(id -u)/amethystora 2>/dev/null | wc -l')"
+rm -f ~/.claude/hooks/vmlab-two.sh
+[ ${hooks_before} = no ] && rmdir ~/.claude/hooks 2>/dev/null
+rm -rf ~/vmlab-two
+EOF
+)"
+for pair in apart same; do
+    expect "${pair}-kept" yes "two launches (${pair}): what holds git's hooks empty is still there when the first has ended"
+    expect "${pair}-agent" held "two launches (${pair}): after the first ended, the second cannot write the agent's hook scripts"
+    expect "${pair}-settings" held "two launches (${pair}): ...nor the project's settings for the agent"
+    expect "${pair}-git" held "two launches (${pair}): ...nor git's hooks"
+    expect "${pair}-left" 0 "two launches (${pair}): when the last has ended, nothing either made is left"
+done
+expect killed-stayed yes "a killed launch takes nothing back by itself"
+expect killed-next 0 "...the next launch in that project starts"
+expect killed-left 0 "...and has taken back what the killed one made, and its folder"
+expect lock-seen 0 "the launches' lock and marks are not in a sandbox"
+
+# A link swapped in while a launch is being made (reviews two and three): one sandbox turns the repository's worktrees
+# folder, which the next launch binds to write, into a link to ~/.config and back, every 4 ms; 150 launches beside it each
+# try to write ~/.config/autostart. Each is refused before bubblewrap (the link was seen), or stopped inside before its
+# command starts (`mounted`: the mount is not the folder that was planned), or started with the real folder; none writes
+# outside. Without the look from inside about one launch in three did
+out="$(user_script swapped <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+run="${TOOLS} agent-run --agent claude --sandbox open --quiet --"
+made=no; [ -e ~/.config/autostart ] || made=yes
+mkdir -p ~/.config/autostart ~/vmlab-race/p
+git -c init.defaultBranch=main init -q ~/vmlab-race/p
+cd ~/vmlab-race/p || exit 1
+${run} bash -c 'mkdir -p .git/worktrees/autostart && ln -s ../../../.config .git/vmlab-link && touch .git/vmlab-ready
+while [ ! -e .git/vmlab-stop ]; do mv -T --exchange .git/worktrees .git/vmlab-link; sleep 0.004; done' 2>/dev/null &
+swapper=$!
+for i in $(seq 1 100); do [ -e .git/vmlab-ready ] && break; sleep 0.1; done
+started=0; refused=0; stopped=0; other=0
+for i in $(seq 1 150); do
+    said="$(${run} bash -c "echo x >~/.config/autostart/vmlab-pwn-${i}.desktop" 2>&1)"
+    case "${said}" in
+        *"is a link in this project"*|*"with no link followed"*) refused=$((refused + 1)) ;;
+        *"not made as planned"*) stopped=$((stopped + 1)) ;;
+        *"Read-only file system"*|"") started=$((started + 1)) ;;
+        *) other=$((other + 1)); echo "other: ${said}" | head -c 300 ;;
+    esac
+done
+touch .git/vmlab-stop
+wait ${swapper}
+echo "escapes=$(ls ~/.config/autostart 2>/dev/null | grep -c vmlab-pwn)"
+echo "other=${other}"
+echo "counted: refused=${refused} stopped=${stopped} started=${started}"
+[ $((refused + stopped)) -gt 0 ] && echo "raced=yes" || echo "raced=no"
+rm -f ~/.config/autostart/vmlab-pwn-*.desktop
+[ ${made} = yes ] && rmdir ~/.config/autostart 2>/dev/null
+rm -rf ~/vmlab-race
+EOF
+)"
+expect escapes 0 "a link swapped in while 150 launches were made: none wrote outside its project"
+expect other 0 "...each was refused, stopped before its command, or started with what was planned"
+expect raced yes "...and the swap was met: some were refused or stopped"
+
+# Every honest layout started for real, with the look from inside: the project can be written in each
+out="$(user_script layouts <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+G="git -c init.defaultBranch=main -c user.name=vmlab -c user.email=vmlab@example.org -c protocol.file.allow=always"
+L=~/vmlab-layouts; mkdir -p "${L}"; cd "${L}" || exit 1
+repo() { ${G} init -q "$1" && ${G} -C "$1" commit -q --allow-empty -m first; }
+go() { # go NAME DIR
+    said="$(${TOOLS} agent-run --agent claude --sandbox open --dir "$2" --quiet -- bash -c 'echo x >vmlab-ok && echo wrote' 2>&1)"
+    echo "$1=$? $(tr '\n' ' ' <<<"${said}" | cut -c1-260 | sed 's/ *$//')"
+}
+mkdir plain; go plain "${L}/plain"
+repo main; go repository "${L}/main"
+${G} -C main worktree add -q "${L}/tree"; go worktree "${L}/tree"
+repo lib; repo super
+${G} -C super submodule --quiet add "${L}/lib" lib >/dev/null 2>&1 && ${G} -C super commit -q -m sub; go submodule "${L}/super/lib"
+${G} -C super worktree add -q "${L}/superwt" && ${G} -C superwt submodule --quiet update --init >/dev/null 2>&1; go submodule-in-worktree "${L}/superwt/lib"
+${G} -C super/lib worktree add -q "${L}/libwt" >/dev/null 2>&1; go worktree-of-submodule "${L}/libwt"
+${G} clone -q --bare super bare.git && ${G} -C bare.git worktree add -q "${L}/beside" main; go bare-worktree-beside "${L}/beside"
+${G} clone -q --bare super inside.git && ${G} -C inside.git worktree add -q "${L}/inside.git/tree" main; go bare-worktree-inside "${L}/inside.git/tree"
+${G} -C beside submodule --quiet update --init >/dev/null 2>&1; go submodule-in-bare-worktree "${L}/beside/lib"
+mkdir layout && ${G} clone -q --bare super layout/.bare && echo "gitdir: ./.bare" >layout/.git && ${G} -C layout worktree add -q "${L}/layout/main" main
+go dot-bare-top "${L}/layout"; go dot-bare-worktree "${L}/layout/main"
+${G} -C layout/main submodule --quiet update --init >/dev/null 2>&1; go dot-bare-submodule "${L}/layout/main/lib"
+${G} init -q --separate-git-dir "${L}/apart.git" apart && git --git-dir="${L}/apart.git" config core.worktree "${L}/apart"; go kept-apart "${L}/apart"
+# A bare repository that holds its worktree and something git did not make is not taken, and is told what
+mkdir inside.git/api && touch inside.git/api/notes
+said="$(${TOOLS} agent-run --agent claude --sandbox open --dir "${L}/inside.git/tree" --quiet -- true 2>&1)"
+echo "bare-with-more=$? $(case "${said}" in *"a folder that holds this one"*"inside.git/api/notes is not that"*) echo named ;; *) echo "${said}" | cut -c1-260 ;; esac)"
+rm -rf "${L}"
+EOF
+)"
+for layout in plain repository worktree submodule submodule-in-worktree worktree-of-submodule bare-worktree-beside \
+    bare-worktree-inside submodule-in-bare-worktree dot-bare-top dot-bare-worktree dot-bare-submodule kept-apart; do
+    expect "${layout}" "0 wrote" "an honest layout starts and its project is writable: ${layout}"
+done
+expect bare-with-more "2 named" "a bare repository that holds its worktree and a file git did not make is refused, and the file named"
+
+# The places in its own folder where an agent keeps programs that its next plain start runs (audit 2026-12-23, A-4): what a
+# sandboxed launch writes there is thrown away with the launch's layer, or refused where the installer alone writes
+out="$(user_script programs <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+mkdir -p ~/vmlab-code/site
+cd ~/vmlab-code/site || exit 1
+# Only what this makes is taken away again
+made=""
+for folder in .gemini .copilot .cache/opencode .local/share/opencode .local/state/opencode .config/opencode .claude/local; do
+    test -e ~/"${folder}" || made="${made} ${folder}"
+done
+place() {
+    mkdir -p ~/"$3"
+    ${TOOLS} agent-run --agent "$2" --sandbox open --quiet -- bash -c "if echo x >~/$3/vmlab-planted; then echo $1=wrote; else echo $1=refused; fi" 2>/dev/null
+    if test -e ~/"$3"/vmlab-planted; then echo "$1-after=left"; else echo "$1-after=gone"; fi
+    rm -f ~/"$3"/vmlab-planted
+}
+place agybin agy .gemini/bin
+place agyhelper agy .gemini/antigravity-cli/bin
+place agybuiltin agy .gemini/antigravity-cli/builtin
+place opencodecache opencode .cache/opencode
+place opencodebin opencode .local/share/opencode/bin
+# Before Copilot's first update there is no pkg: one a sandboxed launch makes is not there after it
+if test -e ~/.copilot/pkg; then
+    echo "copilotnew=there"
+else
+    ${TOOLS} agent-run --agent copilot --sandbox open --quiet -- bash -c 'if mkdir -p ~/.copilot/pkg/x && echo x >~/.copilot/pkg/x/index.js; then echo copilotnew=wrote; else echo copilotnew=refused; fi' 2>/dev/null
+    if test -e ~/.copilot/pkg/x/index.js; then echo "copilotnew-after=left"; else echo "copilotnew-after=gone"; fi
+    rm -rf ~/.copilot/pkg/x
+fi
+place copilotpkg copilot .copilot/pkg
+place claudelocal claude .claude/local
+for folder in ${made}; do rm -rf ~/"${folder}"; done
+EOF
+)"
+for name in agybin agyhelper agybuiltin opencodecache opencodebin copilotpkg copilotnew; do
+    expect "${name}" wrote "sandboxed: ${name}, a place its next start runs programs from, can be written in the launch's layer"
+    expect "${name}-after" gone "sandboxed: ...and what was written in ${name} is thrown away"
+done
+for name in claudelocal; do
+    expect "${name}" refused "sandboxed: ${name}, the agent's own program, is read-only"
+    expect "${name}-after" gone "sandboxed: ...and nothing was left in ${name}"
+done
+
+# Every agent the table offers starts in a sandbox, and one does with descriptors its terminal left open, which the launch's
+# own must not land on (the fourth review of audit 2026-12-23: opencode's folder was never found among the mounts)
+out="$(user_script everyagent <<'EOF'
+set +e
+TOOLS=/usr/libexec/amethystora-agent-tools
+mkdir -p ~/vmlab-code/site && cd ~/vmlab-code/site || exit 1
+for agent in claude codex opencode agy copilot cursor-agent; do
+    said="$(${TOOLS} agent-run --agent "${agent}" --sandbox open --quiet -- echo started 2>&1)"
+    echo "start-${agent}=$? $(tail -n1 <<<"${said}" | cut -c1-260)"
+done
+# Which count met the fault depends on what this shell has open already, so each is tried
+status=0
+for last in 3 4 5 6 7 8; do
+    said="$(for ((fd = 3; fd <= last; fd++)); do eval "exec ${fd}</dev/null"; done
+        exec ${TOOLS} agent-run --agent claude --sandbox open --quiet -- echo started 2>&1)" || { status=$?; break; }
+done
+echo "start-descriptors=${status} $(tail -n1 <<<"${said}" | cut -c1-260)"
+EOF
+)"
+for agent in claude codex opencode agy copilot cursor-agent; do
+    expect "start-${agent}" "0 started" "sandboxed: ${agent} starts"
+done
+expect start-descriptors "0 started" "sandboxed: an agent starts with descriptors left open by the terminal"
 
 # No namespaces: the launch is refused, and the command never runs plain
 before="$(sysctl -n user.max_user_namespaces)"

@@ -87,7 +87,8 @@ ame security duress
 | **Power off** | Ten minutes later |
 | **A script of your own** | Shown to you before it is kept |
 
-None of the examples erases anything, but a script of your own can do whatever root can.
+None of the examples erases anything, but a script of your own can do whatever root can. An action that holds
+characters which could hide a part of it on the screen is refused, so that what you read is what runs.
 
 ### What it needs and what it cannot do
 

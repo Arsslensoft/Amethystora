@@ -229,8 +229,12 @@ mkdir -p "${XDG_RUNTIME_DIR}" "${HOME}"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
 # The helper is for an account and refuses root, so the checks run as the account of a stand-in, on a folder of its own
 id nobody >/dev/null 2>&1 || fail "there is no stand-in account (nobody)"
+# The helper names pkexec by its whole path, so that nothing on PATH stands in for it: the stand-in is put there in a copy
+sed "s#^PKEXEC = \"/usr/bin/pkexec\"\$#PKEXEC = \"${T}/stubs/pkexec\"#" "${SHARE}" >"${T}/share"
+grep -qxF "PKEXEC = \"${T}/stubs/pkexec\"" "${T}/share" || fail "the helper does not name pkexec by its whole path"
+chmod 755 "${T}/share"
 chown -R nobody "${T}" "${R}"
 chmod 755 "${T}" "${R}"
 chmod 700 "${XDG_RUNTIME_DIR}"
-setpriv --reuid="$(id -u nobody)" --regid="$(id -g nobody)" --clear-groups python3 -I "${HERE}/test-move-in-share.py" "${SHARE}" "${T}" || fail "the share's checks failed"
+setpriv --reuid="$(id -u nobody)" --regid="$(id -g nobody)" --clear-groups python3 -I "${HERE}/test-move-in-share.py" "${T}/share" "${T}" || fail "the share's checks failed"
 echo "test-move-in-share: ok"

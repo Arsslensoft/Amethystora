@@ -112,7 +112,8 @@ impl Server {
                         "query": {"type": "string"}, "container": {"type": "string"}}), &["action", "source"], false),
                 tool("run", "Hand a command to the user: with root true, run as root as the administrator allows (a password may be asked); \
                     otherwise in a terminal where the user reads it and says yes. argv is the command as words; reason one sentence. Some commands \
-                    are always refused.",
+                    are always refused, and so is a shell or interpreter given text: name the program itself. With root true also a line break in a \
+                    word, and over 1200 characters.",
                     json!({"argv": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}, "root": {"type": "boolean"}}),
                     &["argv", "reason"], false),
                 tool("undo", "Undo a change by its record id from history.", json!({"id": {"type": "string"}}), &["id"], false),

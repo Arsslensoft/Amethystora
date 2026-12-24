@@ -11,6 +11,7 @@ import Gio from 'gi://Gio';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {guides} from './guide/guides.js';
+import {Callers, hostOnly} from './lib/caller.js';
 import {Walk} from './guide/walk.js';
 
 const SCHEMA = 'org.gnome.shell.extensions.amethystora-ui.guide';
@@ -29,6 +30,10 @@ const INTERFACE = `
 export class Guide {
     constructor(ext) {
         this._ext = ext;
+        // For the account's own programs (the Manual's "Show me"): an app in a sandbox is refused (lib/caller.js)
+        const callers = new Callers(16);
+        this.StartAsync = hostOnly(callers, id => Boolean(this._start(id)), '(b)');
+        this.StopAsync = hostOnly(callers, () => this._stop());
     }
 
     enable() {
@@ -64,8 +69,8 @@ export class Guide {
 
     // ---- D-Bus ----
 
-    Start(id) {
-        const guide = guides(_).find(one => one.id === id);
+    _start(id) {
+        const guide = this._dbus ? guides(_).find(one => one.id === id) : null;
         if (!guide)
             return false;
         // The Manual, put out of the way for the guide before this one, stays so: this one brings it back
@@ -76,7 +81,7 @@ export class Guide {
         return true;
     }
 
-    Stop() {
+    _stop() {
         this._walk?.end();
     }
 

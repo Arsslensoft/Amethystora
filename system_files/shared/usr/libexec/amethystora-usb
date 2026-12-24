@@ -4,7 +4,8 @@
 device, or to block one again.
 
     amethystora-usb mode                  off, on or locked, as the report counts it (anyone)
-    amethystora-usb list                  as root: every device plugged in and every one remembered, as JSON
+    amethystora-usb list                  as root: every device plugged in and every one remembered, as JSON; through
+                                          pkexec, the remembered ones that are not plugged in go to administrators only
     amethystora-usb allow ID HASH         as root: lets the plugged-in device ID through, now and after a restart
     amethystora-usb block ID HASH         as root: blocks it, now and after a restart
     amethystora-usb forget HASH           as root: takes away what was remembered of it; plugged in again, it waits
@@ -21,8 +22,10 @@ descriptors and serial: the change happens only if the number still stands for t
 for every device on their bus, are never blocked, nor any other hub: the keyboard behind it would go with it. What a
 device says of itself (its name, its kinds) is cleaned to plain text, since GNOME makes a link of what looks like one."""
 
+import grp
 import json
 import os
+import pwd
 import re
 import subprocess
 import sys
@@ -31,6 +34,8 @@ USBGUARD = "usbguard"
 SYSTEMCTL = "systemctl"
 # Only the suite's stand-ins run it as someone else; pkexec clears the environment, so no caller sets it
 TESTING = os.environ.get("AMETHYSTORA_USB_TEST") == "1"
+# The administrators' group, as polkit's own rule has it. The suite names another, so as to make no account
+ADMINS = os.environ.get("AMETHYSTORA_USB_ADMINS", "wheel") if TESTING else "wheel"
 TIMEOUT = 20
 NUMBER = re.compile(r"^[0-9]{1,9}$")
 HASH = re.compile(r"^[A-Za-z0-9+/]{20,86}={0,2}$")
@@ -224,6 +229,19 @@ def devices():
     return found, others
 
 
+def administrator():
+    """Whether the caller may be told what is remembered. pkexec names the account in PKEXEC_UID, and sets it each
+    time: without it this is root's own command line, or sudo. What cannot be looked up is not an administrator"""
+    uid = os.environ.get("PKEXEC_UID")
+    if uid is None or uid == "0":
+        return True
+    try:
+        account = pwd.getpwuid(int(uid))
+        return grp.getgrnam(ADMINS).gr_gid in os.getgrouplist(account.pw_name, account.pw_gid)
+    except (KeyError, ValueError, OverflowError, OSError):
+        return False
+
+
 def listing():
     now = mode()
     result = {"mode": now, "devices": [], "others": 0, "error": ""}
@@ -233,6 +251,10 @@ def listing():
         result["devices"], result["others"] = devices()
     except RuntimeError as error:
         result["error"] = str(error)
+    # `list` asks no password, so anyone else gets only what is plugged in, which /sys says too
+    if not administrator():
+        result["devices"] = [device for device in result["devices"] if device["plugged"]]
+        result["others"] = 0
     return result
 
 

@@ -33,6 +33,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Reveal} from './reveal.js';
+// Who calls Hold and Release: Amethystora UI's own answer, which is a file of the image beside this extension whether or not
+// that extension is on (it reads the bus and /proc, nothing of the extension's)
+import {Callers, hostOnly} from '../amethystora-ui@arsslensoft.github.io/modules/lib/caller.js';
 
 const GNOME_MAJOR = parseInt(Config.PACKAGE_VERSION, 10);
 
@@ -235,9 +238,12 @@ export default class TransitionsExtension extends Extension {
                 run.call(this);
         });
 
+        // For the account's own programs (amethystora-theme holds the picture while a theme is applied): an app in a sandbox
+        // is refused, which could otherwise keep a still picture over the desktop by asking again every few seconds
+        const callers = new Callers(16);
         this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_INTERFACE, {
-            Hold: () => this._hold(),
-            Release: () => this._release(),
+            HoldAsync: hostOnly(callers, () => void this._hold()),
+            ReleaseAsync: hostOnly(callers, () => void this._release()),
         });
         this._dbus.export(Gio.DBus.session, '/org/amethystora/Transitions');
 
@@ -304,12 +310,17 @@ export default class TransitionsExtension extends Extension {
             this._scheduleReveal();
     }
 
+    // Both are answered once the caller has been looked at, so maybe after disable()
     _hold() {
+        if (!this._dbus)
+            return;
         if (this._freeze())
             this._held = true;
     }
 
     _release() {
+        if (!this._dbus)
+            return;
         this._held = false;
         if (this._frozen)
             this._scheduleReveal(RELEASE_SETTLE_MS);

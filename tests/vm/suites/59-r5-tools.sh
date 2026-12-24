@@ -14,8 +14,11 @@
 #     converted beside the original;
 #   - the clipboard's text actions and the QR code, hidden while the screen is shared;
 #   - Share this Wi-Fi: the WIFI: text escaped, and the row only where there is Wi-Fi;
+#   - the shell's bus objects answering the account's own programs and refusing a Flatpak app that may talk to the
+#     tray's name (audit 2026-12-23, H-1): ShowUsers, Opener.Show, Guide, Transitions, Hello, Share and Plugged; Mail
+#     refusing a file whose real folder has a comma (H-3), and the text actions of long runs (H-2);
 #   - ten disables and enables leaving nothing behind.
-# vmlab-paths: @ui/extension.js @ui/*tools* @ui/modules/pill/privacy.js @ui/modules/search/clipboard.js @ui/modules/dock/places.js @sf/*themed/shell-tools* @sf/usr/libexec/amethystora-what-uses @sf/usr/libexec/amethystora-convert @sf/*24-files-menu.sh @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/usr/share/gnome-shell/extensions/amethystora-clipboard@* @ui/modules/pill/stick* @sf/usr/libexec/amethystora-pdf-sign @ui/modules/tiling/carry.js @ui/modules/pill/plugged* @ui/modules/pill/meeting.js
+# vmlab-paths: @ui/extension.js @ui/*tools* @ui/modules/pill/privacy.js @ui/modules/search/clipboard.js @ui/modules/dock/places.js @sf/*themed/shell-tools* @sf/usr/libexec/amethystora-what-uses @sf/usr/libexec/amethystora-convert @sf/*24-files-menu.sh @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup* @sf/usr/share/gnome-shell/extensions/amethystora-clipboard@* @ui/modules/pill/stick* @sf/usr/libexec/amethystora-pdf-sign @ui/modules/tiling/carry.js @ui/modules/pill/plugged* @ui/modules/pill/meeting.js @ui/modules/lib/caller.js @ui/modules/lib/cgroup.js @ui/modules/guide.js @ui/modules/hello.js @sf/usr/share/gnome-shell/extensions/amethystora-transitions@*
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -339,6 +342,16 @@ else
     not_ok "9 the clipboard did not record the copy"
 fi
 
+# audit 2026-12-23, H-2: a copy of long runs of spaces and of line breaks does not hold the shell
+ev "import('file:///usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/textActions.js').then(m => {
+    const started = Date.now();
+    m.actionsFor('a' + ' '.repeat(262144) + 'b');
+    m.actionsFor('a' + String.fromCharCode(10).repeat(262144) + 'b');
+    globalThis.__vmtook = Date.now() - started; }); 'asked'" >/dev/null
+measured() { [[ "$(ev "String(globalThis.__vmtook !== undefined)")" == true ]]; }
+check "9 H-2 the text actions of long runs are worked out" wait_for 20 measured
+same "9 H-2 ...in under 5 s" "$(ev "String(globalThis.__vmtook < 5000)")" true
+
 # --- 10: Share this Wi-Fi ---------------------------------------------------------------------------------------------
 ev "import('file:///usr/share/gnome-shell/extensions/${UUID}/modules/tools/wifi.js').then(m => {
     globalThis.__vmwifi = [m.wifiText({ssid: 'Caf;e \"x\"', kind: 'WPA', password: 'pa:ss,'}),
@@ -352,6 +365,109 @@ else
     skip "10 Share this Wi-Fi in the menu: the lab's machine has no Wi-Fi"
     same "10 ...where there is none, the row is there and hidden" "$(st ".wifi.row") $(st ".wifi.offered")" "true false"
 fi
+
+# --- audit 2026-12-23, H-1: the shell's bus objects are for the account's own programs --------------------------------
+# A call of the signed-in account, as a program of its own and as a sandboxed app: PATH METHOD [ARGS...]. The answer,
+# or the error. The sandboxed one is addressed to the tray's name, which a great many apps may talk to, from a Flatpak app
+# on the GNOME runtime (it has gdbus) where one is installed, else from a scope named as a Flatpak's, which is one of the
+# things lib/caller.js tells a sandbox by
+TRAY=org.kde.StatusNotifierWatcher
+APP="$(flatpak list --system --app --columns=application,runtime | awk '$2 ~ /^org\.gnome\.Platform\// { print $1; exit }')"
+plain_call() {
+    local path="$1" method="$2"
+    shift 2
+    user_bus gdbus call --session --timeout 10 --dest org.gnome.Shell --object-path "${path}" --method "${method}" "$@" 2>&1
+}
+boxed_call() {
+    local path="$1" method="$2"
+    shift 2
+    local call=(call --session --timeout 10 --dest "${TRAY}" --object-path "${path}" --method "${method}" "$@")
+    if [[ -n "${APP}" ]]; then
+        user_bus systemd-run --user --pipe --wait --quiet --collect -- \
+            flatpak run --talk-name="${TRAY}" --command=gdbus "${APP}" "${call[@]}" 2>&1
+    else
+        user_bus systemd-run --user --scope --quiet --collect --unit="app-flatpak-org.example.Probe-${RANDOM}" \
+            gdbus "${call[@]}" 2>&1
+    fi
+}
+refused() { # WHAT PATH METHOD [ARGS...]
+    local what="$1" answer
+    shift
+    answer="$(boxed_call "$@")"
+    # The shell's own words: an AccessDenied of the Flatpak's bus proxy would say the call never reached the shell
+    if [[ "${answer}" == *"Not for an app in a sandbox"* ]]; then ok "${what}"; else not_ok "${what}" "${answer}"; fi
+}
+UI_G="${UI}.get('guide')"
+UI_H="${UI}.get('hello')"
+FRAMES="Main.extensionManager.lookup('amethystora-transitions@arsslensoft.github.io').stateObj"
+[[ -n "${APP}" ]] || skip "H-1 from a real Flatpak: no app on the GNOME runtime, a scope named as one stands in"
+same "H-1 the sandboxed probe reaches the shell by the tray's name" \
+    "$(boxed_call /org/freedesktop/DBus org.freedesktop.DBus.Peer.Ping)" "()"
+
+same "H-1 ShowUsers answers the account's own program" \
+    "$(plain_call /org/amethystora/Tools org.amethystora.Tools.ShowUsers "['/tmp']")" "()"
+users_open() { [[ "$(st ".users.dialog")" == true ]]; }
+check "H-1 ...and opens its dialog" wait_for 10 users_open
+ev "${T}.users._dialog?.close(); 'closed'" >/dev/null
+sleep 1
+refused "H-1 ShowUsers refuses an app in a sandbox" /org/amethystora/Tools org.amethystora.Tools.ShowUsers "['/tmp']"
+sleep 1
+same "H-1 ...and no dialog opens" "$(st ".users.dialog") $(ev "Main.modalCount")" "false 0"
+
+as_user "printf 'lab\n' >'${WORK}/probe.vmlab'"
+same "H-1 Opener.Show answers the account's own program" \
+    "$(plain_call /org/amethystora/Tools/Opener org.amethystora.Tools.Opener.Show "${WORK}/probe.vmlab")" "()"
+card_open() { [[ "$(st ".opener.dialog")" == true ]]; }
+check "H-1 ...and opens its card" wait_for 20 card_open
+ev "${T}._opener._dialog?.close(); 'closed'" >/dev/null
+sleep 1
+refused "H-1 Opener.Show refuses an app in a sandbox" /org/amethystora/Tools/Opener org.amethystora.Tools.Opener.Show \
+    "${WORK}/probe.vmlab"
+sleep 1
+same "H-1 ...and no card opens" "$(st ".opener.dialog") $(ev "Main.modalCount")" "false 0"
+
+# The account's own call names no guide there is, so that nothing is walked; the app's names one
+same "H-1 Guide.Start answers the account's own program" \
+    "$(plain_call /org/amethystora/Guide org.amethystora.Guide.Start vmlab-no-such-guide)" "(false,)"
+same "H-1 Guide.Stop answers the account's own program" "$(plain_call /org/amethystora/Guide org.amethystora.Guide.Stop)" "()"
+refused "H-1 Guide.Start refuses an app in a sandbox" /org/amethystora/Guide org.amethystora.Guide.Start turn-off-bluetooth
+refused "H-1 Guide.Stop refuses an app in a sandbox" /org/amethystora/Guide org.amethystora.Guide.Stop
+same "H-1 ...and no guide is walking" "$(ev "String(${UI_G}.snapshot().walking)")" false
+
+same "H-1 Transitions.Hold answers the account's own program" \
+    "$(plain_call /org/amethystora/Transitions org.amethystora.Transitions.Hold)" "()"
+same "H-1 Transitions.Release answers the account's own program" \
+    "$(plain_call /org/amethystora/Transitions org.amethystora.Transitions.Release)" "()"
+sleep 2
+refused "H-1 Transitions.Hold refuses an app in a sandbox" /org/amethystora/Transitions org.amethystora.Transitions.Hold
+same "H-1 ...and no picture is held" "$(ev "String(!!${FRAMES}._held)")" false
+refused "H-1 Transitions.Release refuses an app in a sandbox" /org/amethystora/Transitions org.amethystora.Transitions.Release
+
+same "H-1 Hello.Show answers the account's own program" \
+    "$(plain_call /org/amethystora/UI/Hello org.amethystora.UI.Hello.Show)" "()"
+greeting() { [[ "$(ev "${UI_H}.state")" == showing ]]; }
+check "H-1 ...and the greeting opens" wait_for 10 greeting
+ev "${UI_H}._close(true); 'closed'" >/dev/null
+sleep 1
+refused "H-1 Hello.Show refuses an app in a sandbox" /org/amethystora/UI/Hello org.amethystora.UI.Hello.Show
+sleep 1
+same "H-1 ...and no greeting opens" "$(ev "${UI_H}.state") $(ev "Main.modalCount")" "off 0"
+
+refused "H-1 Share.Show refuses an app in a sandbox" /org/amethystora/UI/Share org.amethystora.UI.Share.Show "['/tmp']"
+refused "H-1 Share.ShowText refuses an app in a sandbox" /org/amethystora/UI/Share org.amethystora.UI.Share.ShowText lab
+refused "H-1 Plugged.Forget refuses an app in a sandbox" /org/amethystora/UI/Plugged org.amethystora.UI.Plugged.Forget
+sleep 1
+same "H-1 ...and after all of them the shell holds no grab" "$(ev "Main.modalCount")" 0
+
+# --- audit 2026-12-23, H-3: Mail is not handed a comma or a backslash --------------------------------------------------
+# The folder is a link with a plain name into one with a comma, which xdg-email would resolve to
+install -d -m 0755 -o "${TEST_USER}" -g "${TEST_USER}" "${WORK}/a,b"
+as_user "printf 'lab\n' >'${WORK}/a,b/x.txt'; ln -sfn 'a,b' '${WORK}/plain'"
+mail_refused() {
+    [[ "$(ev "String(Main.messageTray.getSources().flatMap(s => s.notifications).some(n => n.body.startsWith('Mail cannot attach a file with a comma')))")" == true ]]
+}
+ev "${T}.share._choose('mail', {kind: 'files', items: ['${WORK}/plain/x.txt']}, {phones: []}); 'sent'" >/dev/null
+check "H-3 Mail refuses a file whose real folder has a comma" wait_for 10 mail_refused
 
 # --- 11: ten disables and enables -------------------------------------------------------------------------------------
 for _ in $(seq 10); do

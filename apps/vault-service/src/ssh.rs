@@ -40,6 +40,8 @@ const SESSION_BIND: &[u8] = b"session-bind@openssh.com";
 /// How many binds a connection may make (OpenSSH's own agent allows 16), and how long any part of one may be
 const MOST_BINDS: u8 = 16;
 const MOST_BIND_PART: usize = 16 * 1024;
+/// What stands for the host's key when a bind that could not be read says the connection is forwarded
+const UNKNOWN_HOST: &str = "?";
 /// A list that would not fit what `ssh-add -l` reads is cut short, with room to spare
 const MOST_LIST: usize = MOST / 2;
 const COMMENT: usize = 100;
@@ -198,14 +200,23 @@ fn bind(conn: &mut Conn, rest: &[u8]) -> Next {
         return Next::refuse(Refusal::Refused);
     }
     let parts = (reader.string(), reader.string(), reader.string(), reader.0);
+    // The mark comes before any limit (review of the audit of 2026-12-23, V-4): `ssh` goes on forwarding after a bind that was
+    // refused, so a server whose host key is longer than this agent takes would otherwise be this computer to it. A bind that
+    // says anything but "not forwarded" marks the connection, one that cannot be read marks it as forwarded from a host nobody
+    // can name, and only one that says it is not forwarded and is refused leaves the connection as it was.
+    let says = match &parts {
+        (Some(_), Some(_), Some(_), [0]) => None,
+        (Some(host_key), Some(_), Some(_), [_]) if !host_key.is_empty() => Some(format!("SHA256:{}", STANDARD.encode(Sha256::digest(host_key)).trim_end_matches('='))),
+        _ => Some(UNKNOWN_HOST.to_string()),
+    };
+    if conn.forwarded.is_none() {
+        conn.forwarded = says;
+    }
     let (Some(host_key), Some(session), Some(signature), [forwarding]) = parts else { return Next::refuse(Refusal::BadRequest) };
     if host_key.is_empty() || host_key.len() > MOST_BIND_PART || session.len() > MOST_BIND_PART || signature.len() > MOST_BIND_PART || *forwarding > 1 || conn.binds >= MOST_BINDS {
         return Next::refuse(Refusal::BadRequest);
     }
     conn.binds += 1;
-    if *forwarding == 1 && conn.forwarded.is_none() {
-        conn.forwarded = Some(format!("SHA256:{}", STANDARD.encode(Sha256::digest(host_key)).trim_end_matches('=')));
-    }
     message(&[SUCCESS])
 }
 
@@ -412,22 +423,40 @@ fn sign(service: &mut Service, peer: &Rc<Peer>, forwarded: Option<String>, blob:
             }),
         };
     }
-    match service.with_window(uid, KIND, &item, Action::Use, message, &detail, reuse, go) {
-        Next::Approve { mut ask, then } => {
-            service.asked_access(uid, seq);
-            ask.program = Some(shown(&program));
-            Next::Approve {
-                ask,
-                then: Box::new(move |service, peer, yes| {
-                    if !yes {
-                        service.settle_access(uid, seq, Outcome::Refused);
-                    }
-                    then(service, peer, yes)
-                }),
+    let ask = move |service: &mut Service| -> Next {
+        match service.with_window(uid, KIND, &item, Action::Use, message, &detail, reuse, go) {
+            Next::Approve { mut ask, then } => {
+                service.asked_access(uid, seq);
+                ask.program = Some(shown(&program));
+                Next::Approve {
+                    ask,
+                    then: Box::new(move |service, peer, yes| {
+                        if !yes {
+                            service.settle_access(uid, seq, Outcome::Refused);
+                        }
+                        then(service, peer, yes)
+                    }),
+                }
             }
+            other => other,
         }
-        other => other,
+    };
+    // Another computer's request never goes on while the account's sessions are locked, whatever the key's setting (audit
+    // 2026-12-23, V-4): a key set to never ask has no question for the lock to hold back, and a vault that stays open behind the
+    // lock screen would sign for whoever holds the far end with nobody at this computer
+    if is_forwarded {
+        return Next::WhenUnlocked {
+            then: Box::new(move |service, _, unlocked| {
+                if unlocked {
+                    ask(service)
+                } else {
+                    service.settle_access(uid, seq, Outcome::Refused);
+                    Next::refuse(Refusal::Closed)
+                }
+            }),
+        };
     }
+    ask(service)
 }
 
 /// How this type of key signs: the signature's name in SSH, and the digest OpenSSL is told to use

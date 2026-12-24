@@ -66,7 +66,8 @@ allow it with `ame security usb allow`, which keeps it allowed after a restart t
 
 ![Blocked until you allow it](media/usb-allow-new.webm)
 
-**Plug in everything you use first**: keyboard, mouse, dock, webcam, headset and security keys.
+**Plug in everything you use first**: keyboard, mouse, dock, webcam, headset and security keys. Devices that are remembered
+but not plugged in are shown to administrators only.
 
 `ame security usb off` trusts every USB device again.
 

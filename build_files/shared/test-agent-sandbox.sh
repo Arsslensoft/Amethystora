@@ -67,6 +67,8 @@ jq -e --arg dir "${H}/.local/share/amethystora/agent-profiles/work/.claude" \
 jq -e '.wrapped == true' <<<"$("${TOOLS}" agent-plan --agent cursor-agent --dir "${H}/work/api")" >/dev/null || fail "a way-2 profile is not wrapped"
 ! "${TOOLS}" agent-plan --agent copilot --dir "${H}/work/api" 2>/dev/null || fail "Copilot CLI got a profile"
 # The hook's lines for a folder, quoted
+# (what it prints is taken whole first: grep -q stops reading at its match, and the program, writing its next line to a
+# closed pipe, then fails the pipe: seen once on a loaded machine, 2026-12-23, when this script first ran at all)
 grep -qx "export CLAUDE_CONFIG_DIR='${H}/.local/share/amethystora/agent-profiles/work/.claude'" <<<"$("${TOOLS}" profile env --shell bash --dir "${H}/work/api")" ||
     fail "the hook's variable"
 grep -qx "set -gx AMETHYSTORA_AGENT_PROMPT 'work'" <<<"$("${TOOLS}" profile env --shell fish --dir "${H}/work/api")" || fail "the hook's prompt, for fish"
@@ -181,6 +183,280 @@ rm -rf "${H}/go"
 ! "${TOOLS}" agent-plan --agent claude --sandbox open --dir "${H}" 2>/dev/null || fail "the home as a project"
 ! "${TOOLS}" agent-plan --agent claude --sandbox open --dir "${H}/.config/x" 2>/dev/null || fail "a dot-folder as a project"
 ! "${TOOLS}" agent-plan --agent claude --sandbox open --dir / 2>/dev/null || fail "/ as a project"
+# The places in its own folder where an agent keeps programs that its next plain start runs (audit 2026-12-23, A-4): a layer of
+# the launch's own where it must still write them, read-only where its installer puts them, and none of them bound writable
+mkdir -p "${H}/.gemini/bin" "${H}/.gemini/antigravity-cli/bin" "${H}/.gemini/antigravity-cli/builtin" "${H}/.cache/opencode" \
+    "${H}/.local/share/opencode/bin" "${H}/.copilot/pkg" "${H}/.claude/local"
+while read -r kind agent place; do
+    awk -v k="${kind}" -v a="${agent}" -v p="${place}" '$1 == k && $2 == a && $3 == p { found = 1 } END { exit !found }' "${TABLE}" ||
+        fail "the table has no ${kind} line for ${agent}'s ${place}"
+    command="$("${TOOLS}" sandbox show --agent "${agent}" --dir "${H}/code/site" --json | jq -r '.command // .refused')"
+    if [[ ${kind} == layer ]]; then
+        [[ ${command} == *"--overlay-src ${H}/${place} --overlay "*"/work ${H}/${place} "* || ${command} == *"--overlay-src ${H}/${place} --overlay "*"/work ${H}/${place}/ "* ]] ||
+            fail "${agent}'s ${place}, which its next plain start runs, is no layer: ${command}"
+    else
+        [[ ${command} == *" --ro-bind ${H}/${place} ${H}/${place} "* ]] || fail "${agent}'s ${place}, its own program, is not read-only: ${command}"
+    fi
+    # (Opencode's cache is a folder of its own whole: bound, then the layer over it)
+    [[ ${place} == .cache/opencode || ${command} != *" --bind ${H}/${place} ${H}/${place} "* ]] || fail "${agent}'s ${place} is bound writable: ${command}"
+done <<'LINES'
+layer agy .gemini/bin
+layer agy .gemini/antigravity-cli/bin
+layer agy .gemini/antigravity-cli/builtin
+layer opencode .cache/opencode
+layer opencode .local/share/opencode/bin
+layer copilot .copilot/pkg
+program claude .claude/local
+LINES
+rm -rf "${H}/.gemini" "${H}/.cache/opencode" "${H}/.local/share/opencode" "${H}/.copilot" "${H}/.claude/local"
+# A layer holds a place that is not there yet, which a program line does not: before Copilot's first update it has no pkg, and
+# one a sandbox made there would be what its next plain start runs
+command="$("${TOOLS}" sandbox show --agent copilot --dir "${H}/code/site" --json | jq -r '.command // .refused')"
+[[ ${command} == *"--overlay-src ${H}/.copilot/pkg --overlay "*"/work ${H}/.copilot/pkg "* ]] || fail "copilot's pkg is not held while it is not there: ${command}"
+# What a project's own files say of its repository (audit 2026-12-23, A-1), and a link on a path that is mounted (A-3). An
+# earlier sandboxed launch could have written each of these, to have the next one given a folder outside the project to write
+# or a mount made where a link leads: the launch is refused, by show and by the launch itself, with no recipe that names the
+# folder, and SANDBOX=always never starts it plain instead. A real worktree and a real submodule still get their repository.
+# This needs the tool program that refuses them. The image's build has its own, and 20-tests.sh says so
+# (AMETHYSTORA_TEST_OWN_TOOLS=1): there nothing is skipped, so a refusal that is reworded or taken out fails the build. The
+# Unit and Integration workflows run the last published image's program, which may not have them yet: there, and only
+# there, the program is asked by the words of its refusals, and this waits for the image built from this change
+if [[ ${AMETHYSTORA_TEST_OWN_TOOLS:-} == 1 ]] ||
+    { grep -qaF 'nothing there says that it is' "${TOOLS}" && grep -qaF 'is a link in this project' "${TOOLS}" && grep -qaF 'has a .git of its own' "${TOOLS}" &&
+        grep -qaF 'the likely cause is a stray' "${TOOLS}"; }; then
+    R="${H}/repos"
+    AWAY="${H}/.config/autostart"
+    CONF=/etc/amethystora/agent.conf
+    mkdir -p "${R}" "${AWAY}" /etc/amethystora
+    # The administrator's SANDBOX=always for these launches, the file put back as it was whatever happens
+    [[ -e ${CONF} ]] && cp -a "${CONF}" "${BASE}/agent.conf.before"
+    conf_back() { if [[ -e ${BASE}/agent.conf.before ]]; then cp -a "${BASE}/agent.conf.before" "${CONF}"; else rm -f "${CONF}"; fi; }
+    trap 'conf_back; rm -rf "${BASE}"; [[ ${MADE_VAR_LIB} == false ]] || rmdir /var/lib 2>/dev/null' EXIT
+    printf '\nSANDBOX=always\n' >>"${CONF}"
+    repo() {
+        { git -c init.defaultBranch=main init -q "$1" && git -C "$1" -c user.name=test -c user.email=test@example.org commit -q --allow-empty -m first; } ||
+            fail "git made no repository in $1"
+    }
+    # not_taken DIR WHAT: no recipe for a launch in DIR and none run, by an option, by the folder's rule or by SANDBOX=always
+    not_taken() {
+        local dir="$1" what="$2" shown said status=0
+        shown="$("${TOOLS}" sandbox show --agent claude --dir "${dir}" --sandbox open --json)" || true
+        jq -e '((.error // .refused) | type == "string") and (has("command") or has("writable") | not)' <<<"${shown}" >/dev/null ||
+            fail "${what}: show gave a recipe: ${shown}"
+        said="$("${TOOLS}" agent-run --agent claude --dir "${dir}" --quiet -- touch "${H}/ran" 2>&1)" || status=$?
+        [[ ${status} -eq 2 && ! -e ${H}/ran ]] || fail "${what}: SANDBOX=always did not refuse the launch (${status}): ${said}"
+        said="$("${TOOLS}" agent-plan --agent claude --dir "${dir}" 2>/dev/null)" || true
+        [[ ${said} != *'"wrapped": false'* && ${said} != *'"wrapped":false'* ]] || fail "${what}: SANDBOX=always planned a plain launch: ${said}"
+    }
+    # A commondir in a real repository, and a .git file, each naming a folder of the home
+    repo "${R}/common"
+    echo "${AWAY}" >"${R}/common/.git/commondir"
+    not_taken "${R}/common" "a commondir naming a folder of the home"
+    mkdir -p "${R}/pointer"
+    echo "gitdir: ${AWAY}" >"${R}/pointer/.git"
+    not_taken "${R}/pointer" "a .git file naming a folder of the home"
+    # ...and one naming a folder in the agent's own, dressed as this project's repository kept apart
+    mkdir -p "${R}/dressed" "${H}/.claude/kept/objects" "${H}/.claude/kept/refs"
+    echo "ref: refs/heads/main" >"${H}/.claude/kept/HEAD"
+    printf '[core]\n\tworktree = %s\n' "${R}/dressed" >"${H}/.claude/kept/config"
+    echo "gitdir: ${H}/.claude/kept" >"${R}/dressed/.git"
+    not_taken "${R}/dressed" "a .git file naming a folder of the agent's own"
+    rm -rf "${H}/.claude/kept"
+    # worktrees as a link, through which every folder of ~/.config would be bound writable
+    repo "${R}/linked"
+    ln -s ../../../.config "${R}/linked/.git/worktrees"
+    not_taken "${R}/linked" "a repository's worktrees as a link"
+    # A project in a folder that is only named worktrees, whose own files say the folder above is its repository; and a launch
+    # in that folder itself
+    mkdir -p "${R}/worktrees/feature" "${R}/worktrees/x"
+    echo "gitdir: ." >"${R}/worktrees/feature/.git"
+    echo "${R}/worktrees/feature/.git" >"${R}/worktrees/feature/gitdir"
+    not_taken "${R}/worktrees/feature" "a project under a folder named worktrees"
+    echo "gitdir: x" >"${R}/worktrees/.git"
+    echo "${R}/worktrees/.git" >"${R}/worktrees/x/gitdir"
+    not_taken "${R}/worktrees" "a launch in a folder named worktrees"
+    # A link where an agent's settings in the project are held read-only, and where git's settings of a worktree are
+    repo "${R}/mcp"
+    ln -s ../../.ssh/id_ed25519 "${R}/mcp/.mcp.json"
+    not_taken "${R}/mcp" "a link at the project's .mcp.json"
+    rm "${R}/mcp/.mcp.json"
+    ln -s ../../../.ssh/id_ed25519 "${R}/mcp/.git/config.worktree"
+    not_taken "${R}/mcp" "a link at .git/config.worktree"
+    rm "${R}/mcp/.git/config.worktree"
+    # Taken as before: the repository with the links gone, a worktree git made, a submodule, and one with a sparse checkout
+    # (its settings then say its work tree in config.worktree)
+    taken() {
+        local dir="$1" repository="$2" what="$3" shown
+        shown="$("${TOOLS}" sandbox show --agent claude --dir "${dir}" --json)" || fail "${what}: ${shown}"
+        jq -e --arg d "${dir}" --arg r "${repository}" '.sandbox == "open" and .project == $d and (.writable | index($d)) and (.writable | index($r))' <<<"${shown}" >/dev/null ||
+            fail "${what}: ${shown}"
+        [[ "$(jq -r .command <<<"${shown}")" == *" --bind ${repository} ${repository} "*" --ro-bind ${repository}/config ${repository}/config "* ]] ||
+            fail "${what}: its repository's settings are not read-only after it is bound: ${shown}"
+        [[ ${shown} != *"${AWAY}"* ]] || fail "${what}: ${AWAY} is in its recipe"
+    }
+    jq -e --arg d "${R}/mcp" '.project == $d and (.writable | index($d)) and (has("refused") | not)' \
+        <<<"$("${TOOLS}" sandbox show --agent claude --dir "${R}/mcp" --json)" >/dev/null || fail "a repository whose links are gone"
+    repo "${R}/main"
+    git -C "${R}/main" worktree add -q "${R}/tree" || fail "git worktree add"
+    taken "${R}/tree" "${R}/main/.git" "a worktree made by git worktree add"
+    repo "${R}/lib"
+    repo "${R}/super"
+    git -C "${R}/super" -c protocol.file.allow=always submodule --quiet add "${R}/lib" lib >/dev/null 2>&1 || fail "git submodule add"
+    taken "${R}/super/lib" "${R}/super/.git/modules/lib" "a submodule"
+    git -C "${R}/super/lib" sparse-checkout set docs >/dev/null 2>&1 || fail "git sparse-checkout"
+    taken "${R}/super/lib" "${R}/super/.git/modules/lib" "a submodule with a sparse checkout"
+    # A repository kept apart (--separate-git-dir): git writes nothing there that names the project, so it is refused, with the
+    # command that says so once; after it, taken
+    git -c init.defaultBranch=main init -q --separate-git-dir "${R}/apart.git" "${R}/apart" || fail "git init --separate-git-dir"
+    not_taken "${R}/apart" "a repository kept apart that does not name its project"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/apart" 2>&1)" || true
+    [[ ${said} == *"git --git-dir=${R}/apart.git config core.worktree ${R}/apart"* ]] || fail "the refusal of a repository kept apart does not give its command: ${said}"
+    git --git-dir="${R}/apart.git" config core.worktree "${R}/apart"
+    taken "${R}/apart" "${R}/apart.git" "a repository kept apart, once it names its project"
+    # What the far side says of itself is the word of whoever could write there, and an agent sandboxed in an earlier launch
+    # could (the second review). The same project, started in a subfolder: launch 1 has the top B, and leaves settings in B
+    # that name B/sub as their work tree and a .git in B/sub that names B. Launch 2, the same command, would have all of B
+    # to write, its .git/hooks and its .claude with it
+    repo "${R}/b"
+    mkdir -p "${R}/b/sub" "${R}/b/x" "${R}/b/y"
+    printf '[core]\n\tworktree = %s\n' "${R}/b/sub" >"${R}/b/config"
+    echo "gitdir: .." >"${R}/b/sub/.git"
+    not_taken "${R}/b/sub" "a repository's top named as the repository of a folder in it"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/b/sub" 2>&1)" || true
+    [[ ${said} == *"holds this one"* && ${said} != *"config core.worktree"* ]] || fail "the refusal of a repository's top named by a folder in it: ${said}"
+    # ...or B dressed up as a repository with B/sub as its worktree
+    mkdir -p "${R}/b/objects" "${R}/b/refs" "${R}/b/worktrees/w"
+    echo "ref: refs/heads/main" >"${R}/b/HEAD"
+    echo "${R}/b/sub/.git" >"${R}/b/worktrees/w/gitdir"
+    echo "../.." >"${R}/b/worktrees/w/commondir"
+    echo "gitdir: ../worktrees/w" >"${R}/b/sub/.git"
+    not_taken "${R}/b/sub" "a repository's top dressed up as the repository of a folder in it"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/b/sub" 2>&1)" || true
+    [[ ${said} == *".git of its own"* ]] || fail "the refusal of a project dressed up as a repository: ${said}"
+    rm "${R}/b/sub/.git"
+    # ...or a folder of B's work tree named by a folder beside it, which would be given with what B holds in it
+    printf '[core]\n\tworktree = ../y\n' >"${R}/b/x/config"
+    echo "gitdir: ../x" >"${R}/b/y/.git"
+    not_taken "${R}/b/y" "a folder in a repository's work tree named as a repository"
+    rm "${R}/b/y/.git"
+    jq -e --arg d "${R}/b" '.project == $d and (.writable | index($d)) and (has("refused") | not)' \
+        <<<"$("${TOOLS}" sandbox show --agent claude --dir "${R}/b/sub" --json)" >/dev/null || fail "the repository's top, with what was left in it gone"
+    # Across two projects: launch 1, in `other`, which has no repository, dresses it up as one with `plain` as its worktree.
+    # With a .git of its own `other` is a project, refused. With none it is what a bare repository looks like and is taken:
+    # the settings an agent started in `other` would read are then held there as the project's own are
+    mkdir -p "${R}/other/objects" "${R}/other/refs" "${R}/other/worktrees/w" "${R}/plain"
+    echo "ref: refs/heads/main" >"${R}/other/HEAD"
+    echo "${R}/plain/.git" >"${R}/other/worktrees/w/gitdir"
+    echo "../.." >"${R}/other/worktrees/w/commondir"
+    echo "{}" >"${R}/other/.mcp.json"
+    echo "gitdir: ${R}/other/worktrees/w" >"${R}/plain/.git"
+    mkdir "${R}/other/.git"
+    not_taken "${R}/plain" "another project dressed up as this one's repository"
+    rmdir "${R}/other/.git"
+    taken_beside() {
+        local dir="$1" beside="$2" what="$3" shown line
+        shown="$("${TOOLS}" sandbox show --agent claude --dir "${dir}" --json)" || fail "${what}: ${shown}"
+        for line in .claude .mcp.json; do
+            [[ "$(jq -r '.command // .refused' <<<"${shown}")" == *" --bind ${beside} ${beside} "*" --ro-bind ${beside}/${line} ${beside}/${line} "* ]] ||
+                fail "${what}: ${line} is not held in ${beside} after it is bound: ${shown}"
+        done
+    }
+    taken_beside "${R}/plain" "${R}/other" "a folder beside the project that reads as a bare repository"
+    # The .bare layout: a bare repository inside the project, named by the .git file beside it, its worktrees beside it. A
+    # launch at the top has the project and no more, with the repository's settings held; one in a worktree has that repository
+    mkdir -p "${R}/layout"
+    git clone -q --bare "${R}/main" "${R}/layout/.bare" || fail "git clone --bare"
+    echo "gitdir: ./.bare" >"${R}/layout/.git"
+    git -C "${R}/layout" worktree add -q "${R}/layout/tree" main || fail "git worktree add in the .bare layout"
+    shown="$("${TOOLS}" sandbox show --agent claude --dir "${R}/layout" --json)" || fail "the .bare layout at its top: ${shown}"
+    jq -e --arg d "${R}/layout" '.project == $d and .writable[0] == $d and (.writable | index($d + "/.bare") | not)' <<<"${shown}" >/dev/null &&
+        [[ "$(jq -r .command <<<"${shown}")" == *" --ro-bind ${R}/layout/.bare/config ${R}/layout/.bare/config "* ]] || fail "the .bare layout at its top: ${shown}"
+    taken "${R}/layout/tree" "${R}/layout/.bare" "a worktree beside the bare repository it is of"
+    # ...and a submodule in that worktree, whose repository is in the worktree's own folder inside .bare: the .git at the top
+    # names the folder that holds it (the third review: it was refused, and told to move git's own folder out)
+    M="${R}/layout/.bare/worktrees/tree/modules/lib"
+    mkdir -p "${M}/objects" "${M}/refs" "${R}/layout/tree/lib"
+    echo "ref: refs/heads/main" >"${M}/HEAD"
+    printf '[core]\n\tworktree = ../../../../../tree/lib\n' >"${M}/config"
+    echo "gitdir: ../../.bare/worktrees/tree/modules/lib" >"${R}/layout/tree/lib/.git"
+    taken "${R}/layout/tree/lib" "${M}" "a submodule in a worktree of the .bare layout"
+    # A repository's folder that holds the project. A bare repository with its worktree inside it is taken while nothing
+    # else is in it: a folder with no repository of its own that an agent dressed up as one, with a folder in it as its
+    # worktree, reads the same, and every later launch there would be given all of it, with what is cloned into it after
+    git clone -q --bare "${R}/main" "${R}/holds" || fail "git clone --bare"
+    git -C "${R}/holds" worktree add -q "${R}/holds/tree" main || fail "git worktree add inside a bare repository"
+    taken "${R}/holds/tree" "${R}/holds" "a worktree inside the bare repository it is of"
+    mkdir -p "${R}/holds/api/.git/hooks"
+    not_taken "${R}/holds/tree" "a repository's folder that holds the project and a clone beside it"
+    said="$("${TOOLS}" agent-run --agent claude --sandbox open --dir "${R}/holds/tree" --quiet -- true 2>&1)" || true
+    [[ ${said} == *"a folder that holds this one"*"${R}/holds/api is not that"* ]] || fail "the refusal of a repository's folder that holds more than git's: ${said}"
+    rm -rf "${R}/holds/api"
+    mkdir -p "${R}/dress/plain" "${R}/dress/objects" "${R}/dress/refs" "${R}/dress/worktrees/w"
+    echo "ref: refs/heads/main" >"${R}/dress/HEAD"
+    echo "${R}/dress/plain/.git" >"${R}/dress/worktrees/w/gitdir"
+    echo "../.." >"${R}/dress/worktrees/w/commondir"
+    echo "gitdir: ${R}/dress/worktrees/w" >"${R}/dress/plain/.git"
+    not_taken "${R}/dress/plain" "a folder dressed up as a repository with a folder in it as its worktree"
+    # A repository under a stray .git (a git init run one folder up by mistake) is refused as before, and the sentence
+    # names that .git as the likely cause, and never tells to remove this project's own
+    repo "${R}/stray"
+    { git clone -q --bare "${R}/main" "${R}/stray/b.git" && git -C "${R}/stray/b.git" worktree add -q "${R}/stray/wt" main; } || fail "a bare repository and its worktree"
+    not_taken "${R}/stray/wt" "a bare repository in the work tree of another"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/stray/wt" 2>&1)" || true
+    [[ ${said} == *"the likely cause is a stray ${R}/stray/.git"* ]] || fail "the refusal under a stray .git does not name it: ${said}"
+    # The refusal gives its command only where the command puts things right: for a bare repository elsewhere, git would
+    # refuse to work there after it
+    mkdir -p "${R}/points"
+    echo "gitdir: ${R}/layout/.bare" >"${R}/points/.git"
+    not_taken "${R}/points" "a .git file naming a bare repository elsewhere"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/points" 2>&1)" || true
+    [[ ${said} == *"bare repository"* && ${said} != *"config core.worktree"* ]] || fail "the refusal for a bare repository gives a command that breaks it: ${said}"
+    # A permission is the real path that was allowed. An agent sandboxed where it lies can put a link in its place: the rule
+    # is then refused where it is read, with the commands that allow the path as it is now, and no launch is given the place
+    # the link leads to
+    mkdir -p "${R}/lib/build" "${R}/app"
+    "${TOOLS}" sandbox allow "${R}/app" "write=${R}/lib/build" >/dev/null
+    jq -e --arg p "${R}/lib/build" '.writable | index($p)' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${R}/app" --json)" >/dev/null || fail "a second place to write"
+    rmdir "${R}/lib/build"
+    ln -s "${AWAY}" "${R}/lib/build"
+    not_taken "${R}/app" "a permission whose path became a link"
+    said="$("${TOOLS}" agent-plan --agent claude --dir "${R}/app" 2>&1)" || true
+    [[ ${said} == *"ame agent sandbox disallow ${R}/app write=${R}/lib/build, then ame agent sandbox allow ${R}/app write=${AWAY}"* ]] ||
+        fail "the refusal of a permission whose path became a link: ${said}"
+    [[ ${said} != *"  "* ]] || fail "the refusal of a permission whose path became a link has a run of spaces: ${said}"
+    "${TOOLS}" sandbox disallow "${R}/app" "write=${R}/lib/build" >/dev/null
+    jq -e '(.writable | length) > 0 and (has("refused") | not)' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${R}/app" --json)" >/dev/null || fail "the rule with the old permission taken away"
+    "${TOOLS}" sandbox off "${R}/app" >/dev/null
+    # The look at the mounts from inside, before the command starts (`mounted`): bubblewrap is not run here, so it is given a
+    # list by hand, against this place's own mounts. /proc is a mount, as planned; with another inode noted (what a source
+    # read through a link gives), or a place that is no mount of its own (what a mount that went where a link led leaves),
+    # nothing starts
+    listed() { printf '%s\0' "$@" end >"${BASE}/mounts"; }
+    listed b $(stat -c '%d %i' /proc) 1 /proc c 0 0 1 /proc
+    [[ "$("${TOOLS}" mounted 8 -- echo it-ran 8<"${BASE}/mounts" 2>&1)" == it-ran ]] || fail "mounted did not start the command behind mounts that are as planned"
+    listed b $(stat -c '%d' /proc) 987654321 1 /proc
+    said="$("${TOOLS}" mounted 8 -- echo it-ran 8<"${BASE}/mounts" 2>&1)" && fail "mounted started the command behind a mount of another thing: ${said}"
+    [[ ${said} == *"not made as planned"*"/proc is not what the sandbox planned"* && ${said} != *it-ran* ]] || fail "mounted, another thing mounted: ${said}"
+    listed b $(stat -c '%d %i' "${H}") 1 "${H}"
+    said="$("${TOOLS}" mounted 8 -- echo it-ran 8<"${BASE}/mounts" 2>&1)" && fail "mounted started the command with a mount missing: ${said}"
+    [[ ${said} == *"not made as planned"* && ${said} != *it-ran* ]] || fail "mounted, a mount missing: ${said}"
+    # A list that is empty or cut short (another file at its descriptor) is no list with nothing to say
+    for list in "" "$(stat -c '%d %i' /proc)"; do
+        printf '%s' "${list}" >"${BASE}/mounts"
+        said="$("${TOOLS}" mounted 8 -- echo it-ran 8<"${BASE}/mounts" 2>&1)" && fail "mounted started the command with no whole list: ${said}"
+        [[ ${said} == *"is not whole"* && ${said} != *it-ran* ]] || fail "mounted, no whole list: ${said}"
+    done
+    # The running system's sockets, processes and devices are no permission, to write or to be shown
+    for place in write=/run show=/run show=/proc write=/dev show=/sys; do
+        said="$("${TOOLS}" sandbox allow "${R}/app" "${place}" 2>&1)" && fail "allowed ${place}: ${said}"
+        [[ ${said} == *"which a sandbox is never given"* ]] || fail "the refusal of ${place}: ${said}"
+    done
+    conf_back
+    trap 'rm -rf "${BASE}"; [[ ${MADE_VAR_LIB} == false ]] || rmdir /var/lib 2>/dev/null' EXIT
+    rm -rf "${R}" "${AWAY}"
+else
+    echo "::warning::test-agent-sandbox.sh: the repository and link refusals (audit 2026-12-23, A-1 and A-3) wait for an image whose amethystora-agent-tools has them"
+fi
 # Permissions say what they give away, and an unknown one is refused
 grep -q "every key" <<<"$("${TOOLS}" sandbox cost ssh-agent)" || fail "ssh-agent's cost"
 ! "${TOOLS}" sandbox allow "${H}/code" network=any 2>/dev/null || fail "an unknown permission"

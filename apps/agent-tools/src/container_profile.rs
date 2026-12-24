@@ -221,9 +221,7 @@ mod tests {
 
     /// The table the system ships, a home with a signed-in profile, and a launch of AGENT in a container given it
     fn set(name: &str, agent: &str, files: &[&str]) -> (Table, Request, PathBuf) {
-        // AMETHYSTORA_ROOT, as the apps layer sets it, or the repository the crate is in
-        let shared = std::env::var_os("AMETHYSTORA_ROOT").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../system_files/shared"));
-        let table = Table::parse(&std::fs::read_to_string(shared.join("usr/share/amethystora/agent-paths")).unwrap()).unwrap();
+        let table = agents::shipped();
         // Never under /tmp, which a sandbox replaces
         let base = std::env::var_os("HOME").map(PathBuf::from).filter(|home| home.is_dir() && !home.starts_with("/tmp")).unwrap_or_else(|| PathBuf::from("/var/lib/amethystora-test"));
         let home = base.join(format!("amethystora-given-{name}-{}", std::process::id()));

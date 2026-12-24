@@ -478,7 +478,27 @@ fn backups(cache: &Cache) -> Result<String, String> {
     } else {
         "not set up (ame backup setup)".into()
     };
-    Ok(format!("Hourly snapshots: {snap}\nBackup: {back}"))
+    let settings = json(cache, &["/usr/libexec/amethystora-snapshot-settings", "show", "--json"], SHORT).unwrap_or_default();
+    Ok(format!("Hourly snapshots: {snap}{}\nBackup: {back}", snapshots_kept(&settings["location"])))
+}
+
+/// Where the snapshots are kept, when that is a folder the person named, and what stops them from going there
+fn snapshots_kept(location: &Value) -> String {
+    if location["kind"].is_null() || location["kind"] == "home" {
+        return String::new();
+    }
+    let place = format!("\nSnapshots kept in: {}", text::field(s(&location["path"]), 200));
+    if location["reachable"] != false {
+        return place;
+    }
+    let since = location["missing_since"].as_u64().map(|t| format!(" for {}", ago(t))).unwrap_or_default();
+    let why = match location["why"].as_str() {
+        Some("unsafe") => "it, or a folder above it, can be written by someone other than root (an administrator gives it back to root)",
+        Some("send") => "sending the snapshots to it failed (logs, unit amethystora-home-snapshot.service)",
+        _ => "it is not there, or its drive is away",
+    };
+    let meanwhile = if location["missing"] == "skip" { "none is taken" } else { "they are kept on the home folders' disk" };
+    format!("{place}, NOT USED{since}: {why}; meanwhile {meanwhile}")
 }
 
 fn disks(cache: &Cache) -> Result<String, String> {
@@ -685,6 +705,21 @@ mod tests {
         assert_eq!(said, "/home/a/code: container; uses the profile work with its memory shared; internet, not the local network; limits memory=4G cpus=none; \
             image the system's own; allowed the secret GITHUB_TOKEN (from the Vault, asked at each start); allowed port=5173");
         assert_eq!(sandbox_rule("/x", &serde_json::json!({"mode": "closed", "network": "list"})), "/x: closed; network held to a list of hosts");
+    }
+
+    #[test]
+    fn backups_say_where_the_snapshots_go_and_why_they_do_not() {
+        assert_eq!(snapshots_kept(&Value::Null), "");
+        assert_eq!(snapshots_kept(&serde_json::json!({"path": "/var/home/.snapshots", "kind": "home", "reachable": null})), "");
+        let kept = |reachable: bool, why: Value, missing: &str| {
+            snapshots_kept(&serde_json::json!({"path": "/var/mnt/snaps", "kind": "drive", "missing": missing, "reachable": reachable, "why": why, "missing_since": null}))
+        };
+        assert_eq!(kept(true, Value::Null, "fallback"), "\nSnapshots kept in: /var/mnt/snaps");
+        let unsafe_folder = kept(false, "unsafe".into(), "skip");
+        assert!(unsafe_folder.contains("NOT USED: it, or a folder above it, can be written by someone other than root"), "{unsafe_folder}");
+        assert!(unsafe_folder.ends_with("meanwhile none is taken"), "{unsafe_folder}");
+        assert!(kept(false, "absent".into(), "fallback").ends_with("its drive is away; meanwhile they are kept on the home folders' disk"));
+        assert!(kept(false, "send".into(), "skip").contains("NOT USED: sending the snapshots to it failed"));
     }
 
     #[test]

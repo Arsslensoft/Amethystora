@@ -6,7 +6,7 @@
 #   - the three keys and their defaults;
 #   - Pick up where you left off: a resume.json from another version, read by the shell that GDM's restart starts,
 #     offered in the pill and deleted; Reopen opening Files on its saved workspace; one from the running version
-#     dropped; Save over D-Bus keeping app IDs and places only, 0600; the key off exporting nothing; Not now; a lock
+#     dropped; Save over D-Bus keeping app IDs and places only, 0600, and refused to a sandboxed app; the key off exporting nothing; Not now; a lock
 #     while an update is staged keeping the apps, and the unlock taking them away again;
 #   - Restart while you're away: the time refused out of 02:00 to 05:00, set, tonight's timer made and taken away, a
 #     night with the screen unlocked or the computer asleep closing nothing and saying why;
@@ -16,7 +16,7 @@
 #     zone's words, never twice;
 #   - ten disables and enables leaving nothing and the D-Bus object back, Control's entries and the setup file.
 # A staged update is stood in for by /run/ostree/staged-deployment, made only when there is none, and taken away again.
-# vmlab-paths: @ui/extension.js @ui/*workspaces* @ui/*pill* @ui/*privacy* @sf/usr/libexec/amethystora-soft-reboot @sf/usr/libexec/amethystora-night-restart @sf/usr/libexec/amethystora-metered @sf/usr/lib/systemd/*uupd* @sf/usr/lib/systemd/user/amethystora-backup.service @sf/usr/lib/systemd/user/amethystora-pkg-upgrade.service @sf/*just/desktop.just @sf/*just/update.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup apps/update/* @ui/*power* @ui/*desks* @sf/usr/libexec/amethystora-boot-guard @ui/*quit/unsaved*
+# vmlab-paths: @ui/extension.js @ui/*workspaces* @ui/*pill* @ui/*privacy* @sf/usr/libexec/amethystora-soft-reboot @sf/usr/libexec/amethystora-night-restart @sf/usr/libexec/amethystora-metered @sf/usr/lib/systemd/*uupd* @sf/usr/lib/systemd/user/amethystora-backup.service @sf/usr/lib/systemd/user/amethystora-pkg-upgrade.service @sf/*just/desktop.just @sf/*just/update.just @sf/usr/libexec/amethystora-control-list @sf/usr/libexec/amethystora-setup apps/update/* @ui/*power* @ui/*desks* @sf/usr/libexec/amethystora-boot-guard @ui/*quit/unsaved* @ui/modules/lib/caller.js @ui/modules/lib/cgroup.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -162,6 +162,22 @@ check "3 the pill lets it go" wait_for 10 is "${P}.state().resume" false
 check "3 and it is offered once" is "${W}.resume.offer" null
 
 # --- 5: Save over D-Bus ----------------------------------------------------------------------------------------------------
+# An app in a sandbox is refused and writes nothing (audit 2026-12-23, H-1): a Flatpak app that may talk to the tray's
+# name, where one on the GNOME runtime is installed (it has gdbus), else a scope named as a Flatpak's, which is one of the
+# things lib/caller.js tells a sandbox by
+rm -f "${RESUME}"
+APP="$(flatpak list --system --app --columns=application,runtime | awk '$2 ~ /^org\.gnome\.Platform\// { print $1; exit }')"
+probe=(call --session --timeout 5 --dest org.kde.StatusNotifierWatcher --object-path /org/amethystora/UI/Resume
+    --method org.amethystora.UI.Resume.Save)
+if [[ -n "${APP}" ]]; then
+    boxed="$(user_bus systemd-run --user --pipe --wait --quiet --collect -- \
+        flatpak run --talk-name=org.kde.StatusNotifierWatcher --command=gdbus "${APP}" "${probe[@]}" 2>&1)"
+else
+    boxed="$(user_bus systemd-run --user --scope --quiet --collect --unit="app-flatpak-org.example.Probe-${RANDOM}" \
+        gdbus "${probe[@]}" 2>&1)"
+fi
+check "5 Save refuses an app in a sandbox" like "${boxed}" '*Not for an app in a sandbox*'
+check "5 ...and writes nothing" test ! -e "${RESUME}"
 same "5 Save keeps the open apps" "$(save)" "(true,)"
 check "5 in a file of the account's own, 0600" test "$(stat -c '%U %a' "${RESUME}" 2>/dev/null)" == "${TEST_USER} 600"
 same "5 Files on its workspace" "$(jq -c '[.kind, (.workspaces[] | [.index, .windows[0].app])]' "${RESUME}" 2>/dev/null)" \

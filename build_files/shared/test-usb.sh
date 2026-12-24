@@ -10,6 +10,7 @@ T="$(mktemp -d)"
 trap 'rm -rf "${T}"' EXIT
 mkdir -p "${T}/bin"
 export PATH="${T}/bin:${PATH}" AMETHYSTORA_USB_TEST=1 STATE="${T}"
+unset PKEXEC_UID AMETHYSTORA_USB_ADMINS
 
 fail() { echo "test-usb: $*" >&2; exit 1; }
 
@@ -72,6 +73,19 @@ jq -e '.devices[2] | .kinds == ["storage", "keyboard"] and .target == "block" an
     <<<"${LIST}" >/dev/null || fail "stick: ${LIST}"
 jq -e '.devices[3] | .id == "" and (.plugged | not) and .remembered and .kinds == ["input", "smartcard"] and .name == "YubiKey"' \
     <<<"${LIST}" >/dev/null || fail "remembered: ${LIST}"
+
+# `list` asks no password, so through pkexec what is remembered and not plugged in, and the count of the rules written
+# by hand, go to administrators only (audit 2026-12-23, E-1). The stand-in's administrators are first wheel, which
+# `nobody` is not in, then the group of `nobody`'s own
+plugged_only() { jq -e '.mode == "on" and .others == 0 and (.devices | length) == 3 and all(.devices[]; .plugged)' <<<"$1" >/dev/null; }
+LIST="$(PKEXEC_UID="$(id -u nobody)" "${USB}" list)"
+plugged_only "${LIST}" || fail "an account that is no administrator was told what is remembered: ${LIST}"
+LIST="$(PKEXEC_UID=4294967000 "${USB}" list)"
+plugged_only "${LIST}" || fail "an account that cannot be looked up was told what is remembered: ${LIST}"
+LIST="$(PKEXEC_UID="$(id -u nobody)" AMETHYSTORA_USB_ADMINS="$(id -gn nobody)" "${USB}" list)"
+jq -e '.others == 1 and (.devices | length) == 4' <<<"${LIST}" >/dev/null || fail "an administrator was not told what is remembered: ${LIST}"
+LIST="$(PKEXEC_UID=0 "${USB}" list)"
+jq -e '.others == 1 and (.devices | length) == 4' <<<"${LIST}" >/dev/null || fail "root was not told what is remembered: ${LIST}"
 
 : >"${T}/calls"
 "${USB}" allow 9 "${STICK_HASH}" || fail "allow"

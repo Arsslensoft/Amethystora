@@ -1764,15 +1764,41 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_made_to_look_like_the_projects_repository_is_refused_here_too() {
+        let home = home("dressed");
+        let folder = home.join("code/folder");
+        let plain = folder.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        for dir in ["objects", "refs", "hooks", "worktrees/w"] {
+            std::fs::create_dir_all(folder.join(dir)).unwrap();
+        }
+        std::fs::write(folder.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(folder.join("config"), "[core]\n").unwrap();
+        std::fs::write(folder.join("worktrees/w/gitdir"), format!("{}\n", plain.join(".git").display())).unwrap();
+        std::fs::write(folder.join("worktrees/w/commondir"), "../..\n").unwrap();
+        std::fs::write(plain.join(".git"), format!("gitdir: {}\n", folder.join("worktrees/w").display())).unwrap();
+        let mut asked = request(&home, Vec::new());
+        asked.project = Some(Project { top: plain.clone(), git: Some(folder.join("worktrees/w")), common: Some(folder.clone()) });
+        asked.dir = plain;
+        let of = |asked: &Request| boxed(&table(), asked, &["claude".into()], Vec::new(), &none);
+        assert!(of(&asked).err().unwrap().contains("a folder that holds this one"));
+        // A bare repository with nothing else in it is taken, with its settings and an agent's own held read-only
+        std::fs::write(folder.join("config"), "[core]\n\tbare = true\n").unwrap();
+        let box_ = of(&asked).unwrap();
+        assert_eq!((mount(&box_, &folder), mount(&box_, &folder.join("config")), mount(&box_, &folder.join("hooks")), mount(&box_, &folder.join(".claude"))), ("rw", "ro", "ro", "ro"));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
     fn a_folder_allowed_is_never_taken_through_a_link_made_since() {
         let home = home("swapped");
         std::fs::create_dir_all(home.join("data/reference")).unwrap();
         let kept = format!("show={}", home.join("data/reference").display());
-        assert_eq!(Permission::kept(&kept, &home), Ok(Permission::Show(home.join("data/reference"))));
-        assert_eq!(Permission::kept("show=~/data/reference", &home), Ok(Permission::Show(home.join("data/reference"))));
+        assert_eq!(Permission::stored(&kept, &home, "/home/a/code"), Ok(Permission::Show(home.join("data/reference"))));
+        assert_eq!(Permission::stored("show=~/data/reference", &home, "/home/a/code"), Ok(Permission::Show(home.join("data/reference"))));
         std::fs::remove_dir(home.join("data/reference")).unwrap();
         std::os::unix::fs::symlink(home.join(".config/gh"), home.join("data/reference")).unwrap();
-        assert!(Permission::kept(&kept, &home).is_err());
+        assert!(Permission::stored(&kept, &home, "/home/a/code").is_err());
         // The person allowing a link's place by name still gets where it leads, which is what the rule then holds
         assert_eq!(Permission::parse(&kept, &home), Ok(Permission::Show(home.join(".config/gh"))));
         std::fs::remove_dir_all(&home).unwrap();

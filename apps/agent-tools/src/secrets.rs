@@ -103,7 +103,7 @@ mod tests {
         }
         let permission = Permission::parse("secret=github token", Path::new("/home/a")).unwrap();
         assert_eq!(permission.word(), "secret=GITHUB_TOKEN=github token");
-        assert_eq!(Permission::kept(&permission.word(), Path::new("/home/a")).unwrap(), permission);
+        assert_eq!(Permission::stored(&permission.word(), Path::new("/home/a"), "/home/a/code").unwrap(), permission);
         assert!(permission.cost().contains("the Vault asks you") && permission.cost().contains("end date"));
     }
 

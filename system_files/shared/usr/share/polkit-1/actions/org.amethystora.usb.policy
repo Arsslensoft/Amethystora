@@ -9,7 +9,8 @@
 
   <!-- USB protection's devices (amethystora-usb), for the desktop's question when a blocked device is plugged in and
        Security's list. pkexec picks the action by the helper's path and its first argument. Listing tells the person at
-       the machine only what their own /sys says, so it asks nothing; each change asks for an administrator's password,
+       the machine only what their own /sys says (the helper gives what is remembered and not plugged in to
+       administrators alone), so it asks nothing; each change asks for an administrator's password,
        kept for a few minutes so that a dock's devices are allowed with one. Nobody away from the machine, and no rule
        lets anyone through without it (20-tests.sh). -->
   <action id="org.amethystora.usb.list">

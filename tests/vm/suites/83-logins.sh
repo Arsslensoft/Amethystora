@@ -8,12 +8,15 @@
 #      address and banning it; what the watcher accepts; turned off again
 #   2b. the login and lock screens' password before the security key (gdm-password-auth-substack): a right password
 #      signs in at once with a key registered, an empty one is refused at once and nothing asks for a touch
+#   2c. fprintd's signals on the running system bus (org.amethystora.FprintSignals.conf): an account's own signal of
+#      fprintd's interface, sent straight to another connection as pam_fprintd's would be reached, is refused, root's
+#      is delivered, and a signal of another interface is left alone
 #   3. an Active Directory domain, a Samba domain controller in a container here: discovered, joined with SSSD
 #      and with winbind, a domain account logging in over SSH and seen by the watcher, left again, and each
 #      time the image's PAM setup kept
 #
 # The domain controller is set up in the background from the start, since installing it takes minutes.
-# vmlab-paths: @sf/usr/libexec/amethystora-domain-logins @sf/usr/libexec/amethystora-ssh-codes @sf/etc/realmd.conf @sf/etc/security/* @sf/etc/pam.d/gdm-password-auth-substack @sf/usr/libexec/amethystora-if-found @ui/modules/found.js
+# vmlab-paths: @sf/usr/libexec/amethystora-domain-logins @sf/usr/libexec/amethystora-ssh-codes @sf/etc/realmd.conf @sf/etc/security/* @sf/etc/pam.d/gdm-password-auth-substack @sf/usr/share/dbus-1/system.d/org.amethystora.FprintSignals.conf @sf/usr/libexec/amethystora-if-found @ui/modules/found.js
 source "$(dirname "$0")/lib.sh"
 
 KID=vmlabkid
@@ -448,6 +451,50 @@ if gdm_login "${KID_PASSWORD}"; then
 else
     not_ok "without a key: $(cat "${WORK}/gdm.out")"
 fi
+
+# --- 2c. Only fprintd sends fprintd's signals ---------------------------------------------------------------
+
+# Fedora's pam_fprintd takes "the finger matched" as a signal and does not look at who sent it (audits 2026-11-16
+# L-1 and 2026-12-23 L-1), so the bus refuses the message: asked of the running bus, between two connections of
+# the caller's own, so that no prompt on the machine is answered. One line for the three signals.
+same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }
+FPRINT_PROBE="$(mktemp --suffix=.py)"
+chmod 0644 "${FPRINT_PROBE}"
+cat >"${FPRINT_PROBE}" <<'EOF'
+import gi
+gi.require_version('Gio', '2.0')
+from gi.repository import Gio, GLib
+
+INTERFACES = ('net.reactivated.Fprint.Device', 'net.reactivated.Fprint.Manager', 'org.example.Unrelated')
+address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SYSTEM, None)
+flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+listener = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+sender = Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+got = set()
+
+def seen(connection, message, incoming):
+    if incoming and message.get_message_type() == Gio.DBusMessageType.SIGNAL and message.get_member() == 'VerifyStatus':
+        got.add(message.get_interface())
+    return message
+
+listener.add_filter(seen)
+for interface in INTERFACES:
+    message = Gio.DBusMessage.new_signal('/net/reactivated/Fprint/Device/0', interface, 'VerifyStatus')
+    message.set_destination(listener.get_unique_name())
+    message.set_body(GLib.Variant('(sb)', ('verify-match', True)))
+    sender.send_message(message, Gio.DBusSendMessageFlags.NONE)
+sender.flush_sync(None)
+loop = GLib.MainLoop()
+GLib.timeout_add(1500, loop.quit)
+loop.run()
+print(';'.join(('delivered ' if interface in got else 'refused ') + interface for interface in INTERFACES))
+EOF
+same "an account's signal of fprintd's interfaces is refused by the bus, and no other signal is" \
+    "$(as_user "python3 '${FPRINT_PROBE}'" 2>&1 | tail -n 1)" \
+    "refused net.reactivated.Fprint.Device;refused net.reactivated.Fprint.Manager;delivered org.example.Unrelated"
+same "root's signals, fprintd's own among them, are delivered" "$(python3 "${FPRINT_PROBE}" 2>&1 | tail -n 1)" \
+    "delivered net.reactivated.Fprint.Device;delivered net.reactivated.Fprint.Manager;delivered org.example.Unrelated"
+rm -f "${FPRINT_PROBE}"
 
 # --- 3. An Active Directory domain -----------------------------------------------------------------------
 

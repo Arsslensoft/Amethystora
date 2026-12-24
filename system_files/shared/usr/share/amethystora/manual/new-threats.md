@@ -121,6 +121,10 @@ the next time you ask it anything.
 - **Only your own settings are read:** read a repository's agent files (`.claude/`, `.mcp.json`, `.vscode/tasks.json`)
   before you open it with an agent.
 
+At most 200 of these are looked at for each account, and 1000 of [developer tools' hooks](#startup-hooks-in-developer-tools)
+and of app permissions. More than that is said as critical, once a day while it lasts: hardly
+anyone has that many, and a flood of harmless ones is a way to hide one that is not.
+
 ## Programs in the kernel
 
 `bpf-programs`: eBPF rootkits load small programs into the kernel that hide files, processes and connections. A new one

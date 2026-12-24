@@ -17,7 +17,7 @@
 #   7-8. A new password with the old one and with the recovery key, the old one's file gone; a backup holds the
 #        encrypted copy, not the open folder; logging out closes it; removing refuses a folder with a file in
 #        it, then takes an empty one away.
-# vmlab-paths: @sf/usr/libexec/amethystora-private-folder* @sf/usr/lib/systemd/user/amethystora-private-folder* @sf/usr/share/polkit-1/rules.d/*usb* @sf/usr/libexec/amethystora-usb @sf/usr/share/polkit-1/actions/org.amethystora.usb.policy @ui/modules/privacy/usb.js @sf/usr/share/glib-2.0/schemas/zz1*
+# vmlab-paths: @sf/usr/libexec/amethystora-private-folder* @sf/usr/lib/systemd/user/amethystora-private-folder* @sf/usr/share/polkit-1/rules.d/*usb* @sf/usr/libexec/amethystora-usb @sf/usr/share/polkit-1/actions/org.amethystora.usb.policy @ui/modules/privacy/usb.js @sf/usr/share/glib-2.0/schemas/zz1* @sf/usr/lib/systemd/user/amethystora-*alert.service @sf/usr/lib/systemd/user/amethystora-dns-portal.service
 source "$(dirname "$0")/lib.sh"
 
 STATE=/var/lib/vmlab-tests/86-locked-session
@@ -189,6 +189,19 @@ if [[ "${SUITE_PHASE}" == 3 ]]; then
         else
             not_ok "the login screen kept new devices blocked: $(policy)"
         fi
+        # The login screen's account gets none of the notices with buttons (audit 2026-12-23, L-2): its user manager
+        # says their ExecCondition skipped them (the security alert comes by its timer, five seconds in). The DNS one is
+        # held back by its own condition while encrypted DNS is off, so 20-tests.sh reads its line
+        greeter_uid="$(id -u "$(loginctl show-session "${GREETER}" -p Name --value)")"
+        skipped() { [[ -n "$(journalctl -b -q --no-pager -o cat _UID="${greeter_uid}" USER_UNIT="$1.service" UNIT_RESULT=exec-condition)" ]]; }
+        for unit in amethystora-update-alert amethystora-security-alert; do
+            if wait_for 60 skipped "${unit}"; then
+                ok "${unit} is not run for the login screen's account"
+            else
+                not_ok "${unit} was not skipped for the login screen's account" \
+                    "$(journalctl -b -q --no-pager -o cat _UID="${greeter_uid}" USER_UNIT="${unit}.service" | tail -n 5)"
+            fi
+        done
         loginctl activate "${SESSION}"
         wait_for 60 sh -c "[ \"\$(loginctl show-session ${SESSION} -p State --value)\" = active ]"
         sleep 10
@@ -242,6 +255,15 @@ if [[ "${SUITE_PHASE}" == 4 ]]; then
     else
         not_ok "the helper did not allow the stick" "$(usb_listed)"
     fi
+    # What is remembered and not plugged in goes to administrators alone (audit 2026-12-23, E-1): `list` asks no
+    # password, so an account outside wheel, the guest's, is told only what is plugged in
+    away="VMLABAwayVMLABAwayVMLABAwayVMLABAwayVMLABAw="
+    usbguard append-rule "allow id 1050:0407 serial \"VMLAB-AWAY\" name \"YubiKey\" hash \"${away}\" with-interface { 03:00:00 }" >/dev/null
+    remembered() { PKEXEC_UID="$1" /usr/libexec/amethystora-usb list | jq -c '[.devices[] | select(.plugged | not) | .serial]'; }
+    same "an administrator is told of a remembered device that is not plugged in" \
+        "$(remembered "$(id -u "${TEST_USER}")" | jq -r 'index("VMLAB-AWAY") != null')" true
+    same "an account outside wheel is told of none" "$(remembered "$(id -u nobody)")" "[]"
+    /usr/libexec/amethystora-usb forget "${away}"
     hub="$(usb_listed | jq -r '[.devices[] | select(.root_hub)][0] | "\(.id) \(.hash)"')"
     # shellcheck disable=SC2086 # the number and the hash, two words
     /usr/libexec/amethystora-usb block ${hub} 2>/dev/null
