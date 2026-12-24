@@ -7,10 +7,10 @@
 set -euo pipefail
 
 # The launcher drives the tool program's newer subcommands (agent-plan, profile, agent-run): see test-agent-ask-here.sh
-# Asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it, so
-# looking for it there skipped all of this every time (found 2026-12-23)
-if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
-    echo "::warning::test-agent-text.sh waits for an image whose amethystora-agent-tools has agent-run"
+# Asked of the program's own words, as test-agent-sandbox.sh asks: its usage line lists neither, so looking there skipped all of
+# this every time (found 2026-12-23), and an older one, with agent-run, cannot read this change's agent-paths
+if ! grep -qaF 'container-watch' /usr/libexec/amethystora-agent-tools; then
+    echo "::warning::test-agent-text.sh waits for an image whose amethystora-agent-tools has the container mode"
     exit 0
 fi
 

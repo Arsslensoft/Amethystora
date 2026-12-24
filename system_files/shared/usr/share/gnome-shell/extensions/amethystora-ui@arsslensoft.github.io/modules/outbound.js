@@ -19,6 +19,7 @@ import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Callers, hostOnly} from './lib/caller.js';
 import {buttonRow, cardButton, retire} from './pill/clock.js';
 import {plain} from './pill/text.js';
 import {answerLine, parseLine, reduce} from './outbound/model.js';
@@ -58,7 +59,8 @@ export class Outbound {
         this.plate = 'agent-ask';
         this._questions = [];
         this._gicon = new Gio.ThemedIcon({name: 'network-transmit-receive-symbolic'});
-        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {Look: () => this._look()});
+        // For the account's own programs (`ame security`): an app in a sandbox is refused (lib/caller.js)
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {LookAsync: hostOnly(new Callers(16), () => this._look())});
         this._dbus.export(Gio.DBus.session, PATH);
         this._look();
     }
