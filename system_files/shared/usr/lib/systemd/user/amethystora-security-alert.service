@@ -2,6 +2,8 @@
 Description=Say what the scheduled security scans found
 # The scans notify the sessions open when they run; this catches what happened while nobody was here
 After=graphical-session.target
+# The login screen is a graphical session too, with nobody there to tell
+ConditionEnvironment=XDG_SESSION_CLASS=user
 
 [Service]
 Type=oneshot

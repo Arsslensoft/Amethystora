@@ -1,6 +1,8 @@
 [Unit]
 Description=Say when the machine started an older version than its default one, or firmware updates wait
 After=graphical-session.target
+# The login screen is a graphical session too, with nobody there to tell
+ConditionEnvironment=XDG_SESSION_CLASS=user
 
 [Service]
 # Not a oneshot: it waits for the notification to be answered, and opens System Updates when it is

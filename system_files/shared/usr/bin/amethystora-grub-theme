@@ -39,7 +39,8 @@ usage() {
 # What is in the image right now. OSTree normalises every file's timestamp, so "is the image newer"
 # cannot be asked of the clock; the artwork is small enough to just hash it.
 theme_fingerprint() {
-    find "${SOURCE}" -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+    # This script with it: what it writes in user.cfg reaches a machine the same way the artwork does
+    { find "${SOURCE}" -type f -print0 | sort -z | xargs -0 sha256sum; sha256sum <"$0"; } | sha256sum | cut -d' ' -f1
 }
 
 need_root() {
@@ -97,12 +98,20 @@ write_user_cfg() {
     cat >>"${staged}" <<EOF
 ${BEGIN_MARK}
 # Written by amethystora-grub-theme. Undo with: sudo amethystora-grub-theme remove
-# After a healthy boot (boot_success=1 set by grub-boot-success.timer), hide the menu and skip
-# loading GRUB video drivers and PNG artwork for fast boots. A failed boot, menu_show_once_timeout,
-# or setting menu_auto_hide=0 in grubenv loads the full themed menu.
+# After a healthy boot (boot_success=1, set by amethystora-boot-success.service), hide the menu and skip
+# loading GRUB video drivers and PNG artwork for fast boots. The flag is used up here, so a boot that fails
+# leaves it at 0: after one, or with menu_show_once=1 (a restart that asked for the menu) or menu_auto_hide=0 in
+# grubenv, the full themed menu. GRUB's own menu_show_once_timeout is gone by here: 14_menu_show_once unsets it.
+if [ "\${menu_show_once}" = "1" ]; then
+  set menu_show_once=0
+  set boot_success=0
+  save_env menu_show_once boot_success
+fi
 if [ "\${boot_success}" = "1" -a "\${boot_indeterminate}" != "1" -a -z "\${menu_show_once_timeout}" -a "\${menu_auto_hide}" != "0" ]; then
   set timeout_style=hidden
   set timeout=0
+  set boot_success=0
+  save_env boot_success
 else
   insmod all_video
   insmod gfxterm

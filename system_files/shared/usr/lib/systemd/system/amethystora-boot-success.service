@@ -1,0 +1,17 @@
+[Unit]
+Description=Skip the boot menu at the next start, once this one is good
+Documentation=file:///usr/share/amethystora/manual/updates.md
+ConditionPathExists=/boot/grub2/user.cfg
+ConditionPathExists=!/usr/share/amethystora/sealed
+After=local-fs.target boot.mount
+# One writer of grubenv at a time. Not after graphical.target, as amethystora-boot-guard-good.service says
+After=display-manager.service amethystora-boot-guard-good.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/amethystora-boot-guard menu
+TimeoutStartSec=infinity
+RestrictRealtime=yes
+
+[Install]
+WantedBy=graphical.target

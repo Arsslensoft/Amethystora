@@ -33,6 +33,8 @@ pub const PIN: &str = "AMETHYSTORA_AGENT_PROFILE_PIN";
 pub const PROFILE_VAR: &str = "AMETHYSTORA_AGENT_PROFILE";
 /// The agent a tool server was started for, by the launcher
 pub const AGENT_VAR: &str = "AMETHYSTORA_AGENT_NAME";
+/// Where Claude Code keeps its scratch files
+const SCRATCH_VAR: &str = "CLAUDE_CODE_TMPDIR";
 
 /// The people's name for an agent
 pub fn title(agent: &str) -> &str {
@@ -449,6 +451,11 @@ pub fn environment(table: &Table, home: &Path, agent: &str, profile: &str) -> Ve
             env.push((name.clone(), None));
         }
     }
+    // Its scratch files on the disk: /tmp is held in memory, and days of them filled it and the swap. Claude Code makes a folder
+    // of its own in there, as it does in /tmp (amethystora-agent-scratch.conf empties it by age); one the person chose stays
+    if agent == "claude" && std::env::var_os(SCRATCH_VAR).is_none_or(|value| value.is_empty()) {
+        env.push((SCRATCH_VAR.into(), Some("/var/tmp".into())));
+    }
     env.push((PROFILE_VAR.into(), Some(profile.into())));
     env.push((AGENT_VAR.into(), Some(agent.into())));
     env
@@ -708,6 +715,11 @@ mod tests {
         assert!(env.contains(&(PROFILE_VAR.into(), Some("work".into()))));
         let env = environment(&table, Path::new("/h"), "codex", "work");
         assert!(!env.iter().any(|(name, value)| name == "CLAUDE_CONFIG_DIR" && value.is_some()));
+        // Claude Code's scratch files are on the disk; another agent is given nothing of it
+        assert!(!env.iter().any(|(name, _)| name == SCRATCH_VAR));
+        if std::env::var_os(SCRATCH_VAR).is_none() {
+            assert!(environment(&table, Path::new("/h"), "claude", DEFAULT).contains(&(SCRATCH_VAR.into(), Some("/var/tmp".into()))));
+        }
     }
 
     #[test]
