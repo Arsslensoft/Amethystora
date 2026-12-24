@@ -49,6 +49,10 @@ install -Dpm0755 /apps-stage/out/amethystora-clipboard-seal /usr/libexec/amethys
 # enables for anyone: `ame desktop phone on` does. The window it is paired and used from is amethystora-phone.
 install -Dpm0755 /apps-stage/out/amethystora-connect /usr/libexec/amethystora-connect
 
+# The freeze guard (`ame system freeze-guard`), a user service of every account (17-cleanup.sh): what keeps the desktop answering
+# when a program takes all of the memory, and what the rescue key, Ctrl+Alt+Shift+Esc, asks
+install -Dpm0755 /apps-stage/out/amethystora-freeze-guard /usr/libexec/amethystora-freeze-guard
+
 # Move to this computer (R7-25, `ame system move`): the two ends of a move over a network named home, run in a terminal and gone with the move
 install -Dpm0755 /apps-stage/out/amethystora-move /usr/libexec/amethystora-move
 

@@ -3,6 +3,40 @@
 The problems people meet most often, each with its cause and what fixes it. For anything else, start with
 [Troubleshooting](troubleshooting.md).
 
+## The computer freezes
+
+When a program takes all of the memory, the **freeze guard** pauses it before the desktop stops answering, and a
+notification asks what to do with it. A paused program stops where it is, with everything you had open in it.
+
+- **Resume** lets it go on. Close something else first, or it is paused again after some seconds, enough to save. Closing the
+  notification does the same.
+- **Force quit** ends it, without saving, and gives back what it held. A paused program keeps its memory until then.
+
+Do not leave an app paused for long: the desktop may close one that does not answer for minutes while you use its window.
+
+If the computer still freezes, press `Ctrl+Alt+Shift+Esc`: it works even while the desktop hangs. This is the rescue key. Wait
+up to ten seconds after each press:
+
+1. The first press pauses the app that keeps the memory, the disk or the processor busy. Nothing is ended.
+2. The second, within half a minute, force quits the paused app that keeps the memory. When it is the processor or the disk
+   that is busy, it pauses the next app instead. If the desktop itself hangs, it ends your session and brings back the login
+   screen: what was not saved is lost.
+
+At a locked screen the key only pauses, since anybody could press it.
+
+Only your own apps, containers and commands are ever paused. When something else holds the computer up, such as a system
+service, a login over SSH or another account, a press of the key names it, and pauses nothing.
+
+From another computer, over SSH, `ame system freeze-guard now` is one press of the key, and `ame system freeze-guard resume`
+lets everything go on. `ame system freeze-guard off`, or **Freeze guard** on [Control](control.md)'s **System** page, turns it
+off for your account, with the rescue key.
+
+### When not even the rescue key answers
+
+Hold `Alt` and `SysRq` (the `Print Screen` key, with `Fn` on some laptops) and press `S`, `U`, then `B`, a second apart. The
+kernel writes to the disks what waits to be written, and restarts. It is safer than holding the power
+button, but what your apps had not saved is lost.
+
 ## A package I layered is gone
 
 It was layered with `rpm-ostree install`, and the machine was then switched with `bootc switch`, which

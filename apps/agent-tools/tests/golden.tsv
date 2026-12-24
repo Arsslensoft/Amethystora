@@ -140,3 +140,7 @@ the sandbox refused to launch my agent	manual/agent-sandbox#when-a-launch-stops*
 why did the agent's root session end	manual/agent-control#root-commands|knowledge/agent#root-commands|ame/agent/root
 does my SSH key still work over a forwarded agent when the screen is locked	manual/vault-secrets#the-ssh-agent*|manual/vault#ssh-access*|knowledge/vault#questions-you-will-get*
 can a plugin reach other computers on my network	manual/plugin-safety#what-a-plugin-may-ask-for*
+my computer freezes completely when it is busy, how do I unfreeze it	manual/common-problems#the-computer-freezes*|playbook/slow-machine#*
+an app stands still and a notification says it is paused	knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|manual/common-problems#the-computer-freezes*|playbook/slow-machine#*|playbook/app-wont-start#*
+which SysRq keys restart a frozen computer	knowledge/by-design#only-some-sysrq-keys-work|manual/common-problems#when-not-even-the-rescue-key-answers|manual/common-problems#the-computer-freezes*
+pause or resume a program that takes all of the memory	ame/system/freeze-guard|control/freeze-guard|manual/common-problems#the-computer-freezes*|knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|playbook/slow-machine#*

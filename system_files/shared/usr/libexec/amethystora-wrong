@@ -479,6 +479,9 @@ def look_other():
             return answer("found", _("The last update did not finish. Trying again usually works."), fix(_("Update now"), command("ame update"), terminal=True))
         if kind == "disk-space":
             return look_space()
+        if kind == "paused":
+            return answer("found", _("An app is paused, because the computer had almost stopped answering. Resume lets it go on where it was."),
+                          fix(_("Resume"), command("ame system freeze-guard resume")))
         if kind == "memory":
             return look_slow()
         if kind == "security":
