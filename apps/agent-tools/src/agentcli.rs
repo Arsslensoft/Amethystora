@@ -294,6 +294,95 @@ fn not_fenced(rule: &serde_json::Map<String, Value>, folder: &str) -> Result<(),
     Err(format!("{folder}'s network is the internet without your home network, which only a container can hold. Choose another first: ame agent sandbox network {folder} open|list|none"))
 }
 
+type Rule = serde_json::Map<String, Value>;
+
+/// Changes the rule of the folder that a launch made in DIR follows: the answer to a launch's question (guard.rs)
+pub fn change_rule_of(dir: &Path, edit: &dyn Fn(&mut Rule)) -> Result<(), String> {
+    let path = agents::sandbox_map_path();
+    let mut map = Map::read(&path)?;
+    let folder = map.find(dir).map(|(folder, _)| folder.to_string()).ok_or("no folder's rule covers it")?;
+    let mut rule = map.folders.get(&folder).and_then(Value::as_object).cloned().unwrap_or_default();
+    edit(&mut rule);
+    map.folders.insert(folder, Value::Object(rule));
+    map.write(&path)
+}
+
+/// A permission added to a rule, in the place of the one it stands against: a host has one rule for a program, or for all, and a
+/// variable is a secret or a token's placeholder, never both
+pub fn add_permission(rule: &mut Rule, permission: &Permission) {
+    let word = json!(permission.word());
+    let mut allow: Vec<Value> = rule.get("allow").and_then(Value::as_array).cloned().unwrap_or_default();
+    let stands_against = |other: &str| match permission {
+        Permission::Network(site) => other.strip_prefix("network=").and_then(|text| crate::guard::Site::parse(text).ok()).is_some_and(|own| own.host == site.host && own.by == site.by),
+        Permission::Secret { variable, .. } | Permission::Token { variable, .. } => ["secret", "token"].iter().any(|kind| other.starts_with(&format!("{kind}={variable}="))),
+        _ => false,
+    };
+    allow.retain(|other| *other == word || !stands_against(other.as_str().unwrap_or("")));
+    if !allow.contains(&word) {
+        allow.push(word);
+    }
+    rule.insert("allow".into(), Value::Array(allow));
+    if let Permission::Network(site) = permission {
+        keep_quiet(rule, &site.host, false);
+    }
+}
+
+/// A host the person does not want to be asked about in a folder
+pub fn add_quiet(rule: &mut Rule, host: &str) {
+    keep_quiet(rule, host, true);
+}
+
+fn keep_quiet(rule: &mut Rule, host: &str, quiet: bool) {
+    let mut hosts: Vec<Value> = rule.get("quiet").and_then(Value::as_array).cloned().unwrap_or_default();
+    hosts.retain(|own| own.as_str() != Some(host));
+    if quiet {
+        hosts.push(json!(host));
+    }
+    if hosts.is_empty() {
+        rule.remove("quiet");
+    } else {
+        rule.insert("quiet".into(), Value::Array(hosts));
+    }
+}
+
+/// A permission taken out of a rule: by its whole word, a secret or a token by its variable alone, and a host by its name alone,
+/// with every rule for it
+fn take_permission(rule: &mut Rule, permission: &str, home: &Path) {
+    if let Some(host) = permission.strip_prefix("quiet=") {
+        return keep_quiet(rule, host, false);
+    }
+    let Some(Value::Array(allow)) = rule.get_mut("allow") else { return };
+    let parsed = Permission::parse(permission, home).ok();
+    let whole = parsed.as_ref().filter(|permission| matches!(permission, Permission::Secret { .. } | Permission::Token { .. } | Permission::Network(_))).map(Permission::word);
+    let variable = ["secret=", "token="].iter().find(|kind| permission.starts_with(**kind)).map(|_| format!("{permission}="));
+    let host = match &parsed {
+        Some(Permission::Network(site)) if !site.closer() => Some(format!("network={},", site.host)),
+        _ => None,
+    };
+    allow.retain(|word| {
+        let word = word.as_str().unwrap_or("");
+        let begins = |start: &Option<String>| start.as_ref().is_some_and(|start| word.starts_with(start));
+        word != permission && Some(word) != whole.as_deref() && !begins(&variable) && !begins(&host)
+    });
+    if allow.is_empty() {
+        rule.remove("allow");
+    }
+}
+
+/// What a rule that has just been given a permission still needs to keep it
+fn still_needs(rule: &Rule, permission: &Permission, folder: &str) -> String {
+    let word = |key: &str| rule.get(key).and_then(Value::as_str).unwrap_or("");
+    if crate::guard::needs(std::slice::from_ref(permission)).is_none() || (word("mode") == "container" && ["list", "none"].contains(&word("network"))) {
+        return String::new();
+    }
+    let folder = crate::history::quote(folder);
+    let steps: Vec<String> = [
+        (word("mode") != "container").then(|| format!("ame agent sandbox use {folder} container")),
+        (!["list", "none"].contains(&word("network"))).then(|| format!("ame agent sandbox network {folder} list")),
+    ].into_iter().flatten().collect();
+    format!(". Only a container held to a list keeps it, so no agent starts there until you run: {}", steps.join(", then "))
+}
+
 pub fn sandbox_cmd(args: &[String]) -> i32 {
     let home = agents::real_home();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -491,29 +580,13 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
         })),
         ["allow", folder, permission] => out(Permission::parse(permission, &home).and_then(|permission| {
             change(folder, &|rule| {
-                let mut allow: Vec<Value> = rule.get("allow").and_then(Value::as_array).cloned().unwrap_or_default();
-                let word = json!(permission.word());
-                if !allow.contains(&word) {
-                    allow.push(word);
-                }
-                rule.insert("allow".into(), Value::Array(allow));
+                add_permission(rule, &permission);
                 rule.entry("mode").or_insert(json!("open"));
-                Ok(format!("{folder}'s sandbox allows {}", permission.word()))
+                Ok(format!("{folder}'s sandbox allows {}{}", permission.word(), still_needs(rule, &permission, folder)))
             })
         })),
         ["disallow", folder, permission] => out(change(folder, &|rule| {
-            if let Some(Value::Array(allow)) = rule.get_mut("allow") {
-                // A secret by its variable alone, by the Vault's name for it, or whole
-                let whole = Permission::parse(permission, &home).ok().filter(|permission| matches!(permission, Permission::Secret { .. })).map(|permission| permission.word());
-                let variable = permission.strip_prefix("secret=").map(|variable| format!("secret={variable}="));
-                allow.retain(|word| {
-                    let word = word.as_str().unwrap_or("");
-                    word != *permission && Some(word) != whole.as_deref() && variable.as_ref().is_none_or(|variable| !word.starts_with(variable))
-                });
-                if allow.is_empty() {
-                    rule.remove("allow");
-                }
-            }
+            take_permission(rule, permission, &home);
             Ok(format!("{folder}'s sandbox no longer allows {permission}"))
         })),
         // The network held to a list of hosts (the shipped ones and the folder's own), or the machine's again
@@ -542,13 +615,21 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
                 _ => format!("Agents started in {folder} have the machine's network again"),
             })
         })),
+        // What the launches held to a list were refused since the login
+        ["blocked", rest @ ..] if rest.iter().filter(|word| **word != "--json").count() <= 1 => {
+            let folder = rest.iter().find(|word| **word != "--json");
+            out(folder.map(|folder| agents::real_folder(Path::new(folder))).transpose().map(|folder| {
+                let rows = crate::guard::blocked(folder.as_deref());
+                if rest.contains(&"--json") { Value::Array(rows).to_string() } else { crate::guard::blocked_words(&rows) }
+            }))
+        }
         // What a permission gives away, for the recipe to say before it asks
         ["cost", "profile", name] => out(Ok(container::profile_cost(name))),
         ["cost", "memory"] => out(Ok(container::memory_cost())),
         ["cost", permission] => out(Permission::parse(permission, &home).map(|permission| permission.cost())),
         ["show", rest @ ..] => sandbox::agent_plan(&rest.iter().map(|word| word.to_string()).collect::<Vec<_>>(), true),
         _ => {
-            eprintln!("usage: amethystora-agent-tools sandbox list|use|off|network|profile|memory|limit|image|volume|allow|disallow|cost|show ...");
+            eprintln!("usage: amethystora-agent-tools sandbox list|use|off|network|profile|memory|limit|image|volume|allow|disallow|blocked|cost|show ...");
             64
         }
     }
@@ -576,6 +657,86 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(agents::PROFILES).join("work")).unwrap();
         std::fs::canonicalize(&dir).unwrap()
+    }
+
+    fn rule(words: &[&str]) -> Rule {
+        let mut rule = Rule::new();
+        rule.insert("allow".into(), json!(words));
+        rule
+    }
+
+    fn allowed(rule: &Rule) -> Vec<&str> {
+        rule.get("allow").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect()
+    }
+
+    #[test]
+    fn a_permission_takes_the_place_of_the_one_it_stands_against() {
+        let home = Path::new("/home/a");
+        let add = |rule: &mut Rule, word: &str| add_permission(rule, &Permission::parse(word, home).unwrap());
+        let mut own = rule(&["gpu", "network=github.com", "secret=T=x"]);
+        // One rule for a host and a program: only read now, then all of it again
+        add(&mut own, "network=github.com,read");
+        assert_eq!(allowed(&own), ["gpu", "secret=T=x", "network=github.com,read"]);
+        add(&mut own, "network=github.com,by=git");
+        add(&mut own, "network=api.github.com");
+        assert_eq!(allowed(&own), ["gpu", "secret=T=x", "network=github.com,read", "network=github.com,by=git", "network=api.github.com"]);
+        add(&mut own, "network=github.com");
+        assert_eq!(allowed(&own), ["gpu", "secret=T=x", "network=github.com,by=git", "network=api.github.com", "network=github.com"]);
+        // A variable is a secret or a token's placeholder, never both; another whose name begins like it stays
+        let mut own = rule(&["secret=T=x", "secret=TT=x"]);
+        add(&mut own, "token=T=y@example.org");
+        assert_eq!(allowed(&own), ["secret=TT=x", "token=T=y@example.org"]);
+        add(&mut own, "token=T=y@example.org");
+        assert_eq!(allowed(&own).len(), 2);
+        add(&mut own, "secret=T=x");
+        assert_eq!(allowed(&own), ["secret=TT=x", "secret=T=x"]);
+    }
+
+    #[test]
+    fn a_permission_is_taken_away_by_its_word_its_variable_or_its_host() {
+        let all = ["network=github.com,read", "network=github.com,by=git", "network=github.com.example.org", "token=T=my item@example.org", "secret=S=x", "secret=SS=x", "gpu"];
+        let without = |word: &str| {
+            let mut own = rule(&all);
+            take_permission(&mut own, word, Path::new("/home/a"));
+            all.iter().filter(|other| !allowed(&own).contains(other)).copied().collect::<Vec<_>>()
+        };
+        assert_eq!(without("network=github.com"), ["network=github.com,read", "network=github.com,by=git"]);
+        assert_eq!(without("network=github.com,by=git"), ["network=github.com,by=git"]);
+        assert_eq!(without("token=T"), ["token=T=my item@example.org"]);
+        assert_eq!(without("token=T=my item@example.org"), ["token=T=my item@example.org"]);
+        assert_eq!(without("secret=S"), ["secret=S=x"]);
+        assert_eq!(without("gpu"), ["gpu"]);
+        assert!(without("network=example.org").is_empty() && without("secret=T").is_empty());
+        let mut own = rule(&["gpu"]);
+        take_permission(&mut own, "gpu", Path::new("/home/a"));
+        assert!(!own.contains_key("allow"));
+    }
+
+    #[test]
+    fn a_host_kept_quiet_is_asked_about_again_when_it_is_said_or_allowed() {
+        let mut own = rule(&["gpu"]);
+        add_quiet(&mut own, "a.example.org");
+        add_quiet(&mut own, "a.example.org");
+        add_quiet(&mut own, "b.example.org");
+        assert_eq!(own["quiet"], json!(["a.example.org", "b.example.org"]));
+        take_permission(&mut own, "quiet=b.example.org", Path::new("/home/a"));
+        assert_eq!(own["quiet"], json!(["a.example.org"]));
+        add_permission(&mut own, &Permission::Network(crate::guard::Site::plain("a.example.org")));
+        assert!(!own.contains_key("quiet") && allowed(&own) == ["gpu", "network=a.example.org"]);
+    }
+
+    #[test]
+    fn a_rule_only_a_container_keeps_says_what_is_missing() {
+        let read = Permission::Network(crate::guard::Site::parse("a.example.org,read").unwrap());
+        let mut own = Rule::new();
+        own.insert("mode".into(), json!("open"));
+        let said = still_needs(&own, &read, "/home/a/my code");
+        assert!(said.ends_with("until you run: ame agent sandbox use '/home/a/my code' container, then ame agent sandbox network '/home/a/my code' list"), "{said}");
+        assert_eq!(still_needs(&own, &Permission::Network(crate::guard::Site::plain("a.example.org")), "/x"), "");
+        own.insert("mode".into(), json!("container"));
+        assert!(still_needs(&own, &read, "/x").ends_with("until you run: ame agent sandbox network /x list"));
+        own.insert("network".into(), json!("list"));
+        assert_eq!(still_needs(&own, &read, "/x"), "");
     }
 
     fn value<'a>(set: &'a [(String, Option<String>)], name: &str) -> Option<&'a Option<String>> {

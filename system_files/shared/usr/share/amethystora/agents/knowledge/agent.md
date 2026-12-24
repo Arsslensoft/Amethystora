@@ -62,10 +62,10 @@ A profile is another login of the same agent (a work account of Claude Code besi
 
 A sandbox keeps the agent inside its project and away from the person's SSH keys and logins: it writes in the project, its own folder and the build caches, and the keys, tokens and logins are hidden from it; there is no
 sudo, no session bus and no keyring inside. The person turns it on for a folder, and nothing is read from the repository. You may run
-`ame agent sandbox show [FOLDER]` (what an agent started there is given) and `ame agent sandbox list`. The rest is the person's:
+`ame agent sandbox show [FOLDER]` (what an agent started there is given), `ame agent sandbox list` and `ame agent sandbox blocked` (what was refused). The rest is the person's:
 
 - `ame agent sandbox use [FOLDER] [open|closed|container]`, `ame agent sandbox off [FOLDER]`, `ame agent sandbox allow FOLDER PERMISSION` and
-  `ame agent sandbox disallow FOLDER PERMISSION`, where a permission is `write=PATH`, `show=PATH`, `network=HOST`, `port=NUMBER` (a container's), `secret=[VARIABLE=]NAME`, `ssh-agent` or `gpu`, each asked for in a
+  `ame agent sandbox disallow FOLDER PERMISSION`, where a permission is `write=PATH`, `show=PATH`, `network=HOST`, `port=NUMBER` (a container's), `token=` and `secret=[VARIABLE=]NAME`, `ssh-agent` or `gpu`, each asked for in a
   terminal after it says what it gives away; `ame agent sandbox network FOLDER open|list|none` holds the sandbox's network to a list of hosts over
   HTTPS (the agent's maker, the package registries, the code hosts, and each `network=HOST`), through a proxy, turns it off, or opens it again; `ame agent sandbox run -- COMMAND` holds any command the same way; `ame agent sandbox always on|off`
   is an administrator's.
@@ -80,6 +80,10 @@ sudo, no session bus and no keyring inside. The person turns it on for a folder,
 - **A secret from the Vault for a project**: `allow FOLDER secret=[VARIABLE=]NAME` gives the agent there, in any of the three sandboxes, a password or token of the Vault's as a
   variable. The Vault asks the person at each start; the rule keeps the name, never the value. The agent can read it and send it where the network reaches, so
   a token made for the project, with few rights, is the one to give. The agent never asks the Vault itself.
+- **Closer than a list, in a container held to one:** `network=HOST,read` (fetched and read, never changed), `network=HOST,by=PROGRAM` (that program alone), and
+  `token=[VARIABLE=]NAME[@HOST]`: the agent has a placeholder, and the Vault's token goes into its requests to those sites alone, outside the container.
+  Prefer it to `secret=`. In any other sandbox such a rule starts nothing. A refused site raises a notification with **Allow until it ends** and
+  **Always allow here**, which hold at once.
 - `state` `agent-sandbox` (filter: a folder) says what is set for each folder and which volumes there are.
 - It is not a virtual machine, does not make what you wrote safe to run (a changed build script runs as the person when they run it), and
   does not hide the project's own `.env`. Codex must have run once outside a sandbox; Copilot CLI needs its token in `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.

@@ -177,6 +177,8 @@ wherever the sandbox's network reaches. So make a token for this one project, wi
 one, and hold the network to [a list](#the-network) where you can. It takes a password or a token; files the Vault protects are not given to a
 sandbox. `ame agent sandbox run` gives a command none of them.
 
+In a container held to a list, the agent can use a token [without having it](agent-container.md#a-token-it-never-has): prefer that.
+
 ## The network
 
 As it starts, a sandbox has your computer's network. A folder can hold it to a list instead:
@@ -197,7 +199,10 @@ list leads there.
 
 - **A list narrows where things can go; it does not stop them.** The proxy sees a host's name and nothing of what is
   sent, so an agent that was talked into it can still send what it reads to its maker, or to somebody's account on a
-  code host or a package registry on the list.
+  code host or a package registry on the list. A container can be held closer: [a site it only
+  reads](agent-container.md#a-site-it-only-reads-or-only-one-program-reaches).
+- **You are told what was refused,** with a button that allows it: see [What was blocked](agent-container.md#what-was-blocked), or run
+  `ame agent sandbox blocked`. A site you allow with `network=HOST` is let through at once.
 - **A program that ignores the proxy reaches nothing.** Most tools use it by themselves (the agents, `git` over HTTPS,
   `npm`, `pip`, `cargo`, `curl`). `git` over SSH does not: use an HTTPS address for the remote.
 - **`localhost` outside the sandbox cannot be reached,** such as a development server or database; one started inside

@@ -583,6 +583,30 @@ if "${TOOLS}" sandbox use "${H}/code" container >/dev/null 2>&1; then
     said="$("${TOOLS}" agent-run --agent claude --sandbox open --quiet --dir "${H}/code/site" -- echo started 2>&1)" && fail "a launch without the secret it was allowed"
     [[ ${said} == *"DEPLOY_TOKEN could not be had from the Vault"* && ${said} != *started* ]] || fail "a launch without its secret says: ${said}"
     "${TOOLS}" sandbox disallow "${H}/code" secret=DEPLOY_TOKEN >/dev/null
+    # A site only read, one kept for a program, and a token the agent never has: a container held to a list opens them, with an authority
+    # of the launch's own, and nothing else starts. This too needs the tool program that has it
+    if "${TOOLS}" sandbox allow "${H}/code" network=github.com,read >/dev/null 2>&1; then
+        jq -e '(.error // .refused) | contains("only a container held to a list can keep") and contains("list. Or take that away")' <<<"$(given)" >/dev/null || fail "a site only read, on an open network: $(given)"
+        "${TOOLS}" sandbox network "${H}/code" list >/dev/null
+        "${TOOLS}" sandbox allow "${H}/code" network=github.com,by=git >/dev/null
+        "${TOOLS}" sandbox allow "${H}/code" token=GH_TOKEN="a token"@api.example.org >/dev/null
+        ! "${TOOLS}" sandbox allow "${H}/code" token=OTHER="a token" 2>/dev/null || fail "a token for no site"
+        shown="$(GH_TOKEN=not-said given)"
+        jq -e '(.hosts | index("api.example.org")) and (.command | contains("dst=/run/amethystora-trust.pem,ro=true,relabel=shared") and contains("--env SSL_CERT_FILE=/run/amethystora-trust.pem")
+            and contains("--network=none") and (contains("not-said") or contains("a token") or contains("GH_TOKEN") | not))' <<<"${shown}" >/dev/null || fail "a container whose sites are opened: ${shown}"
+        jq -e '.folders[].allow | index("network=github.com,read") and index("network=github.com,by=git") and index("token=GH_TOKEN=a token@api.example.org")' \
+            "${H}/.config/amethystora/agent-sandbox.json" >/dev/null || fail "the rules of a container's sites"
+        said="$("${TOOLS}" agent-run --agent claude --sandbox open --quiet --dir "${H}/code/site" -- echo started 2>&1)" && fail "a sandbox that cannot keep a site only read"
+        [[ ${said} != *started* ]] || fail "started without its rule: ${said}"
+        "${TOOLS}" sandbox disallow "${H}/code" network=github.com >/dev/null
+        "${TOOLS}" sandbox disallow "${H}/code" token=GH_TOKEN >/dev/null
+        ! grep -qE 'github|GH_TOKEN' "${H}/.config/amethystora/agent-sandbox.json" || fail "a site's rules and a token taken away"
+        [[ "$(given | jq -r .command)" != *amethystora-trust* ]] || fail "an authority in a container that needs none"
+        [[ "$("${TOOLS}" sandbox blocked)" == "No sandbox"* && "$("${TOOLS}" sandbox blocked --json)" == "[]" ]] || fail "what was refused, where nothing was"
+        "${TOOLS}" sandbox network "${H}/code" open >/dev/null
+    else
+        echo "::warning::test-agent-sandbox.sh: a container's sites only read and its tokens wait for an image whose amethystora-agent-tools has them"
+    fi
     [[ ! -e ${H}/.local/share/containers ]] || fail "showing a container ran podman"
     rm -rf "${H}/data" "${H}/reference"
 else

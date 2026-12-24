@@ -26,6 +26,10 @@ never print it, write it to a file, put it in a commit, a log, your memory or a 
 for one variable by name, or whether it is set (`[ -n "$GITHUB_TOKEN" ]`). `/run/amethystora-secrets` holds the same: leave it alone. If you need a secret you do not have, do not look for one: say which and what it is for, and name the command for them:
 `ame agent sandbox allow FOLDER secret=VARIABLE="NAME IN THE VAULT"`, then a new start. Suggest a token made for this project, with few rights and an end date.
 
+If the variable holds `amethystora` and 32 letters and digits (after `ghp_` or the like), it is a **placeholder**: the token itself is not in here, and is put into your
+requests outside, on that token's sites alone. Use the variable as you would (`Authorization: Bearer $GITHUB_TOKEN`, `gh`, git's password). It must be
+the whole value of an `Authorization`, `*-Key` or `*-Token` header: in an address or a body it stays a placeholder. "Bad credentials" on another site is this, not a bad token.
+
 ## When something is refused
 
 "Read-only file system" outside the project, a missing key or login (`~/.ssh`, `gh`, a cloud tool), no session bus, no sudo: these are the
@@ -41,7 +45,12 @@ sandbox working, not faults on the machine. Do this:
 If `HTTPS_PROXY` points at `127.0.0.1:3128`, the sandbox's network is held to a list of hosts: your maker, the package registries and the
 code hosts, over HTTPS. A `403` from the proxy, a name that does not resolve, `git` over SSH that hangs or a `localhost` service that is
 not there are the list, not a fault. Say which host you needed; the person may run `ame agent sandbox allow FOLDER network=HOST`, or use an
-HTTPS address for a git remote. Never try another route out.
+HTTPS address for a git remote. Never try another route out. They were shown a notification that can allow the site at once: when they say they did, try again,
+with no new start. `ame agent sandbox blocked` lists what was refused (outside a container).
+
+A `403` whose text says you **may read** a site and **not change it** is a rule of theirs (`network=HOST,read`): cloning, fetching and `GET` work, a push, `gh`'s GraphQL
+and any `POST` do not. A site refused to `curl` and not to `git` is kept for one program (`network=HOST,by=git`). Do not send it by the other
+program: say what you wanted to change, and leave it to them. "Certificate" errors on such a site come from a program that does not use `SSL_CERT_FILE`; never turn its checks off.
 
 A file that stays read-only inside the project (`.git/hooks`, `.git/config`, `.claude`, `.mcp.json`, `.codex`, `opencode.json`...) is held on
 purpose: tell the person what you would have changed and let them make it. A script you changed runs as them when they run it: say which, so
@@ -59,7 +68,7 @@ that, tell them to read `.git/config` and the diff before their next git command
 Codex's first start needs its program in `~/.codex/packages`: if it says "Read-only file system" there, the person starts Codex once outside a
 sandbox. Copilot CLI inside one needs its token in `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.
 
-You may run `ame agent sandbox show [FOLDER]` and `ame agent sandbox list`. Turning a sandbox on or off, allowing, disallowing and
+You may run `ame agent sandbox show [FOLDER]`, `ame agent sandbox list` and `ame agent sandbox blocked [FOLDER]`. Turning a sandbox on or off, allowing, disallowing and
 `always` are the person's (and the last an administrator's).
 
 ## When the person asks for a sandbox
@@ -75,12 +84,15 @@ they type in a terminal; you cannot run them. Ask only what you cannot tell: whi
 | No network, a list of hosts, or the internet without the home network (a container's) | `ame agent sandbox network FOLDER none`, `list`, `internet` |
 | Their account in the container, not a new sign-in | `ame agent sandbox profile FOLDER NAME` (`default` is the home's) |
 | One memory with their own sessions, or its own | `ame agent sandbox memory FOLDER shared`, `isolated` (how it starts) |
-| A token for the project | Put it in the Vault, then `ame agent sandbox allow FOLDER secret=VARIABLE="NAME"` |
+| A token for the project | Put it in the Vault, then, for a container on `list`, `ame agent sandbox allow FOLDER token=VARIABLE="NAME"@HOST` (the agent never has it; GitHub's, GitLab's and npm's sites are known); else `secret=VARIABLE="NAME"` |
+| GitHub, or any site, to read and not change | `ame agent sandbox allow FOLDER network=github.com,read` (a container on `list`; `api.github.com` apart) |
+| A site for one program | `ame agent sandbox allow FOLDER network=HOST,by=git` (the same) |
+| To see what was refused | `ame agent sandbox blocked FOLDER` |
 | Less, or more, of the computer | `ame agent sandbox limit FOLDER memory=8G cpus=4` |
 | Its development server in their browser | `ame agent sandbox allow FOLDER port=5173` |
 | To look inside, or start its home over | `ame agent sandbox shell FOLDER`, `ame agent sandbox volume remove NAME` (its login and history go) |
 
-Each holds from the agent's next start. Say what it gives away when it is an account, a shared memory, a secret or the ssh agent.
+Each holds from the agent's next start, but `network=HOST` at once. Say what it gives away when it is an account, a shared memory, a secret or the ssh agent.
 
 ## Profiles
 

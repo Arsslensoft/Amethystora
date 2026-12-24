@@ -357,7 +357,7 @@ profile VERB="list" *ARGS:
             ;;
     esac
 
-# An AI agent that can change its project and nothing else: started in a folder with a rule, it writes in its project, its own folder and the build caches, never sees your keys and logins, and cannot become root or runs in a container with a home of its own (VERB: list, use [FOLDER] [open|closed|container], off [FOLDER], network FOLDER open|internet|list|none, allow FOLDER PERMISSION, disallow FOLDER PERMISSION, show [FOLDER], run -- COMMAND, profile FOLDER NAME|none, memory FOLDER shared|isolated, limit FOLDER memory=SIZE cpus=NUMBER|none|default, image build, image FOLDER IMAGE|default, volume list, volume share FOLDER NAME, volume own FOLDER, volume remove NAME, shell [FOLDER], always on|off, hook on|off; without one, lists the rules)
+# An AI agent that can change its project and nothing else: started in a folder with a rule, it writes in its project, its own folder and the build caches, never sees your keys and logins, and cannot become root or runs in a container with a home of its own (VERB: list, use [FOLDER] [open|closed|container], off [FOLDER], network FOLDER open|internet|list|none, allow FOLDER PERMISSION, disallow FOLDER PERMISSION, blocked [FOLDER], show [FOLDER], run -- COMMAND, profile FOLDER NAME|none, memory FOLDER shared|isolated, limit FOLDER memory=SIZE cpus=NUMBER|none|default, image build, image FOLDER IMAGE|default, volume list, volume share FOLDER NAME, volume own FOLDER, volume remove NAME, shell [FOLDER], always on|off, hook on|off; without one, lists the rules)
 [no-cd]
 [positional-arguments]
 sandbox VERB="list" *ARGS:
@@ -366,7 +366,7 @@ sandbox VERB="list" *ARGS:
     # shellcheck source=/dev/null
     source gettext.sh
     case "${1:-list}" in
-        list | show | disallow | run | shell | limit) exec amethystora-agent sandbox "$@" ;;
+        list | show | blocked | disallow | run | shell | limit) exec amethystora-agent sandbox "$@" ;;
         # One of your accounts, and its memory, given to a folder's container: what each gives away is said and asked, never by a --yes
         profile | memory)
             [[ -n ${2:-} && -n ${3:-} ]] || { echo "usage: ame agent sandbox profile FOLDER NAME|none, or ame agent sandbox memory FOLDER shared|isolated"; exit 64; }
@@ -402,7 +402,7 @@ sandbox VERB="list" *ARGS:
             ;;
         # What a permission gives away is said, and asked, before it is given: never by a --yes
         allow)
-            [[ -n ${2:-} && -n ${3:-} ]] || { echo "usage: ame agent sandbox allow FOLDER write=PATH|show=PATH|network=HOST|port=NUMBER|secret=[VARIABLE=]NAME|ssh-agent|gpu"; exit 64; }
+            [[ -n ${2:-} && -n ${3:-} ]] || { echo "usage: ame agent sandbox allow FOLDER write=PATH|show=PATH|network=HOST[,read][,by=PROGRAM]|port=NUMBER|token=[VARIABLE=]NAME[@HOST]|secret=[VARIABLE=]NAME|ssh-agent|gpu"; exit 64; }
             folder="$2"
             amethystora-agent sandbox cost "$3"
             read -rp "$(eval_gettext "Allow it for agents started in \${folder}? [y/N] ")" answer
@@ -421,7 +421,7 @@ sandbox VERB="list" *ARGS:
             ;;
         hook) shift; exec ame agent hook "$@" ;;
         *)
-            echo "usage: ame agent sandbox list | use [FOLDER] [open|closed|container] | off [FOLDER] | network FOLDER open|internet|list|none | allow FOLDER PERMISSION | disallow FOLDER PERMISSION | show [FOLDER] | run -- COMMAND | always on|off | hook on|off"
+            echo "usage: ame agent sandbox list | use [FOLDER] [open|closed|container] | off [FOLDER] | network FOLDER open|internet|list|none | allow FOLDER PERMISSION | disallow FOLDER PERMISSION | blocked [FOLDER] | show [FOLDER] | run -- COMMAND | always on|off | hook on|off"
             echo "a container's: ame agent sandbox profile FOLDER NAME|none | memory FOLDER shared|isolated | limit FOLDER memory=SIZE cpus=NUMBER|none|default | image build | image FOLDER IMAGE|default | volume list | volume share FOLDER NAME | volume own FOLDER | volume remove NAME | shell [FOLDER]"
             exit 64
             ;;

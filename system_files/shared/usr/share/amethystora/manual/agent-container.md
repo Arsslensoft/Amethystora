@@ -83,8 +83,78 @@ A container's network is one of four:
 `internet` uses IPv4 only, and only a container can have it. It holds the private addresses and the networks this computer was on when the agent started. What answers on your home's public
 address, such as a router with its settings page open to the internet, is on the internet and stays in reach.
 
+Held to a list, a container can be held closer still: [a site it only reads](#a-site-it-only-reads-or-only-one-program-reaches), and
+[a token it never has](#a-token-it-never-has).
+
 To open the development server it runs in your browser, allow its port: `ame agent sandbox allow ~/code/bot port=5173` makes
 `http://localhost:5173` on this computer lead to it. Only this computer reaches it, and only while the network is `open` or `internet`.
+
+## A site it only reads, or only one program reaches
+
+With the network on `list`, a host can have a rule of its own. It takes the place of what the shipped list says of that host:
+
+```bash
+ame agent sandbox network ~/code/bot list
+ame agent sandbox allow ~/code/bot network=github.com,read       # clone, fetch and read, and change nothing there
+ame agent sandbox allow ~/code/bot network=api.github.com,read
+ame agent sandbox allow ~/code/bot network=github.com,by=git     # git may do everything there; with the first line, the rest only read
+ame agent sandbox disallow ~/code/bot network=github.com         # both rules for github.com taken away
+```
+
+A host is allowed by its name alone, so name each one a service uses: GitHub's web addresses and `git` are `github.com`, its API `api.github.com`.
+
+- **Read** lets requests through that only ask (`GET`, `HEAD`), and `git`'s clone and fetch. A push, a comment, a pull request or an upload is
+  answered with a refusal that says why. The sandbox opens the traffic to that site to see this, with a certificate made for this one start,
+  and seals it again towards the site, whose own certificate it checks.
+- **`by=PROGRAM`** is the program that makes the connection: `git`, `curl`, `node` (which is also what `npm` runs as), `python3`. It counts only where
+  the agent cannot write the program: a copy it made, or a program it installed in its home, is nobody.
+
+Each narrows what can happen by itself or by mistake. Neither stops an agent that is set on it: it can start the program you named, and
+what it reads it can still send inside the address of a page it asks for.
+
+## A token it never has
+
+A [secret](agent-sandbox.md#a-secret-from-the-vault) is the agent's to read once it has it. A token given this way is not:
+
+```bash
+ame agent sandbox allow ~/code/bot token=GITHUB_TOKEN="github bot project"                     # the sites of a GitHub token are known
+ame agent sandbox allow ~/code/bot token=API_KEY="staging api"@api.example.org        # any other: say which, by its whole name
+ame agent sandbox disallow ~/code/bot token=GITHUB_TOKEN
+```
+
+The agent finds a placeholder in `GITHUB_TOKEN`, worth nothing anywhere and another one at each start. The Vault asks you as the agent starts, and the
+token itself stays outside the container. When a request to one of its sites carries the placeholder where a token goes, the sandbox puts the
+token in its place. If a site sends the token back in an answer, the answer is cut. So it is not in the agent's history, in what its model's maker
+sees, or in a file it leaves behind.
+
+What the agent can **do** with it stays: whatever the token allows, on those sites. Make one with few rights, or let the site only be read as well.
+
+It needs a container with its network on `list`. In any other sandbox, a folder with such a rule, or with `read` or `by=`, starts nothing and
+says which commands put it right.
+
+**What does not work on a site that is opened** (one only read, or one a token is for): WebSockets, HTTP/2 without HTTP/1.1, a program that brings
+its own list of certificates (Java) or accepts one certificate alone. `gh` asks nearly everything by requests that could also change things, so
+on an `api.github.com` that is only read, use `gh api` with a plain address, or `curl`. An answer to a request that carried a token comes
+uncompressed.
+
+## What was blocked
+
+While its network is on `list`, you are told when something is refused, once for each site:
+
+- **Allow until it ends** lets the site through for this start.
+- **Always allow here** adds it to the folder's rule, as `allow FOLDER network=HOST` does.
+- **Don't ask again** keeps it blocked, and quiet. `ame agent sandbox disallow FOLDER quiet=HOST` asks again.
+
+Closing the notification allows nothing. What you allow holds at once, with no new start, and so does what you take away. The agent chooses what it
+asks for, so read the name of the site: `githib.com` is not GitHub.
+
+```bash
+ame agent sandbox blocked               # what was refused since you logged in, by which program and how often
+ame agent sandbox blocked ~/code/bot
+```
+
+The same is said in the terminal when the agent ends. The other two sandboxes tell you too, without the program that asked: there, the agent could have
+made that up.
 
 ## How much of the computer it may use
 

@@ -101,16 +101,18 @@ pub enum Permission {
     SshAgent,
     /// The graphics card's devices
     Gpu,
-    /// One more host (or *.name) the sandbox may reach while its network is held to a list
-    Network(String),
+    /// One more host (or *.name) the sandbox may reach while its network is held to a list, or a closer rule for one (guard.rs)
+    Network(crate::guard::Site),
     /// A port of a container's that this machine's localhost leads to: its development server, seen in the person's browser
     Port(u16),
     /// A secret of the Vault's, by its name there, given to the agent as a variable at each start (secrets.rs)
     Secret { variable: String, item: String },
+    /// A token of the Vault's that the agent never has: a placeholder in the variable, and the token in its requests to these hosts
+    Token { variable: String, item: String, hosts: Vec<String> },
 }
 
 /// The permissions, as a sentence that refuses another names them
-const PERMISSIONS: &str = "write=PATH, show=PATH, network=HOST, port=NUMBER, secret=[VARIABLE=]NAME, ssh-agent or gpu";
+const PERMISSIONS: &str = "write=PATH, show=PATH, network=HOST[,read][,by=PROGRAM], port=NUMBER, token=[VARIABLE=]NAME[@HOST], secret=[VARIABLE=]NAME, ssh-agent or gpu";
 
 impl Permission {
     /// A permission as the folder's rule keeps it, read strictly: a path is a real one, inside the home or the machine's
@@ -125,18 +127,16 @@ impl Permission {
         if kind == "secret" {
             return crate::secrets::parse(path).map(|(variable, item)| Permission::Secret { variable, item });
         }
+        if kind == "token" {
+            return crate::guard::parse_token(path).map(|(variable, item, hosts)| Permission::Token { variable, item, hosts });
+        }
         if kind == "port" {
             // Not one below 1024, which an account cannot open
             return path.parse::<u16>().ok().filter(|port| *port >= 1024 && port.to_string() == path).map(Permission::Port)
                 .ok_or_else(|| format!("{path} is not a port: a number from 1024 to 65535"));
         }
         if kind == "network" {
-            // A name, or the subdomains of one: never an address, a port or a path
-            return if amethystora_net_proxy::valid_host(path) {
-                Ok(Permission::Network(path.to_string()))
-            } else {
-                Err(format!("{path} is not a host's name: example.org, or *.example.org for its subdomains"))
-            };
+            return crate::guard::Site::parse(path).map(Permission::Network);
         }
         let path = match path.strip_prefix("~/") {
             Some(rest) => home.join(rest),
@@ -188,7 +188,8 @@ impl Permission {
             Permission::Show(path) => format!("show={}", path.display()),
             Permission::SshAgent => "ssh-agent".into(),
             Permission::Gpu => "gpu".into(),
-            Permission::Network(host) => format!("network={host}"),
+            Permission::Network(site) => format!("network={}", site.word()),
+            Permission::Token { variable, item, hosts } => crate::guard::token_word(variable, item, hosts),
             Permission::Port(port) => format!("port={port}"),
             Permission::Secret { variable, item } => format!("secret={variable}={item}"),
         }
@@ -201,7 +202,8 @@ impl Permission {
             Permission::Show(path) => format!("The agent can read {}, which is hidden from it otherwise, and send what it reads.", path.display()),
             Permission::SshAgent => "The agent can log in, as you, with every key your ssh agent holds (git push, ssh to servers), without reading the keys.".into(),
             Permission::Gpu => "The agent's programs can use the graphics card, as any program of yours can.".into(),
-            Permission::Network(host) => format!("While this folder's network is held to a list, the agent can also reach {host} over HTTPS, and send it whatever it can read."),
+            Permission::Network(site) => site.cost(),
+            Permission::Token { variable, item, hosts } => crate::guard::token_cost(variable, item, hosts),
             Permission::Port(port) => format!("In a container, this computer's localhost:{port} leads to what listens on port {port} inside: your programs can reach it, and no other computer can. The other sandboxes have the machine's own ports."),
             Permission::Secret { variable, item } => crate::secrets::cost(variable, item),
         }
@@ -1849,19 +1851,29 @@ pub(crate) fn session_of(request: &Request) -> Option<PathBuf> {
         "sandboxed": request.mode.word(), "project": request.project.as_ref().map(|project| s(&project.top)), "now": null, "recent": []}))
 }
 
+/// What holds a launch's network closer than its list, and is told of a refusal. NAMED where its forwarder is out of the sandbox's
+/// reach and says which program asks
+pub(crate) fn keeper(request: &Request, named: bool, given: Vec<crate::guard::Given>, authority: Option<crate::opened::Authority>) -> std::sync::Arc<crate::guard::Keeper> {
+    let name = request.run.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let project = request.project.as_ref().map(|project| project.top.as_path()).unwrap_or(&request.dir);
+    let launch = crate::guard::Launch { agent: &request.agent, project, dir: &request.dir, home: &request.home, name: &name, named };
+    crate::guard::Keeper::new(&launch, &request.allow, given, authority)
+}
+
 /// The launch's proxy to its list of hosts, listening on a socket of the launch's own
-pub(crate) fn start_proxy(request: &Request, hosts: &[String]) -> Result<(), String> {
+pub(crate) fn start_proxy(request: &Request, keeper: &std::sync::Arc<crate::guard::Keeper>) -> Result<(), String> {
     let socket = proxy_socket(request);
     if let Some(folder) = socket.parent() {
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder);
     }
     let _ = std::fs::remove_file(&socket);
     let listener = std::os::unix::net::UnixListener::bind(&socket).map_err(|error| format!("the sandbox's proxy could not listen ({error}), so nothing starts"))?;
-    let hosts = hosts.to_vec();
+    let list = keeper.clone();
     let proxy = amethystora_net_proxy::proxy::Proxy::system(
-        Box::new(move || amethystora_net_proxy::proxy::Policy { allowed: hosts.clone(), unlimited: true, ..Default::default() }),
+        Box::new(move || amethystora_net_proxy::proxy::Policy { allowed: list.hosts(), unlimited: true, ..Default::default() }),
         Box::new(|_| {}),
-    );
+    )
+    .guarded(std::sync::Arc::new(crate::guard::Held(keeper.clone())));
     proxy.max_connections.store(PROXY_CONNECTIONS, Ordering::Relaxed);
     std::thread::spawn(move || proxy.serve(listener));
     Ok(())
@@ -1910,8 +1922,9 @@ pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32
             remove_run(&request.run);
         })?)
     };
-    if let Some(hosts) = &request.hosts {
-        start_proxy(request, hosts).inspect_err(|_| {
+    let keeper = request.hosts.as_ref().map(|_| keeper(request, false, Vec::new(), None));
+    if let Some(keeper) = &keeper {
+        start_proxy(request, keeper).inspect_err(|_| {
             take_back(&request.run);
             remove_run(&request.run);
         })?;
@@ -1974,6 +1987,9 @@ pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32
         let _ = std::fs::remove_file(path);
     }
     warn(&watched, git_before, request);
+    for line in keeper.map(|keeper| keeper.end()).unwrap_or_default() {
+        eprintln!("{line}");
+    }
     Ok(code)
 }
 
@@ -2307,9 +2323,10 @@ pub fn rule_with_network(home: &Path, dir: &Path) -> Result<Option<(String, Mode
 /// The hosts a sandbox held to a list may reach: the shipped ones for its agent and for everyone, and the folder's own
 pub fn hosts_for(agent: &str, allow: &[Permission]) -> Vec<String> {
     let mut hosts = agents::network_hosts(agent);
-    hosts.extend(allow.iter().filter_map(|permission| match permission {
-        Permission::Network(host) => Some(host.clone()),
-        _ => None,
+    hosts.extend(allow.iter().flat_map(|permission| match permission {
+        Permission::Network(site) => vec![site.host.clone()],
+        Permission::Token { hosts, .. } => hosts.clone(),
+        _ => Vec::new(),
     }));
     hosts.sort();
     hosts.dedup();
@@ -2361,7 +2378,7 @@ pub fn plan(table: &Table, asked: &Asked) -> Result<Plan, String> {
         },
     };
     // A command nobody has read (sandbox run) is given none of the folder's secrets
-    let allow: Vec<Permission> = allow.into_iter().filter(|permission| asked.agent != agents::NO_AGENT || asked.shell || !matches!(permission, Permission::Secret { .. })).collect();
+    let allow: Vec<Permission> = allow.into_iter().filter(|permission| asked.agent != agents::NO_AGENT || asked.shell || !matches!(permission, Permission::Secret { .. } | Permission::Token { .. })).collect();
     let project = if mode == Mode::Profile { None } else { Some(project_of(&dir, &home)?) };
     // Held to a list, or off, by the folder's rule or for this launch; never loosened by a launch
     let map = Map::read(&agents::sandbox_map_path())?;
@@ -2380,6 +2397,16 @@ pub fn plan(table: &Table, asked: &Asked) -> Result<Plan, String> {
         return Err("this folder's network is the internet without your home network, which only a container can hold, so nothing starts. Start it in one (ame agent sandbox use FOLDER container), or choose another network: ame agent sandbox network FOLDER open|list|none".into());
     }
     let offline = mode != Mode::Profile && offline;
+    // A site only read, one kept for a program and a token's placeholder are held by a container's own proxy, and by nothing else
+    if let Some(permission) = crate::guard::needs(&allow).filter(|_| mode != Mode::Profile && !offline && (mode != Mode::Container || !list)) {
+        let folder = crate::history::quote(map.find(&dir).map(|(folder, _)| folder).unwrap_or("FOLDER"));
+        return Err(format!(
+            "this folder's rule has {}, which only a container held to a list can keep, so nothing starts. Make it one: ame agent sandbox use {folder} container, then ame agent sandbox network {folder} list. \
+             Or take that away: ame agent sandbox disallow {folder} {}",
+            permission.word(),
+            crate::history::quote(&permission.word())
+        ));
+    }
     let hosts = (mode != Mode::Profile && list && !offline).then(|| hosts_for(&asked.agent, &allow));
     let place = match &project {
         Some(project) if mode == Mode::Container => {
@@ -2477,6 +2504,13 @@ fn say_container(request: &Request, place: &crate::container::Place, project: &s
         lines.push(match permission {
             Permission::Port(_) if request.offline || request.hosts.is_some() => format!("{words} waits for the open network: a container held to a list, or with no network, has no port that leads to it."),
             Permission::Secret { variable, item } => format!("The Vault gives it {item}, as {variable}: it can read it, and send it wherever its network reaches."),
+            Permission::Token { variable, item, hosts } => format!("It has a placeholder for {item} in {variable}. The token itself goes only into its requests to {}.", hosts.join(", ")),
+            Permission::Network(site) if site.closer() => format!(
+                "{} is {}{} here.",
+                site.host,
+                if site.read { "only read" } else { "reached" },
+                site.by.as_ref().map(|by| format!(", by {by} alone")).unwrap_or_default()
+            ),
             _ => format!("This folder allows it more: {words}"),
         });
     }
@@ -2679,7 +2713,15 @@ pub fn agent_plan(args: &[String], show: bool) -> i32 {
         println!("Image: {image}");
     }
     for (title, key) in [("Writable", "writable"), ("Hidden", "hidden"), ("Hosts it may reach, over HTTPS", "hosts")] {
-        let places: Vec<&str> = value[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        // A host that a rule holds closer says so beside its name
+        let closer = |place: &str| {
+            let rules: Vec<String> = plan.request.allow.iter().filter_map(|permission| match permission {
+                Permission::Network(site) if key == "hosts" && site.host == place && site.closer() => Some(site.word()[site.host.len() + 1..].replace(',', ", ")),
+                _ => None,
+            }).collect();
+            if rules.is_empty() { place.to_string() } else { format!("{place} ({})", rules.join("; ")) }
+        };
+        let places: Vec<String> = value[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(closer).collect();
         if !places.is_empty() {
             println!("{title}:\n  {}", places.join("\n  "));
         }
@@ -3199,11 +3241,11 @@ mod tests {
         assert!(!open.args.contains(&"--unshare-net".to_string()) && !open.env.iter().any(|(name, _)| name == "HTTPS_PROXY"));
         assert!(at(&open, "--ro-bind-try", resolver).is_some(), "the machine's network has its resolver");
         // A folder's own host is a name, never an address, a port or a path
-        assert_eq!(Permission::parse("network=*.example.org", &home).unwrap(), Permission::Network("*.example.org".into()));
+        assert_eq!(Permission::parse("network=*.example.org", &home).unwrap(), Permission::Network(crate::guard::Site::plain("*.example.org")));
         for bad in ["network=10.0.0.1", "network=example.org:22", "network=localhost", "network=example.org/x", "network=any"] {
             assert!(Permission::parse(bad, &home).is_err(), "{bad}");
         }
-        assert_eq!(hosts_for("none", &[Permission::Network("b.example.org".into()), Permission::Gpu]), vec!["b.example.org".to_string()]);
+        assert_eq!(hosts_for("none", &[Permission::Network(crate::guard::Site::plain("b.example.org")), Permission::Gpu]), vec!["b.example.org".to_string()]);
         assert_eq!(agents::hosts_in("# c\nclaude api.anthropic.com\ncodex api.openai.com\n- github.com\n- 10.0.0.1\nclaude a b\n", "claude"), vec!["api.anthropic.com".to_string(), "github.com".to_string()]);
         std::fs::remove_dir_all(&home).unwrap();
     }

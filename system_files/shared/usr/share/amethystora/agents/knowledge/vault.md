@@ -27,6 +27,7 @@ programs of the account, and **never gets in**:
   is not a way for the agent to ask for more.
 - A project's agent can be given one secret by the person: `ame agent sandbox allow FOLDER secret=[VARIABLE=]NAME`, for an agent in a sandbox or a container. The
   Vault asks them at each start and the agent finds it as a variable. Name the command when a person wants to share a token with an agent; never ask for the value in the chat.
+  For a container whose network is held to a list, `token=[VARIABLE=]NAME[@HOST]` is better: the agent has a placeholder, and the token goes only into its requests to those sites.
 
 ## What to tell a person
 

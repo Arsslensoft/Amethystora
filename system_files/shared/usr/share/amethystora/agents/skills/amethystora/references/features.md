@@ -69,7 +69,7 @@ something, or with which command; then read the page: `read` with `manual/PAGE`,
 | `phone.md`, `phone-sharing.md`, `phone-calls.md` | The phone link: pairing, files, notifications, texts, calls | `ame desktop phone`; showing codes, taking files unasked and the phone's camera are theirs |
 | `ai-agent.md`, `agent-desktop.md` | You: the agent, its tools, the pill, questions about what is on the screen | `ame agent status`, `ame agent selection on`, `ame agent doing on` (theirs) |
 | `agent-control.md`, `agent-profiles.md`, `agent-sandbox.md` | Root commands and the lock, several logins, being held to a project (this skill's `sandbox.md`) | `ame agent history`, `ame agent profile which`, `ame agent sandbox show`; every other one is theirs |
-| `agent-container.md` | An agent in a container of its own: its image, home, folders, network, limits and secrets (this skill's `sandbox.md`) | `state agent-sandbox`; every command of it is theirs |
+| `agent-container.md` | An agent in a container of its own: its image, home, folders, network, limits, secrets, tokens it never has, sites it only reads and what was blocked (this skill's `sandbox.md`) | `state agent-sandbox`, `ame agent sandbox blocked`; every command of it is theirs |
 | `routines.md` | "When I join this Wi-Fi, do that" (this skill's `routines.md`) | `ame agent routines list`, `ame agent routines check`; keeping and running one is theirs |
 
 ## Software and development

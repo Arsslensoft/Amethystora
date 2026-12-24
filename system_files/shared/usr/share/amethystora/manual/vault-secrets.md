@@ -43,6 +43,10 @@ runs.** A variable that changes how programs start (`LD_PRELOAD`, `PATH` and the
 the Vault asks you at each start. The agent can then read it and send it wherever its network reaches, so give a token made for that project
 ([An agent held to its project](agent-sandbox.md#a-secret-from-the-vault)).
 
+In a container whose network is held to a list, `token=GITHUB_TOKEN="NAME"` in the place of `secret=` lets the agent use it and never have it: it
+finds a placeholder, and the token is added outside the container, on that token's own sites
+([A token it never has](agent-container.md#a-token-it-never-has)).
+
 ## Protected files
 
 `ame vault protect PATH` takes a file or folder out of your home and seals it in the vault. `ame vault unprotect NAME`
