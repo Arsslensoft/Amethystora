@@ -558,7 +558,7 @@ audit_events() {
     # One line for each different thing that happened, however many times it did, each marked "noted"
     # when it happened within two minutes of a switch's own command and "-" otherwise. The times are the
     # local ones ausearch writes, which mktime reads as local too.
-    FIRST="${first}" awk -v noted="${NOTED}" -v most="${AUDIT_READ_MOST}" '
+    FIRST="${first}" awk -v key="${key}" -v noted="${NOTED}" -v most="${AUDIT_READ_MOST}" '
         BEGIN { count = split(noted, times, " "); first = ENVIRON["FIRST"] }
         /^At [0-9:]+ [0-9\/]+ / {
             split($2, t, ":")
@@ -571,6 +571,14 @@ audit_events() {
             }
             line = $0
             sub(/^At [^ ]+ [^ ]+ /, "", line)
+            # "system, acting as alice, ...": a program running as alice that no login started (a service with User=alice). It
+            # is taken for a program of that account as any other, or what it wrote would be judged as of no account: never
+            # critical, and lost in a flood
+            if (key == "persistence" && line ~ /^system, acting as [A-Za-z0-9_][A-Za-z0-9_.@-]*, (un)?successfully / &&
+                line !~ /^system, acting as root, /) {
+                sub(/^system, acting as /, "", line)
+                sub(/, /, " ", line)
+            }
             # A path is as the program gave it: its slashes and "./" squeezed, or its sentence is not seen as one about
             # a startup file (AUDIT_FIRST)
             gsub(/\/\/+/, "/", line)

@@ -2395,6 +2395,25 @@ audit_events persistence | grep 'more@0'
 EOF
 )"
 [[ "${out}" == $'1\n15 more@0 una' ]] || fail "a startup file's sentence among a flood: ${out}"
+# What runs as an account that no login started is audit's "system, acting as una": for what starts by itself it is una's
+# own, counted, put first and judged as such. As root it stays the sentence it was, and so does any other key's
+out="$(units <<'EOF'
+audit_since() {
+    for i in $(seq 1 20); do echo "At 10:00:00 12/01/26 system, acting as una, successfully opened-file /var/home/una/.config/autostart/f${i} using /usr/bin/cp"; done
+    echo "At 10:00:01 12/01/26 system, acting as una, successfully opened-file /var/home/una/.bashrc using /usr/bin/cp"
+    echo "At 10:00:02 12/01/26 system, acting as root, successfully opened-file /etc/profile.d/a using /usr/bin/cp"
+}
+AUDIT_READ_MOST=22 NOTED="" AUDIT_FIRST='[.]bashrc'
+audit_events persistence | head -n 1 | cut -d' ' -f3-
+audit_events persistence | grep -c ' una successfully opened-file'
+audit_events persistence | grep -o 'system, acting as.*'
+AUDIT_READ_MOST=5
+audit_events persistence | grep 'more@0'
+audit_events privilege | grep 'more@0'
+EOF
+)"
+[[ "${out}" == $'una successfully opened-file /var/home/una/.bashrc using /usr/bin/cp\n21\nsystem, acting as root, successfully opened-file /etc/profile.d/a using /usr/bin/cp\n1 more@0 system\n15 more@0 una\n17 more@0 system' ]] ||
+    fail "a program no login started: ${out}"
 # What an agent's hook names is expanded as no pattern, and read only when it is the account's own file (or /usr's):
 # nothing of another's is told apart (audit 2026-12-23, S-4)
 mkdir -p "${U}/root/etc" "${U}/root/usr/share" "${U}/root/var/home/una/hooks"
