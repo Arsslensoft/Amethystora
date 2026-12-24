@@ -21,6 +21,8 @@ use crate::text::{clean, tr, trf};
 /// The port the forwarder listens on, one of hold-port's own list
 pub const PORT: u16 = 44597;
 const HARDENING: &str = "/usr/libexec/amethystora-hardening";
+/// Root's door, by its full path: never found through the PATH, which is the account's (audit 2026-12-23, E-2)
+const PKEXEC: &str = "/usr/bin/pkexec";
 const MOST_CONNECTIONS: usize = 64;
 const IDLE: Duration = Duration::from_secs(10 * 60);
 /// hold-port's own limit for dev-share
@@ -337,7 +339,7 @@ impl Drop for Held {
 
 /// The root helper that opens the firewall. A password may be asked: Ctrl+C or three minutes ends the wait.
 fn hold(only: Option<Ipv4Addr>, stop: RawFd) -> Result<Held, String> {
-    let mut command = Command::new("pkexec");
+    let mut command = Command::new(PKEXEC);
     command.args([HARDENING, "hold-port", "dev-share"]);
     if let Some(only) = only {
         command.args(["--only", &only.to_string()]);
@@ -599,6 +601,11 @@ mod tests {
             address: "192.168.1.20".parse().unwrap(),
             prefix: 24,
         }
+    }
+
+    #[test]
+    fn root_is_asked_by_its_full_path() {
+        assert_eq!(PKEXEC, "/usr/bin/pkexec");
     }
 
     #[test]
