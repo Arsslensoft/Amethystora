@@ -1,21 +1,29 @@
 #!/usr/bin/bash
 # shellcheck disable=SC2154,SC2034 # the build recipe's variables, and the references it reads back
-# The build's layers (plans/done/PLAN-build-layers.md), sourced by the Justfile's build recipe once it has resolved and
-# checked every digest. Each layer is an image of its own, tagged by a key over what it is made of: its
-# Containerfile in this folder, every file its COPY lines name, the values given beside it below and the key of the
-# layer under it. A layer is used from localhost if it is there, else pulled from GHCR by digest once its signature
-# checks out against cosign.pub, else built here. AMETHYSTORA_LAYERS picks what runs:
+# The build's layers, sourced by the Justfile's build recipe. Two kinds:
+#
+# The kernel, the packages, dx's packages and the assets are built and published by a repository of their own,
+# https://github.com/Arsslensoft/Amethystora-Layers. image-versions.yml pins the digest of one set of them, a small signed
+# image whose org.amethystora.layers label names the digest of each layer, of the base image and the kernel release, all of
+# one build (layers_set). Nothing of them is built here: each is pulled by its digest.
+#
+# The apps, the crates and the agent's model are built from this repository. Each is an image of its own, tagged by a key
+# over what it is made of: its Containerfile in this folder, every file its COPY lines name and the values given beside it
+# below. It is used from localhost if it is there, else pulled from GHCR by digest once its signature checks out against
+# cosign.pub, else built here.
+#
+# AMETHYSTORA_LAYERS picks what runs:
 #   (unset)  every layer the image needs, found or built, then the image
-#   shared   the crates, the apps and the assets, then stop (CI's shared layers job)
-#   apps     the crates and the apps alone, then stop (the Unit workflow's Rust job: building the apps layer runs the
-#            crates' tests, and a layer found was built, and so tested, from the same files)
-#   flavor   the kernel and both packages layers of the flavor, then stop (CI's flavor jobs)
+#   apps     the crates and the apps alone, then stop (CI's layers job, and the Unit workflow's Rust job: building the apps
+#            layer runs the crates' tests, and a layer found was built, and so tested, from the same files)
 #   fetch    find the image's layers and build none, then stop (CI's image jobs, with a login to GHCR)
 # Every layer built is added to /tmp/amethystora-layers-built, "NAME TAG" a line, for CI to push and sign.
 #
+# To try layers built on this machine from a checkout of Amethystora-Layers (its scripts/build.sh), before they are
+# published: AMETHYSTORA_LAYERS_PLAN names the plan they were built from, and they are taken from localhost.
+#
 # Reads the build recipe's variables: image, tag, flavor, fedora_version, base_image_name, base_image_sha,
-# akmods_flavor, akmods_sha, akmods_nvidia_sha, kernel_release, LAYER_REGISTRY, REPO_ORGANIZATION,
-# PODMAN, and the module key's KERNEL_LAYER_ARGS and MODULE_KEY (release or throwaway).
+# LAYER_REGISTRY, REPO_ORGANIZATION, PODMAN, and LAYERS_SET, which it read with layers_set.
 
 LAYERS_BUILT=/tmp/amethystora-layers-built
 # The layers this build used ("NAME TAG"), whose older tags are untagged once the image is built
@@ -97,7 +105,7 @@ layer_use() {
     LAYER_REF="localhost/$1:$2"
 }
 
-# --- The shared layers, built once for all six images ----------------------------------------------------------
+# --- The layers built from this repository, once for all six images ----------------------------------------------------------
 
 # The agent's embedding model, which only the apps layer's build reads. Keyed by model.sh and its Containerfile
 # alone, so that it is downloaded from Hugging Face once a revision and found on GHCR after that
@@ -145,81 +153,79 @@ layers_apps() {
     APPS_REF="${LAYER_REF}"
 }
 
+# --- The layers Amethystora-Layers publishes --------------------------------------------------------------------
+
+# layers_set TAG - the set the image is built on, as JSON on standard output. Its signature is checked against
+# Amethystora-Layers' key, and must be the one made for that very set (the annotation org.amethystora.layer), so that
+# nothing else that key ever signed can stand in for it; and every value is held to its shape, since each goes into a
+# registry reference or a build argument. Beta, which is only ever built by hand, takes the newest beta set
+layers_set() {
+    local stream="$1" image=ghcr.io/arsslensoft/amethystora-layers pinned follow set
+    if [[ -n "${AMETHYSTORA_LAYERS_PLAN:-}" ]]; then
+        set="$(jq -c '. + {local: true}' "${AMETHYSTORA_LAYERS_PLAN}")" || return 1
+        layer_log "the layers built on this machine, $(jq -r .version <<<"${set}")"
+    else
+        pinned="$(yq -r '.images[] | select(.name == "layers") | .digest' image-versions.yml)" || return 1
+        follow="$(yq -r '.images[] | select(.name == "layers") | .tag' image-versions.yml)" || return 1
+        if ! [[ "${pinned}" =~ ^sha256:[0-9a-f]{64}$ && "${follow}" =~ ^[0-9]{2}$ ]]; then
+            echo "image-versions.yml does not pin the layers: a Fedora release as the tag, and a sha256 digest" >&2
+            return 1
+        fi
+        if [[ "${stream}" == beta ]]; then
+            follow="beta-${follow}"
+            pinned="$(skopeo inspect --retry-times 3 --no-tags "docker://${image}:${follow}" | jq -r .Digest)" || return 1
+            [[ "${pinned}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "No beta layers are published" >&2; return 1; }
+        fi
+        if ! cosign verify --key keys/amethystora-layers-cosign.pub -a "org.amethystora.layer=amethystora-layers:${follow}" \
+            "${image}@${pinned}" >/dev/null; then
+            echo "${image}@${pinned} does not carry Amethystora-Layers' signature for amethystora-layers:${follow}" >&2
+            return 1
+        fi
+        set="$(skopeo inspect --retry-times 3 --no-tags "docker://${image}@${pinned}" |
+            jq -c '.Labels["org.amethystora.layers"] | fromjson | del(.local)')" || return 1
+    fi
+    jq -e '
+        def digest: type == "string" and test("^sha256:[0-9a-f]{64}$");
+        def flavors: [.main, .["nvidia-open"], .["nvidia-lts"]] | all(digest);
+        .schema == 1 and (.fedora | test("^[0-9]{2}$")) and (.version | test("^[a-z0-9.-]+$"))
+        and (.kernel | test("^[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+\\.fc[0-9]{2}\\.x86_64$"))
+        and (.base.digest | digest) and (.base.created | type == "number") and (.created | type == "number")
+        and (.local == true or ((.layers.assets | digest) and (.layers.packages | flavors) and (.layers["packages-dx"] | flavors)))
+    ' <<<"${set}" >/dev/null || { echo "The set of layers is not in the shape this build reads (layers/lib.sh)" >&2; return 1; }
+    echo "${set}"
+}
+
+# layer_pull NAME TAG DIGEST - the layer of the set with that digest, or the one of that tag built on this machine.
+# The set's signature covers the digest, and the digest what is pulled
+layer_pull() {
+    local name="$1" tag="$2" digest="$3"
+    if [[ "$(jq -r '.local // false' <<<"${LAYERS_SET}")" == true ]]; then
+        LAYER_REF="localhost/${name}:${tag}"
+        ${PODMAN} image exists "${LAYER_REF}" || { echo "${LAYER_REF} is not here: build it in Amethystora-Layers" >&2; return 1; }
+        return 0
+    fi
+    LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"
+    ${PODMAN} image exists "${LAYER_REF}" || ${PODMAN} pull --retry 3 "${LAYER_REF}" >&2 || return 1
+    # A name a person can read, by which layers_untag_old finds the older ones
+    ${PODMAN} tag "${LAYER_REF}" "localhost/${name}:${tag}" || return 1
+    layer_use "${name}" "${tag}"
+    LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"
+}
+
 ASSETS_REF=""
 layers_assets() {
-    local tag
-    tag="${fedora_version}-$(layer_key layers/assets.Containerfile "base=${base_image_sha}")" || return 1
-    layer_find amethystora-assets "${tag}" ||
-        layer_build amethystora-assets "${tag}" layers/assets.Containerfile "" --layers=false || return 1
-    layer_use amethystora-assets "${tag}"
+    layer_pull amethystora-layer-assets "$(jq -r .version <<<"${LAYERS_SET}")" \
+        "$(jq -r '.layers.assets // ""' <<<"${LAYERS_SET}")" || return 1
     ASSETS_REF="${LAYER_REF}"
 }
 
-# --- The flavor's layers, shared by its base and dx images -----------------------------------------------------
-
-# The packages layers install from repositories, so their key carries an epoch: the UTC date on latest and beta,
-# the workflow run on stable (every release installs the packages of its moment), or AMETHYSTORA_PACKAGES_EPOCH
-layers_epoch() {
-    if [[ -n "${AMETHYSTORA_PACKAGES_EPOCH:-}" ]]; then
-        echo "${AMETHYSTORA_PACKAGES_EPOCH}"
-    elif [[ "${tag}" =~ stable && -n "${GITHUB_RUN_ID:-}" ]]; then
-        echo "run${GITHUB_RUN_ID}"
-    else
-        date -u +%Y%m%d
-    fi
-}
-
-# The tags of the kernel, packages and packages-dx layers built with the module key $1 (release or throwaway)
-layers_tags() {
-    local kind="$1" kernel_key packages_key prefix="${flavor}-${tag}-${fedora_version}"
-    kernel_key="$(layer_key layers/kernel.Containerfile "base=${base_image_sha}" "akmods=${akmods_sha}" \
-        "nvidia=${akmods_nvidia_sha}" "akmods-flavor=${akmods_flavor}" "kernel=${kernel_release}" \
-        "stream=${tag}" "image=${FLAVOR_NAME}" "module-key=${kind}" "epoch=${EPOCH}")" || return 1
-    packages_key="$(layer_key layers/packages.Containerfile "kernel=${kernel_key}")" || return 1
-    KERNEL_TAG="${prefix}-${kernel_key}"
-    PACKAGES_TAG="${prefix}-${packages_key}"
-    PACKAGES_DX_TAG="${prefix}-$(layer_key layers/packages-dx.Containerfile "packages=${packages_key}")" || return 1
-}
-
-# The packages layer for a base image, packages-dx for a dx one, and both for the flavor job. A build without the
-# release module key takes the release key's layers first: they are as good for a build that publishes nothing
+# The packages layer of the flavor for a base image, packages-dx for a dx one
 PACKAGES_REF=""
 layers_packages() {
-    local want=packages
-    [[ "${image}" =~ dx ]] && want=packages-dx
-    FLAVOR_NAME=amethystora
-    [[ "${flavor}" == main ]] || FLAVOR_NAME="amethystora-${flavor}"
-    EPOCH="$(layers_epoch)"
-    if [[ "${MODULE_KEY}" != release && "${AMETHYSTORA_LAYERS:-}" != flavor ]]; then
-        layers_tags release || return 1
-        local release_tag="${PACKAGES_TAG}"
-        [[ "${want}" == packages-dx ]] && release_tag="${PACKAGES_DX_TAG}"
-        if layer_find "amethystora-${want}" "${release_tag}"; then
-            layer_use "amethystora-${want}" "${release_tag}"
-            PACKAGES_REF="${LAYER_REF}"
-            return
-        fi
-    fi
-    layers_tags "${MODULE_KEY}" || return 1
-    if ! layer_find amethystora-packages "${PACKAGES_TAG}"; then
-        if ! layer_find amethystora-kernel "${KERNEL_TAG}"; then
-            layer_build amethystora-kernel "${KERNEL_TAG}" layers/kernel.Containerfile "" --layers=false \
-                "${KERNEL_LAYER_ARGS[@]}" --build-arg "IMAGE_NAME=${FLAVOR_NAME}" || return 1
-        fi
-        layer_use amethystora-kernel "${KERNEL_TAG}"
-        layer_build amethystora-packages "${PACKAGES_TAG}" layers/packages.Containerfile "" --layers=false \
-            --build-arg "KERNEL_IMAGE=localhost/amethystora-kernel:${KERNEL_TAG}" \
-            --build-arg "IMAGE_NAME=${FLAVOR_NAME}" --build-arg "UBLUE_IMAGE_TAG=${tag}" || return 1
-    fi
-    layer_use amethystora-packages "${PACKAGES_TAG}"
-    if [[ "${want}" == packages-dx || "${AMETHYSTORA_LAYERS:-}" == flavor ]]; then
-        if ! layer_find amethystora-packages-dx "${PACKAGES_DX_TAG}"; then
-            layer_build amethystora-packages-dx "${PACKAGES_DX_TAG}" layers/packages-dx.Containerfile "" --layers=false \
-                --build-arg "PACKAGES_IMAGE=localhost/amethystora-packages:${PACKAGES_TAG}" \
-                --build-arg "IMAGE_NAME=${FLAVOR_NAME}" --build-arg "UBLUE_IMAGE_TAG=${tag}" || return 1
-        fi
-        [[ "${want}" == packages-dx ]] && layer_use amethystora-packages-dx "${PACKAGES_DX_TAG}"
-    fi
+    local layer=packages
+    [[ "${image}" =~ dx ]] && layer=packages-dx
+    layer_pull "amethystora-layer-${layer}" "${flavor}-$(jq -r .version <<<"${LAYERS_SET}")" \
+        "$(jq -r --arg layer "${layer}" --arg flavor "${flavor}" '.layers[$layer][$flavor] // ""' <<<"${LAYERS_SET}")" || return 1
     PACKAGES_REF="${LAYER_REF}"
 }
 
@@ -227,15 +233,8 @@ layers_packages() {
 layers_run() {
     : >>"${LAYERS_BUILT}"
     case "${AMETHYSTORA_LAYERS:-}" in
-        shared)
-            layers_apps || return 1
-            layers_assets || return 1
-            ;;
         apps)
             layers_apps || return 1
-            ;;
-        flavor)
-            layers_packages || return 1
             ;;
         fetch)
             # Whatever is published is pulled; the image's build makes the rest
@@ -249,7 +248,7 @@ layers_run() {
             layers_packages || return 1
             ;;
         *)
-            echo "AMETHYSTORA_LAYERS is shared, apps, flavor, fetch or empty, not ${AMETHYSTORA_LAYERS}" >&2
+            echo "AMETHYSTORA_LAYERS is apps, fetch or empty, not ${AMETHYSTORA_LAYERS}" >&2
             return 1
             ;;
     esac
@@ -263,8 +262,12 @@ layers_untag_old() {
         read -r name used <<<"${entry}"
         prefix="${used%-*}"
         [[ "${name}" == amethystora-cargo ]] && prefix="${fedora_version}"
+        # The set's layers: FLAVOR-FEDORA-DATE-RUN, and FEDORA-DATE-RUN for the assets
+        [[ "${name}" == amethystora-layer-packages* ]] && prefix="${flavor}"
+        [[ "${name}" == amethystora-layer-assets ]] && prefix="${fedora_version}"
         while read -r old; do
             [[ "${old}" == "${used}" || "${old}" != "${prefix}-"* ]] && continue
+            # With no name after it, untag takes every name off the image: the digest one of the set's layer was pulled by too
             ${PODMAN} untag "localhost/${name}:${old}" >&2 || true
         done < <(${PODMAN} images --format '{{.Tag}}' "localhost/${name}" 2>/dev/null)
     done

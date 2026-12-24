@@ -1,5 +1,6 @@
-# The image, on its layers (plans/done/PLAN-build-layers.md), which the Justfile finds or builds first (layers/lib.sh):
-# the packages layer of the flavor (packages-dx's for a dx image), the apps and the assets
+# The image, on its layers, which the Justfile finds first (layers/lib.sh): the packages layer of the flavor (packages-dx's
+# for a dx image) and the assets, which https://github.com/Arsslensoft/Amethystora-Layers builds and image-versions.yml
+# pins, and the apps
 ARG PACKAGES_IMAGE=""
 ARG APPS_IMAGE=""
 ARG ASSETS_IMAGE=""
@@ -44,7 +45,7 @@ ARG VERSION=""
 ARG IMAGE_FLAVOR=""
 
 # The build, cleanup and tests, which end with the /opt link (build.sh). The base image's preparation, the kernel
-# and the packages are the layers'
+# and the packages are Amethystora-Layers'
 RUN --mount=type=cache,dst=/var/cache/libdnf5 \
     --mount=type=cache,dst=/var/cache/rpm-ostree \
     --mount=type=bind,from=ctx,source=/,target=/ctx \

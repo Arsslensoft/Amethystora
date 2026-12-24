@@ -25,8 +25,8 @@ jobs:
           keep-n-tagged: 7
           keep-n-untagged: 7
 
-  # The build's layers (plans/done/PLAN-build-layers.md), each kept as long as a build can still find it: the packages
-  # layers have a day's or a run's epoch, the crates an ISO week's, the rest change with what they are built from
+  # The build's layers (layers/lib.sh), each kept as long as a build can still find it: the crates have an ISO week, the
+  # apps change with what they are built from
   delete-old-layers:
     runs-on: ubuntu-latest
     permissions:
@@ -35,8 +35,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { packages: "amethystora-kernel,amethystora-packages,amethystora-packages-dx", older-than: "2 days", keep: 0 }
-          - { packages: "amethystora-apps,amethystora-assets", older-than: "30 days", keep: 5 }
+          # No longer built here (they are Amethystora-Layers' now, which cleans its own): their last tags age out
+          - { packages: "amethystora-kernel,amethystora-packages,amethystora-packages-dx,amethystora-assets", older-than: "2 days", keep: 0 }
+          - { packages: "amethystora-apps", older-than: "30 days", keep: 5 }
           - { packages: "amethystora-cargo", older-than: "14 days", keep: 0 }
           # amethystora-model is left out on purpose: a model revision's layer is built once and kept, so that
           # the apps layer's builds never download from Hugging Face again (layers/model.Containerfile)

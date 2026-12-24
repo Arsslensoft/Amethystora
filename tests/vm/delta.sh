@@ -11,8 +11,6 @@ changed() { grep -qE "$1" "${CTX}/.live-changed"; }
 steps=()
 changed '^system_files/.*/(gnome-shell/extensions|glib-2\.0/schemas)/|^build_files/shared/build-gnome-extensions\.sh' &&
     steps+=(build_files/shared/build-gnome-extensions.sh)
-changed '^build_files/(base/09-dictionary\.sh|shared/build-dictionary\.py)' && steps+=(build_files/base/09-dictionary.sh)
-changed '^build_files/(base/09-emoji\.sh|shared/emoji-data\.py)' && steps+=(build_files/base/09-emoji.sh)
 changed '^build_files/base/12-login-screen\.sh|amethystora-login-background|backgrounds/amethystora/amethystora-login' &&
     steps+=(build_files/base/12-login-screen.sh)
 if changed '^apps/' && [[ -z "${APPS}" ]]; then echo "delta: apps/ changed, but no apps layer was given: the apps stay the base's" >&2; fi

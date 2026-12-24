@@ -1,13 +1,13 @@
 name: Bump Base Images
 on:
   schedule:
-    - cron: "0 15 * * *" # Daily, after Universal Blue's daily build of silverblue-main
+    - cron: "30 16 * * *" # Daily, after Amethystora-Layers' daily build (15:00)
   workflow_dispatch:
 
-# The base image never moves by itself: image-versions.yml pins it by digest, and every package it
-# brings stays as it was until the pin moves. This resolves each tag in that file to its digest today,
-# checks the image against Universal Blue's key (keys/ublue-os-cosign.pub), and proposes the new digests
-# in one pull request, from the automation/base-images branch, which is updated in place while the pull
+# What the image is built on never moves by itself: image-versions.yml pins the layers (the base image, the
+# kernel, the packages and the assets, which Amethystora-Layers builds every day) and brew by digest, and every
+# package stays as it was until the pin moves. This resolves each tag in that file to its digest today,
+# checks the image against its maker's key (keys/), and proposes the new digests in one pull request, from the automation/base-images branch, which is updated in place while the pull
 # request is open. 20-tests.sh warns of a build whose base is more than 10 days older than itself.
 #
 # A pull request opened with the workflow's own token starts no workflows, so its checks would not run.
@@ -17,8 +17,8 @@ on:
 #
 # The pull request merges by itself: github-actions approves it (the token's owner, who opened it, cannot)
 # and auto-merge hands it to the merge queue once the required checks pass. Those checks build the image,
-# which verifies every pinned digest against Universal Blue's key again (just verify-container), so a
-# digest that is not theirs never merges. image-versions.yml has no code owner (.github/CODEOWNERS), so
+# which verifies every pinned digest against its maker's key again (just verify-container, layers/lib.sh), so a
+# digest that is not theirs never merges, and run the image's own tests on the new layers. image-versions.yml has no code owner (.github/CODEOWNERS), so
 # no owner's review is waited for.
 #
 # What is approved is this run's own commit and nothing else (audit 2026-12-23, C-1): the pull request is
@@ -78,16 +78,31 @@ jobs:
             line="$(yq ".images[${i}].digest | line" image-versions.yml)"
             # The file's values go into a registry reference and a sed script below: each is held to its
             # shape first, and an entry that is anything else stops the run
-            if ! [[ "${image}" =~ ^ghcr\.io/ublue-os/[a-z0-9][a-z0-9._-]*$ && "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ &&
+            if ! [[ "${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-layers)$ && "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ &&
               "${pinned}" =~ ^sha256:[0-9a-f]{64}$ && "${line}" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error title=Bump Base Images::entry ${i} of image-versions.yml is not an image of ghcr.io/ublue-os, a tag and a sha256 digest"
+              echo "::error title=Bump Base Images::entry ${i} of image-versions.yml is not an image of ghcr.io/ublue-os or the layers, a tag and a sha256 digest"
               exit 1
             fi
             inspect="$(skopeo inspect --retry-times 3 "docker://${image}:${tag}")"
             digest="$(jq -r .Digest <<<"${inspect}")"
             [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
             [[ "${digest}" == "${pinned}" ]] && continue
-            cosign verify --key keys/ublue-os-cosign.pub "${image}@${digest}" > /dev/null
+            if [[ "${image}" == ghcr.io/arsslensoft/amethystora-layers ]]; then
+              cosign verify --key keys/amethystora-layers-cosign.pub -a "org.amethystora.layer=amethystora-layers:${tag}" "${image}@${digest}" > /dev/null
+              # A signature is good for ever: a tag someone points back at an older set must not take the image back with it
+              built="$(jq -er '.Labels["org.amethystora.layers"] | fromjson | .created | numbers' <<<"${inspect}")"
+              if ! before="$(skopeo inspect --retry-times 3 --no-tags "docker://${image}@${pinned}" |
+                jq -er '.Labels["org.amethystora.layers"] | fromjson | .created | numbers')"; then
+                echo "::error title=Bump Base Images::the pinned set of layers, ${pinned}, cannot be read (deleted after 90 days, or withdrawn), so nothing says whether ${image}:${tag} is newer. Check it, and pin ${digest} in image-versions.yml by hand"
+                exit 1
+              fi
+              if ((built <= before)); then
+                echo "::error title=Bump Base Images::${image}:${tag} is older than the set that is pinned"
+                exit 1
+              fi
+            else
+              cosign verify --key keys/ublue-os-cosign.pub "${image}@${digest}" > /dev/null
+            fi
             sed -i "${line}s|${pinned}|${digest}|" image-versions.yml
             echo "- \`${image}:${tag}\`, built $(jq -r .Created <<<"${inspect}"): \`${pinned}\` to \`${digest}\`" >> CHANGES
           done
@@ -104,8 +119,8 @@ jobs:
           set -euo pipefail
           title="chore(deps): update the pinned base images"
           {
-            echo "Each image below was resolved from its tag and verified against Universal Blue's key"
-            echo "(keys/ublue-os-cosign.pub) before it was proposed."
+            echo "Each image below was resolved from its tag and verified against its maker's key (keys/)"
+            echo "before it was proposed."
             echo
             cat CHANGES
           } > BODY
@@ -151,5 +166,5 @@ jobs:
           done
           GH_TOKEN="${APPROVE_TOKEN}" gh api --silent "repos/${GITHUB_REPOSITORY}/pulls/${PR_URL##*/}/reviews" \
             -f event=APPROVE -f commit_id="${HEAD_SHA}" \
-            -f body="Each digest was verified against Universal Blue's key; the required checks verify it again."
+            -f body="Each digest was verified against its maker's key; the required checks verify it again."
           gh pr merge --auto --squash --match-head-commit "${HEAD_SHA}" "${PR_URL}"

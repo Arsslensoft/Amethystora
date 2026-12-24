@@ -10,8 +10,10 @@ contributors and licensed under the Apache License, Version 2.0, among them:
   - ublue-os/uupd  https://github.com/ublue-os/uupd
 
 Amethystora modifies these and renames them at build time, with the scripts in
-build_files/ of https://github.com/arsslensoft/amethystora. Parts of that
-repository began as files of Universal Blue's projects and are modified for
+build_files/ of https://github.com/arsslensoft/amethystora and of
+https://github.com/Arsslensoft/Amethystora-Layers, which builds the kernel, the
+packages and the assets of the image. Parts of those
+repositories began as files of Universal Blue's projects and are modified for
 Amethystora: the Containerfile, the Justfile, .github/ and build_files/, and
 the desktop layer in system_files/shared.
 
@@ -236,8 +238,8 @@ licensed under the GNU General Public License, version 3:
 
   - Sweet  https://github.com/EliverLara/Sweet
 
-It is installed from upstream by build_files/base/11-gtk-theme.sh, which
-recolours it onto the Amethystora palette with build_files/shared/recolor.py
+It is installed from upstream by Amethystora-Layers' 11-gtk-theme.sh, which
+recolours it onto the Amethystora palette with recolor.py
 and installs it under Amethystora's name. Amethystora has modified it in this
 way since September 2026, and does so again each time an image is built; the
 licence ships with it in usr/share/licenses/amethystora-gtk-theme.
@@ -264,14 +266,14 @@ Indicator's translators', under the same licence.
   - Clipboard Indicator  https://github.com/Tudmotu/gnome-shell-extension-clipboard-indicator
 
 Starship, the shell prompt in usr/bin/starship, is installed from its upstream
-release by build_files/base/05-override-install.sh, under the ISC License; the
+release by 05-override-install.sh, under the ISC License; the
 licence ships in usr/share/licenses/starship.
 
   - Starship  https://github.com/starship/starship
 
 Falco, the behaviour sensor in usr/bin/falco with its rules in etc/falco, is
 installed from falcosecurity's own package repository by
-build_files/base/04-packages.sh, under the Apache License, Version 2.0. Its
+04-packages.sh, under the Apache License, Version 2.0. Its
 package carries no licence file, so the licence ships in
 usr/share/licenses/falco. The eBPF probe built into it is licensed under
 either the MIT License or the GNU General Public License, version 2, at the
@@ -380,7 +382,9 @@ built from, and where that source package is:
 
 Everything not installed from a package is built from
 https://github.com/arsslensoft/amethystora at the commit the image names as
-BUILD_ID in /usr/lib/os-release; its build_files pin each upstream release
+BUILD_ID in /usr/lib/os-release, and from
+https://github.com/Arsslensoft/Amethystora-Layers at the commit in
+LAYERS-REVISION beside this file; their build_files pin each upstream release
 they fetch.
 
 An installer ISO carries one image and the installer that puts it on a disk.

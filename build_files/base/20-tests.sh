@@ -961,7 +961,7 @@ test -s /usr/share/amethystora/dictionary/wordnet-en.bin
 test -s /usr/share/licenses/wordnet/LICENSE
 grep -q "WordNet" /usr/share/licenses/amethystora/NOTICE
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-lookup.mjs
-bash /ctx/build_files/shared/test-dictionary.sh /ctx/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
+bash /ctx/build_files/shared/test-dictionary.sh /assets/build/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
 if grep -nE "console\.[a-z]+\(|log\(|file_set_contents|replace_contents|set_contents|write_all" "${UI_EXTENSION}/modules/keys/lookup.js" "${UI_EXTENSION}/modules/keys/lookuplogic.js"; then
     echo "Look it up writes or logs what was selected"
     exit 1
@@ -3482,14 +3482,14 @@ grep -q '\.\./assets/' "${GTK_THEME_DIR}/gtk-4.0/gtk-dark.css"
 # Nothing Sweet coloured may be left: its teal accent by name, and anything else the rotation
 # should have moved and did not
 grep -qi "00d3a7" "${GTK_THEME_DIR}/gtk-4.0/gtk-dark.css" && false
-python3 /ctx/build_files/shared/recolor.py --check "${GTK_THEME_DIR}"/gtk-[34].0/*.css
+python3 /assets/build/build_files/shared/recolor.py --check "${GTK_THEME_DIR}"/gtk-[34].0/*.css
 # The filled half of a switch is the one accent Sweet draws in the warm colours the default band
 # spares, and it gets a pass of its own. Amber left here would be the only thing in the theme still
 # wearing Sweet's colours, next to a purple everything else.
 for switch in switch-on switch-on-insensitive; do
     grep -qiE "ff9200|fadd00" "${GTK_THEME_DIR}/assets/${switch}.svg" && false
 done
-python3 /ctx/build_files/shared/recolor.py --band 30:56 --check \
+python3 /assets/build/build_files/shared/recolor.py --band 30:56 --check \
     "${GTK_THEME_DIR}"/assets/switch-on.svg "${GTK_THEME_DIR}"/assets/switch-on-insensitive.svg
 # Only the two Amethystora palettes ask for it. The rest stay on adw-gtk3, which follows the GNOME
 # accent colour, where this one would hold its purple against whatever palette they set.
@@ -6829,7 +6829,7 @@ BASE_CREATED="$(jq -r '."base-created"' /usr/share/amethystora/image-info.json)"
 if (($(date +%s) - BASE_CREATED > 10 * 86400)); then
     echo "::warning::The base image was built $((($(date +%s) - BASE_CREATED) / 86400)) days ago: merge the pull request that updates image-versions.yml"
 fi
-# The repositories whose keys the build pinned (pin_repo_key, copr-helpers.sh) name the checked copy,
+# The repositories whose keys the build pinned (pin_repo_key, in Amethystora-Layers) name the checked copy,
 # never a key on their server
 for file in /etc/yum.repos.d/{tailscale,docker-ce,falcosecurity,_copr_ublue-os-akmods}.repo \
     /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:{che:nerd-fonts,ublue-os:packages,bieszczaders:kernel-cachyos-addons}.repo; do
@@ -6843,8 +6843,6 @@ done
 dnf5 repo info --all --json --disable-repo='*' | jq -e '
     [.[] | select((.repo_file_path // "") | test("/(tailscale|docker-ce|falcosecurity|_copr_ublue-os-akmods)[.]repo$|/_copr:copr[.]fedorainfracloud[.]org:(che:nerd-fonts|ublue-os:packages|bieszczaders:kernel-cachyos-addons)[.]repo$"))] |
     (length > 0) and all(.pkg_gpgcheck == true and (.gpg_key | length == 1 and (.[0] | startswith("file:///etc/pki/rpm-gpg/"))))' >/dev/null
-# pin_repo_key refuses a repository file that checks no signatures, names a second key or defines a repository of no key
-bash /ctx/build_files/shared/test-repo-pin.sh
 
 # Swapped-out memory: lzo-rle, with zstd for what stays unused (zram-generator.conf.d, and the hourly timer below)
 grep -qx 'compression-algorithm = lzo-rle zstd' /usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf

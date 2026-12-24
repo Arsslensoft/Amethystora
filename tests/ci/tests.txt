@@ -161,7 +161,6 @@ integration	bash $CTX/build_files/shared/test-private-folder.sh
 integration	bash $CTX/build_files/shared/test-pull-key.sh
 integration	bash $CTX/build_files/shared/test-quarantine.sh
 integration	bash $CTX/build_files/shared/test-raid.sh
-integration	bash $CTX/build_files/shared/test-repo-pin.sh
 integration	bash $CTX/build_files/shared/test-reset-settings.sh
 integration	bash $CTX/build_files/shared/test-security-reader.sh
 integration	bash $CTX/build_files/shared/test-net-config.sh

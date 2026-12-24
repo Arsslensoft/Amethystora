@@ -49,10 +49,9 @@
       ],
       datasourceTemplate: 'docker',
     },
-    // The base images in image-versions.yml, each pinned by digest under its
-    // tag. bump-base-images.yml proposes the same updates daily, verified
-    // against Universal Blue's key; whichever is merged first, the other
-    // finds nothing left to do.
+    // The brew image in image-versions.yml, pinned by digest under its tag. bump-base-images.yml proposes the same
+    // update daily, verified against Universal Blue's key; whichever is merged first, the other finds nothing left
+    // to do. The layers there are that workflow's alone (packageRules)
     {
       customType: 'regex',
       managerFilePatterns: [
@@ -166,41 +165,6 @@
       ],
       datasourceTemplate: 'docker',
     },
-    // The Sweet commit 11-gtk-theme.sh builds the GTK theme from. Upstream
-    // publishes no tags or releases, so the pin is a commit on master and
-    // git-refs advances it. Not automerged:
-    // recolor.py rewrites the stylesheets, and the --check in 20-tests.sh only
-    // proves the new ones were recoloured in the PR build.
-    {
-      customType: 'regex',
-      managerFilePatterns: [
-        '/^build_files/base/11-gtk-theme\\.sh$/',
-      ],
-      matchStrings: [
-        'SWEET_COMMIT="(?<currentDigest>[a-f0-9]{40})"',
-      ],
-      depNameTemplate: 'EliverLara/Sweet',
-      packageNameTemplate: 'https://github.com/EliverLara/Sweet',
-      currentValueTemplate: 'master',
-      datasourceTemplate: 'git-refs',
-    },
-    // The Google Fonts commit 09-fonts.sh downloads the themes' fonts from,
-    // each file checked against a SHA-256 pinned beside it, which Renovate
-    // cannot work out. Listed on the Dependency Dashboard (packageRules), and
-    // moved by hand with every sum.
-    {
-      customType: 'regex',
-      managerFilePatterns: [
-        '/^build_files/base/09-fonts\\.sh$/',
-      ],
-      matchStrings: [
-        'GOOGLE_FONTS_COMMIT="(?<currentDigest>[a-f0-9]{40})"',
-      ],
-      depNameTemplate: 'google/fonts',
-      packageNameTemplate: 'https://github.com/google/fonts',
-      currentValueTemplate: 'main',
-      datasourceTemplate: 'git-refs',
-    },
     // The images amethystora-pkg's built-in templates start from, each pinned
     // by digest. The pins ship in the signed image, which is what makes a
     // container made from one start from exactly the image they name, so they
@@ -231,20 +195,6 @@
       ],
       datasourceTemplate: 'docker',
       depTypeTemplate: 'dev-image',
-    },
-    // The Starship release 05-override-install.sh installs the shell prompt
-    // from. Its digest is the SHA-256 of the release's .sha256 file, as for
-    // cargo-deny above: the script checks the tarball through that file.
-    {
-      customType: 'regex',
-      managerFilePatterns: [
-        '/^build_files/base/05-override-install\\.sh$/',
-      ],
-      matchStrings: [
-        'STARSHIP_TAG="(?<currentValue>v[^"]+)"\\s+STARSHIP_SHA256="(?<currentDigest>[a-f0-9]{64})"',
-      ],
-      depNameTemplate: 'starship/starship',
-      datasourceTemplate: 'github-release-attachments',
     },
     // The OpenTabletDriver release `ame apps opentabletdriver` takes the udev
     // rules from, on the user's machine, with the SHA-256 of the tarball it
@@ -314,19 +264,10 @@
       "matchManagers": ["dockerfile"],
       "matchUpdateTypes": ["digest"]
     },
+    // The layers of Amethystora-Layers move by bump-base-images.yml alone, which checks their signature and that they are
+    // newer before it proposes them, on the day they are built
     {
-      "automerge": true,
-      "minimumReleaseAge": "3 days",
-      "matchUpdateTypes": ["digest"],
-      "matchDepNames": [
-        "ghcr.io/ublue-os/silverblue-main"
-      ]
-    },
-    // image-versions.yml pins one base per Fedora version: an entry follows
-    // its tag's digest, and a new Fedora is a new entry, added by hand
-    {
-      "matchDepTypes": ["base-image"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
+      "matchDepNames": ["ghcr.io/arsslensoft/amethystora-layers"],
       "enabled": false
     },
     // The Containerfile's brew image is built FROM it with the digest from
@@ -376,21 +317,6 @@
     {
       "matchPackageNames": ["sigstore/cosign-installer"],
       "allowedVersions": "<4"
-    },
-    // Sweet is pinned
-    // with the SHA-256 of what is downloaded, which Renovate cannot work out
-    // for it. Its updates are listed on the Dependency Dashboard rather
-    // than opened as pull requests whose build would fail; the pin and its
-    // checksum are bumped together on main, by hand, and Renovate then drops
-    // the update.
-    {
-      "matchDepNames": ["EliverLara/Sweet"],
-      "dependencyDashboardApproval": true
-    },
-    // The Google Fonts commit, for the same reason (09-fonts.sh)
-    {
-      "matchDepNames": ["google/fonts"],
-      "dependencyDashboardApproval": true
     },
     // A template follows its tag's digest. Moving it to the next release
     // (Debian 14, Fedora 45) changes what the template is, and its
