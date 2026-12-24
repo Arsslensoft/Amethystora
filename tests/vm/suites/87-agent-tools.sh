@@ -162,19 +162,15 @@ failed "${out}" change 0 && failed "${out}" change 1 && ok "change refuses the a
 APP=org.gnome.Mahjongg
 # In the machine's installation, or the account's own where it has a Flathub of its own
 installed() { flatpak info --system "${APP}" >/dev/null 2>&1 || user_bus flatpak info --user "${APP}" >/dev/null 2>&1; }
-out="$(mcp "software {\"action\": \"install\", \"source\": \"flathub\", \"id\": \"${APP}\"}")"
-job="$(answer "${out}" software | grep -o '[0-9a-f]\{8\}' | head -1)"
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    installed && break
-    mcp "history {\"id\": \"${job}\", \"wait\": 60}" >/dev/null
-done
+out="$(mcp "software {\"action\": \"install\", \"source\": \"flathub\", \"id\": \"${APP}\"}" 'settle 600')"
+job="$(answer "${out}" software | grep -oE '(as|record) [0-9a-f]{8}' | tail -1 | cut -d' ' -f2)"
 if installed; then
     ok "software installs a Flatpak"
-    out="$(mcp "undo {\"id\": \"${job}\"}" 'pause 30')"
+    out="$(mcp "undo {\"id\": \"${job}\"}" 'settle 120')"
     for _ in 1 2 3 4 5 6; do installed || break; sleep 10; done
     installed && not_ok "undo removed the Flatpak" "$(answer "${out}" undo)" || ok "undo removes it again"
 else
-    not_ok "software installs a Flatpak" "$(answer "${out}" software)"
+    not_ok "software installs a Flatpak" "$(answer "${out}" software)" "$(answer "${out}" settle)"
 fi
 
 # The hand-off, on a terminal of its own: the command and the agent's reason shown, run only after a yes, its
@@ -225,6 +221,16 @@ else
 fi
 
 # --- Root, in the session mode: one password for two commands ----------------------------------------------
+
+# Over a pipe, which any program of the account can write a request into, an open approval runs nothing as root, and no
+# password is asked for (audit 2026-12-23). Everything below is over a socket, as Node's child processes are
+out="$(mcp --pipe 'run {"argv": ["touch", "/var/tmp/vmlab-piped"], "reason": "over a pipe", "root": true}')"
+if failed "${out}" run && answer "${out}" run | grep -q "over a pipe" && [[ ! -e /var/tmp/vmlab-piped ]]; then
+    ok "over a pipe, no root command goes through the session's approval"
+else
+    not_ok "a root command over a pipe" "$(answer "${out}" run | head -c 400)" "$(ls -la /var/tmp/vmlab-piped 2>&1)"
+fi
+rm -f /var/tmp/vmlab-piped
 
 started="$(date '+%F %T')"
 # The notifications the account's desktop is sent, as its session bus carries them: amethystora-notify-users
