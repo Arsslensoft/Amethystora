@@ -79,13 +79,15 @@ DRILL_HOME="$(realpath "$(getent passwd "${TEST_USER}" | cut -d: -f6)")"
 as_account_stdin() {
     local script="$1"
     shift
-    user_bus systemd-run --user --pipe --wait --quiet --collect -- /usr/bin/bash --norc --noprofile -c "${script}" drill "$@"
+    # Its script as it is: systemd would put its own, empty, value in place of each ${1}
+    user_bus systemd-run --user --pipe --wait --quiet --collect --expand-environment=no -- \
+        /usr/bin/bash --norc --noprofile -c "${script}" drill "$@"
 }
 as_account() { as_account_stdin "$@" </dev/null; }
 spawn_account() {
     local name="$1" script="$2"
     shift 2
-    user_bus systemd-run --user --pipe --wait --quiet --collect --unit="art-drill-${name}" -- \
+    user_bus systemd-run --user --pipe --wait --quiet --collect --expand-environment=no --unit="art-drill-${name}" -- \
         /usr/bin/bash --norc --noprofile -c "${script}" drill "$@" </dev/null >"${DRILL_STATE}/${name}.out" 2>/dev/null &
 }
 stop_account() { user_bus systemctl --user stop "art-drill-$1" >/dev/null 2>&1 || true; }
