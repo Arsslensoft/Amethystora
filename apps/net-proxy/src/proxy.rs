@@ -247,6 +247,32 @@ pub fn parse_connect(head: &str) -> Option<(String, u16)> {
     Some((host, port.parse().ok()?))
 }
 
+/// How a host that the list allows is let through
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Way {
+    /// Byte for byte: its name is seen, and how much is sent
+    Through,
+    /// Opened: the guard answers the sandbox itself and reads each request (`Guard::open`)
+    Open,
+    /// Not for the program that asks, though the host is on the list
+    Refused,
+}
+
+/// Who holds an agent's network closer than a list of names does: what a program may do at a host, which token goes there, and
+/// what is told of a refusal. A plugin's proxy has none
+pub trait Guard: Send + Sync {
+    /// Whether the forwarder says first which program asks (`shim::listen_named`). Only one the sandbox cannot reach is believed
+    fn named(&self) -> bool;
+    fn way(&self, host: &str, program: &str) -> Way;
+    /// A host was refused: not on the list, or not for that program
+    fn refused(&self, host: &str, port: u16, program: &str);
+    /// Answers the sandbox in the host's place. `first` leads to the host already, and `dial` leads there again
+    fn open(&self, host: &str, program: &str, client: UnixStream, first: TcpStream, dial: &dyn Fn() -> std::io::Result<TcpStream>);
+}
+
+/// The longest first line a forwarder says who asks with: a path, and a word
+const MAX_WHO: usize = 4400;
+
 type Resolver = Box<dyn Fn(&str, u16) -> std::io::Result<Vec<IpAddr>> + Send + Sync>;
 type Dialer = Box<dyn Fn(&[IpAddr], u16) -> std::io::Result<TcpStream> + Send + Sync>;
 type Loader = Box<dyn Fn() -> Policy + Send + Sync>;
@@ -266,6 +292,8 @@ pub struct Proxy {
     own: OwnAddresses,
     /// What `own` last said, and when
     own_kept: Mutex<Option<(Instant, Own)>>,
+    /// Who holds an agent's network closer than the list
+    guard: Option<Arc<dyn Guard>>,
     /// The last few refusals, for a log: a plugin that is refused over and over must not grow the host
     pub refused: Mutex<Vec<String>>,
     active: AtomicUsize,
@@ -294,6 +322,7 @@ impl Proxy {
             // Nothing is let through until whoever makes the proxy says how the machine's addresses are read
             own: Box::new(|| None),
             own_kept: Mutex::new(None),
+            guard: None,
             refused: Mutex::new(Vec::new()),
             active: AtomicUsize::new(0),
             max_connections: AtomicUsize::new(MAX_CONNECTIONS),
@@ -332,6 +361,13 @@ impl Proxy {
         Arc::new(proxy)
     }
 
+    /// The same proxy, just made, with a guard
+    pub fn guarded(self: Arc<Self>, guard: Arc<dyn Guard>) -> Arc<Proxy> {
+        let mut proxy = Arc::into_inner(self).expect("just made");
+        proxy.guard = Some(guard);
+        Arc::new(proxy)
+    }
+
     /// The machine's own addresses, read at most once in `OWN_KEPT`: whoever comes while they are being read waits for that answer
     fn own_now(&self) -> Own {
         let mut kept = self.own_kept.lock().unwrap();
@@ -365,6 +401,22 @@ impl Proxy {
         self.over.lock().unwrap().contains(entry) || !(policy.allows(host, port) || policy.allows_local(host, port))
     }
 
+    /// Cuts an open connection with `cut` when its host is blocked, passes its limit, or may no longer be reached the way it was
+    fn watch(self: &Arc<Self>, conn: &Arc<Conn>, to: (String, String, u16), by: (String, Way), cut: impl Fn() + Send + 'static) -> Option<std::thread::JoinHandle<()>> {
+        let (proxy, conn, (entry, host, port), (program, way)) = (self.clone(), conn.clone(), to, by);
+        std::thread::Builder::new()
+            .spawn(move || {
+                while !conn.done.load(Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(250));
+                    if proxy.blocked_now(&entry, &host, port) || proxy.guard.as_ref().is_some_and(|guard| guard.way(&host, &program) != way) {
+                        cut();
+                        break;
+                    }
+                }
+            })
+            .ok()
+    }
+
     /// Answers one connection from the sandbox's forwarder, to the end
     pub fn handle(self: &Arc<Self>, mut client: UnixStream) {
         if self.active.fetch_add(1, Ordering::SeqCst) >= self.max_connections.load(Ordering::Relaxed) {
@@ -390,8 +442,18 @@ Connection: close
 
     fn serve_one(self: &Arc<Self>, mut client: UnixStream) {
         let _ = client.set_read_timeout(Some(Duration::from_secs(10)));
-        let mut head = Vec::new();
         let mut byte = [0u8; 1];
+        // Which program asks, said by a forwarder that the sandbox cannot reach
+        let mut program = Vec::new();
+        while self.guard.as_ref().is_some_and(|guard| guard.named()) {
+            match client.read(&mut byte) {
+                Ok(1) if byte[0] == b'\n' => break,
+                Ok(1) if program.len() < MAX_WHO => program.push(byte[0]),
+                _ => return,
+            }
+        }
+        let program = String::from_utf8_lossy(&program).into_owned();
+        let mut head = Vec::new();
         while head.len() < 8192 && !head.ends_with(b"\r\n\r\n") {
             match client.read(&mut byte) {
                 Ok(1) => head.push(byte[0]),
@@ -412,7 +474,11 @@ Connection: close
         // A service of the home network (network-local) is its own entry, host and port, and is counted and limited like any
         let local = !policy.allows(&host, port) && policy.allows_local(&host, port);
         let entry = if local { format!("{host}:{port}") } else { policy.entry_for(&host).cloned().unwrap_or_default() };
-        if !(policy.allows(&host, port) || local) || self.over.lock().unwrap().contains(&entry) {
+        let way = self.guard.as_ref().map(|guard| guard.way(&host, &program)).unwrap_or(Way::Through);
+        if !(policy.allows(&host, port) || local) || self.over.lock().unwrap().contains(&entry) || way == Way::Refused {
+            if let Some(guard) = &self.guard {
+                guard.refused(&host, port, &program);
+            }
             return refuse(&mut client, format!("{host}:{port} is not allowed"));
         }
         // Resolved here, once, and the connection goes to what was checked: a host that answers with a private address is refused, and
@@ -438,6 +504,18 @@ Connection: close
         let _ = client.set_read_timeout(None);
         let limit = policy.limit_for(&host);
         let conn = Arc::new(Conn { done: AtomicBool::new(false) });
+        if let (Way::Open, Some(guard)) = (&way, &self.guard) {
+            let Ok(cut) = client.try_clone() else { return };
+            let watch = self.watch(&conn, (entry, host.clone(), port), (program.clone(), way.clone()), move || {
+                let _ = cut.shutdown(Shutdown::Both);
+            });
+            guard.open(&host, &program, client, upstream, &|| (self.dial)(&ips, port));
+            conn.done.store(true, Ordering::Relaxed);
+            if let Some(watch) = watch {
+                let _ = watch.join();
+            }
+            return;
+        }
         let (Ok(client_out), Ok(upstream_in)) = (client.try_clone(), upstream.try_clone()) else { return };
         // Down: the host's answers to the plugin
         let Ok(down) = std::thread::Builder::new().spawn({
@@ -448,23 +526,13 @@ Connection: close
             }
         }) else { return };
         // Watch: a block, or the limit, cuts what is open at once
-        let watch = std::thread::Builder::new().spawn({
-            let (proxy, conn, host, entry, port) = (self.clone(), conn.clone(), host.clone(), entry.clone(), port);
-            let (client, upstream) = (client.try_clone(), upstream.try_clone());
-            move || {
-                while !conn.done.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(250));
-                    if proxy.blocked_now(&entry, &host, port) {
-                        if let (Ok(c), Ok(u)) = (&client, &upstream) {
-                            let _ = c.shutdown(Shutdown::Both);
-                            let _ = u.shutdown(Shutdown::Both);
-                        }
-                        break;
-                    }
-                }
-            }
-        });
-        let watch = watch.ok();
+        let watch = match (client.try_clone(), upstream.try_clone()) {
+            (Ok(client), Ok(upstream)) => self.watch(&conn, (entry.clone(), host.clone(), port), (program, way), move || {
+                let _ = client.shutdown(Shutdown::Both);
+                let _ = upstream.shutdown(Shutdown::Both);
+            }),
+            _ => None,
+        };
         // Up: what the plugin sends, counted
         let mut buffer = [0u8; 16384];
         let mut upstream_out = upstream;
@@ -606,6 +674,66 @@ mod tests {
             first.push(b[0]);
         }
         (mine, String::from_utf8_lossy(&first).into_owned())
+    }
+
+    /// A guard that opens one host, refuses another to every program but one, and keeps what it was told
+    #[derive(Default)]
+    struct Holds {
+        named: bool,
+        told: Mutex<Vec<String>>,
+        shut: AtomicBool,
+    }
+
+    impl Guard for Holds {
+        fn named(&self) -> bool {
+            self.named
+        }
+        fn way(&self, host: &str, program: &str) -> Way {
+            match host {
+                "opened.example.com" => Way::Open,
+                "git.example.com" if program != "fixed /usr/bin/git" || self.shut.load(Ordering::Relaxed) => Way::Refused,
+                _ => Way::Through,
+            }
+        }
+        fn refused(&self, host: &str, port: u16, program: &str) {
+            self.told.lock().unwrap().push(format!("{host}:{port} {program}"));
+        }
+        fn open(&self, host: &str, _program: &str, mut client: UnixStream, mut first: TcpStream, dial: &dyn Fn() -> std::io::Result<TcpStream>) {
+            // The host is there, and there again
+            for upstream in [&mut first, &mut dial().unwrap()] {
+                upstream.write_all(b"x").unwrap();
+                upstream.read_exact(&mut [0]).unwrap();
+            }
+            let _ = client.write_all(format!("opened {host}\r\n\r\n").as_bytes());
+        }
+    }
+
+    #[test]
+    fn a_guard_opens_refuses_and_is_told_who_asked() {
+        let (proxy, _) = rig(allowing("*.example.com"), "8.8.8.8");
+        let guard = Arc::new(Holds { named: true, ..Holds::default() });
+        let proxy = proxy.guarded(guard.clone());
+        // Opened: what is said after the 200 is the guard's
+        let (mut stream, first) = ask(&proxy, "fixed /usr/bin/curl\nCONNECT opened.example.com:443 HTTP/1.1\r\n\r\n");
+        assert!(first.starts_with("HTTP/1.1 200"));
+        let mut said = String::new();
+        stream.read_to_string(&mut said).unwrap();
+        assert_eq!(said, "opened opened.example.com\r\n\r\n");
+        // One program alone, and a host that is not on the list at all
+        assert!(ask(&proxy, "fixed /usr/bin/curl\nCONNECT git.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"));
+        assert!(ask(&proxy, "own /tmp/x\nCONNECT other.example.org:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"));
+        assert_eq!(*guard.told.lock().unwrap(), ["git.example.com:443 fixed /usr/bin/curl", "other.example.org:443 own /tmp/x"]);
+        // What may no longer be reached is cut while it is open
+        let (mut stream, first) = ask(&proxy, "fixed /usr/bin/git\nCONNECT git.example.com:443 HTTP/1.1\r\n\r\n");
+        assert!(first.starts_with("HTTP/1.1 200"));
+        stream.write_all(b"ping").unwrap();
+        stream.read_exact(&mut [0; 4]).unwrap();
+        guard.shut.store(true, Ordering::Relaxed);
+        assert_eq!(stream.read(&mut [0; 4]).unwrap(), 0);
+        // With no word of who asks, a program cannot say it itself
+        let (proxy, _) = rig(allowing("*.example.com"), "8.8.8.8");
+        let proxy = proxy.guarded(Arc::new(Holds::default()));
+        assert!(!ask(&proxy, "fixed /usr/bin/git\nCONNECT git.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 200"));
     }
 
     fn allowing(host: &str) -> Policy {
