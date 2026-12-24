@@ -14,6 +14,7 @@ COPY /build_files/base/03-install-kernel-akmods.sh /build_files/base/03-install-
 COPY /build_files/base/03-sign-evdi.sh /build_files/base/03-sign-evdi.sh
 COPY /build_files/base/03-build-clock-sync.sh /build_files/base/03-build-clock-sync.sh
 COPY /build_files/shared/copr-helpers.sh /build_files/shared/copr-helpers.sh
+COPY /build_files/shared/kept-sources /build_files/shared/kept-sources
 COPY /system_files/shared/etc/pki/akmods/certs/amethystora-modules.der /system_files/shared/etc/pki/akmods/certs/amethystora-modules.der
 # The image's container policy, which 03's skopeo copies the module images under, as it did when system_files came
 # first: the base image's asks ghcr.io/ublue-os for a signature skopeo cannot find, where the Justfile has checked

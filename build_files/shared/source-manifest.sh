@@ -90,7 +90,8 @@ rpm -qa --queryformat '%{NAME}\t%{LICENSE}\t%{SOURCERPM}\t%{VENDOR}\t%{URL}\n' |
 
 # The GPL and LGPL ask for the very source a binary was built from, so one of theirs that its maker has
 # stopped publishing fails the build: the base image is then older than that maker's repository, and
-# the next base image has the current build. The other licences are met by saying where the source is,
+# the next base image has the current build. (03-install-kernel-akmods.sh makes xpadneo's again, from kept-sources,
+# when Universal Blue's modules stay behind their maker.) The other licences are met by saying where the source is,
 # which SOURCES does either way, and so is a package no repository publishes a source package for.
 # One the image carries already is not fetched again: the sealed images run this a second time, on
 # packages its maker may have replaced since.
