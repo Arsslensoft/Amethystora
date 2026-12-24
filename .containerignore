@@ -1,2 +1,2 @@
-# A local Cargo build of apps/ is never part of what the image is built from: the apps stage builds them
-apps/target
+# A copy of the apps' sources (layers/apps-sources.sh) is for the checks: the image is built with the ones in the apps layer
+apps

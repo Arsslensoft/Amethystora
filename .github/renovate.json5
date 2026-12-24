@@ -129,20 +129,6 @@
       depNameTemplate: 'gitleaks/gitleaks',
       datasourceTemplate: 'github-release-attachments',
     },
-    // The cargo-deny release the Checks workflow checks the apps' crates with (.github/actions/install-cargo-deny).
-    // Its digest is the SHA-256 of the release's .sha256 file, which holds the tarball's SHA-256 with no file
-    // name: for such a file this datasource digests the file itself, so the action checks the tarball through it.
-    {
-      customType: 'regex',
-      managerFilePatterns: [
-        '/^\\.github/actions/install-cargo-deny/action\\.yml$/',
-      ],
-      matchStrings: [
-        'CARGO_DENY_VERSION: (?<currentValue>\\S+)\\s+CARGO_DENY_SHA256: (?<currentDigest>[a-f0-9]{64})',
-      ],
-      depNameTemplate: 'EmbarkStudios/cargo-deny',
-      datasourceTemplate: 'github-release-attachments',
-    },
     // The zizmor release the Security job runs from PyPI
     {
       customType: 'regex',
@@ -235,8 +221,7 @@
   // the next scheduled stable build.
   "packageRules": [
     // Every update goes into one pull request, which merges by itself once
-    // every check passes; nothing holds it for a review. gtk-rs and ICU4X,
-    // which must move together, always do, with everything else. Updates
+    // every check passes; nothing holds it for a review. Updates
     // whose build would fail (listed on the Dependency Dashboard below) stay
     // out of it until approved there.
     {
@@ -264,10 +249,10 @@
       "matchManagers": ["dockerfile"],
       "matchUpdateTypes": ["digest"]
     },
-    // The layers of Amethystora-Layers move by bump-base-images.yml alone, which checks their signature and that they are
-    // newer before it proposes them, on the day they are built
+    // The layers of Amethystora-Layers and the apps of Amethystora-Apps move by bump-base-images.yml alone, which checks their
+    // signature and that they are newer before it proposes them, on the day they are built
     {
-      "matchDepNames": ["ghcr.io/arsslensoft/amethystora-layers"],
+      "matchDepNames": ["ghcr.io/arsslensoft/amethystora-layers", "ghcr.io/arsslensoft/amethystora-layer-apps"],
       "enabled": false
     },
     // The Containerfile's brew image is built FROM it with the digest from
@@ -283,25 +268,6 @@
     {
       "matchDepNames": ["registry.fedoraproject.org/fedora", "fedora"],
       "matchUpdateTypes": ["major"],
-      "enabled": false
-    },
-    // Held on purpose, so never in the one pull request, where a single update
-    // that cannot build holds back every other (#104). Matched by name: a 0.x
-    // crate's breaking release is a "minor" update to Renovate.
-    // sha2-010 is sha2 0.10 under another name, for opaque-ke's Sha512, beside
-    // the workspace's sha2; foreign-types moves with the openssl crate's (0.3),
-    // whose ForeignTypeRef vault-core uses
-    {
-      "matchDepNames": ["sha2-010", "foreign-types"],
-      "enabled": false
-    },
-    // libbpf-rs and libbpf-sys are pinned exactly, to the libbpf Fedora ships
-    // (build-apps.sh checks they agree), and move by hand with the sensor's
-    // code. Not dependencyDashboardApproval: Renovate takes an update already
-    // in an existing branch as approved, and the one pull request's branch
-    // always exists, so only disabling takes them out of it
-    {
-      "matchDepNames": ["libbpf-rs", "libbpf-sys"],
       "enabled": false
     },
     // The ISO's builder is held at its build of June 2026, the last that

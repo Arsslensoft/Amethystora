@@ -12,6 +12,6 @@ LICENSE.bge-base-en-v1.5 here. Its vocabulary, in tokenizer.json, is BERT's
 uncased WordPiece vocabulary (https://github.com/google-research/bert), under
 the Apache License, version 2.0, in LICENSE.bert-vocabulary here.
 
-The files are pinned in build_files/shared/model.sh: downloaded from the
-revision above once, by the build's model layer (layers/model.Containerfile),
-which is kept on GHCR, and checked against their SHA-256, unchanged.
+The files are pinned in build_files/model.sh of
+https://github.com/Arsslensoft/Amethystora-Apps: downloaded from the revision
+above when its layer is built, and checked against their SHA-256, unchanged.

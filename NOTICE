@@ -131,8 +131,9 @@ ships, and nothing here redraws it. The names and logos of the applications in a
 trademarks of their owners, who do not sponsor or endorse Amethystora.
 
 The Amethystora apps (the Manual, Security, Updates, Notes, Logs, Backups and
-Control) are one program, written for Amethystora in Rust (apps/), which
-build_files/shared/build-apps.sh builds with the Rust crates it lists in
+Control) are one program, written for Amethystora in Rust, which
+https://github.com/Arsslensoft/Amethystora-Apps (where every path below that starts
+with apps/ is) builds with the Rust crates it lists in
 usr/share/licenses/amethystora-apps/crates/CRATES, each with the licence it is
 used under. Most are under the MIT License or the Apache License, version 2.0;
 ICU4X, which writes the dates, numbers and lists, is under the Unicode License,

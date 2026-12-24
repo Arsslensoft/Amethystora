@@ -126,22 +126,17 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
 
     # The layers the image is built on (layers/lib.sh): the set of Amethystora-Layers that image-versions.yml pins, its
     # signature checked, which says what they were built from: the Fedora release, the base image and the kernel
-    LAYER_REGISTRY="ghcr.io/{{ repo_organization }}"
-    REPO_ORGANIZATION="{{ repo_organization }}"
     source layers/lib.sh
     LAYERS_SET="$(layers_set "${tag}")"
     fedora_version="$(jq -r .fedora <<<"${LAYERS_SET}")"
     kernel_release="$(jq -r .kernel <<<"${LAYERS_SET}")"
-    base_image_sha="$(jq -r .base.digest <<<"${LAYERS_SET}")"
     # When the base image was built, for image-info.json, which the report reads, and for 20-tests.sh, which warns of a
     # stale base
     base_created="$(jq -r .base.created <<<"${LAYERS_SET}")"
 
-    # The apps layer builds on the base image itself: checked with cosign here too, pinned by digest
-    {{ just }} verify-container "${base_image_name}-main@${base_image_sha}"
     {{ just }} verify-container "brew:latest@${brew_image_sha}"
 
-    # Pulled, or found here, on GHCR or built. AMETHYSTORA_LAYERS=apps or fetch stops after them
+    # The set's layers and the apps, by digest. AMETHYSTORA_LAYERS=fetch stops after them
     echo "::endgroup::"
     echo "::group:: Layers"
     layers_run

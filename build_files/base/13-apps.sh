@@ -6,8 +6,8 @@ set -eoux pipefail
 
 # The Amethystora apps: the Manual (Super+F1), Security, Updates, Notes, Logs, Backups, Control, Phone, the Shelf
 # (a window the desktop opens while something is put down on it, round 4's R4-08) and Trim (R6-19), and the Vault (see below). They are
-# one program, written in Rust with GTK 4 and libadwaita (apps/), which the Containerfile's apps stage built
-# on this same base, and which picks the app by the name it is started as: each app's own path is a hard
+# one program, written in Rust with GTK 4 and libadwaita, which https://github.com/Arsslensoft/Amethystora-Apps built
+# on this same base (the layer image-versions.yml pins, mounted at /apps-stage), and which picks the app by the name it is started as: each app's own path is a hard
 # link to it, so that /usr/bin/amethystora-<app>, the process names and the launchers stay as they were.
 # What else the apps need is in system_files already: each app's translations in
 # /usr/lib/amethystora-<app>/resources/app/locale, where Weblate writes them (CONTRIBUTING.md), the manual's
@@ -32,7 +32,7 @@ done
 # built into it are listed with the apps' in ${LICENSE_DIR}/crates.
 install -Dpm0755 /apps-stage/out/amethystora-sensor /usr/libexec/amethystora-sensor
 install -Dpm0755 /apps-stage/out/amethystora-net-guard /usr/libexec/amethystora-net-guard
-install -Dpm0644 /ctx/apps/sensor/src/bpf/COPYING /usr/share/licenses/amethystora-sensor/COPYING
+install -Dpm0644 /apps-stage/apps/sensor/src/bpf/COPYING /usr/share/licenses/amethystora-sensor/COPYING
 
 # Ask before connect's daemon (amethystora-outbound.service), off until CONNECT_ASK is watch or ask: no GTK, its
 # crates listed with the apps'
@@ -63,7 +63,7 @@ install -Dpm0755 /apps-stage/out/amethystora-move /usr/libexec/amethystora-move
 
 # The plugin system (plans/done/PLAN-plugins.md): the host, a user service nobody has enabled (amethystora-plugin-host.service) that
 # runs each plugin in a sandbox; the root helper, started only through pkexec (org.amethystora.plugins.policy), the one writer of
-# /var/lib/amethystora/plugins; and the sandbox's seccomp filter, which build-apps.sh wrote with libseccomp
+# /var/lib/amethystora/plugins; and the sandbox's seccomp filter, which Amethystora-Apps' build wrote with libseccomp
 install -Dpm0755 /apps-stage/out/amethystora-plugin-host /usr/libexec/amethystora-plugin-host
 install -Dpm0755 /apps-stage/out/amethystora-plugin-root /usr/libexec/amethystora-plugin-root
 install -Dpm0644 /apps-stage/out/seccomp.bpf /usr/share/amethystora/plugins/seccomp.bpf

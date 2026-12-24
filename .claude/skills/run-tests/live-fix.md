@@ -99,7 +99,8 @@ firmware running again in the same process: a restored QEMU died in it, and a fr
 agent's index, the apps): `live.sh delta REV` builds an image `FROM` the VM's own image with the working tree's
 system_files and only the build steps they feed since REV (`tests/vm/delta.sh`), pushes it to the lab's registry
 and switches the VM to it with `bootc switch` and a soft reboot when it allows one. The apps need their build:
-`DELTA_APPS=<an apps stage image>`, or `live.sh app` (a release build of the apps in `amethystora-rust`, hard-linked to
+`DELTA_APPS=<an apps layer>`, or `live.sh app` (a release build in `amethystora-rust` of `apps/`, which is a link to a checkout
+of Amethystora-Apps or what `layers/apps-sources.sh` fetches, hard-linked to
 every app's path as `13-apps.sh` does, the Phone and the Shelf included). `app` builds only `amethystora-apps`. To put the agent's tools in
 too, build them and leave the binary in the lab as `/vm/live/NAME/amethystora-agent-tools` first: `app` then installs
 it as `/usr/libexec/amethystora-agent-tools`.

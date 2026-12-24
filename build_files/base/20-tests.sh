@@ -2897,7 +2897,7 @@ grep -q "paperwm@paperwm.github.com" /usr/share/amethystora/user-setup.hooks.d/1
 # each of them and says which it is, which also proves every library it links against is on the image, and
 # each launcher's window class is the id the program gives that app's window, by which GNOME finds the
 # launcher's name and icon. Nothing of the Electron windows is left beside it but their catalogs, and the
-# licences of the crates built into it are beside the list of them (build-apps.sh). The stone of the
+# licences of the crates built into it are beside the list of them (Amethystora-Apps' build-apps.sh). The stone of the
 # wordmarks, which the program carries, is the logo's own, cropped the way branding/generate.mjs crops it.
 APPS_PROGRAM=/usr/lib/amethystora-apps/amethystora-apps
 test -x "${APPS_PROGRAM}"
@@ -2922,6 +2922,9 @@ grep -v '^#' "${APPS_CRATES}" | while IFS=$'\t' read -r name version _; do
     compgen -G "/usr/share/licenses/amethystora-apps/crates/${name}-${version}/*" >/dev/null
 done
 cmp -s <(sed 1d /usr/share/icons/hicolor/scalable/apps/amethystora-logo.svg) <(sed 1d /ctx/apps/common/assets/gem.svg)
+# The crates' own tests that compare the apps with this repository's files (the themes, the justfiles, the plugins, the PAM
+# files): Amethystora-Apps runs them against the commit it names, and the layer brings them to be run on this one's
+/apps-stage/contract/run.sh /ctx/system_files/shared
 # The Chromium profiles the Electron windows left in each account's ~/.config go at its next login
 test -x /usr/share/amethystora/user-setup.hooks.d/20-retire-electron-profiles.sh
 # The file-watch sensor (plans/done/PLAN-audit-cost.md): a binary of its own, built by the apps stage; the
@@ -6694,11 +6697,9 @@ HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" mcp <<<"${MCP_ASK}" |
 jq -e '.dims == 256 and .kinds.manual > 100 and .kinds.skill > 10 and .kinds.command > 80 and .kinds.helper > 30
     and .kinds.unit > 20 and .kinds.setting > 30 and .kinds.control > 20' "${KNOWLEDGE}/meta.json" >/dev/null
 [[ "$(stat -c %s "${KNOWLEDGE}/vectors.f16")" == "$(($(jq .passages "${KNOWLEDGE}/meta.json") * 256 * 2))" ]]
-# The model is the one the apps stage pinned, unchanged, and its licences and those of what it was made from ship
-sed -n 's/^    \[\([a-z.]*\)\]=\([0-9a-f]\{64\}\)$/\2  \1/p' /ctx/build_files/shared/model.sh >/tmp/model.sha256
-[[ "$(wc -l </tmp/model.sha256)" == 3 ]]
-(cd "${KNOWLEDGE}/model" && sha256sum -c --quiet /tmp/model.sha256)
-rm -f /tmp/model.sha256
+# The model is the one Amethystora-Apps pinned, unchanged, and its licences and those of what it was made from ship
+[[ "$(wc -l </apps-stage/model.sha256)" == 3 ]]
+(cd "${KNOWLEDGE}/model" && sha256sum -c --quiet /apps-stage/model.sha256)
 for licence in LICENSE LICENSE.bge-base-en-v1.5 LICENSE.bert-vocabulary SOURCE; do
     test -s "/usr/share/licenses/potion-base-8M/${licence}"
 done

@@ -3,3 +3,7 @@
 # The pinned base images move by themselves (bump-base-images.yml) and merge once the required checks pass,
 # which verify each digest against Universal Blue's key: no code owner, so no owner's review is waited for
 /image-versions.yml
+# What the translators translate from, which the same workflow writes from the apps' code when it pins new ones: the Lint check
+# holds each of them to what the code says, word for word
+/po/amethystora.pot
+/system_files/shared/usr/lib/amethystora-*/resources/app/locale/en.json

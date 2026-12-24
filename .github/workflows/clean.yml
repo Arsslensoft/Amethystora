@@ -25,8 +25,8 @@ jobs:
           keep-n-tagged: 7
           keep-n-untagged: 7
 
-  # The build's layers (layers/lib.sh), each kept as long as a build can still find it: the crates have an ISO week, the
-  # apps change with what they are built from
+  # Layers no longer built here: Amethystora-Layers and Amethystora-Apps build them now, each cleaning its own, and the last
+  # tags of these age out
   delete-old-layers:
     runs-on: ubuntu-latest
     permissions:
@@ -35,12 +35,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # No longer built here (they are Amethystora-Layers' now, which cleans its own): their last tags age out
           - { packages: "amethystora-kernel,amethystora-packages,amethystora-packages-dx,amethystora-assets", older-than: "2 days", keep: 0 }
-          - { packages: "amethystora-apps", older-than: "30 days", keep: 5 }
-          - { packages: "amethystora-cargo", older-than: "14 days", keep: 0 }
-          # amethystora-model is left out on purpose: a model revision's layer is built once and kept, so that
-          # the apps layer's builds never download from Hugging Face again (layers/model.Containerfile)
+          - { packages: "amethystora-apps,amethystora-cargo,amethystora-model", older-than: "2 days", keep: 0 }
           # The fprintd layer is no longer built (the duress finger is gone): its last tags age out here
           - { packages: "amethystora-fprintd", older-than: "90 days", keep: 0 }
     steps:

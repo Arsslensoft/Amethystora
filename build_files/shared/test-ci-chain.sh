@@ -23,11 +23,16 @@ grep -q 'cosign verify --key keys/amethystora-layers-cosign.pub -a "org.amethyst
     "$(grep -n 'Labels\["org.amethystora.layers"\]' layers/lib.sh | cut -d: -f1)" ]] || fail "layers/lib.sh must verify the set before it reads it"
 grep -qF 'LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"' layers/lib.sh || fail "layers/lib.sh must pull the set's layers by digest"
 
-# A layer's signature carries its name and tag, and is verified with them
-grep -q 'sign .*-a "org.amethystora.layer=\${name}:\${tag}"' .github/actions/push-layers/action.yml ||
-    fail "push-layers does not sign with the layer's annotation"
-grep -q 'verify .*-a "org.amethystora.layer=\${name}:\${tag}"' layers/lib.sh ||
-    fail "layer_find does not verify the layer's annotation"
+# The apps the same: by the pinned digest, which Amethystora-Apps' key signed for them, before anything is pulled
+verified="$(grep -nF 'cosign verify --key keys/amethystora-apps-cosign.pub -a "org.amethystora.layer=${name}:${follow}"' layers/lib.sh | cut -d: -f1)"
+pulled="$(grep -nF 'layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}"' layers/lib.sh | cut -d: -f1)"
+[[ "${verified}" =~ ^[0-9]+$ && "${pulled}" =~ ^[0-9]+$ && "${verified}" -lt "${pulled}" ]] ||
+    fail "layers/lib.sh must verify the apps layer against Amethystora-Apps' key and the layer's own name, then pull it by digest"
+[[ "$(grep -c 'PODMAN} pull' layers/lib.sh)" == 1 ]] || fail "layers/lib.sh pulls in one place, layer_pull, by digest"
+# Nothing of the apps is built here, and the image tests what the layer brings of them against this repository's files
+! git ls-files --error-unmatch apps >/dev/null 2>&1 || fail "the apps' code belongs to Amethystora-Apps"
+grep -qx '/apps-stage/contract/run.sh /ctx/system_files/shared' build_files/base/20-tests.sh ||
+    fail "20-tests.sh must run the apps' own tests against this repository's files"
 
 # What's new comes from a digest cosign accepted
 grep -q 'cosign verify --key' build_files/shared/release-commits.sh ||
@@ -47,8 +52,8 @@ done
 # The pinned base images (audit 2026-12-23, C-1 and C-2). image-versions.yml has no code owner, so it is data and
 # nothing else: only these five kinds of line, each value in its shape, whatever YAML would otherwise allow
 pins=image-versions.yml
-! grep -nvE '^\s*(#.*)?$|^images:$|^  - name: [a-z0-9][a-z0-9-]*$|^    image: ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-layers)$|^    tag: ("[A-Za-z0-9_][A-Za-z0-9._-]*"|[A-Za-z_][A-Za-z0-9._-]*)$|^    digest: sha256:[0-9a-f]{64}$' "${pins}" ||
-    fail "${pins} may hold only name, image (of ghcr.io/ublue-os, or the layers), tag and sha256 digest lines"
+! grep -nvE '^\s*(#.*)?$|^images:$|^  - name: [a-z0-9][a-z0-9-]*$|^    image: ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-(layers|layer-apps))$|^    tag: ("[A-Za-z0-9_][A-Za-z0-9._-]*"|[A-Za-z_][A-Za-z0-9._-]*)$|^    digest: sha256:[0-9a-f]{64}$' "${pins}" ||
+    fail "${pins} may hold only name, image (of ghcr.io/ublue-os, the layers or the apps), tag and sha256 digest lines"
 [[ "$(grep -c '^  - name: ' "${pins}")" == "$(grep -c '^    digest: ' "${pins}")" ]] || fail "${pins}: every entry has one digest"
 # Its readers hold each value to its shape before using it, and the recipe that checks an image never has its
 # argument written into its script
@@ -56,12 +61,16 @@ bump=.github/workflows/bump-base-images.yml
 shape="$(grep -n '"${pinned}" =~ ^sha256:\[0-9a-f\]{64}\$' "${bump}" | cut -d: -f1 || true)"
 used="$(grep -n 'sed -i "${line}s|${pinned}|${digest}|"' "${bump}" | cut -d: -f1 || true)"
 [[ -n "${shape}" && -n "${used}" && "${shape}" -lt "${used}" ]] || fail "${bump} must hold the pinned digest to its shape before the sed that uses it"
-grep -qF '"${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-layers)$' "${bump}" ||
-    fail "${bump} must hold each image to ghcr.io/ublue-os or the layers"
-grep -qF -- '--key keys/amethystora-layers-cosign.pub -a "org.amethystora.layer=amethystora-layers:${tag}"' "${bump}" ||
-    fail "${bump} must verify the set of layers against its own key and name"
+grep -qF '"${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-(layers|layer-apps))$' "${bump}" ||
+    fail "${bump} must hold each image to ghcr.io/ublue-os, the layers or the apps"
+for own in amethystora-layers:amethystora-layers-cosign.pub amethystora-layer-apps:amethystora-apps-cosign.pub; do
+    grep -qF "ghcr.io/arsslensoft/${own%%:*}) key=keys/${own#*:} label=" "${bump}" || fail "${bump} must verify ${own%%:*} against its own key"
+done
+grep -qF -- '--key "${key}" -a "org.amethystora.layer=${image##*/}:${tag}" "${image}@${digest}"' "${bump}" ||
+    fail "${bump} must verify the layers and the apps by their own names"
 grep -q '=~ ^sha256:\[0-9a-f\]{64}\$' Justfile || fail "the Justfile must hold brew's pinned digest to its shape"
-grep -q '"${pinned}" =~ ^sha256:\[0-9a-f\]{64}\$' layers/lib.sh || fail "layers/lib.sh must hold the layers' pinned digest to its shape"
+[[ "$(grep -c '"${pinned}" =~ ^sha256:\[0-9a-f\]{64}\$ && "${follow}" =~' layers/lib.sh)" == 2 ]] ||
+    fail "layers/lib.sh must hold the layers' and the apps' pinned digests to their shape"
 rebuild=.github/workflows/security-rebuild.yml
 shape="$(grep -n '"${set_digest}" =~ ^sha256:\[0-9a-f\]{64}\$' "${rebuild}" | cut -d: -f1 || true)"
 used="$(grep -n 'amethystora-layers@${set_digest}' "${rebuild}" | cut -d: -f1 || true)"

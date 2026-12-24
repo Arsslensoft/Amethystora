@@ -24,7 +24,7 @@
 #                                   screenshots in the lab
 #   live.sh exec [--user U] [--session] COMMAND
 #   live.sh shot [FILE.png]         the screen, copied out to FILE
-#   live.sh app                     the apps' program built from the checkout (amethystora-rust) and put in
+#   live.sh app                     the apps' program built from apps/ (layers/apps-sources.sh; amethystora-rust) and put in
 #   live.sh stop | delete
 set -euo pipefail
 
@@ -37,12 +37,23 @@ if ! command -v docker >/dev/null && command -v cygpath >/dev/null; then
 fi
 lab() { docker exec -e VMLAB_MEM="${VMLAB_MEM:-}" amevm node /vm/live/live.mjs "${VM}" "$@"; }
 
+# What changed of the apps, which are Amethystora-Apps', as apps/...: where apps/ is a link to a checkout of it, what that
+# checkout changes since its main; else every file of theirs when image-versions.yml pins another apps layer than at REV
+apps_changed() {
+    local pin='$2 == "name:" {name = $3} name == "apps" && $1 == "digest:" {print $2}'
+    if [[ -L apps ]]; then
+        git -C "$(readlink -f apps)" diff --name-only origin/main | grep '^apps/' || true
+    elif [[ "$(git show "$1:image-versions.yml" | awk "${pin}")" != "$(awk "${pin}" image-versions.yml)" ]]; then
+        bash layers/apps-sources.sh >&2 && find apps -type f
+    fi
+}
+
 # The suites a change since REV touches: a path matching one of a suite's "# vmlab-paths:" globs (@sf/ is
 # system_files/shared/, @ui/ Amethystora UI's folder, * matches / too), the suite itself, lib.sh (every suite), or a
 # helper beside the suites that the suite names. What a push cannot reach is said on stderr.
 affected() {
     local changed suite name globs g f hit ui=system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/
-    changed="$({ git -c core.safecrlf=false diff --name-only "$1"; git ls-files --others --exclude-standard; } | sort -u)"
+    changed="$({ git -c core.safecrlf=false diff --name-only "$1"; git ls-files --others --exclude-standard; apps_changed "$1"; } | sort -u)"
     grep -E '^(apps|build_files|po|packaging|branding|iso)/|^Containerfile' <<<"${changed}" |
         sed 's/^/live.sh: not pushed, needs an image build: /' >&2 || true
     local line
@@ -155,8 +166,11 @@ shot)
     [[ -z "${2:-}" ]] || docker cp "amevm:${LAB}/shot.png" "$(cygpath -m "$2" 2>/dev/null || echo "$2")"
     ;;
 app)
-    # In the Rust image beside the lab, on 4 processors, with its build cache in the volume amethystora-target
-    src="$(cygpath -m "${PWD}" 2>/dev/null || echo "${PWD}")/apps"
+    # In the Rust image beside the lab, on 4 processors, with its build cache in the volume amethystora-target. From apps/:
+    # a link to a checkout of Amethystora-Apps, or the pinned layer's own sources
+    bash layers/apps-sources.sh
+    src="$(readlink -f apps)"
+    src="$(cygpath -m "${src}" 2>/dev/null || echo "${src}")"
     docker run --rm --cpus 4 -v "${src}:/src" -v amethystora-cargo:/root/.cargo/registry -v amethystora-target:/target \
         -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=4 -e CARGO_TERM_COLOR=never -w /src --entrypoint cargo amethystora-rust \
         build --release --locked -p amethystora-apps

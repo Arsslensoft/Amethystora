@@ -1,6 +1,6 @@
 # The image, on its layers, which the Justfile finds first (layers/lib.sh): the packages layer of the flavor (packages-dx's
-# for a dx image) and the assets, which https://github.com/Arsslensoft/Amethystora-Layers builds and image-versions.yml
-# pins, and the apps
+# for a dx image) and the assets, which https://github.com/Arsslensoft/Amethystora-Layers builds, and the apps, which
+# https://github.com/Arsslensoft/Amethystora-Apps does. image-versions.yml pins them
 ARG PACKAGES_IMAGE=""
 ARG APPS_IMAGE=""
 ARG ASSETS_IMAGE=""
@@ -8,6 +8,8 @@ ARG BREW_IMAGE="ghcr.io/ublue-os/brew:latest"
 ARG BREW_IMAGE_SHA=""
 
 FROM ${BREW_IMAGE}@${BREW_IMAGE_SHA} AS brew
+
+FROM ${APPS_IMAGE} AS apps
 
 FROM scratch AS ctx
 COPY /build_files /build_files
@@ -22,10 +24,9 @@ COPY cosign.pub /system_files/shared/etc/pki/containers/amethystora.pub
 COPY /branding/fonts /branding/fonts
 # The shell programs' translations, compiled into /usr/share/locale (14-security.sh)
 COPY /po /po
-# The apps' sources, which 20-tests.sh reads (their golden questions, their messages)
-COPY /apps /apps
-
-FROM ${APPS_IMAGE} AS apps
+# The apps' sources, as the layer's programs were built from them, which 20-tests.sh reads (their golden questions, their
+# messages)
+COPY --from=apps /apps /apps
 
 FROM ${ASSETS_IMAGE} AS assets
 

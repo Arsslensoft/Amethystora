@@ -65,13 +65,13 @@ it looks fine.**
      restart the unit;
    - a GNOME Shell extension file: log out and back in (ask the person first);
    - a gschema: `sudo glib-compile-schemas /usr/share/glib-2.0/schemas` (an extension's own `schemas/` too);
-   - an Amethystora app (`apps/`): build it in a toolbox, which the image has:
+   - an Amethystora app (in a checkout of [Amethystora-Apps](https://github.com/Arsslensoft/Amethystora-Apps)): build it in a toolbox, which the image has:
      `toolbox create amebuild && toolbox run -c amebuild sudo dnf -y install rust cargo gcc gtk4-devel libadwaita-devel`,
      then `toolbox run -c amebuild cargo build --release --locked -p amethystora-apps --manifest-path apps/Cargo.toml`
      (the binary is `apps/target/release/amethystora-apps`), and `sudo install -m 0755` it over
      `/usr/lib/amethystora-apps/amethystora-apps` and each `/usr/lib/amethystora-<app>/amethystora-<app>` that
      `build_files/base/13-apps.sh` links. The phone link, the agent's tools and the clipboard's seal are
-     packages of their own (`-p amethystora-connect` and so on, as `build_files/shared/build-apps.sh` builds them).
+     packages of their own (`-p amethystora-connect` and so on, as its `build_files/build-apps.sh` builds them).
 4. **Check it as the person would,** on the screen, and with what the suite for that area checks
    (`tests/vm/suites/NN-*.sh` say what to look for; do not run them here, they expect the lab's helper).
    Then once more, to be sure it holds.

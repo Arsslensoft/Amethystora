@@ -29,63 +29,8 @@ concurrency:
 # its caller grants, so a job here that asked for more would stop the pull request's run before it starts. The jobs that
 # need nothing say so.
 jobs:
-  # The apps layer (layers/lib.sh), built once here when its key is new, pushed to GHCR and signed, for the six image jobs
-  # to pull. Only where the images publish: elsewhere each image job builds what it does not find, and publishes
-  # nothing. The other layers (the kernel, the packages, the assets) are Amethystora-Layers', pinned by digest
-  layers:
-    name: layers (apps)
-    if: >-
-      ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' ||
-      (inputs.stream_name == 'beta' && github.ref == 'refs/heads/beta')) }}
-    runs-on: ubuntu-26.04
-    environment: release
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Maximize build space
-        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6 # master
-
-      - name: Install Just
-        uses: ./.github/actions/install-just
-
-      # Tried twice: a download from github.com that fails once (an HTTP error) failed whole runs
-      - name: Install Cosign
-        id: cosign1
-        continue-on-error: true
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-        with:
-          install-dir: /usr/local/bin
-          use-sudo: true
-      - name: Install Cosign, again
-        if: steps.cosign1.outcome == 'failure'
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
-        with:
-          install-dir: /usr/local/bin
-          use-sudo: true
-
-      # The build step as the image's: no token
-      - name: Build layers
-        shell: bash
-        run: |
-          sudo rm -f /tmp/amethystora-layers-built
-          sudo env AMETHYSTORA_LAYERS=apps \
-               $(command -v just) build-ghcr "${{ inputs.brand_name }}" "${{ inputs.stream_name }}" main
-
-      - name: Push and sign layers
-        uses: ./.github/actions/push-layers
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          signing-key: ${{ secrets.SIGNING_SECRET }}
-
   build_container:
     name: image
-    # After the apps layer where its job ran, whatever came of it: an image job builds it when it does not find it. Where
-    # it did not run (pull requests), each image builds its own
-    needs: [layers]
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     continue-on-error: false
     # The keys are the release environment's, which admits only main and beta (never the merge queue's branches,
@@ -186,8 +131,8 @@ jobs:
           path: /var/tmp/buildah-cache-*
           key: ${{ runner.os }}-${{ runner.arch }}-buildah-${{ env.CACHE_NAME }}
 
-      # The layers the image builds on, pulled with a login (the build step has no token) once their signature
-      # checks out against cosign.pub (layers/lib.sh), so that the build finds them here
+      # The layers the image builds on, pulled with a login (the build step has no token) once their signatures
+      # check out against their repositories' keys (layers/lib.sh), so that the build finds them here
       - name: Fetch layers
         if: env.PUBLISH == 'true'
         shell: bash
@@ -514,7 +459,7 @@ jobs:
     name: Check all ${{ inputs.stream_name }} builds successful
     if: always()
     runs-on: ubuntu-latest
-    needs: [layers, build_container]
+    needs: [build_container]
     permissions: {}
     steps:
       - name: Check Jobs

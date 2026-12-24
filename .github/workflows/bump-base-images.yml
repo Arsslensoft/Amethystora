@@ -5,7 +5,8 @@ on:
   workflow_dispatch:
 
 # What the image is built on never moves by itself: image-versions.yml pins the layers (the base image, the
-# kernel, the packages and the assets, which Amethystora-Layers builds every day) and brew by digest, and every
+# kernel, the packages and the assets, which Amethystora-Layers builds every day), the apps (which Amethystora-Apps
+# builds whenever they change) and brew by digest, and every
 # package stays as it was until the pin moves. This resolves each tag in that file to its digest today,
 # checks the image against its maker's key (keys/), and proposes the new digests in one pull request, from the automation/base-images branch, which is updated in place while the pull
 # request is open. 20-tests.sh warns of a build whose base is more than 10 days older than itself.
@@ -19,7 +20,8 @@ on:
 # and auto-merge hands it to the merge queue once the required checks pass. Those checks build the image,
 # which verifies every pinned digest against its maker's key again (just verify-container, layers/lib.sh), so a
 # digest that is not theirs never merges, and run the image's own tests on the new layers. image-versions.yml has no code owner (.github/CODEOWNERS), so
-# no owner's review is waited for.
+# no owner's review is waited for. Nor have the translators' lists, which new apps may change: they are written here
+# from the apps' code, and the Lint check fails if they are anything else.
 #
 # What is approved is this run's own commit and nothing else (audit 2026-12-23, C-1): the pull request is
 # the one whose head is this repository's branch, never a fork's branch of the same name, and both the
@@ -78,30 +80,37 @@ jobs:
             line="$(yq ".images[${i}].digest | line" image-versions.yml)"
             # The file's values go into a registry reference and a sed script below: each is held to its
             # shape first, and an entry that is anything else stops the run
-            if ! [[ "${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-layers)$ && "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ &&
+            if ! [[ "${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-(layers|layer-apps))$ && "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ &&
               "${pinned}" =~ ^sha256:[0-9a-f]{64}$ && "${line}" =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error title=Bump Base Images::entry ${i} of image-versions.yml is not an image of ghcr.io/ublue-os or the layers, a tag and a sha256 digest"
+              echo "::error title=Bump Base Images::entry ${i} of image-versions.yml is not an image of ghcr.io/ublue-os, the layers or the apps, a tag and a sha256 digest"
               exit 1
             fi
             inspect="$(skopeo inspect --retry-times 3 "docker://${image}:${tag}")"
             digest="$(jq -r .Digest <<<"${inspect}")"
             [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
             [[ "${digest}" == "${pinned}" ]] && continue
-            if [[ "${image}" == ghcr.io/arsslensoft/amethystora-layers ]]; then
-              cosign verify --key keys/amethystora-layers-cosign.pub -a "org.amethystora.layer=amethystora-layers:${tag}" "${image}@${digest}" > /dev/null
-              # A signature is good for ever: a tag someone points back at an older set must not take the image back with it
-              built="$(jq -er '.Labels["org.amethystora.layers"] | fromjson | .created | numbers' <<<"${inspect}")"
+            # Each repository's own key, and the label that says what its image was built from, and when
+            case "${image}" in
+            ghcr.io/arsslensoft/amethystora-layers) key=keys/amethystora-layers-cosign.pub label=org.amethystora.layers ;;
+            ghcr.io/arsslensoft/amethystora-layer-apps) key=keys/amethystora-apps-cosign.pub label=org.amethystora.apps ;;
+            *) key=keys/ublue-os-cosign.pub label="" ;;
+            esac
+            if [[ -n "${label}" ]]; then
+              cosign verify --key "${key}" -a "org.amethystora.layer=${image##*/}:${tag}" "${image}@${digest}" > /dev/null
+              # A signature is good for ever: a tag someone points back at an older build must not take the image back with it
+              created='.Labels[$label] | fromjson | .created | numbers'
+              built="$(jq -er --arg label "${label}" "${created}" <<<"${inspect}")"
               if ! before="$(skopeo inspect --retry-times 3 --no-tags "docker://${image}@${pinned}" |
-                jq -er '.Labels["org.amethystora.layers"] | fromjson | .created | numbers')"; then
-                echo "::error title=Bump Base Images::the pinned set of layers, ${pinned}, cannot be read (deleted after 90 days, or withdrawn), so nothing says whether ${image}:${tag} is newer. Check it, and pin ${digest} in image-versions.yml by hand"
+                jq -er --arg label "${label}" "${created}")"; then
+                echo "::error title=Bump Base Images::the pinned ${image##*/}, ${pinned}, cannot be read (deleted after 90 days, or withdrawn), so nothing says whether ${image}:${tag} is newer. Check it, and pin ${digest} in image-versions.yml by hand"
                 exit 1
               fi
               if ((built <= before)); then
-                echo "::error title=Bump Base Images::${image}:${tag} is older than the set that is pinned"
+                echo "::error title=Bump Base Images::${image}:${tag} is older than the one that is pinned"
                 exit 1
               fi
             else
-              cosign verify --key keys/ublue-os-cosign.pub "${image}@${digest}" > /dev/null
+              cosign verify --key "${key}" "${image}@${digest}" > /dev/null
             fi
             sed -i "${line}s|${pinned}|${digest}|" image-versions.yml
             echo "- \`${image}:${tag}\`, built $(jq -r .Created <<<"${inspect}"): \`${pinned}\` to \`${digest}\`" >> CHANGES
@@ -109,6 +118,22 @@ jobs:
           git diff --exit-code image-versions.yml > /dev/null && exit 0
           git diff image-versions.yml
           echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.bump.outputs.changed == 'true'
+        with:
+          node-version: 26
+
+      # New apps may say something new: the translators' lists hold every message of the code the layer was built from. The
+      # check's other findings (a translation that no longer fits) are for the pull request's Lint to report
+      - name: Write the translators' lists from the apps' code
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          bash layers/apps-sources.sh
+          node build_files/shared/check-translations.js --write --po po system_files/shared ||
+            echo "::warning title=Bump Base Images::a translation does not fit the new apps: the pull request's Lint says which"
+          git diff --quiet -- po system_files || echo "- The translators' lists, from the apps' code" >> CHANGES
 
       - name: Open the pull request
         id: pr
@@ -127,7 +152,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "${BRANCH}"
-          { echo "${title}"; echo; cat BODY; } | git commit -q -F - image-versions.yml
+          { echo "${title}"; echo; cat BODY; } | git commit -q -F - -- image-versions.yml po/amethystora.pot \
+            'system_files/shared/usr/lib/amethystora-*/resources/app/locale/en.json'
           gh auth setup-git
           git push --force origin "${BRANCH}"
           # This repository's own branch: --head matches a fork's branch of the same name too, and that pull

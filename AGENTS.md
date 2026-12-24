@@ -34,8 +34,9 @@ This document provides essential information for coding agents working with the 
   - `shared/` - Every image: configurations, fonts, themes, the manual, the `ame` commands
   - `dx/` - `amethystora-dx` only, copied in by `build_files/shared/build-dx.sh`
   - `sealed/` - the sealed images only, copied in by `build_files/sealed/00-sealed.sh`
-- `apps/` - The Amethystora apps (Manual, Security, Updates, Notes, Logs, Backups, Control, Help): one Rust
-  program, a Cargo workspace built in the apps layer (see The Amethystora apps, Build layers); the same
+- `apps/` - Not here: the Amethystora apps (Manual, Security, Updates, Notes, Logs, Backups, Control, Help) are
+  [Amethystora-Apps](https://github.com/Arsslensoft/Amethystora-Apps)', and every path below that starts with `apps/` is
+  there. One Rust program, a Cargo workspace built as the apps layer (see The Amethystora apps, Build layers); the same
   workspace builds `amethystora-sensor`, the glass's native paint (`apps/glass`, see What keeps the shell quick) and the AI
   agent's tools (`agent-tools`, see Agentic features); the Vault is
   `apps/vault*`, seven crates (see The Vault)
@@ -200,15 +201,14 @@ The repository uses mandatory pre-commit validation:
 - `reusable-build.yml` - Core build logic for all image variants, and on the stable stream the sealed images (see Sealed images)
 - `generate-release.yml` - Generates release artifacts and changelogs
 - `build-iso.yml` - Builds the installer ISO of a stable image, `<image>-non-uefi.iso` (the only one that starts computers without UEFI), with bootc-image-builder and uploads it, with its checksum signed by cosign, to Cloudflare R2 (a Release asset is limited to 2 GiB). Both of its ISOs are built from one digest of the published image, resolved and checked against `cosign.pub` once (the `image` job), so that the image cannot change between the check and either build. The builders run privileged and hold no secret: each hands its ISO, as an artifact, to the `publish` job on a runner of its own, which works out the checksum again, signs and uploads, and only on main. `Stable Images` runs it after scheduled and dispatched builds for each of the six images, each upload replacing the last under the same name, and the workflow fails on any other image. bootc-image-builder picks the installer's packages by os-release `ID` and has no definition for `amethystora`, so the workflow runs its container by hand and writes Fedora's definition out under that name, with `generic-logos` and `generic-release` added so that the installer carries neither `fedora-logos` nor `fedora-release`; do not switch back to its GitHub action, which cannot. Its solver reads the image's repositories from `/etc/yum.repos.d` alone, where Fedora 45 keeps none (osbuild/image-builder#2704): `iso/builder-repos.py` patches it, inside the pinned builder, to read what the image's dnf5 reads, `repos.override.d` included, so the installer still comes from Fedora's repositories only, and fails on any other build of the solver. `iso/installer-packages.py` then lists the installer's packages from the builder's manifest for the ISO to carry beside `LICENSE` and `NOTICE`, and fails the workflow before the upload if one of Fedora's two is among them. Both kickstarts (`iso/iso.toml`, `iso/live/installer.ks`) switch the installed machine with `--enforce-container-sigpolicy`, which only rewrites the origin and needs no network, and both ISO builds fail on a switch without it. The live ISO's `%post` runs outside the chroot (`--nochroot`): after the `bootc` kickstart command, Anaconda gives the deployment neither the physical root at `/sysroot`, which the switch needs, nor SELinux's file system, without which its closing relabel changes nothing, so the script binds both, switches and relabels `/etc` and `/var` itself (never `/usr`, whose files are the ostree repository's). Anaconda's bootc path also hands bootc only the kernel arguments it collected before the image was on the disk, so the same script adds what its ostree path would: `rhgb quiet` and `vconsole.keymap=` from the keymap Anaconda wrote, without which an encrypted disk asks for its passphrase in text, on a US keyboard. Their `%post` runs under `set -e`, since Anaconda goes by its last exit status only, and on an NVIDIA image with Secure Boot on queues the image's certificates for the MOK manager (password `amethystora`), since the kernel refuses NVIDIA's driver until its key is enrolled and the image's kernel arguments turn off the display driver that would stand in. The builder is pinned by digest to its last build that reads definitions from a folder; its successor compiles them in, so moving to it means rewriting that step. Its second job, `live-iso`, builds the live ISO of the image, `<image>.iso` (`amethystora.iso` is https://download.amethystora.org/amethystora.iso): it builds `iso/live` `FROM` the checked digest with `podman build --cap-add sys_admin` (`iso/live/build.sh` pulls the offline copy by the same digest), and has Titanoboa (`ublue-os/titanoboa`, Apache-2.0, pinned to a commit of its main branch from the first that takes only an image) squash it into a UEFI-only ISO, then lists the live system's packages, fails on Fedora's logo or release package, adds `LICENSE`, `NOTICE` and the list, and hands it to `publish` as the installer job does. The offline copy goes into `/usr/lib/containers/storage`, which Fedora 45's containers-common lists as root's additional image store and podman 6 then refuses to write into (ublue-os/titanoboa#151): `build.sh` replaces that drop-in for the pull only, and fails unless the live session sees the image there read-only
-- `bump-base-images.yml` - Daily on main: resolves every tag in `image-versions.yml` to its digest, checks each against its maker's key (and that a set of layers is newer than the pinned one), and proposes the changed digests in one pull request from `automation/base-images`. Its pull requests start their checks only with a `BASE_BUMP_TOKEN` secret (a token with Contents and Pull requests write on this repository); `20-tests.sh` warns when the base is more than 10 days older than the build. It approves only its own commit: the pull request is the one from this repository's branch (never a fork's branch of the same name), and the approval and the merge both name the commit the run pushed. `image-versions.yml` is data: the workflow, `security-rebuild.yml` and the Justfile hold every value to its shape before using it (a digest is `sha256:` and 64 hex digits, an image is under `ghcr.io/ublue-os/`), `verify-container` takes its arguments from the environment, and the file holds nothing but `name`, `image`, `tag` and `digest` lines. Keep it so: the file has no code owner, so whatever a reader does with a value is done for anyone who gets a line merged (`test-ci-chain.sh` holds all of this)
+- `bump-base-images.yml` - Daily on main: resolves every tag in `image-versions.yml` to its digest, checks each against its maker's key (and that a set of layers, or the apps, is newer than the pinned one), writes the translators' lists from the apps' code, and proposes the changes in one pull request from `automation/base-images`. Its pull requests start their checks only with a `BASE_BUMP_TOKEN` secret (a token with Contents and Pull requests write on this repository); `20-tests.sh` warns when the base is more than 10 days older than the build. It approves only its own commit: the pull request is the one from this repository's branch (never a fork's branch of the same name), and the approval and the merge both name the commit the run pushed. `image-versions.yml` is data: the workflow, `security-rebuild.yml` and the Justfile hold every value to its shape before using it (a digest is `sha256:` and 64 hex digits, an image is under `ghcr.io/ublue-os/`), `verify-container` takes its arguments from the environment, and the file holds nothing but `name`, `image`, `tag` and `digest` lines. Keep it so: the file has no code owner, so whatever a reader does with a value is done for anyone who gets a line merged (`test-ci-chain.sh` holds all of this)
 - `security-rebuild.yml` - Daily on main, read-only but for the dispatch: compares the published stable image's source packages (its SBOM) with Fedora's security updates in Bodhi, and starts `Stable Images` when one was pushed after the published image's base was built and before the pinned base was. The kernel is left to the weekly build. Images carry `org.amethystora.base-created` for it
-- `checks.yml` - The quick checks the `main` ruleset requires of a pull request and a merge group: `Lint` (pre-commit and ShellCheck on the files the change touches, `just check`, `check-translations.js` and `check-manual.js` as `20-tests.sh` runs them, actionlint), `Title` (a Conventional Commits title, which squash-merging makes the commit's), `Dependencies` (`dependency-review-action`), `DCO` (every commit's `Signed-off-by:` its author's, `build_files/shared/check-dco.sh`; bots passed over), `Licences` (cargo-deny on the apps' crates: the licences, sources and bans of `apps/deny.toml`) and `Security` (zizmor's workflow findings that the base does not have, `build_files/shared/zizmor-new.mjs`; gitleaks on the change's commits, `.gitleaks.toml`; RustSec's advisories, blocking only when `apps/Cargo.lock` changes). Renaming a job means changing the ruleset with it. CodeQL scans the code and the workflows from `codeql.yml`, not the default setup (which is off: GitHub refuses a workflow's uploads while it is on), so that test code is left out: `.github/codeql/codeql-config.yml` ignores test folders and `.github/codeql/filter-tests.mjs` drops what is left in test code, Rust's `#[cfg(test)]` modules included, before the upload. CodeRabbit reviews each push (`.coderabbit.yaml`): it requests changes while a blocking finding or one of its pre-merge checks (licences and credits, tests with the change, security defaults) is open and approves once they are settled, and the ruleset has every review thread resolved
+- `checks.yml` - The quick checks the `main` ruleset requires of a pull request and a merge group: `Lint` (pre-commit and ShellCheck on the files the change touches, `just check`, `check-translations.js` and `check-manual.js` as `20-tests.sh` runs them, actionlint), `Title` (a Conventional Commits title, which squash-merging makes the commit's), `Dependencies` (`dependency-review-action`), `DCO` (every commit's `Signed-off-by:` its author's, `build_files/shared/check-dco.sh`; bots passed over) and `Security` (zizmor's workflow findings that the base does not have, `build_files/shared/zizmor-new.mjs`; gitleaks on the change's commits, `.gitleaks.toml`). Renaming a job means changing the ruleset with it. CodeQL scans the code and the workflows from `codeql.yml`, not the default setup (which is off: GitHub refuses a workflow's uploads while it is on), so that test code is left out: `.github/codeql/codeql-config.yml` ignores test folders and `.github/codeql/filter-tests.mjs` drops what is left in test code, Rust's `#[cfg(test)]` modules included, before the upload. CodeRabbit reviews each push (`.coderabbit.yaml`): it requests changes while a blocking finding or one of its pre-merge checks (licences and credits, tests with the change, security defaults) is open and approves once they are settled, and the ruleset has every review thread resolved
 - `lab.yml` - The VM lab on GitHub's runners: the smoke suites (`shards.json`) for every pull request, every suite for one labelled `lab` (from its next push; the long ones are `lab-long.yml`'s then) or by hand, none for Markdown alone or a merge group. One job builds the image, installs it onto the lab's disks and signs in, and the suites run in up to twelve lanes at once, each on a runner of its own, from what it handed them as artifacts; the job named Lab merges their results (`tests/vm/README.md`, On GitHub). No secret, throwaway keys, nothing published
 - `unit.yml` - Unit tests for every pull request and merge group: `Every test runs` (`tests/ci/run.sh --listed`: every
   `build_files/shared/test-*` is a line of `tests/ci/tests.txt`, so a new test is listed there with its kind and the
-  command 20-tests.sh runs it with), `JavaScript` (the `unit` lines under Node in the last published image with the
-  change's `system_files` laid over it, `tests/ci/in-image.sh`) and `Rust` (`AMETHYSTORA_LAYERS=apps`: the apps layer
-  built, which runs every crate's tests, or found on GHCR for the same files); the job named Unit sums them up
+  command 20-tests.sh runs it with) and `JavaScript` (the `unit` lines under Node in the last published image with the
+  change's `system_files` laid over it, `tests/ci/in-image.sh`); the crates' tests are Amethystora-Apps'; the job named Unit sums them up
 - `integration.yml` - The `integration` lines of `tests/ci/tests.txt` (each helper against stand-ins, as 20-tests.sh runs
   it) the same way, over four runners; the job named Integration sums them up. A helper that needs a package or program
   the change adds waits for the image that has it, and is held by 20-tests.sh meanwhile
@@ -764,10 +764,10 @@ from a child of the tool server named in it; a question nobody answered (lock, f
 ### The Amethystora apps
 
 The Manual, Security, Updates, Notes, Logs, Backups, Control and Help are one program, written in Rust with
-GTK 4 and libadwaita: the Cargo workspace in `apps/`, one crate for each app beside `common` (the
+GTK 4 and libadwaita: the Cargo workspace in `apps/` of Amethystora-Apps, one crate for each app beside `common` (the
 crate `amethystora-ui`, which they share) and `launcher`, which picks the app by the name it was started
-as. The apps layer builds it on the same pinned base with Fedora's Rust
-(`build_files/shared/build-apps.sh`), once every crate's tests pass, and `13-apps.sh` hard-links it to
+as. That repository builds it on Universal Blue's base with Fedora's Rust
+(its `build_files/build-apps.sh`), publishes it once every crate's tests pass, and `13-apps.sh` hard-links it to
 each app's own path, `/usr/lib/amethystora-<app>/amethystora-<app>`, which the `/usr/bin` launchers
 start. They were Electron windows of some 300 MB each until October 2026, and look as those did: keep
 the look when you change one.
@@ -800,16 +800,15 @@ the look when you change one.
 - An app keeps how it was left in `~/.local/state/amethystora/<app>.json`.
   `user-setup.hooks.d/20-retire-electron-profiles.sh` takes away the Chromium profiles the Electron
   windows kept in `~/.config/amethystora-<app>`.
-- `apps/Cargo.lock` pins every crate by checksum. Renovate's cargo manager bumps them, gtk-rs and ICU4X
-  each as one group. The licences of the crates built into the program ship in
+- `apps/Cargo.lock` pins every crate by checksum, which Renovate bumps there. The licences of the crates built into the program ship in
   `/usr/share/licenses/amethystora-apps/crates`, beside `CRATES`, their list, and `build-apps.sh` fails
   on a crate without a licence file of its own.
 - The apps layer has Node as well, with its own libraries and whole ICU data, which runs `20-tests.sh`'s checks
   written in JavaScript (`check-manual.js`, `check-translations.js`) from where the layer is mounted, `/apps-stage`,
   and Notes' compatibility tests: the image carries no Node. The tests that compare the apps with `system_files`
-  (Control's contrast, two of the Vault's) read the files `layers/apps.Containerfile` copies, through
-  `AMETHYSTORA_ROOT`: a test that reads another file needs a COPY line there, or it fails there and nowhere else. A test
-  that skips instead passes for ever with nothing looked at.
+  (Control's contrast, two of the Vault's) read them through `AMETHYSTORA_ROOT`: a test that reads another file needs a line
+  in Amethystora-Apps' `layers/contract-files`, and a new one a line in its `layers/contract.tsv`, which is what makes every
+  image build run it again (Build layers).
 - The VM lab drives a window as a person would, through its accessibility tree
   (`tests/vm/suites/atspi.py`).
 
@@ -3213,7 +3212,7 @@ see Build layers.
 - Every third-party repository's signing key is pinned by fingerprint: `pin_repo_key` (`copr-helpers.sh`, with the Copr projects' fingerprints in its table) fetches the key a repository file names, refuses any other, keeps it in `/etc/pki/rpm-gpg` and points the file at that copy, so that dnf never takes a key from the server; `20-tests.sh` fails on a pinned repository that still names one. A new repository or Copr project gets its fingerprint there
 - RPM Fusion's release packages come from volunteer mirrors, and dnf checks no signature on a package given as a file or URL: `rpmfusion_release_install` takes RPM Fusion's keys from Fedora's signed `distribution-gpg-keys` and installs the release packages only with a valid signature
 - Downloads outside a package manager are pinned by SHA-256 in the script that fetches them (Starship, Sweet, the
-  themes' fonts from Google Fonts at one commit in `09-fonts.sh`), the apps' crates by `apps/Cargo.lock`'s checksums, the agent's embedding model by its revision and SHA-256 in `model.sh` (fetched once into the `amethystora-model` layer on GHCR) (its licences in `usr/share/licenses/potion-base-8M`, named in `NOTICE`), and Flathub is added from the base image's own `flathub.flatpakrepo` after its key is checked
+  themes' fonts from Google Fonts at one commit in `09-fonts.sh`), the apps' crates by `Cargo.lock`'s checksums and the agent's embedding model by its revision and SHA-256, both in Amethystora-Apps (the model's licences in `usr/share/licenses/potion-base-8M`, named in `NOTICE`), and Flathub is added from the base image's own `flathub.flatpakrepo` after its key is checked
 
 ### Licences and trademarks
 
@@ -3290,7 +3289,7 @@ resolve to the same major version, so anything version-dependent must key off
 the value this recipe returns rather than off the stream name.
 
 ### Build layers
-A commit rebuilds only what it changed: what the image is built on is images of their own, in two kinds.
+A commit rebuilds the image alone: what it is built on is images of their own, which two other repositories publish.
 
 **Built in [Amethystora-Layers](https://github.com/Arsslensoft/Amethystora-Layers)**, every day and on every change there,
 and pulled here by digest: the packages layer of each flavor (Universal Blue's base, the kernel and its modules, the
@@ -3314,27 +3313,31 @@ packages), dx's on top of it, and the assets (fonts, the GTK theme, emoji lists,
   (`scripts/plan.sh > /tmp/plan.json`, `sudo scripts/build.sh /tmp/plan.json assets main`), then here
   `sudo AMETHYSTORA_LAYERS_PLAN=/tmp/plan.json just build amethystora latest main`.
 
-**Built here**, each tagged by a key over what it is made of (its Containerfile in `layers/`, every file its `COPY` lines
-name and the values `layers/lib.sh` gives beside it):
+**Built in [Amethystora-Apps](https://github.com/Arsslensoft/Amethystora-Apps)**, whenever the apps change there and every
+Monday: `amethystora-layer-apps`, one layer for every image, which `image-versions.yml` pins by its own digest and
+`layers_apps` checks against `keys/amethystora-apps-cosign.pub`. The build mounts it at `/apps-stage`:
 
-| Layer | Made by | Key, besides its files |
-|---|---|---|
-| `amethystora-model` | the agent's embedding model, downloaded once a revision | nothing |
-| `amethystora-cargo` | the crates from crates.io, compiled | `Cargo.lock`, every `Cargo.toml`, ISO week |
-| `amethystora-apps` | `build-apps.sh`: `/out`, and Node with its own libraries, on scratch | base digest |
+| Folder | What it is |
+|---|---|
+| `out/` | the programs, the agent's model and the crates' licences, which `13-apps.sh` installs |
+| `usr/` | Node with its own libraries, which `20-tests.sh` runs its JavaScript checks on |
+| `apps/` | the sources the programs were built from, which the `ctx` stage puts at `/ctx/apps` for the image's tests |
+| `contract/` | the crates' tests that compare the apps with `system_files`, which `20-tests.sh` runs against this commit's files |
 
-- **Finding one of these** (`layers/lib.sh`): `localhost/<name>:<tag>`, else `ghcr.io/arsslensoft/<name>:<tag>` checked
-  with cosign against `cosign.pub` and pulled by digest, else built. The signature must carry the annotation
-  `org.amethystora.layer=<name>:<tag>` (`push-layers` signs with it, `layer_find` verifies with `-a`), so that a digest
-  Amethystora signed for another layer or tag, which anyone who can write the package could point a tag at, is built
-  here instead. `AMETHYSTORA_LAYERS` is `apps` (cargo, model, apps) or `fetch` (pull, build nothing), and stops after
-  them; unset, the build finds or builds what the image needs and goes on. Every layer built is listed in
-  `/tmp/amethystora-layers-built`. After an image builds, the older tags of the layers it used are untagged, so that a
-  prune reclaims them.
-- **In CI** (`reusable-build.yml`): where `PUBLISH` holds, `layers (apps)` builds the apps layer when it is new, and
-  `.github/actions/push-layers` pushes, signs and verifies it; each image job pulls every layer in `Fetch layers` (a login,
-  no build) before its build step, which has no token and no key. Pull requests build an apps layer they do not find on
-  GHCR and publish nothing. `clean.yml` deletes old layers.
+- **`apps/` is not in this repository.** Outside an image build, `layers/apps-sources.sh` fetches it at the pinned layer's
+  commit (the Lint, Unit and Integration workflows do, and `check-translations.js` needs it on your machine), and git ignores it. To
+  work on both repositories at once, make it a link to a checkout: `ln -s ../Amethystora-Apps/apps apps`.
+- **A change that needs both** (a justfile and the never list, the watcher's files and the Vault's): the image build here
+  fails on `contract/` until both sides have it. Open the pull request here first, name its commit in Amethystora-Apps'
+  `versions.yml` with the change to the apps, merge that, then pin the layer it publishes here. To try it before that, make
+  the layer there (its README) and build with `sudo AMETHYSTORA_APPS_LAYER=localhost/amethystora-layer-apps:VERSION just build`.
+- **The translators' lists stay here**, since they also hold the launchers' and the manual's words. `bump-base-images.yml`
+  writes them from the new apps' code when it pins a layer, and Lint holds them to it.
+- A layer that is published is one whose tests all passed: there, the tests and the programs build at the same time, and
+  the layer is made of both.
+- **In CI** (`reusable-build.yml`): where `PUBLISH` holds, each image job pulls every layer in `Fetch layers` (a login) before
+  its build step, which has no token and no key (`AMETHYSTORA_LAYERS=fetch` pulls and stops). After an image builds, the
+  older tags of the layers it used are untagged, so that a prune reclaims them.
 - **Order.** `system_files` is copied over the packages now (`build.sh`), not under them: ours win over a package's
   file of the same path, and a package's file triggers never see ours, so `build.sh` and its scripts run what they
   need themselves (schemas, icon and font caches, the MIME and launcher databases). dx's packages install before
@@ -3348,14 +3351,12 @@ name and the values `layers/lib.sh` gives beside it):
   they were when `system_files` came first: without them every package's system user and group number shifts, and a
   machine installed earlier keeps its own `/etc/group`, so a file such as dx's `dumpcap` would belong to another group
   there. A new sysusers file in `system_files` goes there too (Amethystora-Layers' `kernel.Containerfile`), or numbers move.
-- **The push** (`.github/actions/push-layers`) reads its list on descriptor 3: cosign reads the key's password from
-  standard input when there is no terminal.
 
 ### Containerfile Multi-Stage Build
 The `Containerfile` is the image's own build, once per commit, on the layers `layers/lib.sh` found:
 
 1. **Stage `brew`** and **`ctx`** (FROM scratch): the build context (system_files with brew's files under it,
-   build_files, branding fonts, `po/`, `apps/` for `20-tests.sh`)
+   build_files, branding fonts, `po/`, and the apps layer's `apps/` for `20-tests.sh`)
 2. **Stages `apps` and `assets`**: the apps and assets layers (`APPS_IMAGE`, `ASSETS_IMAGE`), mounted at
    `/apps-stage` and `/assets`: `13-apps.sh` installs from `/apps-stage/out`, `20-tests.sh` runs its Node, and
    `build.sh` copies `/assets/out` in. Neither Rust, Node nor ImageMagick reaches the image
@@ -3369,7 +3370,6 @@ The `Containerfile` is the image's own build, once per commit, on the layers `la
 - `PACKAGES_IMAGE`, `APPS_IMAGE`, `ASSETS_IMAGE` - The layers the image builds on (see Build layers)
 - `BASE_IMAGE_CREATED` - When the base image was built (seconds since the epoch), which `00-image-info.sh` writes into `image-info.json` as `base-created` for the report's image-age check
 - `BASE_IMAGE_NAME` - Upstream base (silverblue/kinoite)
-- `BASE_IMAGE_SHA` - The apps layer's: digest of the base image, the one the pinned layers were built on
 - `FEDORA_MAJOR_VERSION` - The pinned layers'
 - `IMAGE_NAME` - Target image name (amethystora/amethystora-dx)
 - `KERNEL` - The kernel release of the pinned layers
@@ -3439,7 +3439,7 @@ In the image (`build.sh`):
 9. `11-gtk-theme.sh` - Installs the Amethystora GTK theme: EliverLara's Sweet, with every cool colour in it rotated onto the amethyst palette by `build_files/shared/recolor.py` (its stylesheets and drawings) and ImageMagick (the bitmaps named in the script, where the build fails on any still drawn in a cool colour: `recolor.py --check-bitmaps`). It ships under Amethystora's own name because the palette is no longer Sweet's. Only the `amethystora` and `amethystora-light` themes name it in their `gtk.theme`, for GTK 3; the rest stay on adw-gtk3. libadwaita ignores `gtk-theme` and a Flatpak cannot see `/usr/share/themes` at all, so the theme reaches them through `theme-set.hooks.d/20-gtk-apps.sh`: it mirrors the active theme into `~/.themes`, which `/etc/flatpak/overrides/global` grants every sandbox read-only, and writes the `~/.config/gtk-4.0/gtk.css` with the palette layer (see Colours in applications)
 10. `12-login-screen.sh` - Patches the login screen background into GNOME Shell's own stylesheet. GNOME reads it from the `#lockDialogGroup` rule inside `gnome-shell-theme.gresource` and from nowhere else, so the bundle is unpacked, the rule appended and the bundle rebuilt. The picture is the default dark theme's wallpaper (Facets), drawn smaller by `branding/generate.mjs`. The boot splash before it is the mark alone on plain black: a picture over the whole screen made every frame of it slow
 11. `12-tour.sh` - Swaps the picture on GNOME Tour's first page, which Fedora builds with Fedora's logo on it, for Amethystora's, in the resource bundle the Tour reads its pictures from (`/usr/share/gnome-tour/resources.gresource`), unpacked and rebuilt as `12-login-screen.sh` does. The picture is the boot splash at the top of its glow, drawn by `branding/generate.mjs` into `/usr/share/amethystora/tour/welcome.svg`
-12. `13-apps.sh` - Installs the Amethystora apps (the Manual, `Super+F1`; Security; Updates; Notes; Logs; Backups; Control; Help): the one program the Containerfile's `apps` stage built from `apps/` (`build_files/shared/build-apps.sh`, see The Amethystora apps), hard-linked to each app's own path in `/usr/lib/amethystora-<app>`, Quicksand for the wordmark from `branding/fonts`, which the `ctx` stage copies in, and the licences of the crates built into it. It also writes the apps' launchers in the languages the apps are translated into (`translate-desktop.py`). Each app's translations stay in `system_files/shared/usr/lib/amethystora-<app>/resources/app/locale`
+12. `13-apps.sh` - Installs the Amethystora apps (the Manual, `Super+F1`; Security; Updates; Notes; Logs; Backups; Control; Help): the one program of the apps layer (see The Amethystora apps), hard-linked to each app's own path in `/usr/lib/amethystora-<app>`, Quicksand for the wordmark from `branding/fonts`, which the `ctx` stage copies in, and the licences of the crates built into it. It also writes the apps' launchers in the languages the apps are translated into (`translate-desktop.py`). Each app's translations stay in `system_files/shared/usr/lib/amethystora-<app>/resources/app/locale`
 13. `14-security.sh` - What Amethystora Security reports on, beside its window: derives network protection's Suricata configuration (`/usr/share/amethystora/ips/suricata.yaml`) from the one the suricata package ships, with `build_files/shared/ips-config.py`, so that it fits Suricata 7 and 8 alike, and compiles `po/*.po`, the report's and the app permissions' translations, into `/usr/share/locale/<language>/LC_MESSAGES/amethystora.mo` with `msgfmt --check`
 14. `07-debrand.sh` - Renames every remaining Universal Blue file, command, service and reference to Amethystora (logic in `build_files/shared/debrand.py`; `20-tests.sh` fails the build if any is left). Licence files, copyright lines and the comments that credit an author keep upstream's names
 15. `08-hardening.sh` - Signature-verified updates, firewall default zone, account lockout, Parental Controls' allowed hours at the text consoles and over SSH (see Logins), kernel lockdown, and the sudo PATH that `ublue-os/main` leaves open. The polkit and udev fixes are made in the files themselves (`org.amethystora.privileged.user.setup.policy`; `50-zsa.rules`, `60-arduino-mbed.rules`, `88-neutron_hifi_dac.rules` and `92-viia.rules`, which give their devices to the user at the seat with `uaccess` instead of to every account: a keyboard's hidraw device carries every key typed on it (`71-amethystora-keyboard-interfaces.rules` takes the grant back, for ZSA, Wooting and V-USB/Teensy keyboards, from every hidraw node whose report descriptor is not vendor-defined only, as `amethystora-hid-vendor-only` reads it, so that the keyboard interfaces, NKRO included, lose it and the configuration ones keep it; their USB device nodes, which usbfs would let an app read the keys from, are given only to the bootloaders in `50-zsa.rules`: Teensy's HalfKay, STM32's DFU and a ZSA device with a DFU interface; `72-amethystora-keyboards-not-shared.rules`, which has to sort after the game controller files, does the same for every vendor: a hidraw node whose descriptor declares a keyboard or keypad (or cannot be read), a keyboard's input nodes and the USB device node of a boot keyboard among HID interfaces only lose `uaccess`, security keys and joysticks excepted, and an owner's own rule for a keyboard goes in `72-zz-keyboard.rules`; `08-hardening.sh` takes OpenRGB's lines for every i2c bus and `/dev/port` out of `60-openrgb.rules`, failing the build if they changed, and `test-hid-keyboards.sh` holds all of it), and `20-tests.sh` fails on a rule the image adds that gives a hidraw device or a vendor's devices to everyone). Lockdown is skipped on the NVIDIA images, whose driver is an akmods build signed with the machine owner key: forcing lockdown on a machine with Secure Boot off would leave it without a graphics driver. With Secure Boot on, Fedora's kernel locks itself down whatever the arguments say (`20-tests.sh` checks its config), so the argument only matters without; `ame security lockdown` adds or takes it off per machine. It takes setuid root off what a desktop never runs (`chfn`, `chage`, `gpasswd`, `newgrp`, `ksu`, `mount.davfs`, `pam_timestamp_check` and, without the `lxc` package, `lxc-user-nic`) and the file capabilities off `suexec`, masks systemd's SSH-over-vsock generator in `/etc` (`ame security ssh-settings off` unmasks it) and sets BlueZ's privacy and 30-second visibility in its own `main.conf`, which reads no drop-ins (`ame security bluetooth-privacy`). The settings that are plain files live in `system_files/shared` (`usr/lib/sysctl.d`, `usr/lib/modprobe.d`, `usr/lib/bootc/kargs.d`, `etc/ssh/sshd_config.d`, `etc/security/faillock.conf`, `etc/flatpak/overrides/global`, `etc/audit/rules.d`)

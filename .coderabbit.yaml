@@ -28,7 +28,6 @@ reviews:
     - "!system_files/shared/usr/share/amethystora/manual/*/**"
     - "!system_files/shared/usr/share/icons/**"
     - "!**/*.png"
-    - "!apps/Cargo.lock"
   pre_merge_checks:
     # The author cannot set a failing check aside
     override_requested_reviewers_only: true
@@ -45,8 +44,7 @@ reviews:
         instructions: >-
           Fail if the pull request adds a file, font, picture, sound, data set or code taken from another project and
           does not both name it in NOTICE and ship its licence under system_files/shared/usr/share/licenses/<project>/.
-          Fail if it adds a Rust crate under a licence apps/deny.toml does not allow without adding the licence there
-          with the reason. Fail if it adds another maker's logo or trademark to the image, the icon packs or the
+          Fail if it adds another maker's logo or trademark to the image, the icon packs or the
           branding, or installs fedora-logos or fedora-release. Fail if it removes or rewrites a copyright line, a
           licence text or a comment that credits an author (# Written by, # Modified by, # Source:). Fail if it ships
           Firefox changed beyond what AGENTS.md's The browser allows. Pass otherwise, and when nothing comes from
@@ -57,8 +55,8 @@ reviews:
           Pass when the pull request changes only documentation, translations, comments, CI configuration or pinned
           dependency versions. Otherwise pass only when each new or changed behaviour (a feature, a command, a
           switch, a default, a fixed bug) comes with a check that would fail without it: a VM suite in
-          tests/vm/suites, a check in build_files/shared (test-*.sh, *.mjs) run by 20-tests.sh, or a Rust test in
-          apps. Fail when it deletes, skips or weakens an existing check, or makes one pass by changing what it
+          tests/vm/suites, a check in build_files/shared (test-*.sh, *.mjs) run by 20-tests.sh. A new
+          pinned digest of the apps or the layers was tested where it was built. Fail when it deletes, skips or weakens an existing check, or makes one pass by changing what it
           expects, without saying why in the description.
       - name: Security defaults
         mode: error
@@ -70,8 +68,7 @@ reviews:
           a device to every account or a group, sudoers, a new setuid or file capability); gives a workflow job a
           secret, a write permission or the release environment it does not need, or interpolates `${{ }}` into a
           run block; adds a package repository without pinning its key by fingerprint; or downloads anything outside
-          a package manager without pinning its SHA-256. Fail if it lets the AI agent's tools do something
-          apps/agent-tools/src/never.rs refuses. Fail if it names the duress feature anywhere the agents read. Pass
+          a package manager without pinning its SHA-256. Fail if it names the duress feature anywhere the agents read. Pass
           otherwise.
       - name: Documentation kept accurate
         mode: warning
