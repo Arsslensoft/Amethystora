@@ -344,6 +344,8 @@ check "the snapshots are measured" "${SETTINGS}" sizes on
 wait_for 300 sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.sizes.state == \"ready\"'" >/dev/null
 check "each snapshot's size, and all of them" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '(.sizes.total | type) == \"number\" and (.snapshots | length > 0) and all(.snapshots[]; (.exclusive | type) == \"number\")'"
 S_SIZED="$(snapshot)"
+# btrfs counts again once it has joined the group
+wait_for 300 sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.sizes.state == \"ready\"'" >/dev/null
 check "a snapshot taken then is measured too" sh -c "runuser -u '${TEST_USER}' -- '${SETTINGS}' show --json | jq -e '.snapshots[] | select(.id == \"${S_SIZED}\") | (.exclusive | type) == \"number\"'"
 check "not measured any more" "${SETTINGS}" sizes off
 check "and quota groups are off again" sh -c "! btrfs qgroup show /var/home >/dev/null 2>&1"

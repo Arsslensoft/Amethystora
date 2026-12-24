@@ -445,6 +445,8 @@ settings show --json | jq -e --arg id "${S##*/}" '.sizes == {state: "ready", on:
     (.snapshots[] | select(.id == $id) | .exclusive == 4096)' >/dev/null || fail "sizes when measured: $(settings show --json)"
 take
 grep -qx 1/100 "${T}/sys/joined" || fail "a new snapshot did not join the group"
+# btrfs marks its numbers wrong when one joins, and counts again only when asked to
+[[ "$(tail -n 1 "${T}/sys/log")" == "quota rescan "* ]] || fail "btrfs was not asked to count again: $(cat "${T}/sys/log")"
 echo squota >"${T}/sys/qgroups/mode"
 settings show --json | jq -e '.sizes.state == "simple" and .sizes.total == null' >/dev/null || fail "sizes with simple quotas: $(settings show --json)"
 rm -f "${T}/sys/qgroups/mode"

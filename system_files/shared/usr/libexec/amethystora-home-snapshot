@@ -486,4 +486,7 @@ fi
 
 # The quota groups of the snapshots deleted, while they are measured
 [[ -z "${group:-}" ]] || btrfs qgroup clear-stale "${HOMES}" >/dev/null 2>&1 || true
+# A snapshot that joins the group leaves btrfs's numbers marked wrong until it has counted again, which it never starts by
+# itself: every size would say "being measured" from then on. Counted in the background, after what was deleted
+[[ -z "${group:-}" ]] || btrfs quota rescan "${HOMES}" >/dev/null 2>&1 || true
 exit 0
