@@ -47,7 +47,8 @@ Read the `amethystora` skill too: it says what may be changed on this system and
      `journalctl -b -u <unit>` or `journalctl --user -b -u <unit>`.
    - Otherwise: `systemctl --failed`, `systemctl --user --failed`, `journalctl -b -p err --no-pager`.
      A freeze or a sudden reboot shows in the previous boot: `journalctl --list-boots`, then
-     `journalctl -b -1 -p warning -n 200 --no-pager`.
+     `journalctl -b -1 -p warning -n 200 --no-pager`. For a freeze, `journalctl --user -b -1 -u amethystora-freeze-guard.service`
+     names what took the memory and was paused. An app that stands still now may be paused: `ame system freeze-guard`.
 2. **Find what owns it.** `rpm -qf <binary>` for the image. A path under `/app` or a
    `flatpak-*.scope` is a Flatpak: `flatpak info <app-id>`. Under `/home/linuxbrew` it is Homebrew.
 3. **Check whether an update caused it.** `rpm-ostree status` shows the booted and previous

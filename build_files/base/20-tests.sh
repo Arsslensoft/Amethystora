@@ -2768,6 +2768,20 @@ grep -qF 'ENV{rootflags}!="*degraded*", GOTO' /usr/lib/dracut/modules.d/90amethy
 grep -q "/usr/libexec/amethystora-raid root-luks" /usr/share/amethystora/just/security.just
 grep -q "/usr/libexec/amethystora-raid root-luks" /usr/libexec/amethystora-security-status
 grep -q "Open Control" /usr/libexec/amethystora-raid
+# The freeze guard: on for every account, in the desktop's own slice, with no setting that would put it in a user namespace (the
+# account's control groups are not its own there), resuming what it paused however it ends, and not at the login screen; the
+# rescue key is GNOME's no longer; and of the kernel's rescue keys only S, U and B: the others weaken a locked screen
+FREEZE_GUARD=/usr/lib/systemd/user/amethystora-freeze-guard.service
+test -x /usr/libexec/amethystora-freeze-guard
+test -L /etc/systemd/user/graphical-session.target.wants/amethystora-freeze-guard.service
+grep -qx 'Slice=session.slice' "${FREEZE_GUARD}"
+grep -qx 'ExecStopPost=/usr/libexec/amethystora-freeze-guard thaw' "${FREEZE_GUARD}"
+grep -q '^ExecCondition=.*|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac' "${FREEZE_GUARD}"
+grep -qE '^(Protect[A-Za-z]*|Private[A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|CapabilityBoundingSet)=' "${FREEZE_GUARD}" && false
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.wm.keybindings cycle-panels-backward)" == "@as []" ]]
+[[ "$(sed -n 's/^kernel.sysrq = //p' /usr/lib/sysctl.d/60-amethystora-rescue.conf)" == 176 ]]
+# The last file by name wins, wherever it is
+[[ "$(grep -rlE '^ *kernel[./]sysrq' /usr/lib/sysctl.d /etc/sysctl.d /etc/sysctl.conf 2>/dev/null | sed 's|.*/||' | sort | tail -n 1)" == 60-amethystora-rescue.conf ]]
 # A machine started from an older version than its default one is told so at login, and System Updates
 # offers to keep it or to restart into the newest
 test -x /usr/libexec/amethystora-update-alert

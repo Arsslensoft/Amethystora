@@ -135,3 +135,7 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+my computer freezes completely when it is busy, how do I unfreeze it	manual/common-problems#the-computer-freezes*|playbook/slow-machine#*
+an app stands still and a notification says it is paused	knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|manual/common-problems#the-computer-freezes*|playbook/slow-machine#*|playbook/app-wont-start#*
+which SysRq keys restart a frozen computer	knowledge/by-design#only-some-sysrq-keys-work|manual/common-problems#when-not-even-the-rescue-key-answers|manual/common-problems#the-computer-freezes*
+pause or resume a program that takes all of the memory	ame/system/freeze-guard|control/freeze-guard|manual/common-problems#the-computer-freezes*|knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|playbook/slow-machine#*

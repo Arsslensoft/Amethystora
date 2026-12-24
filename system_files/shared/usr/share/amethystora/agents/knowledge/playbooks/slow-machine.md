@@ -2,10 +2,11 @@
 
 ## Symptom
 The machine is very slow: windows lag, fans spin, the desktop stutters, apps take long to open, or it
-slows down at certain times (an hour after start, at night, once a week).
+slows down at certain times (an hour after start, at night, once a week). Or it froze, or one app stands still and a
+notification says that it is paused.
 
 ## Look
-- `state overview`: memory and swap, free disk space, failed units.
+- `state overview`: memory and swap, what the freeze guard paused, free disk space, failed units.
 - `ame system start-times`: how long each start took by date (administrators only); `ame system start-times why` when it got slower: what changed.
 - `state security-settings`: the detection profile and every switch, and the enforced ones changed.
 - `state security`: the `stricter` check names stricter settings that are on.
@@ -32,7 +33,9 @@ slows down at certain times (an hour after start, at night, once a week).
    `amethystora-integrity.service` (its first check reads every app), `flatpak-preinstall.service` on a
    new machine. Tell: one of them active now.
 5. **Memory.** zram swap fills and memory pressure rises; `amethystora-zram-recompress.timer` repacks
-   hourly on mains power. Tell: `free -h`, `zramctl`, the memory pressure line.
+   hourly on mains power. Before the desktop stops answering, the freeze guard pauses the program that takes the most.
+   Tell: `free -h`, `zramctl`, the memory pressure line, `ame system freeze-guard` (what is paused now), `logs` with user_unit
+   `amethystora-freeze-guard.service` (what was; boot `-1` after a restart).
 6. **Stricter kernel arguments** (`init_on_free=1`, `iommu.strict=1`), turned on with
    `ame security kernel-args`. Tell: the `stricter` check.
 7. **Heat or the power mode.** Tell: `sensors`, `journalctl -k -b -g 'throttl|temperature'`, Power
@@ -57,7 +60,9 @@ slows down at certain times (an hour after start, at night, once a week).
    stop. A kernel that will not run the sensor: `ame report`.
 4. Wait for it to finish; uupd itself skips a run while the machine is busy or on low battery.
 5. `change` the Control entry `zram` to `fast` (no hourly repacking, more memory used) (root) (restart).
-   Close what holds memory. Do not raise `vm.swappiness` or change `vm.page-cluster` or the watermarks
+   Close what holds memory. A paused program keeps its own: once there is room, its notification's Resume or
+   `ame system freeze-guard resume` lets it go on. Force quit loses what was not saved, so it is the user's to press, and so is
+   `Ctrl+Alt+Shift+Esc`, the rescue key (`ame system freeze-guard now`): the tools refuse it. Do not raise `vm.swappiness` or change `vm.page-cluster` or the watermarks
    for zram: measured on this image, swappiness 180 made the desktop slower and none of them helped.
 6. The user may run `ame security kernel-args init_on_free=1 off` (or `iommu.strict=1`) (root)
    (restart).
@@ -78,7 +83,7 @@ slows down at certain times (an hour after start, at night, once a week).
 - `systemd-cgtop` and the pressure files again; `state overview` for memory.
 - `state security-settings` shows the profile chosen; `state settings` the scheduler and zram.
 - `/sys/devices/system/clocksource/clocksource0/current_clocksource` says `tsc`.
-- `state health` no longer points to this playbook.
+- `state health` no longer points to this playbook; `ame system freeze-guard` says that nothing is paused.
 
 ## Undo
 - `ame security profile` with the profile it had, or each switch back with the same command (root).

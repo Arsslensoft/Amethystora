@@ -138,6 +138,7 @@ The same from a terminal: `amethystora-theme list`, `amethystora-theme set <name
 | `Super+Shift+Space` | Next keyboard layout, when you have more than one |
 | `Super+Escape` | Take the keyboard back from an app that grabbed it, such as a virtual machine |
 | `Super+Ctrl+Shift+Esc` | Force quit: the running apps with what each uses, and end the one that hangs |
+| `Ctrl+Alt+Shift+Esc` | The rescue key, when the computer freezes: pause the program that holds it up; again, force quit the one that keeps the memory (see [The computer freezes](manual/common-problems.md#the-computer-freezes)) |
 
 In every Amethystora app (Security, Updates, Logs, Notes, Backups, Control and this manual), `Ctrl+=`,
 `Ctrl+-` and `Ctrl+0` change the size of everything in the window, and in all but this manual `Ctrl+R`
