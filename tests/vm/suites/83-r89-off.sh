@@ -26,18 +26,24 @@ HERE="$(dirname "$(readlink -f "$0")")"
 WORK=/run/vmlab-83
 UI="Main.extensionManager.lookup('${UUID}').stateObj.modules"
 P="${UI}.get('pill')"
-# What the lab's own commands are, which every picture shows alike and none belongs to an idea
-PROBES='^(ps|sort|uniq|awk|sed|cat|grep|busctl|gdbus|gsettings|runuser|env|bash|sh|jq|systemctl|journalctl|dconf|dconf-service|sleep|timeout|xargs|find|head|tr|wc|comm|diff|python3)$'
+# What the lab's own commands are, which every picture shows alike and none belongs to an idea, and GNOME's image loaders
+# (glycin, each in a bwrap), which come and go with every picture the desktop draws
+PROBES='^(ps|sort|uniq|awk|sed|cat|grep|busctl|gdbus|gsettings|runuser|env|bash|sh|jq|systemctl|journalctl|dconf|dconf-service|sleep|timeout|xargs|find|head|tr|wc|comm|diff|python3|bwrap|glycin-[a-z-]*)$'
 SETTLE="${R89_OFF_SETTLE:-3}"
 
 ev() {
-    local out
-    out="$(user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" 2>/dev/null)" || return 1
-    [[ "${out}" == "(true, '"* ]] || return 1
-    out="${out#\(true, \'}"
-    out="${out%\'\)}"
-    [[ "${out}" == \"*\" ]] && out="${out:1:-1}"
-    printf '%s\n' "${out//\\\"/\"}"
+    # The answer is read as GLib writes it: a quote or an apostrophe in the shell's words (a notification's name) is escaped twice
+    user_bus gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.gnome.Shell.Eval "$1" 2>/dev/null |
+        python3 -c 'import json, sys
+from gi.repository import GLib
+done, answer = GLib.Variant.parse(None, sys.stdin.read().strip() or "(false, \"\")", None, None)
+if not done:
+    sys.exit(1)
+try:
+    answer = json.loads(answer)
+except ValueError:
+    pass
+print(answer if isinstance(answer, str) else json.dumps(answer))' 2>/dev/null
 }
 pst() { ev "JSON.stringify(${P}.state())" | jq -r "$1" 2>/dev/null; }
 
@@ -137,6 +143,19 @@ difference() {
     }
 }
 
+# What is left behind: of a difference, not a process or a bus name that has gone since (an app's search provider ends by
+# itself), nor a process there are fewer of, nor dconf's name, which the gsettings of this suite wakes
+left_behind() {
+    awk '{ split(substr($0, 3), part, "|"); kind = part[1]; name = kind "|" part[2]; line[NR] = $0; sign[NR] = substr($0, 1, 1); key[NR] = name; of[NR] = kind; n[NR] = part[3] }
+        sign[NR] == "-" && (kind == "process" || kind == "bus") { before[name] = part[3] }
+        END { for (i = 1; i <= NR; i++) {
+            if (key[i] == "bus|ca.desrt.dconf") continue
+            if (sign[i] == "-" && (of[i] == "process" || of[i] == "bus")) continue
+            if (sign[i] == "+" && of[i] == "process" && (key[i] in before) && n[i] + 0 <= before[key[i]] + 0) continue
+            if (sign[i] == "+" && of[i] == "bus" && n[i] == "activatable" && before[key[i]] == "owned") continue
+            print line[i] } }'
+}
+
 # --- Every key off, a session started afresh ----------------------------------------------------------------------------------
 for i in "${!KEYS[@]}"; do set_key "${i}" off; done
 loginctl unlock-sessions
@@ -168,7 +187,7 @@ fi
 helpers="$(ps -u "${TEST_USER}" -o args= --no-headers | grep -E '(^|/)(smbd|avahi-publish)( |$)|amethystora-(move-in-share|share|record|dictionary)' || true)"
 [[ -z "${helpers}" ]] && ok "no helper of an idea runs with the keys off" || not_ok "a helper of an idea runs with the keys off" "${helpers}"
 # The share sheet (R9-05) is an object the shell exports at /org/amethystora/UI/Share only while it is on, never a bus name of its own
-if user_bus gdbus introspect --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Share 2>/dev/null | grep -q 'org.amethystora.UI.Share'; then
+if user_bus gdbus introspect --session --dest org.gnome.Shell --object-path /org/amethystora/UI/Share 2>/dev/null | grep -qF 'interface org.amethystora.UI.Share'; then
     not_ok "the shell exports the share sheet's object with the keys off"
 else
     ok "the shell exports no object for the share sheet with the keys off"
@@ -208,12 +227,12 @@ for i in "${!KEYS[@]}"; do
         live) [[ "$(ev "!!${UI}.get('setuplive')?._monitor")" == false ]] && ok "${name}: off again, nothing watches the setup file" || not_ok "${name}: off again, the setup file is still watched" ;;
     esac
     picture >"${WORK}/back"
-    left="$(difference "${WORK}/ref" "${WORK}/back")"
+    left="$(difference "${WORK}/ref" "${WORK}/back" | left_behind)"
     if [[ -n "${left}" ]]; then
         # Once more, a little later: an app's own helper may have started meanwhile
         sleep 5
         picture >"${WORK}/back"
-        left="$(difference "${WORK}/ref" "${WORK}/back")"
+        left="$(difference "${WORK}/ref" "${WORK}/back" | left_behind)"
     fi
     if [[ -z "${left}" ]]; then
         ok "${name}: off again leaves no process, timer, bus name, signal or watch of it"
