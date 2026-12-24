@@ -66,16 +66,33 @@ export class Outbound {
     disable() {
         this._dbus?.unexport();
         this._dbus = null;
+        this._looking?.cancel();
+        this._looking = null;
         this._off();
         this._gicon = null;
     }
 
     // Is the service there? With it off this one look is all that happens
     _look() {
-        if (GLib.file_test(SOCKET, GLib.FileTest.EXISTS))
-            this._on();
-        else
-            this._off();
+        this._looking?.cancel();
+        const looking = this._looking = new Gio.Cancellable();
+        Gio.File.new_for_path(SOCKET).query_info_async('standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+            GLib.PRIORITY_DEFAULT, looking, (file, result) => {
+                let there = true;
+                try {
+                    file.query_info_finish(result);
+                } catch {
+                    there = false;
+                }
+                // A later look, or the module switched off meanwhile, has the say
+                if (this._looking !== looking)
+                    return;
+                this._looking = null;
+                if (there)
+                    this._on();
+                else
+                    this._off();
+            });
     }
 
     _on() {

@@ -25,7 +25,9 @@ terminal, since adding asks first.
 | Game development | Make a game: the engine, the art, the levels and the sound | Godot Engine, Blender, Krita, Inkscape, Tiled, LibreSprite, Pixelorama, Audacity |
 | Data science | Look at data, test an idea and draw the result | JASP, GNU Octave, LabPlot, Cantor, DB Browser for SQLite, DBeaver Community, QGIS |
 | Security lab | Look at traffic, programs and web apps you have the right to test | Wireshark, ZAP, Ghidra, Cutter, ImHex, Boxes |
-| Security hardware (`hardware-lab`) | Work with radios, card tools and firmware files of your own | qFlipper, Chameleon Ultra GUI, Gqrx, Tauno Monitor, toolBLEx, ImHex, UEFITool |
+| Security hardware | Work with radios, card tools and firmware files of your own | qFlipper, Chameleon Ultra GUI, Gqrx, Tauno Monitor, toolBLEx, ImHex, UEFITool |
+
+`ame apps kit list` shows the word to type for each kit, such as `hardware-lab` for Security hardware.
 
 The apps are free software, picked for what the work needs, from those Flathub has. A kit is a starting
 point: it is not a list of the only apps for the work, and you can add or remove any of them yourself.
