@@ -40,8 +40,8 @@ bash tests/vm/run.sh test --keep    # and leave the VM ("test") running afterwar
 ```
 
 `run.sh` sends the last commit into the lab as a git bundle (whatever the checkout's line endings),
-and `run.mjs` builds it with `just build amethystora latest main` (a throwaway module signing key, as every
-build without the release key), installs it with `make-disk.sh`, and runs each suite in `suites/` as root
+and `run.mjs` builds it with `just build amethystora latest main` (on the layers
+`image-versions.yml` pins), installs it with `make-disk.sh`, and runs each suite in `suites/` as root
 in the VM, in order. With `VMLAB_NAME=NAME`, a run has its own source tree, image tag
 (`localhost/amethystora-run:NAME`), disks and VMs, and its files go to `/vm/runs/last-NAME`, so that two
 sessions can share the lab; the build itself tags `localhost/amethystora:latest` first, so two builds at once

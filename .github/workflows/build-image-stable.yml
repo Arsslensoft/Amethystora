@@ -31,8 +31,6 @@ jobs:
       matrix:
         brand_name: ["amethystora"]
     with:
-      # Pin stable to a kernel if needed
-      # kernel_pin: 7.0.12-201.fc44.x86_64
       brand_name: ${{ matrix.brand_name }}
       stream_name: stable
 
@@ -48,8 +46,6 @@ jobs:
       matrix:
         brand_name: ["amethystora"]
     with:
-      # Pin stable to a kernel if needed
-      # kernel_pin: 7.0.12-201.fc44.x86_64
       brand_name: ${{ matrix.brand_name }}
       stream_name: stable
 

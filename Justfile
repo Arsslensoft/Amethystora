@@ -102,7 +102,7 @@ validate $image $tag $flavor:
 
 # Build Image
 [group('Image')]
-build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pipeline="0" $kernel_pin="":
+build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pipeline="0":
     #!/usr/bin/bash
 
     echo "::group:: Build Prep"
@@ -122,103 +122,23 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
         exit 1
     fi
 
-    # Base Image
     base_image_name="silverblue"
 
-
-    # AKMODS Flavor and Kernel Version
-    if [[ "${flavor}" =~ hwe ]]; then
-        akmods_flavor="bazzite"
-    else
-        # Every stream takes Fedora's own kernel. Stable followed Fedora CoreOS's until 2026-11-12, which held it on an
-        # old Fedora until CoreOS and Universal Blue's coreos-stable akmods both moved
-        akmods_flavor="main"
-    fi
-
-    # Fedora Version
-    if [[ {{ ghcr }} == "0" ]]; then
-        rm -f /tmp/manifest.json
-    fi
-    fedora_version=$({{ just }} fedora_version '{{ image }}' '{{ tag }}' '{{ flavor }}' '{{ kernel_pin }}')
-
-    # Base image digest pin, keyed by the resolved Fedora version so the pinned
-    # digest can never disagree with the version everything else is built for.
-    base_image_entry="${base_image_name}-main-${fedora_version}"
-    base_image_sha=$(yq -r ".images[] | select(.name == \"${base_image_entry}\") | .digest" image-versions.yml)
-    if [[ -z "${base_image_sha}" || "${base_image_sha}" == "null" ]]; then
-        echo "No digest pinned for ${base_image_entry} in image-versions.yml." >&2
-        echo "Add an entry for Fedora ${fedora_version} before building." >&2
-        exit 1
-    fi
-    if ! [[ "${base_image_sha}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-        echo "The digest pinned for ${base_image_entry} in image-versions.yml is not a sha256 digest." >&2
-        exit 1
-    fi
-
-    # Verify Base Image with cosign, pinned by digest
-    {{ just }} verify-container "${base_image_name}-main:${fedora_version}@${base_image_sha}"
-    # When it was built, from its image configuration (Universal Blue's images carry no created label),
-    # for image-info.json, which the report reads, and for 20-tests.sh, which warns of a stale base
-    base_created="$(date -d "$(skopeo inspect --retry-times 3 "docker://ghcr.io/ublue-os/${base_image_name}-main@${base_image_sha}" | jq -r .Created)" +%s)"
-
-    # Kernel Release/Pin
-    if [[ -z "${kernel_pin:-}" ]]; then
-        kernel_release=$(skopeo inspect --retry-times 3 docker://ghcr.io/ublue-os/akmods:"${akmods_flavor}"-"${fedora_version}" | jq -r '.Labels["ostree.linux"]')
-    else
-        kernel_release="${kernel_pin}"
-    fi
-
-    # Verify Containers with Cosign. The kernel and module images are resolved to a digest once, checked
-    # by that digest, and the build copies them by it (03-install-kernel-akmods.sh), so the tag cannot
-    # move between the check and the build
-    akmods_tag="${akmods_flavor}-${fedora_version}-${kernel_release}"
-    akmods_sha="$(skopeo inspect --retry-times 3 "docker://ghcr.io/ublue-os/akmods:${akmods_tag}" | jq -r .Digest)"
-    {{ just }} verify-container "akmods@${akmods_sha}"
-    # akmods-nvidia-open or akmods-nvidia-lts, the image the flavor is named after (03-install-kernel-akmods.sh)
-    akmods_nvidia_sha=""
-    if [[ "${flavor}" =~ ^nvidia-(open|lts)$ ]]; then
-        akmods_nvidia_sha="$(skopeo inspect --retry-times 3 "docker://ghcr.io/ublue-os/akmods-${flavor}:${akmods_tag}" | jq -r .Digest)"
-        {{ just }} verify-container "akmods-${flavor}@${akmods_nvidia_sha}"
-    fi
+    # The layers the image is built on (layers/lib.sh): the set of Amethystora-Layers that image-versions.yml pins, its
+    # signature checked, which says what they were built from: the Fedora release, the base image and the kernel
+    source layers/lib.sh
+    LAYERS_SET="$(layers_set "${tag}")"
+    fedora_version="$(jq -r .fedora <<<"${LAYERS_SET}")"
+    kernel_release="$(jq -r .kernel <<<"${LAYERS_SET}")"
+    # When the base image was built, for image-info.json, which the report reads, and for 20-tests.sh, which warns of a
+    # stale base
+    base_created="$(jq -r .base.created <<<"${LAYERS_SET}")"
 
     {{ just }} verify-container "brew:latest@${brew_image_sha}"
 
-    # Kernel module signing key, from the file AKMODS_PRIVKEY_FILE names, so that the key is never on a
-    # command line or in this trace. Without it (pull requests, local builds), evdi is signed with a
-    # throwaway key made here, whose certificate goes in beside it so that the signing is still tested;
-    # no machine trusts it, and CI publishes nothing built without the release key (reusable-build.yml).
-    # Only the kernel layer's build sees either (layers/kernel.Containerfile)
-    module_keys="$(mktemp -d)"
-    trap 'rm -rf "${module_keys}"' EXIT
-    KERNEL_LAYER_ARGS=(
-        --build-arg "AKMODS_FLAVOR=${akmods_flavor}"
-        --build-arg "AKMODS_DIGEST=${akmods_sha}"
-        --build-arg "AKMODS_NVIDIA_DIGEST=${akmods_nvidia_sha}"
-        --build-arg "BASE_IMAGE_NAME=${base_image_name}"
-        --build-arg "KERNEL=${kernel_release}"
-        --build-arg "UBLUE_IMAGE_TAG=${tag}"
-    )
-    if [[ -s "${AKMODS_PRIVKEY_FILE:-}" ]]; then
-        echo "Adding kernel module signing key as build secret"
-        MODULE_KEY=release
-        KERNEL_LAYER_ARGS+=(--secret "id=AKMODS_PRIVKEY,src=${AKMODS_PRIVKEY_FILE}")
-    else
-        echo "No kernel module signing key: evdi is signed with a throwaway key and will not load with Secure Boot"
-        MODULE_KEY=throwaway
-        openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 1 \
-            -subj "/CN=Amethystora throwaway module key/" \
-            -keyout "${module_keys}/key" -outform DER -out "${module_keys}/cert.der" 2>/dev/null
-        KERNEL_LAYER_ARGS+=(--secret "id=AKMODS_PRIVKEY,src=${module_keys}/key")
-        KERNEL_LAYER_ARGS+=(--secret "id=AKMODS_CERT,src=${module_keys}/cert.der")
-    fi
-
-    # The layers the image builds on, found here, on GHCR or built (layers/lib.sh, plans/done/PLAN-build-layers.md).
-    # AMETHYSTORA_LAYERS=shared, flavor or fetch stops after them
+    # The set's layers and the apps, by digest. AMETHYSTORA_LAYERS=fetch stops after them
     echo "::endgroup::"
     echo "::group:: Layers"
-    LAYER_REGISTRY="ghcr.io/{{ repo_organization }}"
-    REPO_ORGANIZATION="{{ repo_organization }}"
-    source layers/lib.sh
     layers_run
     echo "::endgroup::"
     if [[ -n "${AMETHYSTORA_LAYERS:-}" ]]; then
@@ -261,6 +181,7 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
     fi
     BUILD_ARGS+=("--build-arg" "PACKAGES_IMAGE=${PACKAGES_REF}")
     BUILD_ARGS+=("--build-arg" "APPS_IMAGE=${APPS_REF}")
+    BUILD_ARGS+=("--build-arg" "APPS_REVISION=${APPS_REVISION}")
     BUILD_ARGS+=("--build-arg" "ASSETS_IMAGE=${ASSETS_REF}")
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE_NAME=${base_image_name}")
     BUILD_ARGS+=("--build-arg" "BASE_IMAGE_CREATED=${base_created}")
@@ -326,24 +247,24 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
 
 # Build Image and Rechunk
 [group('Image')]
-build-rechunk image="amethystora" tag="latest" flavor="main" kernel_pin="":
-    @{{ just }} build {{ image }} {{ tag }} {{ flavor }} 1 0 0 {{ kernel_pin }}
+build-rechunk image="amethystora" tag="latest" flavor="main":
+    @{{ just }} build {{ image }} {{ tag }} {{ flavor }} 1 0 0
 
 # Build Image with GHCR Flag
 [group('Image')]
-build-ghcr image="amethystora" tag="latest" flavor="main" kernel_pin="":
+build-ghcr image="amethystora" tag="latest" flavor="main":
     #!/usr/bin/bash
     if [[ "${UID}" -gt "0" ]]; then
         echo "Must Run with sudo or as root..."
         exit 1
     fi
-    {{ just }} build {{ image }} {{ tag }} {{ flavor }} 0 1 0 {{ kernel_pin }}
+    {{ just }} build {{ image }} {{ tag }} {{ flavor }} 0 1 0
 
 # Build Image for Pipeline:
 [group('Image')]
-build-pipeline image="amethystora" tag="latest" flavor="main" kernel_pin="":
+build-pipeline image="amethystora" tag="latest" flavor="main":
     #!/usr/bin/bash
-    ${SUDOIF} {{ just }} build {{ image }} {{ tag }} {{ flavor }} 1 1 1 {{ kernel_pin }}
+    ${SUDOIF} {{ just }} build {{ image }} {{ tag }} {{ flavor }} 1 1 1
 
 # Seal a built image: its kernel, initramfs and the digest of every file in one signed UKI (Containerfile.sealed)
 [group('Image')]
@@ -730,23 +651,13 @@ secureboot $image="amethystora" $tag="latest" $flavor="main":
 # Get Fedora Version of an image
 [group('Utility')]
 [private]
-fedora_version image="amethystora" tag="latest" flavor="main" $kernel_pin="":
+fedora_version image="amethystora" tag="latest" flavor="main":
     #!/usr/bin/bash
     set -eou pipefail
     {{ just }} validate {{ image }} {{ tag }} {{ flavor }}
-    if [[ ! -f /tmp/manifest.json ]]; then
-        # Stable is on the Fedora release Universal Blue calls latest, which moves some days after a release
-        upstream_tag="{{ tag }}"
-        if [[ "{{ tag }}" =~ stable ]]; then
-            upstream_tag="latest"
-        fi
-        skopeo inspect --retry-times 3 docker://ghcr.io/ublue-os/base-main:"${upstream_tag}" > /tmp/manifest.json
-    fi
-    fedora_version=$(jq -r '.Labels["org.opencontainers.image.version"]' < /tmp/manifest.json | grep -oP '^[0-9]+')
-    if [[ -n "${kernel_pin:-}" ]]; then
-        fedora_version=$(echo "${kernel_pin}" | grep -oP 'fc\K[0-9]+')
-    fi
-    echo "${fedora_version}"
+    # The release the pinned layers were built for (layers/lib.sh)
+    source layers/lib.sh
+    layers_set "{{ tag }}" | jq -r .fedora
 
 # Image Name
 [group('Utility')]
@@ -764,16 +675,13 @@ image_name image="amethystora" tag="latest" flavor="main":
 
 # Generate Tags
 [group('Utility')]
-generate-build-tags image="amethystora" tag="latest" flavor="main" kernel_pin="" ghcr="0" $version="" github_event="" github_number="":
+generate-build-tags image="amethystora" tag="latest" flavor="main" ghcr="0" $version="" github_event="" github_number="":
     #!/usr/bin/bash
     set -eou pipefail
 
     TODAY="$(date +%A)"
     WEEKLY="Tuesday"
-    if [[ {{ ghcr }} == "0" ]]; then
-        rm -f /tmp/manifest.json
-    fi
-    FEDORA_VERSION="$({{ just }} fedora_version '{{ image }}' '{{ tag }}' '{{ flavor }}' '{{ kernel_pin }}')"
+    FEDORA_VERSION="$({{ just }} fedora_version '{{ image }}' '{{ tag }}' '{{ flavor }}')"
     DEFAULT_TAG=$({{ just }} generate-default-tag {{ tag }} {{ ghcr }})
     IMAGE_NAME=$({{ just }} image_name {{ image }} {{ tag }} {{ flavor }})
     # Use Build Version from Rechunk

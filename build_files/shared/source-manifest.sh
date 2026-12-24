@@ -90,7 +90,7 @@ rpm -qa --queryformat '%{NAME}\t%{LICENSE}\t%{SOURCERPM}\t%{VENDOR}\t%{URL}\n' |
 
 # The GPL and LGPL ask for the very source a binary was built from, so one of theirs that its maker has
 # stopped publishing fails the build: the base image is then older than that maker's repository, and
-# the next base image has the current build. (03-install-kernel-akmods.sh makes xpadneo's again, from kept-sources,
+# the next base image has the current build. (Amethystora-Layers makes xpadneo's again, from its kept-sources,
 # when Universal Blue's modules stay behind their maker.) The other licences are met by saying where the source is,
 # which SOURCES does either way, and so is a package no repository publishes a source package for.
 # One the image carries already is not fetched again: the sealed images run this a second time, on
@@ -108,13 +108,20 @@ while IFS=$'\t' read -r vendor srpm family; do
 done < <(awk -F'\t' -v copyleft="${COPYLEFT}" '$4 != "Fedora Project" && $2 ~ copyleft {
     print $4 "\t" $3 "\t" ($2 ~ /GPL/ ? "gpl" : "other") }' "${PACKAGES}" | sort -u)
 
-# The packages layers fetch the source packages of what they installed, and leave SOURCES to the image's run
-# (plans/done/PLAN-build-layers.md)
-if [[ -n "${SOURCES_FETCH_ONLY:-}" ]]; then
-    rm -f "${PACKAGES}"
-    echo "::endgroup::"
-    exit 0
+# The packages layers fetched the source packages of what they installed (Amethystora-Layers' copy of this), which are
+# found in place above. The commit they were built from, which the image keeps for the sealed images' run of this (and
+# clean-stage.sh for dx's, which cleans up before this runs)
+LAYERS_REVISION=/usr/share/licenses/amethystora/LAYERS-REVISION
+if [[ -s /usr/lib/amethystora-build/revision ]]; then
+    install -Dpm0644 /usr/lib/amethystora-build/revision "${LAYERS_REVISION}"
 fi
+layers_revision="$(cat "${LAYERS_REVISION}")"
+# The commit the apps were built from, off their layer's label (layers/lib.sh, the Justfile), kept the same way
+APPS_REVISION_FILE=/usr/share/licenses/amethystora/APPS-REVISION
+if [[ -n "${APPS_REVISION:-}" ]]; then
+    echo "${APPS_REVISION}" >"${APPS_REVISION_FILE}"
+fi
+apps_revision="$(cat "${APPS_REVISION_FILE}")"
 
 {
     cat <<EOF
@@ -124,7 +131,9 @@ Each package in this image, with its licence, the source package it was built fr
 source package is: an address in Fedora's build system for what Fedora built, a file in
 ${SOURCES_DIR} for the source packages this image carries, and otherwise the package's maker and the
 address its source is published at. Everything not installed from a package is built from
-https://github.com/arsslensoft/amethystora at commit ${BUILD_ID:-unknown}, whose build_files pin each
+https://github.com/arsslensoft/amethystora at commit ${BUILD_ID:-unknown},
+https://github.com/Arsslensoft/Amethystora-Apps at commit ${apps_revision} (the apps) and
+https://github.com/Arsslensoft/Amethystora-Layers at commit ${layers_revision}, whose build_files pin each
 upstream release they fetch. The written offer for the source of anything under a licence that asks
 for it is in NOTICE, beside this file.
 

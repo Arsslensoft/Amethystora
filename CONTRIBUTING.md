@@ -4,7 +4,7 @@ Thanks for helping out!
 
 This repository builds the Amethystora images. Open an issue or pull request on [arsslensoft/amethystora](https://github.com/arsslensoft/amethystora).
 
-Amethystora is based on [Universal Blue](https://universal-blue.org). Its desktop layer lives in this repository, under `system_files/shared`, and is not pulled from upstream, so changes to it are made here.
+Amethystora is based on [Universal Blue](https://universal-blue.org). Its desktop layer lives in this repository, under `system_files/shared`, and is not pulled from upstream, so changes to it are made here. The code of its apps is in [Amethystora-Apps](https://github.com/Arsslensoft/Amethystora-Apps), and the kernel and packages are built in [Amethystora-Layers](https://github.com/Arsslensoft/Amethystora-Layers): changes to those are made there.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
 
@@ -21,11 +21,8 @@ pass:
   words.
 - **Dependencies**: nothing the change adds has a known serious vulnerability.
 - **DCO**: every commit is signed off (below).
-- **Licences**: the Rust crates built into the apps are under a licence `apps/deny.toml` allows, from crates.io.
-  `cargo deny --manifest-path apps/Cargo.toml check licenses bans sources` runs it on your machine.
-- **Security**: the change adds no workflow risk that `zizmor` finds and `main` does not have, no secret in its
-  commits (`gitleaks`; a made-up one in a test is fine, elsewhere mark its line with `gitleaks:allow`), and no crate
-  with a known advisory.
+- **Security**: the change adds no workflow risk that `zizmor` finds and `main` does not have, and no secret in its
+  commits (`gitleaks`; a made-up one in a test is fine, elsewhere mark its line with `gitleaks:allow`).
 - **Lab**: the image is built from your change, installed on a virtual machine with Secure Boot and a TPM,
   signed in, and the smoke suites run in it (`tests/vm/README.md`, On GitHub), about an hour and a half. With the
   label `lab`, every suite runs, from the next push. A change to Markdown alone runs none.
@@ -69,7 +66,8 @@ A few things to keep in mind when translating:
 - In the manual, keep commands, paths, key names and the targets of links (`updates.md#rolling-back`)
   exactly as they are: only what people read changes.
 
-When the English changes, run `node build_files/shared/check-translations.js --write --po po
-system_files/shared`, which rewrites each app's `locale/en.json` and `po/amethystora.pot` from the code,
-and commit them with the change. The build runs the same check and fails on a catalog that does not
+When the English changes, run `bash layers/apps-sources.sh`, which fetches the apps' code into `apps/`, then `node
+build_files/shared/check-translations.js --write --po po system_files/shared`, which rewrites each app's `locale/en.json`
+and `po/amethystora.pot` from the code, and commit them with the change. New words in the apps themselves arrive with the
+pull request that pins them, which does this by itself. The build runs the same check and fails on a catalog that does not
 match the code.

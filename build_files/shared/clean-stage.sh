@@ -14,7 +14,11 @@ systemctl mask flatpak-add-fedora-repos.service
 rm -f /usr/lib/systemd/system/flatpak-add-fedora-repos.service
 
 rm -rf /.gitkeep
-# What the packages layers left for the image's build (layers/packages.sh): the build tools' list, the debranding stamp
+# What the packages layers left for the image's build (Amethystora-Layers' packages.sh): the build tools' list, the
+# debranding stamp, and the commit they were built from, which SOURCES names and the image keeps
+if [[ -s /usr/lib/amethystora-build/revision ]]; then
+    install -Dpm0644 /usr/lib/amethystora-build/revision /usr/share/licenses/amethystora/LAYERS-REVISION
+fi
 rm -rf /usr/lib/amethystora-build
 find /var/* -maxdepth 0 -type d \! -name cache -exec rm -fr {} \;
 find /var/cache/* -maxdepth 0 -type d \! -name libdnf5 \! -name rpm-ostree -exec rm -fr {} \;

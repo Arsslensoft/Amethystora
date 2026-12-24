@@ -2,9 +2,9 @@
 
 set -eoux pipefail
 
-# The image's own build, on the packages layer (plans/done/PLAN-build-layers.md): the base image prepared, the kernel,
-# the packages and dx's packages are layers of their own (layers/), found or built by the Justfile, and so are the
-# apps (mounted at /apps-stage) and the assets (at /assets). This is what changes with every commit.
+# The image's own build, on the packages layer: the base image prepared, the kernel, the packages and dx's packages are
+# layers Amethystora-Layers builds and the Justfile pulls, and so are the assets (mounted at /assets); the apps are a
+# layer of this repository's (at /apps-stage). This is what changes with every commit.
 
 mkdir -p /tmp/scripts/helpers
 install -Dm0755 /ctx/build_files/shared/utils/ghcurl /tmp/scripts/helpers/ghcurl
@@ -33,7 +33,8 @@ step copy_files
 # Generate image-info.json
 step /ctx/build_files/base/00-image-info.sh
 
-# What the assets layer made: Sweet recoloured, the fonts, the emoji lists and the dictionary
+# What the assets layer made: Sweet recoloured, the fonts, the emoji lists and the dictionary. The scripts that made them
+# travel in the layer, in /assets/build, and their install halves run from there
 step cp -a /assets/out/. /
 
 # Amethystora Branding
@@ -43,19 +44,19 @@ step /ctx/build_files/base/06-branding.sh
 step /ctx/build_files/shared/build-gnome-extensions.sh
 
 # The themes' interface fonts that Fedora does not package
-step /ctx/build_files/base/09-fonts.sh install
+step /assets/build/build_files/base/09-fonts.sh install
 
 # The emoji picker's lists and names, from Unicode's files
-step /ctx/build_files/base/09-emoji.sh install
+step /assets/build/build_files/base/09-emoji.sh install
 
 # Look it up's dictionary, WordNet's data made into one file: the reader answers from it
-step /ctx/build_files/base/09-dictionary.sh install
+step /assets/build/build_files/base/09-dictionary.sh install
 
 # The Amethystora icon packs' caches
 step /ctx/build_files/base/10-icons.sh
 
 # The Amethystora GTK theme, recoloured from Sweet
-step /ctx/build_files/base/11-gtk-theme.sh install
+step /assets/build/build_files/base/11-gtk-theme.sh install
 
 # The login screen background, patched into GNOME Shell's own theme
 step /ctx/build_files/base/12-login-screen.sh

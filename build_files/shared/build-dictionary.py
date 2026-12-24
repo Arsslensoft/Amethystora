@@ -13,7 +13,7 @@ One file, read by memory map and binary search, never parsed whole:
     exceptions  u32 offsets, in the order of the inflected word's bytes; each: u8 length and the word, u8 kind, u8 length and its base
              (WordNet's *.exc files: `mice mouse`, `went go`)
 
-Everything is little-endian and every length is checked by the reader. Run at image build (build_files/base/09-dictionary.sh make, in the assets layer), not on the machine. WordNet's licence is installed beside the
+Everything is little-endian and every length is checked by the reader. Run at image build (09-dictionary.sh make, in Amethystora-Layers' assets layer, with its own copy of this), not on the machine: this copy makes the small dictionary test-dictionary.sh reads, and the image's tests run it with the layer's. WordNet's licence is installed beside the
 other licences, in /usr/share/licenses/wordnet.
 """
 import os

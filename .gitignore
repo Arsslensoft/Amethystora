@@ -24,3 +24,6 @@ cosign.key
 akmods-private.priv
 # What's new: the notes just build writes for the image (release-commits.sh)
 build_files/whats-new.json
+# The apps' sources, which layers/apps-sources.sh fetches from Amethystora-Apps for the checks that read them, or a link to
+# a checkout's
+/apps

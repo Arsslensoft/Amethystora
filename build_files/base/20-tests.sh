@@ -961,7 +961,7 @@ test -s /usr/share/amethystora/dictionary/wordnet-en.bin
 test -s /usr/share/licenses/wordnet/LICENSE
 grep -q "WordNet" /usr/share/licenses/amethystora/NOTICE
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-keys-lookup.mjs
-bash /ctx/build_files/shared/test-dictionary.sh /ctx/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
+bash /ctx/build_files/shared/test-dictionary.sh /assets/build/build_files/shared/build-dictionary.py /usr/libexec/amethystora-dictionary /usr/share/amethystora/dictionary/wordnet-en.bin
 if grep -nE "console\.[a-z]+\(|log\(|file_set_contents|replace_contents|set_contents|write_all" "${UI_EXTENSION}/modules/keys/lookup.js" "${UI_EXTENSION}/modules/keys/lookuplogic.js"; then
     echo "Look it up writes or logs what was selected"
     exit 1
@@ -2897,7 +2897,7 @@ grep -q "paperwm@paperwm.github.com" /usr/share/amethystora/user-setup.hooks.d/1
 # each of them and says which it is, which also proves every library it links against is on the image, and
 # each launcher's window class is the id the program gives that app's window, by which GNOME finds the
 # launcher's name and icon. Nothing of the Electron windows is left beside it but their catalogs, and the
-# licences of the crates built into it are beside the list of them (build-apps.sh). The stone of the
+# licences of the crates built into it are beside the list of them (Amethystora-Apps' build-apps.sh). The stone of the
 # wordmarks, which the program carries, is the logo's own, cropped the way branding/generate.mjs crops it.
 APPS_PROGRAM=/usr/lib/amethystora-apps/amethystora-apps
 test -x "${APPS_PROGRAM}"
@@ -2922,6 +2922,12 @@ grep -v '^#' "${APPS_CRATES}" | while IFS=$'\t' read -r name version _; do
     compgen -G "/usr/share/licenses/amethystora-apps/crates/${name}-${version}/*" >/dev/null
 done
 cmp -s <(sed 1d /usr/share/icons/hicolor/scalable/apps/amethystora-logo.svg) <(sed 1d /ctx/apps/common/assets/gem.svg)
+# The crates' own tests that compare the apps with this repository's files (the themes, the justfiles, the plugins, the PAM
+# files): Amethystora-Apps runs them against the commit it names, and the layer brings them to be run on this one's
+# (with a home of their own, which leaves nothing in the image; not under /tmp or /var/tmp, which a sandbox replaces and so its test refuses)
+contract_home="$(mktemp -d -p /var/lib)"
+HOME="${contract_home}" /apps-stage/contract/run.sh /ctx/system_files/shared
+rm -rf "${contract_home}"
 # The Chromium profiles the Electron windows left in each account's ~/.config go at its next login
 test -x /usr/share/amethystora/user-setup.hooks.d/20-retire-electron-profiles.sh
 # The file-watch sensor (plans/done/PLAN-audit-cost.md): a binary of its own, built by the apps stage; the
@@ -3482,14 +3488,14 @@ grep -q '\.\./assets/' "${GTK_THEME_DIR}/gtk-4.0/gtk-dark.css"
 # Nothing Sweet coloured may be left: its teal accent by name, and anything else the rotation
 # should have moved and did not
 grep -qi "00d3a7" "${GTK_THEME_DIR}/gtk-4.0/gtk-dark.css" && false
-python3 /ctx/build_files/shared/recolor.py --check "${GTK_THEME_DIR}"/gtk-[34].0/*.css
+python3 /assets/build/build_files/shared/recolor.py --check "${GTK_THEME_DIR}"/gtk-[34].0/*.css
 # The filled half of a switch is the one accent Sweet draws in the warm colours the default band
 # spares, and it gets a pass of its own. Amber left here would be the only thing in the theme still
 # wearing Sweet's colours, next to a purple everything else.
 for switch in switch-on switch-on-insensitive; do
     grep -qiE "ff9200|fadd00" "${GTK_THEME_DIR}/assets/${switch}.svg" && false
 done
-python3 /ctx/build_files/shared/recolor.py --band 30:56 --check \
+python3 /assets/build/build_files/shared/recolor.py --band 30:56 --check \
     "${GTK_THEME_DIR}"/assets/switch-on.svg "${GTK_THEME_DIR}"/assets/switch-on-insensitive.svg
 # Only the two Amethystora palettes ask for it. The rest stay on adw-gtk3, which follows the GNOME
 # accent colour, where this one would hold its purple against whatever palette they set.
@@ -3536,6 +3542,12 @@ rm -rf "${RENDER_HOME}"
 diff <(rpm -qa --queryformat '%{NAME}\n' | grep -vx gpg-pubkey | sort) \
     <(awk -F'\t' 'NF == 4 && $1 != "PACKAGE" { print $1 }' /usr/share/licenses/amethystora/SOURCES | sort)
 grep -q "^Written offer" /usr/share/licenses/amethystora/NOTICE
+# ...and it names the commits of the two repositories the layers come from
+for from in Amethystora-Layers:LAYERS-REVISION Amethystora-Apps:APPS-REVISION; do
+    commit="$(cat "/usr/share/licenses/amethystora/${from#*:}")"
+    [[ "${commit}" =~ ^[0-9a-f]{40}$ ]]
+    grep -qF "https://github.com/Arsslensoft/${from%%:*} at commit ${commit}" /usr/share/licenses/amethystora/SOURCES
+done
 # What is not installed from a package has no package to carry its licence: Starship is one binary
 # from its release (05-override-install.sh), and the *-gdu.rules are game-devices-udev's
 test -x /usr/bin/starship
@@ -6694,11 +6706,9 @@ HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" mcp <<<"${MCP_ASK}" |
 jq -e '.dims == 256 and .kinds.manual > 100 and .kinds.skill > 10 and .kinds.command > 80 and .kinds.helper > 30
     and .kinds.unit > 20 and .kinds.setting > 30 and .kinds.control > 20' "${KNOWLEDGE}/meta.json" >/dev/null
 [[ "$(stat -c %s "${KNOWLEDGE}/vectors.f16")" == "$(($(jq .passages "${KNOWLEDGE}/meta.json") * 256 * 2))" ]]
-# The model is the one the apps stage pinned, unchanged, and its licences and those of what it was made from ship
-sed -n 's/^    \[\([a-z.]*\)\]=\([0-9a-f]\{64\}\)$/\2  \1/p' /ctx/build_files/shared/model.sh >/tmp/model.sha256
-[[ "$(wc -l </tmp/model.sha256)" == 3 ]]
-(cd "${KNOWLEDGE}/model" && sha256sum -c --quiet /tmp/model.sha256)
-rm -f /tmp/model.sha256
+# The model is the one Amethystora-Apps pinned, unchanged, and its licences and those of what it was made from ship
+[[ "$(wc -l </apps-stage/model.sha256)" == 3 ]]
+(cd "${KNOWLEDGE}/model" && sha256sum -c --quiet /apps-stage/model.sha256)
 for licence in LICENSE LICENSE.bge-base-en-v1.5 LICENSE.bert-vocabulary SOURCE; do
     test -s "/usr/share/licenses/potion-base-8M/${licence}"
 done
@@ -6829,7 +6839,7 @@ BASE_CREATED="$(jq -r '."base-created"' /usr/share/amethystora/image-info.json)"
 if (($(date +%s) - BASE_CREATED > 10 * 86400)); then
     echo "::warning::The base image was built $((($(date +%s) - BASE_CREATED) / 86400)) days ago: merge the pull request that updates image-versions.yml"
 fi
-# The repositories whose keys the build pinned (pin_repo_key, copr-helpers.sh) name the checked copy,
+# The repositories whose keys the build pinned (pin_repo_key, in Amethystora-Layers) name the checked copy,
 # never a key on their server
 for file in /etc/yum.repos.d/{tailscale,docker-ce,falcosecurity,_copr_ublue-os-akmods}.repo \
     /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:{che:nerd-fonts,ublue-os:packages,bieszczaders:kernel-cachyos-addons}.repo; do
@@ -6843,8 +6853,6 @@ done
 dnf5 repo info --all --json --disable-repo='*' | jq -e '
     [.[] | select((.repo_file_path // "") | test("/(tailscale|docker-ce|falcosecurity|_copr_ublue-os-akmods)[.]repo$|/_copr:copr[.]fedorainfracloud[.]org:(che:nerd-fonts|ublue-os:packages|bieszczaders:kernel-cachyos-addons)[.]repo$"))] |
     (length > 0) and all(.pkg_gpgcheck == true and (.gpg_key | length == 1 and (.[0] | startswith("file:///etc/pki/rpm-gpg/"))))' >/dev/null
-# pin_repo_key refuses a repository file that checks no signatures, names a second key or defines a repository of no key
-bash /ctx/build_files/shared/test-repo-pin.sh
 
 # Swapped-out memory: lzo-rle, with zstd for what stays unused (zram-generator.conf.d, and the hourly timer below)
 grep -qx 'compression-algorithm = lzo-rle zstd' /usr/lib/systemd/zram-generator.conf.d/10-amethystora.conf

@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # shellcheck disable=SC2016 # the ${...} in the patterns below is the text of the scripts it reads, not ours
 # The release chain's static invariants (audit 2026-11-10, area ci), from the checkout, for the Checks workflow's Lint
-# job: the module signing key reaches only the signing step, a layer's signature names the layer, a build that publishes
+# job: the module signing key is not here, the pinned layers are verified, a layer's signature names the layer, a build that publishes
 # nothing holds a read-only token, and what's new is read from a digest cosign checked; and (audit 2026-12-23) the pinned
 # base images are data, and what approves or merges by itself names its own commit. Run it from the repository root.
 
@@ -12,46 +12,28 @@ fail() {
     exit 1
 }
 
-kernel=layers/kernel.Containerfile
-# The key is mounted in one RUN, which has no network, runs only the signing step, and is in a stage of Fedora's own
-# image pinned by digest that takes nothing from the kernel stage but evdi's module as a file: nothing of the third-party
-# filesystem may execute while the key is mounted
-[[ "$(grep -c 'AKMODS_PRIVKEY' "${kernel}")" == 1 ]] || fail "${kernel} must mention AKMODS_PRIVKEY exactly once"
-run="$(awk '/^RUN /{blk=""; inrun=1} inrun{blk=blk $0 "\n"; if ($0 !~ /\\$/) {inrun=0; if (blk ~ /AKMODS_PRIVKEY/) printf "%s", blk}}' "${kernel}")"
-grep -q -- '--network=none' <<<"${run}" || fail "the RUN that mounts AKMODS_PRIVKEY must have --network=none"
-grep -q '03-sign-evdi.sh sign ' <<<"${run}" || fail "the RUN that mounts AKMODS_PRIVKEY must run only the signing step of 03-sign-evdi.sh"
-! grep -q 'from=kernel' <<<"${run}" || fail "the RUN that mounts AKMODS_PRIVKEY must not mount the kernel stage"
-stage="$(awk '/^FROM /{from=$0} /AKMODS_PRIVKEY/{print from}' "${kernel}")"
-grep -qE '^FROM registry\.fedoraproject\.org/fedora:[0-9]+@sha256:[0-9a-f]{64} AS signer$' <<<"${stage}" ||
-    fail "the stage that mounts AKMODS_PRIVKEY must be Fedora's own image pinned by digest, as the sealed signer is"
-[[ "$(grep -c -- '--from=kernel' "${kernel}")" == 1 ]] || fail "the signer stage may take one thing from the kernel stage"
-grep -q 'COPY --from=kernel .*/evdi.ko.xz ' "${kernel}" || fail "the one thing the signer stage takes from the kernel stage is evdi's module"
-! grep -nE 'AKMODS_PRIVKEY|private_key|/run/secrets' build_files/base/03-install-kernel-akmods.sh ||
-    fail "03-install-kernel-akmods.sh runs third-party code with the network on and must not see the key"
-# The clock program is built from a commit and a release checked by sum, in a stage of Fedora's own image without the key, and
-# compiled with no network
-stage="$(grep -E ' AS clock-sync$' "${kernel}")"
-grep -qE '^FROM registry\.fedoraproject\.org/fedora:[0-9]+@sha256:[0-9a-f]{64} AS clock-sync$' <<<"${stage}" ||
-    fail "the stage that builds the clock program must be Fedora's own image pinned by digest"
-grep -qF 'COPY --from=clock-sync /out/usr/lib/amethystora/clock-sync/tscsync.efi /in/tscsync.efi' "${kernel}" ||
-    fail "the signer stage may take only the clock program from the stage that builds it"
-grep -q -- '--network=none' <<<"$(grep -B2 -F '03-build-clock-sync.sh build' "${kernel}")" ||
-    fail "the clock program must be compiled with no network"
-[[ "$(grep -c 'sha256sum -c -' build_files/base/03-build-clock-sync.sh)" == 2 ]] ||
-    fail "03-build-clock-sync.sh must check the sum of both things it downloads"
-unpack="$(awk '/^unpack\)/{u=1; next} /^sign\)/{u=0} u' build_files/base/03-sign-evdi.sh)"
-grep -qF 'TscSyncResult' <<<"${unpack}" || fail "the unpack step of 03-sign-evdi.sh must check that it is the clock program"
-grep -q '03-sign-evdi.sh' "${kernel}" || fail "${kernel} does not copy 03-sign-evdi.sh"
-# What the key signs is evdi's module for the image's kernel, which the unpack step (no key) checks before the signing step
-unpack="$(awk '/^unpack\)/{u=1; next} /^sign\)/{u=0} u' build_files/base/03-sign-evdi.sh)"
-grep -qF 'modinfo -F name' <<<"${unpack}" || fail "the unpack step of 03-sign-evdi.sh must check the module's name"
-grep -qF 'modinfo -F vermagic' <<<"${unpack}" || fail "the unpack step of 03-sign-evdi.sh must check the module's version magic"
+# The kernel module signing key is Amethystora-Layers' alone, whose own test-chain.sh holds the step that uses it: nothing
+# here may ask for it again
+! grep -rnE 'AKMODS_PRIVKEY' .github/workflows .github/actions Justfile layers Containerfile ||
+    fail "the module signing key belongs to Amethystora-Layers, and nothing here may read it"
+# The layers it builds are taken only by the digest a verified set names
+grep -q 'cosign verify --key keys/amethystora-layers-cosign.pub -a "org.amethystora.layer=amethystora-layers:\${follow}"' layers/lib.sh ||
+    fail "layers/lib.sh does not verify the set of layers against Amethystora-Layers' key and the set's own name"
+[[ "$(grep -n 'cosign verify --key keys/amethystora-layers-cosign.pub' layers/lib.sh | cut -d: -f1)" -lt \
+    "$(grep -n 'Labels\["org.amethystora.layers"\]' layers/lib.sh | cut -d: -f1)" ]] || fail "layers/lib.sh must verify the set before it reads it"
+grep -qF 'LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"' layers/lib.sh || fail "layers/lib.sh must pull the set's layers by digest"
 
-# A layer's signature carries its name and tag, and is verified with them
-grep -q 'sign .*-a "org.amethystora.layer=\${name}:\${tag}"' .github/actions/push-layers/action.yml ||
-    fail "push-layers does not sign with the layer's annotation"
-grep -q 'verify .*-a "org.amethystora.layer=\${name}:\${tag}"' layers/lib.sh ||
-    fail "layer_find does not verify the layer's annotation"
+# The apps the same: by the pinned digest, which Amethystora-Apps' key signed for them, before anything is pulled
+verified="$(grep -nF 'cosign verify --key keys/amethystora-apps-cosign.pub -a "org.amethystora.layer=${name}:${follow}"' layers/lib.sh | cut -d: -f1)"
+pulled="$(grep -nF 'layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}" keys/amethystora-apps-cosign.pub' layers/lib.sh | cut -d: -f1)"
+[[ "${verified}" =~ ^[0-9]+$ && "${pulled}" =~ ^[0-9]+$ && "${verified}" -lt "${pulled}" ]] ||
+    fail "layers/lib.sh must verify the apps layer against Amethystora-Apps' key and the layer's own name, then pull it by digest"
+grep -qF 'layer_pull "$@" keys/amethystora-layers-cosign.pub' layers/lib.sh || fail "layers/lib.sh must pull the set's layers under Amethystora-Layers' key"
+[[ "$(grep -c 'PODMAN} pull' layers/lib.sh)" == 1 ]] || fail "layers/lib.sh pulls in one place, layer_pull, by digest"
+# Nothing of the apps is built here, and the image tests what the layer brings of them against this repository's files
+! git ls-files --error-unmatch apps >/dev/null 2>&1 || fail "the apps' code belongs to Amethystora-Apps"
+grep -qx 'HOME="${contract_home}" /apps-stage/contract/run.sh /ctx/system_files/shared' build_files/base/20-tests.sh ||
+    fail "20-tests.sh must run the apps' own tests against this repository's files"
 
 # What's new comes from a digest cosign accepted
 grep -q 'cosign verify --key' build_files/shared/release-commits.sh ||
@@ -71,8 +53,8 @@ done
 # The pinned base images (audit 2026-12-23, C-1 and C-2). image-versions.yml has no code owner, so it is data and
 # nothing else: only these five kinds of line, each value in its shape, whatever YAML would otherwise allow
 pins=image-versions.yml
-! grep -nvE '^\s*(#.*)?$|^images:$|^  - name: [a-z0-9][a-z0-9-]*$|^    image: ghcr\.io/ublue-os/[a-z0-9][a-z0-9._-]*$|^    tag: ("[A-Za-z0-9_][A-Za-z0-9._-]*"|[A-Za-z_][A-Za-z0-9._-]*)$|^    digest: sha256:[0-9a-f]{64}$' "${pins}" ||
-    fail "${pins} may hold only name, image (of ghcr.io/ublue-os), tag and sha256 digest lines"
+! grep -nvE '^\s*(#.*)?$|^images:$|^  - name: [a-z0-9][a-z0-9-]*$|^    image: ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-(layers|layer-apps))$|^    tag: ("[A-Za-z0-9_][A-Za-z0-9._-]*"|[A-Za-z_][A-Za-z0-9._-]*)$|^    digest: sha256:[0-9a-f]{64}$' "${pins}" ||
+    fail "${pins} may hold only name, image (of ghcr.io/ublue-os, the layers or the apps), tag and sha256 digest lines"
 [[ "$(grep -c '^  - name: ' "${pins}")" == "$(grep -c '^    digest: ' "${pins}")" ]] || fail "${pins}: every entry has one digest"
 # Its readers hold each value to its shape before using it, and the recipe that checks an image never has its
 # argument written into its script
@@ -80,11 +62,19 @@ bump=.github/workflows/bump-base-images.yml
 shape="$(grep -n '"${pinned}" =~ ^sha256:\[0-9a-f\]{64}\$' "${bump}" | cut -d: -f1 || true)"
 used="$(grep -n 'sed -i "${line}s|${pinned}|${digest}|"' "${bump}" | cut -d: -f1 || true)"
 [[ -n "${shape}" && -n "${used}" && "${shape}" -lt "${used}" ]] || fail "${bump} must hold the pinned digest to its shape before the sed that uses it"
-grep -q '"${image}" =~ ^ghcr\\.io/ublue-os/' "${bump}" || fail "${bump} must hold each image to ghcr.io/ublue-os"
-[[ "$(grep -c '=~ ^sha256:\[0-9a-f\]{64}\$' Justfile)" -ge 2 ]] || fail "the Justfile must hold both pinned digests to their shape"
+grep -qF '"${image}" =~ ^ghcr\.io/(ublue-os/[a-z0-9][a-z0-9._-]*|arsslensoft/amethystora-(layers|layer-apps))$' "${bump}" ||
+    fail "${bump} must hold each image to ghcr.io/ublue-os, the layers or the apps"
+for own in amethystora-layers:amethystora-layers-cosign.pub amethystora-layer-apps:amethystora-apps-cosign.pub; do
+    grep -qF "ghcr.io/arsslensoft/${own%%:*}) key=keys/${own#*:} label=" "${bump}" || fail "${bump} must verify ${own%%:*} against its own key"
+done
+grep -qF -- '--key "${key}" -a "org.amethystora.layer=${image##*/}:${tag}" "${image}@${digest}"' "${bump}" ||
+    fail "${bump} must verify the layers and the apps by their own names"
+grep -q '=~ ^sha256:\[0-9a-f\]{64}\$' Justfile || fail "the Justfile must hold brew's pinned digest to its shape"
+[[ "$(grep -c '"${pinned}" =~ ^sha256:\[0-9a-f\]{64}\$ && "${follow}" =~' layers/lib.sh)" == 2 ]] ||
+    fail "layers/lib.sh must hold the layers' and the apps' pinned digests to their shape"
 rebuild=.github/workflows/security-rebuild.yml
-shape="$(grep -n '"${base_digest}" =~ ^sha256:\[0-9a-f\]{64}\$' "${rebuild}" | cut -d: -f1 || true)"
-used="$(grep -n 'silverblue-main@${base_digest}' "${rebuild}" | cut -d: -f1 || true)"
+shape="$(grep -n '"${set_digest}" =~ ^sha256:\[0-9a-f\]{64}\$' "${rebuild}" | cut -d: -f1 || true)"
+used="$(grep -n 'amethystora-layers@${set_digest}' "${rebuild}" | cut -d: -f1 || true)"
 [[ -n "${shape}" && -n "${used}" && "${shape}" -lt "${used}" ]] || fail "${rebuild} must hold the pinned digest to its shape before it asks the registry for it"
 # No other workflow reads the file's values
 others="$(grep -lE 'image-versions\.yml' .github/workflows/*.yml | grep -vxE "${bump}|${rebuild}|\.github/workflows/(checks|validate-renovate)\.yml" || true)"
@@ -145,7 +135,7 @@ for asked in "${approve}|Renovate|renovate[bot]" "${dependabot}|Dependabot|depen
 done
 grep -q -- '-f commit_id="${HEAD_SHA}"' "${approve}" || fail "${approve} must approve the commit it checked"
 # ...and what holds a pinned digest to its shape stops the run when it does not fit
-for held in "${bump}|\"\${pinned}\" =~" "${rebuild}|\"\${base_digest}\" =~" "Justfile|\"\${brew_image_sha}\" =~" "Justfile|\"\${base_image_sha}\" =~"; do
+for held in "${bump}|\"\${pinned}\" =~" "${rebuild}|\"\${set_digest}\" =~" "Justfile|\"\${brew_image_sha}\" =~"; do
     grep -F -A3 -- "${held#*|}" "${held%%|*}" | grep -qE '^ +exit 1$' || fail "${held%%|*} must stop when ${held#*|} does not hold"
 done
 grep -qF '"${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$' "${bump}" || fail "${bump} must hold each tag to its shape"

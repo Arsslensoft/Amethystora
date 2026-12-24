@@ -7,7 +7,8 @@
 //   check-translations.js --write [root]   also rewrite each app's locale/en.json from the code
 //   ... --po DIR                           also the shell programs' gettext catalogs in DIR (po/), and
 //                                          with --write their template, DIR/amethystora.pot
-//   ... --apps DIR                         the apps' Cargo workspace, if not apps/ two folders up from here
+//   ... --apps DIR                         the apps' Cargo workspace, if not apps/ two folders up from here,
+//                                          where layers/apps-sources.sh puts it
 //
 // root is where the catalogs are, /usr/lib/amethystora-<app>/resources/app/locale under it: / in the
 // image (the default), or system_files/shared in the repository. In the image it runs on the Node that
