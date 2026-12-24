@@ -450,8 +450,9 @@ json_check "ls of the whole home folder in the backup" "$(restore ls "${B1}")" '
 began=${SECONDS}
 versions="$(restore versions Documents/report.txt)"
 echo "# versions of one file, from the snapshots and the append-only rest-server: $((SECONDS - began)) s"
+# Three from this run; a second run of the suite on the same machine finds the first one's in the oldest snapshot too
 json_check "versions: the three that differ, from both sources, newest first" "${versions}" '
-    .backup == "ok" and (.versions | length) == 3 and ([.versions[].source] | index("backup") and index("local"))
+    .backup == "ok" and (.versions | length) >= 3 and ([.versions[].source] | index("backup") and index("local"))
     and (.versions | map(.time) | . == (sort | reverse)) and .now.type == "file"'
 
 # --- The window: backing up ------------------------------------------------------------------------------

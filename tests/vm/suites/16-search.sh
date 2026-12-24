@@ -383,6 +383,8 @@ same "12 clip: shows the history" "$(q '[.sections[] | select(.id == "amethystor
 search "clip: clip-${RUN}"
 same "12 clip: WORDS keeps what holds them" "$(section_rows amethystora-clipboard)" "vmlab-clip-${RUN}"
 close_card
+# A draft it kept from an earlier suite would open in place of the new document
+rm -rf "${HOME_DIR}/.var/app/org.gnome.TextEditor/data/org.gnome.TextEditor/"{drafts,session.gvariant}
 user_bus systemd-run --user --collect --unit=vmlab-16-editor flatpak run org.gnome.TextEditor --new-window >/dev/null
 editor_up() { user_bus python3 "${HERE}/atspi.py" gnome-text-editor has "New Document" >/dev/null 2>&1; }
 editor_focused() { [[ "$(ev "global.display.focus_window?.get_wm_class()")" == *TextEditor* ]]; }

@@ -743,7 +743,7 @@ if [[ "${SUITE_PHASE}" == 9 ]]; then
     else
         skip "the chosen agent (${chosen}) is installed already"
     fi
-    in_card 900 'Install JetBrains Toolbox' y -- jetbrains-toolbox
+    in_card 900 'Install JetBrains Toolbox|Install it again\?' y -- jetbrains-toolbox
     card_ok "JetBrains Toolbox installed: ${CARD}" "[[ -x ${HOME_DIR}/.local/share/jetbrains-toolbox/bin/jetbrains-toolbox ]]" \
         "item jetbrains-toolbox | jq -e '.state == \"installed\"'"
     pkill -u "${TEST_USER}" -f jetbrains-toolbox || true
