@@ -32,6 +32,8 @@ regex = { workspace = true, features = ["perf"] }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 icu_properties = { version = "2", default-features = false, features = ["compiled_data"] }
 amethystora-net-proxy = { workspace = true }
+# A site that a container only reads, or that a token goes to, is opened by the launch's proxy (opened.rs): Fedora's libssl, as the Vault has it
+openssl.workspace = true
 
 [dev-dependencies]
 base64.workspace = true

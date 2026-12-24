@@ -648,12 +648,18 @@ fn sandbox_rule(folder: &str, rule: &Value) -> String {
         words.push(format!("image {}", rule["image"].as_str().map_or("the system's own".into(), |image| text::field(image, 255))));
     }
     for word in rule["allow"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        words.push(match word.strip_prefix("secret=") {
-            Some(secret) => format!("allowed the secret {} (from the Vault, asked at each start)", text::field(secret.split('=').next().unwrap_or("?"), 64)),
-            None => format!("allowed {}", text::field(word, 300)),
+        let variable = |text: &str| text::field(text.split('=').next().unwrap_or("?"), 64);
+        words.push(match (word.strip_prefix("secret="), word.strip_prefix("token=")) {
+            (Some(secret), _) => format!("allowed the secret {} (from the Vault, asked at each start)", variable(secret)),
+            (_, Some(token)) => format!("allowed the token {} for {} (the agent has a placeholder, never the token)", variable(token), text::field(token.rsplit('@').next().unwrap_or("?"), 300)),
+            _ => format!("allowed {}", text::field(word, 300)),
         });
     }
     format!("{}: {}", text::field(folder, 300), words.join("; "))
+}
+
+fn filter_folder(filter: &str) -> Option<std::path::PathBuf> {
+    (!filter.is_empty()).then(|| crate::agents::real_folder(std::path::Path::new(filter)).ok()).flatten()
 }
 
 /// What the person set for the agents they start in a folder: read here, and changed by them alone
@@ -689,9 +695,14 @@ fn agent_sandbox(cache: &Cache, filter: &str) -> Result<String, String> {
     if !running.is_empty() {
         lines.push(format!("Running: {}", running.join(", ")));
     }
-    lines.push("The user sets these, in a terminal; you may run ame agent sandbox list and show. Give them the command: ame agent sandbox use FOLDER open|closed|container, \
-        network FOLDER open|internet|list|none, allow|disallow FOLDER write=PATH|show=PATH|network=HOST|port=NUMBER|secret=[VARIABLE=]NAME|ssh-agent|gpu, and for a container \
-        profile FOLDER NAME|none, memory FOLDER shared|isolated, limit FOLDER memory=8G cpus=4. Each takes effect at the next start. Manual: agent-container.".into());
+    let blocked = crate::guard::blocked(filter_folder(filter).as_deref());
+    if !blocked.is_empty() {
+        let rows: Vec<String> = blocked.iter().take(15).map(|row| crate::guard::blocked_words(std::slice::from_ref(row))).collect();
+        lines.push(text::data_block("Refused since the login, newest first", &rows).trim_end().to_string());
+    }
+    lines.push("The user sets these, in a terminal; you may run ame agent sandbox list, show and blocked. Give them the command: ame agent sandbox use FOLDER open|closed|container, \
+        network FOLDER open|internet|list|none, allow|disallow FOLDER write=PATH|show=PATH|network=HOST[,read][,by=PROGRAM]|port=NUMBER|token=[VARIABLE=]NAME[@HOST]|secret=[VARIABLE=]NAME|ssh-agent|gpu, and for a container \
+        profile FOLDER NAME|none, memory FOLDER shared|isolated, limit FOLDER memory=8G cpus=4. Each takes effect at the next start, but network=HOST at once. A token is safer than a secret: the agent never has it. Manual: agent-container.".into());
     Ok(lines.join("\n"))
 }
 
@@ -707,6 +718,10 @@ mod tests {
         assert_eq!(said, "/home/a/code: container; uses the profile work with its memory shared; internet, not the local network; limits memory=4G cpus=none; \
             image the system's own; allowed the secret GITHUB_TOKEN (from the Vault, asked at each start); allowed port=5173");
         assert_eq!(sandbox_rule("/x", &serde_json::json!({"mode": "closed", "network": "list"})), "/x: closed; network held to a list of hosts");
+        let rule = serde_json::json!({"mode": "container", "network": "list", "allow": ["token=GH_TOKEN=me@home private@api.github.com,github.com", "network=github.com,read"]});
+        let said = sandbox_rule("/x", &rule);
+        assert!(said.contains("allowed the token GH_TOKEN for api.github.com,github.com (the agent has a placeholder, never the token); allowed network=github.com,read"), "{said}");
+        assert!(!said.contains("private"), "{said}");
     }
 
     #[test]

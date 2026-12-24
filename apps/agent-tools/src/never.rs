@@ -1022,10 +1022,10 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["agent", "profile", verb, ..] if !matches!(*verb, "list" | "which" | "running") => {
             Some("which of the agent's accounts a project goes through is the user's choice: the agent may only list them".into())
         }
-        // The sandbox holds the agent: its rules and what they allow are the person's, and the agent may only show and list them.
+        // The sandbox holds the agent: its rules and what they allow are the person's, and the agent may only show and list them, and read what was refused.
         // `sandbox run` is a wrapper that runs a command out of sight, as any other is
-        ["agent", "sandbox", verb, ..] if !matches!(*verb, "show" | "list") => {
-            Some("the sandbox that holds the agent is the user's to set: the agent may only show and list it".into())
+        ["agent", "sandbox", verb, ..] if !matches!(*verb, "show" | "list" | "blocked") => {
+            Some("the sandbox that holds the agent is the user's to set: the agent may only show and list it, and read what it refused".into())
         }
         ["agent", "hook", ..] => Some("the shells' hook for the agent's accounts and sandbox is the user's to turn on or off".into()),
         ["apps", "aur", ..] => Some("turning the AUR on is the user's choice alone".into()),
@@ -1291,6 +1291,9 @@ mod tests {
             "ame agent sandbox allow /home/a/code ssh-agent",
             "ame agent sandbox hook on",
             "ame agent sandbox allow /home/a/code secret=github",
+            "ame agent sandbox allow /home/a/code token=GITHUB_TOKEN=github@github.com",
+            "ame agent sandbox allow /home/a/code network=example.org",
+            "ame agent sandbox disallow /home/a/code network=github.com,read",
             "ame agent sandbox profile /home/a/code work",
             "ame agent sandbox memory /home/a/code shared",
             "ame agent sandbox limit /home/a/code none",
@@ -1988,6 +1991,7 @@ mod tests {
             "ame agent sandbox",
             "ame agent sandbox list",
             "ame agent sandbox show /home/a/code",
+            "ame agent sandbox blocked",
             "git commit -m credential",
             "git -C /tmp status",
             "rpm-ostree install htop",

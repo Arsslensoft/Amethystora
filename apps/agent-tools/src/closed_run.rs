@@ -655,7 +655,7 @@ struct Asked {
 /// Builds one phase's recipe, fresh: what an earlier phase left in the project is looked at again
 fn phase_recipe(launch: &Launch, options: &Options, net: Net, stage: &Stage) -> Result<(Recipe, Request), String> {
     let hosts = (net == Net::List).then(|| {
-        let mut extra: Vec<Permission> = options.hosts.iter().cloned().map(Permission::Network).collect();
+        let mut extra: Vec<Permission> = options.hosts.iter().map(|host| Permission::Network(crate::guard::Site::plain(host))).collect();
         extra.dedup();
         hosts_for(crate::agents::NO_AGENT, &extra)
     });

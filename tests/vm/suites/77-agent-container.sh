@@ -6,6 +6,7 @@
 #   - its home kept from one start to the next, a run's thrown away; the network open, held to a list and off; a port to this machine;
 #   - a profile given to it, with a memory of its own and with the profile's; the Vault's secrets, in no file on disk; its share of the
 #     machine; the internet without the network near it;
+#   - held to a list, a site only read, one kept for a program, a token that stays outside, and what was blocked, asked and allowed;
 #   - Stop, and the runner killed: the container goes with it; what the security watcher takes for an agent in a container.
 # The image's own system is built from Fedora's packages: where the lab cannot reach them, the suite says so and ends there.
 # vmlab-paths: apps/agent-tools/* apps/net-proxy/* @sf/usr/bin/amethystora-agent @sf/usr/share/amethystora/agent-paths @sf/usr/share/amethystora/agent-box/* @sf/usr/share/selinux/packages/amethystora-agent-box.cil @sf/usr/libexec/amethystora-security-watch @sf/usr/share/amethystora/just/agent.just @sf/usr/share/amethystora/agents/skills/amethystora/*
@@ -368,6 +369,199 @@ says "the closed sandbox is given it too" "closed-sandbox=vmlab-marker"
 says "what a launch gets is shown without it" "shown=no"
 says "the agent's tools name the variable" "state=1"
 says "taken away by its variable" "rule=0"
+
+# --- Sites only read, one program's, a token that stays outside, and what is blocked ----------------------------------------------
+# Sites of the lab's own, with a certificate this machine trusts, in a network of their own behind this machine's: the proxy goes to no
+# address of the machine's or of a network it is on. They write down what they are sent, which the container cannot see
+SITES=(lab-read lab-one lab-token lab-new lab-quiet)
+LAB="${OWN}/lab"
+mkdir -p "${LAB}"
+cp /etc/hosts "${LAB}/hosts.before"
+for site in "${SITES[@]}"; do echo "25.99.7.1 ${site}.example.com" >>/etc/hosts; done
+(
+    cd "${LAB}" || exit
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=vmlab sites" -keyout ca.key -out ca.pem
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=vmlab" -keyout site.key -out site.csr
+    openssl x509 -req -in site.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -out site.pem \
+        -extfile <(printf 'subjectAltName=%s' "$(printf 'DNS:%s.example.com,' "${SITES[@]}" | sed 's/,$//')")
+) >/dev/null 2>&1
+cp "${LAB}/ca.pem" /etc/pki/ca-trust/source/anchors/vmlab-sites.pem && update-ca-trust
+cat >"${LAB}/site.py" <<'EOF'
+import http.server, ssl
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        sent = self.headers.get("Authorization", "none")
+        with open("seen", "a") as seen:
+            print(self.headers["Host"], self.command, self.path, sent, body, file=seen)
+        said = (sent if self.path == "/back" else "lab says hello").encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(said)))
+        self.end_headers()
+        self.wfile.write(said)
+
+    do_GET = do_POST = do_DELETE = answer
+
+    def log_message(self, *_):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("0.0.0.0", 443), Site)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain("site.pem", "site.key")
+server.socket = context.wrap_socket(server.socket, server_side=True)
+server.serve_forever()
+EOF
+(cd "${LAB}" && exec unshare --net python3 site.py >/dev/null 2>&1) &
+lab=$!
+lab_apart() { [[ "$(readlink "/proc/${lab}/ns/net")" != "$(readlink /proc/self/ns/net)" ]]; }
+wait_for 10 lab_apart
+ip link add vmlab-far type veth peer name vmlab-site
+ip link set vmlab-site netns "${lab}"
+ip addr add 10.99.8.1/30 dev vmlab-far && ip link set vmlab-far up
+for set in "addr add 10.99.8.2/30 dev vmlab-site" "link set vmlab-site up" "link set lo up" "addr add 25.99.7.1/32 dev lo" "route add default via 10.99.8.1"; do
+    # shellcheck disable=SC2086 # the words of one command of ip's
+    nsenter --target "${lab}" --net ip ${set}
+done
+ip route add 25.99.7.1/32 via 10.99.8.2
+# Stand-ins for what would ask a person: the Vault, and the notification, which writes what it shows and is answered by its site
+cat >"${OWN}/vault" <<'EOF'
+#!/usr/bin/bash
+[[ $1 == run && $3 == -- ]] || exit 2
+export "${2%%=*}=ghp_vmlabmarker0123456789"
+shift 3
+exec "$@"
+EOF
+cat >"${OWN}/notify" <<'EOF'
+#!/usr/bin/bash
+said="$(printf '%s|' "$@")"
+printf '%s\n' "${said//$'\n'/ }" >>/run/vmlab-agent-container/asked
+case "$*" in
+    *"Blocked: lab-new.example.com"*) echo always ;;
+    *"Blocked: lab-quiet.example.com"*) echo quiet ;;
+    *) exec sleep 299 ;;
+esac
+EOF
+: >"${OWN}/asked"
+chown "${TEST_USER}:" "${OWN}/asked"
+chmod 0755 "${OWN}/vault" "${OWN}/notify"
+chcon --reference="${TOOLS}" "${OWN}/vault"
+chcon --reference=/usr/bin/notify-send "${OWN}/notify"
+MADE_VAULT=""
+[[ -e ${VAULT} ]] || { : >"${VAULT}" && MADE_VAULT=1; }
+mount --bind "${OWN}/vault" "${VAULT}"
+mount --bind "${OWN}/notify" /usr/bin/notify-send
+cat >"${H}/vmlab-box/site/sites.sh" <<'EOF'
+code() { curl -so /dev/null -m15 -w '%{http_code}' "$@"; }
+R=https://lab-read.example.com O=https://lab-one.example.com T=https://lab-token.example.com
+echo "read=$(code "${R}/page") post=$(code -d x "${R}/page") delete=$(code -X DELETE "${R}/page")"
+echo "refusal=$(curl -sm15 -d x "${R}/page" | grep -c 'may read lab-read.example.com, not change it')"
+cp /usr/bin/curl /tmp/curl
+echo "one=$(code "${O}") copied=$(/tmp/curl -so /dev/null -m15 -w '%{http_code}' "${O}") python=$(python3 -c '
+import urllib.request
+try:
+    print(urllib.request.urlopen("https://lab-one.example.com", timeout=15).status)
+except Exception:
+    print("no")')"
+[[ ${LAB_TOKEN} =~ ^ghp_amethystora[0-9a-f]{32}$ ]] && echo "holds=placeholder" || echo "holds=${LAB_TOKEN}"
+echo "token=$(code -H "Authorization: Bearer ${LAB_TOKEN}" "${T}/in") address=$(code "${T}/${LAB_TOKEN}")"
+echo "back=$(curl -sm15 -H "Authorization: Bearer ${LAB_TOKEN}" "${T}/back" | grep -c vmlabmarker)"
+echo "elsewhere=$(code -H "Authorization: Bearer ${LAB_TOKEN}" "${R}/other")"
+echo "python-token=$(python3 -c '
+import os, urllib.request
+ask = urllib.request.Request("https://lab-token.example.com/py", headers={"Authorization": "token " + os.environ["LAB_TOKEN"]})
+print(urllib.request.urlopen(ask, timeout=15).status)' 2>&1 | tail -n1)"
+echo "in-here=$(cat /proc/[0-9]*/environ /run/amethystora* 2>/dev/null | grep -ac 'vmlabmarke[r]')"
+code https://lab-quiet.example.com >/dev/null
+echo "new=$(code https://lab-new.example.com)"
+for _ in $(seq 50); do now="$(code https://lab-new.example.com)"; [[ ${now} == 200 ]] && break; sleep .2; done
+echo "allowed=${now}"
+touch up; for _ in $(seq 150); do [[ -e done ]] && break; sleep .2; done; rm -f up done
+EOF
+cat >"${H}/vmlab-box/site/hub.sh" <<'EOF'
+cd "$(mktemp -d)" || exit
+git clone -q --depth 1 https://github.com/octocat/Hello-World.git 2>/dev/null && echo "clone=yes" || echo "clone=no"
+git -C Hello-World push https://x:y@github.com/octocat/Hello-World.git HEAD:refs/heads/vmlab 2>&1 | grep -c 403 | sed 's/^/push-refused=/'
+EOF
+chown "${TEST_USER}:" "${H}"/vmlab-box/site/{sites,hub}.sh
+out="$(user_script sites <<'EOF'
+SITE=~/vmlab-box/site
+allow() { "${TOOLS}" sandbox allow "${SITE}" "$1" >/dev/null; }
+rule() { jq -c '.folders | to_entries[] | select(.key | endswith("vmlab-box/site")) | .value' ~/.config/amethystora/agent-sandbox.json; }
+"${TOOLS}" sandbox network "${SITE}" list >/dev/null
+allow network=lab-read.example.com,read
+allow network=lab-one.example.com,by=curl
+allow token=LAB_TOKEN="lab token"@lab-token.example.com
+"${TOOLS}" agent-run --agent claude --sandbox open --quiet --dir "${SITE}" -- true >/dev/null 2>&1 || echo "another-sandbox=refused"
+"${TOOLS}" agent-run --agent claude --quiet --dir "${SITE}" -- bash sites.sh 2>"${OWN}/said" &
+run=$!
+for _ in $(seq 400); do [[ -e "${SITE}/up" ]] && break; kill -0 "${run}" 2>/dev/null || break; sleep .2; done
+S=~/.local/share/containers/storage
+echo "written=$(find "${S}"/db.sql* "${S}/overlay-containers" "${XDG_RUNTIME_DIR}/crun" "${XDG_RUNTIME_DIR}/amethystora" ~/.config/amethystora -type f -exec cat {} + 2>/dev/null | grep -ac 'vmlabmarke[r]')"
+echo "command-lines=$(cat /proc/[0-9]*/cmdline 2>/dev/null | grep -ac 'vmlabmarke[r]')"
+echo "blocked=$("${TOOLS}" sandbox blocked "${SITE}" | grep -cE '^lab-(new|quiet|one|read)\.example\.com: ')"
+touch "${SITE}/done"
+wait "${run}"
+sed 's/^/# /' "${OWN}/said"
+echo "questions=$(pgrep -fc '^sleep 299$')"
+echo "left=$(ls "${XDG_RUNTIME_DIR}"/amethystora/agent-proxy 2>/dev/null | wc -l)"
+echo "said=$(grep -c 'tried to change something at sites it may only read here: lab-read.example.com' "${OWN}/said")"
+echo "kept=$(rule | jq -c '[(.allow // [] | index("network=lab-new.example.com") != null), .quiet]')"
+allow network=github.com,read
+"${TOOLS}" agent-run --agent claude --quiet --dir "${SITE}" -- bash hub.sh 2>/dev/null
+for word in network=lab-read.example.com network=lab-one.example.com network=lab-new.example.com network=github.com token=LAB_TOKEN quiet=lab-quiet.example.com; do
+    "${TOOLS}" sandbox disallow "${SITE}" "${word}" >/dev/null
+done
+rule | grep -cE '[="]lab-|github|LAB_' | sed 's/^/rules-left=/'
+"${TOOLS}" sandbox network "${SITE}" open >/dev/null
+EOF
+)"
+umount /usr/bin/notify-send
+umount "${VAULT}"
+[[ -z ${MADE_VAULT} ]] || rm -f "${VAULT}"
+kill "${lab}"
+ip link del vmlab-far
+cat "${LAB}/hosts.before" >/etc/hosts
+rm -f /etc/pki/ca-trust/source/anchors/vmlab-sites.pem && update-ca-trust
+seen="$(cat "${LAB}/seen" 2>/dev/null)"
+asked="$(cat "${OWN}/asked")"
+# What the lab's site or the notification was given holds each of these
+holds() {
+    local what="$1" text="$2" part
+    shift 2
+    for part in "$@"; do [[ ${text} == *"${part}"* ]] || { not_ok "${what}" "expected: ${part}" "${text}"; return; }; done
+    ok "${what}"
+}
+says "a site only read is read, and not changed" "read=200 post=403 delete=403"
+says "...and the refusal says why" "refusal=1"
+says "a site kept for one program is that program's, not a copy's or another's" "one=200 copied=000 python=no"
+says "the agent has a placeholder, not the token" "holds=placeholder"
+says "...which works where the token is for" "token=200 address=200"
+says "...from another program too" "python-token=200"
+says "a site that sends the token back is cut" "back=0"
+says "the token is nowhere in the container" "in-here=0"
+says "...in nothing podman or the sandbox writes" "written=0"
+says "...and in no command line" "command-lines=0"
+holds "the site was sent the token itself" "${seen}" "lab-token.example.com GET /in Bearer ghp_vmlabmarker0123456789" "GET /py token ghp_vmlabmarker0123456789"
+holds "...and another site, or an address, the placeholder" "${seen}" "lab-read.example.com GET /other Bearer ghp_amethystora" "GET /ghp_amethystora"
+if [[ -n ${seen} && ${seen} != *POST* && ${seen} != *DELETE* ]]; then ok "no change reached the site only read"; else not_ok "no change reached the site only read" "${seen}"; fi
+says "a site not on the list is refused" "new=000"
+says "...and let through as soon as the person allows it" "allowed=200"
+says "what was refused is listed" "blocked=4"
+says "...and said at the end" "said=1"
+says "an answer is kept in the folder's rule" 'kept=[true,["lab-quiet.example.com"]]'
+holds "the person is told who asks, and where" "${asked}" "Blocked: lab-new.example.com|curl tried to reach it, in ~/vmlab-box/site"
+if [[ "$(grep -c 'Blocked: lab-new.example.com' <<<"${asked}")" == 1 ]]; then ok "...once for a site"; else not_ok "...once for a site" "${asked}"; fi
+says "no question stays when the agent has ended" "questions=0"
+says "...nor anything else of it" "left=0"
+says "no other sandbox starts in its place" "another-sandbox=refused"
+says "GitHub only read: git clones" "clone=yes"
+says "...and does not push" "push-refused=1"
+says "each rule is taken away by its site" "rules-left=0"
 
 # --- Two at once ------------------------------------------------------------------------------------------------------------
 out="$(user_script two <<'EOF'

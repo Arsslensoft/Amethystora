@@ -16,6 +16,8 @@
 //!   nothing of ours in it, and nothing in it can take them away
 //! - **A profile of this computer's** can be given to it, with its memory or without (container_profile.rs)
 //! - **Secrets** the person allows come from the Vault at each start, and reach it through a folder in memory (with_secrets)
+//! - **Held to a list, a site can be only read, or kept for one program, and a token can stay out of it** (guard.rs, opened.rs): its
+//!   variable holds a placeholder, and the launch's proxy puts the token into the requests to its own sites
 //! - **It has a share of the machine**: half the memory and all but two processors, unless the person says otherwise
 //! - **What was mounted is looked at again before anything runs** (check). podman opens each path itself after this program looked
 //!   at it, so a second agent already at work in the same project could put a link in a place's stead in between
@@ -54,6 +56,8 @@ const BREW: &str = "/home/linuxbrew/.linuxbrew";
 const SSH_INSIDE: &str = "/run/amethystora-ssh-agent.sock";
 /// Where the container sees the secrets it was given, each a file named as its variable
 const SECRETS_INSIDE: &str = "/run/amethystora-secrets";
+/// Where the container sees what it is to trust, when its proxy opens a site
+const TRUST_INSIDE: &str = "/run/amethystora-trust.pem";
 /// The container's first command, when it is given secrets: each into its variable, then the agent in its place
 const WITH_SECRETS: &str = r#"for f in /run/amethystora-secrets/*; do v=$(cat "$f") || exit 125; export "${f##*/}=$v"; done; exec "$@""#;
 const NFT: &str = "/usr/sbin/nft";
@@ -628,6 +632,12 @@ fn boxed_with(
         env.push(("GIT_CONFIG_COUNT".into(), identity.len().to_string()));
     }
 
+    // A site that the launch's proxy opens is answered by it, with an authority of this launch alone
+    if request.hosts.is_some() && crate::guard::needs(&request.allow).is_some() {
+        mounts.add(&trust_file(request), Path::new(TRUST_INSIDE), Kind::Secrets);
+        env.extend(crate::guard::TRUST_VARIABLES.iter().map(|name| (name.to_string(), TRUST_INSIDE.to_string())));
+    }
+
     if place.profile.is_some() {
         env.extend(container_profile::environment(table, request));
     }
@@ -667,8 +677,10 @@ fn boxed_with(
     // The agent's own keys, and the Vault's secrets: podman writes a variable's value into its database and the container's
     // settings, on disk, so these go in as files in memory that the first command reads. One allowed from the Vault wins
     let vaulted: Vec<&String> = request.allow.iter().filter_map(|permission| if let Permission::Secret { variable, .. } = permission { Some(variable) } else { None }).collect();
+    // One that is a placeholder in there is never given from the shell either
+    let stood_for = |name: &String| request.allow.iter().any(|permission| matches!(permission, Permission::Token { variable, .. } if variable == name));
     let keys: Vec<(String, String)> =
-        paths.env.iter().filter(|_| request.profile == DEFAULT).filter(|name| !vaulted.contains(name)).filter_map(|name| set(name)).collect();
+        paths.env.iter().filter(|_| request.profile == DEFAULT).filter(|name| !vaulted.contains(name) && !stood_for(name)).filter_map(|name| set(name)).collect();
     let secret = !keys.is_empty() || !vaulted.is_empty();
     if secret {
         mounts.add(&secrets_folder(request), Path::new(SECRETS_INSIDE), Kind::Secrets);
@@ -1004,6 +1016,7 @@ pub fn watch(args: &[String]) -> i32 {
 /// The container ended and removed with what was its own. When this returns, nothing of it runs
 fn end(name: &str, secrets: &Path) {
     let _ = std::fs::remove_dir_all(secrets);
+    let _ = std::fs::remove_file(secrets.with_extension("trust"));
     let _ = asked(&["rm", "--force", "--ignore", "--time", "10", name]);
     // The home of a command nobody has read, which has the container's name; there is none for the others
     let _ = asked(&["volume", "rm", name]);
@@ -1027,6 +1040,37 @@ fn secrets_folder(request: &Request) -> PathBuf {
     sandbox::proxy_socket(request).with_extension("secrets")
 }
 
+/// What the container is to trust: the machine's authorities and the launch's own
+fn trust_file(request: &Request) -> PathBuf {
+    sandbox::proxy_socket(request).with_extension("trust")
+}
+
+/// What holds this launch's network closer than its list. The Vault is asked for the tokens here, which stay in this process: the
+/// container is given what stands for them
+fn guarded(boxed: &mut Boxed, request: &Request) -> Result<std::sync::Arc<crate::guard::Keeper>, String> {
+    let given = crate::guard::fetch_tokens(&request.allow)?;
+    for one in &given {
+        boxed.options.extend(["--env".to_string(), format!("{}={}", one.variable, one.stand.placeholder)]);
+    }
+    let authority = match crate::guard::needs(&request.allow) {
+        None => None,
+        Some(_) => {
+            let failed = |why: String| format!("the container's sites could not be opened for it ({why}), so nothing starts");
+            let authority = crate::opened::Authority::new().map_err(|error| failed(error.to_string()))?;
+            let path = trust_file(request);
+            // The first launch since the login makes the folder
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(runtime_folder()).map_err(|error| failed(error.to_string()))?;
+            let _ = std::fs::remove_file(&path);
+            let mut file = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o400).open(&path).map_err(|error| failed(error.to_string()))?;
+            file.write_all(&crate::guard::trust(&authority)?).map_err(|error| failed(error.to_string()))?;
+            Some(authority)
+        }
+    };
+    let keeper = sandbox::keeper(request, true, given, authority);
+    sandbox::start_proxy(request, &keeper)?;
+    Ok(keeper)
+}
+
 /// Each secret a file of the launch's own folder in memory, named as its variable, which only this account reads
 fn with_secrets(request: &Request, secrets: &[(String, String)]) -> Result<(), String> {
     let folder = secrets_folder(request);
@@ -1043,7 +1087,8 @@ fn with_secrets(request: &Request, secrets: &[(String, String)]) -> Result<(), S
 /// loopback port to the launch's proxy, says so, and ends when its launch does
 pub fn net_forward(args: &[String]) -> i32 {
     let [socket] = args else { return 64 };
-    if let Err(error) = amethystora_net_proxy::shim::listen(socket, SHIM_PORT) {
+    // Out of the container's reach, so what it says of who asks is believed
+    if let Err(error) = amethystora_net_proxy::shim::listen_named(socket, SHIM_PORT, crate::caller::of) {
         eprintln!("the container's way to its list of hosts could not be set up: {error}");
         return 2;
     }
@@ -1124,6 +1169,7 @@ pub fn run(mut boxed: Boxed, request: &Request) -> Result<i32, String> {
         sandbox::remove_run(&request.run);
         let _ = std::fs::remove_file(sandbox::proxy_socket(request));
         let _ = std::fs::remove_file(ssh_socket(request));
+        let _ = std::fs::remove_file(trust_file(request));
         let _ = std::fs::remove_dir_all(secrets_folder(request));
     };
     let ended = sandbox::prepare(&boxed.recipe, &request.run).and_then(|_| {
@@ -1140,9 +1186,6 @@ pub fn run(mut boxed: Boxed, request: &Request) -> Result<i32, String> {
 fn held(boxed: &mut Boxed, request: &Request) -> Result<i32, String> {
     if let Some(agent) = boxed.ssh_agent.clone() {
         relay_ssh(request, agent)?;
-    }
-    if let Some(hosts) = &request.hosts {
-        sandbox::start_proxy(request, hosts)?;
     }
     free_ports(boxed);
 
@@ -1165,6 +1208,10 @@ fn held(boxed: &mut Boxed, request: &Request) -> Result<i32, String> {
         secrets.extend(crate::secrets::fetch(&request.allow).inspect_err(|_| over(&mut watcher, boxed, request))?);
         with_secrets(request, &secrets).inspect_err(|_| over(&mut watcher, boxed, request))?;
     }
+    let keeper = match &request.hosts {
+        Some(_) => Some(guarded(boxed, request).inspect_err(|_| over(&mut watcher, boxed, request))?),
+        None => None,
+    };
     // Stopped while the Vault asked: the watcher is gone, and nothing would end what started now
     if LIFE.load(Ordering::SeqCst) < 0 {
         over(&mut watcher, boxed, request);
@@ -1179,6 +1226,9 @@ fn held(boxed: &mut Boxed, request: &Request) -> Result<i32, String> {
         let _ = std::fs::remove_file(path);
     }
     sandbox::warn(&watched, git_before, request);
+    for line in keeper.map(|keeper| keeper.end()).unwrap_or_default() {
+        eprintln!("{line}");
+    }
     ended
 }
 

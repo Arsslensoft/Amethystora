@@ -60,30 +60,35 @@ pub fn fetch(allow: &[Permission]) -> Result<Vec<(String, String)>, String> {
     let mut found = Vec::new();
     for permission in allow {
         let Permission::Secret { variable, item } = permission else { continue };
-        let failed = |why: &str| format!("{variable} could not be had from the Vault{why}, so nothing starts. To start without it: ame agent sandbox disallow FOLDER 'secret={variable}={item}'");
-        // Its answer comes through a pipe, and what it says or asks goes to the person
-        let said = Command::new(VAULT)
-            .arg("run")
-            .arg(format!("{variable}={item}"))
-            .args(["--", "/usr/bin/printenv", variable])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .output()
-            .map_err(|error| failed(&format!(" ({error})")))?;
-        if !said.status.success() {
-            return Err(failed(""));
-        }
-        let mut value = String::from_utf8(said.stdout).map_err(|_| failed(" (it is not text)"))?;
-        // printenv's own line end, and no more: a key's last line keeps its own
-        if value.ends_with('\n') {
-            value.pop();
-        }
-        if value.is_empty() {
-            return Err(failed(" (it is empty there)"));
-        }
-        found.push((variable.clone(), value));
+        found.push((variable.clone(), fetch_one(variable, item, &permission.word())?));
     }
     Ok(found)
+}
+
+/// One item of the Vault's, asked for now. WORD is the permission that asks, as the person would take it away
+pub fn fetch_one(variable: &str, item: &str, word: &str) -> Result<String, String> {
+    let failed = |why: &str| format!("{variable} could not be had from the Vault{why}, so nothing starts. To start without it: ame agent sandbox disallow FOLDER {}", crate::history::quote(word));
+    // Its answer comes through a pipe, and what it says or asks goes to the person
+    let said = Command::new(VAULT)
+        .arg("run")
+        .arg(format!("{variable}={item}"))
+        .args(["--", "/usr/bin/printenv", variable])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|error| failed(&format!(" ({error})")))?;
+    if !said.status.success() {
+        return Err(failed(""));
+    }
+    let mut value = String::from_utf8(said.stdout).map_err(|_| failed(" (it is not text)"))?;
+    // printenv's own line end, and no more: a key's last line keeps its own
+    if value.ends_with('\n') {
+        value.pop();
+    }
+    if value.is_empty() {
+        return Err(failed(" (it is empty there)"));
+    }
+    Ok(value)
 }
 
 #[cfg(test)]
