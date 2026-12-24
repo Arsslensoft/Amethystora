@@ -218,7 +218,9 @@ EOF
     # The virus scan comes first and stops on a detection: the EICAR test file, named as a package. clamd's
     # socket is not the account's, so amethystora-pkg loads the signatures with clamscan.
     clam_db() { compgen -G '/var/lib/clamav/main.c[lv]d' >/dev/null && compgen -G '/var/lib/clamav/daily.c[lv]d' >/dev/null; }
-    if ! wait_for 600 clam_db; then
+    # Fetched here: the timer's run may have come while the network was cut above, and its next one is six hours away
+    fetch_db() { clam_db || { systemctl start clamav-freshclam-once.service >/dev/null 2>&1 && clam_db; }; }
+    if ! wait_for 600 fetch_db; then
         not_ok "ClamAV has no signatures" "$(journalctl -b -u clamav-freshclam-once.service -u clamav-freshclam.service --no-pager -o cat | tail -n 10)"
     else
         printf '%s%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' | put vmlab-pkg/vmlab-eicar.deb
