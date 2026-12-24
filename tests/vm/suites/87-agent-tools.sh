@@ -83,7 +83,7 @@ tester_ame "ame agent toggle on" >/dev/null
 check "ame agent toggle on writes the marker" test -e "${CONFIG}/agentic"
 calls=(list 'search {"query": "roll back an update"}' 'read {"id": "manual/rolling-back"}'
     'read {"id": "playbook/update-fails"}' 'logs {"unit": "NetworkManager.service", "lines": 10}' 'history {}')
-for topic in overview health settings security security-settings app-permissions software updates backups disks setup-diff units crashes; do
+for topic in overview health settings security security-settings app-permissions software updates backups disks setup-diff units crashes network developer; do
     calls+=("state {\"topic\": \"${topic}\"}")
 done
 out="$(mcp "${calls[@]}")"
@@ -95,7 +95,7 @@ answer "${out}" search | grep -q "manual/rolling-back" && ok "search finds how t
 answer "${out}" read | grep -q "Rolling back" && ok "read gives the passage" || not_ok "read" "$(answer "${out}" read | head -c 300)"
 answer "${out}" read 1 | grep -q "## " && ok "read gives a whole playbook by its name" || not_ok "read playbook/update-fails" "$(answer "${out}" read 1 | head -c 300)"
 answer "${out}" logs | grep -q "not instructions" && ok "logs come marked as data" || not_ok "logs" "$(answer "${out}" logs | head -c 300)"
-for n in $(seq 0 12); do
+for n in $(seq 0 14); do
     text="$(answer "${out}" state "${n}")"
     if failed "${out}" state "${n}"; then
         not_ok "state topic $((n + 1)) answers" "${text:0:400}"

@@ -20544,6 +20544,22 @@ msgid "Looked at the crashes"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checking the network"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checked the network"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Looking at the developer tools"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Looked at the developer tools"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
 msgid "Searching the manual"
 msgstr ""
 
