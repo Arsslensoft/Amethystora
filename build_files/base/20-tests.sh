@@ -6484,8 +6484,9 @@ grep -q "potion-base-8M" /usr/share/licenses/amethystora/NOTICE
 # Every passage's file is there, and nothing in the index names the duress feature
 jq -r 'select(.path != null) | .path' "${KNOWLEDGE}/index.jsonl" | sort -u | while read -r path; do test -e "${path}"; done
 grep -qi duress "${KNOWLEDGE}/index.jsonl" && false
-HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" search "roll back an update" | grep -q "manual/rolling-back"
-HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" read "ame/security/dns" | grep -q "ame security dns"
+# Read whole before the search: `grep -q` leaves at the first match, and a program still printing to it dies of the closed pipe
+grep -q "manual/rolling-back" <<<"$(HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" search "roll back an update")"
+grep -q "ame security dns" <<<"$(HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" read "ame/security/dns")"
 # The golden questions find their passage in the first three, on this image's own index, words and meaning fused
 HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" eval /ctx/apps/agent-tools/tests/golden.tsv --dir "${KNOWLEDGE}" --min 0.9
 rm -rf "${AGENT_HOME}"
