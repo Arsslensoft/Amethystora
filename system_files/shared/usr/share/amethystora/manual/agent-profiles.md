@@ -43,6 +43,12 @@ A folder whose profile is no longer there starts no agent at all, rather than on
 folder, and `ame agent profile use default FOLDER` puts it back on the home's profile. Removing a profile with
 `ame agent profile remove` does that for you.
 
+### In an agent's container
+
+An agent in [a container of its own](agent-container.md) signs in inside it, unless you give the folder's container a profile
+with `ame agent sandbox profile FOLDER NAME`. It then starts on that one, whatever the folder's profile is, with the profile's memory or
+one of its own, as you say ([Your account and its memory](agent-container.md#your-account-and-its-memory)).
+
 ### API keys in your shell
 
 An agent reads a key such as `ANTHROPIC_API_KEY` before its own login, so a key exported in your shell would send a

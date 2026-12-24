@@ -11,9 +11,9 @@ use crate::policy::Policy;
 use crate::run::{self, Cache};
 use crate::text;
 
-pub const TOPICS: [&str; 13] = [
+pub const TOPICS: [&str; 14] = [
     "overview", "health", "settings", "security", "security-settings", "app-permissions", "software", "updates", "backups", "disks",
-    "setup-diff", "units", "crashes",
+    "setup-diff", "units", "crashes", "agent-sandbox",
 ];
 
 const LONG: Duration = Duration::from_secs(120);
@@ -46,6 +46,7 @@ pub fn topic(cache: &Cache, topic: &str, filter: &str) -> Result<String, String>
         "setup-diff" => setup_diff(cache),
         "units" => Ok(units(cache, filter)),
         "crashes" => Ok(crashes(cache)),
+        "agent-sandbox" => agent_sandbox(cache, filter),
         _ => Err(format!("no such topic: {topic}. Topics: {}", TOPICS.join(", "))),
     }
 }
@@ -616,9 +617,95 @@ fn crashes(cache: &Cache) -> String {
     text::data_block("Crashes in the last day; amethystora-agent diagnose PID looks into one", &lines)
 }
 
+// --- agent-sandbox ----------------------------------------------------------------------------------------
+
+/// One folder's rule in one line. A secret is named by its variable alone: what it is called in the Vault is the person's
+fn sandbox_rule(folder: &str, rule: &Value) -> String {
+    let mode = rule["mode"].as_str().unwrap_or("open");
+    let mut words = vec![text::field(mode, 20)];
+    let container = mode == "container";
+    if let Some(profile) = rule["profile"].as_str() {
+        words.push(format!("uses the profile {} with {}", text::field(profile, 32), if rule["memory"] == "shared" { "its memory shared" } else { "a memory of its own" }));
+    } else if container {
+        words.push("signs in inside, once".into());
+    }
+    words.push(match rule["network"].as_str() {
+        Some("list") => "network held to a list of hosts".into(),
+        Some("none") => "no network".into(),
+        Some("internet") => "internet, not the local network".into(),
+        _ => "network open".to_string(),
+    });
+    if container {
+        words.push(match crate::container::Limits::of_rule(rule.get("limits")) {
+            Ok(limits) => match (limits.memory, limits.cpus) {
+                (None, None) => "no limits".into(),
+                (memory, cpus) => format!("limits memory={} cpus={}", memory.map_or("none".into(), crate::container::Limits::memory_word), cpus.map_or("none".into(), crate::container::Limits::cpus_word)),
+            },
+            Err(why) => text::field(&why, 200),
+        });
+        words.push(format!("image {}", rule["image"].as_str().map_or("the system's own".into(), |image| text::field(image, 255))));
+    }
+    for word in rule["allow"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        words.push(match word.strip_prefix("secret=") {
+            Some(secret) => format!("allowed the secret {} (from the Vault, asked at each start)", text::field(secret.split('=').next().unwrap_or("?"), 64)),
+            None => format!("allowed {}", text::field(word, 300)),
+        });
+    }
+    format!("{}: {}", text::field(folder, 300), words.join("; "))
+}
+
+/// What the person set for the agents they start in a folder: read here, and changed by them alone
+fn agent_sandbox(cache: &Cache, filter: &str) -> Result<String, String> {
+    let map = crate::agents::Map::read(&crate::agents::sandbox_map_path())?;
+    let mut lines = Vec::new();
+    if let Ok(mode) = std::env::var(crate::sandbox::SANDBOX_VAR) {
+        lines.push(format!("You run in a sandbox now ({}).", text::field(&mode, 20)));
+    }
+    let folders: Vec<(&str, &Value)> = if filter.is_empty() {
+        map.folders.iter().map(|(folder, rule)| (folder.as_str(), rule)).collect()
+    } else {
+        let folder = crate::agents::real_folder(std::path::Path::new(filter))?;
+        map.find(&folder).into_iter().collect()
+    };
+    if folders.is_empty() {
+        lines.push(if filter.is_empty() { "No folder has a rule: agents start with no sandbox, unless one is asked for.".into() } else { format!("No rule covers {}: an agent starts there with no sandbox.", text::field(filter, 300)) });
+    }
+    lines.extend(folders.iter().map(|(folder, rule)| sandbox_rule(folder, rule)));
+    // podman is asked only where there is a container's rule to say something of
+    if folders.iter().any(|(_, rule)| rule["mode"] == "container") {
+        match json(cache, &["/usr/libexec/amethystora-agent-tools", "sandbox", "volume", "list", "--json"], SHORT) {
+            Ok(rows) => {
+                let names: Vec<String> = rows.as_array().into_iter().flatten().filter(|row| filter.is_empty() || folders.iter().any(|(folder, _)| row["folder"] == *folder))
+                    .map(|row| format!("{} ({})", text::field(s(&row["name"]), 100), text::field(s(&row["folder"]), 300))).collect();
+                lines.push(format!("Containers' homes (volumes): {}", if names.is_empty() { "none yet".into() } else { names.join(", ") }));
+            }
+            Err(why) => lines.push(format!("The containers' volumes could not be read: {why}")),
+        }
+    }
+    let running: Vec<String> = crate::agents::running().iter().filter(|row| row["sandboxed"].is_string())
+        .map(|row| format!("{} in {}", text::field(&crate::agents::session_words(row), 100), text::field(s(&row["project"]), 300))).collect();
+    if !running.is_empty() {
+        lines.push(format!("Running: {}", running.join(", ")));
+    }
+    lines.push("The user sets these, in a terminal; you may run ame agent sandbox list and show. Give them the command: ame agent sandbox use FOLDER open|closed|container, \
+        network FOLDER open|internet|list|none, allow|disallow FOLDER write=PATH|show=PATH|network=HOST|port=NUMBER|secret=[VARIABLE=]NAME|ssh-agent|gpu, and for a container \
+        profile FOLDER NAME|none, memory FOLDER shared|isolated, limit FOLDER memory=8G cpus=4. Each takes effect at the next start. Manual: agent-container.".into());
+    Ok(lines.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sandbox_rule_is_said_whole_and_a_vault_items_name_is_not() {
+        let rule = serde_json::json!({"mode": "container", "profile": "work", "memory": "shared", "network": "internet", "limits": {"memory": "4G", "cpus": "none"},
+            "allow": ["secret=GITHUB_TOKEN=my private item", "port=5173"]});
+        let said = sandbox_rule("/home/a/code", &rule);
+        assert_eq!(said, "/home/a/code: container; uses the profile work with its memory shared; internet, not the local network; limits memory=4G cpus=none; \
+            image the system's own; allowed the secret GITHUB_TOKEN (from the Vault, asked at each start); allowed port=5173");
+        assert_eq!(sandbox_rule("/x", &serde_json::json!({"mode": "closed", "network": "list"})), "/x: closed; network held to a list of hosts");
+    }
 
     #[test]
     fn backups_say_where_the_snapshots_go_and_why_they_do_not() {

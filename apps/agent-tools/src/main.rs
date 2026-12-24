@@ -18,7 +18,7 @@
 //!                                                    the files nearest to WORDS, as JSON, for the desktop's search
 //!   amethystora-agent-tools routines check FILE | list | show ID | add FILE | pause|resume|remove ID | run ID | undo ID | triggers
 //!                                                    little routines, sealed in the Vault (ame agent routines)
-//!   amethystora-agent-tools agent-run --agent A [--profile P] [--sandbox open|closed|no] [--dir D] [--quiet] -- COMMAND...
+//!   amethystora-agent-tools agent-run --agent A [--profile P] [--sandbox open|closed|container|no] [--dir D] [--quiet] -- COMMAND...
 //!                                                    an agent started on its profile, in its sandbox (sandbox.rs)
 //!   amethystora-agent-tools agent-plan (the same options) | profile ... | sandbox ...
 //!                                                    what a launch would get, the profiles and the sandbox rules (agentcli.rs)
@@ -190,6 +190,10 @@ fn main() -> ExitCode {
         // the account's two maps
         "agent-run" => ExitCode::from(amethystora_agent_tools::sandbox::agent_run(rest).clamp(0, 255) as u8),
         "net-shim" => ExitCode::from(amethystora_agent_tools::sandbox::net_shim(rest).clamp(0, 255) as u8),
+        // A container's three helpers, which its launch starts (container.rs)
+        "container-watch" => ExitCode::from(amethystora_agent_tools::container::watch(rest).clamp(0, 255) as u8),
+        "container-check" => ExitCode::from(amethystora_agent_tools::container::check(rest).clamp(0, 255) as u8),
+        "net-forward" => ExitCode::from(amethystora_agent_tools::container::net_forward(rest).clamp(0, 255) as u8),
         "mounted" => ExitCode::from(amethystora_agent_tools::sandbox::mounted(rest).clamp(0, 255) as u8),
         "agent-plan" => ExitCode::from(amethystora_agent_tools::sandbox::agent_plan(rest, false).clamp(0, 255) as u8),
         "profile" => ExitCode::from(amethystora_agent_tools::agentcli::profile(rest).clamp(0, 255) as u8),

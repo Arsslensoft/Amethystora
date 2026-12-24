@@ -83,6 +83,10 @@ pub struct AgentPaths {
     pub layers: Vec<String>,
     pub keeps: Vec<String>,
     pub empties: Vec<String>,
+    /// For a container that is given a profile (container_profile.rs): the places that hold what the agent keeps of every
+    /// project, which the container has of its own; and its memory, shared where the person said so
+    pub owns: Vec<String>,
+    pub memories: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -177,6 +181,8 @@ impl Table {
                 ("layer", [_]) => entry.layers.push(path(0)?),
                 ("keep", [_]) => entry.keeps.push(path(0)?),
                 ("empty", [_]) => entry.empties.push(path(0)?),
+                ("own", [_]) => entry.owns.push(path(0)?),
+                ("memory", [_]) => entry.memories.push(path(0)?),
                 ("env", [name]) if variable(name) => entry.env.push(name.to_string()),
                 _ => return Err(bad()),
             }
@@ -194,7 +200,7 @@ impl Table {
         // `ame agent sandbox run`: a command held as an agent would be, with no agent's folder at all
         static NONE: AgentPaths =
             AgentPaths { way: None, dirs: Vec::new(), logins: Vec::new(), copies: Vec::new(), programs: Vec::new(), ro: Vec::new(), project: Vec::new(), env: Vec::new(),
-                layers: Vec::new(), keeps: Vec::new(), empties: Vec::new() };
+                layers: Vec::new(), keeps: Vec::new(), empties: Vec::new(), owns: Vec::new(), memories: Vec::new() };
         if agent == NO_AGENT {
             return Ok(&NONE);
         }
@@ -598,8 +604,8 @@ pub fn session_words(row: &Value) -> String {
     if let Some(profile) = row["profile"].as_str().filter(|profile| *profile != DEFAULT) {
         words.push(profile.to_string());
     }
-    if row["sandboxed"].is_string() {
-        words.push("sandboxed".into());
+    if let Some(mode) = row["sandboxed"].as_str() {
+        words.push(if mode == "container" { "in a container" } else { "sandboxed" }.into());
     }
     words.join(" · ")
 }

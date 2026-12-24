@@ -245,6 +245,13 @@ if [[ -d "${TRANSLATE_DIR}" ]]; then
         "ame desktop translate"
 fi
 
+# Only once an agent's container was set up: its image was built here, by this account's podman, whose list of images says so
+if grep -qs 'localhost/amethystora-agent-box' "${XDG_DATA_HOME:-${HOME:-/nonexistent}/.local/share}/containers/storage/overlay-images/images.json"; then
+    row agent-box off "$(gettext "The AI agent's container")" \
+        "$(gettext "The system in it was built on this computer, from a Fedora container (registry.fedoraproject.org) and its packages (Fedora's mirrors), when a folder's sandbox first needed it, and is built again when an update of Amethystora changes it. An agent in it reaches what its folder's rule allows: the internet, a list of hosts, or nothing.")" \
+        "ame agent sandbox use [FOLDER] open"
+fi
+
 # Only once camera effects were set up (R7-68): the one model came from the internet once, and the video goes nowhere
 CAMERA_DIR="${XDG_DATA_HOME:-${HOME:-/nonexistent}/.local/share}/amethystora/camera"
 if [[ -d "${CAMERA_DIR}" ]]; then

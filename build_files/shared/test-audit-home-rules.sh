@@ -103,6 +103,10 @@ as 4204 touch "${R}/var/home/omega/.npmrc"
 # (and not the file beside it there, which holds none), and KDE's wallets, read as a folder as GNOME's keyring is
 O="${R}/var/home/omega"
 as 4204 mkdir -p "${O}/.config/glab-cli" "${O}/.azure" "${O}/.local/share/kwalletd"
+# The login an agent keeps in its container's home, a volume of podman's, and not another container's file of the same name
+BOX=.local/share/containers/storage/volumes/amethystora-agent-site-1/_data
+as 4204 mkdir -p "${O}/${BOX}/.claude" "${O}/${BOX%/*/*}/other/_data/.claude"
+as 4204 touch "${O}/${BOX}/.claude/.credentials.json" "${O}/${BOX%/*/*}/other/_data/.claude/.credentials.json"
 as 4204 touch "${O}/.pgpass" "${O}/.config/glab-cli/config.yml" "${O}/.azure/msal_token_cache.json" "${O}/.azure/azureProfile.json"
 # A profile folder whose name holds a line break gets no watch, and adds no line of its own to the list
 as 4204 bash -c 'd="$1/.config/chromium/a"$'"'"'\n'"'"'"tree credentials "; mkdir -p "$d" && : >"$d/Login Data"' _ "${R}/var/home/omega"
@@ -113,7 +117,8 @@ grep -qx 4203 "${RUN}/skipped" || { echo "a home that cost too much was not said
 grep -qx 4204 "${RUN}/skipped" && { echo "a home that cost little was said"; false; }
 [[ "$(grep -c "^read-file credentials ${R}/var/home/bulk/" "${RUN}/watch.list")" -le 300 ]] || { echo "one home was not bounded"; false; }
 grep -qx "read-file credentials ${R}/var/home/omega/.npmrc" "${RUN}/watch.list" || { echo "the home after it was not read"; false; }
-for file in .pgpass .config/glab-cli/config.yml .azure/msal_token_cache.json; do
+grep -qF "volumes/other/" "${RUN}/watch.list" && { echo "another container's volume is watched"; false; }
+for file in .pgpass .config/glab-cli/config.yml .azure/msal_token_cache.json "${BOX}/.claude/.credentials.json"; do
     grep -qx "read-file credentials ${O}/${file}" "${RUN}/watch.list" || { echo "${file} is not watched"; false; }
 done
 grep -qx "read-tree credentials ${O}/.local/share/kwalletd" "${RUN}/watch.list" || { echo "KDE's wallets are not watched"; false; }

@@ -50,6 +50,8 @@ pub enum Mode {
     Open,
     /// None of the home but the project, the agent's folder, the caches and the toolchains
     Closed,
+    /// A container of its own: another system's files, a home that is a volume, and what it is given (container.rs)
+    Container,
 }
 
 impl Mode {
@@ -58,6 +60,7 @@ impl Mode {
             Mode::Profile => "profile",
             Mode::Open => "open",
             Mode::Closed => "closed",
+            Mode::Container => "container",
         }
     }
 
@@ -65,6 +68,7 @@ impl Mode {
         match word {
             "open" => Some(Mode::Open),
             "closed" => Some(Mode::Closed),
+            "container" => Some(Mode::Container),
             _ => None,
         }
     }
@@ -95,7 +99,14 @@ pub enum Permission {
     Gpu,
     /// One more host (or *.name) the sandbox may reach while its network is held to a list
     Network(String),
+    /// A port of a container's that this machine's localhost leads to: its development server, seen in the person's browser
+    Port(u16),
+    /// A secret of the Vault's, by its name there, given to the agent as a variable at each start (secrets.rs)
+    Secret { variable: String, item: String },
 }
+
+/// The permissions, as a sentence that refuses another names them
+const PERMISSIONS: &str = "write=PATH, show=PATH, network=HOST, port=NUMBER, secret=[VARIABLE=]NAME, ssh-agent or gpu";
 
 impl Permission {
     /// A permission as the folder's rule keeps it, read strictly: a path is a real one, inside the home or the machine's
@@ -106,7 +117,15 @@ impl Permission {
             "gpu" => return Ok(Permission::Gpu),
             _ => {}
         }
-        let (kind, path) = text.split_once('=').ok_or_else(|| format!("{text} is not a permission: write=PATH, show=PATH, network=HOST, ssh-agent or gpu"))?;
+        let (kind, path) = text.split_once('=').ok_or_else(|| format!("{text} is not a permission: {PERMISSIONS}"))?;
+        if kind == "secret" {
+            return crate::secrets::parse(path).map(|(variable, item)| Permission::Secret { variable, item });
+        }
+        if kind == "port" {
+            // Not one below 1024, which an account cannot open
+            return path.parse::<u16>().ok().filter(|port| *port >= 1024 && port.to_string() == path).map(Permission::Port)
+                .ok_or_else(|| format!("{path} is not a port: a number from 1024 to 65535"));
+        }
         if kind == "network" {
             // A name, or the subdomains of one: never an address, a port or a path
             return if amethystora_net_proxy::valid_host(path) {
@@ -136,7 +155,7 @@ impl Permission {
         match kind {
             "write" => Ok(Permission::Write(real)),
             "show" => Ok(Permission::Show(real)),
-            _ => Err(format!("{text} is not a permission: write=PATH, show=PATH, ssh-agent or gpu")),
+            _ => Err(format!("{text} is not a permission: {PERMISSIONS}")),
         }
     }
 
@@ -166,6 +185,8 @@ impl Permission {
             Permission::SshAgent => "ssh-agent".into(),
             Permission::Gpu => "gpu".into(),
             Permission::Network(host) => format!("network={host}"),
+            Permission::Port(port) => format!("port={port}"),
+            Permission::Secret { variable, item } => format!("secret={variable}={item}"),
         }
     }
 
@@ -177,6 +198,8 @@ impl Permission {
             Permission::SshAgent => "The agent can log in, as you, with every key your ssh agent holds (git push, ssh to servers), without reading the keys.".into(),
             Permission::Gpu => "The agent's programs can use the graphics card, as any program of yours can.".into(),
             Permission::Network(host) => format!("While this folder's network is held to a list, the agent can also reach {host} over HTTPS, and send it whatever it can read."),
+            Permission::Port(port) => format!("In a container, this computer's localhost:{port} leads to what listens on port {port} inside: your programs can reach it, and no other computer can. The other sandboxes have the machine's own ports."),
+            Permission::Secret { variable, item } => crate::secrets::cost(variable, item),
         }
     }
 }
@@ -514,11 +537,15 @@ pub struct Request {
     pub dir: PathBuf,
     /// The network held to a list: the hosts it may reach over HTTPS, through the launch's proxy. None is the machine's network
     pub hosts: Option<Vec<String>>,
+    /// No network at all but its own loopback
+    pub offline: bool,
+    /// The container, in that mode alone
+    pub place: Option<crate::container::Place>,
 }
 
 /// The launch's proxy's socket: in the account's runtime folder, which no sandbox sees (its /run is its own), so that one sandbox
 /// cannot use another launch's proxy and its list
-fn proxy_socket(request: &Request) -> PathBuf {
+pub(crate) fn proxy_socket(request: &Request) -> PathBuf {
     let name = request.run.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     crate::history::sessions_dir().with_file_name("agent-proxy").join(format!("{name}.sock"))
 }
@@ -635,6 +662,17 @@ fn home_secrets(table: &Table, home: &Path) -> Vec<PathBuf> {
     found.into_iter().filter(|path| std::fs::symlink_metadata(path).is_ok()).collect()
 }
 
+/// Every place no agent's container may write, and that is hidden inside a folder it was allowed: the home's secrets, each
+/// agent's own folder outside (its login, and settings that a plain session runs), the machine's hidden places, and the rules
+/// of the sandbox itself
+pub(crate) fn hidden_places(table: &Table, home: &Path) -> Vec<PathBuf> {
+    let agents = table.agents.values().flat_map(|paths| paths.dirs.iter().chain(&paths.copies)).map(|path| home.join(path));
+    let machine = table.hidden.iter().filter(|path| path.starts_with('/')).map(PathBuf::from);
+    let mut places = home_secrets(table, home);
+    places.extend(agents.chain(machine).chain([home.join(agents::PROFILES), home.join(".config/amethystora")]));
+    outermost(places.into_iter().filter(|path| std::fs::symlink_metadata(path).is_ok()).collect())
+}
+
 /// Hides one place: an empty folder of its own, made read-only at the end, or an empty file
 fn hide_place(recipe: &mut Recipe, remount: &mut Vec<PathBuf>, path: PathBuf, is_dir: bool) {
     if is_dir {
@@ -649,7 +687,7 @@ fn hide_place(recipe: &mut Recipe, remount: &mut Vec<PathBuf>, path: PathBuf, is
 /// A project's folder as Claude Code names it in its folder of projects: every character but a letter or a digit made -
 /// (seen on 2026-11-26: D:\code\site is d--code-site; an underscore, a letter that is not ASCII and a path of more than 200
 /// characters are unverified). A name that does not match only costs the transcript, which then goes with the layer
-fn project_name(path: &Path) -> String {
+pub(crate) fn project_name(path: &Path) -> String {
     s(path).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
@@ -762,7 +800,7 @@ fn word_path(word: &str, base: &Path, home: &Path, vars: &[(String, PathBuf)], r
 }
 
 /// The agent's folders for this launch: the profile's copy of each, at the place the agent will look for it
-fn agent_folders(table: &Table, request: &Request) -> Result<Vec<(PathBuf, PathBuf)>, String> {
+pub(crate) fn agent_folders(table: &Table, request: &Request) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let paths = table.agent(&request.agent)?;
     let root = agents::profile_root(&request.home, &request.profile);
     Ok(paths
@@ -780,218 +818,66 @@ fn agent_folders(table: &Table, request: &Request) -> Result<Vec<(PathBuf, PathB
         .collect())
 }
 
-/// The recipe of a launch. Pure but for looking at what is there: nothing is made, so that `show` prints what `run` would run.
-pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
-    let home = &request.home;
-    let paths: &AgentPaths = table.agent(&request.agent)?;
-    let mut recipe = Recipe::default();
-    let folders = agent_folders(table, request)?;
-    if request.profile != DEFAULT && !table.has_profiles(&request.agent) {
-        return Err(format!("{} has no profiles: it keeps its login in the keyring, which no folder isolates", agents::title(&request.agent)));
+/// A repository's folder outside the project, which a sandbox writes in, is never an agent's own folder, a profile's or a secret
+/// place, or a folder that holds one, whatever the mode and the profile: an agent can write settings in its own folder that name
+/// a project as their work tree, and a closed sandbox, or a launch on another profile, would then be given that folder, its login
+/// and what it runs
+pub(crate) fn check_repository(table: &Table, home: &Path, project: &Project, common: &Path) -> Result<(), String> {
+    let kept = table.agents.values().flat_map(|paths| paths.dirs.iter()).map(|dir| home.join(dir)).chain([home.join(agents::PROFILES)]).chain(home_secrets(table, home));
+    if let Some(place) = kept.into_iter().find(|place| place.starts_with(common) || common.starts_with(place)) {
+        return Err(format!(
+            "{}, which {} names as this project's repository, is in or holds {}, an agent's own folder or a hidden place, so it is never made writable",
+            common.display(),
+            project.top.join(".git").display(),
+            place.display()
+        ));
     }
-    let args = &mut recipe.args;
-    let mut push = |words: &[&str]| args.extend(words.iter().map(|word| word.to_string()));
-
-    if request.mode == Mode::Profile {
-        // Way 2: the machine as it is, the profile's folders over the home's. Nothing setuid runs inside (no sudo)
-        push(&["--unshare-user", "--dev-bind", "/", "/", "--die-with-parent"]);
-        for (source, dest) in &folders {
-            recipe.make.push(Make::Dir(source.clone()));
-            recipe.make.push(Make::Dir(dest.clone()));
-            recipe.args.extend(["--bind".into(), s(source), s(dest)]);
-            recipe.writable.push(dest.clone());
+    // A repository's folder that holds the project (by the worktree route: shared_of refuses the other) is a bare
+    // repository with its worktree inside it, or a folder an agent started in before, with no repository of its
+    // own, dressed up as one with this project as its worktree: every later launch here would then be given all of
+    // it, and what the person puts there after (a clone, whose hooks then run at their next commit) with it (the
+    // third review of audit 2026-12-23). Taken only when its settings say bare and nothing is in it but git's own
+    // files, its worktrees and the settings held read-only below. Honest folders pay for it: a bare repository that
+    // holds anything else (a README, an editor's folder) is refused until that is moved or the worktrees are beside it
+    if project.top.starts_with(common) {
+        let kept: Vec<String> = table.project.iter().chain(table.agents.values().flat_map(|paths| paths.project.iter()))
+            .filter_map(|line| Path::new(line).components().next().map(|part| part.as_os_str().to_string_lossy().into_owned())).collect();
+        let stranger = if git_settings(&common.join("config")).2 { stranger_in(common, &kept) } else { Some(common.join("config")) };
+        if let Some(stranger) = stranger {
+            return Err(format!(
+                "{} names {}, a folder that holds this one, as its repository. That is a bare repository with its worktree inside it, or a folder made to look like one by an agent \
+                 that was sandboxed in it, to be given all of it. It is taken only when its config says bare = true and nothing is in it but what git makes and its worktrees, and {} is not that. \
+                 If you did not make this repository, look at its config, HEAD and worktrees and at {}, and remove them. If it is yours, move what is not git's out of it, \
+                 or keep its worktrees beside it, and start the agent again",
+                project.top.join(".git").display(),
+                common.display(),
+                stranger.display(),
+                project.top.join(".git").display()
+            ));
         }
-        recipe.args.extend(["--chdir".into(), s(&request.dir)]);
-        recipe.env = agents::environment(table, home, &request.agent, &request.profile);
-        return Ok(recipe);
     }
+    Ok(())
+}
 
-    let project = request.project.as_ref().ok_or("a sandbox needs a project")?;
-    // What an earlier sandboxed launch in this project could write: the project and its repository's folders. A path bound
-    // below that lies in one of them is refused when it is a link, or a folder on the way to it is (audit 2026-12-23, A-3):
-    // a project's settings file or a name in .git that was not there, made a link, or .git/worktrees made a link to a folder
-    // of the home, would have the place it leads to mounted, over what hides it. A link the person keeps there on purpose
-    // (a shared .claude) needs the folder itself in its place, as in the agent's own folder
-    let theirs: Vec<&PathBuf> = std::iter::once(&project.top).chain(&project.git).chain(&project.common).collect();
-    let plain = |path: &Path| match theirs.iter().find_map(|place| link_on(place, path)) {
+/// A path a sandbox mounts in the project or its repository's folders is refused when it is a link, or a folder on the way to it
+/// is (audit 2026-12-23, A-3): what an earlier sandboxed launch could write there, a project's settings file or a name in .git
+/// that was not there, made a link, or .git/worktrees made a link to a folder of the home, would have the place it leads to
+/// mounted, over what hides it. A link the person keeps there on purpose (a shared .claude) needs the folder itself in its
+/// place, as in the agent's own folder
+fn plain_in(project: &Project, path: &Path) -> Result<(), String> {
+    match std::iter::once(&project.top).chain(&project.git).chain(&project.common).find_map(|place| link_on(place, path)) {
         Some(link) => Err(format!(
             "{} is a link in this project, on a path a sandbox mounts, and a mount is made where a link leads, not where it is: that could show a hidden place, or hold nothing read-only. Look at where it leads, then put the file or folder itself in its place or remove it, and start the agent again",
             link.display()
         )),
         None => Ok(()),
-    };
-    let runtime = format!("/run/user/{}", request.uid);
-    let tmp = request.run.join("tmp");
-    let vartmp = request.run.join("var-tmp");
-    // Its own processes, IPC and user namespace (in which nothing is setuid); the machine's network
-    push(&["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-cgroup-try", "--die-with-parent"]);
-    push(&["--ro-bind", "/", "/", "--dev", "/dev", "--tmpfs", "/dev/shm", "--proc", "/proc"]);
-    // No bus, no display, no keyring, no agent: an empty /run but for the resolver, and a runtime folder of its own
-    push(&["--tmpfs", "/run", "--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve", "--perms", "0700", "--dir", &runtime]);
-    recipe.args.extend(["--bind".into(), s(&tmp), "/tmp".into(), "--bind".into(), s(&vartmp), "/var/tmp".into()]);
-    if request.hosts.is_some() {
-        // A network of its own with nothing but loopback: the one way out is the launch's proxy, on a socket bound in
-        recipe.args.extend(["--unshare-net".into(), "--bind".into(), s(&proxy_socket(request)), PROXY_INSIDE.into()]);
     }
+}
 
-    // Hidden: the machine's own secret places always; in an open sandbox the home's secrets, the other agents' folders and
-    // the other profiles (all of them: this launch's own is bound in again below)
-    let mut hide: Vec<PathBuf> = table.hidden.iter().filter(|path| path.starts_with('/')).map(PathBuf::from).collect();
-    let mut remount: Vec<PathBuf> = Vec::new();
-    if request.mode == Mode::Closed {
-        recipe.args.extend(["--tmpfs".into(), s(home)]);
-        remount.push(home.clone());
-    } else {
-        hide.extend(home_secrets(table, home));
-        for (other, other_paths) in &table.agents {
-            if other != &request.agent {
-                hide.extend(other_paths.dirs.iter().map(|dir| home.join(dir)));
-            }
-        }
-        // On a profile of way 1, the home's own folders and files of this agent are the home's profile, another account
-        if request.profile != DEFAULT && matches!(paths.way, Some(Way::Variable { .. })) {
-            hide.extend(paths.dirs.iter().chain(paths.copies.iter()).map(|path| home.join(path)));
-        }
-    }
-    // A shown place stays out of what is hidden: it is bound read-only below
-    let shown: Vec<PathBuf> = request.allow.iter().filter_map(|permission| match permission {
-        Permission::Show(path) => Some(path.clone()),
-        _ => None,
-    }).collect();
-    let hide: Vec<PathBuf> = hide.into_iter().filter(|path| std::fs::symlink_metadata(path).is_ok()).collect();
-    for path in outermost(hide) {
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
-        if project.top.starts_with(&path) {
-            return Err(format!("{} is in a hidden place, which is never a project", project.top.display()));
-        }
-        hide_place(&mut recipe, &mut remount, path, meta.is_dir());
-    }
-
-    // Writable: the project (and a worktree's repository), the agent's folder, and what was allowed
-    let mut writable = vec![project.top.clone()];
-    if let Some(common) = &project.common {
-        if !common.starts_with(&project.top) {
-            if let Some(hidden) = recipe.hidden.iter().find(|hidden| hidden.starts_with(common)) {
-                return Err(format!("{}, this project's repository, holds {}, a hidden place, so it is never made writable", common.display(), hidden.display()));
-            }
-            // ...nor is it ever an agent's own folder, a profile's or a secret place, or a folder that holds one, whatever the
-            // mode and the profile: an agent can write settings in its own folder that name a project as their work tree, and
-            // a closed sandbox, or a launch on another profile, would then be given that folder, its login and what it runs
-            let kept = table.agents.values().flat_map(|paths| paths.dirs.iter()).map(|dir| home.join(dir)).chain([home.join(agents::PROFILES)]).chain(home_secrets(table, home));
-            if let Some(place) = kept.into_iter().find(|place| place.starts_with(common) || common.starts_with(place)) {
-                return Err(format!(
-                    "{}, which {} names as this project's repository, is in or holds {}, an agent's own folder or a hidden place, so it is never made writable",
-                    common.display(),
-                    project.top.join(".git").display(),
-                    place.display()
-                ));
-            }
-            // A repository's folder that holds the project (by the worktree route: shared_of refuses the other) is a bare
-            // repository with its worktree inside it, or a folder an agent started in before, with no repository of its
-            // own, dressed up as one with this project as its worktree: every later launch here would then be given all of
-            // it, and what the person puts there after (a clone, whose hooks then run at their next commit) with it (the
-            // third review of audit 2026-12-23). Taken only when its settings say bare and nothing is in it but git's own
-            // files, its worktrees and the settings held read-only below. Honest folders pay for it: a bare repository that
-            // holds anything else (a README, an editor's folder) is refused until that is moved or the worktrees are beside it
-            if project.top.starts_with(common) {
-                let kept: Vec<String> = table.project.iter().chain(table.agents.values().flat_map(|paths| paths.project.iter()))
-                    .filter_map(|line| Path::new(line).components().next().map(|part| part.as_os_str().to_string_lossy().into_owned())).collect();
-                let stranger = if git_settings(&common.join("config")).2 { stranger_in(common, &kept) } else { Some(common.join("config")) };
-                if let Some(stranger) = stranger {
-                    return Err(format!(
-                        "{} names {}, a folder that holds this one, as its repository. That is a bare repository with its worktree inside it, or a folder made to look like one by an agent \
-                         that was sandboxed in it, to be given all of it. It is taken only when its config says bare = true and nothing is in it but what git makes and its worktrees, and {} is not that. \
-                         If you did not make this repository, look at its config, HEAD and worktrees and at {}, and remove them. If it is yours, move what is not git's out of it, \
-                         or keep its worktrees beside it, and start the agent again",
-                        project.top.join(".git").display(),
-                        common.display(),
-                        stranger.display(),
-                        project.top.join(".git").display()
-                    ));
-                }
-            }
-            writable.push(common.clone());
-        }
-    }
-    for (source, dest) in &folders {
-        recipe.make.push(Make::Dir(source.clone()));
-        if source != dest {
-            recipe.make.push(Make::Dir(dest.clone()));
-        }
-    }
-    for permission in &request.allow {
-        if let Permission::Write(path) = permission {
-            writable.push(path.clone());
-        }
-    }
-    for path in &writable {
-        if recipe.hidden.iter().any(|hidden| path.starts_with(hidden)) && !path.starts_with(home.join(agents::PROFILES)) {
-            return Err(format!("{} is a hidden place, which a sandbox never makes writable", path.display()));
-        }
-        recipe.args.extend(["--bind".into(), s(path), s(path)]);
-    }
-    for (source, dest) in &folders {
-        recipe.args.extend(["--bind".into(), s(source), s(dest)]);
-        writable.push(dest.clone());
-    }
-    // The places of the agent's own that it writes and a later plain session runs or loads (below): each the machine's path
-    // and the agent's, the folder's and each second place it was allowed
-    let held: Vec<(PathBuf, PathBuf)> = folders.iter().cloned().chain(request.allow.iter().filter_map(|permission| match permission {
-        Permission::Write(path) => Some((path.clone(), path.clone())),
-        _ => None,
-    })).collect();
-    recipe.writable = writable;
-
-    // The build caches that are there, behind a layer of the launch's own (layer(), on disk in the launch's folder): the agent
-    // reads what is cached and writes what it fetches, and none of it is seen outside, since a build script, a package or a
-    // browser changed in a cache would run at the developer's next plain build or test, with no diff to read. What it fetches
-    // is fetched again at each launch. A layer that cannot be made stops the launch, which never makes a cache writable instead
-    for cache in &table.caches {
-        let path = home.join(cache);
-        // A cache inside a place the person allowed it to write (write=PATH) is written as that place is
-        if !path.is_dir() || held.iter().any(|(_, dest)| path.starts_with(dest)) {
-            continue;
-        }
-        // A cache inside the project (Go's, in a project that is ~/go): never a link the agent left in its place
-        plain(&path)?;
-        if recipe.hidden.iter().any(|hidden| path.starts_with(hidden)) {
-            return Err(format!("{} is a hidden place, which a sandbox never shows", path.display()));
-        }
-        // The layer is read from the machine's own cache, so that a hidden place inside it would be shown again, and the
-        // project or a second place it may write inside it would have every change thrown away when the launch ends
-        if let Some(hidden) = recipe.hidden.iter().find(|hidden| hidden.starts_with(&path)) {
-            return Err(format!("{} is hidden but inside the build cache {}, which a sandbox would show again", hidden.display(), path.display()));
-        }
-        if let Some(place) = held.iter().map(|(_, dest)| dest).chain(std::iter::once(&project.top)).find(|place| place.starts_with(&path)) {
-            return Err(format!(
-                "{} is inside the build cache {}, whose changes a sandbox throws away when it ends: start the agent in a project outside the cache",
-                place.display(),
-                path.display()
-            ));
-        }
-        layer(&mut recipe, &request.run, &path, &path);
-    }
-
-    // Closed: the toolchains, read-only
-    if request.mode == Mode::Closed {
-        let mut tools: Vec<PathBuf> = Vec::new();
-        for tool in &table.tools {
-            let path = home.join(tool);
-            if std::fs::symlink_metadata(&path).is_ok() {
-                plain(&path)?;
-                recipe.args.extend(["--ro-bind".into(), s(&path), s(&path)]);
-                tools.push(path);
-            }
-        }
-        // A secret kept inside a toolchain's folder (git's credentials in ~/.config/git) is hidden over it again
-        for path in outermost(home_secrets(table, home)) {
-            if tools.iter().any(|tool| path.starts_with(tool) && &path != tool) {
-                let is_dir = std::fs::metadata(&path).is_ok_and(|meta| meta.is_dir());
-                hide_place(&mut recipe, &mut remount, path, is_dir);
-            }
-        }
-    }
-
+/// What in the project a command outside would run later, held read-only, in every mode: bubblewrap's words for it, `--bind` and
+/// `--ro-bind` alone, each with its two paths, which a container's recipe turns into podman's
+pub(crate) fn hold_project(table: &Table, project: &Project, recipe: &mut Recipe) -> Result<(), String> {
+    let plain = |path: &Path| plain_in(project, path);
     // Read-only inside what is writable: what a command outside would run later. The repository's hooks and settings
     // (a hook, core.fsmonitor, core.sshCommand or an alias written there runs at the developer's next git command), its
     // submodules' and worktrees' too, and every agent's settings in the project
@@ -1085,6 +971,178 @@ pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
             recipe.watched.push(path);
         }
     }
+    Ok(())
+}
+
+/// The recipe of a launch. Pure but for looking at what is there: nothing is made, so that `show` prints what `run` would run.
+pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
+    let home = &request.home;
+    let paths: &AgentPaths = table.agent(&request.agent)?;
+    let mut recipe = Recipe::default();
+    let folders = agent_folders(table, request)?;
+    if request.profile != DEFAULT && !table.has_profiles(&request.agent) {
+        return Err(format!("{} has no profiles: it keeps its login in the keyring, which no folder isolates", agents::title(&request.agent)));
+    }
+    let args = &mut recipe.args;
+    let mut push = |words: &[&str]| args.extend(words.iter().map(|word| word.to_string()));
+
+    if request.mode == Mode::Profile {
+        // Way 2: the machine as it is, the profile's folders over the home's. Nothing setuid runs inside (no sudo)
+        push(&["--unshare-user", "--dev-bind", "/", "/", "--die-with-parent"]);
+        for (source, dest) in &folders {
+            recipe.make.push(Make::Dir(source.clone()));
+            recipe.make.push(Make::Dir(dest.clone()));
+            recipe.args.extend(["--bind".into(), s(source), s(dest)]);
+            recipe.writable.push(dest.clone());
+        }
+        recipe.args.extend(["--chdir".into(), s(&request.dir)]);
+        recipe.env = agents::environment(table, home, &request.agent, &request.profile);
+        return Ok(recipe);
+    }
+
+    let project = request.project.as_ref().ok_or("a sandbox needs a project")?;
+    let plain = |path: &Path| plain_in(project, path);
+    let runtime = format!("/run/user/{}", request.uid);
+    let tmp = request.run.join("tmp");
+    let vartmp = request.run.join("var-tmp");
+    // Its own processes, IPC and user namespace (in which nothing is setuid); the machine's network
+    push(&["--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-cgroup-try", "--die-with-parent"]);
+    push(&["--ro-bind", "/", "/", "--dev", "/dev", "--tmpfs", "/dev/shm", "--proc", "/proc"]);
+    // No bus, no display, no keyring, no agent: an empty /run but for the resolver, and a runtime folder of its own
+    push(&["--tmpfs", "/run", "--ro-bind-try", "/run/systemd/resolve", "/run/systemd/resolve", "--perms", "0700", "--dir", &runtime]);
+    recipe.args.extend(["--bind".into(), s(&tmp), "/tmp".into(), "--bind".into(), s(&vartmp), "/var/tmp".into()]);
+    if request.offline {
+        recipe.args.push("--unshare-net".into());
+    }
+    if request.hosts.is_some() {
+        // A network of its own with nothing but loopback: the one way out is the launch's proxy, on a socket bound in
+        recipe.args.extend(["--unshare-net".into(), "--bind".into(), s(&proxy_socket(request)), PROXY_INSIDE.into()]);
+    }
+
+    // Hidden: the machine's own secret places always; in an open sandbox the home's secrets, the other agents' folders and
+    // the other profiles (all of them: this launch's own is bound in again below)
+    let mut hide: Vec<PathBuf> = table.hidden.iter().filter(|path| path.starts_with('/')).map(PathBuf::from).collect();
+    let mut remount: Vec<PathBuf> = Vec::new();
+    if request.mode == Mode::Closed {
+        recipe.args.extend(["--tmpfs".into(), s(home)]);
+        remount.push(home.clone());
+    } else {
+        hide.extend(home_secrets(table, home));
+        for (other, other_paths) in &table.agents {
+            if other != &request.agent {
+                hide.extend(other_paths.dirs.iter().map(|dir| home.join(dir)));
+            }
+        }
+        // On a profile of way 1, the home's own folders and files of this agent are the home's profile, another account
+        if request.profile != DEFAULT && matches!(paths.way, Some(Way::Variable { .. })) {
+            hide.extend(paths.dirs.iter().chain(paths.copies.iter()).map(|path| home.join(path)));
+        }
+    }
+    // A shown place stays out of what is hidden: it is bound read-only below
+    let shown: Vec<PathBuf> = request.allow.iter().filter_map(|permission| match permission {
+        Permission::Show(path) => Some(path.clone()),
+        _ => None,
+    }).collect();
+    let hide: Vec<PathBuf> = hide.into_iter().filter(|path| std::fs::symlink_metadata(path).is_ok()).collect();
+    for path in outermost(hide) {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        if project.top.starts_with(&path) {
+            return Err(format!("{} is in a hidden place, which is never a project", project.top.display()));
+        }
+        hide_place(&mut recipe, &mut remount, path, meta.is_dir());
+    }
+
+    // Writable: the project (and a worktree's repository), the agent's folder, and what was allowed
+    let mut writable = vec![project.top.clone()];
+    if let Some(common) = &project.common {
+        if !common.starts_with(&project.top) {
+            if let Some(hidden) = recipe.hidden.iter().find(|hidden| hidden.starts_with(common)) {
+                return Err(format!("{}, this project's repository, holds {}, a hidden place, so it is never made writable", common.display(), hidden.display()));
+            }
+            check_repository(table, home, project, common)?;
+            writable.push(common.clone());
+        }
+    }
+    for (source, dest) in &folders {
+        recipe.make.push(Make::Dir(source.clone()));
+        if source != dest {
+            recipe.make.push(Make::Dir(dest.clone()));
+        }
+    }
+    for permission in &request.allow {
+        if let Permission::Write(path) = permission {
+            writable.push(path.clone());
+        }
+    }
+    for path in &writable {
+        if recipe.hidden.iter().any(|hidden| path.starts_with(hidden)) && !path.starts_with(home.join(agents::PROFILES)) {
+            return Err(format!("{} is a hidden place, which a sandbox never makes writable", path.display()));
+        }
+        recipe.args.extend(["--bind".into(), s(path), s(path)]);
+    }
+    for (source, dest) in &folders {
+        recipe.args.extend(["--bind".into(), s(source), s(dest)]);
+        writable.push(dest.clone());
+    }
+    // The places of the agent's own that it writes and a later plain session runs or loads (below): each the machine's path
+    // and the agent's, the folder's and each second place it was allowed
+    let held: Vec<(PathBuf, PathBuf)> = folders.iter().cloned().chain(request.allow.iter().filter_map(|permission| match permission {
+        Permission::Write(path) => Some((path.clone(), path.clone())),
+        _ => None,
+    })).collect();
+    recipe.writable = writable;
+
+    // The build caches that are there, behind a layer of the launch's own (layer(), on disk in the launch's folder): the agent
+    // reads what is cached and writes what it fetches, and none of it is seen outside, since a build script, a package or a
+    // browser changed in a cache would run at the developer's next plain build or test, with no diff to read. What it fetches
+    // is fetched again at each launch. A layer that cannot be made stops the launch, which never makes a cache writable instead
+    for cache in &table.caches {
+        let path = home.join(cache);
+        // A cache inside a place the person allowed it to write (write=PATH) is written as that place is
+        if !path.is_dir() || held.iter().any(|(_, dest)| path.starts_with(dest)) {
+            continue;
+        }
+        // A cache inside the project (Go's, in a project that is ~/go): never a link the agent left in its place
+        plain(&path)?;
+        if recipe.hidden.iter().any(|hidden| path.starts_with(hidden)) {
+            return Err(format!("{} is a hidden place, which a sandbox never shows", path.display()));
+        }
+        // The layer is read from the machine's own cache, so that a hidden place inside it would be shown again, and the
+        // project or a second place it may write inside it would have every change thrown away when the launch ends
+        if let Some(hidden) = recipe.hidden.iter().find(|hidden| hidden.starts_with(&path)) {
+            return Err(format!("{} is hidden but inside the build cache {}, which a sandbox would show again", hidden.display(), path.display()));
+        }
+        if let Some(place) = held.iter().map(|(_, dest)| dest).chain(std::iter::once(&project.top)).find(|place| place.starts_with(&path)) {
+            return Err(format!(
+                "{} is inside the build cache {}, whose changes a sandbox throws away when it ends: start the agent in a project outside the cache",
+                place.display(),
+                path.display()
+            ));
+        }
+        layer(&mut recipe, &request.run, &path, &path);
+    }
+
+    // Closed: the toolchains, read-only
+    if request.mode == Mode::Closed {
+        let mut tools: Vec<PathBuf> = Vec::new();
+        for tool in &table.tools {
+            let path = home.join(tool);
+            if std::fs::symlink_metadata(&path).is_ok() {
+                plain(&path)?;
+                recipe.args.extend(["--ro-bind".into(), s(&path), s(&path)]);
+                tools.push(path);
+            }
+        }
+        // A secret kept inside a toolchain's folder (git's credentials in ~/.config/git) is hidden over it again
+        for path in outermost(home_secrets(table, home)) {
+            if tools.iter().any(|tool| path.starts_with(tool) && &path != tool) {
+                let is_dir = std::fs::metadata(&path).is_ok_and(|meta| meta.is_dir());
+                hide_place(&mut recipe, &mut remount, path, is_dir);
+            }
+        }
+    }
+
+    hold_project(table, project, &mut recipe)?;
     // The agent's own settings, commands and hooks, read-only, made empty first where they are not there
     let root = agents::profile_root(home, &request.profile);
     let place_of = |line: &str| -> PathBuf {
@@ -1522,6 +1580,11 @@ fn mark_of(run: &Path) -> PathBuf {
     crate::history::sessions_dir().with_file_name("agent-sandbox").join(run.strip_prefix("/").unwrap_or(run))
 }
 
+/// The descriptor of a launch's mark, for what must keep it alive until its container is gone (container.rs's watcher)
+pub(crate) fn mark_fd(run: &Path) -> Option<std::os::fd::RawFd> {
+    ALIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().find(|(path, _)| path == run).map(|(_, file)| std::os::fd::AsRawFd::as_raw_fd(file))
+}
+
 fn flock(file: &std::fs::File, how: libc::c_int) -> bool {
     unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(file), how) == 0 }
 }
@@ -1622,7 +1685,7 @@ fn layer(recipe: &mut Recipe, run: &Path, source: &Path, place: &Path) {
 
 /// The launch's folder taken away whole: overlayfs leaves a folder of mode 0 in each work folder, which remove_dir_all cannot
 /// read, so every folder in it is made the account's to open first (all of it is the account's own, never a link followed)
-fn remove_run(run: &Path) {
+pub(crate) fn remove_run(run: &Path) {
     let mut stack = vec![run.to_path_buf()];
     while let Some(dir) = stack.pop() {
         if !std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir()) {
@@ -1645,7 +1708,7 @@ fn remove_run(run: &Path) {
 /// then make the folder again and write in it, in another project too, with no race to win (the third review of audit
 /// 2026-12-23, seen with the published binary). So while another is alive the list is left beside the runs' folders, and the
 /// last launch to end, or the next to start, takes it back (sweep). The caller removes the launch's folder after, as before
-fn take_back(run: &Path) {
+pub(crate) fn take_back(run: &Path) {
     ALIVE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).retain(|(path, _)| path != run);
     let _ = std::fs::remove_file(mark_of(run));
     // With no lock nothing is known of the others: as if one were alive
@@ -1762,6 +1825,42 @@ fn session_file(row: &Value) -> Option<PathBuf> {
     Some(path)
 }
 
+/// The session's file of a sandboxed launch
+pub(crate) fn session_of(request: &Request) -> Option<PathBuf> {
+    session_file(&json!({"pid": crate::history::host_pid(), "started": crate::history::now(), "agent": request.agent, "profile": request.profile,
+        "sandboxed": request.mode.word(), "project": request.project.as_ref().map(|project| s(&project.top)), "now": null, "recent": []}))
+}
+
+/// The launch's proxy to its list of hosts, listening on a socket of the launch's own
+pub(crate) fn start_proxy(request: &Request, hosts: &[String]) -> Result<(), String> {
+    let socket = proxy_socket(request);
+    if let Some(folder) = socket.parent() {
+        let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder);
+    }
+    let _ = std::fs::remove_file(&socket);
+    let listener = std::os::unix::net::UnixListener::bind(&socket).map_err(|error| format!("the sandbox's proxy could not listen ({error}), so nothing starts"))?;
+    let hosts = hosts.to_vec();
+    let proxy = amethystora_net_proxy::proxy::Proxy::system(
+        Box::new(move || amethystora_net_proxy::proxy::Policy { allowed: hosts.clone(), unlimited: true, ..Default::default() }),
+        Box::new(|_| {}),
+    );
+    proxy.max_connections.store(PROXY_CONNECTIONS, Ordering::Relaxed);
+    std::thread::spawn(move || proxy.serve(listener));
+    Ok(())
+}
+
+/// What the person is told when a sandboxed launch ends
+pub(crate) fn warn(watched: &[PathBuf], git_before: Option<crate::gitguard::Snapshot>, request: &Request) {
+    // A settings file the sandbox made in the project is the next plain launch's to read: said, never run or removed
+    for path in watched.iter().filter(|path| std::fs::symlink_metadata(path).is_ok()) {
+        eprintln!("The sandboxed agent made {}, which an agent reads when it next starts in this project, outside a sandbox: read it first.", path.display());
+    }
+    // So is a .git, a commondir or a repository's settings or hook it made or changed: git uses it at the next command there
+    for line in git_before.map(|before| crate::gitguard::warnings(&before, request)).unwrap_or_default() {
+        eprintln!("{line}");
+    }
+}
+
 /// Runs COMMAND under the recipe: bubblewrap as a child, waited for, so that the launch's folder, the empty folders it made
 /// and its session's file go when it ends. Its exit is the command's.
 pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32, String> {
@@ -1777,10 +1876,7 @@ pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32
         take_back(&request.run);
         remove_run(&request.run);
     })?;
-    let session = (request.mode != Mode::Profile).then(|| {
-        session_file(&json!({"pid": crate::history::host_pid(), "started": crate::history::now(), "agent": request.agent, "profile": request.profile,
-            "sandboxed": request.mode.word(), "project": request.project.as_ref().map(|project| s(&project.top)), "now": null, "recent": []}))
-    }).flatten();
+    let session = (request.mode != Mode::Profile).then(|| session_of(request)).flatten();
     // The network held to a list: the proxy listens on a socket of the launch's folder, which the recipe binds in, and the
     // command starts behind the forwarder that takes the sandbox's loopback to it
     let mut inside: Vec<String> = Vec::new();
@@ -1797,23 +1893,10 @@ pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32
         })?)
     };
     if let Some(hosts) = &request.hosts {
-        let socket = proxy_socket(request);
-        if let Some(folder) = socket.parent() {
-            let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder);
-        }
-        let _ = std::fs::remove_file(&socket);
-        let listener = std::os::unix::net::UnixListener::bind(&socket).map_err(|error| {
+        start_proxy(request, hosts).inspect_err(|_| {
             take_back(&request.run);
             remove_run(&request.run);
-            format!("the sandbox's proxy could not listen ({error}), so nothing starts")
         })?;
-        let hosts = hosts.clone();
-        let proxy = amethystora_net_proxy::proxy::Proxy::system(
-            Box::new(move || amethystora_net_proxy::proxy::Policy { allowed: hosts.clone(), unlimited: true, ..Default::default() }),
-            Box::new(|_| {}),
-        );
-        proxy.max_connections.store(PROXY_CONNECTIONS, Ordering::Relaxed);
-        std::thread::spawn(move || proxy.serve(listener));
         inside.extend([TOOLS.into(), "net-shim".into(), PROXY_INSIDE.into(), "--".into()]);
     }
     let watched: Vec<PathBuf> = recipe.watched.iter().filter(|path| std::fs::symlink_metadata(path).is_err()).cloned().collect();
@@ -1872,14 +1955,7 @@ pub fn run(recipe: &Recipe, request: &Request, command: &[String]) -> Result<i32
     if let Some(path) = &session {
         let _ = std::fs::remove_file(path);
     }
-    // A settings file the sandbox made in the project is the next plain launch's to read: said, never run or removed
-    for path in watched.iter().filter(|path| std::fs::symlink_metadata(path).is_ok()) {
-        eprintln!("The sandboxed agent made {}, which an agent reads when it next starts in this project, outside a sandbox: read it first.", path.display());
-    }
-    // So is a .git, a commondir or a repository's settings or hook it made or changed: git uses it at the next command there
-    for line in git_before.map(|before| crate::gitguard::warnings(&before, request)).unwrap_or_default() {
-        eprintln!("{line}");
-    }
+    warn(&watched, git_before, request);
     Ok(code)
 }
 
@@ -2131,11 +2207,14 @@ pub fn net_shim(args: &[String]) -> i32 {
 pub struct Asked {
     pub agent: String,
     pub profile: Option<String>,
-    /// open, closed, no, or None for the folder's rule
+    /// open, closed, container, no, or None for the folder's rule; run is `ame agent sandbox run`: the folder's container where
+    /// its rule is one, else an open sandbox
     pub sandbox: Option<String>,
     pub dir: Option<PathBuf>,
-    /// list for this launch, or None for the folder's rule
+    /// list or none for this launch, or None for the folder's rule
     pub network: Option<String>,
+    /// `ame agent sandbox shell`: the person's own shell in the folder's container, with the home its agents have
+    pub shell: bool,
 }
 
 /// The decision for one launch, worked out when it starts and belonging to it alone
@@ -2150,7 +2229,8 @@ pub struct Plan {
 impl Plan {
     pub fn json(&self, table: &Table) -> Value {
         let request = &self.request;
-        let login = table.agents.get(&request.agent).and_then(|paths| paths.logins.first()).map(|login| {
+        // A container's agent signs in inside it, once for its volume: the home's login, or the Vault's, is never given to it
+        let login = table.agents.get(&request.agent).filter(|_| request.mode != Mode::Container).and_then(|paths| paths.logins.first()).map(|login| {
             let root = agents::profile_root(&request.home, &request.profile);
             s(root.join(login).strip_prefix(&request.home).unwrap_or(Path::new(login)))
         });
@@ -2161,11 +2241,22 @@ impl Plan {
             "sandbox": (request.mode != Mode::Profile).then(|| request.mode.word()),
             "project": request.project.as_ref().map(|project| s(&project.top)),
             "allow": request.allow.iter().map(Permission::word).collect::<Vec<_>>(),
-            "network": if request.mode == Mode::Profile { Value::Null } else if request.hosts.is_some() { json!("list") } else { json!("open") },
+            "network": if request.mode == Mode::Profile { Value::Null } else if request.offline { json!("none") } else if request.hosts.is_some() { json!("list") }
+                else if request.place.as_ref().is_some_and(|place| place.fenced) { json!("internet") } else { json!("open") },
+            "image": request.place.as_ref().and_then(|place| place.image.clone()),
+            "volume": request.place.as_ref().and_then(|place| place.volume.clone()),
+            // A container given a profile of this computer's: its login is a file in the profile's folder, which the launcher
+            // checks is not in the Vault, since what the Vault gives a command never reaches a container
+            "given_login": request.place.as_ref().and_then(|place| place.profile.as_ref()).and_then(|name| {
+                let login = table.agents.get(&request.agent)?.logins.first()?;
+                Some(s(agents::profile_root(&request.home, name).join(login).strip_prefix(&request.home).unwrap_or(Path::new(login))))
+            }),
+            "memory": request.place.as_ref().filter(|place| place.profile.is_some()).map(|place| if place.shared_memory { "shared" } else { "isolated" }),
+            "limits": request.place.as_ref().map(|place| place.limits.json()),
             "hosts": request.hosts,
             "wrapped": self.wrapped,
             "login": login,
-            "env": agents::environment(table, &request.home, &request.agent, &request.profile).into_iter()
+            "env": agents::environment(table, &request.home, &request.agent, &request.profile).into_iter().filter(|_| request.mode != Mode::Container)
                 .filter_map(|(name, value)| value.map(|value| (name, Value::String(value)))).collect::<serde_json::Map<_, _>>(),
         })
     }
@@ -2220,7 +2311,7 @@ pub fn plan(table: &Table, asked: &Asked) -> Result<Plan, String> {
     };
     let dir = std::fs::canonicalize(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     let pin = std::env::var(agents::PIN).ok();
-    let (profile, why) = if asked.agent == agents::NO_AGENT {
+    let (mut profile, mut why) = if asked.agent == agents::NO_AGENT {
         (DEFAULT.to_string(), "no agent's")
     } else {
         agents::which(&home, asked.profile.as_deref(), pin.as_deref(), &dir)?
@@ -2238,7 +2329,11 @@ pub fn plan(table: &Table, asked: &Asked) -> Result<Plan, String> {
         }
         Some("no") => (Mode::Profile, Vec::new()),
         Some(word) => {
-            let mode = Mode::parse(word).ok_or_else(|| format!("{word} is not a sandbox: open or closed"))?;
+            let ruled = matches!(rule, Some((_, Mode::Container, _, _)));
+            let mode = match word {
+                "run" => if ruled { Mode::Container } else { Mode::Open },
+                word => Mode::parse(word).ok_or_else(|| format!("{word} is not a sandbox: open, closed or container"))?,
+            };
             (mode, rule.map(|(_, _, allow, _)| allow).unwrap_or_default())
         }
         None => match rule {
@@ -2247,18 +2342,53 @@ pub fn plan(table: &Table, asked: &Asked) -> Result<Plan, String> {
             None => (Mode::Profile, Vec::new()),
         },
     };
+    // A command nobody has read (sandbox run) is given none of the folder's secrets
+    let allow: Vec<Permission> = allow.into_iter().filter(|permission| asked.agent != agents::NO_AGENT || asked.shell || !matches!(permission, Permission::Secret { .. })).collect();
     let project = if mode == Mode::Profile { None } else { Some(project_of(&dir, &home)?) };
-    // Held to a list by the folder's rule, or for this launch; never loosened by a launch where the rule says list
-    let list = match asked.network.as_deref() {
-        Some("list") => true,
-        Some("open") | None => rule_list,
-        Some(word) => return Err(format!("{word} is not a network: list or open")),
+    // Held to a list, or off, by the folder's rule or for this launch; never loosened by a launch
+    let map = Map::read(&agents::sandbox_map_path())?;
+    let rule_none = map.find(&dir).is_some_and(|(_, rule)| rule.get("network").and_then(Value::as_str) == Some("none"));
+    let (offline, list) = match asked.network.as_deref() {
+        Some("none") => (true, false),
+        Some("list") => (rule_none, true),
+        Some("open" | "internet") | None => (rule_none, rule_list),
+        Some(word) => return Err(format!("{word} is not a network: open, internet, list or none")),
     };
-    let hosts = (mode != Mode::Profile && list).then(|| hosts_for(&asked.agent, &allow));
+    // The internet without the home network is a container's alone: bubblewrap shares this machine's network, where an account
+    // can block nothing. A rule that asks for it is never loosened by starting in another mode
+    let fenced = !offline && !list
+        && (asked.network.as_deref() == Some("internet") || map.find(&dir).is_some_and(|(_, rule)| rule.get("network").and_then(Value::as_str) == Some("internet")));
+    if fenced && matches!(mode, Mode::Open | Mode::Closed) {
+        return Err("this folder's network is the internet without your home network, which only a container can hold, so nothing starts. Start it in one (ame agent sandbox use FOLDER container), or choose another network: ame agent sandbox network FOLDER open|list|none".into());
+    }
+    let offline = mode != Mode::Profile && offline;
+    let hosts = (mode != Mode::Profile && list && !offline).then(|| hosts_for(&asked.agent, &allow));
+    let place = match &project {
+        Some(project) if mode == Mode::Container => {
+            let place = crate::container::place_of(&map, &dir, &project.top)?;
+            // The profile its rule gives it is the one it starts on, unless another was asked for, which it is then not given: an
+            // agent on that one signs in inside, as in a container given none
+            let given = place.profile.clone().filter(|_| table.has_profiles(&asked.agent));
+            if let Some(name) = given.as_ref().filter(|_| asked.profile.is_none() && pin.as_ref().is_none_or(|pin| pin.is_empty())) {
+                if !agents::exists(&home, name) {
+                    return Err(format!("{}'s container is given the profile {name}, which is not there any more, so no agent starts there on another account. To give it none: ame agent sandbox profile {} none", place.folder, place.folder));
+                }
+                (profile, why) = (name.clone(), "its container's");
+            }
+            let place = crate::container::Place { profile: given.filter(|name| *name == profile), fenced, ..place };
+            // A command nobody has read (sandbox run) is given a home of its own, thrown away with it, never the one where an
+            // agent's login is
+            Some(crate::container::Place { volume: place.volume.filter(|_| asked.agent != agents::NO_AGENT || asked.shell), ..place })
+        }
+        _ => None,
+    };
+    if asked.shell && place.is_none() {
+        return Err("only a container has a home of its own to open a shell in: ame agent sandbox use FOLDER container".into());
+    }
     let wrapped = mode != Mode::Profile || (profile != DEFAULT && matches!(table.agent(&asked.agent)?.way, Some(Way::Mount)));
     let run = runs_dir(&home).join(format!("{}-{}", std::process::id(), crate::history::new_id()));
     Ok(Plan {
-        request: Request { agent: asked.agent.clone(), profile, mode, project, allow, home, uid: unsafe { libc::getuid() }, run, dir, hosts },
+        request: Request { agent: asked.agent.clone(), profile, mode, project, allow, home, uid: unsafe { libc::getuid() }, run, dir, hosts, offline, place },
         why,
         wrapped,
     })
@@ -2272,6 +2402,9 @@ pub fn say(plan: &Plan) -> Vec<String> {
         Ok(rest) => format!("~/{}", rest.display()),
         Err(_) => path.display().to_string(),
     };
+    if let Some(place) = &request.place {
+        return say_container(request, place, &tilde(&project.top));
+    }
     let mut lines = vec![format!(
         "{} is sandboxed{} to {}: it can change this project and nothing else.",
         agents::title(&request.agent),
@@ -2288,10 +2421,46 @@ pub fn say(plan: &Plan) -> Vec<String> {
             "The network is held to a list of {} hosts over HTTPS (its maker, the package registries, the code hosts): a program that uses no proxy reaches nothing, and this machine's own services (localhost) are out of reach. It can still send what it reads to an account on one of those hosts. Nothing in it can become root.",
             hosts.len()
         ),
+        None if request.offline => "It has no network at all. Nothing in it can become root.".into(),
         None => "The network is open: it can still send what it reads. Nothing in it can become root.".into(),
     });
-    for permission in &request.allow {
+    for permission in request.allow.iter().filter(|permission| !matches!(permission, Permission::Port(_))) {
         lines.push(format!("This folder allows it more: {}", permission.word()));
+    }
+    lines
+}
+
+/// The same of a container: what it is given, since it has nothing else
+fn say_container(request: &Request, place: &crate::container::Place, project: &str) -> Vec<String> {
+    let mut lines = vec![format!(
+        "{} is in a container: of this computer it sees {project} and nothing else but what is listed here.",
+        if request.agent == agents::NO_AGENT { "This command" } else { agents::title(&request.agent) }
+    )];
+    lines.push(match (&place.volume, &place.profile) {
+        (Some(volume), None) => format!("Its home is a volume of its own ({volume}), kept from one start to the next: an agent signs in there once."),
+        (Some(volume), Some(profile)) => format!(
+            "It uses your profile {profile}: its login, and its settings, which it cannot change. {} Its home is a volume of its own ({volume}).",
+            if place.shared_memory { "It shares the profile's memory and conversations." } else { "Its memory and conversations are its own, apart from the profile's." }
+        ),
+        (None, _) => "Its home is empty, and goes with it when it ends.".into(),
+    });
+    lines.push(match &request.hosts {
+        Some(hosts) => format!(
+            "The network is held to a list of {} hosts over HTTPS (its maker, the package registries, the code hosts): a program that uses no proxy reaches nothing. It can still send what it reads to an account on one of those hosts.",
+            hosts.len()
+        ),
+        None if request.offline => "It has no network at all: an agent whose model is not in the container cannot answer.".into(),
+        None if place.fenced => "The internet is open to it, and your home network is not: not your router, a NAS or another device near you, nor this computer's own services. It can still send what it reads.".into(),
+        None => "The network is open, but for this computer's own services (localhost): it can still send what it reads, and reach your local network.".into(),
+    });
+    lines.push(place.limits.say());
+    for permission in &request.allow {
+        let words = permission.word();
+        lines.push(match permission {
+            Permission::Port(_) if request.offline || request.hosts.is_some() => format!("{words} waits for the open network: a container held to a list, or with no network, has no port that leads to it."),
+            Permission::Secret { variable, item } => format!("The Vault gives it {item}, as {variable}: it can read it, and send it wherever its network reaches."),
+            _ => format!("This folder allows it more: {words}"),
+        });
     }
     lines
 }
@@ -2299,7 +2468,7 @@ pub fn say(plan: &Plan) -> Vec<String> {
 /// `amethystora-agent-tools agent-run --agent A [--profile P] [--sandbox open|closed|no] [--dir D] [--quiet] -- COMMAND...`
 pub fn agent_run(args: &[String]) -> i32 {
     let Some(split) = args.iter().position(|arg| arg == "--") else {
-        eprintln!("usage: amethystora-agent-tools agent-run --agent AGENT [--profile NAME] [--sandbox open|closed|no] [--dir DIR] -- COMMAND...");
+        eprintln!("usage: amethystora-agent-tools agent-run --agent AGENT [--profile NAME] [--sandbox open|closed|container|no] [--dir DIR] -- COMMAND...");
         return 64;
     };
     let (options, command) = (&args[..split], &args[split + 1..]);
@@ -2362,21 +2531,32 @@ pub fn agent_run(args: &[String]) -> i32 {
         return 127;
     }
     // Alive, and what a killed launch left taken away, before the recipe looks at what is there (begin)
-    let recipe = match begin(&plan.request.run).and_then(|_| recipe(&table, &plan.request)) {
-        Ok(recipe) => recipe,
-        Err(why) => {
-            take_back(&plan.request.run);
-            eprintln!("{why}");
-            return 2;
+    let not_started = |_: &String| take_back(&plan.request.run);
+    let ended = begin(&plan.request.run).inspect_err(not_started).and_then(|_| {
+        if plan.request.mode == Mode::Container {
+            container_of(&table, &plan.request, command).inspect_err(not_started).and_then(|boxed| crate::container::run(boxed, &plan.request))
+        } else {
+            let made = recipe(&table, &plan.request).and_then(|mut recipe| {
+                // The Vault asks for each now, once nothing else can stop the launch
+                recipe.env.extend(crate::secrets::fetch(&plan.request.allow)?.into_iter().map(|(name, value)| (name, Some(value))));
+                Ok(recipe)
+            });
+            made.inspect_err(not_started).and_then(|recipe| run(&recipe, &plan.request, command))
         }
-    };
-    match run(&recipe, &plan.request, command) {
+    });
+    match ended {
         Ok(code) => code,
         Err(why) => {
             eprintln!("{why}");
             2
         }
     }
+}
+
+/// A launch's container, with the name its commits carry and this process's environment
+fn container_of(table: &Table, request: &Request, command: &[String]) -> Result<crate::container::Boxed, String> {
+    let identity = request.project.as_ref().map(|project| crate::container::identity(&project.top)).unwrap_or_default();
+    crate::container::boxed(table, request, command, identity, &|name| std::env::var(name).ok())
 }
 
 fn asked_of(options: &[String]) -> Result<Asked, String> {
@@ -2390,6 +2570,11 @@ fn asked_of(options: &[String]) -> Result<Asked, String> {
             "--sandbox" => asked.sandbox = Some(value()?),
             "--dir" => asked.dir = Some(PathBuf::from(value()?)),
             "--network" => asked.network = Some(value()?),
+            "--shell" => {
+                asked.shell = true;
+                at += 1;
+                continue;
+            }
             "--quiet" => {
                 at += 1;
                 continue;
@@ -2431,18 +2616,30 @@ pub fn agent_plan(args: &[String], show: bool) -> i32 {
         return 0;
     }
     let mut value = plan.json(&table);
-    let recipe = if plan.wrapped { Some(recipe(&table, &plan.request)) } else { None };
-    if let Some(Err(why)) = &recipe {
-        value["refused"] = json!(why);
-    }
-    if let Some(Ok(recipe)) = &recipe {
-        let mut command = if command.is_empty() { vec![plan.request.agent.clone()] } else { command };
+    let command = if command.is_empty() { vec![plan.request.agent.clone()] } else { command };
+    // The very command line, and the recipe it comes from
+    let made = plan.wrapped.then(|| {
+        if plan.request.mode == Mode::Container {
+            return container_of(&table, &plan.request, &command).map(|boxed| (crate::container::command_line(&boxed), Some(boxed.image.clone()), boxed.recipe));
+        }
+        let recipe = recipe(&table, &plan.request)?;
+        let mut command = command.clone();
         if plan.request.hosts.is_some() {
             command.splice(0..0, [TOOLS.to_string(), "net-shim".into(), PROXY_INSIDE.into(), "--".into()]);
         }
-        value["hidden"] = json!(recipe.hidden.iter().map(|path| s(path)).collect::<Vec<_>>());
-        value["writable"] = json!(recipe.writable.iter().map(|path| s(path)).collect::<Vec<_>>());
-        value["command"] = json!(command_line(recipe, &command));
+        Ok((command_line(&recipe, &command), None, recipe))
+    });
+    match &made {
+        Some(Err(why)) => value["refused"] = json!(why),
+        Some(Ok((command, image, recipe))) => {
+            value["hidden"] = json!(recipe.hidden.iter().map(|path| s(path)).collect::<Vec<_>>());
+            value["writable"] = json!(recipe.writable.iter().map(|path| s(path)).collect::<Vec<_>>());
+            value["command"] = json!(command);
+            if let Some(image) = image {
+                value["image"] = json!(image);
+            }
+        }
+        None => {}
     }
     if json_out {
         println!("{value:#}");
@@ -2460,10 +2657,13 @@ pub fn agent_plan(args: &[String], show: bool) -> i32 {
         println!("Not sandboxed: the agent starts as it always does here.");
         return 0;
     }
+    if let Some(image) = value["image"].as_str() {
+        println!("Image: {image}");
+    }
     for (title, key) in [("Writable", "writable"), ("Hidden", "hidden"), ("Hosts it may reach, over HTTPS", "hosts")] {
-        println!("{title}:");
-        for path in value[key].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            println!("  {path}");
+        let places: Vec<&str> = value[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if !places.is_empty() {
+            println!("{title}:\n  {}", places.join("\n  "));
         }
     }
     println!("The command:\n  {}", value["command"].as_str().unwrap_or(""));
@@ -2517,6 +2717,8 @@ mod tests {
             run: home.join(".cache/amethystora/agent-sandbox/1-x"),
             dir: project.to_path_buf(),
             hosts: None,
+            offline: false,
+            place: None,
         }
     }
 
@@ -3191,6 +3393,20 @@ mod tests {
         take_back(&first.run);
         remove_run(&first.run);
         assert!(shared[0].join("x.sh").is_file() && !shared[1].exists());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_launch_is_alive_while_its_containers_watcher_holds_its_mark() {
+        let home = temp("watched");
+        let (killed, next) = (home.join("runs/1-a"), home.join("runs/2-b"));
+        begin(&killed).unwrap();
+        // The watcher's own copy of the descriptor: the launcher is gone, the container not yet
+        let watcher = unsafe { libc::fcntl(mark_fd(&killed).unwrap(), libc::F_DUPFD_CLOEXEC, 3) };
+        ALIVE.lock().unwrap().retain(|(path, _)| path != &killed);
+        assert!(mark_fd(&killed).is_none() && others(&next));
+        unsafe { libc::close(watcher) };
+        assert!(!others(&next) && !mark_of(&killed).exists());
         std::fs::remove_dir_all(&home).unwrap();
     }
 

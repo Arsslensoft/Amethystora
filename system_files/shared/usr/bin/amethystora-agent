@@ -5,7 +5,7 @@
 # told about Amethystora. An agent already installed stays installed either way.
 #
 #   amethystora-agent                  open the agent in a terminal (Super+Ctrl+Shift+A)
-#   amethystora-agent [--profile NAME] [--sandbox[=closed] | --no-sandbox] [ask ...]
+#   amethystora-agent [--profile NAME] [--sandbox[=closed|=container] | --no-sandbox] [ask ...]
 #                                      on one of the agent's accounts, and held to the project it was started in
 #                                      (ame agent profile, ame agent sandbox). In a terminal, the agent starts in the folder it
 #                                      was started from, which picks the profile and the sandbox; from the key, in the home
@@ -215,7 +215,7 @@ install_agent() {
 }
 
 launch() {
-    local name answer plan profile="default" sandboxed="" login="" root
+    local name answer plan profile="default" sandboxed="" login="" given="" root
     if ! enabled; then
         notify "Agentic features are off" "Turn them on in Control, AI agent, or with: ame agent toggle on"
         die "agentic features are off. Turn them on in Control, AI agent, or with: ame agent toggle on"
@@ -246,6 +246,12 @@ launch() {
         profile="$(jq -r .profile <<<"${plan}")"
         sandboxed="$(jq -r '.sandbox // ""' <<<"${plan}")"
         login="$(jq -r '.login // ""' <<<"${plan}")"
+        # A container reads the login of the profile it is given from its file, and what the Vault gives a command (ame vault run)
+        # does not reach one
+        given="$(jq -r '.given_login // ""' <<<"${plan}")"
+        if protected_login "${given}"; then
+            die "$(title "${name}")'s login in the profile ${profile} is protected in the Vault, so a container cannot be given it, and nothing starts. Let the agent sign in inside the container (ame agent sandbox profile FOLDER none), or take the login out of the Vault (ame vault unprotect)"
+        fi
         if [[ ${profile} != default ]]; then
             # The profile's copy of this agent's folders, given the skills and the tools' entry as the home's are
             root="$("${TOOLS}" profile root "${profile}")"
@@ -350,6 +356,8 @@ tools_options() {
     local name="$1" tool file entry config variable
     AGENT_OPTIONS=()
     tools_on || return 0
+    # A container has none of Amethystora in it, its tool server neither, and no machine to ask about
+    [[ ${LAUNCH_SANDBOX:-} != container ]] || return 0
     # This launch's entry: the launcher's mark, the agent and the profile it was started for (the session's file and the records
     # say them), and in a sandbox the tools that only read
     entry="$(jq -c --arg agent "${name}" --arg profile "${LAUNCH_PROFILE:-default}" --arg sandboxed "${LAUNCH_SANDBOX:-}" \
@@ -912,12 +920,17 @@ case "${1:-}" in
                 folder="${2:-${PWD}}"
                 exec "${TOOLS}" sandbox show --agent "$(agent)" --dir "${folder}" ${3:+--sandbox "$3"}
                 ;;
-            # Any command, held as an agent would be, with no agent's folder: an install script nobody has read
+            # Any command, held as an agent would be, with no agent's folder: an install script nobody has read. In a folder whose
+            # rule is a container, in one with an empty home that goes with it
             run)
                 shift
                 [[ ${1:-} != -- ]] || shift
                 [[ $# -gt 0 ]] || die "usage: amethystora-agent sandbox run -- COMMAND..."
-                exec "${TOOLS}" agent-run --agent none --sandbox open --dir "${PWD}" -- "$@"
+                exec "${TOOLS}" agent-run --agent none --sandbox run --dir "${PWD}" -- "$@"
+                ;;
+            # The person's own shell in the folder's container, with the home its agents have: to add a toolchain, or look around
+            shell)
+                exec "${TOOLS}" agent-run --agent none --shell --dir "${2:-${PWD}}" -- /bin/sh -c 'command -v bash >/dev/null && exec bash; exec sh'
                 ;;
             *) exec "${TOOLS}" sandbox "$@" ;;
         esac

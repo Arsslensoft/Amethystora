@@ -3,7 +3,10 @@
 //!
 //!   profile list [--json] | add NAME | use NAME [FOLDER] | which [FOLDER] [--agent AGENT] | running [--json]
 //!   profile in-use NAME | ask NAME | ask-profile | root NAME | env --shell bash|zsh|fish [--dir DIR] [--keys]
-//!   sandbox list [--json] | use FOLDER [open|closed] | off FOLDER | allow FOLDER PERMISSION | disallow FOLDER PERMISSION
+//!   sandbox list [--json] | use FOLDER [open|closed|container] | off FOLDER | allow FOLDER PERMISSION | disallow FOLDER PERMISSION
+//!   sandbox network FOLDER open|internet|list|none | image build | image FOLDER IMAGE|default
+//!   sandbox profile FOLDER NAME|none | memory FOLDER shared|isolated | limit FOLDER memory=SIZE cpus=NUMBER|none|default
+//!   sandbox volume list [--json] | volume share FOLDER NAME | volume own FOLDER | volume remove NAME
 //!   sandbox cost PERMISSION [FOLDER] | show ... (agent-plan's options)
 
 use std::ffi::OsString;
@@ -12,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::agents::{self, Map, Table, Way, DEFAULT};
+use crate::container;
 use crate::sandbox::{self, Permission};
 
 fn table() -> Result<Table, String> {
@@ -271,8 +275,8 @@ fn env_lines(
     if let Some(profile) = profile.as_ref().filter(|profile| *profile != DEFAULT) {
         prompt.push(profile.clone());
     }
-    if rule.flatten().is_some() {
-        prompt.push("sandboxed".into());
+    if let Some(mode) = rule.flatten() {
+        prompt.push(if mode == sandbox::Mode::Container { "in a container" } else { "sandboxed" }.into());
     }
     // Not known is said as such, never as the home's plain one
     if !problems.is_empty() {
@@ -280,6 +284,14 @@ fn env_lines(
     }
     set.push(("AMETHYSTORA_AGENT_PROMPT".into(), (!prompt.is_empty()).then(|| prompt.join(" · "))));
     (set, problems)
+}
+
+/// A rule whose network is the internet alone is not one the other sandboxes can hold, and never loosened by a change of mode
+fn not_fenced(rule: &serde_json::Map<String, Value>, folder: &str) -> Result<(), String> {
+    if rule.get("network").and_then(Value::as_str) != Some("internet") {
+        return Ok(());
+    }
+    Err(format!("{folder}'s network is the internet without your home network, which only a container can hold. Choose another first: ame agent sandbox network {folder} open|list|none"))
 }
 
 pub fn sandbox_cmd(args: &[String]) -> i32 {
@@ -323,9 +335,26 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
             for (folder, rule) in &map.folders {
                 let allow: Vec<&str> = rule["allow"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
                 println!(
-                    "{folder}: {}{}{}",
+                    "{folder}: {}{}{}{}{}{}{}",
                     rule["mode"].as_str().unwrap_or("open"),
-                    if rule["network"] == "list" { ", network held to a list" } else { "" },
+                    rule["image"].as_str().map(|image| format!(", image {image}")).unwrap_or_default(),
+                    rule["volume"].as_str().map(|volume| format!(", volume {volume}")).unwrap_or_default(),
+                    match (rule["profile"].as_str(), rule["memory"].as_str()) {
+                        (Some(profile), Some("shared")) => format!(", given the profile {profile} and its memory"),
+                        (Some(profile), _) => format!(", given the profile {profile}, with a memory of its own"),
+                        _ => String::new(),
+                    },
+                    match &rule["limits"] {
+                        Value::Object(limits) => format!(", limits {}", limits.iter().map(|(kind, value)| format!("{kind}={}", value.as_str().unwrap_or("?"))).collect::<Vec<_>>().join(" ")),
+                        Value::String(word) => format!(", limits {word}"),
+                        _ => String::new(),
+                    },
+                    match rule["network"].as_str() {
+                        Some("list") => ", network held to a list",
+                        Some("internet") => ", the internet without the local network",
+                        Some("none") => ", no network",
+                        _ => "",
+                    },
                     if allow.is_empty() { String::new() } else { format!(", allowed {}", allow.join(", ")) }
                 );
             }
@@ -335,12 +364,121 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
             0
         }
         ["use", folder] | ["use", folder, "open"] => out(change(folder, &|rule| {
+            not_fenced(rule, folder)?;
             rule.insert("mode".into(), json!("open"));
             Ok(format!("Agents started in {folder}, or a folder in it, are sandboxed to their project"))
         })),
         ["use", folder, "closed"] => out(change(folder, &|rule| {
+            not_fenced(rule, folder)?;
             rule.insert("mode".into(), json!("closed"));
             Ok(format!("Agents started in {folder}, or a folder in it, are sandboxed to their project and see nothing else of your home"))
+        })),
+        ["use", folder, "container"] => out(change(folder, &|rule| {
+            rule.insert("mode".into(), json!("container"));
+            Ok(format!("Agents started in {folder}, or a folder in it, run in a container of their own, with a home that is a volume, and see of this computer their project alone"))
+        })),
+        // The system's own image, built now rather than at the first launch
+        ["image", "build"] => out(container::build_own().map(|image| format!("The agent's container has its image: {image}"))),
+        // Another image for a folder's container, fetched here in the terminal where it is not there
+        ["image", folder, image] => out(if *image != "default" && !container::image_name(image) {
+            Err(format!("{image} is not an image's name: docker.io/library/node:22, or default for the system's own"))
+        } else {
+            change(folder, &|rule| {
+                if *image == "default" {
+                    rule.remove("image");
+                } else {
+                    rule.insert("image".into(), json!(image));
+                }
+                rule.entry("mode").or_insert(json!("container"));
+                Ok(match rule["mode"].as_str() {
+                    Some("container") => format!("Agents started in {folder} run in a container of {}", if *image == "default" { "the system's own image" } else { image }),
+                    _ => format!("Kept for when {folder}'s sandbox is a container: ame agent sandbox use {folder} container"),
+                })
+            })
+        }),
+        ["volume", "list"] | ["volume", "list", "--json"] => out(container::volumes().map(|rows| {
+            if words.contains(&"--json") {
+                return Value::Array(rows).to_string();
+            }
+            if rows.is_empty() {
+                return "No agent's container has a volume yet.".into();
+            }
+            let lines: Vec<String> = rows.iter().map(|row| format!("{}: made for {}", row["name"].as_str().unwrap_or("?"), row["folder"].as_str().unwrap_or("?"))).collect();
+            lines.join("\n")
+        })),
+        // One home for several folders: one login, and what one project's agent leaves there is the others' to run
+        ["volume", "share", folder, name] => out(if !container::volume_name(name) {
+            Err(format!("{name} is not a volume's name: small letters, digits, dots and dashes"))
+        } else {
+            change(folder, &|rule| {
+                rule.insert("volume".into(), json!(name));
+                rule.entry("mode").or_insert(json!("container"));
+                Ok(format!("{folder}'s container has the volume {name} as its home, as every folder given that name does"))
+            })
+        }),
+        ["volume", "own", folder] => out(change(folder, &|rule| {
+            rule.remove("volume");
+            Ok(format!("{folder}'s container has a volume of its own as its home"))
+        })),
+        ["volume", "remove", name] => out(container::remove_volume(name)),
+        // The profile whose login and settings a folder's container is given: asked in the terminal by the recipe, as allow is
+        ["profile", folder, "none"] => out(change(folder, &|rule| {
+            rule.remove("profile");
+            rule.remove("memory");
+            Ok(format!("{folder}'s container is given no profile: an agent signs in inside it, once"))
+        })),
+        ["profile", folder, name] => out(if !agents::profile_name(name) || !agents::exists(&home, name) {
+            Err(format!("there is no profile {name}: ame agent profile list names them"))
+        } else {
+            change(folder, &|rule| {
+                rule.insert("profile".into(), json!(name));
+                rule.entry("mode").or_insert(json!("container"));
+                Ok(match rule["mode"].as_str() {
+                    Some("container") => format!("Agents started in {folder} use the profile {name} in their container, with {}", if rule.get("memory").is_some() { "its memory" } else { "a memory of their own" }),
+                    _ => format!("Kept for when {folder}'s sandbox is a container: ame agent sandbox use {folder} container"),
+                })
+            })
+        }),
+        ["memory", folder, word @ ("shared" | "isolated")] => out(change(folder, &|rule| {
+            if !rule.contains_key("profile") {
+                return Err(format!("{folder}'s container is given no profile, so its memory is its own: ame agent sandbox profile {folder} NAME gives it one"));
+            }
+            if *word == "shared" {
+                rule.insert("memory".into(), json!("shared"));
+                Ok(format!("Agents in {folder}'s container share their profile's memory and conversations"))
+            } else {
+                rule.remove("memory");
+                Ok(format!("Agents in {folder}'s container have a memory of their own, kept in its volume"))
+            }
+        })),
+        // How much of the machine a folder's container may use
+        ["limit", folder, words @ ..] if !words.is_empty() => out(change(folder, &|rule| {
+            match words {
+                ["default"] => {
+                    rule.remove("limits");
+                }
+                ["none"] => {
+                    rule.insert("limits".into(), json!("none"));
+                }
+                _ => {
+                    let mut kept = match rule.get("limits") {
+                        Some(Value::Object(kept)) => kept.clone(),
+                        Some(_) => json!({"memory": "none", "cpus": "none"}).as_object().cloned().unwrap_or_default(),
+                        None => Default::default(),
+                    };
+                    for word in words {
+                        let (kind, value) = word.split_once('=').unwrap_or((word, ""));
+                        let said = container::Limits::default().read(kind, value)?.json();
+                        kept.insert(kind.into(), json!(said[kind].as_str().unwrap_or("none")));
+                    }
+                    rule.insert("limits".into(), Value::Object(kept));
+                }
+            }
+            if rule.contains_key("limits") {
+                rule.entry("mode").or_insert(json!("container"));
+            }
+            let limits = container::Limits::of_rule(rule.get("limits"))?.say();
+            Ok(format!("{folder}'s container: {limits}"))
         })),
         // `off` takes the rule away; a folder inside one with a rule can say off for itself
         ["off", folder] => out(change(folder, &|rule| {
@@ -365,7 +503,13 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
         })),
         ["disallow", folder, permission] => out(change(folder, &|rule| {
             if let Some(Value::Array(allow)) = rule.get_mut("allow") {
-                allow.retain(|word| word.as_str() != Some(permission));
+                // A secret by its variable alone, by the Vault's name for it, or whole
+                let whole = Permission::parse(permission, &home).ok().filter(|permission| matches!(permission, Permission::Secret { .. })).map(|permission| permission.word());
+                let variable = permission.strip_prefix("secret=").map(|variable| format!("secret={variable}="));
+                allow.retain(|word| {
+                    let word = word.as_str().unwrap_or("");
+                    word != *permission && Some(word) != whole.as_deref() && variable.as_ref().is_none_or(|variable| !word.starts_with(variable))
+                });
                 if allow.is_empty() {
                     rule.remove("allow");
                 }
@@ -378,15 +522,33 @@ pub fn sandbox_cmd(args: &[String]) -> i32 {
             rule.entry("mode").or_insert(json!("open"));
             Ok(format!("Agents started in {folder} reach only their list of hosts, over HTTPS: ame agent sandbox show says which"))
         })),
+        ["network", folder, "internet"] => out(change(folder, &|rule| {
+            if rule.get("mode").and_then(Value::as_str).is_some_and(|mode| mode != "container") {
+                return Err(format!("only a container can have the internet without your home network: ame agent sandbox use {folder} container first"));
+            }
+            rule.insert("network".into(), json!("internet"));
+            rule.entry("mode").or_insert(json!("container"));
+            Ok(format!("Agents started in {folder} reach the internet and nothing of your home network, nor this computer's own services"))
+        })),
+        ["network", folder, "none"] => out(change(folder, &|rule| {
+            rule.insert("network".into(), json!("none"));
+            rule.entry("mode").or_insert(json!("open"));
+            Ok(format!("What is started in {folder}'s sandbox has no network at all: an agent whose model is elsewhere cannot answer"))
+        })),
         ["network", folder, "open"] => out(change(folder, &|rule| {
             rule.remove("network");
-            Ok(format!("Agents started in {folder} have the machine's network again"))
+            Ok(match rule.get("mode").and_then(Value::as_str) {
+                Some("container") => format!("Agents started in {folder} reach the internet and your local network again, never this computer's own services"),
+                _ => format!("Agents started in {folder} have the machine's network again"),
+            })
         })),
         // What a permission gives away, for the recipe to say before it asks
+        ["cost", "profile", name] => out(Ok(container::profile_cost(name))),
+        ["cost", "memory"] => out(Ok(container::memory_cost())),
         ["cost", permission] => out(Permission::parse(permission, &home).map(|permission| permission.cost())),
         ["show", rest @ ..] => sandbox::agent_plan(&rest.iter().map(|word| word.to_string()).collect::<Vec<_>>(), true),
         _ => {
-            eprintln!("usage: amethystora-agent-tools sandbox list|use|off|network|allow|disallow|cost|show ...");
+            eprintln!("usage: amethystora-agent-tools sandbox list|use|off|network|profile|memory|limit|image|volume|allow|disallow|cost|show ...");
             64
         }
     }

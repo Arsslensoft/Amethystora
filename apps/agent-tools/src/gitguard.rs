@@ -803,6 +803,8 @@ mod tests {
             run: home.join(".cache/amethystora/agent-sandbox/1-x"),
             dir: project.to_path_buf(),
             hosts: None,
+            offline: false,
+            place: None,
         }
     }
 

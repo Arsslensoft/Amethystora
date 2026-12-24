@@ -6,10 +6,10 @@ set -euo pipefail
 
 # Needs the tool program's newer subcommands (profile, sandbox, agent-run): in the Unit and Integration workflows, which run the last
 # published image with only this change's system_files over it, this waits for the image that has them (tests/ci/in-image.sh).
-# Asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it, so
-# looking for it there skipped all of this every time (found 2026-12-23)
-if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
-    echo "::warning::test-agent-sandbox.sh waits for an image whose amethystora-agent-tools has agent-run"
+# Asked of the program's own words, as its usage line lists neither: looking there skipped all of this every time (found 2026-12-23).
+# An older one cannot read this change's agent-paths either
+if ! grep -qaF 'container-watch' /usr/libexec/amethystora-agent-tools; then
+    echo "::warning::test-agent-sandbox.sh waits for an image whose amethystora-agent-tools has the container mode"
     exit 0
 fi
 
@@ -458,7 +458,7 @@ else
     echo "::warning::test-agent-sandbox.sh: the repository and link refusals (audit 2026-12-23, A-1 and A-3) wait for an image whose amethystora-agent-tools has them"
 fi
 # Permissions say what they give away, and an unknown one is refused
-"${TOOLS}" sandbox cost ssh-agent | grep -q "every key" || fail "ssh-agent's cost"
+grep -q "every key" <<<"$("${TOOLS}" sandbox cost ssh-agent)" || fail "ssh-agent's cost"
 ! "${TOOLS}" sandbox allow "${H}/code" network=any 2>/dev/null || fail "an unknown permission"
 "${TOOLS}" sandbox allow "${H}/code" gpu >/dev/null
 [[ "$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json | jq -r .command)" == *"--dev-bind-try /dev/dri /dev/dri "* ]] || fail "gpu"
@@ -479,6 +479,100 @@ while read -r who host; do
 done < <(grep -v -e "^#" -e "^[[:space:]]*$" /usr/share/amethystora/agent-network-hosts)
 "${TOOLS}" sandbox network "${H}/code" open >/dev/null
 jq -e '.network == "open"' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json)" >/dev/null || fail "the network given back"
+# No network at all: a namespace of its own, and no way out of it
+"${TOOLS}" sandbox network "${H}/code" none >/dev/null 2>&1 || true
+shown="$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json)"
+if jq -e '.network == "none"' <<<"${shown}" >/dev/null; then
+    [[ "$(jq -r .command <<<"${shown}")" == *" --unshare-net "* && "$(jq -r .command <<<"${shown}")" != *"agent-proxy.sock"* ]] || fail "a sandbox with no network: ${shown}"
+fi
+"${TOOLS}" sandbox network "${H}/code" open >/dev/null
+# A container (container.rs): podman's own options, as `show` prints them without ever running podman, which must leave no state in the
+# image. This needs the tool program that has the mode: with the last published image's it waits for the image built from this change
+if "${TOOLS}" sandbox use "${H}/code" container >/dev/null 2>&1; then
+    BOX=/usr/share/amethystora/agent-box/Containerfile
+    grep -qE '^FROM registry\.fedoraproject\.org/fedora:[0-9]+@sha256:[0-9a-f]{64}$' "${BOX}" || fail "the container's image does not start from a pinned Fedora"
+    test -s /usr/share/selinux/packages/amethystora-agent-box.cil || fail "the container's SELinux module is missing"
+    test -x /usr/bin/podman && test -x /usr/bin/nsenter && test -x /usr/bin/pasta && test -x /usr/sbin/nft || fail "podman, nsenter, pasta or nft is missing"
+    mkdir -p "${H}/data/.aws" "${H}/reference"
+    "${TOOLS}" sandbox allow "${H}/code" "show=${H}/reference" >/dev/null
+    "${TOOLS}" sandbox allow "${H}/code" port=5173 >/dev/null
+    ! "${TOOLS}" sandbox allow "${H}/code" port=80 2>/dev/null || fail "a port an account cannot open"
+    shown="$(ANTHROPIC_API_KEY=sk-not-said GH_TOKEN=not-said "${TOOLS}" sandbox show --agent claude --dir "${H}/code/site/src" --json)"
+    command="$(jq -r '.command // .refused' <<<"${shown}")"
+    jq -e --arg h "${H}" --arg i "localhost/amethystora-agent-box:$(sha256sum "${BOX}" | cut -c1-12)" \
+        '.sandbox == "container" and .image == $i and .login == null and (.writable == ["\($h)/code/site"]) and (.volume | startswith("code-"))' <<<"${shown}" >/dev/null || fail "a container's plan: ${shown}"
+    for option in "--cap-drop=all" "--security-opt no-new-privileges" "--security-opt label=type:amethystora_agent_box_t" "--userns=keep-id" "--log-driver=none" \
+        "--pull=never" "--network=pasta:--host-lo-to-ns-lo" "--publish 127.0.0.1:5173:5173" "src=${H}/code/site,dst=${H}/code/site " \
+        "src=${H}/code/site/.git/hooks,dst=${H}/code/site/.git/hooks,ro=true" "src=${H}/code/site/.git/config,dst=${H}/code/site/.git/config,ro=true" \
+        "src=${H}/reference,dst=${H}/reference,ro=true" "dst=/run/amethystora-secrets,ro=true,relabel=shared"; do
+        [[ "${command} " == *"${option}"* ]] || fail "a container without ${option}: ${command}"
+    done
+    # The key goes in as a file in memory, whose folder alone is given the container's label: podman writes a variable's value to disk
+    command="${command//dst=\/run\/amethystora-secrets,ro=true,relabel=shared/}"
+    for never in sk-not-said not-said GH_TOKEN ANTHROPIC_API_KEY "${H}/.ssh" "src=${H}," "src=${H}/.claude" label=disable relabel --privileged --cap-add; do
+        [[ ${command} != *"${never}"* ]] || fail "a container with ${never}: ${command}"
+    done
+    # A secret inside a folder it was allowed is covered, a hidden place is never made writable, and another image and volume are the rule's
+    "${TOOLS}" sandbox allow "${H}/code" "write=${H}/.config" >/dev/null 2>&1 || true
+    "${TOOLS}" sandbox allow "${H}/code" "write=${H}/.ssh" >/dev/null 2>&1 || true
+    jq -e '.refused | test("hidden place")' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json)" >/dev/null || fail "a key's folder made writable in a container"
+    "${TOOLS}" sandbox disallow "${H}/code" "write=${H}/.ssh" >/dev/null
+    "${TOOLS}" sandbox image "${H}/code" docker.io/library/node:22 >/dev/null
+    "${TOOLS}" sandbox volume share "${H}/code" bots >/dev/null
+    ! "${TOOLS}" sandbox image "${H}/code" --privileged 2>/dev/null || fail "an option as an image"
+    ! "${TOOLS}" sandbox volume share "${H}/code" ../x 2>/dev/null || fail "a path as a volume"
+    for network in list none; do
+        "${TOOLS}" sandbox network "${H}/code" "${network}" >/dev/null
+        shown="$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json)"
+        jq -e --arg n "${network}" '.network == $n and .image == "docker.io/library/node:22" and (.command | contains("--network=none") and contains("--volume amethystora-agent-bots:")
+            and (contains("--publish") | not))' <<<"${shown}" >/dev/null || fail "a container whose network is ${network}: ${shown}"
+    done
+    # An agent on another profile is another account, so another home
+    "${TOOLS}" profile use work "${H}/code" >/dev/null
+    [[ "$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json | jq -r .command)" == *"--volume amethystora-agent-bots.work:"* ]] || fail "a profile's own volume"
+    "${TOOLS}" profile use default "${H}/code" >/dev/null
+    # The internet alone is a container's: no other mode starts in its place, and the rule is not loosened by a change of mode
+    "${TOOLS}" sandbox network "${H}/code" internet >/dev/null
+    shown="$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json)"
+    jq -e '.network == "internet" and (.command | contains("--network=pasta:--ipv4-only"))' <<<"${shown}" >/dev/null || fail "the internet without the local network: ${shown}"
+    ! "${TOOLS}" sandbox use "${H}/code" open 2>/dev/null || fail "a network only a container holds, loosened by a change of mode"
+    ! "${TOOLS}" agent-plan --agent claude --sandbox closed --dir "${H}/code/site" >/dev/null 2>&1 || fail "another sandbox in place of a container's network"
+    "${TOOLS}" sandbox network "${H}/code" open >/dev/null
+    # Its share of the machine
+    "${TOOLS}" sandbox limit "${H}/code" memory=1G >/dev/null
+    ! "${TOOLS}" sandbox limit "${H}/code" memory=lots 2>/dev/null || fail "a limit that is not one"
+    [[ "$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json | jq -r .command)" == *"--memory 1024m --memory-swap 1024m"* ]] || fail "a container's memory"
+    # A profile given to it: its login, its settings read-only, and a memory of its own unless the person shares it
+    ! "${TOOLS}" sandbox memory "${H}/code" shared 2>/dev/null || fail "a memory shared with no profile given"
+    ! "${TOOLS}" sandbox profile "${H}/code" not-there 2>/dev/null || fail "a profile that is not there"
+    "${TOOLS}" sandbox profile "${H}/code" work >/dev/null
+    W="${H}/.local/share/amethystora/agent-profiles/work/.claude"
+    mkdir -p "${W}/skills" && : >"${W}/history.jsonl"
+    given() { "${TOOLS}" sandbox show --agent claude --dir "${H}/code/site" --json; }
+    shown="$(given)"
+    jq -e --arg w "${W}" '.profile == "work" and .memory == "isolated" and (.given_login | endswith("work/.claude/.credentials.json")) and .login == null
+        and (.command | contains("src=\($w),dst=\($w) ") and contains("src=\($w)/skills,dst=\($w)/skills,ro=true") and contains("--env CLAUDE_CONFIG_DIR=\($w)")
+            and contains("type=volume,src=amethystora-agent-bots.work,dst=\($w)/projects,subpath=")
+            and contains("type=volume,src=amethystora-agent-bots.work,dst=\($w)/history.jsonl,subpath="))' <<<"${shown}" >/dev/null || fail "a profile given to a container: ${shown}"
+    "${TOOLS}" sandbox memory "${H}/code" shared >/dev/null
+    shown="$(given)"
+    jq -e --arg w "${W}" '.memory == "shared" and (.command | test("type=bind,src=[^ ]*/projects/[^/, ]*,dst=[^ ]*/projects/[^/, ]* "))' <<<"${shown}" >/dev/null || fail "a profile's memory shared: ${shown}"
+    jq -e '.given_login == null and .memory == null' <<<"$("${TOOLS}" agent-plan --agent claude --profile default --dir "${H}/code/site")" >/dev/null || fail "a profile given to a launch on another"
+    "${TOOLS}" sandbox profile "${H}/code" none >/dev/null
+    # A secret of the Vault's, kept by its name and shown by it; the variables that are the sandbox's own are not one's to take
+    "${TOOLS}" sandbox allow "${H}/code" secret="deploy token" >/dev/null
+    ! "${TOOLS}" sandbox allow "${H}/code" secret=AMETHYSTORA_AGENT_SANDBOX=x 2>/dev/null || fail "a secret in place of the sandbox's own variable"
+    jq -e '.folders[].allow | index("secret=DEPLOY_TOKEN=deploy token")' "${H}/.config/amethystora/agent-sandbox.json" >/dev/null || fail "a secret's rule"
+    [[ "$(given | jq -r .command)" == *"dst=/run/amethystora-secrets,"* ]] || fail "a container with a secret has nowhere to read it"
+    # ...and with no Vault that opens, no launch. Asked of the open sandbox: a container's would run podman
+    said="$("${TOOLS}" agent-run --agent claude --sandbox open --quiet --dir "${H}/code/site" -- echo started 2>&1)" && fail "a launch without the secret it was allowed"
+    [[ ${said} == *"DEPLOY_TOKEN could not be had from the Vault"* && ${said} != *started* ]] || fail "a launch without its secret says: ${said}"
+    "${TOOLS}" sandbox disallow "${H}/code" secret=DEPLOY_TOKEN >/dev/null
+    [[ ! -e ${H}/.local/share/containers ]] || fail "showing a container ran podman"
+    rm -rf "${H}/data" "${H}/reference"
+else
+    echo "::warning::test-agent-sandbox.sh: the container mode waits for an image whose amethystora-agent-tools has it"
+fi
 "${TOOLS}" sandbox off "${H}/code" >/dev/null
 jq -e '.wrapped == false' <<<"$("${TOOLS}" agent-plan --agent claude --dir "${H}/code/site")" >/dev/null || fail "a rule taken off"
 echo "test-agent-sandbox: ok"

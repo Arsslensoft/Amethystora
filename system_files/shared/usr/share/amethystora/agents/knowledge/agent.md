@@ -64,11 +64,23 @@ A sandbox keeps the agent inside its project and away from the person's SSH keys
 sudo, no session bus and no keyring inside. The person turns it on for a folder, and nothing is read from the repository. You may run
 `ame agent sandbox show [FOLDER]` (what an agent started there is given) and `ame agent sandbox list`. The rest is the person's:
 
-- `ame agent sandbox use [FOLDER] [open|closed]`, `ame agent sandbox off [FOLDER]`, `ame agent sandbox allow FOLDER PERMISSION` and
-  `ame agent sandbox disallow FOLDER PERMISSION`, where a permission is `write=PATH`, `show=PATH`, `network=HOST`, `ssh-agent` or `gpu`, each asked for in a
-  terminal after it says what it gives away; `ame agent sandbox network FOLDER list|open` holds the sandbox's network to a list of hosts over
-  HTTPS (the agent's maker, the package registries, the code hosts, and each `network=HOST`), through a proxy, or gives the machine's back; `ame agent sandbox run -- COMMAND` holds any command the same way; `ame agent sandbox always on|off`
+- `ame agent sandbox use [FOLDER] [open|closed|container]`, `ame agent sandbox off [FOLDER]`, `ame agent sandbox allow FOLDER PERMISSION` and
+  `ame agent sandbox disallow FOLDER PERMISSION`, where a permission is `write=PATH`, `show=PATH`, `network=HOST`, `port=NUMBER` (a container's), `secret=[VARIABLE=]NAME`, `ssh-agent` or `gpu`, each asked for in a
+  terminal after it says what it gives away; `ame agent sandbox network FOLDER open|list|none` holds the sandbox's network to a list of hosts over
+  HTTPS (the agent's maker, the package registries, the code hosts, and each `network=HOST`), through a proxy, turns it off, or opens it again; `ame agent sandbox run -- COMMAND` holds any command the same way; `ame agent sandbox always on|off`
   is an administrator's.
+- A **container** (`use FOLDER container`) is the third sandbox: a rootless podman container with a system of its own, the project, the folders
+  allowed, and a home that is a volume, kept between starts, where the agent signs in once. Its network is open (never this machine's `localhost`), the internet
+  without the local network (`network FOLDER internet`), a list or none. It may use half the memory and all but two processors (`limit FOLDER memory=8G cpus=4`, `none`, `default`).
+  `ame agent sandbox shell [FOLDER]` opens the person's shell in it, `image FOLDER IMAGE|default` picks its system, `image build` builds the default
+  one, `volume list|share|own|remove` manages the homes (`remove` deletes a login and a history, and asks). All of them are the person's.
+- **An account and its memory for a container**: `profile FOLDER NAME|none` gives it one of the person's profiles (its login, and its settings read-only)
+  in place of signing in inside; `memory FOLDER shared|isolated` says whether it has that profile's memory and conversations or its own (how it starts).
+  Shared, what it writes there is read as instructions by sessions outside. Not for Copilot CLI, nor for a login the Vault protects.
+- **A secret from the Vault for a project**: `allow FOLDER secret=[VARIABLE=]NAME` gives the agent there, in any of the three sandboxes, a password or token of the Vault's as a
+  variable. The Vault asks the person at each start; the rule keeps the name, never the value. The agent can read it and send it where the network reaches, so
+  a token made for the project, with few rights, is the one to give. The agent never asks the Vault itself.
+- `state` `agent-sandbox` (filter: a folder) says what is set for each folder and which volumes there are.
 - It is not a virtual machine, does not make what you wrote safe to run (a changed build script runs as the person when they run it), and
   does not hide the project's own `.env`. Codex must have run once outside a sandbox; Copilot CLI needs its token in `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.
 - While the network is the machine's, a sandboxed agent still reaches what listens on the machine (`localhost`, X11) and can send what it reads;

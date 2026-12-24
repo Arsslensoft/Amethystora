@@ -668,6 +668,27 @@ jq -se 'length == 2
     and any(.[]; .key == "decoy" and .level == "critical" and (.text | startswith("/usr/bin/restic read the decoy key")))' \
     <<<"${FOUND}" >/dev/null || fail "programs of another mount namespace: ${FOUND}"
 
+# An agent in a container of its own reads its login at each start, under its container's type: not said. The same file read by
+# any other program is, and so is another secret read in there
+STEP=144
+of_type() { sed '/^type=SYSCALL/ s/ subj=[^ ]*/ subj=system_u:system_r:'"$1"':s0/'; }
+BOX=/var/home/alice/.local/share/containers/storage/volumes/amethystora-agent-site-1/_data
+{
+    opened 1631 91 /usr/local/bin/claude "${BOX}/.claude/.credentials.json" credentials | of_type amethystora_agent_box_t | hostmnt 0
+    opened 1632 92 /usr/bin/node "${BOX}/.claude/.credentials.json" credentials | of_type unconfined_t | hostmnt 1
+    opened 1633 93 /usr/bin/curl "${BOX}/.claude/.credentials.json" credentials | of_type container_t | hostmnt 0
+    opened 1634 94 /usr/bin/python3.15 /var/home/alice/.kube/config credentials | of_type amethystora_agent_box_t | hostmnt 0
+    close 1639
+} >>"${AMETHYSTORA_WATCH_AUDIT}"
+before="$(wc -l <"${HISTORY}")"
+timeout 120 "${WATCH}" >/dev/null || fail "the run with reads in an agent's container failed"
+FOUND="$(tail -n +"$((before + 1))" "${HISTORY}" | jq -c 'select(.key == "credentials")')"
+jq -se 'length == 3
+    and any(.[]; .text | startswith("/usr/bin/node read ") and contains("an AI agent\u0027s token"))
+    and any(.[]; .text | startswith("/usr/bin/curl read "))
+    and any(.[]; .text | startswith("/usr/bin/python3.15 read /var/home/alice/.kube/config "))' \
+    <<<"${FOUND}" >/dev/null || fail "reads in an agent's container: ${FOUND}"
+
 # Steps of one attack: a program run from the downloads and a secret read, for one account, are a chain,
 # said once; what the owner allowed builds none
 echo "CHAINS=on" >>"${AMETHYSTORA_SECURITY_CONF}"
