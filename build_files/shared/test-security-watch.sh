@@ -2310,11 +2310,11 @@ units() {
         # As the watcher runs them
         echo "set -uo pipefail"
         echo "ROOT=${U}/root STATE=${U}/state NOW=\$(date +%s)"
-        grep -E '^(STARTUP_SEEN|STARTUP_CRITICAL|STARTUP_HARMLESS|SSH_ENTRY_FILES|VAULT_SSH_SOCKET|NEVER_REPEAT|PRIVILEGED_GROUPS|GIT_TREES)=' "${WATCH}"
+        grep -E '^(declare -A LOGIN_NAMES|STARTUP_SEEN|STARTUP_CRITICAL|STARTUP_HARMLESS|SSH_ENTRY_FILES|VAULT_SSH_SOCKET|NEVER_REPEAT|PRIVILEGED_GROUPS|GIT_TREES)=' "${WATCH}"
         for name in plain_head real_folder in_home home_file unchanged_since ssh_key_file vault_as_written persistence_routine \
             startup_text startup_lines startup_remember startup_judge fingerprint read_identity startup_line_hashes \
             audit_events git_tree content_sum agent_definition home_reader system_name accounts startup_seed brew_key \
-            read_exec; do
+            read_exec login_name; do
             fn "${name}"
         done
         cat
