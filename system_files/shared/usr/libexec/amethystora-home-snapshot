@@ -276,11 +276,13 @@ receiving() {
 # before the drive was named
 deliver() {
     receiving || return 1
-    local name source parent=""
+    # The ones waiting here are read through the same mount as those from before the drive: btrfs sends nothing against
+    # a snapshot it reaches through another one ("not on mount point"), and the first would be sent whole
+    local name source parent="" waiting="${UNDER%/*}/${SENDING##*/}"
     local -a sent=()
     while IFS= read -r name; do
         [[ -n "${name}" ]] || continue
-        source="${SENDING}/${name}"
+        source="${waiting}/${name}"
         if [[ ! -d "${source}" ]]; then
             source="${UNDER}/${name}"
         elif [[ -d "${UNDER}/${name}" ]]; then
