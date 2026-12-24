@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* When your notes lock: the clock runs with nobody there, a lock closes over the notes, and they turn to scrambled marks */
+.art { --loop: 4.6s; --poster: 0.66; }
+.w { left: 25px; top: 10px; width: 100px; height: 92px; }
+.r, .z { position: absolute; left: 34px; top: 26px; }
+.r { animation-name: r; } .z { animation-name: z; }
+@keyframes r { 0%, 38% { opacity: 1; } 46%, 88% { opacity: 0; } 96%, 100% { opacity: 1; } }
+@keyframes z { 0%, 38% { opacity: 0; } 46%, 88% { opacity: 0.55; } 96%, 100% { opacity: 0; } }
+.z b { position: absolute; width: 5px; height: 5px; border-radius: 1.5px; background: #b37df9; }
+.ck { position: absolute; left: 128px; top: 12px; }
+.hd { transform-origin: 8px 8px; animation-name: hd; animation-timing-function: linear; }
+@keyframes hd { 0% { transform: rotate(0); } 38%, 92% { transform: rotate(360deg); } 100% { transform: rotate(360deg); } }
+.lk { position: absolute; left: 55px; top: 32px; animation-name: lk; }
+@keyframes lk { 0%, 34% { opacity: 0; transform: scale(0.4); } 40%, 86% { opacity: 1; transform: none; } 92%, 100% { opacity: 0; transform: scale(0.4); } }
+.sh { animation-name: sh; }
+@keyframes sh { 0%, 42% { transform: translateY(-5px); } 48%, 82% { transform: none; } 90%, 100% { transform: translateY(-5px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"></div><div class="r"><i class="line" style="left: 0; top: 0; width: 46px; height: 7px; background: #dcbcff"></i><i class="line" style="left: 0px; top: 14px; width: 80px"></i><i class="line" style="left: 0px; top: 22.5px; width: 67.2px"></i><i class="line" style="left: 0px; top: 31px; width: 80px"></i><i class="line" style="left: 0px; top: 39.5px; width: 67.2px"></i><i class="line" style="left: 0px; top: 48px; width: 80px"></i><i class="line" style="left: 0px; top: 56.5px; width: 67.2px"></i><i class="line" style="left: 0px; top: 65px; width: 80px"></i></div><div class="z"><b style="left: 8px; top: 0px"></b><b style="left: 16px; top: 0px"></b><b style="left: 24px; top: 0px"></b><b style="left: 40px; top: 0px"></b><b style="left: 48px; top: 0px"></b><b style="left: 56px; top: 0px"></b><b style="left: 72px; top: 0px"></b><b style="left: 2px; top: 9px"></b><b style="left: 18px; top: 9px"></b><b style="left: 26px; top: 9px"></b><b style="left: 34px; top: 9px"></b><b style="left: 50px; top: 9px"></b><b style="left: 58px; top: 9px"></b><b style="left: 66px; top: 9px"></b><b style="left: 0px; top: 18px"></b><b style="left: 8px; top: 18px"></b><b style="left: 24px; top: 18px"></b><b style="left: 32px; top: 18px"></b><b style="left: 40px; top: 18px"></b><b style="left: 56px; top: 18px"></b><b style="left: 64px; top: 18px"></b><b style="left: 72px; top: 18px"></b><b style="left: 2px; top: 27px"></b><b style="left: 10px; top: 27px"></b><b style="left: 18px; top: 27px"></b><b style="left: 34px; top: 27px"></b><b style="left: 42px; top: 27px"></b><b style="left: 50px; top: 27px"></b><b style="left: 66px; top: 27px"></b><b style="left: 74px; top: 27px"></b><b style="left: 8px; top: 36px"></b><b style="left: 16px; top: 36px"></b><b style="left: 24px; top: 36px"></b><b style="left: 40px; top: 36px"></b><b style="left: 48px; top: 36px"></b><b style="left: 56px; top: 36px"></b><b style="left: 72px; top: 36px"></b><b style="left: 2px; top: 45px"></b><b style="left: 18px; top: 45px"></b><b style="left: 26px; top: 45px"></b><b style="left: 34px; top: 45px"></b><b style="left: 50px; top: 45px"></b><b style="left: 58px; top: 45px"></b><b style="left: 66px; top: 45px"></b><b style="left: 0px; top: 54px"></b><b style="left: 8px; top: 54px"></b><b style="left: 24px; top: 54px"></b><b style="left: 32px; top: 54px"></b><b style="left: 40px; top: 54px"></b><b style="left: 56px; top: 54px"></b><b style="left: 64px; top: 54px"></b><b style="left: 72px; top: 54px"></b><b style="left: 2px; top: 63px"></b><b style="left: 10px; top: 63px"></b><b style="left: 18px; top: 63px"></b><b style="left: 34px; top: 63px"></b><b style="left: 42px; top: 63px"></b><b style="left: 50px; top: 63px"></b><b style="left: 66px; top: 63px"></b><b style="left: 74px; top: 63px"></b></div><svg class="ck" style="" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.500" fill="none" stroke="#e8c06a" stroke-width="2"/><path class="hd" d="M8 8V4" stroke="#e8c06a" stroke-width="1.800" stroke-linecap="round"/></svg><svg class="lk" style="" width="40" height="44" viewBox="0 0 30 33"><path class="sh" d="M8 17V11a7 7 0 0 1 14 0V17" fill="none" stroke="#efe4ff" stroke-width="3"/><rect x="4" y="15" width="22" height="16" rx="4" fill="#b37df9"/><circle cx="15" cy="22" r="2.500" fill="#1a1226"/><rect x="14" y="22" width="2" height="5" fill="#1a1226"/></svg>
+</div>
+</body>
+</html>

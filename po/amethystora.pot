@@ -3486,7 +3486,7 @@ msgstr ""
 msgid "A dialog moves with its window."
 msgstr ""
 
-#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/frozen.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js
+#: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/frozen.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/quit/list.js apps/freeze-guard/src/main.rs
 msgid "Force quit"
 msgstr ""
 
@@ -6832,6 +6832,14 @@ msgstr ""
 
 #: usr/libexec/amethystora-control-list
 msgid "How what programs are not using is compressed when RAM runs short. From the next restart."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Freeze guard"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "Pauses a program that takes all of the memory, before the desktop stops answering. Ctrl+Alt+Shift+Esc does it by hand."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list usr/share/gnome-shell/extensions/amethystora-logo-menu@arsslensoft.github.io/extension.js
@@ -10890,6 +10898,14 @@ msgid "Update now"
 msgstr ""
 
 #: usr/libexec/amethystora-wrong
+msgid "An app is paused, because the computer had almost stopped answering. Resume lets it go on where it was."
+msgstr ""
+
+#: usr/libexec/amethystora-wrong usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js apps/freeze-guard/src/main.rs
+msgid "Resume"
+msgstr ""
+
+#: usr/libexec/amethystora-wrong
 msgid "The security watcher found something serious in the last day. Security says what."
 msgstr ""
 
@@ -11429,7 +11445,8 @@ msgstr ""
 msgid "The desktop mounted this disk so that it can be written to. To be sure nothing is written, it is unmounted and mounted again read-only for the copy, and mounted as it was when this is done. If something is using it, it is left as it is."
 msgstr ""
 
-#: usr/libexec/amethystora-move-in
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/libexec/amethystora-move-in usr/share/amethystora/just/system.just
 msgid "Go on?"
 msgstr ""
 
@@ -17678,6 +17695,32 @@ msgstr ""
 msgid "Delete ${path} for good? Nothing can bring it back."
 msgstr ""
 
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+#, sh-format
+msgid "This cannot be used on this computer (${why})."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "This computer opens its disk with the TPM. The next start asks for the disk passphrase instead, because one more signed program runs before Linux: have it at hand. To use the TPM again, run `ame security disk-unlock on-pin` after that start."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "From the next start on, the processor's clocks are put right before Linux starts. If that ever hangs, turn the computer off and on once: it is skipped and turned off."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "The next start measures the clocks once and changes nothing. `ame system clock-sync` then shows what it found."
+msgstr ""
+
+#. Translators: ${why} is a short word in English, such as processor or sealed
+#: usr/share/amethystora/just/system.just
+msgid "The processor's clocks are left as the firmware starts them."
+msgstr ""
+
 #: usr/share/amethystora/just/system.just
 msgid "Automatic updates are currently enabled"
 msgstr ""
@@ -17952,6 +17995,38 @@ msgstr ""
 
 #: usr/share/amethystora/just/system.just
 msgid "The system's disk is no longer read. Nothing will warn you before it fails."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "The freeze guard is off. To turn it on: ame system freeze-guard on"
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "Paused now:"
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "Nothing is paused."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "The freeze guard is on."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "When a program takes all of the memory, it is paused before the desktop stops answering, and a notification asks what to do with it."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "Nothing is paused any more, and Ctrl+Alt+Shift+Esc does nothing."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "Once more within half a minute force quits the paused program that keeps the memory. If the desktop hangs, it ends the session."
+msgstr ""
+
+#: usr/share/amethystora/just/system.just
+msgid "What was paused goes on."
 msgstr ""
 
 #: usr/share/amethystora/just/system.just
@@ -20487,10 +20562,6 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/tile.js
 msgid "Private"
-msgstr ""
-
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/deskwidgets.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/pill/timer.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/bar.js usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/plugins/pill.js
-msgid "Resume"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/dock/badges.js
@@ -23154,7 +23225,7 @@ msgstr ""
 msgid "Network per app, in Security"
 msgstr ""
 
-#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/connections.js
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/privacy/connections.js apps/freeze-guard/src/main.rs
 msgid "A program"
 msgstr ""
 
@@ -27559,6 +27630,63 @@ msgstr ""
 
 #: apps/connect/src/transfers.rs
 msgid "The file cannot be read."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "Another account"
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+#, python-brace-format
+msgid "It held {size} of memory, and the computer had almost stopped answering."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "It kept the disk so busy that the computer had almost stopped answering."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "It kept the processor so busy that the computer had almost stopped answering."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "Resume lets it go on where it was. Force quit gives back what it holds, without saving."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+#, python-brace-format
+msgid "{name} is paused"
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+#, python-brace-format
+msgid "It is not an app that can be paused ({place}), so nothing was paused. You can stop it in a terminal."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+#, python-brace-format
+msgid "It is not one of your apps ({place}), so nothing was paused. An administrator can stop it."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+#, python-brace-format
+msgid "{name} holds up the computer"
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "The computer is busy"
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "No single program holds it up, so nothing was paused."
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "The computer is answering"
+msgstr ""
+
+#: apps/freeze-guard/src/main.rs
+msgid "Nothing holds it up, so nothing was paused. Super+Ctrl+Shift+Esc lists your apps, to force quit one."
 msgstr ""
 
 #: apps/move/src/main.rs

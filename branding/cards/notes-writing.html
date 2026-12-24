@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Writing a note: marks typed on the left turn into a heading, a list and a ticked box on the right */
+.art { --loop: 4.6s; --poster: 0.72; }
+.w { left: 8px; top: 10px; width: 134px; height: 92px; }
+.mid { position: absolute; left: 75px; top: 18px; width: 1px; height: 84px; background: rgba(255, 255, 255, 0.2); }
+.s, .o { position: absolute; height: 12px; }
+.s { left: 14px; overflow: hidden; color: #e8c06a; font-size: 10px; font-weight: 700; line-height: 12px; white-space: nowrap; }
+.s i { display: inline-block; height: 4px; border-radius: 2px; background: rgba(239, 228, 255, 0.55); margin-left: 4px; vertical-align: 2px; }
+.o { left: 82px; }
+.o i { position: absolute; border-radius: 3px; background: #efe4ff; }
+.s0 { top: 24px; animation-name: s0; } .o0 { top: 24px; animation-name: o0; }
+@keyframes s0 { 0%, 4% { width: 0; opacity: 1; } 15%, 90% { width: 58px; opacity: 1; } 96% { width: 58px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes o0 { 0%, 13% { opacity: 0; transform: translateX(-8px); } 18%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: translateX(-8px); } }
+.s1 { top: 42px; animation-name: s1; } .o1 { top: 42px; animation-name: o1; }
+@keyframes s1 { 0%, 21% { width: 0; opacity: 1; } 32%, 90% { width: 58px; opacity: 1; } 96% { width: 58px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes o1 { 0%, 30% { opacity: 0; transform: translateX(-8px); } 35%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: translateX(-8px); } }
+.s2 { top: 60px; animation-name: s2; } .o2 { top: 60px; animation-name: o2; }
+@keyframes s2 { 0%, 38% { width: 0; opacity: 1; } 49%, 90% { width: 58px; opacity: 1; } 96% { width: 58px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes o2 { 0%, 47% { opacity: 0; transform: translateX(-8px); } 52%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: translateX(-8px); } }
+.s3 { top: 78px; animation-name: s3; } .o3 { top: 78px; animation-name: o3; }
+@keyframes s3 { 0%, 55% { width: 0; opacity: 1; } 66%, 90% { width: 58px; opacity: 1; } 96% { width: 58px; opacity: 0; } 100% { width: 0; opacity: 0; } }
+@keyframes o3 { 0%, 64% { opacity: 0; transform: translateX(-8px); } 69%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: translateX(-8px); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"></div><i class="mid"></i>
+<div class="s s0">#<i style="width: 34px"></i></div><div class="s s1">-<i style="width: 30px"></i></div><div class="s s2">-<i style="width: 38px"></i></div><div class="s s3">- [x]<i style="width: 22px"></i></div>
+<div class="o o0"><i style="left: 0; top: 1px; width: 46px; height: 9px; background: #b37df9"></i></div><div class="o o1"><i style="left: 1px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: #b37df9"></i><i style="left: 11px; top: 4px; width: 32px; height: 4px"></i></div><div class="o o2"><i style="left: 1px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: #b37df9"></i><i style="left: 11px; top: 4px; width: 40px; height: 4px"></i></div><div class="o o3"><svg style="position: absolute; left: 0; top: 0" width="11" height="11" viewBox="0 0 11 11"><rect width="11" height="11" rx="3" fill="#7fd99a"/><path d="M2.800 5.700L4.800 7.700 8.300 3.500" stroke="#1a1226" stroke-width="1.700" fill="none"/></svg><i style="left: 16px; top: 4px; width: 26px; height: 4px"></i></div>
+</div>
+</body>
+</html>

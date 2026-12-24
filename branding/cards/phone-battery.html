@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Battery and signal: the phone connects, and its battery and signal bars appear in the top bar and follow it */
+.art { --loop: 4.4s; --poster: 0.6; }
+.phone { position: absolute; width: 36px; height: 68px; border-radius: 8px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 30px; background: rgba(255, 255, 255, 0.08); }
+.cap2 { position: absolute; left: 60px; top: 5px; width: 78px; height: 20px; border-radius: 10px; background: #3b2a5c; animation-name: cp; }
+@keyframes cp { 0%, 20% { opacity: 0; transform: scale(0.5); } 26%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: scale(0.5); } }
+.bt { position: absolute; border: 2px solid #dcbcff; border-radius: 4px; box-sizing: border-box; }
+.bt i { position: absolute; left: 1.5px; bottom: 1.5px; top: 1.5px; border-radius: 1.5px; animation-name: bt; }
+.bt::after { content: ""; position: absolute; right: -4.5px; top: 2px; width: 2.5px; height: 4px; border-radius: 1px; background: #dcbcff; }
+@keyframes bt { 0%, 34% { width: 21px; background: #7fd99a; } 78%, 90% { width: 8px; background: #e8c06a; } 97%, 100% { width: 21px; background: #7fd99a; } }
+.sg { position: absolute; display: flex; gap: 2px; align-items: flex-end; }
+.sg i { width: 4px; border-radius: 1px; background: #6fd3e0; }
+.sg .s4 { animation-name: s4; } .sg .s3 { animation-name: s3; }
+@keyframes s4 { 0%, 42% { opacity: 1; } 46%, 90% { opacity: 0.25; } 97%, 100% { opacity: 1; } }
+@keyframes s3 { 0%, 60% { opacity: 1; } 64%, 90% { opacity: 0.25; } 97%, 100% { opacity: 1; } }
+.wv { position: absolute; left: 60px; top: 36px; animation-name: wv; }
+@keyframes wv { 0%, 6% { opacity: 0; } 11% { opacity: 1; } 15% { opacity: 0.2; } 20% { opacity: 1; } 28%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="bar"></div><div class="cap2"><div class="bt" style="left: 10px; top: 4px; width: 28px; height: 12px"><i></i></div><div class="sg" style="left: 49px; top: 3px; height: 14px"><i style="height: 5px"></i><i style="height: 8px"></i><i class="s3" style="height: 11px"></i><i class="s4" style="height: 14px"></i></div></div><div class="phone " style="left: 16px; top: 38px; width: 40px"><div class="bt" style="left: 4px; top: 12px; width: 27px; height: 12px"><i></i></div><div class="sg" style="left: 7px; top: 34px; height: 14px"><i style="height: 5px"></i><i style="height: 8px"></i><i class="s3" style="height: 11px"></i><i class="s4" style="height: 14px"></i></div></div><svg class="wv" style="" width="34" height="24" viewBox="0 0 34 24"><path d="M4 20Q8 14 6 8M13 22Q19 14 16 4M23 23Q31 12 26 1" stroke="#6fd3e0" stroke-width="2.500" fill="none" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

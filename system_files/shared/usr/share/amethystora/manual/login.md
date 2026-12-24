@@ -16,14 +16,15 @@ which are easier to read.
 
 ## The first login
 
-A new account's first login says hello in every language Amethystora speaks, the word written as if by hand in the gem's
-light, your own language first, then goes on to [Pick a look](welcome.md). It happens once, and any key or click goes
-straight on.
+A new account's first login says hello in every language Amethystora speaks, written as if by hand, your own language
+first, then goes on to [Pick a look](welcome.md). It happens once, and any key or click goes straight on.
 
-- With reduced motion, or animations off, the words stand still together and nothing is written.
-- An account that has logged in before is never greeted by itself, and a dialog that opens over it (a password prompt,
-  say) ends it.
-- Only a small mark that it has been shown is kept, `~/.local/state/amethystora/hello.json`.
+![Hello, then your desktop](media/login-hello.webm)
+
+- **With reduced motion**, or animations off, the words stand still together.
+- **An account that has logged in before** is never greeted by itself, and a dialog that opens over it (a password
+  prompt, say) ends it.
+- **What is kept** is a small mark that it has been shown, `~/.local/state/amethystora/hello.json`.
 
 ```bash
 ame desktop hello show      # see it again (not over a dialog that is open)
@@ -32,9 +33,8 @@ ame desktop hello off       # a new account of this setup is not greeted
 
 ## The reveal at login
 
-When a session starts, the screen begins where the boot splash ended: its dark sky, and the gem in the middle. The gem
-swells a little and flies into the top bar, where it becomes the Amethystora logo, while the desktop shows through and
-the top bar settles into place, all in about a second.
+When a session starts, the gem from the boot splash flies into the top bar and becomes the Amethystora logo, while the
+desktop shows through, all in about a second.
 
 ![The reveal at login](media/login-reveal.webm)
 

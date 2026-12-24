@@ -32,15 +32,18 @@ nothing of them is kept.
 
 The new computer lists what the old one has:
 
-- **The home folder**: the folders you made yourself (Documents, Pictures, Music, Videos, Downloads,
-  Desktop and any other), your Flatpak apps' data (`~/.var/app`, less their caches), and the Vault's own
-  backup files, which open only with their recovery key. Those land in `~/From old computer/Vault backups`,
-  not in this computer's own backup folder, which keeps the seven newest and deletes the rest. To bring the Vault's
-  contents, restore the newest with `ame vault restore "$HOME/From old computer/Vault backups/FILE"` and
-  your recovery key, **before** you wipe the old computer.
+- **The home folder**: the folders you made yourself (Documents, Pictures, Music, Videos, Downloads, Desktop and any
+  other), and your Flatpak apps' data (`~/.var/app`, less their caches).
+- **The Vault's own backup files**, which open only with their recovery key. They land in
+  `~/From old computer/Vault backups`, not in this computer's own backup folder, which keeps the seven newest and deletes
+  the rest.
 - **The setup file**, naming the apps, theme and shortcuts (`ame setup save` makes it). It lands in
   `~/From old computer`; `ame setup apply "$HOME/From old computer/setup.json"` shows what it would change
   and asks first.
+
+**To bring the Vault's contents**, restore the newest backup with
+`ame vault restore "$HOME/From old computer/Vault backups/FILE"` and your recovery key, **before** you wipe the old
+computer.
 
 ### What it never copies
 
@@ -60,11 +63,11 @@ stay behind. The new computer refuses these itself, whatever the other end sends
 
 ### How it is kept private
 
-The key is agreed for this move alone (P-256, each direction sealed with AES-256-GCM), lives in memory and
-is gone when the command ends. Only a computer on a network named home can reach the other: the firewall
-opens port 4793 in that zone alone, the new computer listens on it only while the command waits, and each
-side checks the zone again before it speaks. A move needs a terminal and cannot be started by
-[the agent](ai-agent.md).
+- **The key is agreed for this move alone** (P-256, each direction sealed with AES-256-GCM), lives in memory and is gone
+  when the command ends.
+- **Only a computer on a network named home can reach the other.** The firewall opens port 4793 in that zone alone, the new
+  computer listens on it only while the command waits, and each side checks the zone again before it speaks.
+- **It needs a terminal**, and cannot be started by [the agent](ai-agent.md).
 
 ## Bring everything from your old computer
 
@@ -77,9 +80,8 @@ ame system bring-over
 
 ![A disk plugged in, its folders copied home](media/bring-over-disk.webm)
 
-It lists the disks that look like another computer's, never this computer's own. Pick one; if it is
-encrypted with BitLocker, type its recovery key (48 digits; nothing shows as you type). It then shows each
-person on the disk with their folders and sizes, and you choose:
+It lists the disks that look like another computer's, never this computer's own. Pick one; if it is encrypted with
+BitLocker, type its recovery key (48 digits; nothing shows as you type). Then choose, for each person on the disk:
 
 - **Documents, Pictures, Music, Videos, Desktop and Downloads** go to the same folders here, in your own
   language's names.
@@ -94,29 +96,25 @@ them. An APFS disk cannot be read. A LUKS-encrypted one has to be unlocked in Fi
 
 ### What it promises
 
-- **The disk is read-only.** It is mounted with `-o ro`, and an ext2/3/4 disk with `noload` too, so that
-  its journal is not replayed onto it. Only disks you plugged in (removable or on USB) are offered, never
-  this computer's own disks, pools or what `/etc/fstab` names. One the desktop mounted writable is
-  unmounted and mounted again read-only, and all are unmounted (and locked) again at the end.
-- **One exception, said first:** an XFS or btrfs disk that was not shut down cleanly may have its log
-  replayed by the kernel when mounted, even read-only, which writes to it. udisks cannot prevent that, so
-  for those two it asks first (default no). A disk Files mounted writable and handed over with `--from` is
-  read as it is, and reading updates its access times.
-- **There is room for it.** Before each folder it compares the size with the free space here and keeps a
-  gigabyte free: a folder that does not fit is left out, and said.
+- **The disk is read-only.** It is mounted with `-o ro`, an ext2/3/4 disk with `noload` too, and unmounted (and locked)
+  again at the end. One the desktop mounted writable is mounted again read-only first.
+- **One exception, said first:** the kernel may replay the log of an XFS or btrfs disk that was not shut down cleanly, even
+  read-only, which writes to it. For those two it asks first (default no).
+- **With `--from`,** a disk Files mounted writable is read as it is, and reading updates its access times.
+- **Only disks you plugged in** (removable or on USB) are offered, never this computer's own disks, pools or what
+  `/etc/fstab` names.
+- **There is room for it.** A folder that does not fit with a gigabyte to spare is left out, and said.
 - **It copies and never moves, and never replaces.** A file whose name is already here stays as it is.
   Each file appears only when whole; run it again after a stop and it carries on.
-- **It never reads a password.** Of a browser it opens its bookmarks and nothing else: not `logins.json`,
-  not Chrome's `Login Data`, not cookies, not keys. The recovery key goes to the disk's unlocker on a pipe,
-  never an argument, an environment variable or a file, and is not kept once the disk is open. A script
-  bookmark is dropped.
-- **Nothing on the disk is trusted.** Links are never followed or copied; files become plain (folders 755,
-  files 644, so a Windows disk's everything-executable goes); `desktop.ini`, thumbnails, lock files and the
-  trash stay behind.
-- It runs at the lowest disk and processor priority, so you can go on using the computer.
+- **It never reads a password.** Of a browser it opens its bookmarks and nothing else: not `logins.json`, not Chrome's
+  `Login Data`, not cookies, not keys. A script bookmark is dropped.
+- **The recovery key is not kept.** It goes to the disk's unlocker on a pipe, never an argument, an environment variable or
+  a file.
+- **Nothing on the disk is trusted.** Links are never followed or copied; files become plain (folders 755, files 644);
+  `desktop.ini`, thumbnails, lock files and the trash stay behind.
+- **It stays out of the way**, at the lowest disk and processor priority.
 
-It is a command you start, not something that watches for disks: nothing runs until you do. The agent
-cannot start it.
+It is a command you start: plugging a disk in runs nothing. The agent cannot start it.
 
 ## Send to anyone
 
@@ -130,21 +128,22 @@ It is **offered and off**: turn it on with **Send to anyone** on Control's **Des
 
 ### Sending a file
 
-The first time, it says where the file passes and asks before it fetches anything: the sending is
-**Warp**, from Flathub (about 5 MB, plus the GNOME runtime if you do not have it), which uses Magic
-Wormhole. Warp opens: press **Send File**, choose the file, and read the three words it shows to the other
-person, who types them into Warp (or another Magic Wormhole app). Warp takes no file from outside, so you
-choose it in its own window; the terminal says which.
+The sending is **Warp**, from Flathub (about 5 MB, plus the GNOME runtime if you do not have it), which uses Magic Wormhole.
+The first time, it says where the file passes and asks before it fetches anything.
+
+1. Warp opens: press **Send File** and choose the file. Warp takes no file from outside, so you choose it in its own
+   window; the terminal says which.
+2. Read the three words it shows to the other person.
+3. They type them into Warp, or another Magic Wormhole app.
 
 ### Where the file passes
 
-- The three words are agreed through **a public server of the Magic Wormhole project**. It sees that two
-  computers made contact, and their addresses. It cannot read the file.
-- The file goes **straight to the other computer** when the two can reach each other, and otherwise
-  through **a public relay of the same project**, which sees the two addresses and how much passes. It
-  cannot read the file: it is encrypted from your computer to theirs.
-- Nothing is kept: the words work once. Warp's own preferences name the servers and let you choose your
-  own.
+- **The three words** are agreed through a public server of the Magic Wormhole project. It sees that two computers made
+  contact, and their addresses. It cannot read the file.
+- **The file goes straight to the other computer** when the two can reach each other, and otherwise through a public relay
+  of the same project, which sees the two addresses and how much passes. It cannot read the file: it is encrypted from
+  your computer to theirs.
+- **Nothing is kept:** the words work once. Warp's own preferences name the servers and let you choose your own.
 
 It is listed under [what this machine sends](security.md) once it is on or Warp is installed, and sends
 nothing until you send a file in Warp's window. `ame desktop send-anyone off` takes the entry away; Warp,

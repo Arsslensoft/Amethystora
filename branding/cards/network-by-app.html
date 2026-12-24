@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Network by app: the network meter opens, and each app shows how many connections it has open */
+.art { --loop: 4s; --poster: 0.7; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.mn { animation-name: mn; }
+@keyframes mn { 0%, 10% { opacity: 0; transform: translate(0px, -10px); } 18%, 90% { opacity: 1; transform: translate(0px, 0px); } 97%, 100% { opacity: 0; transform: translate(0px, -10px); } }
+.mt { animation-name: mt; }
+@keyframes mt { 0%, 4% { opacity: 0; } 8%, 14% { opacity: 1; } 22%, 100% { opacity: 0; } }
+.r0 { animation-name: r0; }
+@keyframes r0 { 0%, 20% { opacity: 0; transform: translateX(-8px); } 26%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.r1 { animation-name: r1; }
+@keyframes r1 { 0%, 28% { opacity: 0; transform: translateX(-8px); } 34%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.r2 { animation-name: r2; }
+@keyframes r2 { 0%, 36% { opacity: 0; transform: translateX(-8px); } 42%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="0" y="0" width="150" height="15" fill="rgba(255,255,255,.1)"/>
+  <path d="M99 11V4M96 7L99 4L102 7M107 4V11M104 8L107 11L110 8" fill="none" stroke="#efe4ff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="mt"><rect x="90" y="0.5" width="26" height="14" rx="5" fill="none" stroke="#b37df9" stroke-width="2.2"/></g>
+  <g class="mn"><rect x="22" y="24" width="106" height="82" rx="9" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/></g>
+  <g class="r0"><g transform="translate(38 44)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#b37df9"/></g><rect x="52" y="41.5" width="26" height="5" rx="2.5" fill="rgba(239,228,255,.45)"/><circle cx="92" cy="44" r="3" fill="#b37df9"/><circle cx="101" cy="44" r="3" fill="#b37df9"/><circle cx="110" cy="44" r="3" fill="#b37df9"/></g>
+  <g class="r1"><g transform="translate(38 66)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#6fd3e0"/></g><rect x="52" y="63.5" width="26" height="5" rx="2.5" fill="rgba(239,228,255,.45)"/><circle cx="92" cy="66" r="3" fill="#6fd3e0"/></g>
+  <g class="r2"><g transform="translate(38 88)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#e8c06a"/></g><rect x="52" y="85.5" width="26" height="5" rx="2.5" fill="rgba(239,228,255,.45)"/><circle cx="92" cy="88" r="3" fill="#e8c06a"/><circle cx="101" cy="88" r="3" fill="#e8c06a"/></g>
+  </svg>
+</div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A code from your phone: a text arrives, its digits show in the pill, a click copies them, and they go into the box */
+.art { --loop: 4.6s; --poster: 0.5; }
+.phone { position: absolute; width: 36px; height: 68px; border-radius: 8px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.pill { position: absolute; left: 54px; top: 6px; width: 40px; height: 18px; border-radius: 9px; background: #3b2a5c; animation-name: pl; }
+@keyframes pl { 0%, 20% { left: 54px; width: 40px; background: #3b2a5c; } 30%, 52% { left: 28px; width: 92px; background: #3b2a5c; } 56% { left: 28px; width: 92px; background: #7fd99a; } 66% { left: 28px; width: 92px; background: #3b2a5c; } 76%, 100% { left: 54px; width: 40px; background: #3b2a5c; } }
+.dg { position: absolute; left: 50px; top: 6px; height: 18px; line-height: 18px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #efe4ff; animation-name: dg; }
+@keyframes dg { 0%, 26% { opacity: 0; } 31%, 64% { opacity: 1; } 69%, 100% { opacity: 0; } }
+.msg { position: absolute; left: 3px; top: 12px; width: 27px; height: 24px; border-radius: 5px; background: #5b4486; animation-name: msg; }
+@keyframes msg { 0%, 4% { opacity: 0; transform: translateY(-8px); } 10%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: translateY(-8px); } }
+.msg b { position: absolute; left: 4px; top: 13px; width: 19px; height: 6px; border-radius: 2px; background: #e8c06a; }
+.w { left: 54px; top: 36px; width: 88px; height: 66px; }
+.bx { position: absolute; left: 8px; top: 24px; width: 70px; height: 20px; border-radius: 5px; box-sizing: border-box; border: 1.5px solid #b37df9; text-align: center; line-height: 17px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #e8c06a; }
+.bx span { animation-name: pa; display: inline-block; }
+@keyframes pa { 0%, 76% { opacity: 0; transform: scale(0.7); } 81%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: scale(0.7); } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 34% { transform: translate(130px, 60px) scale(1); opacity: 0; } 40% { transform: translate(120px, 44px) scale(1); opacity: 1; } 51% { transform: translate(100px, 17px) scale(1); opacity: 1; } 55% { transform: translate(100px, 17px) scale(0.82); opacity: 1; } 60% { transform: translate(100px, 17px) scale(1); opacity: 1; } 72% { transform: translate(100px, 74px) scale(1); opacity: 1; } 78%, 86% { transform: translate(100px, 74px) scale(1); opacity: 1; } 94%, 100% { transform: translate(120px, 80px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pill"></div><span class="dg">482913</span><div class="phone " style="left: 10px; top: 34px"><div class="msg"><i class="line" style="left: 4px; top: 5px; width: 17px"></i><b></b></div></div><div class="win w"><div class="bx"><span>482913</span></div><i class="line" style="left: 24px; top: 53px; width: 38px"></i></div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

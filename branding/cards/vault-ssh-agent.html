@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A program sends what it wants signed into the vault; the key stays there and only a signature goes to the server */
+.art { --loop: 4.2s; --poster: 0.62; }
+.safe { position: absolute; box-sizing: border-box; border-radius: 10px; background: #2b2140; border: 2.5px solid #b37df9; }
+.t { left: 6px; top: 36px; width: 36px; height: 38px; }
+.t svg { position: absolute; left: 0; top: 0; width: 34px; height: 34px; }
+.safe { left: 55px; top: 30px; width: 40px; height: 50px; animation-name: s; }
+@keyframes s { 0%, 26% { transform: none; border-color: #b37df9; } 32%, 40% { transform: scale(1.08); border-color: #dcbcff; } 48%, 100% { transform: none; border-color: #b37df9; } }
+.key { position: absolute; left: 5px; top: 17px; animation-name: k; }
+@keyframes k { 0%, 28% { transform: none; } 33% { transform: rotate(-20deg); } 38% { transform: rotate(10deg); } 44%, 100% { transform: none; } }
+.srv { left: 108px; top: 34px; width: 36px; height: 42px; border-radius: 6px; animation-name: srv; }
+@keyframes srv { 0%, 60% { border-color: rgba(255, 255, 255, 0.2); } 66%, 92% { border-color: #7fd99a; } 100% { border-color: rgba(255, 255, 255, 0.2); } }
+.ask { position: absolute; left: 40px; top: 48px; width: 13px; height: 14px; border-radius: 3px; background: #6fd3e0; animation-name: ask; }
+@keyframes ask { 0%, 6% { transform: translateX(-16px); opacity: 0; } 12% { transform: translateX(-8px); opacity: 1; } 26% { transform: translateX(8px); opacity: 1; } 31%, 100% { transform: translateX(16px); opacity: 0; } }
+.sig { position: absolute; left: 88px; top: 48px; width: 16px; height: 16px; animation-name: sig; }
+@keyframes sig { 0%, 42% { transform: translateX(-10px) scale(0); } 48% { transform: translateX(2px) scale(1); } 62%, 92% { transform: translateX(38px) scale(1); } 98%, 100% { transform: translateX(38px) scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win t"><svg viewBox="0 0 34 34"><path d="M7 16L13 21 7 26M16 27H24" fill="none" stroke="#6fd3e0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><i class="ask"></i><div class="pane srv"><i class="line" style="left: 8px; top: 9px; width: 18px"></i><i class="line" style="left: 8px; top: 20px; width: 18px"></i><i class="line" style="left: 8px; top: 31px; width: 18px"></i></div><div class="safe"><svg class="key" viewBox="0 0 26 14" width="26"><circle cx="6" cy="7" r="4.5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M10.5 7H24M19 7V12M23.5 7V11" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round"/></svg></div><svg class="sig" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5L8.8 13.6 14.5 7" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

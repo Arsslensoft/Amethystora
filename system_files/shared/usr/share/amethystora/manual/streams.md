@@ -16,11 +16,12 @@ update is checked against Amethystora's signature before it is installed.
 
 ## Switching streams and images
 
-[Control](control.md)'s **System** page lists the images and streams: choosing one opens `ame system rebase` in a
-terminal with it chosen. In a terminal, `ame system rebase amethystora-dx latest` starts with that image and stream
-chosen. Either way it takes signed images only, asks before it switches, keeps layered packages, and refuses an NVIDIA
-image while Secure Boot is on and the image's keys are not enrolled. It offers `stable`, `stable-daily` and `latest`;
-only `bootc switch` reaches `beta`.
+[Control](control.md)'s **System** page lists the images and streams: choosing one opens `ame system rebase` in a terminal
+with it chosen. Or name them yourself: `ame system rebase amethystora-dx latest`.
+
+- **It takes signed images only**, asks before it switches, and keeps layered packages.
+- **It refuses an NVIDIA image** while Secure Boot is on and the image's keys are not enrolled.
+- **It offers** `stable`, `stable-daily` and `latest`; only `bootc switch` reaches `beta`.
 
 ### Switching by hand
 
@@ -44,8 +45,11 @@ sudo rpm-ostree rebase ostree-image-signed:docker://ghcr.io/arsslensoft/amethyst
 ## Signed updates
 
 An update is accepted only if it carries Amethystora's signature, checked against the key in
-`/etc/pki/containers/amethystora.pub`. A tampered image, or one from anyone else, is refused. A service checks at every
-boot that signature checking is still on, and turns it back on if a switch turned it off.
+`/etc/pki/containers/amethystora.pub`. A tampered image, or one from anyone else, is refused.
+
+![Signed goes in, unsigned is refused](media/update-signed.webm)
+
+A service checks at every boot that signature checking is still on, and turns it back on if a switch turned it off.
 
 ## Sealed images
 
@@ -55,23 +59,25 @@ firmware starts shim, shim starts systemd-boot, and systemd-boot starts that ker
 
 ### What the seal checks
 
-The system is mounted only if its files match the digest, and each file is checked again whenever it is read. A file
-changed on the disk, by a program running as root or by someone who took the disk out, reads as an error instead of
-running. A disk changed so that its files cannot be checked at all does not start: a message says so, and the
-[live ISO](installing.md#try-it) can still read your files. `/etc` and `/var` are your machine's own, and are not
-covered.
+The system is mounted only if its files match the digest, and each file is checked again whenever it is read.
+
+![One changed file, and it is refused](media/sealed-image.webm)
+
+- **A file changed on the disk**, by a program running as root or by someone who took the disk out, reads as an error
+  instead of running.
+- **A disk changed so that its files cannot be checked at all** does not start: a message says so, and the
+  [live ISO](installing.md#try-it) can still read your files.
+- **`/etc` and `/var`** are your machine's own, and are not covered.
 
 ### What is different on a sealed machine
 
 - **Updates and rolling back work as on any other,** from System Updates, or with `sudo bootc upgrade` and
   `sudo bootc rollback`. There is no `rpm-ostree`, so nothing can be layered.
-- **The kernel's settings are fixed.** They are inside the signed kernel image, so neither the boot menu nor anything on
-  the machine can edit them. If it does not start, start the [live ISO](installing.md#try-it): it can unlock and read
-  the disk.
+- **The kernel's settings are fixed**, inside the signed kernel image. If it does not start, start the
+  [live ISO](installing.md#try-it): it can unlock and read the disk.
 - **It follows `stable-sealed`,** and switches only between the sealed images: `ame system rebase` offers no others.
-- **Sealed and regular do not mix.** A regular installation keeps its system in ostree, a sealed one in composefs, and
-  bootc cannot move a machine between them yet. Going either way means installing again, after a [backup](backups.md).
-  That may change once bootc declares the sealed layout stable.
+- **Sealed and regular do not mix.** `bootc` cannot move a machine between them yet, so going either way means installing
+  again, after a [backup](backups.md). That may change once `bootc` declares the sealed layout stable.
 - **The boot loader is placed once,** by the installer. Updates bring a new kernel image each time, but not a new
   systemd-boot or shim.
 
@@ -80,9 +86,9 @@ covered.
 A regular installation cannot become a sealed one, so moving means installing again and bringing your things back from
 a backup:
 
-1. On the old system, make sure the [backup](backups.md) is set up and recent: **Back up now** in Backups. Then make a
-   recovery key with `ame backup recovery-key` and write it down. The backup has to be somewhere other than this disk (a
-   backup disk, an address, your other computer): the hourly snapshots are on the disk the installer erases.
+1. On the old system, make sure the [backup](backups.md) is recent: **Back up now** in Backups. It has to be somewhere other
+   than this disk (a backup disk, an address, your other computer): **the installer erases this one**, hourly snapshots
+   included. Then make a recovery key with `ame backup recovery-key` and write it down.
 2. If you use the [Vault](vault.md), have its recovery key at hand as well.
 3. Install the sealed image from the live ISO, as [Installing](choosing.md#sealed-images) describes. It erases the disk.
    Create your account with the **same account name** as before: files come back only into the same home folder.

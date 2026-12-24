@@ -123,6 +123,19 @@ speed. Confirm: `cat /proc/cmdline`; the image's are in `/usr/lib/bootc/kargs.d/
 Change: `ame security kernel-args ARGUMENT off` (the user's). On a machine with layered packages, kernel
 arguments the image added later never arrive: rpm-ostree ignores kargs.d.
 
+### An app is paused when the memory runs out
+
+Symptom: an app stands still, and a notification says that it is paused, with Resume and Force quit. The freeze guard stopped it before
+the desktop would have; nothing in it is ended. Confirm: `ame system freeze-guard`, or `logs` with user_unit
+`amethystora-freeze-guard.service`. Change: `ame system freeze-guard off`, or the Control entry `freeze-guard`, for this account (the user's
+choice): `Ctrl+Alt+Shift+Esc` (the rescue key) goes with it, and the computer may freeze again.
+
+### Only some SysRq keys work
+
+Symptom: `Alt+SysRq` does nothing with R, E, I or K. Only S, U and B work: write to the disks, make them read-only, restart. Confirm:
+`sysctl kernel.sysrq` is 176, set in `/usr/lib/sysctl.d/60-amethystora-rescue.conf`. Change: none is offered: the others weaken a
+locked screen.
+
 ## The network
 
 ### The firewall answers only what a desktop needs

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Your setup beside your files: the apps kept with the backup go one by one to their places on a new machine */
+.art { --loop: 4.4s; --poster: 0.6; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.a0 { animation-name: a0; }
+@keyframes a0 { 0%, 12% { transform: translate(-62px,20px) scale(.7); } 24%, 90% { transform: none; } 98% { transform: translate(-62px,20px) scale(.7); } 100% { transform: translate(-62px,20px) scale(.7); } }
+.a1 { animation-name: a1; }
+@keyframes a1 { 0%, 19% { transform: translate(-66px,20px) scale(.7); } 31%, 90% { transform: none; } 98% { transform: translate(-66px,20px) scale(.7); } 100% { transform: translate(-66px,20px) scale(.7); } }
+.a2 { animation-name: a2; }
+@keyframes a2 { 0%, 26% { transform: translate(-102px,34px) scale(.7); } 38%, 90% { transform: none; } 98% { transform: translate(-102px,34px) scale(.7); } 100% { transform: translate(-102px,34px) scale(.7); } }
+.a3 { animation-name: a3; }
+@keyframes a3 { 0%, 33% { transform: translate(-46px,14px) scale(.7); } 45%, 90% { transform: none; } 98% { transform: translate(-46px,14px) scale(.7); } 100% { transform: translate(-46px,14px) scale(.7); } }
+.a4 { animation-name: a4; }
+@keyframes a4 { 0%, 40% { transform: translate(-82px,28px) scale(.7); } 52%, 90% { transform: none; } 98% { transform: translate(-82px,28px) scale(.7); } 100% { transform: translate(-82px,28px) scale(.7); } }
+.a5 { animation-name: a5; }
+@keyframes a5 { 0%, 47% { transform: translate(-86px,28px) scale(.7); } 59%, 90% { transform: none; } 98% { transform: translate(-86px,28px) scale(.7); } 100% { transform: translate(-86px,28px) scale(.7); } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 72% { opacity: 0; transform: scale(0.5); } 78%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="10" y="38" width="48" height="54" rx="7" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <path d="M22 38V32A12 9 0 0 1 46 32V38" fill="none" stroke="#6c5f86" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(76 22)"><rect x="0" y="0" width="64" height="48" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 49H70L67 54H-3Z" fill="#6c5f86"/></g>
+  <g class="a0"><g transform="translate(88 36)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#b37df9"/></g></g>
+  <g class="a1"><g transform="translate(108 36)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#6fd3e0"/></g></g>
+  <g class="a2"><g transform="translate(128 36)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#e8c06a"/></g></g>
+  <g class="a3"><g transform="translate(88 56)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#7fd99a"/></g></g>
+  <g class="a4"><g transform="translate(108 56)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#dcbcff"/></g></g>
+  <g class="a5"><g transform="translate(128 56)"><rect x="-7.5" y="-7.5" width="15" height="15" rx="3.9" fill="#ff6b81"/></g></g>
+  <g class="ok"><g transform="translate(140 22) scale(1.2)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

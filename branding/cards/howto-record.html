@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Record a how-to: a click leaves a ring in the recording, then the picture zooms in on the pointer; the camera is a circle in the corner */
+.art { --loop: 4.8s; --poster: 0.62; }
+.view { position: absolute; left: 7px; top: 8px; width: 136px; height: 78px; border-radius: 7px; overflow: hidden; background: #46306e; }
+.in { position: absolute; left: 0; top: 0; width: 136px; height: 78px; transform-origin: 52px 44px; animation-name: zoom; }
+@keyframes zoom { 0%, 44% { transform: none; } 56%, 84% { transform: scale(2); } 94%, 100% { transform: none; } }
+.in .win { left: 14px; top: 8px; width: 96px; height: 60px; }
+.sw { position: absolute; left: 32px; top: 24px; width: 24px; height: 13px; border-radius: 7px; background: #6d6288; animation-name: sw; }
+.sw b { position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation-name: kn; }
+@keyframes sw { 0%, 24% { background: #6d6288; } 30%, 92% { background: #7fd99a; } 100% { background: #6d6288; } }
+@keyframes kn { 0%, 24% { transform: none; } 30%, 92% { transform: translateX(11px); } 100% { transform: none; } }
+.ring { position: absolute; left: 44px; top: 25px; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid #e8c06a; border-radius: 50%; animation-name: ring; }
+@keyframes ring { 0%, 23% { transform: scale(0.1); opacity: 0; } 25% { transform: scale(0.2); opacity: 1; } 40% { transform: scale(1.3); opacity: 0.9; } 46%, 100% { transform: scale(1.6); opacity: 0; } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0% { transform: translate(100px, 62px) scale(1); opacity: 1; } 18%, 21% { transform: translate(56px, 38px) scale(1); opacity: 1; } 24% { transform: translate(56px, 38px) scale(0.8); opacity: 1; } 29%, 84% { transform: translate(56px, 38px) scale(1); opacity: 1; } 96%, 100% { transform: translate(100px, 62px) scale(1); opacity: 1; } }
+.cam { position: absolute; right: 13px; top: 56px; width: 24px; height: 24px; border-radius: 50%; background: #6fd3e0; border: 2px solid #efe4ff; overflow: hidden; }
+.cam::before { content: ""; position: absolute; left: 8px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: #2b2140; }
+.cam::after { content: ""; position: absolute; left: 4px; top: 14px; width: 16px; height: 14px; border-radius: 8px; background: #2b2140; }
+.rec { position: absolute; left: 13px; top: 13px; width: 7px; height: 7px; border-radius: 50%; background: #ff6b81; }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 42% { transform: none; background: rgba(255, 255, 255, 0.14); } 45%, 49% { transform: translateY(2px); background: #9148f0; } 55%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="view"><div class="in"><div class="win"><i class="sw"><b></b></i><i class="line" style="left: 48px; top: 28px; width: 36px"></i><i class="line" style="left: 18px; top: 46px; width: 60px"></i></div><i class="ring"></i><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg></div></div><i class="cam"></i><i class="rec"></i><div class="keys"><span class="cap">Super</span><span class="cap">Alt</span><span class="cap">Z</span></div>
+</div>
+</body>
+</html>

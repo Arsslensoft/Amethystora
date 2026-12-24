@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Moving and hiding tiles: a held tile makes them all shrink with a button each; one is dragged to a new place, one is put away */
+.art { --loop: 5s; --poster: 0.44; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.menu { left: 16px; top: 5px; width: 118px; height: 102px; background: #33264d; }
+.pointer { z-index: 5; }
+.tile { position: absolute; width: 50px; height: 24px; }
+.in { position: absolute; inset: 0; border-radius: 12px; animation-name: shrink; }
+.in b { position: absolute; left: 7px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: #efe4ff; }
+@keyframes shrink { 0%, 14% { transform: none; } 20%, 86% { transform: scale(0.86); } 94%, 100% { transform: none; } }
+.tile u { position: absolute; right: 0; top: -1px; width: 11px; height: 11px; border-radius: 50%; background: #efe4ff; animation-name: btn; }
+.tile u::after { content: ""; position: absolute; left: 3px; top: 4.75px; width: 5px; height: 1.5px; background: #33264d; }
+@keyframes btn { 0%, 14% { transform: scale(0); } 22%, 86% { transform: scale(1); } 92%, 100% { transform: scale(0); } }
+.a { z-index: 2; animation-name: a; } .b { animation-name: b; } .d { animation-name: d; }
+@keyframes a { 0%, 24% { transform: none; } 40%, 90% { transform: translateX(54px); } 100% { transform: none; } }
+@keyframes b { 0%, 30% { transform: none; } 42%, 90% { transform: translateX(-54px); } 100% { transform: none; } }
+@keyframes d { 0%, 62% { transform: none; opacity: 1; } 74%, 88% { transform: translate(-54px, 31px); opacity: 0.45; } 100% { transform: none; opacity: 1; } }
+.away { position: absolute; left: 6px; top: 65px; width: 104px; height: 30px; box-sizing: border-box; border-radius: 11px; border: 1.5px dashed rgba(220, 188, 255, 0.5); animation-name: away; }
+@keyframes away { 0%, 14% { opacity: 0; } 22%, 88% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes hand { 0% { transform: translate(60px, 60px); } 8%, 24% { transform: translate(42px, 20px); } 40%, 44% { transform: translate(96px, 20px); } 56% { transform: translate(119px, 38px); } 60% { transform: translate(119px, 38px) scale(0.8); } 64%, 70% { transform: translate(119px, 38px); } 100% { transform: translate(60px, 60px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane menu"><i class="away"></i><div class="tile b" style="left: 60px; top: 7px"><i class="in" style="background: #54456f"><b></b></i><u></u></div><div class="tile c" style="left: 6px; top: 36px"><i class="in" style="background: #b37df9"><b></b></i><u></u></div><div class="tile d" style="left: 60px; top: 36px"><i class="in" style="background: #54456f"><b></b></i><u></u></div><div class="tile a" style="left: 6px; top: 7px"><i class="in" style="background: #b37df9"><b></b></i><u></u></div></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

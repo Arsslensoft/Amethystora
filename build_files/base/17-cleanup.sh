@@ -37,6 +37,9 @@ systemctl --global enable amethystora-dns-portal.service
 # Clear voice and the sound presets (ame desktop clear-voice, sound-preset) start with PipeWire, and only for an
 # account that turned them on: their ExecCondition reads its key, so for everybody else nothing runs
 systemctl --global enable amethystora-clear-voice.service amethystora-sound-presets.service
+# Pauses the program that takes all of the memory before the desktop stops answering, and answers the rescue key. An account
+# that does not want it masks it (ame system freeze-guard off)
+systemctl --global enable amethystora-freeze-guard.service
 # The guest's user manager ends with its session, for the guest alone (ConditionUser): a guest logging in right after the last
 # would otherwise take over its manager, home and all
 systemctl --global enable amethystora-guest-logout.service
@@ -66,6 +69,9 @@ systemctl enable amethystora-disk-health.timer
 systemctl enable amethystora-raid-boot.service
 # An update that does not start goes back by itself (ame update boot-guard). Both are skipped until it is turned on.
 systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.service
+
+# Clears the clock program's count once Linux is up (ame system clock-sync). Skipped until it is turned on.
+systemctl enable amethystora-clock-sync.service
 # A folder an earlier version's snapshot exclusion left in its folder of root's goes back to its owner at the next start
 # (amethystora-snapshot-exclude recover). Skipped on every machine where none was left.
 systemctl enable amethystora-snapshot-exclude-recover.service

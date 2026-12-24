@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* What a plugin may do: from its box, only the one address you allowed can be reached, and the rest is shut */
+.art { --loop: 4.4s; --poster: 0.7; }
+.a { animation-name: a; }
+@keyframes a { 0%, 8% { transform: none; opacity: 0; } 12% { transform: none; opacity: 1; } 28%, 88% { transform: translateX(64px); opacity: 1; } 95% { transform: translateX(64px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.n1 { animation-name: n1; }
+@keyframes n1 { 0%, 28% { transform: none; opacity: 0; } 32% { transform: none; opacity: 1; } 42% { transform: translateX(13px); opacity: 1; } 48% { transform: translateX(1px); opacity: 1; } 54% { transform: translateX(1px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.n2 { animation-name: n2; }
+@keyframes n2 { 0%, 46% { transform: none; opacity: 0; } 50% { transform: none; opacity: 1; } 60% { transform: translateX(13px); opacity: 1; } 66% { transform: translateX(1px); opacity: 1; } 72% { transform: translateX(1px); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.x1 { animation-name: x1; }
+@keyframes x1 { 0%, 41% { background: #b37df9; box-shadow: none; } 44%, 50% { background: #ff6b81; box-shadow: 0 0 8px #ff6b81; } 58%, 100% { background: #b37df9; box-shadow: none; } }
+.x2 { animation-name: x2; }
+@keyframes x2 { 0%, 59% { background: #b37df9; box-shadow: none; } 62%, 68% { background: #ff6b81; box-shadow: 0 0 8px #ff6b81; } 76%, 100% { background: #b37df9; box-shadow: none; } }
+.to { animation-name: to; }
+@keyframes to { 0%, 26% { border-color: rgba(255,255,255,0.3); } 30%, 88% { border-color: #7fd99a; } 97%, 100% { border-color: rgba(255,255,255,0.3); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 12px; top: 14px; width: 64px; height: 3px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 12px; top: 95px; width: 64px; height: 3px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 12px; top: 14px; width: 3px; height: 84px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 73px; top: 14px; width: 3px; height: 10px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="x1" style="position: absolute; left: 73px; top: 42px; width: 3px; height: 24px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <div class="x2" style="position: absolute; left: 73px; top: 66px; width: 3px; height: 32px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div>
+  <svg class="" style="position: absolute; left: 20px; top: 42px; width: 28px; height: 28px; " viewBox="0 0 20 20" fill="none"><path d="M3 6h4.2a2.4 2.4 0 1 1 4.6 0H16v4.2a2.4 2.4 0 1 1 0 4.6V18H3z" fill="#dcbcff"/></svg>
+  <div class="a" style="position: absolute; left: 50px; top: 28px; width: 10px; height: 10px; border-radius: 5px; background: #7fd99a; box-sizing: border-box; z-index: 3;"></div>
+  <div class="n1" style="position: absolute; left: 50px; top: 51px; width: 10px; height: 10px; border-radius: 5px; background: #ff6b81; box-sizing: border-box; z-index: 3;"></div>
+  <div class="n2" style="position: absolute; left: 50px; top: 76px; width: 10px; height: 10px; border-radius: 5px; background: #ff6b81; box-sizing: border-box; z-index: 3;"></div>
+  <div class="to" style="position: absolute; left: 104px; top: 18px; width: 30px; height: 28px; border-radius: 8px; background: #2b2140; box-sizing: border-box; border: 2px solid;"></div>
+  <div class="" style="position: absolute; left: 104px; top: 54px; width: 30px; height: 20px; border-radius: 6px; background: rgba(255,255,255,0.05); box-sizing: border-box; border: 1px solid rgba(255,255,255,0.2);"><svg class="" style="position: absolute; left: 9px; top: 3px; width: 12px; height: 12px; " viewBox="0 0 20 20" fill="none"><path d="M6 9V6.5a4 4 0 0 1 8 0V9" stroke="#6a5a88" stroke-width="2.2"/><rect x="3.5" y="9" width="13" height="9.5" rx="2.5" fill="#6a5a88"/></svg></div>
+  <div class="" style="position: absolute; left: 104px; top: 78px; width: 30px; height: 20px; border-radius: 6px; background: rgba(255,255,255,0.05); box-sizing: border-box; border: 1px solid rgba(255,255,255,0.2);"><svg class="" style="position: absolute; left: 9px; top: 3px; width: 12px; height: 12px; " viewBox="0 0 20 20" fill="none"><path d="M6 9V6.5a4 4 0 0 1 8 0V9" stroke="#6a5a88" stroke-width="2.2"/><rect x="3.5" y="9" width="13" height="9.5" rx="2.5" fill="#6a5a88"/></svg></div>
+</div>
+</body>
+</html>
