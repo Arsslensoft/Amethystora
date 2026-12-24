@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* What starts with you: one switch goes off, and at the next login that app stays out */
+.art { --loop: 4.6s; --poster: 0.72; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes sw { 0%, 14%, 100% { background: #b37df9; } 20%, 90% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes kn { 0%, 14%, 100% { transform: translateX(10px); } 20%, 90% { transform: none; } }
+@keyframes gone { 0%, 34%, 100% { opacity: 1; transform: none; } 40%, 92% { opacity: 0; transform: scale(0.5); } }
+@keyframes one { 0%, 34%, 100% { opacity: 1; transform: none; } 40%, 56% { opacity: 0; transform: scale(0.5); } 62% { opacity: 1; transform: none; } }
+@keyframes two { 0%, 34%, 100% { opacity: 1; transform: none; } 40%, 62% { opacity: 0; transform: scale(0.5); } 68% { opacity: 1; transform: none; } }
+@keyframes scr { 0%, 34%, 100% { background: #3a2560; } 40%, 48% { background: #0d0815; } 56% { background: #3a2560; } }
+@keyframes pow { 0%, 36%, 100% { opacity: 0; } 41%, 48% { opacity: 1; } 54% { opacity: 0; } }
+@keyframes hand { 0%, 100% { transform: translate(10px, 40px); opacity: 0; } 10%, 20% { transform: none; opacity: 1; } 30% { transform: translate(8px, 10px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane" style="left: 6px; top: 12px; width: 68px; height: 88px"><i class="b" style="left: 8px; top: 12px; width: 12px; height: 12px; background: #9148f0; border-radius: 4px"></i><i class="line" style="left: 25px; top: 16px; width: 12px"></i><i class="b" style="left: 40px; top: 12.5px; width: 21px; height: 11px; background: #b37df9; border-radius: 6px"><i class="b" style="left: 1.5px; top: 1.5px; width: 8px; height: 8px; background: #efe4ff; border-radius: 4px; transform: translateX(10px)"></i></i><i class="b" style="left: 8px; top: 37px; width: 12px; height: 12px; background: #e8c06a; border-radius: 4px"></i><i class="line" style="left: 25px; top: 41px; width: 12px"></i><i class="b" style="left: 40px; top: 37.5px; width: 21px; height: 11px; background: #b37df9; border-radius: 6px; animation-name: sw"><i class="b" style="left: 1.5px; top: 1.5px; width: 8px; height: 8px; background: #efe4ff; border-radius: 4px; animation-name: kn"></i></i><i class="b" style="left: 8px; top: 62px; width: 12px; height: 12px; background: #6fd3e0; border-radius: 4px"></i><i class="line" style="left: 25px; top: 66px; width: 12px"></i><i class="b" style="left: 40px; top: 62.5px; width: 21px; height: 11px; background: #b37df9; border-radius: 6px"><i class="b" style="left: 1.5px; top: 1.5px; width: 8px; height: 8px; background: #efe4ff; border-radius: 4px; transform: translateX(10px)"></i></i></div>
+  <i class="b" style="left: 82px; top: 26px; width: 62px; height: 46px; background: #3a2560; border-radius: 6px; border: 2px solid rgba(255, 255, 255, 0.25); animation-name: scr"></i>
+  <i class="b" style="left: 106px; top: 72px; width: 14px; height: 7px; background: rgba(255, 255, 255, 0.25); border-radius: 0px"></i>
+  <i class="b" style="left: 98px; top: 78px; width: 30px; height: 3px; background: rgba(255, 255, 255, 0.25); border-radius: 2px"></i>
+  <i class="b" style="left: 88px; top: 42px; width: 14px; height: 14px; background: #9148f0; border-radius: 4px; animation-name: one"></i>
+  <i class="b" style="left: 106px; top: 42px; width: 14px; height: 14px; background: #e8c06a; border-radius: 4px; animation-name: gone"></i>
+  <i class="b" style="left: 124px; top: 42px; width: 14px; height: 14px; background: #6fd3e0; border-radius: 4px; animation-name: two"></i>
+  <i class="b" style="left: 106px; top: 42px; width: 14px; height: 14px; background: transparent; border-radius: 9px; border: 2.5px solid #dcbcff; animation-name: pow"></i>
+  <svg class="b" style="left: 58px; top: 56px; width: 16px; height: 16px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

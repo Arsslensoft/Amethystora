@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Splits: the keys split the terminal along its longer side, and again */
+.art { --loop: 4.2s; --poster: 0.7; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes p { 0%, 18%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } 22%, 25% { transform: translateY(2px); background: #9148f0; } 30%, 46% { transform: none; background: rgba(255, 255, 255, 0.14); } 50%, 53% { transform: translateY(2px); background: #9148f0; } 58% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes a { 0%, 26%, 100% { width: 130px; } 36%, 90% { width: 63px; } }
+@keyframes bb { 0%, 26%, 100% { left: 142px; width: 0; opacity: 0; } 36%, 90% { left: 77px; width: 63px; opacity: 1; } }
+@keyframes bh { 0%, 54%, 100% { height: 72px; } 64%, 90% { height: 34px; } }
+@keyframes cc { 0%, 54%, 100% { top: 80px; height: 0; opacity: 0; } 64%, 90% { top: 46px; height: 34px; opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="left: 0; top: 0; width: 150px; height: 112px">
+  <div class="win" style="left: 10px; top: 8px; width: 130px; height: 72px; overflow: hidden; border-color: #b37df9; animation-name: a"><i class="line" style="left: 8px; top: 15px; width: 36px; background: #7fd99a"></i><i class="line" style="left: 8px; top: 24px; width: 46px"></i><i class="line" style="left: 8px; top: 33px; width: 28px"></i><i class="line" style="left: 8px; top: 46px; width: 20px; background: #7fd99a"></i></div>
+  <div class="b" style="left: 77px; top: 8px; width: 63px; height: 72px; animation-name: bb"><div class="win" style="left: 0px; top: 0px; width: 63px; height: 72px; width: 100%; overflow: hidden; border-color: #6fd3e0; animation-name: bh"><i class="line" style="left: 8px; top: 15px; width: 30px; background: #6fd3e0"></i><i class="line" style="left: 8px; top: 24px; width: 40px"></i></div></div>
+  <div class="win" style="left: 77px; top: 46px; width: 63px; height: 34px; overflow: hidden; border-color: #e8c06a; animation-name: cc"><i class="line" style="left: 8px; top: 14px; width: 24px; background: #e8c06a"></i><i class="line" style="left: 8px; top: 23px; width: 36px"></i></div>
+  </div>
+  <span class="cap" style="left: 24px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Ctrl</span>
+  <span class="cap" style="left: 62px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Shift</span>
+  <span class="cap" style="left: 103px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">↵</span>
+</div>
+</body>
+</html>

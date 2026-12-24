@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The TPM: a short PIN is typed, the chip hands over its key, and the disk opens */
+.art { --loop: 4.2s; --poster: 0.5; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.ch { animation-name: ch; }
+@keyframes ch { 0%, 34% { opacity: 0; } 42%, 60% { opacity: 1; } 72%, 100% { opacity: 0; } }
+.ky { animation-name: ky; }
+@keyframes ky { 0%, 40% { transform: translate(0px, 0px); opacity: 0; } 46% { transform: translate(0px, 0px); opacity: 1; } 62% { transform: translate(56px, 0px); opacity: 1; } 68%, 100% { transform: translate(62px, 0px); opacity: 0; } }
+.sh { animation-name: sh; }
+@keyframes sh { 0%, 64% { transform: translate(0px, 0px); } 71%, 92% { transform: translate(0px, -5px); } 98% { transform: translate(0px, 0px); } 100% { transform: translate(0px, 0px); } }
+.ok { animation-name: ok; }
+@keyframes ok { 0%, 70% { opacity: 0; transform: scale(0.5); } 76%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.d0 { animation-name: d0; }
+@keyframes d0 { 0%, 6% { opacity: 0; } 8%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.d1 { animation-name: d1; }
+@keyframes d1 { 0%, 12% { opacity: 0; } 14%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.d2 { animation-name: d2; }
+@keyframes d2 { 0%, 18% { opacity: 0; } 20%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.d3 { animation-name: d3; }
+@keyframes d3 { 0%, 24% { opacity: 0; } 26%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="41" y="12" width="14" height="18" rx="4" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="59" y="12" width="14" height="18" rx="4" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="77" y="12" width="14" height="18" rx="4" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="95" y="12" width="14" height="18" rx="4" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <g class="d0"><circle cx="48" cy="21" r="3.6" fill="#efe4ff"/></g><g class="d1"><circle cx="66" cy="21" r="3.6" fill="#efe4ff"/></g><g class="d2"><circle cx="84" cy="21" r="3.6" fill="#efe4ff"/></g><g class="d3"><circle cx="102" cy="21" r="3.6" fill="#efe4ff"/></g>
+  <path d="M26 52V46M26 90V96" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 63H9M53 63H59" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 52V46M34 90V96" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 71H9M53 71H59" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 52V46M42 90V96" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 79H9M53 79H59" fill="none" stroke="#6fd3e0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="15" y="52" width="38" height="38" rx="5" fill="#2f5f6b" stroke="#6fd3e0" stroke-width="2"/>
+  <g class="ch"><rect x="12" y="49" width="44" height="44" rx="7" fill="none" stroke="#efe4ff" stroke-width="2.4"/></g>
+  <g transform="translate(114 74)"><rect x="-25" y="-23" width="50" height="46" rx="4" fill="#4a3d66" stroke="rgba(255,255,255,0.24)" stroke-width="1"/><rect x="-21" y="15" width="34" height="3" rx="1.5" fill="rgba(255,255,255,0.2)"/><circle cx="19" cy="16.5" r="2" fill="#7fd99a"/></g>
+  <g transform="translate(114 68) scale(1.25)"><g class="sh"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#b37df9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></g><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#b37df9"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g>
+  <g class="ky"><g transform="translate(36 71)"><g transform="rotate(0)"><circle cx="-7" cy="0" r="5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M-2 0H11M11 0V4.4M6.4 0V3.6" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+  <g class="ok"><g transform="translate(138 48) scale(1.1)"><circle cx="0" cy="0" r="8" fill="#7fd99a"/><path d="M-3.6 0.4L-1 3L3.8 -2.6" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

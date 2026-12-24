@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Downloads keeps itself tidy: an old installer goes to the trash, old files into a folder for their month, the new one stays */
+.art { --loop: 4.6s; --poster: 0.6; }
+.w { left: 8px; top: 8px; width: 134px; height: 44px; }
+.x { position: absolute; top: 21px; width: 18px; height: 22px; border-radius: 3px; }
+.e { left: 18px; background: #ff6b81; animation-name: e; } .m1 { left: 48px; background: #6fd3e0; animation-name: m1; } .m2 { left: 78px; background: #6fd3e0; animation-name: m2; } .new { left: 110px; background: #7fd99a; }
+@keyframes e { 0%, 20% { transform: none; opacity: 1; } 36% { transform: translate(13px, 44px) scale(0.6); opacity: 1; } 40%, 91% { transform: translate(13px, 52px) scale(0.3); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes m1 { 0%, 38% { transform: none; opacity: 1; } 54% { transform: translate(46px, 44px) scale(0.6); opacity: 1; } 58%, 91% { transform: translate(46px, 52px) scale(0.3); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes m2 { 0%, 44% { transform: none; opacity: 1; } 60% { transform: translate(16px, 44px) scale(0.6); opacity: 1; } 64%, 91% { transform: translate(16px, 52px) scale(0.3); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.fold { color: #b37df9; }
+.cal { position: absolute; left: 90px; top: 80px; width: 28px; height: 24px; border-radius: 4px; background: #efe4ff; overflow: hidden; }
+.cal i { position: absolute; left: 0; top: 0; width: 28px; height: 6px; background: #9148f0; }
+.cal b { position: absolute; left: 5px; top: 10px; width: 4px; height: 4px; border-radius: 1px; background: #8d7bb5; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"></div><i class="x new"></i>
+<i class="x e"></i><i class="x m1"></i><i class="x m2"></i>
+<svg style="position: absolute; left: 26px; top: 68px" width="28" height="36" viewBox="0 0 28 36"><path d="M4 10H24L22 34H6Z" fill="#8d7bb5"/><rect x="2" y="5" width="24" height="4" rx="2" fill="#dcbcff"/><rect x="10" y="1" width="8" height="5" rx="2" fill="#dcbcff"/><path d="M11 15V29M17 15V29" stroke="#1a1226" stroke-width="2"/></svg>
+<svg class="fold" style="position: absolute; left: 80px; top: 66px" width="50" height="40" viewBox="0 0 40 32"><path d="M3 6a3 3 0 0 1 3-3h9l4 4h15a3 3 0 0 1 3 3v3H3Z" fill="currentColor" opacity=".7"/><rect x="2" y="10" width="36" height="20" rx="3.5" fill="currentColor"/></svg><div class="cal"><i></i><b></b><b style="left: 12px"></b><b style="left: 19px"></b><b style="top: 17px"></b><b style="left: 12px; top: 17px"></b></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Recovery codes are used and struck through one by one; with two left a warning comes up */
+.art { --loop: 4.4s; --poster: 0.78; }
+.r { position: absolute; left: 14px; width: 72px; height: 16px; border-radius: 4px; background: rgba(255, 255, 255, 0.09); }
+.s { position: absolute; left: 4px; top: 7px; width: 63px; height: 2.5px; border-radius: 2px; background: #ff6b81; transform-origin: left; }
+.w { position: absolute; left: 100px; top: 38px; width: 36px; height: 34px; animation-name: w; }
+@keyframes w { 0%, 54% { transform: scale(0); } 62% { transform: scale(1.2); } 67%, 90% { transform: scale(1); } 97%, 100% { transform: scale(0); } }
+.g { position: absolute; left: 11px; top: 65px; width: 78px; height: 42px; border-radius: 7px; border: 2px solid #e8c06a; box-sizing: border-box; animation-name: g; }
+@keyframes g { 0%, 54% { opacity: 0; } 62%, 90% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.s0 { animation-name: s0; }
+@keyframes s0 { 0%, 10% { transform: scaleX(0); } 16%, 90% { transform: scaleX(1); } 98%, 100% { transform: scaleX(0); } }
+.s1 { animation-name: s1; }
+@keyframes s1 { 0%, 26% { transform: scaleX(0); } 32%, 90% { transform: scaleX(1); } 98%, 100% { transform: scaleX(0); } }
+.s2 { animation-name: s2; }
+@keyframes s2 { 0%, 42% { transform: scaleX(0); } 48%, 90% { transform: scaleX(1); } 98%, 100% { transform: scaleX(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="r" style="top: 8px"><i class="line" style="left: 8px; top: 6px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 38px; top: 6px; width: 24px; background: #efe4ff"></i><b class="s s0"></b></div><div class="r" style="top: 28px"><i class="line" style="left: 8px; top: 6px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 38px; top: 6px; width: 24px; background: #efe4ff"></i><b class="s s1"></b></div><div class="r" style="top: 48px"><i class="line" style="left: 8px; top: 6px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 38px; top: 6px; width: 24px; background: #efe4ff"></i><b class="s s2"></b></div><div class="r" style="top: 68px"><i class="line" style="left: 8px; top: 6px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 38px; top: 6px; width: 24px; background: #efe4ff"></i></div><div class="r" style="top: 88px"><i class="line" style="left: 8px; top: 6px; width: 24px; background: #efe4ff"></i><i class="line" style="left: 38px; top: 6px; width: 24px; background: #efe4ff"></i></div><i class="g"></i><svg class="w" viewBox="0 0 20 19"><path d="M10 1.5L19 17.5H1Z" fill="#e8c06a" stroke="#e8c06a" stroke-width="2" stroke-linejoin="round"/><path d="M10 7V12M10 15V15.2" stroke="#1a1226" stroke-width="2.2" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

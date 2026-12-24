@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Bottles: the Windows program drops into its bottle, and its window opens beside the others */
+.art { --loop: 4s; --poster: 0.72; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes prog { 0%, 8%, 100% { transform: none; opacity: 1; } 24% { transform: translateY(26px) scale(0.55); opacity: 1; } 36%, 90% { transform: translateY(66px); opacity: 1; } 96% { transform: translateY(66px); opacity: 0; } 97% { transform: none; opacity: 0; } }
+@keyframes glow { 0%, 34%, 100% { opacity: 0; } 42%, 88% { opacity: 1; } 96% { opacity: 0; } }
+@keyframes open { 0%, 44%, 100% { transform: translate(-46px, 24px) scale(0.15); opacity: 0; } 48% { transform: translate(-40px, 20px) scale(0.25); opacity: 1; } 58%, 88% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="b" style="left: 19px; top: 64px; width: 34px; height: 34px; background: rgba(145, 72, 240, 0.55); border-radius: 6px; animation-name: glow"></i>
+  <svg class="b" style="left: 14px; top: 30px; width: 44px; height: 74px" viewBox="0 0 44 74"><path d="M16 2H28V18C28 24 41 26 41 38V64A7 7 0 0 1 34 71H10A7 7 0 0 1 3 64V38C3 26 16 24 16 18Z" fill="rgba(179,125,249,.16)" stroke="#dcbcff" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 2H30" stroke="#e8c06a" stroke-width="4" stroke-linecap="round"/></svg>
+  <i class="b" style="left: 26px; top: 6px; width: 20px; height: 18px; background: #6fd3e0; border-radius: 4px; animation-name: prog"><svg class="b" style="left: 3px; top: 2px; width: 14px; height: 14px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="none" stroke="#1a1226" stroke-width="4"/><path d="M12 1V5M12 19V23M1 12H5M19 12H23M4.2 4.2L7 7M17 17L19.8 19.8M19.8 4.2L17 7M7 17L4.2 19.8" stroke="#1a1226" stroke-width="3"/></svg></i>
+  <div class="win" style="left: 70px; top: 22px; width: 72px; height: 66px; border-color: #6fd3e0; animation-name: open"><i class="b" style="left: 8px; top: 15px; width: 26px; height: 20px; background: #6fd3e0; border-radius: 3px"></i><i class="line" style="left: 40px; top: 17px; width: 22px"></i><i class="line" style="left: 40px; top: 25px; width: 16px"></i><i class="line" style="left: 8px; top: 43px; width: 54px"></i><i class="line" style="left: 8px; top: 52px; width: 40px"></i></div>
+</div>
+</body>
+</html>

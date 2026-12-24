@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Carry it along the strip: a file held at the side makes the strip drift until the chat window is there to drop it in */
+.art { --loop: 4.6s; --poster: 0.42; }
+.strip { position: absolute; left: 0; top: 14px; width: 330px; height: 84px; animation-name: drift; }
+.strip .win { top: 0; height: 84px; width: 78px; }
+@keyframes drift { 0%, 28% { transform: none; } 58%, 92% { transform: translateX(-168px); } 100% { transform: none; } }
+.edge { position: absolute; right: 0; top: 12px; width: 14px; height: 88px; background: linear-gradient(90deg, rgba(179, 125, 249, 0), rgba(179, 125, 249, 0.8)); animation-name: edge; }
+@keyframes edge { 0%, 22% { opacity: 0; } 28%, 56% { opacity: 1; } 64%, 100% { opacity: 0; } }
+.file { position: absolute; left: 24px; top: 40px; width: 16px; height: 20px; border-radius: 3px; background: #e8c06a; animation-name: file; }
+@keyframes file { 0%, 8% { transform: none; opacity: 1; } 26%, 56% { transform: translate(106px, 4px) rotate(5deg); opacity: 1; } 72% { transform: translate(42px, 24px); opacity: 1; } 78%, 92% { transform: translate(42px, 24px) scale(0.4); opacity: 0; } 93% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.pointer { position: absolute; left: 34px; top: 52px; width: 14px; height: 18px; animation-name: hand; }
+@keyframes hand { 0%, 8% { transform: none; opacity: 1; } 26%, 56% { transform: translate(100px, 4px); opacity: 1; } 72%, 80% { transform: translate(42px, 24px); opacity: 1; } 90% { transform: translate(42px, 24px); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
+.b { position: absolute; border-radius: 6px; height: 10px; }
+.got { animation-name: got; }
+@keyframes got { 0%, 76% { transform: scale(0); } 82%, 92% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="strip">
+    <div class="win" style="left: 6px"><i class="sq" style="position: absolute; left: 46px; top: 26px; background: #b37df9"></i><i class="sq" style="position: absolute; left: 18px; top: 56px; background: #6fd3e0"></i><i class="sq" style="position: absolute; left: 46px; top: 56px; background: #dcbcff"></i></div>
+    <div class="win" style="left: 90px"><i class="line" style="left: 6px; top: 14px; width: 60px"></i><i class="line" style="left: 6px; top: 22px; width: 53px"></i><i class="line" style="left: 6px; top: 30px; width: 59px"></i><i class="line" style="left: 6px; top: 38px; width: 52px"></i><i class="line" style="left: 6px; top: 46px; width: 58px"></i><i class="line" style="left: 6px; top: 54px; width: 51px"></i><i class="line" style="left: 6px; top: 62px; width: 57px"></i></div>
+    <div class="win" style="left: 206px; border-color: #b37df9"><i class="b" style="left: 8px; top: 16px; width: 40px; background: rgba(255, 255, 255, 0.2)"></i><i class="b" style="left: 26px; top: 32px; width: 42px; background: #9148f0"></i><i class="b got" style="left: 8px; top: 50px; width: 24px; height: 26px; border-radius: 4px; background: #e8c06a"></i></div>
+  </div>
+  <i class="edge"></i><i class="file"></i><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

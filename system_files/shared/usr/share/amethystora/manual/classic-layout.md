@@ -6,45 +6,63 @@ settings and how it is set now, and [Control](control.md)'s **Desktop** page has
 
 ## Snap layouts
 
+Drag a window by its title bar to the top of the screen, or press `Super+Z`, and six layouts appear: halves, two thirds
+and a third, thirds, quarters, the middle, and the whole screen.
+
 ![Snap layouts](media/snap-layouts.webm)
 
-Drag a window by its title bar to the top of the screen, or press `Super+Z`, and six layouts appear:
-halves, two thirds and a third, thirds, quarters, the middle, and the whole screen. Move over a part of one
-and the screen shows where the window will go; let go, or click, and it goes there. With `Super+Z` the
-arrow keys move between the parts and `Enter` chooses. Dragging it away gives it its old size back. The top
-edge itself still maximises, and `Super` and the arrows still work. Off with `ame desktop windows snap off`.
+- **Move over a part** of one and the screen shows where the window will go; let go, or click, and it goes there. With
+  `Super+Z` the arrow keys move between the parts and `Enter` chooses.
+- **Dragging it away** gives the window its old size back.
+- The top edge itself still maximises, and `Super` and the arrows still work.
+
+Off with `ame desktop windows snap off`.
 
 ## Switching windows
 
+`Super+Tab` and `Alt+Tab` show every window in a grid, the windows themselves, live. Keep the key down and press `Tab`
+to move on, or start typing: only the windows whose app or title has those letters stay.
+
 ![Switch windows](media/super-tab.webm)
 
-`Super+Tab` and `Alt+Tab` show every window in a grid, the windows themselves, live. Keep the key down and
-press `Tab` to move on, or start typing: only the windows whose app or title has those letters stay, and
-the grid stays open after you let go, until `Enter` switches or `Esc` leaves everything as it was. In the
+Once you type, the grid stays open after you let go, until `Enter` switches or `Esc` leaves everything as it was. In the
 tiling layout the keys switch as GNOME does. `ame desktop windows switcher off` gives GNOME's switcher back.
 
 ## Holding Super
 
+Hold `Super` for a second, without another key, and a card shows the common shortcuts, with numbers on the dock: `Alt`
+and a number opens the app in that place. Let go and they fade. This works in both layouts.
+
 ![Hold Super](media/hold-super.webm)
 
-Hold `Super` for a second, without another key, and a card shows the common shortcuts, as they are set on
-this machine, your own changes included, with numbers on the dock: `Alt` and a number opens the app in that place.
-Under them, with its icon and name, are the shortcuts of the app you were in: kitty's as its `kitty.conf` sets
-them, a key you mapped yourself in `~/.config/kitty/kitty.conf` included, Ptyxis's as its own settings have
-them, and those of Files, Firefox, Text Editor and the Amethystora apps. Each app's list is a small file in `/usr/share/amethystora/shortcuts`, named
-after the app's ID or its window class; a file of the same name in `~/.config/amethystora/shortcuts` takes its
-place, and one there for another app adds it. Let go and they fade. A quick press of `Super` still opens the overview. [Control](control.md)'s Keyboard page has
-every shortcut. `ame desktop windows hold-super 1500` waits a
-second and a half; `off` turns it off. This works in both layouts.
+- **The shortcuts are as they are set on this machine**, your own changes included. [Control](control.md)'s Keyboard
+  page has every one.
+- **Those of the app you were in** are under them: kitty's, with the keys you mapped yourself in
+  `~/.config/kitty/kitty.conf`, Ptyxis's as its own settings have them, and those of Files, Firefox, Text Editor and the
+  Amethystora apps.
+- **To add or change an app's list**, put a small file in `~/.config/amethystora/shortcuts`, named after the app's ID or
+  its window class. It takes the place of the file of the same name in `/usr/share/amethystora/shortcuts`.
+- **A quick press** of `Super` still opens the overview.
+
+```bash
+ame desktop windows hold-super 1500    # wait a second and a half; off turns it off
+```
 
 ## Hot corners
 
-Each corner of the screen can do one thing when you push the pointer into it: the overview, show the
-desktop, lock the screen, a quick note, or the notifications. All four do nothing until you choose, in
-Control or with `ame desktop windows corner top-right overview`. A corner fires after a short push past
-the edge, so passing by never sets it off. Corners next to another screen have none, and GNOME's own hot
-corner, if you turn it on in Settings, keeps the top left. The corners work in both layouts; show the
-desktop only in the classic one.
+Each corner of the screen can do one thing when you push the pointer into it: the overview, show the desktop, lock the
+screen, a quick note, or the notifications. All four do nothing until you choose, in Control or in a terminal.
+
+![Push into a corner](media/classic-hot-corner.webm)
+
+- A corner fires after a short push past the edge, so passing by never sets it off.
+- Corners next to another screen have none, and GNOME's own hot corner, if you turn it on in Settings, keeps the top
+  left.
+- The corners work in both layouts; show the desktop only in the classic one.
+
+```bash
+ame desktop windows corner top-right overview
+```
 
 ## Show desktop
 

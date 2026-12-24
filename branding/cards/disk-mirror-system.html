@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The system on one disk is copied onto a second; the first goes dark and the computer still starts from the other */
+.art { --loop: 4.6s; --poster: 0.84; }
+.disk { position: absolute; box-sizing: border-box; width: 46px; height: 66px; border-radius: 8px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); }
+.b { position: absolute; left: 8px; width: 26px; height: 9px; border-radius: 3px; }
+.led { position: absolute; left: 15px; bottom: 5px; width: 12px; height: 4px; border-radius: 2px; background: #7fd99a; }
+
+.d1 { left: 14px; top: 14px; } .d2 { left: 94px; top: 14px; }
+.off { position: absolute; left: 12px; top: 12px; width: 50px; height: 70px; border-radius: 10px; background: #1a1226; animation-name: off; }
+@keyframes off { 0%, 56% { opacity: 0; } 64%, 92% { opacity: 0.78; } 99%, 100% { opacity: 0; } }
+.x { position: absolute; left: 27px; top: 36px; width: 20px; height: 20px; animation-name: x; }
+@keyframes x { 0%, 56% { transform: scale(0); } 64%, 92% { transform: scale(1); } 98%, 100% { transform: scale(0); } }
+.p { position: absolute; top: 85px; width: 20px; height: 20px; }
+.p1 { left: 27px; animation-name: p1; } .p2 { left: 107px; animation-name: p2; }
+@keyframes p1 { 0%, 54% { opacity: 1; } 62%, 92% { opacity: 0.15; } 99%, 100% { opacity: 1; } }
+@keyframes p2 { 0%, 66% { opacity: 0.15; transform: none; } 72% { opacity: 1; transform: scale(1.2); } 77%, 92% { opacity: 1; transform: none; } 99%, 100% { opacity: 0.15; transform: none; } }
+.c0 { animation-name: c0; }
+@keyframes c0 { 0%, 8% { transform: none; opacity: 0; } 10% { transform: none; opacity: 1; } 22%, 92% { transform: translateX(80px); opacity: 1; } 98%, 100% { transform: translateX(80px); opacity: 0; } }
+.c1 { animation-name: c1; }
+@keyframes c1 { 0%, 16% { transform: none; opacity: 0; } 18% { transform: none; opacity: 1; } 30%, 92% { transform: translateX(80px); opacity: 1; } 98%, 100% { transform: translateX(80px); opacity: 0; } }
+.c2 { animation-name: c2; }
+@keyframes c2 { 0%, 24% { transform: none; opacity: 0; } 26% { transform: none; opacity: 1; } 38%, 92% { transform: translateX(80px); opacity: 1; } 98%, 100% { transform: translateX(80px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="disk d1"><i class="b" style="left: 6px; top: 8px; background: #9148f0"></i><i class="b" style="left: 6px; top: 22px; background: #6fd3e0"></i><i class="b" style="left: 6px; top: 36px; background: #e8c06a"></i><i class="led"></i></div><div class="disk d2"><i class="led"></i></div><i class="b c0" style="left: 22px; top: 24px; background: #9148f0"></i><i class="b c1" style="left: 22px; top: 38px; background: #6fd3e0"></i><i class="b c2" style="left: 22px; top: 52px; background: #e8c06a"></i><i class="off"></i><svg class="x" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#ff6b81"/><path d="M6.3 6.3L13.7 13.7M13.7 6.3L6.3 13.7" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round"/></svg><svg class="p p1" viewBox="0 0 24 24"><path d="M12 4V12M7 7a8 8 0 1 0 10 0" fill="none" stroke="#7fd99a" stroke-width="3" stroke-linecap="round"/></svg><svg class="p p2" viewBox="0 0 24 24"><path d="M12 4V12M7 7a8 8 0 1 0 10 0" fill="none" stroke="#7fd99a" stroke-width="3" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* From another computer: this one shows a code, the old one types it, and its folders cross into one shared folder */
+.art { --loop: 4.8s; --poster: 0.66; }
+.c1 { animation-name: c1; }
+@keyframes c1 { 0%, 6% { opacity: 0; } 12%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.c2 { animation-name: c2; }
+@keyframes c2 { 0%, 22% { opacity: 0; } 30%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.f1 { animation-name: f1; }
+@keyframes f1 { 0%, 38% { transform: translate(80px, 0); opacity: 0; } 42% { transform: translate(80px, 0); opacity: 1; } 56%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } 100% { transform: translate(80px, 0); opacity: 0; } }
+.f2 { animation-name: f2; }
+@keyframes f2 { 0%, 48% { transform: translate(60px, 0); opacity: 0; } 52% { transform: translate(60px, 0); opacity: 1; } 68%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } 100% { transform: translate(60px, 0); opacity: 0; } }
+.open { animation-name: open; }
+@keyframes open { 0%, 30% { border-color: rgba(255,255,255,0.2); } 36%, 74% { border-color: #7fd99a; } 82%, 100% { border-color: rgba(255,255,255,0.2); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 14px; top: 26px; width: 56px; height: 54px; border-radius: 6px; background: #2b2140; box-sizing: border-box; border: 2px solid #4a3c66; overflow: hidden;"><div class="c1" style="position: absolute; left: 10px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div><div class="c1" style="position: absolute; left: 18px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #dcbcff; box-sizing: border-box; "></div><div class="c1" style="position: absolute; left: 26px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #e8c06a; box-sizing: border-box; "></div><div class="c1" style="position: absolute; left: 34px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><div class="open" style="position: absolute; left: 5px; top: 22px; width: 42px; height: 24px; border-radius: 5px; background: rgba(255,255,255,0.06); box-sizing: border-box; border: 1.5px dashed rgba(255,255,255,0.2);"></div></div><div class="" style="position: absolute; left: 8px; top: 80px; width: 68px; height: 4px; border-radius: 0 0 6px 6px; background: #4a3c66; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 92px; top: 26px; width: 46px; height: 54px; border-radius: 6px; background: #2b2140; box-sizing: border-box; border: 2px solid #4a3c66; overflow: hidden;"><div class="c2" style="position: absolute; left: 5px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div><div class="c2" style="position: absolute; left: 13px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #dcbcff; box-sizing: border-box; "></div><div class="c2" style="position: absolute; left: 21px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #e8c06a; box-sizing: border-box; "></div><div class="c2" style="position: absolute; left: 29px; top: 7px; width: 6px; height: 9px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div></div><div class="" style="position: absolute; left: 86px; top: 80px; width: 58px; height: 4px; border-radius: 0 0 6px 6px; background: #4a3c66; box-sizing: border-box; "></div>
+  <svg class="f1" style="position: absolute; left: 24px; top: 54px; width: 18px; height: 14px; " viewBox="0 0 18 14" fill="none"><path d="M1 3a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#e8c06a"/></svg>
+  <svg class="f2" style="position: absolute; left: 44px; top: 54px; width: 18px; height: 14px; " viewBox="0 0 18 14" fill="none"><path d="M1 3a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#b37df9"/></svg>
+</div>
+</body>
+</html>

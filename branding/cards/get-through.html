@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Get me through: pressed on a low battery, the screen dims and the time left grows; plugged in, all is as before */
+.art { --loop: 5s; --poster: 0.52; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.w { left: 28px; top: 8px; width: 94px; height: 58px; background: #3b2a5c; }
+.w .big { position: absolute; left: 9px; top: 15px; width: 32px; height: 32px; border-radius: 6px; background: #e8c06a; }
+.dim { position: absolute; left: 28px; top: 8px; width: 94px; height: 58px; border-radius: 6px; background: #0d0716; animation-name: dim; }
+@keyframes dim { 0%, 24% { opacity: 0; } 34%, 72% { opacity: 0.58; } 80%, 100% { opacity: 0; } }
+.go { position: absolute; left: 8px; top: 79px; width: 26px; height: 26px; border-radius: 50%; animation-name: go; }
+@keyframes go { 0%, 16% { background: #9148f0; transform: none; } 21% { background: #dcbcff; transform: scale(0.84); } 28%, 72% { background: #b37df9; transform: none; } 80%, 100% { background: #9148f0; } }
+.go::after { content: ""; position: absolute; left: 7px; top: 7px; width: 12px; height: 12px; border-radius: 0 12px 0 12px; background: #fff; }
+.track { position: absolute; left: 44px; top: 88px; width: 72px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); }
+.track b { position: absolute; left: 0; top: 0; height: 8px; border-radius: 4px; animation-name: last; }
+@keyframes last { 0%, 24% { width: 16px; background: #ff6b81; } 44%, 68% { width: 50px; background: #e8c06a; } 82%, 94% { width: 72px; background: #7fd99a; } 100% { width: 16px; background: #ff6b81; } }
+.plug { position: absolute; left: 0; top: 0; animation-name: plug; }
+@keyframes plug { 0%, 60% { transform: translateX(32px); } 72%, 92% { transform: none; } 100% { transform: translateX(32px); } }
+@keyframes hand { 0% { transform: translate(44px, 104px); opacity: 0; } 8% { opacity: 1; } 16% { transform: translate(20px, 92px); } 21% { transform: translate(20px, 92px) scale(0.8); } 28% { transform: translate(20px, 92px); opacity: 1; } 38%, 100% { transform: translate(38px, 108px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win w"><i class="big"></i><i class="line" style="left: 48px; top: 17px; width: 36px"></i><i class="line" style="left: 48px; top: 25px; width: 29px"></i><i class="line" style="left: 48px; top: 33px; width: 32px"></i><i class="line" style="left: 48px; top: 41px; width: 36px"></i></div><i class="dim"></i>
+  <i class="go"></i><i class="track"><b></b></i><svg class="plug" width="150" height="112" fill="none" stroke="#efe4ff" stroke-width="2.5" stroke-linecap="round"><path d="M120 88.500H125M120 95.500H125"/><path d="M126 85V99H130A7 7 0 0 0 130 85Z" fill="#efe4ff"/><path d="M137 92H152"/></svg>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

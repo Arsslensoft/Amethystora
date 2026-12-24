@@ -31,43 +31,52 @@ there, under its windows.
 Right-click a workspace in the top bar and choose **Save this workspace**: its apps and where their windows are become
 a set named after the workspace. Click it under **Sets** in the same menu to open it again.
 
+![A set opens in its places](media/workspace-saved-set.webm)
+
 ### Opening a set
 
-- Its apps start and each window goes back to its place as it appears, on the workspace you are on if it is empty, or
-  else on the next empty one.
-- Windows of those apps already there are put in place rather than started twice, and nothing is closed. An app that
-  can have only one window brings it over from wherever it is.
-- While a set opens, a window you open on another workspace stays there: only windows that appear on the set's
+- **Where**: each window goes back to its place as it appears, on the workspace you are on if it is empty, or else on
+  the next empty one. With the tiling on, they come back in the same order and widths.
+- **Windows already there** are put in place rather than started twice, and nothing is closed. An app that can have only
+  one window brings it over from wherever it is.
+- **While a set opens**, a window you open on another workspace stays there: only windows that appear on the set's
   workspace, or while you are on it, are put in place.
-- With the tiling on, the windows come back in the same order and widths.
 
 ### What a set keeps
 
-The apps and their places, not what was open in them: apps that reopen their own documents (most browsers and editors)
-open them again; others start empty, and a browser that brings back its own windows may open one more than the set
-had. A set keeps at most sixteen windows, the ones you used last, and up to twelve sets are kept, in
-`~/.local/state/amethystora/sets.json`. The cross on a set forgets it. `ame desktop sets off` takes Sets out of the
-menu and keeps what was saved.
+The apps and their places, **not what was open in them**. Apps that reopen their own documents (most browsers and
+editors) open them again; others start empty, and a browser that brings back its own windows may open one more than the
+set had.
+
+- A set keeps at most sixteen windows, the ones you used last, and up to twelve sets are kept, in
+  `~/.local/state/amethystora/sets.json`.
+- The cross on a set forgets it. `ame desktop sets off` takes Sets out of the menu and keeps what was saved.
 
 ## Putting a workspace away
 
-Halfway through something and need the desk clear? Right-click the workspace in the top bar and choose **Put this
-workspace away**. The pill asks first, naming the workspace ("Put "Tax return" away?"); say **Put away** and its
-windows close the way their close button closes them, so an app with unsaved work asks you first.
+Need the desk clear halfway through something? Right-click the workspace in the top bar and choose **Put this workspace
+away**. The pill asks first, naming the workspace; say **Put away** and its windows close the way their close button
+closes them, so an app with unsaved work asks you first.
 
 ![Put a workspace away](media/put-workspace-away.webm)
 
 ### Bringing it back
 
 The pill keeps a quiet mark, "Tax return · put away", and its card lists what is put away, each with **Bring back** and
-**Forget**. Bring it back tomorrow or in a month: the apps start and each window goes to its place, as a
-[saved set](#saved-sets) opens. Typing its name in the search box offers **Bring back** too. Like a set, it keeps the
-apps and their places, never what was open in them. Up to eight workspaces can be put away at once.
+**Forget**. Typing its name in the search box offers **Bring back** too.
+
+Bring it back tomorrow or in a month: the apps start and each window goes to its place, as a [saved set](#saved-sets)
+opens. Like a set, it keeps the apps and their places, never what was open in them. Up to eight workspaces can be put
+away at once.
 
 ### Kept in the Vault
 
 What is put away (its name and its apps) is **sealed in your [Vault](vault.md)**, in
-`~/.local/state/amethystora/put-away.avs`, which only your Vault opens. Nothing asks for the Vault by itself: at login
-the mark says only "Put away", and a click reads the list, or says "Open Vault" when the Vault is closed. Put away
-while the Vault is closed or not set up, a workspace is kept in memory until you log out, and the card says so, with
-**Keep it** to seal it once the Vault is open. `ame desktop put-away off` takes the row out of the menu.
+`~/.local/state/amethystora/put-away.avs`, which only your Vault opens.
+
+- **Nothing asks for the Vault by itself**: at login the mark says only "Put away", and a click reads the list, or says
+  "Open Vault" when the Vault is closed.
+- **Put away while the Vault is closed or not set up**, a workspace is kept in memory **until you log out**. The card
+  says so, with **Keep it** to seal it once the Vault is open.
+
+`ame desktop put-away off` takes the row out of the menu.

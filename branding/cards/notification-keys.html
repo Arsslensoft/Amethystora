@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Notifications from the keyboard: a key opens the newest in a card, the arrow moves to the next, and Enter opens it */
+.art { --loop: 5s; --poster: 0.36; }
+.keys { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: static; }
+
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 12px; background: rgba(255, 255, 255, 0.07); }
+.open { left: 22px; top: 18px; width: 106px; height: 56px; border: 1.5px solid #6fd3e0; animation-name: open; }
+@keyframes open { 0%, 72% { opacity: 0; transform: scale(0.7); } 80%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.stack { position: absolute; left: 20px; top: 18px; width: 110px; height: 56px; animation-name: stack; }
+@keyframes stack { 0%, 12% { opacity: 0; transform: translateY(-14px); } 20%, 70% { opacity: 1; transform: none; } 76%, 100% { opacity: 0; transform: none; } }
+.back { position: absolute; left: 8px; top: 14px; width: 94px; height: 26px; border-radius: 9px; background: #33264d; }
+.n { position: absolute; left: 0; top: 4px; width: 110px; height: 28px; border-radius: 9px; background: #46366a; box-shadow: 0 0 0 1.500px #b37df9; }
+.n1 { animation-name: n1; } .n2 { animation-name: n2; }
+@keyframes n1 { 0%, 42% { opacity: 1; transform: none; } 50%, 96% { opacity: 0; transform: translateY(-14px); } 97%, 100% { opacity: 1; transform: none; } }
+@keyframes n2 { 0%, 42% { opacity: 0; transform: translateY(10px) scale(0.92); } 50%, 96% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(10px) scale(0.92); } }
+.p { position: absolute; top: 43px; width: 6px; height: 6px; border-radius: 50%; }
+.p1 { left: 40px; animation-name: p1; } .p2 { left: 52px; animation-name: p2; } .p3 { left: 64px; background: #54456f; }
+@keyframes p1 { 0%, 42% { background: #b37df9; } 50%, 96% { background: #54456f; } 100% { background: #b37df9; } }
+@keyframes p2 { 0%, 42% { background: #54456f; } 50%, 96% { background: #b37df9; } 100% { background: #54456f; } }
+.keys { top: 82px; }
+.ks { animation-name: ks; } .kd { animation-name: kd; } .ke { animation-name: ke; }
+@keyframes ks { 0%, 26% { opacity: 1; } 32%, 94% { opacity: 0; } 100% { opacity: 1; } }
+.ks .cap { animation-name: ps; }
+@keyframes ps { 0%, 6% { background: rgba(255, 255, 255, 0.14); transform: none; } 11%, 17% { background: #9148f0; transform: translateY(2px); } 24%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+@keyframes kd { 0%, 30% { opacity: 0; } 36%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.d { animation-name: pd; } .e { animation-name: pe; }
+@keyframes pd { 0%, 38% { background: rgba(255, 255, 255, 0.14); transform: none; } 43%, 48% { background: #9148f0; transform: translateY(2px); } 55%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+@keyframes pe { 0%, 64% { background: rgba(255, 255, 255, 0.14); transform: none; } 69%, 75% { background: #9148f0; transform: translateY(2px); } 82%, 100% { background: rgba(255, 255, 255, 0.14); transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div><div class="win open"><i class="sq" style="position: absolute; left: 8px; top: 15px; background: #6fd3e0"></i><i class="line" style="left: 30px; top: 16px; width: 64px"></i><i class="line" style="left: 30px; top: 24px; width: 57px"></i><i class="line" style="left: 30px; top: 32px; width: 60px"></i><i class="line" style="left: 30px; top: 40px; width: 64px"></i></div>
+  <div class="stack"><i class="back"></i><div class="n n2"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #6fd3e0"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i></div><div class="n n1"><i class="sq" style="position: absolute; left: 6px; top: 5px; background: #e8c06a"></i><i class="line" style="left: 26px; top: 6px; width: 40px; background: #efe4ff"></i><i class="line" style="left: 26px; top: 14px; width: 52px"></i></div><i class="p p1"></i><i class="p p2"></i><i class="p p3"></i></div>
+  <div class="keys ks"><span class="cap">Super</span><span class="cap">'</span></div><div class="keys kd"><span class="cap d">↓</span><span class="cap e">Enter</span></div>
+</div>
+</body>
+</html>

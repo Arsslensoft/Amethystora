@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Floating windows: the keys lift a window out of the strip, which closes up under it, and put it back */
+.art { --loop: 4.2s; --poster: 0.45; }
+.keys { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 13% { transform: none; background: rgba(255, 255, 255, 0.14); } 16%, 24% { transform: translateY(2px); background: #9148f0; } 28%, 63% { transform: none; background: rgba(255, 255, 255, 0.14); } 66%, 74% { transform: translateY(2px); background: #9148f0; } 78%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.win { top: 12px; height: 64px; }
+.f { border: 1.5px solid #b37df9; animation-name: f; z-index: 2; }
+.r { animation-name: r; }
+@keyframes f { 0%, 20% { transform: none; box-shadow: 0 0 0 rgba(0, 0, 0, 0); background: #2b2140; } 36%, 70% { transform: translate(4px, 5px) scale(0.86); box-shadow: 0 9px 16px rgba(0, 0, 0, 0.75); background: #4a3570; } 86%, 100% { transform: none; box-shadow: 0 0 0 rgba(0, 0, 0, 0); background: #2b2140; } }
+@keyframes r { 0%, 20% { transform: none; } 36%, 70% { transform: translateX(-50px); } 86%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win " style="left: 4px; width: 46px"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 25px"></i><i class="line" style="left: 6px; top: 30px; width: 31px"></i><i class="line" style="left: 6px; top: 38px; width: 24px"></i><i class="line" style="left: 6px; top: 46px; width: 30px"></i></div><div class="win f" style="left: 54px; width: 46px"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 25px"></i><i class="line" style="left: 6px; top: 30px; width: 31px"></i><i class="line" style="left: 6px; top: 38px; width: 24px"></i><i class="line" style="left: 6px; top: 46px; width: 30px"></i></div><div class="win r" style="left: 104px; width: 46px"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 25px"></i><i class="line" style="left: 6px; top: 30px; width: 31px"></i><i class="line" style="left: 6px; top: 38px; width: 24px"></i><i class="line" style="left: 6px; top: 46px; width: 30px"></i></div><div class="win r" style="left: 154px; width: 46px"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 25px"></i><i class="line" style="left: 6px; top: 30px; width: 31px"></i><i class="line" style="left: 6px; top: 38px; width: 24px"></i><i class="line" style="left: 6px; top: 46px; width: 30px"></i></div>
+<div class="keys"><span class="cap">Super</span><span class="cap">Ctrl</span><span class="cap">Esc</span></div>
+</div>
+</body>
+</html>

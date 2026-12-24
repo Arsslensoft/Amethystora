@@ -1,0 +1,18 @@
+[Unit]
+Description=Say that Linux started after the processor's clocks were put right
+Documentation=file:///usr/share/amethystora/manual/common-problems.md
+# Only where ame system clock-sync was turned on, and never on a sealed image
+ConditionPathExists=/var/lib/amethystora/clock-sync/mode
+ConditionPathExists=!/usr/share/amethystora/sealed
+# Ordered after the mounts, not requiring them: a unit that is skipped must pull in nothing
+After=local-fs.target boot.mount boot-efi.mount
+# They write the boot menu too
+After=amethystora-raid-boot.service amethystora-boot-guard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/amethystora-clock-sync started
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

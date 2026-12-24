@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Present mode: a slide with a halo round the pointer, which then becomes a torch that dims all but a circle round it */
+.art { --loop: 4.8s; --poster: 0.3; }
+.pointer { position: absolute; width: 14px; height: 18px; }
+.slide { position: absolute; left: 7px; top: 9px; width: 136px; height: 94px; border-radius: 6px; background: #46326b; border: 1.5px solid #dcbcff; box-sizing: border-box; overflow: hidden; }
+.bar { position: absolute; bottom: 10px; width: 14px; border-radius: 3px 3px 0 0; }
+.spot { position: absolute; left: 24px; top: 26px; width: 0; height: 0; animation-name: move; }
+@keyframes move { 0%, 6% { transform: none; } 26%, 40% { transform: translate(66px, 22px); } 56%, 62% { transform: translate(66px, 22px); } 78%, 86% { transform: translate(10px, 34px); } 100% { transform: none; } }
+.halo { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%; background: rgba(232, 192, 106, 0.35); border: 2.5px solid #e8c06a; animation-name: halo; }
+@keyframes halo { 0%, 42% { opacity: 1; } 50%, 90% { opacity: 0; } 98%, 100% { opacity: 1; } }
+.torch { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; box-shadow: 0 0 0 200px rgba(10, 6, 16, 0.8); animation-name: torch; }
+@keyframes torch { 0%, 42% { opacity: 0; } 50%, 90% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.spot .pointer { left: -2px; top: -2px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="slide"><i class="line" style="left: 12px; top: 11px; width: 70px; height: 7px; background: #efe4ff"></i><i class="line" style="left: 12px; top: 30px; width: 40px"></i><i class="line" style="left: 12px; top: 42px; width: 46px"></i><i class="line" style="left: 12px; top: 54px; width: 36px"></i><i class="line" style="left: 12px; top: 66px; width: 42px"></i><i class="bar" style="left: 72px; height: 26px; background: #6fd3e0"></i><i class="bar" style="left: 90px; height: 44px; background: #b37df9"></i><i class="bar" style="left: 108px; height: 34px; background: #7fd99a"></i><div class="spot"><i class="torch"></i><i class="halo"></i><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg></div></div>
+</div>
+</body>
+</html>

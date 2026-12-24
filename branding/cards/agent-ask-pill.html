@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Asking in the pill: the key opens a field under it, and the answer comes there with no terminal */
+.art { --loop: 4.6s; --poster: 0.8; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes p { 0%, 4%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } 7%, 11% { transform: translateY(2px); background: #9148f0; } 16% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes pl { 0%, 10%, 100% { width: 40px; left: 55px; height: 18px; } 18%, 34% { width: 112px; left: 19px; height: 34px; } 42%, 90% { width: 112px; left: 19px; height: 74px; } 97% { width: 40px; left: 55px; height: 18px; } }
+@keyframes fl { 0%, 15%, 100% { opacity: 0; transform: none; } 21%, 90% { opacity: 1; transform: none; } 96% { opacity: 0; transform: none; } }
+@keyframes q { 0%, 22%, 100% { width: 0; } 30%, 90% { width: 60px; } 94% { width: 0; } }
+@keyframes a1 { 0%, 46%, 100% { width: 0; } 54%, 89% { width: 74px; } 93% { width: 0; } }
+@keyframes a2 { 0%, 54%, 100% { width: 0; } 62%, 89% { width: 60px; } 93% { width: 0; } }
+@keyframes a3 { 0%, 62%, 100% { width: 0; } 70%, 89% { width: 68px; } 93% { width: 0; } }
+@keyframes sp { 0%, 40%, 100% { opacity: 0; } 45%, 89% { opacity: 1; } 94% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="top: 6px; border-radius: 9px; background: #0f0918; border: 1px solid rgba(179, 125, 249, 0.55); overflow: hidden; animation-name: pl"><i class="b" style="left: 9px; top: 8px; width: 92px; height: 17px; background: rgba(255, 255, 255, 0.1); border-radius: 6px; border: 1px solid #b37df9; animation-name: fl"><i class="line" style="left: 8px; top: 6px; height: 4px; background: #efe4ff; animation-name: q"></i></i><svg class="b" style="left: 9px; top: 34px; width: 11px; height: 11px; animation-name: sp" viewBox="0 0 24 24"><path d="M12 1C13 8 16 11 23 12 16 13 13 16 12 23 11 16 8 13 1 12 8 11 11 8 12 1Z" fill="#dcbcff"/></svg><i class="line" style="left: 25px; top: 37px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a1"></i><i class="line" style="left: 25px; top: 47px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a2"></i><i class="line" style="left: 25px; top: 57px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a3"></i></div>
+  <span class="cap" style="left: 44px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Super</span>
+  <span class="cap" style="left: 84px; top: 88px; width: 22px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">/</span>
+</div>
+</body>
+</html>

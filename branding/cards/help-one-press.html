@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* No sound is chosen from the list, the computer looks, offers one button, and the sound is back */
+.art { --loop: 4.6s; --poster: 0.86; }
+.ptr { position: absolute; width: 14px; height: 18px; }
+
+.w { left: 14px; top: 8px; width: 122px; height: 94px; }
+.r { position: absolute; left: 8px; width: 104px; height: 18px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); }
+.r svg { position: absolute; left: 5px; top: 2px; width: 14px; height: 14px; }
+.l { animation-name: l; }
+@keyframes l { 0%, 20% { opacity: 1; } 28%, 92% { opacity: 0; } 99%, 100% { opacity: 1; } }
+.pk { animation-name: pk; }
+@keyframes pk { 0%, 10% { background: rgba(255, 255, 255, 0.08); } 15%, 22% { background: #9148f0; } 30%, 100% { background: rgba(255, 255, 255, 0.08); } }
+.big { position: absolute; left: 41px; top: 16px; width: 36px; height: 36px; animation-name: big; }
+@keyframes big { 0%, 24% { opacity: 0; } 32%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
+.no { animation-name: no; }
+@keyframes no { 0%, 70% { opacity: 1; } 74%, 98% { opacity: 0; } 100% { opacity: 1; } }
+.wv { animation-name: wv; }
+@keyframes wv { 0%, 72% { opacity: 0; } 78%, 98% { opacity: 1; } 100% { opacity: 0; } }
+.look { position: absolute; left: 36px; top: 11px; width: 46px; height: 46px; animation-name: look; }
+@keyframes look { 0%, 28% { transform: none; opacity: 0; } 32% { transform: rotate(40deg); opacity: 1; } 48% { transform: rotate(400deg); opacity: 1; } 53%, 100% { transform: rotate(440deg); opacity: 0; } }
+.bn { position: absolute; left: 32px; top: 64px; width: 54px; height: 18px; border-radius: 6px; background: #9148f0; animation-name: bn; }
+@keyframes bn { 0%, 50% { opacity: 0; transform: translateY(6px); background: #9148f0; } 56%, 64% { opacity: 1; transform: none; background: #9148f0; } 68%, 72% { opacity: 1; transform: scale(0.94); background: #dcbcff; } 77%, 90% { opacity: 1; transform: none; background: #7fd99a; } 96%, 100% { opacity: 0; transform: none; background: #7fd99a; } }
+.ptr { left: 80px; top: 30px; animation-name: ptr; }
+@keyframes ptr { 0% { transform: translate(20px, 14px); opacity: 0; } 10%, 18% { transform: none; opacity: 1; } 46% { transform: translate(10px, 46px); opacity: 1; } 62%, 72% { transform: translate(6px, 52px); opacity: 1; } 82%, 100% { transform: translate(20px, 60px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"><div class="l"><div class="r pk" style="top: 16px"><svg viewBox="0 0 24 24"><path d="M3 9H7L12 4.5V19.5L7 15H3Z" fill="#efe4ff"/><path d="M16 9L22 15M22 9L16 15" stroke="#ff6b81" stroke-width="2.6" stroke-linecap="round"/></svg><i class="line" style="left: 26px; top: 7px; width: 46px"></i></div><div class="r" style="top: 40px"><svg viewBox="0 0 24 24"><path d="M3 10a13 13 0 0 1 18 0M7 14a7 7 0 0 1 10 0" fill="none" stroke="#efe4ff" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.5" r="2" fill="#efe4ff"/></svg><i class="line" style="left: 26px; top: 7px; width: 56px"></i></div><div class="r" style="top: 64px"><svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="9" rx="2" fill="#efe4ff"/><path d="M7 8V4H17V8" fill="none" stroke="#efe4ff" stroke-width="2.4"/></svg><i class="line" style="left: 26px; top: 7px; width: 40px"></i></div></div><svg class="big" viewBox="0 0 24 24"><path d="M3 9H7L12 4.5V19.5L7 15H3Z" fill="#efe4ff"/><path class="no" d="M16 9L22 15M22 9L16 15" stroke="#ff6b81" stroke-width="2.4" stroke-linecap="round"/><path class="wv" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="#7fd99a" stroke-width="2.4" stroke-linecap="round"/></svg><svg class="look" viewBox="0 0 46 46"><path d="M23 3a20 20 0 0 1 20 20" fill="none" stroke="#b37df9" stroke-width="3.5" stroke-linecap="round"/></svg><b class="bn"></b></div><svg class="ptr" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

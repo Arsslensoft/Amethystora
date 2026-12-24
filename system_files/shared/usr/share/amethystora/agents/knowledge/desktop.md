@@ -96,7 +96,8 @@ these commands in the agent's own shell, as the user. Read before writing, chang
   org.gnome.desktop.input-sources sources "[('xkb', 'us'), ('xkb', 'fr')]"`.
 - Keybindings: `/usr/share/amethystora/keybindings.md` lists the image's; check it before binding a key.
   Custom ones live under `/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/` (the image uses
-  `custom20` and up).
+  `custom20` and up). `Ctrl+Alt+Shift+Esc`, the rescue key, is in none of them: systemd-logind reads it, so nothing else can be
+  bound to it.
 - Touchpad: `gsettings set org.gnome.desktop.peripherals.touchpad tap-to-click true`, `natural-scroll`.
 - `Super+.` is the emoji picker, Amethystora UI's `emoji` module (`ame desktop emoji tone`). IBus's own emoji
   `hotkey` in `org.freedesktop.ibus.panel.emoji` is empty in the image: IBus reads a text field's keys before

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* How a change works: a switch in Control is pressed, its command runs below, and the dock of the desktop appears */
+.art { --loop: 4.6s; --poster: 0.68; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+.tog { position: absolute; width: 28px; height: 16px; border-radius: 8px; background: #54456f; }
+.tog b { position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #efe4ff; }
+.tg { animation-name: tg; } .tgb { animation-name: tgb; }
+@keyframes tg { 0%, 22% { background: #54456f; } 28%, 92% { background: #b37df9; } 100% { background: #54456f; } }
+@keyframes tgb { 0%, 22% { transform: none; } 28%, 92% { transform: translateX(12px); } 100% { transform: none; } }
+
+.card { left: 8px; top: 8px; width: 78px; height: 46px; background: #33264d; }
+.tg { right: 8px; top: 14px; }
+.term { position: absolute; left: 8px; top: 62px; width: 78px; height: 42px; border-radius: 8px; background: #0d0716; border: 1px solid rgba(255, 255, 255, 0.16); box-sizing: border-box; }
+.term svg { position: absolute; left: 7px; top: 9px; }
+.c { position: absolute; left: 21px; top: 12px; height: 4px; border-radius: 2px; background: #7fd99a; animation-name: c; animation-timing-function: linear; }
+@keyframes c { 0%, 28% { width: 0; } 46%, 92% { width: 46px; } 98%, 100% { width: 0; } }
+.d { position: absolute; left: 21px; top: 24px; width: 26px; height: 4px; border-radius: 2px; background: rgba(239, 228, 255, 0.4); animation-name: d; }
+@keyframes d { 0%, 48% { opacity: 0; } 53%, 92% { opacity: 1; } 98%, 100% { opacity: 0; } }
+.desk { position: absolute; left: 94px; top: 8px; width: 48px; height: 96px; border-radius: 7px; overflow: hidden; background: linear-gradient(#3b2a6b, #6b3a7d); }
+.desk .win { left: 6px; top: 12px; width: 36px; height: 44px; }
+.dock { position: absolute; left: 5px; top: 78px; width: 38px; height: 13px; border-radius: 6px; background: rgba(255, 255, 255, 0.28); animation-name: dock; }
+.dock b { position: absolute; top: 3px; width: 7px; height: 7px; border-radius: 2px; }
+@keyframes dock { 0%, 50% { transform: translateY(24px); } 60%, 92% { transform: none; } 100% { transform: translateY(24px); } }
+@keyframes hand { 0%, 4% { transform: translate(40px, 44px); opacity: 0; } 8% { opacity: 1; } 18% { transform: translate(62px, 28px); } 22% { transform: translate(62px, 28px) scale(0.8); } 28%, 34% { transform: translate(62px, 28px); opacity: 1; } 44%, 100% { transform: translate(66px, 44px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane card"><i class="line" style="left: 8px; top: 15px; width: 28px; background: #efe4ff"></i><i class="line" style="left: 8px; top: 25px; width: 22px"></i><i class="tog tg"><b class="tgb"></b></i></div>
+  <div class="term"><svg width="10" height="10" fill="none" stroke="#7fd99a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 1.500L6 5 2 8.500"/></svg><i class="c"></i><i class="d"></i></div>
+  <div class="desk"><i class="win"></i><i class="dock"><b style="left: 5px; background: #6fd3e0"></b><b style="left: 15.500px; background: #e8c06a"></b><b style="left: 26px; background: #7fd99a"></b></i></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

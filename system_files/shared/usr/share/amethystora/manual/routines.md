@@ -7,10 +7,12 @@ The agent writes it; only you keep it.
 
 ### What a routine is
 
-One readable file names **one trigger** and up to eight **actions**. The trigger is a time (with days), a network, an
-app opening, closing or going fullscreen, the screen unlocking or locking, the battery below a level or unplugged or
-plugged in, or your phone coming near or going away. An action is an app to open by its launcher's id, or an `ame`
-command as words, with an optional `undo` command that puts it back:
+One readable file names **one trigger** and up to eight **actions**:
+
+- **The trigger:** a time (with days), a network, an app opening, closing or going fullscreen, the screen unlocking or
+  locking, the battery below a level or unplugged or plugged in, or your phone coming near or going away.
+- **An action:** an app to open by its launcher's id, or an `ame` command as words, with an optional `undo` command that
+  puts it back.
 
 ```json
 {"name": "Office morning",
@@ -31,24 +33,28 @@ in it is refused.
 
 ### When it runs
 
-Each run shows in the pill once: **Office morning ran**, what it did, **Pause this routine** and **Undo** for a minute
-(Undo runs the way back the file gave, and closes the apps the routine opened that were not open before). A routine
-that fails says so once and pauses itself until you start it again. The same trigger twice in ten seconds runs it
-once.
+Each run shows in the pill once: **Office morning ran**, what it did, **Pause this routine**, and **Undo** for a minute.
 
-While the screen is locked the desktop's extension is off, so a time that falls then is missed; a routine for the
-screen locking has to say `"while_locked": true`.
+![It ran, and Undo puts it back](media/routine-undo.webm)
+
+- **Undo** runs the way back the file gave, and closes the apps the routine opened that were not open before.
+- **A routine that fails** says so once and pauses itself until you start it again.
+- **The same trigger twice in ten seconds** runs it once.
+- **While the screen is locked** a time that falls is missed; a routine for the screen locking has to say
+  `"while_locked": true`.
 
 ### Routines and the Vault
 
-What a routine names tells a stranger about you, so routines are **sealed in the [Vault](vault.md)**, under its
-background key. **A routine runs only while the Vault is open, unless that key is on** (`ame vault methods background
-on`, which needs a TPM): locking the screen closes the Vault, and without the key the routines stop until you open it
-again.
+**A routine runs only while the [Vault](vault.md) is open, unless its background key is on** (`ame vault methods
+background on`, which needs a TPM). What a routine names tells a stranger about you, so routines are sealed in the Vault
+under that key. Locking the screen closes the Vault, and without the key the routines stop until you open it again.
 
-Nothing waits and nothing is queued: what happens meanwhile is missed. A notice says once that your routines wait for
-the Vault (with **Open Vault**), and a routine that finds the Vault closed when its trigger fires says so once. While
-the Vault's window is open the desktop looks again every fifteen seconds and starts listening as soon as it can.
+- **Nothing is queued:** what happens meanwhile is missed.
+- **You are told once** that your routines wait for the Vault (with **Open Vault**), and once by a routine that finds it
+  closed when its trigger fires.
+- **While the Vault's window is open** the desktop looks again every fifteen seconds, and starts listening as soon as it
+  can.
+
 `ame agent routines add` says all this before it keeps one.
 
 ### Routines and the agentic features

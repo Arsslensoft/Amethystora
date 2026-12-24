@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* An app by its letter: the key shows a card of apps and letters, B is pressed, and the strip glides to the browser */
+.art { --loop: 4.4s; --poster: 0.4; }
+.strip { position: absolute; left: 0; top: 8px; width: 330px; height: 62px; animation-name: glide; }
+.strip .win { top: 0; height: 62px; }
+@keyframes glide { 0%, 50% { transform: none; } 70%, 90% { transform: translateX(-148px); } 100% { transform: none; } }
+.web { position: absolute; left: 8px; top: 14px; width: 66px; height: 38px; border-radius: 4px; background: #6fd3e0; opacity: 0.7; }
+.card { left: 29px; top: 40px; width: 92px; height: 38px; background: #3a2a5c; border-color: #b37df9; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7); animation-name: card; }
+@keyframes card { 0%, 15% { transform: translateY(8px); opacity: 0; } 22%, 48% { transform: none; opacity: 1; } 55%, 100% { transform: translateY(8px); opacity: 0; } }
+.tile { position: absolute; top: 4px; width: 26px; height: 29px; border-radius: 6px; text-align: center; }
+.tile .sq { position: absolute; left: 7px; top: 3px; width: 12px; height: 12px; }
+.tile b { position: absolute; left: 0; right: 0; top: 15px; font-size: 10px; line-height: 13px; color: #efe4ff; }
+.hit { animation-name: hit; }
+@keyframes hit { 0%, 37% { background: rgba(145, 72, 240, 0); } 41%, 100% { background: #9148f0; } }
+.keys { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 6% { transform: none; background: rgba(255, 255, 255, 0.14); } 9%, 17% { transform: translateY(2px); background: #9148f0; } 21%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes letter { 0%, 34% { transform: none; background: rgba(255, 255, 255, 0.14); } 37%, 44% { transform: translateY(2px); background: #9148f0; } 48%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.keys .cap:last-child { margin-left: 8px; animation-name: letter; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="strip"><div class="win " style="left: 6px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i></div><div class="win " style="left: 78px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i></div><div class="win " style="left: 182px; width: 82px; border: 1.5px solid #6fd3e0"><i class="web"></i></div><div class="win " style="left: 270px; width: 60px"><i class="line" style="left: 6px; top: 14px; width: 44px"></i><i class="line" style="left: 6px; top: 22px; width: 37px"></i><i class="line" style="left: 6px; top: 30px; width: 43px"></i><i class="line" style="left: 6px; top: 38px; width: 36px"></i><i class="line" style="left: 6px; top: 46px; width: 42px"></i></div></div>
+<div class="pane card"><div class="tile " style="left: 4px"><b>T</b><i class="sq" style="background: #b37df9"></i></div><div class="tile hit" style="left: 32px"><b>B</b><i class="sq" style="background: #6fd3e0"></i></div><div class="tile " style="left: 60px"><b>F</b><i class="sq" style="background: #e8c06a"></i></div></div>
+<div class="keys"><span class="cap">Super</span><span class="cap">;</span><span class="cap">B</span></div>
+</div>
+</body>
+</html>

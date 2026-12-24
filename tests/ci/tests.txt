@@ -67,6 +67,7 @@ integration	bash $CTX/build_files/shared/test-backup-other.sh
 integration	bash $CTX/build_files/shared/test-bling.sh
 integration	bash $CTX/build_files/shared/test-bookmarks.sh
 integration	bash $CTX/build_files/shared/test-boot-guard.sh
+integration	bash $CTX/build_files/shared/test-clock-sync.sh
 integration	bash $CTX/build_files/shared/test-boot-perf.sh
 integration	bash $CTX/build_files/shared/test-boot-stamp.sh
 integration	bash $CTX/build_files/shared/test-brand.sh

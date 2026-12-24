@@ -30,6 +30,12 @@ freeze	stall hang crash
 frozen	stall hang
 stuck	stall hang
 hang	stall freeze
+freezes	freeze guard rescue key paused
+freezing	freeze guard rescue key paused
+unfreeze	freeze guard rescue key resume
+not responding	freeze guard paused hang
+out of memory	freeze guard memory paused zram
+sysrq	rescue key freezes restart
 disk full	space storage free cleanup
 out of space	disk full storage cleanup
 storage	disk space

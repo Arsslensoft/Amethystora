@@ -72,7 +72,17 @@ else
     echo '{"targets": [], "holders": [], "truncated": false}'
 fi
 EOF
-chmod 0755 "${T}/bin/btrfs" "${T}/bin/what-uses"
+# The clock stands still: a snapshot is named for its minute, and one that changed during the test would give it another name
+cat >"${T}/bin/date" <<EOF
+#!/usr/bin/bash
+now="@$(date +%s)"
+EOF
+cat >>"${T}/bin/date" <<'EOF'
+if [[ $# -eq 1 ]]; then exec /usr/bin/date -d "${now}" "$1"; fi
+if [[ "$1" == -d && "$2" == *" ago" ]]; then exec /usr/bin/date -d "$(/usr/bin/date -d "${now}" '+%F %T %z') $2" "${@:3}"; fi
+exec /usr/bin/date "$@"
+EOF
+chmod 0755 "${T}/bin/btrfs" "${T}/bin/what-uses" "${T}/bin/date"
 export AMETHYSTORA_SNAPSHOT_HOMES="${H}" AMETHYSTORA_SNAPSHOT_EXCLUDES="${T}/etc/snapshot-excludes" \
     AMETHYSTORA_WHAT_USES="${T}/bin/what-uses" AMETHYSTORA_SNAPSHOT_TEST=1 AMETHYSTORA_SNAPSHOT_JOURNAL="${T}/journal" \
     AMETHYSTORA_SNAPSHOT_SYSFS="${T}/sys" AMETHYSTORA_SNAPSHOT_TIMER_DIR="${T}/etc/timer.d" \

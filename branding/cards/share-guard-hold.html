@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Showing one window: hold on the cover until the ring closes, and that window alone is uncovered */
+.art { --loop: 4.2s; --poster: 0.34; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.cv { animation-name: cv; }
+@keyframes cv { 0%, 42% { opacity: 1; } 48%, 88% { opacity: 0; } 95%, 100% { opacity: 1; } }
+.rg { animation-name: rg; }
+@keyframes rg { 0%, 18% { stroke-dashoffset: 76; opacity: 0; } 20% { stroke-dashoffset: 76; opacity: 1; } 40% { stroke-dashoffset: 0; opacity: 1; } 46%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.pt { animation-name: pt; }
+@keyframes pt { 0%, 4% { transform: translate(18px, 24px); opacity: 0; } 14% { transform: translate(0px, 0px); opacity: 1; } 18%, 42% { transform: translate(0px, 0px) scale(.82); opacity: 1; } 48% { transform: translate(0px, 0px); opacity: 1; } 58%, 100% { transform: translate(18px, 24px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(75 12)"><rect x="-18" y="-7" width="36" height="14" rx="7" fill="#0b0712" stroke="rgba(255,255,255,0.24)" stroke-width="1"/></g>
+  <circle cx="66" cy="12" r="3" fill="#ff6b81"/>
+  <path d="M73 12H86" fill="none" stroke="#efe4ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="10" y="24" width="56" height="68" rx="6" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="10" y="24" width="56" height="8" rx="4" fill="rgba(255,255,255,0.14)"/>
+  <path d="M18 42H56M18 52H50M18 62H54M18 72H44" fill="none" stroke="rgba(239,228,255,.4)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="82" y="24" width="52" height="68" rx="6" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="82" y="24" width="52" height="8" rx="4" fill="rgba(255,255,255,0.14)"/>
+  <path d="M90 42H124M90 74H114" fill="none" stroke="#b37df9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="90" y="50" width="36" height="14" rx="3" fill="#e8c06a"/>
+  <g class="cv"><rect x="82" y="32" width="13" height="13" fill="#473a6b"/><rect x="95" y="32" width="13" height="13" fill="#54427c"/><rect x="108" y="32" width="13" height="13" fill="#54427c"/><rect x="121" y="32" width="13" height="13" fill="#473a6b"/><rect x="82" y="45" width="13" height="13" fill="#6a4f93"/><rect x="95" y="45" width="13" height="13" fill="#54427c"/><rect x="108" y="45" width="13" height="13" fill="#3d3260"/><rect x="121" y="45" width="13" height="13" fill="#54427c"/><rect x="82" y="58" width="13" height="13" fill="#5b4a86"/><rect x="95" y="58" width="13" height="13" fill="#54427c"/><rect x="108" y="58" width="13" height="13" fill="#5b4a86"/><rect x="121" y="58" width="13" height="13" fill="#3d3260"/><rect x="82" y="71" width="13" height="13" fill="#6a4f93"/><rect x="95" y="71" width="13" height="13" fill="#54427c"/><rect x="108" y="71" width="13" height="13" fill="#473a6b"/><rect x="121" y="71" width="13" height="13" fill="#473a6b"/><rect x="82" y="84" width="52" height="8" rx="3" fill="#473a6b"/><g transform="translate(108 42) scale(0.62)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#efe4ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#efe4ff"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g></g>
+  <g class="rg" fill="none"><circle cx="108" cy="64" r="12" fill="none" stroke="#efe4ff" stroke-width="4" stroke-dasharray="76" transform="rotate(-90 108 64)"/></g>
+  <g class="pt"><g transform="translate(108 64) scale(0.62)"><path d="M0 0L16 13 8.6 14.3 4.7 21Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

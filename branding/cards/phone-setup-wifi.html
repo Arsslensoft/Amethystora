@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Wi-Fi from your phone: the code on the phone is held up to the camera, and the computer joins */
+.art { --loop: 4.4s; --poster: 0.74; }
+.ph { animation-name: ph; }
+@keyframes ph { 0%, 6% { transform: translate(-6px, 22px); opacity: 0; } 20%, 84% { transform: none; opacity: 1; } 92% { transform: none; opacity: 0; } 100% { transform: translate(-6px, 22px); opacity: 0; } }
+.beam { animation-name: beam; }
+@keyframes beam { 0%, 24% { opacity: 0; } 30% { opacity: 0.7; } 36% { opacity: 0.3; } 42%, 46% { opacity: 0.7; } 52%, 100% { opacity: 0; } }
+.cam { animation-name: cam; }
+@keyframes cam { 0%, 22% { background: #6a5a88; } 28%, 48% { background: #7fd99a; } 56%, 100% { background: #6a5a88; } }
+.on { animation-name: on; }
+@keyframes on { 0%, 52% { opacity: 0.2; transform: none; } 58% { opacity: 1; transform: scale(1.15); } 63%, 90% { opacity: 1; transform: none; } 97%, 100% { opacity: 0.2; transform: none; } }
+.g { animation-name: g; }
+@keyframes g { 0%, 64% { transform: scale(0); } 71%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg class="beam" style="position: absolute; left: 0px; top: 0px; width: 150px; height: 112px; " viewBox="0 0 150 112" fill="none"><path d="M100 21L20 34v44z" fill="#6fd3e0" opacity="0.45"/></svg>
+  <div class="" style="position: absolute; left: 68px; top: 16px; width: 68px; height: 56px; border-radius: 6px; background: #2b2140; box-sizing: border-box; border: 2px solid #4a3c66; overflow: hidden;"></div><div class="" style="position: absolute; left: 62px; top: 72px; width: 80px; height: 4px; border-radius: 0 0 6px 6px; background: #4a3c66; box-sizing: border-box; "></div>
+  <div class="cam" style="position: absolute; left: 100px; top: 19px; width: 4px; height: 4px; border-radius: 2px; background: #6a5a88; box-sizing: border-box; "></div>
+  <svg class="on" style="position: absolute; left: 84px; top: 28px; width: 36px; height: 36px; " viewBox="0 0 24 24" fill="none"><path d="M3 10a13 13 0 0 1 18 0M6.5 14a8 8 0 0 1 11 0" stroke="#efe4ff" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="18.5" r="2.2" fill="#efe4ff"/></svg>
+  <svg class="g" style="position: absolute; left: 114px; top: 56px; width: 20px; height: 20px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div class="ph" style="position: absolute; left: 14px; top: 28px; width: 34px; height: 62px; border-radius: 7px; background: #2b2140; box-sizing: border-box; border: 2px solid #5a4a78;"><svg class="" style="position: absolute; left: 3px; top: 14px; width: 24px; height: 24px; " viewBox="0 0 9 9" fill="none"><rect width="9" height="9" rx="1" fill="#efe4ff"/><rect x="1" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="2" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="5" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="6" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="7" y="1" width="1.04" height="1.04" fill="#1a1226"/><rect x="1" y="2" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="2" width="1.04" height="1.04" fill="#1a1226"/><rect x="5" y="2" width="1.04" height="1.04" fill="#1a1226"/><rect x="7" y="2" width="1.04" height="1.04" fill="#1a1226"/><rect x="1" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="2" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="5" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="6" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="7" y="3" width="1.04" height="1.04" fill="#1a1226"/><rect x="4" y="4" width="1.04" height="1.04" fill="#1a1226"/><rect x="6" y="4" width="1.04" height="1.04" fill="#1a1226"/><rect x="1" y="5" width="1.04" height="1.04" fill="#1a1226"/><rect x="2" y="5" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="5" width="1.04" height="1.04" fill="#1a1226"/><rect x="5" y="5" width="1.04" height="1.04" fill="#1a1226"/><rect x="7" y="5" width="1.04" height="1.04" fill="#1a1226"/><rect x="1" y="6" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="6" width="1.04" height="1.04" fill="#1a1226"/><rect x="6" y="6" width="1.04" height="1.04" fill="#1a1226"/><rect x="7" y="6" width="1.04" height="1.04" fill="#1a1226"/><rect x="1" y="7" width="1.04" height="1.04" fill="#1a1226"/><rect x="2" y="7" width="1.04" height="1.04" fill="#1a1226"/><rect x="3" y="7" width="1.04" height="1.04" fill="#1a1226"/><rect x="5" y="7" width="1.04" height="1.04" fill="#1a1226"/><rect x="6" y="7" width="1.04" height="1.04" fill="#1a1226"/></svg></div>
+</div>
+</body>
+</html>

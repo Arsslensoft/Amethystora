@@ -70,8 +70,8 @@ fi
 # and for such a file Renovate's github-release-attachments datasource digests the file itself.
 # Pinning the file's digest pins the tarball's through it, and is the value Renovate bumps it to
 # (.github/renovate.json5)
-STARSHIP_TAG="v1.28.0"
-STARSHIP_SHA256="08b42548cdd9689e798237d974f26de26669ed7727c9109520fda4937bf6abc1"
+STARSHIP_TAG="v1.28.1"
+STARSHIP_SHA256="39f3b83fc0cd8427d8494a3c061851ca10451f5e5f5e166ef755614e93b3c248"
 STARSHIP_URL="https://github.com/starship/starship/releases/download/${STARSHIP_TAG}/starship-x86_64-unknown-linux-gnu.tar.gz"
 ghcurl "${STARSHIP_URL}.sha256" --fail --retry 3 --retry-all-errors -o /tmp/starship.tar.gz.sha256
 echo "${STARSHIP_SHA256}  /tmp/starship.tar.gz.sha256" | sha256sum -c -

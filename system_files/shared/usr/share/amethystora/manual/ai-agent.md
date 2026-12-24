@@ -1,15 +1,17 @@
 # The AI agent
 
-An AI agent in a terminal that knows this system: which files are the image's and which are yours, how themes,
-hotkeys and software work here, and what to ask you before it touches anything. It is off until you turn it on, in
-[Control](control.md)'s **AI agent** page or with `ame agent toggle on`. Until then there is no hotkey, no menu entry,
-no **Ask the agent** button, and no agent is told anything about this system.
+An AI agent in a terminal that knows this system: which files are the image's and which are yours, how themes, hotkeys
+and software work here, and what to ask you before it touches anything.
+
+It is off until you turn it on, in [Control](control.md)'s **AI agent** page or with `ame agent toggle on`. Until then
+there is no hotkey, no menu entry, no **Ask the agent** button, and no agent is told anything about this system.
 
 ### Opening it
 
-`Super+Ctrl+Shift+A` opens the agent you chose, else the first one installed, else Claude Code. You can choose
-Opencode, Codex, Antigravity CLI, Copilot CLI or Cursor CLI instead. It comes with a skill that explains this system
-to it. Ask it things in plain language:
+`Super+Ctrl+Shift+A` opens the agent you chose, else the first one installed, else Claude Code. You can choose Opencode,
+Codex, Antigravity CLI, Copilot CLI or Cursor CLI instead. Ask it things in plain language:
+
+![Ask, read what it proposes, say yes](media/agent-open.webm)
 
 - "Make the dock icons smaller."
 - "Why is my laptop fan always running?"
@@ -20,12 +22,15 @@ to it. Ask it things in plain language:
 ### Before you say yes
 
 It starts in its normal mode, so it asks before it runs a command or changes a file: read what it proposes before you
-say yes. To hold it to one project, see [An agent held to its project](agent-sandbox.md); for a second login of the same agent, see [Several accounts of one agent](agent-profiles.md). Opencode's own normal mode asks for almost nothing, so started from here it asks before a command, an edit
-and a web fetch, unless your own `~/.config/opencode/opencode.json` sets a `permission`, which then wins.
+say yes.
 
-A repository someone else wrote can tell an agent what to do as it opens. Before you start one in a folder you cloned,
-read its `.claude/`, `.mcp.json` and `.vscode/tasks.json`, if it has them: each can name commands the agent or your
-editor will run, or servers it will talk to, as you.
+- **A repository someone else wrote can tell an agent what to do as it opens.** Before you start one in a folder you
+  cloned, read its `.claude/`, `.mcp.json` and `.vscode/tasks.json`, if it has them: each can name commands the agent or
+  your editor will run, or servers it will talk to, as you.
+- **Opencode's own normal mode asks for almost nothing,** so started from here it asks before a command, an edit and a
+  web fetch, unless your own `~/.config/opencode/opencode.json` sets a `permission`, which then wins.
+- **To hold it to one project,** see [An agent held to its project](agent-sandbox.md); for a second login of the same
+  agent, see [Several accounts of one agent](agent-profiles.md).
 
 ## What it can do
 
@@ -41,10 +46,17 @@ The second level needs the first.
 
 ### What it may never do
 
-Whatever you allow, the agent may never do anything about a duress password, loosen a security setting or
-turn on one that sends something away, delete from a backup or a snapshot, erase a disk, turn the AUR on, or change its
-own lock or root mode. It names such a command, and you run it yourself. It runs a security command only when you ask, and
-only one that turns protection on.
+Whatever you allow, the agent may never:
+
+- do anything about a duress password,
+- loosen a security setting, or turn on one that sends something away,
+- delete from a backup or a snapshot, or erase a disk,
+- turn the AUR on,
+- change its own lock or root mode,
+- press the [rescue key](common-problems.md#the-computer-freezes), which can force quit an app or end your session.
+
+It names such a command, and you run it yourself. It runs a security command only when you ask, and only one that turns
+protection on.
 
 ### Where the tools work
 
@@ -67,9 +79,11 @@ An agent you installed stays installed either way.
 
 ## Diagnose a problem
 
-**Diagnose a problem** in the Amethystora menu (`Super+Alt+Space`) hands the agent something that went wrong: a
-crash, a failed service, or your own description ("Wi-Fi drops after suspend"). It investigates from the logs and
-crash reports, changes nothing, and comes back with the cause and a proposed fix.
+**Diagnose a problem** in the Amethystora menu (`Super+Alt+Space`) hands the agent something that went wrong: a crash, a
+failed service, or your own description. It reads the logs and crash reports, changes nothing, and comes back with the
+cause and a proposed fix.
+
+![From the crash to its cause](media/agent-diagnose.webm)
 
 ```bash
 amethystora-agent diagnose                       # look for anything that failed recently
@@ -80,15 +94,17 @@ amethystora-agent diagnose 4242                  # a process ID
 
 ### From the apps
 
-The apps hand it what went wrong where you see it: **Ask the agent why** in **Updates** when an update did not finish,
-**Ask the agent** in **Security** beside anything that needs your attention, and in **Logs** beside a crash or
-something a service wrote. They pass on only the service, the process number or the report's own words, and the agent
-reads the rest itself. While the agent features are off, the buttons are not there.
+- **Updates:** **Ask the agent why**, when an update did not finish.
+- **Security:** **Ask the agent**, beside anything that needs your attention.
+- **Logs:** the same, beside a crash or something a service wrote.
+
+They pass on only the service, the process number or the report's own words, and the agent reads the rest itself. While
+the agent features are off, the buttons are not there.
 
 ### The health check
 
 `ame system doctor` is the health check the agent starts from: failed services, updates, disk space,
-memory, crashes, the clock, the driver, backups and pools of disks, each finding with the guide that
+memory, paused apps, crashes, the clock, the driver, backups and pools of disks, each finding with the guide that
 fixes it. It reads only, and you can run it yourself; `ame system doctor ID` checks one thing again after
 a fix.
 
@@ -117,12 +133,13 @@ choice, and installs the chosen agent.
 
 ## Installing and updating
 
-The agents are not part of the image: they release far more often than it does. The first time you open one, it
-offers to install it into your home with its maker's own installer. From then on it keeps itself up to date, and you
-can update it yourself: `claude update`, `opencode upgrade`,
-`codex update`, `agy update`, `copilot update` or `cursor-agent update`. Claude Code is installed on its stable
-channel, a release about a week old. Because it lives in your home, the same copy also works inside
-any toolbox or distrobox.
+The agents are not part of the image. The first time you open one, it offers to install it into your home with its
+maker's own installer, and from then on it keeps itself up to date. Because it lives in your home, the same copy also
+works inside any toolbox or distrobox.
+
+- **To update it yourself:** `claude update`, `opencode upgrade`, `codex update`, `agy update`, `copilot update` or
+  `cursor-agent update`.
+- **Claude Code** is installed on its stable channel, a release about a week old.
 
 ### Antigravity CLI
 
@@ -133,8 +150,10 @@ startup files.
 
 ## Privacy
 
-No agent does anything until you sign in to it, and what you send it goes to the provider you
-signed in to. So does what its tools answer: the search runs on this machine, but the passages,
-the machine's state and the log lines the agent reads go to that provider like anything else it reads.
-Nothing personal is in the search's index: not your files, not the journal. **The agent never gets into the [Vault](vault.md)**:
-its tools refuse every command and file of it, and if you ask it for a password it tells you to open the Vault yourself.
+**What you send an agent goes to the provider you signed in to, and so does what its tools answer:** the search runs on
+this machine, but the passages, the machine's state and the log lines the agent reads go to that provider like anything
+else it reads. No agent does anything until you sign in to it.
+
+- **Nothing personal is in the search's index:** not your files, not the journal.
+- **The agent never gets into the [Vault](vault.md)**: its tools refuse every command and file of it, and if you ask it
+  for a password it tells you to open the Vault yourself.
