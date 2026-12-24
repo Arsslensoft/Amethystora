@@ -333,7 +333,7 @@ ev "${P}.stop(); 'stopped'" >/dev/null
 
 # --- R4-17 Pin a capture -----------------------------------------------------------------------------------------------
 same "11 the screenshot schema" "$(in_session "gsettings list-keys ${SHOT}" | sort | paste -sd ' ') $(gs get "${SHOT}" capture-thumbnail) $(gs get "${SHOT}" capture-pin)" \
-    "capture-pin capture-thumbnail hide-private recording-trim tool-settings translate-to true true"
+    "capture-pin capture-thumbnail hide-private howto howto-camera measure recording-trim tool-settings translate-to true true"
 # The slide in, measured with animations forced on (the lab draws in software and turns them off)
 ev "global.force_animations = true; 'forced'" >/dev/null
 # Watched every 10 ms from before the capture: the card comes once the file is written, which a fixed wait can miss
@@ -344,9 +344,9 @@ capture 400 300 500 300 normal 0.5
 same "12 the thumbnail slides in from below" "$(ev "String(globalThis.vmlabSlid)")" true
 ev "global.force_animations = true; 'back'" >/dev/null
 sleep 1
-same "12 the thumbnail: 210 px, 16 px from the corner, a 110 px picture, its buttons" \
+same "12 the thumbnail: 210 px and 24 for Share, 16 px from the corner, a 110 px picture, its buttons" \
     "$(card | jq -c '[.width, .right, .bottom, .picture, (.buttons | map(select(. != "Edit")))]')" \
-    '[210,16,16,110,["Copy","Pin on top","Show in Files","Delete"]]'
+    '[234,16,16,110,["Copy","Share","Pin on top","Show in Files","Delete"]]'
 same "12 no notification of GNOME's beside it" "$(ev "Main.messageTray.getSources().filter(s => s.title === 'Screen Capture').length")" 0
 ev "${S}._card.actor.hover = true; ${S}._card._stopTimer(); 'held'" >/dev/null
 sleep 7
@@ -477,8 +477,8 @@ ev "global.display.list_all_windows().find(w => w.title === 'org.vmlab.Capture')
 sleep 1
 check "21 and still covers it after a restack" like "$(under)" "*SurfaceActor*"
 check "21 and the layer is right under the first window again" right_under_windows
-# Both windows out of the way: the cards sit on the wallpaper, under every window
-ev "global.display.list_all_windows().filter(w => ['org.vmlab.Capture', 'org.vmlab.Other'].includes(w.title)).forEach(w => w.minimize()); 'minimized'" >/dev/null
+# Every window out of the way (the Screenshots folder that Show in Files opened too): the cards sit on the wallpaper, under every window
+ev "global.display.list_all_windows().filter(w => w.can_minimize()).forEach(w => w.minimize()); 'minimized'" >/dev/null
 sleep 1
 same "22 the clock's first line is drawn as a title, the second as a line" \
     "$(ev "(() => { const c = ${W}._cards.get('vmlab.clock').actor.get_children(); return [c[0].has_style_class_name('amethystora-deskwidgets-title'), c[1].has_style_class_name('amethystora-deskwidgets-line')].join(' '); })()")" \

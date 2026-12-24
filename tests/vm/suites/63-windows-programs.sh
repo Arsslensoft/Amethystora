@@ -21,6 +21,15 @@ if ! wait_for 300 has_session; then
     skip "no session for ${TEST_USER} (10-account.sh)"
     finish
 fi
+# The virus scanner ships off: on, as `ame security settings virus-scan weekly` turns it on, with a signature of the suite's own
+# for the test string, so that nothing waits for ClamAV's lists
+security_on VIRUS_SCAN
+DB=/var/lib/clamav/amethystora-vmlab.ndb
+install -d -o clamupdate -g clamupdate -m 0755 /var/lib/clamav
+printf 'Amethystora.VmLab.Eicar:0:*:%s\n' "$(printf '%s' 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE' | od -An -tx1 | tr -d ' \n')" >"${DB}"
+chown clamupdate: "${DB}"
+systemctl stop clamd@scan.service 2>/dev/null
+trap 'rm -f "${DB}"; systemctl stop clamd@scan.service 2>/dev/null' EXIT
 TUID="$(id -u "${TEST_USER}")"
 # A terminal in the account's session, as the one Files opens: term.py types the answers (in_terminal)
 AS_TESTER=(runuser -u "${TEST_USER}" -- env "XDG_RUNTIME_DIR=/run/user/${TUID}" "WAYLAND_DISPLAY=wayland-0"

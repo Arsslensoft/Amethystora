@@ -265,6 +265,10 @@ sleep 3
 same "6 ...which lists, in the dialog, what holds the removable drives (none in the lab)" \
     "$(ev "JSON.stringify(${BUSY}?._amethystoraUsers?.rows?.length ?? -1)")" 0
 ev "${BUSY}?.emit('response', -1); 'closed'" >/dev/null
+# The dialog stays until whoever asked for it closes it, as Files does once it has its answer
+user_bus gdbus call --session --dest org.gtk.MountOperationHandler --object-path /org/gtk/MountOperationHandler \
+    --method org.Gtk.MountOperationHandler.Close >/dev/null
+same "6 ...and leaves no grab once closed" "$(sleep 1; ev "String(Main.modalCount)")" 0
 kill "${ROOT_PID}" 2>/dev/null
 ROOT_PID=""
 SCRIPTS="${HOME_DIR}/.local/share/nautilus/scripts"
@@ -394,8 +398,9 @@ refused() { # WHAT PATH METHOD [ARGS...]
     local what="$1" answer
     shift
     answer="$(boxed_call "$@")"
-    # The shell's own words: an AccessDenied of the Flatpak's bus proxy would say the call never reached the shell
-    if [[ "${answer}" == *"Not for an app in a sandbox"* ]]; then ok "${what}"; else not_ok "${what}" "${answer}"; fi
+    # The shell's own words ("Not for...", "The share sheet is not for..."): an AccessDenied of the Flatpak's bus proxy would
+    # say the call never reached the shell
+    if [[ "${answer}" == *"ot for an app in a sandbox"* ]]; then ok "${what}"; else not_ok "${what}" "${answer}"; fi
 }
 UI_G="${UI}.get('guide')"
 UI_H="${UI}.get('hello')"
