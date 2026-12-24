@@ -4800,6 +4800,11 @@ done
 [[ ! -u /usr/libexec/dbus-1/dbus-daemon-launch-helper ]]
 [[ "$(systemctl is-enabled dbus-daemon.service)" == disabled && "$(systemctl is-enabled dbus-broker.service)" == enabled ]]
 [[ "$(systemctl --global is-enabled dbus-daemon.service)" == disabled && "$(systemctl --global is-enabled dbus-broker.service)" == enabled ]]
+# The first-run setup's name is the account GDM makes for it and no other's (17-cleanup.sh); its group is there
+[[ "$(cat /usr/lib/passwd /etc/passwd | grep -c '^gnome-initial-setup:')" == 0 ]]
+[[ "$(cat /usr/lib/sysusers.d/*.conf | grep -c '^u!\? *gnome-initial-setup ')" == 0 ]]
+getent group gnome-initial-setup
+[[ "$(cat /usr/lib/tmpfiles.d/*.conf | grep -cE '^[^#]* 0?[0-7]{3} gnome-initial-setup ')" == 0 ]]
 # Input Remapper's bus name is root's, and only root and wheel may send to it (08-hardening.sh)
 INPUT_REMAPPER_BUS=/usr/share/dbus-1/system.d/inputremapper.Control.conf
 [[ "$(sed -n '/<policy context="default">/,/<\/policy>/p' "${INPUT_REMAPPER_BUS}" | grep -c '<allow')" == 0 ]]

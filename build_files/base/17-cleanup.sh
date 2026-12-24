@@ -182,6 +182,16 @@ systemctl enable rpm-ostree-countme.timer
 # 0.3-0.6 s for it on every boot and udev 2.3 s after an update. Masked, not disabled, so an upgraded machine's /etc
 # wants symlink cannot start it; `systemctl unmask --now systemd-nsresourced.socket` (root) brings it back.
 systemctl mask systemd-nsresourced.socket
+# GNOME's first-run setup runs as an account GDM makes for it, gnome-initial-setup (numbered from 60578, GDM 49 and later).
+# Fedora's package makes a fixed account of the same name as well, and the files answer before GDM does: on a machine with no
+# account yet, the session ran as the fixed one with the other's /run/user folder and ended, or crashed once dbus-daemon was in
+# the image, and the setup only came up at GDM's second try, as gnome-initial-setup-2. So the name is GDM's alone here. The group
+# stays: GDM puts its account in it, and polkit's rule for the setup asks for it.
+if grep -qs '^u gnome-initial-setup ' /usr/lib/sysusers.d/gnome-initial-setup.conf; then
+    echo 'g gnome-initial-setup -' >/usr/lib/sysusers.d/gnome-initial-setup.conf
+    sed -i '/^gnome-initial-setup:/d' /usr/lib/passwd /etc/passwd /etc/shadow
+    sed -i 's|^\(d /var/lib/gnome-initial-setup 0755\) gnome-initial-setup |\1 root |' /usr/lib/tmpfiles.d/gnome-initial-setup.conf
+fi
 # TuneD's bootloader plugin, which only a profile with a [bootloader] section uses (none of the image's): at every
 # start it ran `rpm-ostree status` (starting rpm-ostreed) and `bootc loader-entries set-options-for-source`, which
 # remounts /boot read-write and runs a chcon SELinux refuses tuned (starting setroubleshootd): ~1 s of tuned's start
