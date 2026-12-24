@@ -462,7 +462,7 @@ EOF
         atspi click "System" >/dev/null 2>&1
         atspi wait 30 "Free space" >/dev/null 2>&1
         atspi click "Free space" >/dev/null 2>&1
-        if wait_for 60 pgrep -u "${TEST_USER}" -f "amethystora-in-terminal ame system clean"; then
+        if wait_for 60 pgrep -u "${TEST_USER}" -f "amethystora-in-terminal (env AMETHYSTORA_BY=control )?ame system clean"; then
             ok "Free space… opens ame system clean in a terminal"
         else
             not_ok "Free space… opened no terminal" "$(pgrep -a -u "${TEST_USER}" | tail -n 15)"
@@ -477,7 +477,7 @@ EOF
         check "the terminal has the focus, not Control" wait_for 20 window_inactive
         rm -f "${CONFIG}/no-greeting"
         # The terminal closed as a person closes it: its window, with what runs in it
-        pkill -u "${TEST_USER}" -f "amethystora-in-terminal ame system clean"
+        pkill -u "${TEST_USER}" -f "amethystora-in-terminal (env AMETHYSTORA_BY=control )?ame system clean"
         pkill -u "${TEST_USER}" -x kitty
         if wait_for 30 window_active; then
             ok "the window has the focus back once the terminal closes"
