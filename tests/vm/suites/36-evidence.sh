@@ -37,7 +37,11 @@ DX=false
 [[ -x /usr/libexec/amethystora-erase ]] && DX=true
 
 if [[ "${SUITE_PHASE}" == 1 ]]; then
-    same "known vulnerabilities are not checked as shipped" "$("${CONFIG}" ADVISORIES)" off
+    # Off as shipped is for 00-boot.sh to say: a suite before this one (30, 35) may have left the thorough profile on
+    "${CONFIG}" --is ADVISORIES off || "${CONFIG}" set ADVISORIES off
+    rm -rf /var/lib/amethystora/advisories
+    systemctl try-restart amethystora-advisories.timer
+    same "known vulnerabilities are not checked while off" "$("${CONFIG}" ADVISORIES)" off
     same "the report says so" "$(record advisories)" '"info"'
     check "the units are sound" systemd-analyze verify /usr/lib/systemd/system/amethystora-advisories.{service,timer}
     systemctl start amethystora-advisories.service

@@ -23,8 +23,8 @@ check "the image's own kernel module loads under Secure Boot (v4l2loopback)" mod
 # watched until the owner turns them on. 39-old-audit-rules.sh, 32-sensor-parity.sh and 30-detection.sh turn the
 # audit log on and check the rules and the sensor at boot.
 check "the watcher, the audit log, the virus scanner and the settings audit ship off" sh -c \
-    '[ "$(/usr/libexec/amethystora-security-config --all | grep -E "^(WATCHER|AUDIT_LOG|VIRUS_SCAN|SETTINGS_AUDIT)=" | sort | paste -sd " ")" = \
-        "AUDIT_LOG=off SETTINGS_AUDIT=off VIRUS_SCAN=off WATCHER=off" ]'
+    '[ "$(/usr/libexec/amethystora-security-config --all | grep -E "^(WATCHER|AUDIT_LOG|VIRUS_SCAN|SETTINGS_AUDIT|ADVISORIES)=" | sort | paste -sd " ")" = \
+        "ADVISORIES=off AUDIT_LOG=off SETTINGS_AUDIT=off VIRUS_SCAN=off WATCHER=off" ]'
 for unit in auditd.service amethystora-audit-rules.service amethystora-sensor.service; do
     check "${unit} was skipped at boot by its ExecCondition=" sh -c \
         "[ \"\$(systemctl show -P ActiveState ${unit}) \$(systemctl show -P Result ${unit})\" = 'inactive exec-condition' ]"

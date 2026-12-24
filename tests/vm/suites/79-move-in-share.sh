@@ -38,7 +38,8 @@ FIREWALL=false
 firewall-cmd --state >/dev/null 2>&1 && FIREWALL=true
 $FIREWALL || skip "the firewall is not running in this VM: the rules are left out of every check"
 
-install -d -m 0755 "${WORK}"
+# The account's own: driver.py, which runs as it, writes there what it saw
+install -d -m 0755 -o "${TEST_USER}" -g "${TEST_USER}" "${WORK}"
 ENDED=false
 # The account's session back, and the login keyring unlocked as the lab does it once a boot (lib.sh): a session that ended leaves the marker
 # of the unlocking behind with a new, locked keyring, and the first Flatpak of a later suite would bring up GNOME's unlock dialog
