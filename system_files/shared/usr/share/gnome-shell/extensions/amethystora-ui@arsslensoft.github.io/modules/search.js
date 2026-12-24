@@ -482,10 +482,13 @@ export class Search {
         // A result was opened from the box (or from its menu, or by its Ctrl key): the box is gone at once, so that
         // the app appears without it, and no overview comes. Anything else that wants the overview gets it, without
         // the box, which gives the search back as the overview starts to show. The search itself is given back only
-        // once the result has finished, since giving it back empties the results.
+        // once the result has finished, since giving it back empties the results. Enter on a window may have moved the
+        // keyboard to that window already: the key then belongs to the stage, and is the box's all the same.
         const source = event ? global.stage.get_event_actor(event) : null;
-        const fromBox = this._activating || (source !== null && this._box.contains(source) &&
-            (isKey ? OPENING_KEYS.includes(event.get_key_symbol()) : POINTER_EVENTS.includes(event.type())));
+        const inBox = source !== null && this._box.contains(source);
+        const fromBox = this._activating || (isKey
+            ? OPENING_KEYS.includes(event.get_key_symbol()) && (inBox || source === null || source === global.stage)
+            : inBox && POINTER_EVENTS.includes(event.type()));
         this._close('quick');
         return toggling && fromBox;
     }
