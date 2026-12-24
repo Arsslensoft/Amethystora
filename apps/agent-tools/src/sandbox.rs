@@ -1005,7 +1005,6 @@ pub fn recipe(table: &Table, request: &Request) -> Result<Recipe, String> {
     }
 
     let project = request.project.as_ref().ok_or("a sandbox needs a project")?;
-    closed::git_is_its_own(project, home)?;
     let plain = |path: &Path| plain_in(project, path);
     let runtime = format!("/run/user/{}", request.uid);
     let tmp = request.run.join("tmp");

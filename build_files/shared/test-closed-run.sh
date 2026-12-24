@@ -92,6 +92,9 @@ mv "${P}/.git" "${H}/git-moved"
 echo "gitdir: ${H}" >"${P}/.git"
 out="$(held -- cat "${H}/.ssh/id_ed25519" 2>&1 || true)"
 [[ "${out}" != *SECRETKEY* ]] || fail "a key was read through a .git file"
+# Started in it, the run stops and says so: in an empty folder instead, the command would find nothing and not know why
+! out="$(cd "${P}" && "${RUN}" --quiet -- true 2>&1)" || fail "a run was started in a folder whose .git names the home"
+[[ "${out}" == *".git names"* ]] || fail "the run does not say what is wrong with the .git: ${out}"
 rm "${P}/.git"
 mv "${H}/git-moved" "${P}/.git"
 

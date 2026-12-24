@@ -274,48 +274,6 @@ impl Options {
 
 // --- What may not happen -------------------------------------------------------------------------------------------------
 
-/// Where a repository's folder is when it is not the project's own: only where git made it for this project. A .git file
-/// or a commondir is a file in the folder, which whoever made the folder chose: taken at its word, it names the home,
-/// which would then be bound over the hiding (a zip or a tarball can carry one; a clone cannot).
-pub fn git_is_its_own(project: &Project, home: &Path) -> Result<(), String> {
-    let (Some(git), Some(common)) = (&project.git, &project.common) else { return Ok(()) };
-    let refuse = |what: &Path| {
-        Err(format!(
-            "{}: its .git says its repository is {}, which git did not make for it, so nothing starts",
-            project.top.display(),
-            what.display()
-        ))
-    };
-    if git.starts_with(&project.top) {
-        return if common.starts_with(&project.top) { Ok(()) } else { refuse(common) };
-    }
-    if home.starts_with(git) || home.starts_with(common) {
-        return refuse(common);
-    }
-    let dot_git = project.top.join(".git");
-    // A linked worktree: its folder is COMMON/worktrees/NAME and says where its .git file is
-    let points_back = std::fs::read_to_string(git.join("gitdir"))
-        .ok()
-        .and_then(|text| std::fs::canonicalize(text.trim()).ok())
-        .is_some_and(|back| back == dot_git);
-    if points_back && git.parent() == Some(common.join("worktrees").as_path()) && common.join("HEAD").is_file() {
-        return Ok(());
-    }
-    // A submodule: its repository says where its files are
-    if git == common {
-        let config = std::fs::read_to_string(git.join("config")).unwrap_or_default();
-        let names_us = config
-            .lines()
-            .filter_map(|line| line.trim().split_once('='))
-            .filter(|(key, _)| key.trim().eq_ignore_ascii_case("worktree"))
-            .any(|(_, value)| std::fs::canonicalize(git.join(value.trim().trim_matches('"'))).is_ok_and(|work| work == project.top));
-        if names_us {
-            return Ok(());
-        }
-    }
-    refuse(git)
-}
-
 /// Every path the recipe mounts or makes inside the project (and its repository) stays inside it once links are followed
 fn no_way_out(recipe: &Recipe, project: &Project) -> Result<(), String> {
     let roots: Vec<&PathBuf> = std::iter::once(&project.top).chain(project.git.iter()).chain(project.common.iter()).collect();
@@ -373,6 +331,16 @@ fn project_at(dir: &Path, home: &Path, tries: &Path) -> Result<Project, String> 
         return Ok(Project { top: dir, common: git.clone(), git });
     }
     project_of(&dir, home)
+}
+
+/// The project a run is started in, or None where there is none (the home, /tmp). One whose .git names a repository that is not
+/// its own (project_of) is an error: run in an empty folder instead, the command would find nothing and say nothing of why
+fn project_here(cwd: &Path, home: &Path, tries: &Path) -> Result<Option<Project>, String> {
+    match project_at(cwd, home, tries) {
+        Ok(project) => Ok(Some(project)),
+        Err(why) if top_of(cwd, home).is_ok_and(|(_, repository)| repository) => Err(why),
+        Err(_) => Ok(None),
+    }
 }
 
 /// Where the outputs may not be: anywhere the command can write, which would let it edit what is said of it
@@ -1014,13 +982,11 @@ fn launch_of(options: &Options) -> Result<(Launch, Option<PathBuf>), String> {
     let (project, scratch) = match &options.project {
         _ if options.empty => empty()?,
         Some(dir) => (project_at(dir, &home, &tries)?, None),
-        None => match project_at(&cwd, &home, &tries) {
-            Ok(project) => (project, None),
-            // No project here (the home, /tmp)
-            Err(_) => empty()?,
+        None => match project_here(&cwd, &home, &tries)? {
+            Some(project) => (project, None),
+            None => empty()?,
         },
     };
-    git_is_its_own(&project, &home)?;
     // It starts where the person is, where that is in the project or (in an open home) a folder it can see
     let visible = cwd.starts_with(&project.top) || (options.home_open && !cwd.starts_with("/tmp") && !cwd.starts_with("/var/tmp") && !cwd.starts_with("/run"));
     let dir = if visible { cwd } else { project.top.clone() };

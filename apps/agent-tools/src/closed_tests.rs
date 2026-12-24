@@ -173,8 +173,7 @@ fn what_the_tools_record_is_hidden_even_before_it_is_there() {
 #[test]
 fn a_git_folder_elsewhere_is_taken_only_when_git_made_it() {
     let home = temp("git");
-    // As a run asks: what the folder's repository is (which refuses some of these itself), then whether git made it for the folder
-    let starts = |top: &str| project_of(&home.join(top), &home).and_then(|project| git_is_its_own(&project, &home));
+    let starts = |top: &str| project_here(&home.join(top), &home, &home.join("no-tries")).map(|project| project.is_some());
     // A commondir that names the home
     put(home.join("code/zip/.git/commondir"), &home.display().to_string());
     assert!(starts("code/zip").is_err());
@@ -196,17 +195,18 @@ fn a_git_folder_elsewhere_is_taken_only_when_git_made_it() {
     put(home.join("code/wt/.git"), &format!("gitdir: {}\n", home.join("code/site/.git/worktrees/wt").display()));
     assert!(starts("code/wt").is_err(), "no way back yet");
     put(home.join("code/site/.git/worktrees/wt/gitdir"), &format!("{}\n", home.join("code/wt/.git").display()));
-    assert_eq!(starts("code/wt"), Ok(()));
+    assert_eq!(starts("code/wt"), Ok(true));
     // A real submodule's repository says where its files are
     put(home.join("code/site/vendor/lib/.git"), "gitdir: ../../.git/modules/lib\n");
     put(home.join("code/site/.git/modules/lib/config"), "[core]\n\tworktree = ../../../vendor/lib\n");
-    assert_eq!(starts("code/site/vendor/lib"), Ok(()));
-    assert_eq!(starts("code/site"), Ok(()));
-    // The check by itself, for what the first look refuses already
-    let elsewhere = |git: &str, common: &str| Project { top: home.join("code/zip"), git: Some(home.join(git)), common: Some(home.join(common)) };
-    assert!(git_is_its_own(&elsewhere("code/zip/.git", ""), &home).is_err(), "a commondir that names the home");
-    assert!(git_is_its_own(&elsewhere("code/zip/.git", "other/.git"), &home).is_err(), "a commondir into another folder");
-    assert!(git_is_its_own(&elsewhere("", ""), &home).is_err(), "a .git file that names the home");
+    assert_eq!(starts("code/site/vendor/lib"), Ok(true));
+    assert_eq!(starts("code/site"), Ok(true));
+    // With a sparse checkout, git keeps where the files are beside the settings
+    put(home.join("code/site/.git/modules/lib/config"), "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tworktreeConfig = true\n");
+    put(home.join("code/site/.git/modules/lib/config.worktree"), "[core]\n\tworktree = ../../../vendor/lib\n");
+    assert_eq!(starts("code/site/vendor/lib"), Ok(true));
+    // Where there is no project, the run has an empty folder of its own
+    assert_eq!(project_here(&home, &home, &home.join("no-tries")).map(|project| project.is_none()), Ok(true));
     std::fs::remove_dir_all(&home).unwrap();
 }
 

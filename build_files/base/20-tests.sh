@@ -4886,7 +4886,7 @@ test -x /usr/libexec/amethystora-known-hosts-check
 test -x /usr/libexec/amethystora-adapter-hold
 test -x /usr/lib/amethystora/net-guard/verbs/hold-release
 test -L /etc/systemd/system/graphical.target.wants/amethystora-adapter-hold-arm.service
-grep -qx "    \['adapters', Adapters\]," "${UI_EXTENSION}/extension.js"
+grep -qx "    \['adapters', 'Adapters'\]," "${UI_EXTENSION}/extension.js"
 NODE_CMD="${NODE[*]}" bash /ctx/build_files/shared/test-adapter-hold.sh
 bash /ctx/build_files/shared/test-known-hosts.sh
 # What the machine sends by itself (ame security sends): every name in the helper's SENDS table is a switch it knows,
@@ -6185,7 +6185,7 @@ grep -q "^ask-before-connect " /usr/share/amethystora/just/security.just
 bash /ctx/build_files/shared/test-outbound.sh
 # The shell's part: nothing waits in the shell's thread, and no name from the network is read as markup
 [[ -z "$(grep -nE '[a-z0-9]_sync\(|file_get_contents|file_test|query_exists|wait_check\(|use_markup = true' /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/outbound.js)" ]]
-grep -qx "    \['outbound', Outbound\]," /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/extension.js
+grep -qx "    \['outbound', 'Outbound'\]," /usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/extension.js
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-outbound-model.mjs
 for dir in "lib/suricata 2770" "log/suricata 0750"; do
     grep -q "^d /var/${dir} suricata suricata " /usr/lib/tmpfiles.d/amethystora-security.conf

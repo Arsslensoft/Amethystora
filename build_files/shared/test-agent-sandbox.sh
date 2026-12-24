@@ -110,7 +110,8 @@ command="$(jq -r .command <<<"${shown}")"
 if [[ "$("${TOOLS}" closed 2>&1 || true)" == *"closed run|"* ]]; then
     mkdir -p "${H}/code/borrowed"
     echo "gitdir: ${H}" >"${H}/code/borrowed/.git"
-    jq -e '.refused | contains("git did not make")' <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/borrowed" --sandbox closed --json)" >/dev/null ||
+    jq -e --arg home "${H}" '((.error // .refused) | type == "string" and contains($home + " as this folder")) and (has("command") or has("writable") | not)' \
+        <<<"$("${TOOLS}" sandbox show --agent claude --dir "${H}/code/borrowed" --sandbox closed --json)" >/dev/null ||
         fail "a .git that names the home was taken"
     rm -rf "${H}/code/borrowed"
 fi
