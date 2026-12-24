@@ -123,7 +123,7 @@ trap cleanup EXIT
 
 # --- 1: the modules and their keys --------------------------------------------------------------------------------
 same "1 the audio module's keys" "$(gs list-keys "${AUDIO}" | sort | paste -sd ' ')" \
-    "clear-voice pause-on-unplug presets sound-presets"
+    "calls-to-headset clear-voice pause-on-unplug presets sound-presets"
 same "1 pausing on, clear voice and presets off" \
     "$(gs get "${AUDIO}" pause-on-unplug) $(gs get "${AUDIO}" clear-voice) $(gs get "${AUDIO}" sound-presets)" "true false false"
 same "1 the brightness module's one key, off" "$(gs get "${BRIGHT}" external-screens)" false
