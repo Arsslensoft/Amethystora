@@ -92,7 +92,10 @@ systemctl cat uupd.service | grep -qx "Wants=network-online.target"
 test ! -e /etc/systemd/system/timers.target.wants/dnf-makecache.timer
 # ...and tells the sessions already there about the apps it put in, which flatpak run as root cannot: the
 # ones that start over D-Bus did not open until the next login (25-every-app.sh on a new machine)
-grep -q "flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses" /usr/lib/systemd/system/flatpak-preinstall.service
+grep -qx "ExecStart=/usr/libexec/amethystora-flatpak-preinstall" /usr/lib/systemd/system/flatpak-preinstall.service
+grep -q "^ExecStartPost=" /usr/lib/systemd/system/flatpak-preinstall.service && false
+test -x /usr/libexec/amethystora-flatpak-preinstall
+grep -q 'exec .*/usr/libexec/amethystora-reload-session-buses' /usr/libexec/amethystora-flatpak-preinstall
 test -x /usr/libexec/amethystora-reload-session-buses
 test -x /usr/libexec/amethystora-boot-stamp
 test -x /usr/lib/NetworkManager/dispatcher.d/90-amethystora-flatpak-preinstall

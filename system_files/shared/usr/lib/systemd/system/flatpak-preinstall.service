@@ -13,10 +13,9 @@ StartLimitIntervalSec=0
 [Service]
 # Not oneshot: the boot neither waits for the download nor, offline, for the retries
 Type=exec
-# Skip immediately when the current preinstall.d lists were already applied; once new apps are installed,
-# every session's D-Bus reads their services, or D-Bus-activated apps would not open until the next login.
-ExecStart=/usr/bin/bash -c '/usr/libexec/amethystora-boot-stamp check flatpak-preinstall || exit 0; /usr/bin/flatpak preinstall -y && exec /usr/libexec/amethystora-reload-session-buses'
-ExecStartPost=-/usr/libexec/amethystora-boot-stamp stamp flatpak-preinstall
+# Ends at once when the current preinstall.d lists were already applied, and fails, to be tried again, while Flathub does not
+# answer. It records what it did itself: an ExecStartPost= runs as the download starts, not once it is done
+ExecStart=/usr/libexec/amethystora-flatpak-preinstall
 RemainAfterExit=true
 Restart=on-failure
 RestartSec=30
