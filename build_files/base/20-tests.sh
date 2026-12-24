@@ -2924,7 +2924,10 @@ done
 cmp -s <(sed 1d /usr/share/icons/hicolor/scalable/apps/amethystora-logo.svg) <(sed 1d /ctx/apps/common/assets/gem.svg)
 # The crates' own tests that compare the apps with this repository's files (the themes, the justfiles, the plugins, the PAM
 # files): Amethystora-Apps runs them against the commit it names, and the layer brings them to be run on this one's
-/apps-stage/contract/run.sh /ctx/system_files/shared
+# (with a home of their own, which leaves nothing in the image; not under /tmp or /var/tmp, which a sandbox replaces and so its test refuses)
+contract_home="$(mktemp -d -p /var/lib)"
+HOME="${contract_home}" /apps-stage/contract/run.sh /ctx/system_files/shared
+rm -rf "${contract_home}"
 # The Chromium profiles the Electron windows left in each account's ~/.config go at its next login
 test -x /usr/share/amethystora/user-setup.hooks.d/20-retire-electron-profiles.sh
 # The file-watch sensor (plans/done/PLAN-audit-cost.md): a binary of its own, built by the apps stage; the

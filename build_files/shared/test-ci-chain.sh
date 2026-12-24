@@ -25,13 +25,14 @@ grep -qF 'LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"' layers/lib.sh || fa
 
 # The apps the same: by the pinned digest, which Amethystora-Apps' key signed for them, before anything is pulled
 verified="$(grep -nF 'cosign verify --key keys/amethystora-apps-cosign.pub -a "org.amethystora.layer=${name}:${follow}"' layers/lib.sh | cut -d: -f1)"
-pulled="$(grep -nF 'layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}"' layers/lib.sh | cut -d: -f1)"
+pulled="$(grep -nF 'layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}" keys/amethystora-apps-cosign.pub' layers/lib.sh | cut -d: -f1)"
 [[ "${verified}" =~ ^[0-9]+$ && "${pulled}" =~ ^[0-9]+$ && "${verified}" -lt "${pulled}" ]] ||
     fail "layers/lib.sh must verify the apps layer against Amethystora-Apps' key and the layer's own name, then pull it by digest"
+grep -qF 'layer_pull "$@" keys/amethystora-layers-cosign.pub' layers/lib.sh || fail "layers/lib.sh must pull the set's layers under Amethystora-Layers' key"
 [[ "$(grep -c 'PODMAN} pull' layers/lib.sh)" == 1 ]] || fail "layers/lib.sh pulls in one place, layer_pull, by digest"
 # Nothing of the apps is built here, and the image tests what the layer brings of them against this repository's files
 ! git ls-files --error-unmatch apps >/dev/null 2>&1 || fail "the apps' code belongs to Amethystora-Apps"
-grep -qx '/apps-stage/contract/run.sh /ctx/system_files/shared' build_files/base/20-tests.sh ||
+grep -qx 'HOME="${contract_home}" /apps-stage/contract/run.sh /ctx/system_files/shared' build_files/base/20-tests.sh ||
     fail "20-tests.sh must run the apps' own tests against this repository's files"
 
 # What's new comes from a digest cosign accepted

@@ -32,12 +32,26 @@ layer_use() {
     LAYERS_USED+=("$1 $2")
 }
 
-# layer_pull NAME TAG DIGEST - a layer by its digest, which a signature checked before this covers, with TAG as a name a
-# person can read, by which layers_untag_old finds the older ones
+# layer_pull NAME TAG DIGEST KEY - a layer by its digest, which a signature checked before this covers, with TAG as a name a
+# person can read, by which layers_untag_old finds the older ones. Amethystora's own policy takes nothing from
+# ghcr.io/arsslensoft but what the image's key signed, and the layers have their repositories' keys: on a machine with that
+# policy the pull is held to KEY by one of its own, as strict and for this layer alone
 layer_pull() {
-    local name="$1" tag="$2" digest="$3"
+    local name="$1" tag="$2" digest="$3" key="$4" policy="" pulled=0
+    local -a with=()
     LAYER_REF="ghcr.io/arsslensoft/${name}@${digest}"
-    ${PODMAN} image exists "${LAYER_REF}" || ${PODMAN} pull --retry 3 "${LAYER_REF}" >&2 || return 1
+    if ! ${PODMAN} image exists "${LAYER_REF}"; then
+        if jq -e '.transports.docker["ghcr.io/arsslensoft"]' "${LAYERS_POLICY:-/etc/containers/policy.json}" >/dev/null 2>&1; then
+            policy="$(mktemp)" || return 1
+            jq -n --arg image "ghcr.io/arsslensoft/${name}" --arg key "$(realpath "${key}")" '{default: [{type: "reject"}],
+                transports: {docker: {($image): [{type: "sigstoreSigned", keyPath: $key,
+                    signedIdentity: {type: "matchRepository"}}]}}}' >"${policy}"
+            with=(--signature-policy "${policy}")
+        fi
+        ${PODMAN} pull "${with[@]}" --retry 3 "${LAYER_REF}" >&2 || pulled=1
+        [[ -z "${policy}" ]] || rm -f "${policy}"
+        ((pulled == 0)) || return 1
+    fi
     ${PODMAN} tag "${LAYER_REF}" "localhost/${name}:${tag}" || return 1
     layer_use "${name}" "${tag}"
 }
@@ -71,7 +85,7 @@ layers_apps() {
         echo "ghcr.io/arsslensoft/${name}@${pinned} does not carry Amethystora-Apps' signature for ${name}:${follow}" >&2
         return 1
     fi
-    layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}" || return 1
+    layer_pull "${name}" "${follow}-${pinned:7:12}" "${pinned}" keys/amethystora-apps-cosign.pub || return 1
     APPS_REF="${LAYER_REF}"
 }
 
@@ -124,7 +138,7 @@ set_layer() {
         ${PODMAN} image exists "${LAYER_REF}" || { echo "${LAYER_REF} is not here: build it in Amethystora-Layers" >&2; return 1; }
         return 0
     fi
-    layer_pull "$@"
+    layer_pull "$@" keys/amethystora-layers-cosign.pub
 }
 
 ASSETS_REF=""
