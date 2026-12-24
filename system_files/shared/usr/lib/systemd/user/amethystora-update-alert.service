@@ -1,10 +1,15 @@
 [Unit]
 Description=Say when the machine started an older version than its default one, or firmware updates wait
 After=graphical-session.target
+# The login screen is a graphical session too, with nobody there to tell
+ConditionEnvironment=XDG_SESSION_CLASS=user
 
 [Service]
 # Not a oneshot: it waits for the notification to be answered, and opens System Updates when it is
 Type=simple
+# Not for the login screen's account, or first-run setup's (as amethystora-user-setup.service says): no person is signed in
+# there to tell (audit 2026-12-23, L-2)
+ExecCondition=/usr/bin/sh -c 'case "$$1" in gnome-initial-setup|gnome-initial-setup-*|gdm|gdm-greeter|gdm-greeter-*) exit 1;; esac' sh %u
 ExecStart=/usr/libexec/amethystora-update-alert
 
 [Install]

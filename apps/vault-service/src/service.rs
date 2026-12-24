@@ -165,6 +165,11 @@ pub struct Service {
     closes_of_all: u64,
     /// Which accounts closed since the server last looked (None: everyone), so that it takes back what it was asking them
     closed: Vec<Option<u32>>,
+    /// Which accounts locked their screen and kept their vault open since the server last looked: what it was asking them is
+    /// taken back all the same
+    locked: Vec<u32>,
+    /// How often each account did that: a vault still being opened then stays closed, as nothing opens behind the lock screen
+    locks: HashMap<u32, u64>,
     /// Sync with a Kemlock Server: when each account's next run is due, and the runs waiting for a thread
     pub sync: crate::sync::Hub,
     /// The open vaults' sites, for `lookalike`
@@ -178,7 +183,7 @@ fn no_secret<T>(_: T) -> Next {
 impl Service {
     pub fn new(config: Config, chip: Arc<dyn Chip>, outside: Box<dyn Outside>) -> Service {
         vaults::sweep_forgotten(&config.state);
-        Service { config, chip, outside, sessions: HashMap::new(), drafts: HashMap::new(), staged: HashMap::new(), staging: HashMap::new(), staged_life: STAGED_LIFE, made: HashMap::new(), closes: HashMap::new(), closes_of_all: 0, closed: Vec::new(), sync: crate::sync::Hub::default(), lookalike: Default::default() }
+        Service { config, chip, outside, sessions: HashMap::new(), drafts: HashMap::new(), staged: HashMap::new(), staging: HashMap::new(), staged_life: STAGED_LIFE, made: HashMap::new(), closes: HashMap::new(), closes_of_all: 0, closed: Vec::new(), locked: Vec::new(), locks: HashMap::new(), sync: crate::sync::Hub::default(), lookalike: Default::default() }
     }
 
     /// Whether the account is served at all: it has a login session, or it has none and lingers. The second is served the
@@ -200,6 +205,12 @@ impl Service {
     /// Who closed since the last call: the server takes back the prompts it has up for them
     pub fn take_closed(&mut self) -> Vec<Option<u32>> {
         std::mem::take(&mut self.closed)
+    }
+
+    /// Who locked the screen with a vault that stays open since the last call: the server takes back the prompts it has up
+    /// for them too
+    pub fn take_locked(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.locked)
     }
 
     /// The person is using the vault: only what succeeded counts, so that asking for what is not there, or being refused, never
@@ -278,9 +289,14 @@ impl Service {
     /// What the outside said. An approval's answer is the server's to route.
     pub fn event(&mut self, event: &Event) {
         match event {
-            // Unless the person chose to keep it open behind the lock screen; sleeping and leaving still close it
+            // Unless the person chose to keep it open behind the lock screen; sleeping and leaving still close it. What is
+            // being asked of them is taken back either way (audit 2026-12-23, V-1): a prompt left up would sit over the lock
+            // screen with its item's name in it, and a yes given there, by a touch meant to unlock, is not the person's answer
             Event::Locked(uid) => {
-                if !self.open_when_locked(*uid) {
+                if self.open_when_locked(*uid) {
+                    self.locked.push(*uid);
+                    *self.locks.entry(*uid).or_default() += 1;
+                } else {
                     self.close(*uid);
                 }
             }
@@ -302,6 +318,12 @@ impl Service {
 
     pub fn closes_so_far(&self, uid: u32) -> u64 {
         self.closes_of_all + self.closes.get(&uid).copied().unwrap_or(0)
+    }
+
+    /// `closes_so_far`, and the locks that left a vault open: what an opening compares, so that a second vault whose key was
+    /// still being worked out when the screen locked does not open behind it beside the one that stays open
+    fn stops_so_far(&self, uid: u32) -> u64 {
+        self.closes_so_far(uid) + self.locks.get(&uid).copied().unwrap_or(0)
     }
 
     pub(crate) fn account(&self, uid: u32) -> Result<Account, Refusal> {
@@ -637,7 +659,7 @@ impl Service {
             Ok(account) => account,
             Err(why) => return Next::refuse(why),
         };
-        let closes = self.closes_so_far(uid);
+        let closes = self.stops_so_far(uid);
         match method {
             Method::Password => {
                 let Some(secret) = secret else { return Next::refuse(Refusal::BadRequest) };
@@ -703,7 +725,7 @@ impl Service {
                 let Some((vault, slot)) = found else { return Next::refuse(Refusal::Refused) };
                 let release = move |service: &mut Service| {
                     let chip = service.chip.clone();
-                    let closes = service.closes_so_far(uid);
+                    let closes = service.stops_so_far(uid);
                     Next::work(
                         move || slot.open_on_chip(chip.as_ref()),
                         move |service, peer, key: Result<Key, seal::Unopened>| match key {
@@ -751,7 +773,7 @@ impl Service {
     /// Opens what a slot gave. Nothing opens if the screen locked or the machine slept while it was being worked out, or if
     /// nothing would say when to close it.
     fn open_found(&mut self, uid: u32, found: Vec<(String, Key)>, closes: u64) -> Next {
-        if closes != self.closes_so_far(uid) {
+        if closes != self.stops_so_far(uid) {
             return Next::refuse(Refusal::Closed);
         }
         let account = match self.account(uid) {
@@ -1002,6 +1024,11 @@ impl Service {
         if minutes > account.file.idle_minutes {
             return Next::approve(Action::Open, say::IDLE_LONGER, "", move |service, peer| service.apply_idle(peer.uid, minutes));
         }
+        // What it already is: nothing changes and nobody was asked, so it is no use of the vault either, or a program that says
+        // the same minutes again and again would keep it open (review of the audit of 2026-12-23, V-3)
+        if minutes == account.file.idle_minutes {
+            return Next::ok();
+        }
         self.apply_idle(uid, minutes)
     }
 
@@ -1015,9 +1042,10 @@ impl Service {
             return Next::trouble(trouble);
         }
         if let Some(session) = self.sessions.get_mut(&uid) {
-            session.idle = Duration::from_secs(u64::from(minutes) * 60);
+            let idle = Duration::from_secs(u64::from(minutes) * 60);
+            session.last_use = counted_from(session.last_use, session.idle, idle, Instant::now());
+            session.idle = idle;
         }
-        self.touch(uid);
         Next::ok()
     }
 
@@ -1055,11 +1083,10 @@ impl Service {
             Err(why) => return Next::refuse(why),
         };
         store.meta.name = name;
+        // Not the person's use: a name is changed with no question, as often as a program likes, and reads no secret (review of
+        // the audit of 2026-12-23, V-3)
         match store.write_meta() {
-            Ok(()) => {
-                self.touch(uid);
-                Next::ok()
-            }
+            Ok(()) => Next::ok(),
             Err(trouble) => Next::trouble(trouble),
         }
     }
@@ -1394,7 +1421,11 @@ impl Service {
             let extra = value.to_string().len() + name.len() + meta.to_string().len();
             match service.write_in(uid, target, kind, id, extra, |store| store.put(kind, id, name, meta, setting, value)) {
                 Ok(entry) => {
-                    service.touch(uid);
+                    // A logo asks nobody and holds no secret: setting or reading one is no more the person's use than reading the
+                    // list is, so that no program keeps a vault from closing with one (audit 2026-12-23, V-3)
+                    if !logo {
+                        service.touch(uid);
+                    }
                     Next::Answer(json!({"ok": true, "kind": entry.kind, "id": entry.id, "vault": target}))
                 }
                 Err(trouble) => Next::trouble(trouble),
@@ -1429,7 +1460,10 @@ impl Service {
         self.with_approval(uid, &kind_there, &id_there, Action::Use, say::USE_ITEM, false, move |service, vault| match service.store_of(uid, vault) {
             Ok(store) => match store.get(&kind, &id) {
                 Ok(value) => {
-                    service.touch(uid);
+                    // Not for a logo, as in `put`
+                    if kind != protocol::KIND_LOGO {
+                        service.touch(uid);
+                    }
                     if kind == KIND_PASSWORD {
                         return Next::Answer(json!({"ok": true, "kind": kind, "id": id, "vault": vault, "value": value, "copy": "secret"}));
                     }
@@ -1547,4 +1581,38 @@ fn logo_shaped(name: &str, meta: &Value, value: &Value) -> bool {
         _ => false,
     };
     host && picture
+}
+
+/// From when a new idle time counts. More minutes were asked for and count from now. Fewer were not, so they may bring the close
+/// nearer and never put it off: a program that lowers them by one just before each close would otherwise hold a vault open for
+/// the sum of them (review of the audit of 2026-12-23, V-3)
+fn counted_from(last_use: Instant, before: Duration, idle: Duration, now: Instant) -> Instant {
+    match before.checked_sub(idle) {
+        Some(fewer) => now.min(last_use + fewer),
+        None => now,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fewer_idle_minutes_never_put_the_close_off() {
+        let minutes = |minutes: u64| Duration::from_secs(minutes * 60);
+        let start = Instant::now();
+        // Lowered by one a second before each close, as a program that wants the vault open would: it closes when it was going to
+        let close = start + minutes(15);
+        let (mut last_use, mut idle) = (start, minutes(15));
+        for fewer in (1..15).rev().map(minutes) {
+            last_use = counted_from(last_use, idle, fewer, close - Duration::from_secs(1));
+            idle = fewer;
+            assert_eq!(last_use + idle, close, "{idle:?}");
+        }
+        // Lowered while there is time left: the new minutes, from now
+        let now = start + minutes(2);
+        assert_eq!(counted_from(start, minutes(15), minutes(5), now), now);
+        // Raised, which a person was asked: from now
+        assert_eq!(counted_from(start, minutes(5), minutes(15), now), now);
+    }
 }

@@ -706,9 +706,10 @@ UI_EXTENSION=/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github
 jq -e --arg shell "${GNOME_MAJOR}" '.["shell-version"] | index($shell)' "${UI_EXTENSION}/metadata.json"
 grep -q "'amethystora-ui@arsslensoft.github.io'" /usr/share/glib-2.0/schemas/zz0-amethystora-modifications.gschema.override
 test -s /usr/share/licenses/amethystora-ui@arsslensoft.github.io/LICENSE
-for module in $(grep -oE "from './modules/[a-z]+\.js'" "${UI_EXTENSION}/extension.js" | cut -d / -f 3 | cut -d . -f 1); do
-    test -s "${UI_EXTENSION}/modules/${module}.js"
-done
+# Each module of the list is a file that exports the class named: they are imported by name, when their turn comes
+while read -r module class; do
+    grep -q "^export class ${class}\b" "${UI_EXTENSION}/modules/${module}.js"
+done < <(sed -n "s/^    \['\([a-z]*\)', '\?\([A-Za-z]*\)'\?\],$/\1 \2/p" "${UI_EXTENSION}/extension.js")
 for retired in just-perfection-desktop@just-perfection space-bar@luchrioh tophat@fflewddur.github.io \
     appindicatorsupport@rgcjonas.gmail.com caffeine@patapon.info search-light@icedman.github.com \
     gnome-fuzzy-app-search@gnome-shell-extensions.Czarlie.gitlab.com gradia-integration@alexandervanhee.github.io \
@@ -838,9 +839,11 @@ grep -q 'flatpak' "${UI_EXTENSION}/modules/quick/tv.js" && false
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-your-year.mjs
 # The clipboard history reads a picture's header before it records or decodes it (M20 of the 2026-11-10 audit)
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-clipboard-pictures.mjs
+# The clipboard's text actions run in the compositor: none of their patterns backtracks over a copy (H-2 of the 2026-12-23 audit)
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-clipboard-actions.mjs
 # What the tiling reads back from tiling.json is used only for a schema and key that exist with the type the record is for
 env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-tiling-state.mjs
-# The agent's Ask about this judges a copied or dropped picture with the same check, as a copy of that file (extensions cannot import each other's)
+# The agent's Ask about this judges a copied or dropped picture with the same check: its own copy of the clipboard's file, held to be the same
 cmp "${CLIPBOARD_EXTENSION}/pictures.js" "${UI_EXTENSION}/modules/agent/pictures.js"
 grep -q "pictureFits" "${UI_EXTENSION}/modules/agent/ask.js"
 # Text shortcuts (plans/beyond/spec-phase7.md, part B): off as the image ships, since they look at what is typed, the
@@ -1533,7 +1536,9 @@ bash /ctx/build_files/shared/test-agent-ask-here.sh
 # Several accounts of one agent, and an agent held to its project: the table, the maps, the recipe as it is printed, the
 # hook and the readers (tests/vm/suites/77-agent-sandbox.sh runs the sandbox itself)
 bash /ctx/build_files/shared/test-agent-profiles-hook.sh
-bash /ctx/build_files/shared/test-agent-sandbox.sh
+# The build has its own tool program, so the cases that wait for one in CI (its refusals of a repository named from inside
+# the project, audit 2026-12-23) are not skipped here: with a refusal gone, this fails
+AMETHYSTORA_TEST_OWN_TOOLS=1 bash /ctx/build_files/shared/test-agent-sandbox.sh
 bash /ctx/build_files/shared/test-agent-gitguard.sh
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${QUIT_UI}" | sort | paste -sd ' ')" == "force-quit frozen-dialog frozen-gentle unsaved-shutdown" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${QUIT_UI}" force-quit)" == "['<Super><Control><Shift>Escape']" ]]
@@ -1928,6 +1933,11 @@ grep -qF "AccessDenied" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "NOFOLLOW_SYMLINKS" "${UI_EXTENSION}/modules/tools/share.js"
 grep -qF "from '../lib/cgroup.js'" "${UI_EXTENSION}/modules/dock/launcher.js"
 test -s "${UI_EXTENSION}/modules/lib/caller.js"
+# Every method of every bus object the image's extensions export asks who calls before it does anything (audit
+# 2026-12-23, H-1; test-bus-guards.mjs, which names the objects that ask in a way of their own)...
+env LD_LIBRARY_PATH=/apps-stage/usr/lib64 NODE_ICU_DATA="$(echo /apps-stage/usr/share/node-*/icudata)" /apps-stage/usr/bin/node /ctx/build_files/shared/test-bus-guards.mjs /usr/share/gnome-shell/extensions
+# ...and over a bus, a caller of the account's own is answered and a sandboxed one refused with the method never run
+bash /ctx/build_files/shared/test-bus-callers.sh
 test -s "${UI_EXTENSION}/modules/lib/cgroup.js"
 test -x /usr/bin/amethystora-share
 bash -n /usr/bin/amethystora-share
@@ -2287,7 +2297,7 @@ grep -q "get_cached_property('OnBattery')" "${UI_EXTENSION}/modules/comfort.js"
 grep -q '!this._glass.windowsResting' "${UI_EXTENSION}/modules/glass/windows.js"
 [[ "$(GSETTINGS_BACKEND=memory gsettings range org.gnome.desktop.a11y.interface reduced-motion | xargs)" == \
     "enum no-preference reduce" ]]
-MODULE_ORDER="$(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ')"
+MODULE_ORDER="$(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ')"
 for module in tweaks workspaces dock glass motion windows; do
     [[ " ${MODULE_ORDER} " != *" ${module} "* || " ${MODULE_ORDER%%" ${module}"*} " == *" comfort "* ]] ||
         { echo "comfort does not start before ${module}"; exit 1; }
@@ -2750,6 +2760,8 @@ grep -q "^ExecCondition=/usr/libexec/amethystora-raid present-system$" /usr/lib/
 # id: by position the second entry can be the firmware settings
 test -x /usr/libexec/amethystora-boot-guard
 test ! -e /var/lib/amethystora/boot-guard/on
+# "Restart into the boot menu" is written by the guard, Fedora's script having no writable /boot
+systemctl cat grub2-systemd-integration.service | grep '^ExecStart=' | tail -n 1 | grep -qx 'ExecStart=/usr/libexec/amethystora-boot-guard ask'
 for unit in amethystora-boot-guard amethystora-boot-guard-good; do
     # The owner's mark, or the one a turn-off leaves when /boot would not take it (either); never on a sealed image. A
     # skipped unit must pull in nothing: ordered after /boot's mount, never requiring it, and no ProtectClock, which
@@ -2809,14 +2821,37 @@ grep -qF 'ENV{rootflags}!="*degraded*", GOTO' /usr/lib/dracut/modules.d/90amethy
 grep -q "/usr/libexec/amethystora-raid root-luks" /usr/share/amethystora/just/security.just
 grep -q "/usr/libexec/amethystora-raid root-luks" /usr/libexec/amethystora-security-status
 grep -q "Open Control" /usr/libexec/amethystora-raid
+# The freeze guard: on for every account, in the desktop's own slice, with no setting that would put it in a user namespace (the
+# account's control groups are not its own there), resuming what it paused however it ends, and not at the login screen; the
+# rescue key is GNOME's no longer; and of the kernel's rescue keys only S, U and B: the others weaken a locked screen
+FREEZE_GUARD=/usr/lib/systemd/user/amethystora-freeze-guard.service
+test -x /usr/libexec/amethystora-freeze-guard
+test -L /etc/systemd/user/graphical-session.target.wants/amethystora-freeze-guard.service
+grep -qx 'Slice=session.slice' "${FREEZE_GUARD}"
+grep -qx 'ExecStopPost=/usr/libexec/amethystora-freeze-guard thaw' "${FREEZE_GUARD}"
+grep -q '^ExecCondition=.*|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac' "${FREEZE_GUARD}"
+grep -qE '^(Protect[A-Za-z]*|Private[A-Za-z]*|ReadWritePaths|ReadOnlyPaths|InaccessiblePaths|CapabilityBoundingSet)=' "${FREEZE_GUARD}" && false
+[[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.wm.keybindings cycle-panels-backward)" == "@as []" ]]
+[[ "$(sed -n 's/^kernel.sysrq = //p' /usr/lib/sysctl.d/60-amethystora-rescue.conf)" == 176 ]]
+# The last file by name wins, wherever it is
+[[ "$(grep -rlE '^ *kernel[./]sysrq' /usr/lib/sysctl.d /etc/sysctl.d /etc/sysctl.conf 2>/dev/null | sed 's|.*/||' | sort | tail -n 1)" == 60-amethystora-rescue.conf ]]
 # A machine started from an older version than its default one is told so at login, and System Updates
 # offers to keep it or to restart into the newest
 test -x /usr/libexec/amethystora-update-alert
 test -L /etc/systemd/user/graphical-session.target.wants/amethystora-update-alert.service
 grep -qF 'PKEXEC, &["/usr/bin/bootc", "rollback"]' /ctx/apps/update/src/backend.rs
+# ...and no program of apps/ starts pkexec by a bare name: Set up with your phone did (audit 2026-12-23, E-2). The bare name in
+# quotes is nowhere in apps/, as an argument, in a list, in a constant or in a comment, but in the agent's list of commands it
+# never runs (never.rs); the tests that look for it build the word
+if grep -rnF --include='*.rs' '"pkexec"' /ctx/apps | grep -v '^/ctx/apps/agent-tools/src/never\.rs:'; then
+    echo "apps/ names pkexec bare, in quotes: a program that starts it that way finds it through the account's PATH (/usr/bin/pkexec)"
+    exit 1
+fi
+grep -qF 'Command::new(PKEXEC).args([HARDENING, "hold-port", "phone-setup"])' /ctx/apps/phone-setup/src/network.rs
 # ...and the shell helpers that start pkexec or bootc name them by full path, as PATH is the account's
 for helper in /usr/libexec/amethystora-changes /usr/libexec/amethystora-deployments /usr/libexec/amethystora-soft-reboot \
-    /usr/bin/amethystora-rollback-helper; do
+    /usr/bin/amethystora-rollback-helper /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-plugins \
+    /usr/share/amethystora/user-setup.hooks.d/99-privileged.sh; do
     if grep -vE '^\s*#' "${helper}" | grep -qE '(^|[^/A-Za-z_.-])(pkexec|bootc) (status|switch|rollback|/|")|"pkexec"'; then
         echo "${helper} starts pkexec or bootc by a bare name"
         exit 1
@@ -2831,7 +2866,22 @@ test -x /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "^version-script welcome user " /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 grep -q "amethystora-manual welcome$" /usr/share/amethystora/user-setup.hooks.d/17-welcome.sh
 # ...and the login screen's account, whose home under /run made every boot its first login, runs none of the hooks
-grep -q "|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac'$" /usr/lib/systemd/user/amethystora-user-setup.service
+grep -q "|gdm|gdm-greeter|gdm-greeter-\*) exit 1;; esac' sh %u$" /usr/lib/systemd/user/amethystora-user-setup.service
+# Its shell is handed the name as an argument, never as part of its own text, where a quote, a space or a bracket in it
+# skipped a person: run as systemd runs it, it lets those through and skips the greeter (audit 2026-12-23, L-2)
+condition="$(sed -n "s/^ExecCondition=\/usr\/bin\/sh -c '\(.*\)' sh %u$/\1/p" /usr/lib/systemd/user/amethystora-user-setup.service)"
+condition="${condition//'$$'/\$}"
+[[ "${condition}" == 'case "$1" in '* ]]
+for name in "o'brien" 'DOM\john smith' 'j(x)' alice; do
+    sh -c "${condition}" sh "${name}"
+done
+condition_said=0
+sh -c "${condition}" sh gdm-greeter-2 || condition_said=$?
+[[ ${condition_said} -eq 1 ]]
+# Nor does it get the notices with their buttons (audit 2026-12-23, L-2): the same condition, on the three services
+for unit in amethystora-update-alert amethystora-security-alert amethystora-dns-portal; do
+    grep -qxF "$(grep '^ExecCondition=' /usr/lib/systemd/user/amethystora-user-setup.service)" "/usr/lib/systemd/user/${unit}.service"
+done
 # ...with the offer of classic windows a little after it, which only asks: `ame desktop layout classic` acts
 # on it by turning the tiling off in its own key, which an update leaves as it is
 test -x /usr/libexec/amethystora-layout-offer
@@ -3707,7 +3757,7 @@ done
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys org.gnome.shell.extensions.amethystora-ui.pointer | sort | tr '\n' ' ')" == "dense edges edges-mode hide-typing shake " ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer shake)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.pointer dense)" == "true" ]]
-grep -q "\['pointer', Pointer\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['pointer', 'Pointer'\]" "${UI_EXTENSION}/extension.js"
 grep -q "uninhibit_cursor_visibility" "${UI_EXTENSION}/modules/pointer.js"
 grep -q "uninhibit_unfocus" "${UI_EXTENSION}/modules/pointer.js"
 grep -q "set_pointer_visible" "${UI_EXTENSION}/modules/pointer.js" && false
@@ -3751,7 +3801,7 @@ for folder, name in ((folder, name) for folder in sys.argv[1:] for name in (
             samples.byteswap()
         assert max(abs(s) for s in samples) <= 29200, f"{name} is louder than -1 dBFS"
 EOF
-grep -q "\['sounds', Sounds\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['sounds', 'Sounds'\]" "${UI_EXTENSION}/extension.js"
 grep -q "'desktop-login'" "${UI_EXTENSION}/modules/sounds.js"
 grep -q "'power-plug'" "${UI_EXTENSION}/modules/sounds.js"
 [[ -z "$(grep -E 'setInterval|setTimeout|Subprocess|spawn' "${UI_EXTENSION}/modules/sounds.js")" ]]
@@ -3765,7 +3815,7 @@ grep -q "branding/sounds.mjs" /usr/share/licenses/amethystora/NOTICE
 BEZEL=org.gnome.shell.extensions.amethystora-ui.bezel
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${BEZEL}" | paste -sd ' ')" == "round-corners" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${BEZEL}" round-corners)" == false ]]
-grep -q "\['bezel', Bezel\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['bezel', 'Bezel'\]" "${UI_EXTENSION}/extension.js"
 grep -q "reactive: false" "${UI_EXTENSION}/modules/bezel.js"
 grep -q "is_builtin()" "${UI_EXTENSION}/modules/bezel.js"
 [[ -z "$(grep -E 'timeout_add|setInterval|setTimeout' "${UI_EXTENSION}/modules/bezel.js")" ]]
@@ -3797,9 +3847,9 @@ AUDIO=org.gnome.shell.extensions.amethystora-ui.audio
 BRIGHT=org.gnome.shell.extensions.amethystora-ui.brightness
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${BRIGHT}" | paste -sd ' ')" == external-screens ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${BRIGHT}" external-screens)" == false ]]
-grep -q "\['audio', Audio\]" "${UI_EXTENSION}/extension.js"
-grep -q "\['brightness', Brightness\]" "${UI_EXTENSION}/extension.js"
-SOUND_ORDER=" $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') "
+grep -q "\['audio', 'Audio'\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['brightness', 'Brightness'\]" "${UI_EXTENSION}/extension.js"
+SOUND_ORDER=" $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') "
 [[ "${SOUND_ORDER}" == *" quick "*" audio "* && "${SOUND_ORDER}" == *" quick "*" brightness "* ]]
 for file in modules/audio.js modules/audio/menu.js modules/audio/voice.js modules/audio/presets.js \
     modules/audio/unplug.js modules/brightness.js modules/power/devices.js stylesheets/audio.css stylesheets/brightness.css; do
@@ -4062,7 +4112,7 @@ SHELF=org.gnome.shell.extensions.amethystora-ui.shelf
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${SHELF}" | paste -sd ' ')" == "shelf" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${SHELF}" shelf)" == "'off'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings range "${SHELF}" shelf | xargs)" == "enum off edge shake" ]]
-grep -q "\['shelf', Shelf\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['shelf', 'Shelf'\]" "${UI_EXTENSION}/extension.js"
 for file in modules/shelf.js modules/shelf/drop.js stylesheets/shelf.css; do
     test -s "${UI_EXTENSION}/${file}"
 done
@@ -4091,7 +4141,7 @@ DESKS=org.gnome.shell.extensions.amethystora-ui.desks
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${DESKS}" | sort | paste -sd ' ')" == "desk-windows desks desks-learn screen-sizes" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks)" == false ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${DESKS}" desks-learn)" == true ]]
-grep -q "\['desks', Desks\]" "${UI_EXTENSION}/extension.js"
+grep -q "\['desks', 'Desks'\]" "${UI_EXTENSION}/extension.js"
 for file in modules/desks.js modules/desks/apply.js modules/desks/card.js modules/desks/identity.js \
     modules/desks/state.js modules/desks/layouts.js modules/desks/layoutsdata.js modules/desks/sizes.js \
     modules/desks/sizeslogic.js modules/desks/sizesdbus.js modules/desks/sizesapply.js stylesheets/desks.css; do
@@ -4168,7 +4218,7 @@ APPGRID=org.gnome.shell.extensions.amethystora-ui.appgrid
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${HINTS}" enabled)" == true ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings list-keys "${APPGRID}" | sort | paste -sd ' ')" == "hidden icons names order plates recent" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" recent)" == true ]]
-[[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
+[[ " $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" dock appgrid "*" glass hints "* ]]
 grep -q "^export const KNOWN = \['shake', 'hold-super', 'search', 'snap', 'folder-colour', 'phone-drop', 'pinch',$" \
     "${UI_EXTENSION}/modules/hints.js"
 grep -q "^    \.\.\.Object\.values(SHORT_WAY_TIPS)\];$" "${UI_EXTENSION}/modules/hints.js"
@@ -4199,7 +4249,7 @@ GSETTINGS_BACKEND=memory ame desktop app-grid recent off >/dev/null
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" names)" == "@a{ss} {}" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${APPGRID}" icons)" == "@a{ss} {}" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.backupdisk ask)" == true ]]
-grep -qx "    \['backupdisk', BackupDisk\]," "${UI_EXTENSION}/extension.js"
+grep -qx "    \['backupdisk', 'BackupDisk'\]," "${UI_EXTENSION}/extension.js"
 test -x /usr/libexec/amethystora-app-look
 GSETTINGS_BACKEND=memory /usr/libexec/amethystora-app-look hide ../evil >/dev/null 2>&1 && false
 GSETTINGS_BACKEND=memory /usr/libexec/amethystora-app-look order sideways >/dev/null 2>&1 && false
@@ -4256,7 +4306,7 @@ grep -qF 'pub const WELCOME: &str = "welcome";' /ctx/apps/control/src/backend.rs
 # from a unit, it has no activation token, and a first login starts in the overview under GNOME's welcome dialog
 grep -qx "const PAGE = 'welcome';" "${UI_EXTENSION}/modules/firstlook.js"
 grep -qx "const CONTROL = 'org.amethystora.Control';" "${UI_EXTENSION}/modules/firstlook.js"
-grep -qx "    \['firstlook', FirstLook\]," "${UI_EXTENSION}/extension.js"
+grep -qx "    \['firstlook', 'FirstLook'\]," "${UI_EXTENSION}/extension.js"
 # ...and before it the greeting (R7-24): on, one key, a layer of the shell that takes no window and moves no focus, a word for every
 # language Amethystora speaks, and after firstlook in the order, whose page waits for it as for any modal dialog
 HELLO_SCHEMA=org.gnome.shell.extensions.amethystora-ui.hello
@@ -4313,7 +4363,7 @@ MOTION=org.gnome.shell.extensions.amethystora-ui.motion
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${MOTION}" minimize)" == "'droplet'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get "${MOTION}" workspace-switch)" == "'depth'" ]]
 [[ "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.amethystora-ui.workspaces auto-names)" == true ]]
-[[ " $(sed -n "s/^    \['\([a-z]*\)', [A-Za-z]*\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" tiling "*" motion "* ]]
+[[ " $(sed -n "s/^    \['\([a-z]*\)', '\?[A-Za-z]*'\?\],$/\1/p" "${UI_EXTENSION}/extension.js" | paste -sd ' ') " == *" tiling "*" motion "* ]]
 grep -q "signal_handler_block" "${UI_EXTENSION}/modules/motion.js"
 grep -q "Clutter.PipelineNode" "${UI_EXTENSION}/modules/motion/droplet.js"
 [[ -z "$(grep -E 'timeout_add|setInterval|setTimeout' "${UI_EXTENSION}"/modules/motion.js "${UI_EXTENSION}"/modules/motion/*.js)" ]]
@@ -5111,6 +5161,32 @@ rm -rf "${SSH_TEST}"
 DURESS=/usr/libexec/amethystora-duress
 test -x "${DURESS}"
 [[ "$(rpm -q --queryformat '%{RELEASE}\n' fprintd fprintd-pam | grep -c '\.amethystora\.')" == 0 ]]
+# Fedora's pam_fprintd takes fprintd's "the finger matched" signal from any sender (audits 2026-11-16 L-1 and
+# 2026-12-23 L-1; the rebuild that went carried the check as a patch), so the system bus lets only root, which
+# fprintd runs as, send a signal of fprintd's interfaces: the default policy refuses both, root's allows both,
+# and the file says nothing else. It rests on fprintd running as root, on its own policy file allowing nothing
+# but calls to fprintd, and on the bus letting every account send signals. tests/vm/suites/83-logins.sh asks
+# the running bus.
+FPRINT_SIGNALS=/usr/share/dbus-1/system.d/org.amethystora.FprintSignals.conf
+python3 - "${FPRINT_SIGNALS}" /usr/share/dbus-1/system.d/net.reactivated.Fprint.conf <<'FPRINT_SIGNALS_PY'
+import sys
+import xml.etree.ElementTree as ET
+
+ours, theirs = (ET.parse(path).getroot() for path in sys.argv[1:3])
+want = {('net.reactivated.Fprint.Device', 'signal'), ('net.reactivated.Fprint.Manager', 'signal')}
+rules = {}
+for policy in ours.iter('policy'):
+    who = policy.get('context') or 'user=' + policy.get('user', '')
+    for rule in policy:
+        assert set(rule.attrib) == {'send_interface', 'send_type'}, rule.attrib
+        rules.setdefault((who, rule.tag), set()).add((rule.get('send_interface'), rule.get('send_type')))
+assert rules == {('default', 'deny'): want, ('user=root', 'allow'): want}, rules
+# fprintd's own file: every message it allows names fprintd as its destination, so none lets a signal out to another
+for rule in theirs.iter('allow'):
+    assert rule.get('own') or rule.get('send_destination') == 'net.reactivated.Fprint', rule.attrib
+FPRINT_SIGNALS_PY
+[[ -z "$(sed -n 's/^User=//p' /usr/lib/systemd/system/fprintd.service)" ]]
+grep -q '<allow send_type="signal"/>' /usr/share/dbus-1/system.conf
 grep -rq 'with-duress-fingerprint' /usr/share/authselect && false
 test -x /usr/libexec/amethystora-duress-service
 python3 -m py_compile /usr/libexec/amethystora-duress-service
@@ -5122,6 +5198,8 @@ grep -qx "ExecStartPre=-/usr/libexec/amethystora-duress retire-finger" /usr/lib/
 test -f /usr/share/dbus-1/system.d/org.amethystora.Duress.conf
 grep -q 'send_member="Run"' /usr/share/dbus-1/system.d/org.amethystora.Duress.conf && false
 for example in /usr/share/amethystora/duress/examples/*; do bash -n "${example}"; done
+# ...and the recipe refuses an action that could hide a part of itself before it shows it (audit 2026-12-23, E-4)
+grep -B3 -F 'The action, which runs as root:' /usr/share/amethystora/just/security.just | grep -qF '"${duress}" readable || exit 1'
 for profile in local sssd winbind; do
     for file in /usr/share/authselect/vendor/"${profile}"/*; do
         case "${file##*/}" in
@@ -6526,6 +6604,9 @@ SKILL_DIR=/usr/share/amethystora/agents/skills/amethystora
 [[ "$(grep -o "${SKILL_DIR}/references/[a-z-]*\.md" "${SKILL_DIR}/SKILL.md" | sort -u)" == \
     "$(find "${SKILL_DIR}/references" -name '*.md' | sort)" ]]
 (($(stat -c %s "${SKILL_DIR}/SKILL.md") < 7000))
+# ...and they lead to every feature: each page of the manual is in the feature map, and no skill or page names a command or a
+# helper that is not there, nor gives the agent a command its tools refuse
+AMETHYSTORA_TEST_OWN_TOOLS=1 bash /ctx/build_files/shared/test-agent-skills.sh
 ame --show agent::toggle >/dev/null
 grep -q "^install " /usr/share/amethystora/just/agent.just
 # The administrator's lock and root mode: shipped as the image's defaults, read by the tools as the one reader,
@@ -6614,8 +6695,9 @@ grep -q "potion-base-8M" /usr/share/licenses/amethystora/NOTICE
 # Every passage's file is there, and nothing in the index names the duress feature
 jq -r 'select(.path != null) | .path' "${KNOWLEDGE}/index.jsonl" | sort -u | while read -r path; do test -e "${path}"; done
 grep -qi duress "${KNOWLEDGE}/index.jsonl" && false
-HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" search "roll back an update" | grep -q "manual/rolling-back"
-HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" read "ame/security/dns" | grep -q "ame security dns"
+# Read whole before the search: `grep -q` leaves at the first match, and a program still printing to it dies of the closed pipe
+grep -q "manual/rolling-back" <<<"$(HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" search "roll back an update")"
+grep -q "ame security dns" <<<"$(HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" read "ame/security/dns")"
 # The golden questions find their passage in the first three, on this image's own index, words and meaning fused
 HOME="${AGENT_HOME}" XDG_CONFIG_HOME="" "${AGENT_TOOLS}" eval /ctx/apps/agent-tools/tests/golden.tsv --dir "${KNOWLEDGE}" --min 0.9
 rm -rf "${AGENT_HOME}"

@@ -471,11 +471,11 @@ function shellMessages() {
             found.set(`${id}\u0000`, entry);
         }
     }
-    // The phone link's program (apps/connect) and Move to this computer (apps/move) are not shell programs but speak through the
-    // same catalogs: tr("...") and trf("...", &[("name", value)]) of src/text.rs, whose {name} placeholders msgfmt checks as
+    // The phone link's program (apps/connect), Move to this computer (apps/move) and the freeze guard (apps/freeze-guard) are not
+    // shell programs but speak through the same catalogs: tr("...") and trf("...", &[("name", value)]) of src/text.rs, whose {name} placeholders msgfmt checks as
     // python-brace-format. The PAM module's lines at the login screen and in polkit's prompt (apps/pam-any) are tr(c"...") of
     // its lib.rs, the same catalog through dgettext
-    for (const crate of ['connect', 'move', 'pam-any']) {
+    for (const crate of ['connect', 'freeze-guard', 'move', 'pam-any']) {
         const connect = path.join(appsDir, crate, 'src');
         for (const file of fs.existsSync(connect) ? rustFiles(connect).sort() : []) {
             const script = `apps/${crate}/src/${path.relative(connect, file).split(path.sep).join('/')}`;

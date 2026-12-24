@@ -133,7 +133,7 @@ tiling's settings window. Every change applies at once.
 
 | Page | What you set there |
 | --- | --- |
-| **Windows** | Gaps, the frame, where new windows open (and the places `Super+Shift+W` goes through), how a workspace scrolls to a window, the widths of `Super+R` and heights of `Super+Shift+R` (shares like `38%, 50%, 62%`, or widths like `800px`), the width of `Super+F`, and whether maximising fills the width or the whole screen |
+| **Windows** | The gap between tiled windows, the frame, where new windows open (and the places `Super+Shift+W` goes through), how a workspace scrolls to a window, the widths of `Super+R` and heights of `Super+Shift+R` (shares like `38%, 50%, 62%`, or widths like `800px`), the width of `Super+F`, and whether maximising fills the width or the whole screen |
 | **Motion** | How long a window glides, the speed of `Super+[` and `Super+]`, the map of the strip and the darkening of other windows while you move around, the touchpad's swipes (fingers, speed, friction), the two icons in the top bar, the size of windows in `Alt+Tab`, and the screen edges: show the window beyond, go to it on a click, or after the pointer stays there |
 | **Workspaces** | A picture for every workspace in place of the theme's wallpaper (or none, only each workspace's colour), and for each workspace a name, a picture, a colour and a folder |
 | **Keyboard** | Every shortcut, including those left unbound |

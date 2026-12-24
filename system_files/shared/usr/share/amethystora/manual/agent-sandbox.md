@@ -5,12 +5,17 @@ else, never see your SSH keys, tokens and logins, and cannot become root. It is 
 
 ![It writes in the project, and your keys stay out of sight](media/agent-sandbox-walls.webm)
 
+There are three. **Open** and **closed** start from your computer and take away from it: quick, and the agent keeps its login and your
+tools. **[A container](agent-container.md)** starts from nothing and is given what you name. This page is about open and closed, but for
+[secrets](#a-secret-from-the-vault), which all three can be given.
+
 ## Turning it on
 
 ```bash
 cd ~/code/scraper
 ame agent sandbox use              # this folder, an open sandbox
 ame agent sandbox use ~/code/api closed
+ame agent sandbox use ~/code/bot container   # a container of its own
 ame agent sandbox off ~/code/api   # take the rule away
 ame agent sandbox list             # every folder with a rule
 ame agent sandbox show             # what an agent started here would be given
@@ -90,6 +95,15 @@ If a sandbox cannot be made, nothing starts, and the sentence says why.
   git status: a `.git` in a subfolder, a `.git/commondir` naming a folder of its own, a repository under `.git/modules`.
   When it ends, you are told the path of each one it made or changed, and nothing is removed: **read it before you run
   git there**. The look goes 12 folders deep and leaves out `node_modules`, `target`, `vendor` and `.venv`.
+- **Two sandboxed agents in one project each write what the other reads.** Each is held to the project as one alone is. If
+  one puts a link in the way while the other starts, that launch stops and says "The sandbox was not made as planned".
+  The empty folders that hold a place such as `.git/hooks` stay until the last agent in your account has ended.
+- **That look has two limits.** It knows the thrown-away layer over an agent's folder by the names in it, and where a
+  launch mounts two things on one place, it looks at the one on top.
+- **A file held read-only is the file that was there when the agent started.** A program outside the sandbox that saves a
+  new one in its place, as `git config` or an editor does, leaves the new one open to the agent. **So while an agent runs
+  sandboxed in a project, run no git and no other agent outside a sandbox there.** If you did, read `.git/config` and the
+  diff before your next git command there.
 - **It does not hide the project's own secrets,** such as a `.env` in it.
 - **It does not hold an agent that an editor's extension starts.**
 - **It can still send what it can read:** the network is the machine's unless you [hold it to a list](#the-network).
@@ -98,6 +112,28 @@ If a sandbox cannot be made, nothing starts, and the sentence says why.
   apps (X11), which can watch and type into those apps. Holding the network to a list closes the last two.
 
 Inside, moving, removing or pruning a worktree that is already there fails.
+
+## When a launch stops
+
+A sandbox gives an agent its project, and a repository's folder outside it only when that is certain to be the project's. An
+agent that ran here before could have written what says so, so a launch that is not sure starts nothing and says what it found:
+
+| What it says | What it is, and what to do |
+| --- | --- |
+| "names ... as this folder's repository, and nothing there says that it is" | The `.git` file leads to a folder that does not name this project back. For a worktree run `git worktree repair`. For a repository you keep apart (`git --separate-git-dir`), run the `git ... config core.worktree` command it gives, once |
+| "that folder has a .git of its own" | The `.git` of the folder you started in is a one-line file that leads to another project. Git does not make that: look at who put it there. What to remove is that `.git` file, and the `config`, `HEAD` and `worktrees` in the other project's folder that git did not put there. Leave the other project's own `.git` as it is |
+| "a folder that holds this one" | A repository kept around its own worktrees, with something else in it (the message names it) or a `config` that does not say `bare = true`. Move what is not git's out of the repository's folder, or keep the worktrees beside the repository. Nothing of the repository is removed. If it adds "by the core.worktree in its config", the repository names a folder inside itself as its work tree, which git writes only for a submodule: if you did not set that, remove the `worktree =` line from that `config` |
+| "is in the work tree of the repository at" | A folder above this project's repository is a repository too, often from a `git init` run there by mistake. If that one is not wanted, remove **its** `.git`, the one the message names after "a stray", never this project's. If it is wanted, move this project out of it |
+| "your home or a folder above it" | The agent was started in your home or above it, or the folder's `.git` names your home as its repository. A sandbox that could write all of your home would hold nothing: start the agent in a project's folder. Nothing is removed |
+| "has a commondir that names another folder" | Git never writes one there: look at it, and remove the file `commondir` the message names |
+| "is a link in this project, on a path a sandbox mounts" | `.git/hooks`, `.claude` or another held place is a link. Look at where it leads, then put the file or folder itself in its place, or remove the link |
+| "was allowed for ..., and that path now leads to" | A link was put where you allowed a folder. See [Allowing more](#allowing-more) |
+| "is the running system's own" | A permission of this folder names a place that is never given: see [Allowing more](#allowing-more). Take it away with `ame agent sandbox disallow`, and allow the folder you meant instead |
+| "The sandbox was not made as planned, so nothing was started" | Something changed the path it names while the sandbox was being made: another agent running in this project or on this agent's folder, or a program that saved that file just then. Start again; if it says so again, look at what that agent is doing |
+| "stayed locked by another launch for ten seconds" | Another launch of yours stopped while it was starting or ending. Try again; if it stays, end that launch |
+
+An ordinary clone, a worktree, a submodule and a bare repository with its worktrees beside it, or inside it with nothing
+else there, all start as they are. If you did not make what it names, an agent may have: read it before you run git there.
 
 ## Allowing more
 
@@ -114,12 +150,40 @@ ame agent sandbox disallow ~/code/api gpu
 
 `ssh-agent` lets the agent use every key the ssh agent holds, without reading one.
 
+A `write=` or `show=` permission is for the real folder you named. If a link is later put in its place, by an agent that
+can write there for instance, the next launch stops and says so, with the two commands that allow the path as it is now.
+Look at where the link leads before you run them.
+
+Your session's own places are never given, to write or to be shown: `/run`, `/proc`, `/sys`, `/dev`, and `/tmp` and
+`/var/tmp` as a whole. Programs outside the sandbox listen there, and would act for the agent. A disk under `/run/media`,
+a network share you opened in Files and a folder inside `/tmp` can be allowed as any other.
+
+### A secret from the Vault
+
+An agent that needs a token for its project, to open a pull request or call an API, can be given that one from the [Vault](vault.md):
+
+```bash
+ame agent sandbox allow ~/code/api secret=GITHUB_TOKEN="github api project"   # the variable, and the item's name in the Vault
+ame agent sandbox allow ~/code/api secret="stripe test key"                   # STRIPE_TEST_KEY, named after the item
+ame agent sandbox disallow ~/code/api secret=GITHUB_TOKEN
+```
+
+At each start the Vault asks you, as it does for `ame vault run`, and the agent finds the secret in that variable. Say no, or leave the Vault
+closed, and nothing starts. The folder's rule keeps the item's name and never its value, and the value is never written to disk by the
+sandbox, nor in a command line or a log.
+
+**What an agent has been given, it has.** It can print it, its model's maker may see it, it may end up in its own history, and it can be sent
+wherever the sandbox's network reaches. So make a token for this one project, with as few rights as it needs and an end date, never your main
+one, and hold the network to [a list](#the-network) where you can. It takes a password or a token; files the Vault protects are not given to a
+sandbox. `ame agent sandbox run` gives a command none of them.
+
 ## The network
 
 As it starts, a sandbox has your computer's network. A folder can hold it to a list instead:
 
 ```bash
 ame agent sandbox network ~/code/api list   # only the hosts on the list
+ame agent sandbox network ~/code/api none   # no network at all
 ame agent sandbox network ~/code/api open   # the computer's network again
 ame agent sandbox show ~/code/api           # says which hosts
 ```
@@ -128,7 +192,8 @@ ame agent sandbox show ~/code/api           # says which hosts
 
 The list is the agent's own maker, the package registries (npm, PyPI, crates.io, Go, Maven) and the code hosts (GitHub,
 GitLab, Bitbucket, Codeberg), plus what you allow with `network=HOST`. Only HTTPS, and only by name. Everything else is
-refused: another site, an address, plain HTTP, and anything on this computer or your home network.
+refused: another site, an address, plain HTTP, and anything on this computer or your home network, even where a name on the
+list leads there.
 
 - **A list narrows where things can go; it does not stop them.** The proxy sees a host's name and nothing of what is
   sent, so an agent that was talked into it can still send what it reads to its maker, or to somebody's account on a
@@ -143,6 +208,11 @@ refused: another site, an address, plain HTTP, and anything on this computer or 
 `ame agent sandbox use FOLDER closed` shows it none of your home but the project, its own folder, the caches (through
 their layer, as above) and the toolchains (`~/.cargo/bin`, `~/.rustup`, `~/.local/bin`, `~/.gitconfig`, `~/.config/git`),
 read-only. A secret kept inside a toolchain's folder, such as git's `~/.config/git/credentials`, is hidden there too.
+
+## A container of its own
+
+`ame agent sandbox use FOLDER container` starts from nothing instead: a system and a home of the agent's own, and only the folders, the
+network, the account and the share of the computer you give it. See [An agent in a container](agent-container.md).
 
 ## Codex and Copilot CLI
 

@@ -24,6 +24,11 @@
 #   keep    AGENT PATH            inside a layer, a place that is the real one again (this project's transcripts)
 #   empty   AGENT PATH            in its folder, a place of the other sessions' (their keys, the editor's): an empty folder of
 #                                 the launch's own in a sandbox
+#   own     AGENT PATH            in its folder, what it keeps of every project (its prompts, copies of files): a container given a
+#                                 profile has its own in place of it. An agent with any such line writes its login by putting a
+#                                 new file in place of the old; one with none gets a folder of the container's with the login in it
+#   memory  AGENT PATH            what it remembers of this project: a container given a profile has its own, or the profile's
+#                                 where the person shares it (ame agent sandbox memory)
 #   project AGENT PATH            the same in the project (- for every agent); .git's hooks and config are always read-only
 #   program AGENT PATH            the agent's own program, where its installer puts it inside its folder: always the home's,
 #                                 read-only in a sandbox (the next plain launch runs it) and there when the folder is hidden
@@ -69,6 +74,21 @@ layer   claude          .claude/projects/{project}/memory
 # with a key each (seen, 2026-11-26)
 empty   claude          .claude/ide
 empty   claude          .claude/sessions
+# The program an older installer of its own kept in its folder (unverified: not there with the installer of 2.1.357, which
+# keeps it in ~/.local/share/claude)
+program claude          .claude/local
+# What it keeps of every project (seen in ~/.claude, 2026-12-23): the prompts typed, the files as they were before each edit,
+# what was pasted, its plans and its lists of tasks. A folder that no line here names is the container's own too
+own     claude          .claude/history.jsonl
+own     claude          .claude/file-history
+own     claude          .claude/paste-cache
+own     claude          .claude/plans
+own     claude          .claude/todos
+own     claude          .claude/tasks
+own     claude          .claude/debug
+own     claude          .claude/backups
+# This project's conversations, and its memory in the same folder
+memory  claude          .claude/projects/{project}
 project claude          .claude
 project claude          .mcp.json
 env     claude          ANTHROPIC_API_KEY
@@ -106,6 +126,11 @@ dir     opencode        .config/opencode
 login   opencode        .local/share/opencode/auth.json
 login   opencode        .local/share/opencode/mcp-auth.json
 ro      opencode        .config/opencode
+# What it runs at its next start and keeps where it writes (audit 2026-12-23, A-4; both unverified): the packages of its
+# providers and plugins, which it installs into its cache folder and imports, and the helper programs it fetches into bin.
+# Each a layer, so that it still installs them in a sandbox, for that launch only
+layer   opencode        .cache/opencode
+layer   opencode        .local/share/opencode/bin
 project opencode        opencode.json
 project opencode        opencode.jsonc
 project opencode        .opencode
@@ -127,9 +152,17 @@ ro      agy             .gemini/config
 ro      agy             .gemini/extensions
 ro      agy             .gemini/antigravity-cli/plugins
 ro      agy             .gemini/antigravity-cli/skills
+# Programs it keeps where it writes (seen with Antigravity CLI 1.5.22, 2026-12-23; audit A-4): the next version its updater
+# fetched (bin/agy, beside agy.version.json; what starts it is not seen), the helper in antigravity-cli/bin, and the plugins
+# and skills that come with it, scripts among them (antigravity-cli/builtin). Each a layer, so that an update still runs in a
+# sandbox, for that launch only
+layer   agy             .gemini/bin
+layer   agy             .gemini/antigravity-cli/bin
+layer   agy             .gemini/antigravity-cli/builtin
 # Its memory, which it writes when told to remember and reads as instructions at each start (Gemini CLI's; unverified for
 # Antigravity CLI): a private copy, so that it may still write it
 copy    agy             .gemini/GEMINI.md
+memory  agy             .gemini/GEMINI.md
 project agy             .gemini
 env     agy             GEMINI_API_KEY
 env     agy             GOOGLE_API_KEY
@@ -145,6 +178,10 @@ ro      copilot         .copilot/hooks
 # Its instructions and its custom agents (unverified)
 ro      copilot         .copilot/copilot-instructions.md
 ro      copilot         .copilot/agents
+# The versions of itself that its updates keep in its folder, which its next start runs (unverified). A layer, not a
+# program line: a program line holds nothing while the folder is not there yet (before its first update), and read-only
+# would make an update fail; an update made in a sandbox is thrown away with it
+layer   copilot         .copilot/pkg
 project copilot         .copilot
 env     copilot         COPILOT_GITHUB_TOKEN
 env     copilot         GH_TOKEN
@@ -246,6 +283,8 @@ hidden  -               .local/share/amethystora/routines
 hidden  -               .local/share/amethystora/private
 hidden  -               .local/share/amethystora/vault-backup
 hidden  -               .local/share/amethystora/agent-profiles
+# The volumes of the account's containers: an agent's container keeps its login in one (container.rs), and a database its files
+hidden  -               .local/share/containers/storage/volumes
 hidden  -               .config/amethystora/connect
 hidden  -               .config/amethystora/backup.env
 hidden  -               .config/amethystora/backup-other.env

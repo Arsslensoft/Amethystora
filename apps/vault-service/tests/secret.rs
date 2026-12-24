@@ -1236,9 +1236,13 @@ fn sshsig_data(namespace: &str) -> Vec<u8> {
 }
 
 fn bind_request(forwarding: u8) -> Vec<u8> {
+    bind_with(b"a host key blob", forwarding)
+}
+
+fn bind_with(host_key: &[u8], forwarding: u8) -> Vec<u8> {
     let mut out = vec![27];
     string(&mut out, b"session-bind@openssh.com");
-    string(&mut out, b"a host key blob");
+    string(&mut out, host_key);
     string(&mut out, &[9u8; 32]);
     string(&mut out, b"signature");
     out.push(forwarding);
@@ -1303,13 +1307,179 @@ fn a_forwarded_connection_asks_every_time_says_so_and_lists_no_names() {
     // And the connection that is not forwarded has the window it had
     assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0))[0], 14);
     assert_eq!(asked(&running), 4);
-    // A bind that is not one is the one word for no, and a connection that sends one stays usable
-    let mut broken = bind_request(1);
-    broken.push(0);
-    for bad in [broken, bind_request(2), vec![27], vec![27, 0, 0, 0, 3, b'a', b'b', b'c']] {
+    // What is no bind at all is the one word for no, and a connection that sends it stays usable, and this computer's
+    for bad in [vec![27], vec![27, 0, 0, 0, 3, b'a', b'b', b'c']] {
         assert_eq!(exchange(&mut here, &bad), [5]);
     }
     assert_eq!(comments(&exchange(&mut here, &[11])), [b"my key".to_vec()]);
+    // A bind that cannot be read, or says something other than "not forwarded", is the same word for no. The connection stays
+    // usable, as another computer's from then on: `ssh` goes on forwarding after a bind that was refused (review of the audit of
+    // 2026-12-23, V-4)
+    let mut broken = bind_request(1);
+    broken.push(0);
+    for bad in [broken, bind_request(2)] {
+        let mut odd = connect(&running);
+        assert_eq!(exchange(&mut odd, &bad), [5]);
+        assert_eq!(comments(&exchange(&mut odd, &[11])), [Vec::<u8>::new()]);
+    }
+}
+
+/// Review of the audit of 2026-12-23 (V-4): the far server's administrator can give it a host key longer than a bind's part may
+/// be. `ssh` only logs the refused bind and goes on forwarding, so the mark is set before any limit: such a connection is
+/// another computer's all the same, and so is one whose bind cannot be read
+#[test]
+fn a_bind_that_is_refused_still_marks_the_connection_as_forwarded() {
+    use amethystora_vault_service::outside::Event;
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-bind-refused");
+    let folder = Folder::new("agent-bind-refused-keys");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    import(&running, "deploy", &file, b"", "never");
+    let login = login_data(&public);
+    let mut there = connect(&running);
+    assert_eq!(exchange(&mut there, &bind_with(&[7u8; 20 * 1024], 1)), [5], "a host key longer than a bind's part may be");
+    assert_eq!(comments(&exchange(&mut there, &[11])), [Vec::<u8>::new()], "no names for another computer");
+    let mut unread = connect(&running);
+    let mut broken = bind_request(1);
+    broken.push(0);
+    assert_eq!(exchange(&mut unread, &broken), [5]);
+    // The screen locks, and the vault stays open: a key that never asks signs nothing for either
+    running.outside.said.lock().unwrap().locked = true;
+    // SAFETY: getuid cannot fail
+    running.outside.push(Event::Locked(unsafe { libc::getuid() }));
+    assert_eq!(exchange(&mut there, &sign_request(&public, &login, 0)), [5], "behind the lock, after a bind that was refused");
+    assert_eq!(exchange(&mut unread, &sign_request(&public, &login, 0)), [5], "behind the lock, after a bind that could not be read");
+    let access = running.ask(json!({"op": "ssh-access"}));
+    for event in 0..2 {
+        assert_eq!((access["events"][event]["forwarded"].clone(), access["events"][event]["outcome"].clone()), (json!(true), json!("refused")), "{access}");
+    }
+    assert_eq!(access["events"][0]["detail"], json!("?"), "a host nobody can name");
+    assert!(access["events"][1]["detail"].as_str().unwrap().starts_with("SHA256:"), "{access}");
+}
+
+/// ...and a bind that is refused but says the connection is not forwarded leaves it this computer's: nothing a far side cannot
+/// already have is taken from a plain `ssh host` whose server has such a key
+#[test]
+fn a_refused_bind_that_says_not_forwarded_leaves_the_connection_this_computers() {
+    use amethystora_vault_service::outside::Event;
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-bind-local");
+    let folder = Folder::new("agent-bind-local-keys");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    import(&running, "deploy", &file, b"", "never");
+    let mut here = connect(&running);
+    assert_eq!(exchange(&mut here, &bind_with(&[7u8; 20 * 1024], 0)), [5]);
+    assert_eq!(comments(&exchange(&mut here, &[11])), [b"deploy".to_vec()]);
+    running.outside.said.lock().unwrap().locked = true;
+    // SAFETY: getuid cannot fail
+    running.outside.push(Event::Locked(unsafe { libc::getuid() }));
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login_data(&public), 0))[0], 14, "this computer's own request, by a key that never asks");
+    let access = running.ask(json!({"op": "ssh-access"}));
+    assert_eq!((access["events"][0]["forwarded"].clone(), access["events"][0]["outcome"].clone()), (json!(false), json!("allowed")), "{access}");
+}
+
+/// Review of the audit of 2026-12-23 (item 9): a program the person refused three times in a minute is not put to them again, and
+/// the request that was never asked is kept as refused on the SSH access page, not as waiting for ever
+#[test]
+fn a_request_not_asked_after_three_refusals_is_kept_as_refused() {
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-refused-lately");
+    let folder = Folder::new("agent-refused-lately-keys");
+    running.set_up(PASSWORD);
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    import(&running, "deploy", &file, b"", "ask");
+    let request = sign_request(&public, &login_data(&public), 0);
+    let mut here = connect(&running);
+    running.outside.said.lock().unwrap().refuse = true;
+    for _ in 0..3 {
+        assert_eq!(exchange(&mut here, &request), [5]);
+    }
+    let before = running.outside.asked();
+    assert_eq!(exchange(&mut here, &request), [5]);
+    assert_eq!(running.outside.asked(), before, "the fourth is not put to the person");
+    running.outside.said.lock().unwrap().refuse = false;
+    let access = running.ask(json!({"op": "ssh-access"}));
+    let events = access["events"].as_array().unwrap();
+    assert_eq!(events.len(), 4, "{access}");
+    assert!(events.iter().all(|event| event["outcome"] == json!("refused")), "{access}");
+}
+
+/// Audit 2026-12-23, V-4: a key set to never ask has no question for the lock to hold back, so another computer's request is
+/// refused outright while the screen is locked, in a vault that stays open behind the lock screen too
+#[test]
+fn a_forwarded_connection_never_signs_behind_the_lock_screen_whatever_the_key_is_set_to() {
+    use amethystora_vault_service::outside::Event;
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-forwarded-locked");
+    let folder = Folder::new("agent-forwarded-locked-keys");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    import(&running, "deploy", &file, b"", "never");
+    let login = login_data(&public);
+    let mut there = connect(&running);
+    assert_eq!(exchange(&mut there, &bind_request(1)), [6]);
+    let before = running.outside.asked();
+    // Unlocked, it signs unasked, as the person chose for this key
+    assert_eq!(exchange(&mut there, &sign_request(&public, &login, 0))[0], 14);
+    // The screen locks, and the vault stays open
+    running.outside.said.lock().unwrap().locked = true;
+    // SAFETY: getuid cannot fail
+    running.outside.push(Event::Locked(unsafe { libc::getuid() }));
+    assert_eq!(exchange(&mut there, &sign_request(&public, &login, 0)), [5], "another computer's request, with nobody at this one");
+    assert_eq!(exchange(&mut there, &sign_request(&public, &sshsig_data("git"), 0)), [5]);
+    let access = running.ask(json!({"op": "ssh-access"}));
+    assert_eq!((access["events"][0]["forwarded"].clone(), access["events"][0]["outcome"].clone()), (json!(true), json!("refused")), "{access}");
+    assert_eq!(running.ask(json!({"op": "status"}))["vaults"][0]["open"], json!(true), "the vault is open all the same");
+    // A request from this computer is not another computer's: the key signs as it was set to
+    let mut here = connect(&running);
+    assert_eq!(exchange(&mut here, &sign_request(&public, &login, 0))[0], 14);
+    // And once the screen is unlocked the forwarded connection signs again
+    running.outside.said.lock().unwrap().locked = false;
+    assert_eq!(exchange(&mut there, &sign_request(&public, &login, 0))[0], 14);
+    assert_eq!(running.outside.asked(), before, "nobody was asked at any point");
+}
+
+/// Audit 2026-12-23, V-1: a signature being asked for when the screen locks is taken back in a vault that stays open, and the SSH
+/// access page then says it was refused, not that it is still waiting
+#[test]
+fn a_signature_being_asked_for_when_the_screen_locks_is_taken_back_and_kept_as_refused() {
+    use amethystora_vault_service::outside::Event;
+    if !has("ssh-keygen") {
+        return;
+    }
+    let running = start("agent-prompt-locked");
+    let folder = Folder::new("agent-prompt-locked-keys");
+    running.set_up(PASSWORD);
+    assert_eq!(running.ask(json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    let (file, public) = ssh_keygen(&folder.0, "ed25519", &["-t", "ed25519"], "");
+    import(&running, "deploy", &file, b"", "ask");
+    let request = sign_request(&public, &login_data(&public), 0);
+    running.outside.said.lock().unwrap().silent = true;
+    let mut here = connect(&running);
+    let waiting = std::thread::spawn(move || exchange(&mut here, &request));
+    running.wait_until(|said| said.asked.iter().any(|ask| ask.item == "deploy"));
+    assert_eq!(running.ask(json!({"op": "ssh-access"}))["events"][0]["outcome"], json!("pending"));
+    let before = running.outside.said.lock().unwrap().cancelled.len();
+    // SAFETY: getuid cannot fail
+    running.outside.push(Event::Locked(unsafe { libc::getuid() }));
+    assert_eq!(waiting.join().unwrap(), [5], "the agent's one word for no");
+    assert_eq!(running.outside.said.lock().unwrap().cancelled.len(), before + 1, "the prompt is taken back");
+    let access = running.ask(json!({"op": "ssh-access"}));
+    assert_eq!((access["events"][0]["how"].clone(), access["events"][0]["outcome"].clone()), (json!("asked"), json!("refused")), "{access}");
+    assert_eq!(running.ask(json!({"op": "status"}))["vaults"][0]["open"], json!(true), "the vault stays open");
 }
 
 /// The real thing, which the review demonstrated: `ssh -A` to a real `sshd`, and on the far side a signature of a message

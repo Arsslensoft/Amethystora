@@ -80,8 +80,9 @@ The vault wipes its key from memory:
 - on **Lock now** or `ame vault lock`;
 - when the service stops, however it stops.
 
-Using an item keeps it open longer, and so does the Authenticator page while codes show; syncing never does. A vault
-that failed to close counts as closed: it fails closed.
+Using an item keeps it open longer, and so does the Authenticator page while codes show; syncing, showing sites' logos
+and renaming a vault never do. Choosing fewer minutes never makes it close later. A vault that failed to close counts as
+closed: it fails closed.
 
 ### Open while the screen is locked
 
@@ -91,7 +92,8 @@ asks you first.
 
 - **What you allowed goes on working**: a program you trusted with an SSH key logs in, and items that never ask, or
   that you allowed while the vault was open, are given.
-- **Anything that would ask you is refused** until you unlock, since its question would show over the lock screen.
+- **Anything that would ask you is refused** until you unlock, since its question would show over the lock screen. A
+  question that is up when the screen locks is taken back and refused.
 - **It still closes** when the computer sleeps, when you log out and after its minutes without use.
 - **Anyone who can use this account while you are away can use what you allowed**, as you could.
 

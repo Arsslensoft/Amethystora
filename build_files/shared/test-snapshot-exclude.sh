@@ -83,7 +83,7 @@ if [[ "$1" == -d && "$2" == *" ago" ]]; then exec /usr/bin/date -d "$(/usr/bin/d
 exec /usr/bin/date "$@"
 EOF
 chmod 0755 "${T}/bin/btrfs" "${T}/bin/what-uses" "${T}/bin/date"
-export AMETHYSTORA_SNAPSHOT_HOMES="${H}" AMETHYSTORA_SNAPSHOT_EXCLUDES="${T}/etc/snapshot-excludes" \
+export AMETHYSTORA_SNAPSHOT_LOCK="${T}/lock" AMETHYSTORA_SNAPSHOT_HOMES="${H}" AMETHYSTORA_SNAPSHOT_EXCLUDES="${T}/etc/snapshot-excludes" \
     AMETHYSTORA_WHAT_USES="${T}/bin/what-uses" AMETHYSTORA_SNAPSHOT_TEST=1 AMETHYSTORA_SNAPSHOT_JOURNAL="${T}/journal" \
     AMETHYSTORA_SNAPSHOT_SYSFS="${T}/sys" AMETHYSTORA_SNAPSHOT_TIMER_DIR="${T}/etc/timer.d" \
     AMETHYSTORA_SNAPSHOT_SIZES="${T}/etc/snapshot-sizes" AMETHYSTORA_SNAPSHOT_SETTINGS="${SETTINGS}" \
@@ -322,6 +322,33 @@ said="$(snap recover 2>&1)" || fail "recovering: ${said}"
     fail "a file of root's changed hands: $(stat -c '%n %u:%a' "${H}/carol/Data/root-only" "${H}/carol/Projects/src/root-only")"
 snap recover >/dev/null || fail "recovering twice"
 snap list --json | jq -e '.stranded == false' >/dev/null || fail "nothing is out of reach any more, but the list says so"
+# The folder gone into is the one the kernel says, not the one bash's pwd -P does, which a folder swapped for a link and
+# back while bash goes into it can fool: stand-ins for both, so that going into FOOL_AT lands in FOOL_TO
+cat >"${T}/fool" <<'EOF'
+cd() {
+    if [[ -n "${FOOL_AT:-}" && "${!#}" == "${FOOL_AT}" ]]; then builtin cd -- "${FOOL_TO}" && FOOLED=1; else builtin cd "$@"; fi
+}
+pwd() { if [[ -n "${FOOLED:-}" ]]; then printf '%s\n' "${FOOL_AT}"; else builtin pwd "$@"; fi; }
+EOF
+mkdir -p "${H}/carol/Fooled" "${T}/fooled/Fooled"
+: >"${T}/fooled/Fooled/.amethystora-test-subvolume"
+if said="$(BASH_ENV="${T}/fool" FOOL_AT="${H}/carol" FOOL_TO="${T}/fooled" snap plain "${H}/carol/Fooled" 2>&1)"; then
+    fail "a folder was made plain where bash said the shell was: ${said}"
+fi
+[[ "${said}" == *"changed while it was checked"* && -e "${T}/fooled/Fooled/.amethystora-test-subvolume" ]] ||
+    fail "a fooled pwd, making a folder plain: ${said}"
+rm -rf "${H}/carol/Fooled" "${T}/fooled"
+mkdir -p "${STAGE}/ffffff/old" "${T}/fooled"
+echo "moved" >"${STAGE}/ffffff/old/f.txt"
+chown -R 65534:65534 "${STAGE}/ffffff/old" "${T}/fooled"
+chmod 0700 "${STAGE}"
+BASH_ENV="${T}/fool" FOOL_AT="${H}/carol" FOOL_TO="${T}/fooled" snap recover >/dev/null 2>&1 || true
+[[ -z "$(ls -A "${T}/fooled")" ]] || fail "what was put back went where bash did not say the shell was: $(ls -A "${T}/fooled")"
+[[ "$(cat "${STAGE}/ffffff/old/f.txt")" == moved ]] || fail "what could not be put back is gone"
+rm -rf "${STAGE}" "${T}/fooled"
+mkdir -p "${STAGE}"
+chmod 0700 "${STAGE}"
+
 # Something that cannot be put back (no account has a home for it) stays where it is: recover says so and fails, at boot it
 # succeeds with a word in the journal, and the list says something is still out of reach, which Backups shows
 mkdir -p "${STAGE}/eeeeee/old"

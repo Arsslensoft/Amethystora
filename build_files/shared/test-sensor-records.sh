@@ -37,6 +37,7 @@ log="${work}/audit.log"
 {"op":1,"syscall":257,"result":3,"keys":["credentials"],"flags":134217728,"dir":"/var/home/alice/.config/my app","name":"creds.json","cwd":"/var/home/alice","mode":"0100600","exe":"/usr/bin/cat"}
 {"op":1,"syscall":257,"result":3,"keys":["credentials"],"flags":134217728,"dir":"/var/home/alice/.ssh","name":"id_rsa","cwd":"/var/home/alice","mode":"0100600","exe":"/usr/bin/cat"}
 {"op":1,"syscall":257,"result":3,"keys":["credentials"],"flags":134217728,"dir":"/var/home/alice/.ssh","name":"id_ed25519","cwd":"/var/home/alice","mode":"0100600","exe":"/usr/bin/restic","own_mnt":4026532900,"host_mnt":4026531841}
+{"op":1,"syscall":257,"result":3,"keys":["credentials"],"flags":134217728,"dir":"/var/home/alice/.ssh","name":"id_box","cwd":"/var/home/alice","mode":"0100600","exe":"/usr/bin/node","own_mnt":4026532901,"host_mnt":4026531841,"subject":"system_u:system_r:amethystora_agent_box_t:s0"}
 {"op":8,"syscall":82,"result":0,"keys":["decoy"],"dir":"/var/home/alice/.ssh","name":"id_backup","dir2":"/var/home/alice/.ssh","name2":"t","mode":"0100600","exe":"/usr/bin/mv"}
 {"op":1,"syscall":257,"result":3,"keys":["hardening"],"dir":"/etc","name":"a file","mode":"0100644","exe":"/usr/bin/vi"}
 EVENTS
@@ -84,7 +85,15 @@ grep -qF -- "/var/home/alice/.config/my app/creds.json" <<<"${cred}" || note "a 
 # reads the event as it does any other
 grep -q 'exe="/usr/bin/restic" subj=? key="credentials" hostmnt=0$' "${log}" || note "an actor outside the host's mount namespace is not marked hostmnt=0"
 expect "opened-file /var/home/alice/.ssh/id_ed25519 using /usr/bin/restic"
-grep -c ' hostmnt=' "${log}" | grep -qx 1 || note "only an event that carries both namespaces is marked"
+# The reader's own type, by which the watcher knows an agent's container reading its own login; ausearch has to read it too
+# (the last published image's sensor does not write it: this waits for the image built from this change)
+if grep -qaF 'attr/current' "${SENSOR}"; then
+    grep -q 'exe="/usr/bin/node" subj=system_u:system_r:amethystora_agent_box_t:s0 key="credentials" hostmnt=0$' "${log}" || note "a reader's SELinux context is not written"
+    LC_ALL=C ausearch -if "${log}" --subject amethystora_agent_box_t --format text </dev/null 2>/dev/null | grep -qF "opened-file /var/home/alice/.ssh/id_box using /usr/bin/node" || note "ausearch does not find a reader by its SELinux type"
+else
+    echo "::warning::test-sensor-records.sh waits for an image whose amethystora-sensor writes a reader's SELinux type"
+fi
+grep -c ' hostmnt=' "${log}" | grep -qx 2 || note "only the events that carry both namespaces are marked"
 # A secret renamed before it is read names its old path first, which is the path the watcher takes
 moved="$(LC_ALL=C ausearch -if "${log}" -m SYSCALL,CWD,PATH -k decoy -r </dev/null 2>/dev/null)"
 grep -qF 'item=0 name="/var/home/alice/.ssh/id_backup"' <<<"${moved}" || note "a renamed decoy key does not name its old path first"

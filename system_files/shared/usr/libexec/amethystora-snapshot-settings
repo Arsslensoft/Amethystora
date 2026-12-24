@@ -280,6 +280,8 @@ cmd_show() {
         if [[ "${reach}" == false ]]; then
             if [[ "${why}" == send ]]; then
                 echo "Not reachable:    sending to it has failed since $(date -d "@${since}" '+%Y-%m-%d %H:%M')"
+            elif [[ "${why}" == unsafe ]]; then
+                echo "Not used:         it, or a folder above it, has not been root's alone since $(date -d "@${since}" '+%Y-%m-%d %H:%M')"
             else
                 echo "Not reachable:    not there since $(date -d "@${since}" '+%Y-%m-%d %H:%M')"
             fi
@@ -488,7 +490,7 @@ cmd_location() {
         [[ -d "${want}" ]] || fail "${want} is not a folder."
         owned_all_the_way "${want}"
         while IFS= read -r name; do
-            [[ "${name}" =~ ${NAME} || "${name}" == .taking ]] ||
+            [[ "${name}" =~ ${NAME} || "${name}" == .taking || "${name}" == .receiving ]] ||
                 fail "${want} holds other things than snapshots (${name}): name an empty folder, which can be made for them."
         done < <(ls -A -- "${want}")
     fi

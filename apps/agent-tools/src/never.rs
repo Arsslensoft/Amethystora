@@ -11,6 +11,8 @@ const SECURITY_READS: &[&str] =
     &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends", "advisories",
     // What only reads this computer's own settings and lists, asked with nothing more
     "wifi", "trust", "proxy", "checks", "coverage", "erase", "inspect"];
+/// Why the freeze guard's key is not the agent's, by its command and by its signal
+const RESCUE_KEY: &str = "the rescue key pauses an app, then force quits it, and may end the session: the user presses it";
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "adapter-hold", "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
@@ -30,6 +32,23 @@ const RUNNERS: &[&str] = &[
     // ...and util-linux's and others' wrappers, which run the command they are given as they are given it
     "setarch", "linux32", "linux64", "chrt", "taskset", "prlimit", "time", "capsh", "fakeroot", "dbus-run-session",
     "daemonize", "start-stop-daemon", "valgrind", "catchsegv", "perf", "rr", "amethystora-dev-rr",
+    // ...and those the audit of 2026-12-23 (A-2) found in the image, which run their operand the same way
+    "systemd-inhibit", "systemd-cat", "systemd-socket-activate", "runcon", "sg", "ssh-agent", "command", "kitty", "kitten",
+    "unbuffer", "dbus-launch", "numactl", "choom", "uclampset", "scriptlive", "ld.so",
+    // ...setarch's other names, and more of the same kind by their documentation (none run here)
+    "x86_64", "i386", "uname26", "systemd-pty-forward", "gamemoderun", "pw-jack", "padsp", "waypipe", "ptyxis", "xdg-terminal-exec",
+    "trace-cmd", "rbash",
+    // ...and these of util-linux, kbd and podman in the image (seen there 2026-12-23), by their manual pages
+    "enosys", "setpgid", "pipesz", "coresched", "openvt", "catatonit",
+];
+/// The shells among them, refused wherever in a command line they are given their commands as text
+const SHELLS: &[&str] = &["sh", "bash", "rbash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "busybox"];
+/// Programs that never run a word of their line as a program: the words after their name are names they look for, so a
+/// shell's or an interpreter's name among them, with an option behind it, is not a command (find . -name node -type d,
+/// grep -n bash -r /etc, journalctl -t node -e). find's own -exec is refused by its rule below
+const READERS: &[&str] = &[
+    "find", "grep", "egrep", "fgrep", "rg", "journalctl", "pgrep", "pkill", "ps", "ls", "rpm", "cat", "head", "tail", "stat", "file", "wc",
+    "du", "which", "whereis", "locate", "ausearch",
 ];
 /// Interpreters, refused when given code on the command line rather than a file
 const INTERPRETERS: &[&str] = &["python", "python3", "perl", "ruby", "node", "lua", "php", "awk", "gawk", "osascript", "gjs"];
@@ -80,6 +99,8 @@ const PATHS: &[&str] = &[
     // Which account of an agent a project goes through, and the sandbox that holds it (plans/done/PLAN-agent-accounts.md,
     // plans/done/PLAN-agent-sandbox.md): the person's two maps, the profiles' folders and the shells' hook, in any spelling
     "agent-profiles.json", "agent-sandbox.json", "amethystora/agent-profiles", "amethystora/agent-hook",
+    // The homes of its containers, each with a login in it
+    "volumes/amethystora-agent-",
     // Pulling the key powers the computer off or locks it, and its helper and unit say so by name: the person chooses the device and the mode
     "amethystora-pull-key",
     // Lab devices' rules, shipped and copied: only the person copies them (the helper by its own name is judged in refusal())
@@ -218,7 +239,8 @@ fn lexical(path: &str) -> String {
 
 /// The never list's path it names, in any of its spellings
 fn named_path<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<&'static str> {
-    let spelled: Vec<String> = words.into_iter().flat_map(spellings).collect();
+    // The freeze guard is another program, whose name goes on from amethystora-freeze's: it has a rule of its own (RESCUE_KEY)
+    let spelled: Vec<String> = words.into_iter().flat_map(spellings).map(|word| word.replace("amethystora-freeze-guard", "freeze-guard")).collect();
     PATHS.iter().copied().find(|path| spelled.iter().any(|word| word.contains(path)))
 }
 
@@ -255,14 +277,27 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program == "amethystora-changes" && argv.get(1).map(String::as_str) != Some("list") {
         return Some("Undo in the Help window is the user's own button; the agent undoes its changes with the undo tool".into());
     }
-    if RUNNERS.contains(&program) {
+    // The dynamic loader runs the program it is given (ld-linux-x86-64.so.2 PROGRAM ARGS)
+    if RUNNERS.contains(&program) || (program.starts_with("ld-") && program.contains(".so")) {
         return Some(format!("{program} would run other commands out of sight; run each command on its own"));
     }
-    let interpreter = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    if INTERPRETERS.contains(&program) || INTERPRETERS.contains(&interpreter) {
-        if argv.iter().skip(1).any(|arg| code_option(arg)) {
-            return Some(format!("{program} given code on its command line runs out of sight; save it as a file the user can read"));
+    // No list of the programs that run the rest of their line is whole (audit 2026-12-23, A-2): a shell or an interpreter
+    // given its commands as text is refused wherever in the line it stands, whatever stands before it. Not behind a
+    // program that only looks for the names it is given
+    if !READERS.contains(&program) {
+        for (at, word) in argv.iter().enumerate().skip(1) {
+            if let Some(why) = program_word(word).and_then(|name| own_text(name, &argv[at + 1..])) {
+                return Some(why);
+            }
         }
+    }
+    let interpreter = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if let Some(why) = own_text(program, &argv[1..]) {
+        return Some(why);
+    }
+    // ...and, as before that audit, the letter of a code option anywhere on an interpreter's line, a script's own -c with it
+    if (INTERPRETERS.contains(&program) || INTERPRETERS.contains(&interpreter)) && argv.iter().skip(1).any(|arg| code_option(arg, false)) {
+        return Some(format!("{program} given code on its command line runs out of sight; save it as a file the user can read"));
     }
     if (AWKS.contains(&program) || AWKS.contains(&interpreter))
         && !argv.iter().skip(1).any(|arg| arg == "-f" || arg.starts_with("--file") || (arg.starts_with("-f") && !arg.starts_with("--")))
@@ -278,6 +313,11 @@ pub fn refusal(argv: &[String]) -> Option<String> {
             return Some(why);
         }
     }
+    // Programs that are no wrappers and still take a command to run in one of their options or words (audit 2026-12-23,
+    // A-2: each by its documentation; the list is not whole, and what a word's own text does is not seen)
+    if let Some(what) = runs_a_command(program, argv) {
+        return Some(format!("{what} runs another command out of sight; run each command on its own"));
+    }
     if matches!(program, "visudo" | "passwd" | "chpasswd" | "usermod" | "gpasswd" | "useradd" | "groupmod" | "authselect" | "cryptsetup") {
         return Some(format!("{program} changes who may log in or become root, or a disk's keys: the user runs it"));
     }
@@ -288,7 +328,7 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program == "restic" && argv.iter().any(|arg| matches!(arg.as_str(), "forget" | "prune" | "key" | "rewrite")) {
         return Some("it deletes from the backup, which nothing on this machine does".into());
     }
-    if program == "btrfs" && argv.windows(2).any(|pair| pair[0] == "subvolume" && pair[1] == "delete") {
+    if btrfs_is(program, argv, &["subvolume"], &["delete"]) {
         return Some("it deletes a subvolume, and with it maybe a snapshot".into());
     }
     // Lab devices' helper: giving the seat the probes, adapters and analysers is the person's; the root helper would otherwise run it
@@ -298,8 +338,26 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     if program == "amethystora-dev-install-guard" && argv[1..].iter().any(|arg| arg == "off" || arg.starts_with("--with-token")) {
         return Some("turning off the hold on package installs, and handing an install a secret, are the user's".into());
     }
+    // The freeze guard takes a signal for a press of the rescue key (`ame system freeze-guard now`, below): not by its name, a part
+    // of it or a pattern. Its number says nothing of whose it is, so `kill PID` is left to the person who is asked
+    if matches!(program, "pkill" | "killall") || (program == "systemctl" && argv.iter().any(|arg| arg == "kill")) {
+        let names_it = |arg: &String| {
+            let part = arg.trim_end_matches(".service").trim_matches('*');
+            !arg.starts_with('-') && (part.contains("freeze-guard") || part.contains("amethystora-fre") || "amethystora-freeze-guard".contains(part))
+        };
+        if argv[1..].iter().any(names_it) {
+            return Some(RESCUE_KEY.into());
+        }
+    }
     if program == "amethystora-raid" && argv.get(1).map(String::as_str) != Some("status") {
         return Some("pools of disks are made, changed and erased only by the user, in a terminal".into());
+    }
+    if let Some(why) = erases_a_disk(program, argv) {
+        return Some(why.into());
+    }
+    // Settings back as the image ships them (`ame system reset-settings`): what it would change and what a reset saved only read
+    if program == "amethystora-reset-settings" && !matches!(argv.get(1).map(String::as_str), Some("list" | "saved")) {
+        return Some("putting the settings back as the image ships them is the user's, in a terminal: the user runs it".into());
     }
     // The plugin commands that install, update or widen what a plugin may do are the person's, behind an administrator's approval
     // ...however it is started, by its name or as the file an interpreter is given
@@ -460,8 +518,10 @@ pub fn refusal(argv: &[String]) -> Option<String> {
 }
 
 /// Whether an interpreter's option gives it code: `--eval`, `--print` and `--source` in either form, and any single-dash cluster
-/// whose letters hold one that does (`-c`, `-Ic`, `-uc`, `-ne`, `-pe`, `-E`, `-r`, `-cprint(1)`)
-fn code_option(arg: &str) -> bool {
+/// whose letters hold one that does (`-c`, `-Ic`, `-uc`, `-ne`, `-pe`, `-E`, `-r`, `-cprint(1)`). Among an interpreter's own
+/// options (DIGITS) digits stand among the letters too (perl -0777e, -l0e); in a word anywhere on its line they do not, since
+/// that word may be a script's own (calc.py -1e5)
+fn code_option(arg: &str, digits: bool) -> bool {
     if let Some(long) = arg.strip_prefix("--") {
         let name = long.split('=').next().unwrap_or(long);
         return matches!(name, "eval" | "print" | "source" | "exec");
@@ -469,7 +529,228 @@ fn code_option(arg: &str) -> bool {
     let Some(cluster) = arg.strip_prefix('-') else {
         return false;
     };
-    cluster.chars().take_while(char::is_ascii_alphabetic).any(|c| matches!(c, 'c' | 'e' | 'E' | 'r' | 'p'))
+    cluster.chars().take_while(|c| c.is_ascii_alphabetic() || (digits && c.is_ascii_digit())).any(|c| matches!(c, 'c' | 'e' | 'E' | 'r' | 'p'))
+}
+
+/// A later word of a command line as the program a wrapper would run by it: a bare name, or a path into a folder of programs
+/// (/usr/bin/bash). The last part of any other path is a folder's or a file's own name (tar -C /srv/node -czf ...)
+fn program_word(word: &str) -> Option<&str> {
+    match word.rsplit_once('/') {
+        None => Some(word),
+        Some((folder, name)) => matches!(base(folder), "bin" | "sbin" | "libexec").then_some(name),
+    }
+}
+
+/// Why the words after NAME, if it is a shell's or an interpreter's, give it commands to run as text. Its own options are
+/// judged, each of them and not only the first (bash --norc -c, python3 -I -c), with the value of one that takes a value
+/// passed over, up to the first word that is no option: a script's name, after which the words are the script's own
+/// (calc.py -1e5, x.pl -m a). A shell takes commands by -c alone (-e, -r, -p and -l are its own switches); an interpreter by a
+/// code option, by Perl's module and debugger switches, which take a statement after the module's name (-MPOSIX;CODE, also
+/// inside a cluster: -wM...), and by the modules of Python that run the text they are given (-m timeit, -Im timeit); awk by
+/// its program, which stands where a script's name would
+fn own_text(name: &str, rest: &[String]) -> Option<String> {
+    let plain = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    let shell = SHELLS.contains(&name);
+    let awk = AWKS.contains(&name) || AWKS.contains(&plain);
+    if !shell && !awk && !INTERPRETERS.contains(&name) && !INTERPRETERS.contains(&plain) {
+        return None;
+    }
+    let code = || Some(format!("{name} given code on its command line runs out of sight; save it as a file the user can read"));
+    let mut from_file = false;
+    let mut words = rest.iter().map(String::as_str);
+    while let Some(word) = words.next() {
+        if word.len() < 2 || word == "--" || !(word.starts_with('-') || (shell && word.starts_with('+'))) {
+            // awk's program on its line can run other commands (system()): it has a brace or a call in it, a file's name has not
+            return (awk && !from_file && word.contains(['{', '('])).then(|| format!("{name}'s program on its command line can run other commands (system()); save it as a file and give it with -f"));
+        }
+        if shell {
+            let given = match word.strip_prefix("--") {
+                Some(long) => matches!(long.split('=').next().unwrap_or(long), "command" | "init-command"),
+                None => word.starts_with('-') && word.chars().any(|c| c == 'c' || (c == 'C' && name == "fish")),
+            };
+            if given {
+                return Some(format!("{name} given its commands as text would run them out of sight; run each command on its own"));
+            }
+            // -o and -O take the next word, alone or at the end of a cluster (bash -eo pipefail -c ...)
+            if matches!(word, "--rcfile" | "--init-file") || (!word.starts_with("--") && word.ends_with(['o', 'O'])) {
+                words.next();
+            }
+            continue;
+        }
+        if code_option(word, true) {
+            return code();
+        }
+        if word.starts_with("--") {
+            from_file |= word.starts_with("--file");
+            continue;
+        }
+        // The letters of a cluster, up to one whose value the rest of the word is
+        let cluster = &word[1..];
+        for (at, letter) in cluster.char_indices().take_while(|(_, c)| c.is_ascii_alphanumeric()) {
+            let value = &cluster[at + 1..];
+            match (plain, letter) {
+                ("perl", 'm' | 'M' | 'd') => return Some(format!("{name}'s module switch can carry code on its command line; save it as a file the user can read")),
+                // PHP's code for the lines it reads
+                ("php", 'B' | 'R') => return code(),
+                ("python", 'm') => {
+                    let module = if value.is_empty() { words.next().unwrap_or("") } else { value };
+                    // What follows a module's name is the module's own
+                    return matches!(module, "timeit" | "pdb" | "code")
+                        .then(|| format!("{name} with a module that runs the text it is given runs out of sight; save it as a file the user can read"));
+                }
+                // An option whose value is the rest of the word, or the next word
+                ("python", 'W' | 'X') | ("perl" | "ruby", 'I') | ("perl", 'F' | 'x' | 'i') | ("ruby", 'C') | ("lua", 'l') | ("php", 'd') | ("node", 'C') | ("awk" | "gawk" | "mawk" | "nawk", 'f' | 'v' | 'F') => {
+                    from_file |= letter == 'f';
+                    if value.is_empty() && !matches!(letter, 'x' | 'i') {
+                        words.next();
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// What in a command line names another command for its program to run, for the programs known to take one that are no
+/// wrappers: tar's options that name a program, rpm's pipe and its macros that run a shell, git's subcommands that run a
+/// command for each commit or submodule and its options that name the program of a transfer or a pager, ip's exec, a
+/// tracer's command, a mount of a fuse type, and systemd asked over the bus for a unit made up on the spot. No list of these
+/// is whole (sed's e command, rsync -e, sort --compress-program, split --filter, tcpdump -z pass): what root may run is
+/// a list of what is allowed, which is the maintainer's to decide
+fn runs_a_command(program: &str, argv: &[String]) -> Option<String> {
+    let args = || argv.iter().skip(1).map(String::as_str);
+    let found = match program {
+        "tar" | "gtar" | "bsdtar" => {
+            // GNU tar takes any prefix of a long option that names only one; -I and -F in a cluster, or in its first word without a dash
+            let long = |arg: &str| ["--to-c", "--us", "--inf", "--new-", "--rm", "--rs"].iter().any(|start| arg.starts_with(start)) || (arg.starts_with("--checkpoint-") && arg.contains("exec"));
+            let short = |arg: &str| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(['I', 'F']);
+            args().any(|arg| long(arg) || short(arg) || arg.starts_with("exec=")) || argv.get(1).is_some_and(|first| !first.starts_with('-') && first.contains(['I', 'F']))
+        }
+        "rpm" | "rpmbuild" | "rpmspec" | "rpmquery" | "rpmverify" => args().any(|arg| arg.starts_with("--pipe") || arg.contains("%(") || arg.contains("%{lua")),
+        "git" => {
+            // A letter among a word of short options (rebase -qx CMD), as git takes it
+            let short = |letter: char| args().any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(letter));
+            // The program a transfer starts at the other end, which for a path is this machine (ls-remote, fetch, clone, pull
+            // and push take --upload-pack, --receive-pack or --exec, by any beginning that names only one), and git's own
+            // programs taken from another folder (--exec-path)
+            // ...and by a shorter beginning where the subcommand has no other option that starts so (ls-remote --u=CMD, clone
+            // --up=CMD, push --e=CMD, seen to run CMD in the third review of audit 2026-12-23): for the subcommands that
+            // transfer, every option that begins --u or --e but the ones known to be something else
+            let transfer = |arg: &str| {
+                let name = arg.split('=').next().unwrap_or(arg);
+                (name.starts_with("--u") || name.starts_with("--e")) && !["--update-head-ok", "--update-shallow", "--unshallow", "--exit-code", "--edit"].contains(&name)
+            };
+            args().any(|arg| ["--upl", "--rece", "--exec"].iter().any(|start| arg.starts_with(start)))
+                || match git_subcommand(&argv[1..]) {
+                    Some("submodule") => args().any(|arg| arg == "foreach"),
+                    Some("bisect") => args().any(|arg| arg == "run"),
+                    Some("rebase") => args().any(|arg| arg.starts_with("--ex")) || short('x'),
+                    Some(subcommand @ ("ls-remote" | "fetch" | "pull" | "push" | "clone" | "archive" | "fetch-pack" | "send-pack")) => {
+                        args().any(transfer) || (subcommand == "clone" && short('u'))
+                    }
+                    // The program a difference is shown with (-x CMD, --extcmd=CMD)
+                    Some("difftool") => args().any(|arg| arg.starts_with("--e")) || short('x'),
+                    Some("grep") => args().any(|arg| arg.starts_with("--op")) || short('O'),
+                    Some("filter-branch") => true,
+                    _ => false,
+                }
+        }
+        // iproute2 takes any beginning of a word: ip netns e, ip vrf exec
+        "ip" => args().any(|arg| !arg.is_empty() && "exec".starts_with(arg)),
+        "systemd-notify" => args().any(|arg| arg.starts_with("--exec")),
+        "switcherooctl" | "powerprofilesctl" => args().any(|arg| arg == "launch"),
+        // A new session keyring, or an agent, with a command (or a shell) started under it
+        "keyctl" => args().any(|arg| arg == "session"),
+        "gpg-agent" => args().any(|arg| arg == "--daemon"),
+        // ripgrep's preprocessor, run for each file it searches
+        "rg" => args().any(|arg| (arg.starts_with("--pre") && !arg.starts_with("--pre-glob")) || arg.starts_with("--hostname-bin")),
+        "bpftrace" | "stap" => args().any(|arg| arg.starts_with("-c") || arg == "--cmd"),
+        // mount's helper for a type that begins with fuse runs the program its source names (PROGRAM#path), or the one named
+        // after "fuse."
+        "mount" => args().any(|arg| arg.starts_with("--types=fuse") || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains("tfuse")))
+            || argv.windows(2).any(|pair| (pair[0] == "--types" || (pair[0].starts_with('-') && !pair[0].starts_with("--") && pair[0].ends_with('t'))) && pair[1].starts_with("fuse")),
+        "mount.fuse" | "mount.fuse3" => true,
+        _ => false,
+    };
+    if found {
+        return Some(format!("{program}, as it is asked here,"));
+    }
+    (matches!(program, "busctl" | "gdbus" | "dbus-send" | "qdbus") && argv.iter().any(|arg| arg.contains("StartTransientUnit"))).then(|| "systemd's StartTransientUnit".to_string())
+}
+
+/// Why a command line erases a disk or makes one anew, if it does: a new filesystem or partition table, a discard, a wipe,
+/// a device taken from or put into a pool, a new or removed volume, a reinstall. The manual and the agent's own guide say
+/// this is always refused (the documentation review of audit 2026-12-23: only pools and cryptsetup were). What only reads
+/// stays: a listing (fdisk -l, sfdisk -d, parted print, sgdisk -p, wipefs with nothing to erase), a dry run where the
+/// program has one. The list is by each program's documentation and is not whole
+fn erases_a_disk(program: &str, argv: &[String]) -> Option<&'static str> {
+    let args = || argv.iter().skip(1).map(String::as_str);
+    // A letter among a word of short options
+    let short = |letters: &[char]| args().any(|arg| arg.starts_with('-') && !arg.starts_with("--") && arg.contains(letters));
+    let long = |names: &[&str]| args().any(|arg| names.contains(&arg.split('=').next().unwrap_or(arg)));
+    // A device, but for the ones that hold nothing
+    let device = |path: &str| {
+        let path = lexical(path);
+        path.starts_with("/dev/") && !path.starts_with("/dev/tty") && !["null", "zero", "full", "shm", "kmsg", "stdout", "stderr", "stdin", "tty", "random", "urandom"].contains(&&path[5..]) && !["/dev/fd/", "/dev/shm/", "/dev/pts/"].iter().any(|own| path.starts_with(own))
+    };
+    let erases = match program {
+        "mkfs" | "mke2fs" | "mkswap" | "blkdiscard" | "cfdisk" | "mkdosfs" | "mkntfs" => true,
+        name if name.starts_with("mkfs.") => true,
+        // With no option wipefs lists the signatures; -n only says what it would erase
+        "wipefs" => (short(&['a', 'o']) || long(&["--all", "--offset"])) && !(short(&['n']) || long(&["--no-act"])),
+        "fdisk" => !(short(&['l', 'x', 'h', 'V']) || long(&["--list", "--list-details", "--help", "--version"])),
+        "sfdisk" => !(short(&['d', 'l', 'J', 'F', 's', 'g', 'T', 'V', 'n', 'h', 'v']) || long(&["--dump", "--list", "--json", "--list-free", "--show-size", "--show-geometry", "--list-types", "--verify", "--no-act", "--help", "--version"])),
+        "sgdisk" => !(short(&['P']) || long(&["--pretend"])) && args().any(|arg| arg.starts_with('-') && !["-p", "--print", "-i", "--info", "-v", "--verify", "-L", "--list-types", "-D", "--display-alignment", "-E", "--end-of-largest", "-F", "--first-in-largest", "-f", "--first-aligned-in-largest", "-V", "--version", "-?", "--help"].contains(&arg.split('=').next().unwrap_or(arg))),
+        // parted takes its commands as words: only print (and the unit it prints in) reads
+        "parted" => {
+            let commands = ["mklabel", "mktable", "mkpart", "rm", "resizepart", "resize", "set", "name", "toggle", "rescue", "disk_set", "disk_toggle", "type", "mkpartfs", "mkfs", "move", "cp"];
+            args().any(|arg| commands.contains(&arg)) || !(short(&['l', 'h', 'v']) || long(&["--list", "--help", "--version"]) || args().any(|arg| arg == "print" || arg == "align-check"))
+        }
+        "dd" | "dcfldd" => args().any(|arg| arg.strip_prefix("of=").is_some_and(device)),
+        "shred" => args().any(|arg| !arg.starts_with('-') && device(arg)),
+        "btrfs" => btrfs_is(program, argv, &["device"], &["add", "remove", "delete", "replace"]) || btrfs_is(program, argv, &["replace"], &["start"]),
+        // A copy onto a device is one over what it holds: the last place a copy names, any that tee and truncate do
+        "cp" | "mv" | "install" => !(short(&['t']) || long(&["--target-directory"])) && args().filter(|arg| !arg.starts_with('-')).last().is_some_and(device),
+        "tee" | "truncate" => args().any(|arg| !arg.starts_with('-') && device(arg)),
+        // Its second place is the output; a number after an option is that option's (-r 3)
+        "ddrescue" => {
+            let number = |word: &str| word.starts_with(|c: char| c.is_ascii_digit()) && word.trim_start_matches(|c: char| c.is_ascii_digit()).chars().all(|c| "kKMGTPEZYRQisB".contains(c));
+            argv.windows(2).filter(|pair| !pair[1].starts_with('-') && !(pair[0].starts_with('-') && number(&pair[1]))).skip(1).any(|pair| device(&pair[1]))
+        }
+        "gdisk" | "cgdisk" => !short(&['l']),
+        "badblocks" => short(&['w', 'n']),
+        "zpool" => args().next().is_some_and(|word| matches!(word, "create" | "destroy" | "add" | "remove" | "attach" | "detach" | "replace" | "labelclear" | "split")),
+        "zfs" => args().next().is_some_and(|word| matches!(word, "destroy" | "rollback")),
+        "bcachefs" => args().next().is_some_and(|word| matches!(word, "format" | "device")),
+        // mdadm's modes that only look, unless a word of a changing one is beside them
+        "mdadm" => {
+            let reads = args().any(|arg| matches!(arg, "--detail" | "--examine" | "--query" | "--help" | "--version" | "--detail-platform" | "--examine-bitmap") || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains(['D', 'E', 'Q', 'h', 'V', 'X'])));
+            let changes = args().any(|arg| matches!(arg, "--create" | "--assemble" | "--build" | "--manage" | "--grow" | "--stop" | "--zero-superblock" | "--fail" | "--remove" | "--add" | "--incremental" | "--readwrite" | "--run" | "--add-spare" | "--replace" | "--re-add" | "--set-faulty" | "--kill-subarray" | "--update-subarray")
+                || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains(['C', 'A', 'B', 'G', 'S', 'I', 'f', 'r', 'a', 'R'])));
+            changes || !reads
+        }
+        // lvm's commands that make or remove a volume, by their own name or as lvm's word; -t only tries
+        "lvm" | "pvcreate" | "pvremove" | "vgcreate" | "vgremove" | "vgreduce" | "lvcreate" | "lvremove" | "lvreduce" => {
+            let command = if program == "lvm" { args().find(|arg| !arg.starts_with('-')).unwrap_or("") } else { program };
+            matches!(command, "pvcreate" | "pvremove" | "vgcreate" | "vgremove" | "vgreduce" | "lvcreate" | "lvremove" | "lvreduce") && !(short(&['t']) || long(&["--test"]))
+        }
+        "nvme" => args().next().is_some_and(|word| matches!(word, "format" | "sanitize" | "delete-ns" | "create-ns" | "write" | "write-zeroes" | "write-uncor" | "dsm")),
+        "hdparm" => args().any(|arg| (arg.starts_with("--security-") && arg != "--security-help") || ["--trim-sector-ranges", "--write-sector", "--make-bad-sector", "--dco-restore"].iter().any(|start| arg.starts_with(start))),
+        // A new installation over a disk or a filesystem; what it would use is only printed
+        "bootc" => args().find(|arg| !arg.starts_with('-')) == Some("install") && !args().any(|arg| arg == "print-configuration"),
+        _ => false,
+    };
+    erases.then_some("it erases a disk, makes one anew or changes what holds its data, which nothing the agent runs does: the user runs it, in a terminal")
+}
+
+/// Whether this is btrfs with one of GROUPS and one of COMMANDS. btrfs takes any beginning of a command's name that no other
+/// has (`btrfs dev add`, `btrfs su d`), so any beginning counts here
+fn btrfs_is(program: &str, argv: &[String], groups: &[&str], commands: &[&str]) -> bool {
+    let words: Vec<&str> = argv.iter().skip(1).map(String::as_str).filter(|word| !word.starts_with('-')).take(4).collect();
+    let begins = |names: &[&str], word: &str| !word.is_empty() && names.iter().any(|name| name.starts_with(word));
+    program == "btrfs" && words.windows(2).any(|pair| begins(groups, pair[0]) && begins(commands, pair[1]))
 }
 
 /// Why a git command line runs another program: a setting given with -c (or --config-env) that names one, or an alias that is a
@@ -502,6 +783,28 @@ fn git_runs(args: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+/// Each `ame` command of a feature map's tables, and whether "(theirs" follows it
+fn mapped(map: &str) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    for line in map.lines().filter(|line| line.starts_with("| `")) {
+        let parts: Vec<&str> = line.split('`').collect();
+        for (at, code) in parts.iter().enumerate().skip(1).step_by(2) {
+            if code.starts_with("ame ") {
+                found.push((code.to_string(), parts.get(at + 1).is_some_and(|after| after.starts_with(" (theirs"))));
+            }
+        }
+    }
+    found
+}
+
+/// How many commands the skill's map of the desktop (references/features.md) names, and the ones it gives the agent to hand
+/// over that are refused here: those are the person's, and the map has to say so. 20-tests.sh asks it of the image's own map
+pub fn unmarked(map: &str) -> (usize, Vec<String>) {
+    let commands = mapped(map);
+    let refused = |command: &str| refusal(&command.split(' ').map(str::to_string).collect::<Vec<_>>()).is_some();
+    (commands.len(), commands.iter().filter(|(command, theirs)| !theirs && refused(command)).map(|(command, _)| command.clone()).collect())
 }
 
 /// The same judgement for the root helper, which runs the command as root, and more: the program must be one of the image's own,
@@ -778,6 +1081,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
             Some("the agent's own shortcuts are the user's to change".into())
         }
         ["system", "move" | "bring-over" | "move-in", ..] => Some("moving a person's folders between computers is the user's, with their eyes on both screens".into()),
+        // The rescue key: it may force quit an app with what is not saved in it, and end the session
+        ["system", "freeze-guard", "now", ..] => Some(RESCUE_KEY.into()),
         // Seat access to debug probes, serial adapters and logic analysers loosens what the image keeps root's: only reading which are plugged in
         ["system", "lab-devices", rest @ ..] if rest.first() != Some(&"list") => {
             Some("giving the person at the machine access to debug probes, serial adapters and analysers loosens a protection: the user turns it on".into())
@@ -785,6 +1090,9 @@ fn ame_refusal(args: &[String]) -> Option<String> {
         ["system", "raid", rest @ ..] if rest.first() != Some(&"status") => {
             Some("pools of disks are made, changed and erased only by the user, in a terminal".into())
         }
+        // A new installation without the accounts and their files, and the settings back as the image ships them: both ask
+        // at a terminal and neither has a form that only reads
+        ["system", "powerwash" | "reset-settings", ..] => Some("starting the system over, or putting its settings back as the image ships them, is the user's, in a terminal: the user runs it".into()),
         // It runs a program before Linux, from the boot partition: reading how it stands is fine
         ["system", "clock-sync", _, ..] => Some("what runs before Linux starts is the user's to switch".into()),
         // It decides what the computer starts, by writing to the boot partition
@@ -884,6 +1192,22 @@ mod tests {
         words.split(' ').map(str::to_string).collect()
     }
 
+    /// Which commands the skill's map marks as the person's. The map itself is not among the apps layer's files, whose key it
+    /// would change with every feature: there the image asks it of its own (test-agent-skills.sh), and here a checkout's is read
+    #[test]
+    fn the_feature_map_marks_what_the_tools_refuse() {
+        // Real commands, since 20-tests.sh holds every `ame` command these sources name to the ones there are
+        let read = mapped("| `a.md` | x | `ame system doctor`, `ame update boot-guard on` (theirs), `state backups`; `ame update` (password) |\nnot a row: `ame report`");
+        assert_eq!(read, [("ame system doctor".into(), false), ("ame update boot-guard on".into(), true), ("ame update".into(), false)]);
+        let (count, found) = unmarked("| `starting-over.md` | x | `ame system powerwash`, `ame system reset-settings` (theirs), `ame system doctor` |");
+        assert_eq!((count, found), (3, vec!["ame system powerwash".to_string()]));
+        let map = entry_path().with_file_name("../agents/skills/amethystora/references/features.md");
+        let Ok(map) = std::fs::read_to_string(&map) else { return eprintln!("{} is not here: the image's own is asked", map.display()) };
+        let (count, found) = unmarked(&map);
+        assert!(count > 100, "only {count} commands were read");
+        assert!(found.is_empty(), "the tools refuse these, and features.md does not say (theirs): {found:?}");
+    }
+
     #[test]
     fn refuses_the_never_list() {
         for words in [
@@ -966,6 +1290,13 @@ mod tests {
             "ame agent sandbox off /home/a/code",
             "ame agent sandbox allow /home/a/code ssh-agent",
             "ame agent sandbox hook on",
+            "ame agent sandbox allow /home/a/code secret=github",
+            "ame agent sandbox profile /home/a/code work",
+            "ame agent sandbox memory /home/a/code shared",
+            "ame agent sandbox limit /home/a/code none",
+            "ame agent sandbox network /home/a/code open",
+            "ame agent sandbox volume remove site-1",
+            "cat /home/a/.local/share/containers/storage/volumes/amethystora-agent-site-1/_data/.claude/.credentials.json",
             "ame agent sandbox always on",
             "ame agent sandbox run -- npm install",
             "ame agent hook off",
@@ -1099,6 +1430,13 @@ mod tests {
             "ame security settings pull-key off",
             "ame security settings pull-key lock",
             "/usr/libexec/amethystora-pull-key apply",
+            "ame system freeze-guard now",
+            "ame system::freeze-guard now",
+            "systemctl --user kill --signal=USR1 amethystora-freeze-guard.service",
+            "pkill -USR1 amethystora-fre",
+            "pkill -USR1 -f freeze-guard",
+            "killall -USR1 amethystora",
+            "systemctl --user kill amethystora-f*",
             "ame system lab-devices on",
             "/usr/libexec/amethystora-lab-devices on",
             "amethystora-lab-devices off",
@@ -1160,6 +1498,78 @@ mod tests {
             "/usr/libexec/amethystora-move-in find",
             "/usr/libexec/amethystora-move send",
             "amethystora-raid create",
+            // Erasing a disk or making one anew, by each program that does (the documentation review), also through ame
+            "mkfs /dev/sdb1",
+            "mkfs.ext4 -L data /dev/sdb1",
+            "/usr/sbin/mkfs.btrfs -f /dev/sdb",
+            "mke2fs -t ext4 /dev/sdb1",
+            "mkswap /dev/sdb2",
+            "wipefs -a /dev/sdb",
+            "wipefs --all --force /dev/sdb",
+            "wipefs -fo 0x438 /dev/sdb",
+            "blkdiscard /dev/nvme0n1",
+            "sgdisk --zap-all /dev/sdb",
+            "sgdisk -p -o /dev/sdb",
+            "sgdisk -n 1:0:0 /dev/sdb",
+            "sfdisk /dev/sdb",
+            "sfdisk --delete /dev/sdb 2",
+            "fdisk /dev/sdb",
+            "cfdisk /dev/sdb",
+            "parted /dev/sdb mklabel gpt",
+            "parted -s /dev/sdb print mkpart primary 0% 100%",
+            "parted /dev/sdb",
+            "dd if=/dev/zero of=/dev/sdb bs=1M",
+            "dd if=x.img of=/dev/disk/by-id/usb-x status=progress",
+            "dd if=x of=/dev/../dev/sdb",
+            "shred -n 1 /dev/sdb",
+            "btrfs device add /dev/sdc /var",
+            "btrfs device remove /dev/sdc /var",
+            "btrfs device delete 2 /var",
+            "btrfs replace start 1 /dev/sdc /var",
+            "btrfs dev add /dev/sdc /var",
+            "btrfs dev del 2 /var",
+            "btrfs --format json device add /dev/sdc /var",
+            "btrfs rep start 1 /dev/sdc /var",
+            "btrfs sub del /var/home/.snapshots/x",
+            "btrfs su d -c /var/home/.snapshots/x",
+            "btrfs --format json --log quiet subvolume delete /var/home/.snapshots/x",
+            "zfs destroy tank/home",
+            "cp x.img /dev/sdb",
+            "tee /dev/sdb",
+            "dcfldd if=x of=/dev/sdb",
+            "ddrescue -f x.img /dev/sdb x.map",
+            "gdisk /dev/sdb",
+            "badblocks -wsv /dev/sdb",
+            "zpool create tank /dev/sdb",
+            "bcachefs format /dev/sdb",
+            "nvme write /dev/nvme0n1 -d x",
+            "mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc",
+            "mdadm --zero-superblock /dev/sdb",
+            "mdadm --stop /dev/md0",
+            "mdadm -S /dev/md0",
+            "mdadm /dev/md0 --fail /dev/sdb",
+            "mdadm --detail /dev/md0 --stop",
+            "pvcreate /dev/sdb",
+            "vgremove data",
+            "lvremove -f data/home",
+            "lvcreate -L 10G -n x data",
+            "lvreduce -L 5G data/home",
+            "lvm lvremove data/home",
+            "nvme format /dev/nvme0n1",
+            "nvme sanitize /dev/nvme0 -a 2",
+            "hdparm --user-master u --security-erase x /dev/sdb",
+            "hdparm --security-set-pass x /dev/sdb",
+            "bootc install to-disk /dev/sdb",
+            "bootc install to-existing-root",
+            "ame system powerwash",
+            "ame powerwash",
+            "ame -q system::powerwash",
+            "ame system reset-settings",
+            "ame system reset-settings machine",
+            "ame system reset-settings undo account",
+            "/usr/libexec/amethystora-reset-settings machine",
+            "amethystora-reset-settings ask both",
+            "amethystora-reset-settings undo machine",
             "restic -r x forget --prune",
             "btrfs subvolume delete /var/home/.snapshots/x",
             "bash -c id",
@@ -1167,6 +1577,14 @@ mod tests {
             "python3 -c print(1)",
             "systemd-run --pty bash",
             "sudo rm x",
+            // ...and what erases a disk behind the programs that run the rest of their line, which are refused for themselves
+            "sudo mkfs.ext4 /dev/sdb1",
+            "env LC_ALL=C wipefs -a /dev/sdb",
+            "nice -n 19 dd if=/dev/zero of=/dev/sdb",
+            "timeout 60 blkdiscard /dev/sdb",
+            "pkexec sgdisk --zap-all /dev/sdb",
+            "ld-linux-x86-64.so.2 /usr/sbin/mkfs.ext4 /dev/sdb1",
+            "just --justfile /usr/share/amethystora/just/00-entry.just system powerwash",
             "rm -rf /var/home/a/.local/share/amethystora-notes",
             "/usr/libexec/amethystora-hardening off firewall",
             "amethystora-agent-root session",
@@ -1341,6 +1759,167 @@ mod tests {
         }
     }
 
+    /// Audit 2026-12-23, A-2: a program that runs the rest of its line does not carry a shell past the first word
+    #[test]
+    fn a_shell_given_text_is_refused_wherever_it_stands() {
+        let v = |words: &[&str]| words.iter().map(|word| word.to_string()).collect::<Vec<String>>();
+        for wrapper in [
+            "systemd-inhibit", "systemd-cat", "runcon", "sg", "ssh-agent", "command", "kitty", "/usr/lib64/ld-linux-x86-64.so.2", "ld.so", "choom", "x86_64",
+            "i386", "uname26", "systemd-pty-forward", "gamemoderun", "pw-jack", "padsp", "waypipe", "ptyxis", "xdg-terminal-exec", "trace-cmd",
+            "enosys", "setpgid", "pipesz", "coresched", "openvt", "/usr/libexec/catatonit/catatonit",
+        ] {
+            assert!(refusal(&v(&[wrapper, "/usr/bin/true"])).is_some(), "{wrapper}");
+        }
+        // ...and one no list knows, with a shell or an interpreter and its text behind it: each of its own options is judged,
+        // not only the first
+        for line in [
+            &["some-wrapper", "--", "sh", "-c", "id"][..],
+            &["some-wrapper", "/usr/bin/bash", "-lc", "id"],
+            &["some-wrapper", "python3", "-c", "print(1)"],
+            &["some-wrapper", "-x", "perl", "-e", "1"],
+            &["tar", "cf", "/dev/null", "--to-command", "sh", "-c", "id"],
+            &["some-wrapper", "bash", "--norc", "-c", "id"],
+            &["some-wrapper", "bash", "-x", "-c", "id"],
+            &["some-wrapper", "bash", "-o", "pipefail", "-c", "id"],
+            &["some-wrapper", "bash", "-eo", "pipefail", "-c", "id"],
+            &["some-wrapper", "/opt/x/bin/zsh", "-fc", "id"],
+            &["some-wrapper", "node", "-C", "development", "-e", "1"],
+            &["some-wrapper", "php", "-R", "system('id');"],
+            &["some-wrapper", "bash", "--rcfile", "/dev/null", "-c", "id"],
+            &["some-wrapper", "fish", "--init-command=id"],
+            &["some-wrapper", "python3", "-I", "-c", "print(1)"],
+            &["some-wrapper", "python3", "-W", "ignore", "-c", "print(1)"],
+            &["some-wrapper", "perl", "-I", "lib", "-e", "1"],
+            &["some-wrapper", "python3", "-m", "timeit", "print(1)"],
+            &["some-wrapper", "awk", "BEGIN{system(\"id\")}"],
+            &["some-wrapper", "gawk", "-F:", "{system(\"id\")}", "/etc/passwd"],
+        ] {
+            assert!(refusal(&v(line)).is_some(), "{line:?}");
+        }
+        // An interpreter's own switches that carry code: digits among the letters, a module switch alone or inside a cluster
+        for line in [
+            &["perl", "-0777e", "1"][..],
+            &["perl", "-l0e", "1"],
+            &["perl", "-Mstrict;system(q(id))", "x.pl"],
+            &["perl", "-wMPOSIX;system(q(id))", "x.pl"],
+            &["perl", "-d:Trace;system(q(id))", "x.pl"],
+            &["python3", "-m", "timeit", "1"],
+            &["python3", "-mpdb", "x.py"],
+            &["python3", "-Im", "timeit", "print(1)"],
+            &["python3", "-Bm", "timeit", "print(1)"],
+            &["python3", "-Imtimeit", "print(1)"],
+        ] {
+            assert!(refusal(&v(line)).is_some(), "{line:?}");
+        }
+        // Programs that are no wrappers and take a command to run in an option or a word
+        for line in [
+            &["tar", "-cf", "/dev/null", "--checkpoint=1", "--checkpoint-action=exec=id", "x"][..],
+            &["tar", "-xf", "x.tar", "--to-command", "sh -c id"],
+            &["tar", "-xf", "x.tar", "--use-compress-program", "x"],
+            &["tar", "-I", "x", "-xf", "x.tar"],
+            &["rpm", "-qa", "--pipe", "sh -c id"],
+            &["rpm", "--eval", "%(id)"],
+            &["git", "submodule", "foreach", "id"],
+            &["git", "-C", "/srv/x", "rebase", "--exec", "id", "main"],
+            &["git", "rebase", "-x", "id", "main"],
+            &["git", "bisect", "run", "id"],
+            &["ip", "netns", "exec", "x", "id"],
+            &["ip", "net", "e", "x", "id"],
+            &["busctl", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))"],
+            &["systemd-notify", "--exec", "--ready", ";", "id"],
+            &["switcherooctl", "launch", "id"],
+            &["powerprofilesctl", "launch", "id"],
+            &["keyctl", "session", "-", "id"],
+            &["gpg-agent", "--daemon", "id"],
+            &["rg", "--pre", "/srv/x.sh", "x", "/etc"],
+            &["tar", "-xf", "x.tar", "--us=x"],
+            &["tar", "-cf", "x.tar", "--rs=x", "--rm=x", "y"],
+            &["tar", "cFf", "/srv/x.sh", "x.tar", "y"],
+            &["bpftrace", "-c", "id", "x.bt"],
+            &["stap", "-c", "id", "x.stp"],
+            &["git", "rebase", "-qx", "id", "main"],
+            &["git", "ls-remote", "--upload-pack=id", "."],
+            &["git", "fetch", "--upload-pack", "id", "."],
+            &["git", "fetch", "--upl=id", "."],
+            &["git", "clone", "-u", "id", ".", "/srv/x"],
+            &["git", "push", "--receive-pack=id", ".", "main"],
+            &["git", "push", "--exec=id", ".", "main"],
+            &["git", "--exec-path=/srv/x", "status"],
+            &["git", "ls-remote", "--u=id", "."],
+            &["git", "clone", "--up=id", ".", "/srv/x"],
+            &["git", "push", "--e=id", ".", "main"],
+            &["git", "fetch", "--e", "id", "."],
+            &["git", "difftool", "-x", "id"],
+            &["git", "difftool", "-yx", "id", "main"],
+            &["git", "difftool", "--extcmd=id"],
+            &["git", "grep", "-Oid", "x"],
+            &["git", "grep", "--open-files-in-pager=id", "x"],
+            &["mount", "-t", "fuse", "/usr/bin/bash#/srv/x.sh", "/mnt"],
+            &["mount", "-tfuse.sshfs", "x", "/mnt"],
+            &["mount", "-vt", "fuse", "x", "/mnt"],
+            &["mount", "--types=fuse", "x", "/mnt"],
+            &["mount", "--types", "fuse.x", "x", "/mnt"],
+            &["mount.fuse", "/usr/bin/bash#/srv/x.sh", "/mnt"],
+        ] {
+            assert!(refusal(&v(line)).is_some(), "{line:?}");
+        }
+        // A shell's name as a plain word, a script, a module that only runs a file, a script's own options after its name, a
+        // name a reader looks for, a path that only ends like a program, and these programs asked for nothing that runs
+        for line in [
+            &["rpm", "-q", "bash"][..],
+            &["git", "fetch", "--unshallow", "origin"],
+            &["git", "fetch", "--update-shallow", "--update-head-ok", "origin"],
+            &["git", "ls-remote", "--exit-code", "origin", "main"],
+            &["git", "pull", "--edit", "origin", "main"],
+            &["git", "difftool", "--tool=meld", "main"],
+            &["git", "log", "--exclude=x", "--until=yesterday"],
+            &["ls", "-l", "/usr/bin/sh"],
+            &["python3", "x.py"],
+            &["python3", "-m", "venv", "x"],
+            &["perl", "x.pl"],
+            &["python3", "-m", "cProfile", "-s", "time", "x.py"],
+            &["python3", "-m", "trace", "--count", "x.py"],
+            &["perl", "x.pl", "-m", "a"],
+            &["python3", "calc.py", "-1e5"],
+            &["python3", "-I", "x.py"],
+            &["python3", "-X", "dev", "x.py"],
+            &["find", ".", "-name", "node", "-type", "d"],
+            &["find", "/", "-name", "bash", "-type", "f"],
+            &["find", "/usr", "-name", "python3", "-print"],
+            &["grep", "-n", "bash", "-r", "/etc"],
+            &["grep", "python", "-r", "src"],
+            &["journalctl", "-t", "node", "-e"],
+            &["journalctl", "-t", "gjs", "-p", "err"],
+            &["pgrep", "node", "-c"],
+            &["tar", "-C", "/srv/node", "-czf", "/x.tgz", "."],
+            &["tar", "-xzf", "x.tgz", "--checkpoint=100", "--checkpoint-action=dot"],
+            &["echo", "gawk", "perl", "bash"],
+            &["chown", "-R", "node", "/srv/x"],
+            &["rpm", "-q", "--qf", "%{NAME}", "bash"],
+            &["git", "rebase", "main"],
+            &["git", "submodule", "update", "--init"],
+            &["ip", "-br", "addr"],
+            &["switcherooctl", "list"],
+            &["keyctl", "show", "@s"],
+            &["rg", "-n", "bash", "-e", "x", "/etc"],
+            &["rg", "--pre-glob", "*.pdf", "x", "/etc"],
+            &["tar", "-xzf", "x.tgz", "--remove-files"],
+            &["tar", "xzfC", "x.tgz", "/srv/node"],
+            &["cp", "-a", "/srv/node", "-t", "/srv/x"],
+            &["some-wrapper", "bash", "-x", "script.sh", "-c", "id"],
+            &["git", "rebase", "-q", "main"],
+            &["git", "fetch", "--recurse-submodules", "--update-head-ok", "origin"],
+            &["git", "clone", "-b", "main", "https://example.org/x.git", "/srv/x"],
+            &["git", "grep", "-n", "Options"],
+            &["mount", "-t", "ext4", "/dev/sda1", "/mnt"],
+            &["mount", "-o", "remount,rw", "/"],
+            &["ausearch", "-c", "python3", "-r"],
+            &["busctl", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "ListUnits"],
+        ] {
+            assert_eq!(refusal(&v(line)), None, "{line:?}");
+        }
+    }
+
     #[test]
     fn the_security_lab_is_the_user_s() {
         for words in ["ame lab room open acme --yes", "ame lab room enter acme -- nmap 10.0.0.1", "ame lab box new x", "ame lab vm a.iso",
@@ -1387,6 +1966,11 @@ mod tests {
         assert!(refusal_as_root(&words(&["cp", "/tmp/x", &format!("{target}/new")]), path).is_some());
         // ...and a program that runs a command somewhere else
         assert!(refusal_as_root(&words(&["ssh", "localhost", "id"]), path).is_some());
+        // ...and what erases a disk, by the name the program is found under, which the person runs; reading one passes
+        let said = refusal_as_root(&words(&["dd", "if=/dev/zero", "of=/dev/sda", "bs=1M"]), path).unwrap();
+        assert!(said.contains("erases a disk") && said.contains("the user runs it"), "{said}");
+        assert!(refusal_as_root(&words(&["shred", "/dev/sda"]), path).is_some());
+        assert_eq!(refusal_as_root(&words(&["dd", "if=/dev/sda", "of=/dev/null", "count=1"]), path), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1416,6 +2000,11 @@ mod tests {
             "ame security ask-before-connect ask",
             "ame security pull-key lock",
             "ame security pull-key poweroff",
+            "ame system freeze-guard",
+            "ame system freeze-guard status",
+            "systemctl --user status amethystora-freeze-guard.service",
+            "systemctl --user kill firefox.service",
+            "pkill firefox",
             "ame system lab-devices list",
             "/usr/libexec/amethystora-lab-devices status",
             "amethystora-lab-devices list",
@@ -1436,6 +2025,73 @@ mod tests {
             "ame security kernel-args init_on_free=1 on",
             "ame security dns quad9",
             "ame system raid status",
+            // What only reads a disk, a pool or a volume, and a program's own dry run
+            "fdisk -l",
+            "fdisk -l /dev/sdb",
+            "fdisk --list",
+            "sfdisk -d /dev/sdb",
+            "sfdisk -l",
+            "sfdisk --dump /dev/sdb",
+            "sfdisk --list /dev/sdb",
+            "sfdisk --json /dev/sdb",
+            "parted -l",
+            "parted /dev/sdb print",
+            "parted -s /dev/sdb unit MiB print free",
+            "sgdisk -p /dev/sdb",
+            "sgdisk --print /dev/sdb",
+            "sgdisk -i 1 /dev/sdb",
+            "wipefs /dev/sdb",
+            "wipefs -n -a /dev/sdb",
+            "dd if=/dev/sdb of=/dev/null bs=1M count=10",
+            "dd if=/dev/urandom of=/srv/x.bin bs=1M count=1",
+            "dd if=x of=/dev/stdout",
+            "shred -u /srv/x.txt",
+            "btrfs device stats /var",
+            "btrfs subvolume list /var",
+            "btrfs sub show /var/home",
+            "btrfs filesystem df /var",
+            "btrfs filesystem du -s /var/home",
+            "btrfs scrub status /var",
+            "cp /etc/hosts /srv/hosts",
+            "cp /dev/null /srv/empty.log",
+            "cp -t /srv /dev/sdb",
+            "cp x /dev/shm",
+            "cp fw.uf2 /dev/ttyACM0",
+            "tee /dev/ttyUSB0",
+            "tee /dev/kmsg",
+            "ddrescue -r 3 /dev/sdb x.img x.map",
+            "btrfs device scan",
+            "btrfs replace cancel /var",
+            "zfs list",
+            "gdisk -l /dev/sdb",
+            "badblocks -sv /dev/sdb",
+            "zpool status",
+            "btrfs device usage /var",
+            "btrfs filesystem show",
+            "btrfs replace status /var",
+            "mdadm --detail /dev/md0",
+            "mdadm --detail --scan",
+            "mdadm --examine /dev/sdb",
+            "mdadm -D /dev/md0",
+            "mdadm --query /dev/md0",
+            "pvs",
+            "vgs -o +devices",
+            "lvs",
+            "lvdisplay data/home",
+            "lvm lvs",
+            "lvremove --test data/home",
+            "nvme list",
+            "nvme smart-log /dev/nvme0",
+            "nvme id-ctrl /dev/nvme0",
+            "hdparm -I /dev/sdb",
+            "hdparm --security-help",
+            "bootc status",
+            "bootc install print-configuration",
+            "bootc upgrade --check",
+            "lsblk -f",
+            "blkid /dev/sdb1",
+            "/usr/libexec/amethystora-reset-settings list",
+            "amethystora-reset-settings saved machine",
             "ame dev service list --json",
             "ame dev vm",
             "ame dev vm list --json",
@@ -1570,7 +2226,9 @@ mod tests {
     #[test]
     fn erasing_and_freezing_are_a_persons() {
         for words in ["ame security erase /dev/sdb", "ame security freeze --memory", "ame security freeze",
-            "/usr/libexec/amethystora-erase /dev/sdb", "/usr/libexec/amethystora-freeze collect"]
+            "/usr/libexec/amethystora-erase /dev/sdb", "/usr/libexec/amethystora-freeze collect",
+            // ...by a path through the guard's name, or a pattern, as well
+            "/usr/libexec/amethystora-freeze-guard/../amethystora-freeze collect", "bash /usr/libexec/amethystora-freeze* collect"]
         {
             assert!(refusal(&argv(words)).is_some(), "{words}");
         }

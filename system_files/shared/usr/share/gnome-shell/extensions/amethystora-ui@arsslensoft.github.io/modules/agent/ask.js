@@ -20,11 +20,12 @@ import St from 'gi://St';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Callers, hostOnly} from '../lib/caller.js';
 import {buttonRow, cardButton, retire} from '../pill/clock.js';
 import {plain} from '../pill/text.js';
 import {ANSWER_KEPT, PICTURE_MAX, QUESTION_KEPT, TEXT_READ, aboutFiles, askInput, isId, outcome, parseQuestion, pictureEnd} from './askmodel.js';
 import {AGENT_TITLES, who} from './doingmodel.js';
-// The clipboard history's own header check, a copy of its file (another extension's files cannot be imported; 20-tests.sh holds the two the same)
+// The clipboard history's own header check, a copy of its file, which 20-tests.sh holds the same
 import {pictureFits} from './pictures.js';
 
 const AGENT = 'amethystora-agent';
@@ -69,6 +70,9 @@ export class AgentAsk {
         this._mode = null;
         this._questions = [];
         this._typed = '';
+        // Routines were kept, paused or taken away (`ame agent routines`, the tools' gdbus): the desktop listens again. For the
+        // account's own programs: an app in a sandbox is refused (lib/caller.js)
+        this.RoutinesChangedAsync = hostOnly(new Callers(16), () => this._host.routinesChanged?.());
     }
 
     stop() {
@@ -108,11 +112,6 @@ export class AgentAsk {
     dropQuestions() {
         for (const question of [...this._questions])
             this._reply(question, null);
-    }
-
-    // Routines were kept, paused or taken away (`ame agent routines`): the desktop listens again
-    RoutinesChanged() {
-        this._host.routinesChanged?.();
     }
 
     // The process that made a bus call, and its parent: the tool server's own `gdbus`, which the server started

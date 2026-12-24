@@ -48,4 +48,5 @@ restic backup (`~/.config/amethystora/backup.env`) as one timeline: `status`, `p
 deleting anything: say which version comes back and where first, and use `--replace` only when they
 asked for it (`--keep-both` puts the old file beside the current one). Nothing on the machine deletes
 from the backup or a snapshot: never run `restic forget`, `prune` or `key remove` against it, or `btrfs
-subvolume delete` on a snapshot.
+subvolume delete` on a snapshot. Snapshots that stopped, or a folder said to be "no longer root's alone", are the security
+reference's **Ransomware protection**.

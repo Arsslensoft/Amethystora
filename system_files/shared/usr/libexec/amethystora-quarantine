@@ -36,9 +36,11 @@ usage() {
 }
 
 # Into the folder PATH names, without following a link anywhere on the way: true only when that is where
-# the shell now is. Run in a subshell, so that the caller's own folder is kept.
+# the shell now is, as the kernel has it (bash's pwd -P resolves the path it remembers, which a folder swapped for a link
+# and back can make say what was asked while the shell is elsewhere). Run in a subshell, so that the caller's own folder
+# is kept.
 enter() {
-    cd -P -- "$1" 2>/dev/null && [[ "$(pwd -P)" == "$1" ]]
+    cd -P -- "$1" 2>/dev/null && [[ "$(readlink /proc/self/cwd)" == "$1" ]]
 }
 
 # Moves ./NAME of the current folder into the store, and records what it was. NAME was checked to be a
@@ -147,16 +149,21 @@ item() {
     echo "${STORE}/$1"
 }
 
-# Adds the file to ClamAV's allow list. The list's folder is clamupdate's, so the new list is written to a
-# file made there afresh and moved over the old one, and the old one is read only when it is a plain file:
-# a link put there would otherwise be written through, or copied into a list anyone can read.
+# Adds the file to ClamAV's allow list. The list's folder is clamupdate's, which can swap any name in it at any
+# moment: the new list is written in the store, which only root can reach, and moved over the old one in one step,
+# and the old one is opened without following a link (nor waiting on a pipe put there). Through a link, root would
+# write another file, or copy one into a list anyone can read. No more than 16 MiB of it is taken (some 150 000 files):
+# a huge sparse one would fill /var.
 trust() {
     local next
-    next="$(mktemp "${ALLOWED%/*}/.amethystora-restored.XXXXXX")" || return 1
+    next="$(mktemp "${STORE}/.amethystora-restored.XXXXXX")" || return 1
     {
-        [[ -f "${ALLOWED}" && ! -L "${ALLOWED}" ]] && cat -- "${ALLOWED}"
-        sigtool --sha256 "$1"
-    } >"${next}" && chmod 0644 "${next}" && mv -T -- "${next}" "${ALLOWED}" || { rm -f -- "${next}"; return 1; }
+        dd if="${ALLOWED}" iflag=nofollow,nonblock,count_bytes bs=65536 count=16777216 status=none 2>/dev/null >"${next}" || true
+        # Cut inside a line, it would take the new entry onto that line, where it lets nothing through
+        [[ ! -s "${next}" || "$(tail -c 1 -- "${next}" | wc -l)" -eq 1 ]] || echo >>"${next}"
+        sigtool --sha256 "$1" >>"${next}"
+    } && chmod 0644 "${next}" && mv -T -- "${next}" "${ALLOWED}" || { rm -f -- "${next}"; return 1; }
+    # Moved from the store, so it is given its folder's SELinux type
     restorecon "${ALLOWED}" 2>/dev/null || true
     clamdscan --reload >/dev/null 2>&1 || true
 }

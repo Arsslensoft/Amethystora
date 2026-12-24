@@ -6,6 +6,7 @@
 # are taken away at the end. A scan that finds nothing with the sandbox on is the failure this suite is for.
 # vmlab-paths: @sf/usr/lib/systemd/system/clamd@* @sf/usr/share/selinux/packages/amethystora-clamd.cil @sf/usr/libexec/amethystora-clamav-scan @sf/usr/libexec/amethystora-quarantine
 source "$(dirname "$0")/lib.sh"
+same() { if [[ "$2" == "$3" ]]; then ok "$1"; else not_ok "$1" "expected: $3" "found: $2"; fi; }
 
 HOME_DIR="/var/home/${TEST_USER}"
 DB=/var/lib/clamav/amethystora-vmlab.ndb
@@ -108,4 +109,26 @@ journalctl -b -k --no-pager 2>/dev/null | grep -E 'audit: type=1326' | grep -q '
     not_ok "the kernel logged a system call clamd's filter refused" || ok "the kernel logged no refused system call of clamd"
 # The threshold is on a scale of 100, where the report prints tenths: 50 is the 5.0 it shows
 check "systemd-analyze security scores clamd below 5" sh -c 'systemd-analyze security --threshold=50 --no-pager clamd@scan.service'
+
+# Put back and trusted: the allow list is written where clamupdate cannot reach and moved into its folder, never through
+# a link that account put at the list's name (audit 2026-12-23, S-2)
+ALLOWED=/var/lib/clamav/amethystora-restored.sfp
+TRUSTED=/var/tmp/vmlab-trusted
+[[ ! -f "${ALLOWED}" ]] || cp -a "${ALLOWED}" /tmp/vmlab-allowed.kept
+rm -f "${ALLOWED}"
+echo "the machine's own" >/etc/vmlab-not-for-clamav
+runuser -u clamupdate -- ln -s /etc/vmlab-not-for-clamav "${ALLOWED}"
+printf '%s' "${EICAR}" >"${TRUSTED}"
+echo "ON_DETECTION=quarantine" >/tmp/vmlab-quarantine.conf
+AMETHYSTORA_SECURITY_CONF=/tmp/vmlab-quarantine.conf /usr/libexec/amethystora-quarantine act "${TRUSTED}" >/dev/null 2>&1
+id="$(/usr/libexec/amethystora-quarantine list | awk -F'\t' -v path="${TRUSTED}" '$4 == path { print $1 }' | tail -n 1)"
+check "a quarantined file is put back and trusted" /usr/libexec/amethystora-quarantine restore "${id}" trust
+same "the allow list is a plain file of root's" "$(stat -c '%F %U %a' "${ALLOWED}" 2>&1)" "regular file root 644"
+same "with its folder's SELinux type" "$(restorecon -n -v "${ALLOWED}")" ""
+same "and what the link pointed to is as it was" "$(cat /etc/vmlab-not-for-clamav)" "the machine's own"
+check "which the list did not take in" sh -c "! grep -q 'the machine' '${ALLOWED}'"
+out="$(timeout 300 clamdscan --fdpass --no-summary "${TRUSTED}" 2>&1)"
+found "${out}" && not_ok "clamd still finds the trusted file" "${out}" || ok "clamd reads the list and lets the trusted file be"
+rm -f "${TRUSTED}" "${ALLOWED}" /etc/vmlab-not-for-clamav /tmp/vmlab-quarantine.conf
+[[ ! -f /tmp/vmlab-allowed.kept ]] || mv /tmp/vmlab-allowed.kept "${ALLOWED}"
 finish

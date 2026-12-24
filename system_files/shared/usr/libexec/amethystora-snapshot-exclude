@@ -195,7 +195,8 @@ cmd_plain() {
     parent="$(dirname -- "${path}")"
     name="$(basename -- "${path}")"
     aside=".${name}.amethystora-plain"
-    cd -- "${parent}" 2>/dev/null && [[ "$(pwd -P)" == "${parent}" ]] || fail "${parent} changed while it was checked, so nothing was changed."
+    # Where the kernel has the shell, not where bash's pwd -P thinks it is, which a folder swapped meanwhile can fool
+    cd -- "${parent}" 2>/dev/null && [[ "$(readlink /proc/self/cwd)" == "${parent}" ]] || fail "${parent} changed while it was checked, so nothing was changed."
     [[ -d "${name}" && ! -L "${name}" ]] || fail "${path} is not a folder any more, so nothing was changed."
     if [[ -e "${aside}" || -L "${aside}" ]]; then
         if [[ -d "${aside}" && ! -L "${aside}" ]] && ! is_subvolume "${aside}" && is_subvolume "${name}"; then
@@ -281,7 +282,7 @@ move_into() {
     shift 2
     stage_dev="$(stat -c %d -- "${STAGE}")"
     (
-        cd -- "${dir}" 2>/dev/null && [[ "$(pwd -P)" == "${dir}" && "$(stat -c %d .)" == "${stage_dev}" ]] || exit 1
+        cd -- "${dir}" 2>/dev/null && [[ "$(readlink /proc/self/cwd)" == "${dir}" && "$(stat -c %d .)" == "${stage_dev}" ]] || exit 1
         for name in "$@"; do
             [[ -e "${name}" || -L "${name}" ]] && continue
             mv -T -n --no-copy -- "${source}" "${name}" 2>/dev/null || continue

@@ -250,7 +250,10 @@
     // rules from, on the user's machine, with the SHA-256 of the tarball it
     // downloads: OpenTabletDriver publishes no checksum file, so the digest is
     // the attachment's own, which this datasource works out for the new tag.
-    // Not automerged: what the rules let the tablet reach goes into /etc.
+    // Automerged like every other update (the rule for "*" below), after its
+    // three days: what the rules let the tablet reach goes into /etc only when
+    // the person runs that command, and the digest holds the tarball to the
+    // one Renovate saw when it proposed the update.
     {
       customType: 'regex',
       managerFilePatterns: [

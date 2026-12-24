@@ -207,6 +207,9 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
                         continue;
                     }
                 }
+                if rec.keys & keys::READ_KEYS != 0 && rec.own_mnt != rec.host_mnt && rec.own_mnt != 0 {
+                    rec.subject = subject_of(rec.pid, rec.ppid);
+                }
                 if let Err(e) = log.write(&rec, serial) {
                     eprintln!("amethystora-sensor: writing a record: {e}");
                 }
@@ -227,6 +230,18 @@ pub fn run(probe: bool) -> Result<(), Box<dyn Error>> {
             }
         }
     }
+}
+
+/// The SELinux context of a process that read a secret in a mount namespace of its own, which tells an agent's container
+/// (it reads its own login) from anything else. Asked of the process, or of its parent where it is gone already: a cat ends
+/// before this looks, and what it was started by has the type of the same container
+fn subject_of(pid: u32, ppid: u32) -> Vec<u8> {
+    [pid, ppid]
+        .iter()
+        .filter(|pid| **pid > 1)
+        .find_map(|pid| fs::read(format!("/proc/{pid}/attr/current")).ok())
+        .map(|text| text.into_iter().take_while(|b| *b != 0 && *b != b'\n').collect())
+        .unwrap_or_default()
 }
 
 fn journal_object(rec: &Record) -> Vec<u8> {
@@ -676,6 +691,7 @@ impl Registry {
             target_mnt: h.target_mnt,
             own_mnt: h.own_mnt,
             host_mnt: self.host_mnt,
+            subject: Vec::new(),
             time_ns: wall,
         }
     }

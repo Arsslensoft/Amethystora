@@ -83,6 +83,13 @@ if wanted layered-packages; then
         "Layered packages: ${layered}. Every update goes through rpm-ostree, slower, and the image's later kernel arguments do not arrive"
 fi
 
+# --- what the freeze guard paused: it stands still until it is resumed ------------------------------------------
+if wanted paused; then
+    paused="$(paste -sd ' ' "${XDG_RUNTIME_DIR:-/run/user/${UID}}/amethystora/freeze-guard" 2>/dev/null)"
+    [[ -z "${paused}" ]] || found paused warning playbook/slow-machine \
+        "Paused by the freeze guard, so not answering: ${paused} (ame system freeze-guard resume lets it go on)"
+fi
+
 # --- space and memory ---------------------------------------------------------------------------------------
 if wanted disk-space; then
     while read -r target pcent avail; do

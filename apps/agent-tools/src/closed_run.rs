@@ -702,12 +702,11 @@ fn phase_recipe(launch: &Launch, options: &Options, net: Net, stage: &Stage) -> 
         run: launch.run.clone(),
         dir: launch.dir.clone(),
         hosts,
+        offline: net == Net::None,
+        place: None,
     };
     let mut recipe = recipe(&launch.table, &request)?;
     no_way_out(&recipe, &launch.project)?;
-    if net == Net::None {
-        splice(&mut recipe.args, vec!["--unshare-net".into()]);
-    }
     let resolv = net.pasta().then(|| stage.file("resolv.conf"));
     hide_resolver(&mut recipe.args, resolv.as_deref());
     if let Some(name) = &options.held {
@@ -1065,6 +1064,7 @@ fn start(args: &[String]) -> Result<i32, (i32, String)> {
     let request_for_git = Request {
         agent: crate::agents::NO_AGENT.into(), profile: DEFAULT.into(), mode: Mode::Closed, project: Some(launch.project.clone()),
         allow: Vec::new(), home: launch.home.clone(), uid: unsafe { libc::getuid() }, run: launch.run.clone(), dir: launch.dir.clone(), hosts: None,
+        offline: false, place: None,
     };
     let git_before = crate::gitguard::snapshot(&request_for_git);
     let mut result = run_phase(&launch, &options, options.net, &options.command, &stage, &asked);

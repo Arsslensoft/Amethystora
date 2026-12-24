@@ -184,7 +184,16 @@ file="$1"
 case "$2" in
     create) echo '# GRUB Environment Block' >"${file}"; tick "editenv-create" ;;
     list) grep -v '^#' "${file}" ;;
-    set) grep -v "^${3%%=*}=" "${file}" >"${file}.n"; echo "$3" >>"${file}.n"; /usr/bin/mv "${file}.n" "${file}"; tick "editenv-set" ;;
+    set)
+        # Any number of them in one write, as the real one does
+        shift 2
+        for pair in "$@"; do
+            grep -v "^${pair%%=*}=" "${file}" >"${file}.n"
+            echo "${pair}" >>"${file}.n"
+            /usr/bin/mv "${file}.n" "${file}"
+        done
+        tick "editenv-set"
+        ;;
     unset) grep -v "^$3=" "${file}" >"${file}.n"; /usr/bin/mv "${file}.n" "${file}"; tick "editenv-unset" ;;
 esac
 EOF
@@ -420,6 +429,18 @@ echo '/dev/sda2 ext4 ro,relatime' >"${S}/boot-mount"
 guard arm
 grep -q 'mount -o remount,rw /boot' "${RAN}" || fail "/boot was not made writable"
 grep -q 'mount -o remount,ro /boot' "${RAN}" || fail "/boot was not made read-only again"
+
+# A restart that asks for the boot menu gets it once, with the guard off too, on that read-only /boot; without a request nothing
+reset
+echo '/dev/sda2 ext4 ro,relatime' >"${S}/boot-mount"
+guard ask
+[[ ! -s "${RAN}" ]] || fail "the boot menu was asked for without a request: $(cat "${RAN}")"
+mkdir -p "${ROOT}/run/systemd"
+echo 60000000 >"${ROOT}/run/systemd/reboot-to-boot-loader-menu"
+guard ask
+expect "the menu is asked for" "$(grep -cxE 'menu_show_once=1|menu_show_once_timeout=60' "${ENV}")" 2
+grep -q 'mount -o remount,ro /boot' "${RAN}" || fail "/boot was left writable after asking for the menu"
+/usr/bin/rm -f "${ROOT}/run/systemd/reboot-to-boot-loader-menu"
 
 # A new system without the guard is never armed for: nothing would say its start was good, and a fine start would be sent back
 reset

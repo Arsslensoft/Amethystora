@@ -52,7 +52,8 @@ Whatever you allow, the agent may never:
 - loosen a security setting, or turn on one that sends something away,
 - delete from a backup or a snapshot, or erase a disk,
 - turn the AUR on,
-- change its own lock or root mode.
+- change its own lock or root mode,
+- press the [rescue key](common-problems.md#the-computer-freezes), which can force quit an app or end your session.
 
 It names such a command, and you run it yourself. It runs a security command only when you ask, and only one that turns
 protection on.
@@ -107,7 +108,7 @@ the agent features are off, the buttons are not there.
 ### The health check
 
 `ame system doctor` is the health check the agent starts from: failed services, updates, disk space,
-memory, crashes, the clock, the driver, backups and pools of disks, each finding with the guide that
+memory, paused apps, crashes, the clock, the driver, backups and pools of disks, each finding with the guide that
 fixes it. It reads only, and you can run it yourself; `ame system doctor ID` checks one thing again after
 a fix.
 

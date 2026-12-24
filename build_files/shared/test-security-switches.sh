@@ -600,4 +600,28 @@ grep -q "Not named home: .*has no password" <<<"${out}" || fail "an open Wi-Fi n
 mac_run off
 unset AMETHYSTORA_MAC_ROOT NMCLI_PROPS
 
+# --- The duress password's action is what a terminal shows -------------------------------------------
+
+# The action is shown before root keeps it, so a byte that could hide a part of it on that terminal is refused, on
+# standard input and from a file, and the action kept before stays (audit 2026-12-23, E-4). The helper runs with its
+# folder in this test's own: nothing of /etc is touched
+DURESS="${T}/amethystora-duress"
+sed "s#^DIR=/etc/amethystora/duress.d\$#DIR=${T}/duress.d#" "${1:-/usr/libexec/amethystora-duress}" >"${DURESS}"
+grep -qxF "DIR=${T}/duress.d" "${DURESS}" || fail "the duress helper's folder is not where this test can put its own"
+chmod 0755 "${DURESS}"
+printf '#!/usr/bin/bash\n\techo a tab, and a word: déjà\n' | "${DURESS}" action password - || fail "a plain action was refused"
+cp "${T}/duress.d/action-password" "${T}/action.kept"
+for bytes in '\r' '\e[2K' '\x7f' '\xc2\x9b' '\xe2\x80\xae' '\xe2\x81\xa7' '\0'; do
+    # shellcheck disable=SC2059 # the bytes are the format's
+    printf "#!/usr/bin/bash\necho one${bytes}two\n" >"${T}/action.hidden"
+    "${DURESS}" action password - <"${T}/action.hidden" 2>/dev/null && fail "an action holding ${bytes} was kept"
+    "${DURESS}" action password "${T}/action.hidden" 2>/dev/null && fail "an action holding ${bytes} was kept from a file"
+    "${DURESS}" readable <"${T}/action.hidden" 2>/dev/null && fail "an action holding ${bytes} reads as one that can be shown"
+    cmp -s "${T}/action.kept" "${T}/duress.d/action-password" || fail "a refused action took the place of the one kept (${bytes})"
+done
+[[ -z "$(find "${T}/duress.d" -name '.new.*')" ]] || fail "a refused action left its copy behind"
+for example in /usr/share/amethystora/duress/examples/*; do
+    "${DURESS}" readable <"${example}" || fail "the shipped example ${example##*/} is refused"
+done
+
 echo "test-security-switches: every switch, off and on"

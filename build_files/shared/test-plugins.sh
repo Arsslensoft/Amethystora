@@ -166,8 +166,8 @@ for system in call recording flat present meeting link code battery agent; do
     before="${ORDER_LINE%%\'extra\'*}"
     [[ "${before}" == *"'${system}'"* ]] || fail "${system} does not come before extra"
 done
-grep -qE "^    \['pill', Pill\],$" "${UI}/extension.js" || fail "the pill module is not a line of its own"
-grep -A1 -E "^    \['pill', Pill\],$" "${UI}/extension.js" | grep -qE "^    \['plugins', Plugins\],$" || fail "the plugins module does not start right after the pill"
+grep -qE "^    \['pill', 'Pill'\],$" "${UI}/extension.js" || fail "the pill module is not a line of its own"
+grep -A1 -E "^    \['pill', 'Pill'\],$" "${UI}/extension.js" | grep -qE "^    \['plugins', 'Plugins'\],$" || fail "the plugins module does not start right after the pill"
 # A plugin's activity has no plate, and nothing the plugins draw names a system look or builds one from what a plugin printed
 grep -qE "this\.plate = '';" "${MODULES}/plugins/pill.js" || fail "a plugin's pill activity has a plate"
 if grep -rnE "plate: *[^'\" ]|\.plate *= *[^' ]|plateTint|'call'|'recording'|'agent-ask'|'battery'" "${MODULES}/plugins" "${MODULES}/plugins.js"; then

@@ -20,6 +20,12 @@ on:
 # which verifies every pinned digest against Universal Blue's key again (just verify-container), so a
 # digest that is not theirs never merges. image-versions.yml has no code owner (.github/CODEOWNERS), so
 # no owner's review is waited for.
+#
+# What is approved is this run's own commit and nothing else (audit 2026-12-23, C-1): the pull request is
+# the one whose head is this repository's branch, never a fork's branch of the same name, and both the
+# approval and the merge name the commit this run pushed. image-versions.yml is read as data (C-2): every
+# value is held to its shape before it is used, here and in the Justfile, so that a digest is never more
+# than a digest. test-ci-chain.sh holds both.
 
 permissions: {}
 
@@ -70,6 +76,13 @@ jobs:
             tag="$(yq -r ".images[${i}].tag" image-versions.yml)"
             pinned="$(yq -r ".images[${i}].digest" image-versions.yml)"
             line="$(yq ".images[${i}].digest | line" image-versions.yml)"
+            # The file's values go into a registry reference and a sed script below: each is held to its
+            # shape first, and an entry that is anything else stops the run
+            if ! [[ "${image}" =~ ^ghcr\.io/ublue-os/[a-z0-9][a-z0-9._-]*$ && "${tag}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ &&
+              "${pinned}" =~ ^sha256:[0-9a-f]{64}$ && "${line}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error title=Bump Base Images::entry ${i} of image-versions.yml is not an image of ghcr.io/ublue-os, a tag and a sha256 digest"
+              exit 1
+            fi
             inspect="$(skopeo inspect --retry-times 3 "docker://${image}:${tag}")"
             digest="$(jq -r .Digest <<<"${inspect}")"
             [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -102,23 +115,41 @@ jobs:
           { echo "${title}"; echo; cat BODY; } | git commit -q -F - image-versions.yml
           gh auth setup-git
           git push --force origin "${BRANCH}"
-          if [[ -z "$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[].number')" ]]; then
+          # This repository's own branch: --head matches a fork's branch of the same name too, and that pull
+          # request is neither a reason not to open ours nor the one to approve
+          ours() {
+            gh pr list --head "${BRANCH}" --base main --state open --limit 1000 --json url,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository == false)][0].url // ""'
+          }
+          if [[ -z "$(ours)" ]]; then
             gh pr create --base main --head "${BRANCH}" --title "${title}" --body-file BODY
           fi
-          url="$(gh pr list --head "${BRANCH}" --state open --json url --jq '.[0].url')"
+          url="$(ours)"
+          [[ "${url}" =~ ^https://github\.com/${GITHUB_REPOSITORY}/pull/[0-9]+$ ]]
           echo "url=${url}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Only with BASE_BUMP_TOKEN: without it github-actions opened the pull request, cannot approve its own,
       # and no checks run for auto-merge to wait on. Every push dismisses the last approval, so each run
-      # approves again
+      # approves again. The approval and the merge both name the commit this run pushed: a commit that
+      # reaches the branch meanwhile is neither approved nor merged with it
       - name: Approve and merge once the checks pass
         if: steps.pr.outputs.url != '' && env.HAS_BUMP_TOKEN == 'true'
         env:
           PR_URL: ${{ steps.pr.outputs.url }}
+          HEAD_SHA: ${{ steps.pr.outputs.sha }}
           APPROVE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.BASE_BUMP_TOKEN }}
         run: |
           set -euo pipefail
-          GH_TOKEN="${APPROVE_TOKEN}" gh pr review --approve "${PR_URL}" \
-            --body "Each digest was verified against Universal Blue's key; the required checks verify it again."
-          gh pr merge --auto --squash "${PR_URL}"
+          # A pull request that was open already takes a moment to show the commit just pushed, and a review cannot name
+          # a commit it does not have yet
+          for _ in 1 2 3 4 5 6; do
+            head="$(gh pr view "${PR_URL}" --json headRefOid --jq .headRefOid)" || head=""
+            [[ "${head}" == "${HEAD_SHA}" ]] && break
+            sleep 10
+          done
+          GH_TOKEN="${APPROVE_TOKEN}" gh api --silent "repos/${GITHUB_REPOSITORY}/pulls/${PR_URL##*/}/reviews" \
+            -f event=APPROVE -f commit_id="${HEAD_SHA}" \
+            -f body="Each digest was verified against Universal Blue's key; the required checks verify it again."
+          gh pr merge --auto --squash --match-head-commit "${HEAD_SHA}" "${PR_URL}"

@@ -8,10 +8,10 @@ set -euo pipefail
 
 # Needs the tool program's newer subcommands (profile, sandbox, agent-run): in the Unit and Integration workflows, which run the last
 # published image with only this change's system_files over it, this waits for the image that has them (tests/ci/in-image.sh)
-# (asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it,
-# so asking that skipped the test everywhere)
-if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
-    echo "::warning::test-agent-profiles-hook.sh waits for an image whose amethystora-agent-tools has agent-run"
+# (asked of the program's own words, since its usage line lists neither; one older than the container mode cannot read this
+# change's agent-paths)
+if ! grep -qaF 'container-watch' /usr/libexec/amethystora-agent-tools; then
+    echo "::warning::test-agent-profiles-hook.sh waits for an image whose amethystora-agent-tools has the container mode"
     exit 0
 fi
 

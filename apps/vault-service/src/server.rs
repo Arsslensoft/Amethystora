@@ -459,6 +459,9 @@ impl Server {
                 let program = peer.program();
                 let key = (uid, program);
                 if self.refused_lately(&key) {
+                    // Not put to the person at all: what was going to go on hears a no all the same, as in `unanswered`, so that
+                    // the SSH access page does not keep the request as waiting
+                    let _ = then(&mut self.service, &peer, false);
                     return self.answer(id, &protocol::refusal(Refusal::Refused));
                 }
                 self.wait_on_person(id, uid, then, Some(key));
@@ -637,8 +640,8 @@ impl Server {
                     self.drive(client, next);
                 }
                 Event::NotAsked(token) => {
-                    if let Some(Waiting::Approval { client, .. }) = self.waiting.remove(&token) {
-                        self.drive(client, Next::refuse(Refusal::Closed));
+                    if let Some(Waiting::Approval { client, then, .. }) = self.waiting.remove(&token) {
+                        self.unanswered(client, then);
                     }
                 }
                 event => self.service.event(&event),
@@ -649,7 +652,9 @@ impl Server {
 
     /// Whatever the service closed takes back what was being asked of that account: a prompt left up after a lock would sit over
     /// the lock screen, its item's name in it, for anyone at the machine, and an approval given then would be for a vault that
-    /// is closed
+    /// is closed. A lock that leaves the vault open takes back what a person was being asked all the same, for the first of
+    /// those reasons, and leaves alone the work under way and a look at whether the screen is locked (`asker` None), which puts
+    /// nothing on the screen and is answered at once.
     fn after_service(&mut self) {
         let open = self.service.any_open();
         if let Some((file, said)) = self.marker.as_mut().filter(|(_, said)| *said != open) {
@@ -657,7 +662,8 @@ impl Server {
             *said = open;
         }
         let closed = self.service.take_closed();
-        if closed.is_empty() {
+        let locked = self.service.take_locked();
+        if closed.is_empty() && locked.is_empty() {
             return;
         }
         let goes = |uid: u32| closed.iter().any(|which| which.is_none_or(|closed| closed == uid));
@@ -666,14 +672,25 @@ impl Server {
             .iter()
             .filter_map(|(token, waiting)| match waiting {
                 Waiting::Approval { client, uid, .. } if goes(*uid) => Some((*token, *client)),
+                Waiting::Approval { client, uid, asker: Some(_), .. } if locked.contains(uid) => Some((*token, *client)),
                 _ => None,
             })
             .collect();
         for (token, client) in tokens {
-            self.waiting.remove(&token);
+            let Some(Waiting::Approval { then, .. }) = self.waiting.remove(&token) else { continue };
             self.service.outside.cancel(token);
-            self.drive(client, Next::refuse(Refusal::Closed));
+            self.unanswered(client, then);
         }
+    }
+
+    /// A question nobody will answer, taken back or never put: the client hears that the vault is closed to it, and what was
+    /// going to go on hears a no first, whatever it would have said to one, so that a record it keeps of the request (the SSH
+    /// access page's) does not show it waiting for ever in a vault that stays open
+    fn unanswered(&mut self, client: u64, then: Then<bool>) {
+        if let Some(peer) = self.clients.get(&client).map(|client| client.peer.clone()) {
+            let _ = then(&mut self.service, &peer, false);
+        }
+        self.drive(client, Next::refuse(Refusal::Closed));
     }
 
     fn answer(&mut self, id: u64, answer: &Value) {

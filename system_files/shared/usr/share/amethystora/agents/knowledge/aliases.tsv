@@ -30,6 +30,12 @@ freeze	stall hang crash
 frozen	stall hang
 stuck	stall hang
 hang	stall freeze
+freezes	freeze guard rescue key paused
+freezing	freeze guard rescue key paused
+unfreeze	freeze guard rescue key resume
+not responding	freeze guard paused hang
+out of memory	freeze guard memory paused zram
+sysrq	rescue key freezes restart
 disk full	space storage free cleanup
 out of space	disk full storage cleanup
 storage	disk space
@@ -191,3 +197,13 @@ spying	middle network guard listening intercept
 through my vpn	tunnel away from home
 penetration test	security lab engagement room scope
 repo safe	untrusted code inspect run-closed safe
+isolate agent	agent sandbox container volume
+isolate an agent	agent sandbox container volume
+agent in a container	agent sandbox container volume
+agent container	agent sandbox container volume image
+share a secret	agent sandbox secret vault variable
+give the agent a token	agent sandbox secret vault variable
+secret for the agent	agent sandbox secret vault variable
+agent memory	agent sandbox memory shared isolated profile
+limit the agent	agent sandbox limit memory cpus
+block home network	agent sandbox network internet

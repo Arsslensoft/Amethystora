@@ -262,6 +262,15 @@ rm /tmp/transitions
 # ...which are the domains the two programs run in
 [[ "$(matchpathcon -n /usr/bin/login)" == *:login_exec_t:* ]]
 [[ "$(matchpathcon -n /usr/libexec/openssh/sshd-session)" == *:sshd_session_exec_t:* ]]
+# An AI agent's container runs as a type of its own (amethystora-agent-box.cil): container_t's rules and the account's files, never
+# the types that hold keys. sesearch reads what the module gave: a project written, a key file not even read
+semodule -i /usr/share/selinux/packages/amethystora-agent-box.cil
+POLICY="$(echo /etc/selinux/targeted/policy/policy.*)"
+[[ -n "$(sesearch -A -s amethystora_agent_box_t -t user_home_t -c file -p write "${POLICY}")" ]]
+[[ -n "$(sesearch -A -s amethystora_agent_box_t -t container_file_t -c file -p execute "${POLICY}")" ]]
+for kept in ssh_home_t gpg_secret_t gkeyringd_gnome_home_t mozilla_home_t auth_home_t shadow_t; do
+    [[ -z "$(sesearch -A -s amethystora_agent_box_t -t "${kept}" -c file -p read "${POLICY}")" ]]
+done
 
 # Audit: the rule set has to be the last word, and it has to survive a full disk.
 #

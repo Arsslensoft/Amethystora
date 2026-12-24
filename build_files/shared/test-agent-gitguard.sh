@@ -10,6 +10,8 @@ set -euo pipefail
 
 # Needs the tool program's newer subcommands (profile, sandbox, agent-run): in the Unit and Integration workflows, which run the last
 # published image with only this change's system_files over it, this waits for the image that has them (tests/ci/in-image.sh)
+# Asked of agent-run itself, which answers with its usage and a failure: the program's own usage line does not list it, so
+# looking for it there skipped all of this every time (found 2026-12-23)
 if [[ "$(/usr/libexec/amethystora-agent-tools agent-run 2>&1 || true)" != *"agent-run --agent"* ]]; then
     echo "::warning::test-agent-gitguard.sh waits for an image whose amethystora-agent-tools has agent-run"
     exit 0

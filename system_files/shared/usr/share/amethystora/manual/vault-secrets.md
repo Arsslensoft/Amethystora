@@ -13,7 +13,10 @@ vault ssh status` says how it is).
 - **A key set to While open** asks again after 15 minutes. A closed vault gives an empty list of keys, so a program
   moves on to its next way.
 - **A message that is not a login** (`git` signing a commit, `ssh-keygen -Y`) always asks, and says what it signs for.
-- **A forwarded agent** (`ssh -A`) always asks, names the other computer's host key, and shows no key names there.
+- **A forwarded agent** (`ssh -A`) always asks, names the other computer's host key, and shows no key names there. While
+  the screen is locked it signs nothing for the other computer, whatever the key is set to.
+- **What the Vault cannot tell**: OpenSSH before 8.9, some other SSH programs and a socket forwarded with `ssh -R` do not
+  say that they are forwarded.
 - `ssh-add -L` lists public keys only; `ssh-add` cannot add or delete anything.
 - **A Flatpak** given `--socket=ssh-auth` reaches it like any program, and the prompt names the app.
 
@@ -33,6 +36,12 @@ at its path. It is the last resort for a tool with no helper.
 
 **Every program the command starts inherits the variable, and other programs of your account can read it while it
 runs.** A variable that changes how programs start (`LD_PRELOAD`, `PATH` and the like) is never given a secret.
+
+## An agent that needs one for a project
+
+`ame agent sandbox allow FOLDER secret=GITHUB_TOKEN="NAME"` gives an AI agent held to that folder one password or token, as a variable, and
+the Vault asks you at each start. The agent can then read it and send it wherever its network reaches, so give a token made for that project
+([An agent held to its project](agent-sandbox.md#a-secret-from-the-vault)).
 
 ## Protected files
 

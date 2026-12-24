@@ -21,6 +21,22 @@ How often is an administrator's choice in [Control](control.md)'s **AI agent** p
 `ame agent root MODE` changes it. Every root command shows a notification and is written to the journal (`journalctl -t
 amethystora-agent-root`). A command that asks questions always opens in a terminal.
 
+The session ends when the screen locks, and also when it cannot be told whether it is locked: the next root command asks
+for your password again. In the five-minute and every-time modes too, nothing runs as root while the screen is locked.
+
+### What never runs as root
+
+Some commands are refused, most of them before your password is asked, so that a yes is always to something you can read:
+
+- text handed to a shell or an interpreter (`bash -c "..."`, `python3 -c "..."`), also behind another program
+  (`systemd-inhibit sh -c "..."`), and options that make a tool run a program of their own. The agent names the program itself;
+- a command over 1200 characters, or with a line break or a character that does not show in it, since its record and its
+  notification could not hold it as it runs (in the terminal mode you read it there instead);
+- the Vault, the duress feature, deleting backups or snapshots, erasing disks, and the agent's own lock.
+
+What it needs that way, it names for you to run yourself. This list stops the usual ways, not every one: your yes is what
+decides, so read the command.
+
 ## The lock
 
 An administrator can cap what any account may turn on, or turn the agent off for one account (a child's, say), in

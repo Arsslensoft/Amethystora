@@ -353,8 +353,10 @@ wanted decoy && DECOY=true
 # AI agents' tokens. One list with an agent's
 # sandbox, which hides each of them (/usr/share/amethystora/credential-files); and each agent's login inside every agent
 # profile, whose folder has the home's layout (plans/done/PLAN-agent-accounts.md): a profile is never a place this does not look.
+# The same in the home of each agent's container, a volume of podman's (ame agent sandbox use FOLDER container).
 mapfile -t CREDENTIAL_FILES < <(grep -v -e '^#' -e '^[[:space:]]*$' /usr/share/amethystora/credential-files)
-mapfile -t -O "${#CREDENTIAL_FILES[@]}" CREDENTIAL_FILES < <(awk '$1 == "login" { print ".local/share/amethystora/agent-profiles/*/" $3 }' \
+mapfile -t -O "${#CREDENTIAL_FILES[@]}" CREDENTIAL_FILES < <(awk '$1 == "login" { print ".local/share/amethystora/agent-profiles/*/" $3
+    print ".local/share/containers/storage/volumes/amethystora-agent-*/_data/" $3 }' \
     /usr/share/amethystora/agent-paths)
 # The keyrings' folders, each read as a whole: GNOME's, and KDE's wallets (a KDE app brings kwalletd)
 CREDENTIAL_DIRS=(.local/share/keyrings .local/share/kwalletd)

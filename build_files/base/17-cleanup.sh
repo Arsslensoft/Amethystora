@@ -37,6 +37,9 @@ systemctl --global enable amethystora-dns-portal.service
 # Clear voice and the sound presets (ame desktop clear-voice, sound-preset) start with PipeWire, and only for an
 # account that turned them on: their ExecCondition reads its key, so for everybody else nothing runs
 systemctl --global enable amethystora-clear-voice.service amethystora-sound-presets.service
+# Pauses the program that takes all of the memory before the desktop stops answering, and answers the rescue key. An account
+# that does not want it masks it (ame system freeze-guard off)
+systemctl --global enable amethystora-freeze-guard.service
 # The guest's user manager ends with its session, for the guest alone (ConditionUser): a guest logging in right after the last
 # would otherwise take over its manager, home and all
 systemctl --global enable amethystora-guest-logout.service
@@ -64,6 +67,9 @@ systemctl enable amethystora-disk-health.timer
 # The system over several disks, at every start: a mirror onto a new disk finished after its restart, and the
 # boot menu entry that starts the system with a disk missing kept current. Skipped on a system on one disk.
 systemctl enable amethystora-raid-boot.service
+# The boot menu is skipped after a start that was good
+systemctl enable amethystora-boot-success.service
+
 # An update that does not start goes back by itself (ame update boot-guard). Both are skipped until it is turned on.
 systemctl enable amethystora-boot-guard.service amethystora-boot-guard-good.service
 

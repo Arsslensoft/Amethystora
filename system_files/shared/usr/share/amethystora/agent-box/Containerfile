@@ -1,0 +1,21 @@
+# The system an AI agent's container has (ame agent sandbox use FOLDER container; apps/agent-tools/src/container.rs): Fedora with
+# what a developer's agent runs. Built on the person's own computer the first time a container needs it, by their account's
+# podman, and again when an update of the system changes this file (its tag is this file's hash). Nothing of Amethystora is in it,
+# and no agent either: the agent is the person's own program, mounted read-only.
+#
+# Another image for a folder: ame agent sandbox image FOLDER IMAGE. To add to this one, start your own from it:
+#   FROM localhost/amethystora-agent-box:TAG       (podman images says the tag)
+FROM registry.fedoraproject.org/fedora:45@sha256:074216df519cc535eb1e659be3c9a3f9286f5d178c87bc28f2e366de364261aa
+
+# The agents' own tools (git, ripgrep, jq), the compilers and headers a package's install builds with, Python and Node.
+# kitty-terminfo: the image's terminal, which programs draw wrongly in when they do not know it
+RUN dnf -y install --setopt=install_weak_deps=False --setopt=tsflags=nodocs \
+        bzip2 cmake curl diffutils fd-find file findutils gcc gcc-c++ git-core glibc-devel gzip hostname iproute jq kitty-terminfo \
+        less libffi-devel make nano nodejs nodejs-npm openssh-clients openssl openssl-devel patch pkgconf-pkg-config procps-ng \
+        python3 python3-devel python3-pip ripgrep sqlite tar tree unzip vim-minimal which xz zip zlib-ng-compat-devel zstd \
+    && dnf clean all \
+    && rm -rf /var/cache/libdnf5 /var/log/dnf5.log* \
+    # npm's global programs go in the home, the container's volume: nothing in it can become root to write elsewhere
+    && mkdir -p /etc/npm-agent-box && printf 'prefix=${HOME}/.npm-global\n' >/etc/npm-agent-box/npmrc
+
+ENV NPM_CONFIG_GLOBALCONFIG=/etc/npm-agent-box/npmrc
