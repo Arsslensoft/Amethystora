@@ -326,6 +326,12 @@ impl Mounts {
     }
 }
 
+/// The machine's own time zone, where it has one: podman refuses to start with --tz=local on a machine that nobody gave a zone
+/// (no /etc/localtime), which goes by UTC, as a container does by itself
+fn time_zone(localtime: &Path) -> &'static [&'static str] {
+    if localtime.exists() { &["--tz=local"] } else { &[] }
+}
+
 /// A path as podman's options carry one
 fn text(path: &Path) -> Result<String, String> {
     match path.to_str() {
@@ -556,7 +562,8 @@ fn boxed_with(
     push(&["--cap-drop=all", "--security-opt", "no-new-privileges", "--security-opt", &format!("label=type:{TYPE}")]);
     // One plain level, not the pair of categories podman picks at random: the files it makes in the project would carry them
     push(&["--security-opt", "label=level:s0"]);
-    push(&["--hostname", "agent-box", "--tz=local", "--workdir", &text(&request.dir)?]);
+    push(&["--hostname", "agent-box", "--workdir", &text(&request.dir)?]);
+    push(time_zone(Path::new("/etc/localtime")));
 
     // The network
     let ports: Vec<u16> = request.allow.iter().filter_map(|permission| match permission {
@@ -1502,6 +1509,12 @@ mod tests {
 
     fn has(boxed: &Boxed, option: &str, value: &str) -> bool {
         boxed.options.windows(2).any(|pair| pair[0] == option && pair[1] == value)
+    }
+
+    #[test]
+    fn a_machine_without_a_time_zone_starts_a_container_all_the_same() {
+        assert_eq!(time_zone(Path::new("/etc/passwd")), ["--tz=local"]);
+        assert!(time_zone(Path::new("/nonexistent/localtime")).is_empty());
     }
 
     #[test]
