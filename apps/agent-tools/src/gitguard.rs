@@ -96,8 +96,9 @@ struct Walker<'a> {
     look: Look,
 }
 
-/// The snapshot of a sandboxed launch, taken before its command starts: the project and every place it was allowed to write,
-/// walked for a .git, and the project's own repository. None where nothing is sandboxed.
+/// The snapshot of a sandboxed launch, taken before its command starts: the project, its repository's folder where that is
+/// one beside it, and every place it was allowed to write, walked for a .git, and the project's own repository. None where
+/// nothing is sandboxed.
 pub fn snapshot(request: &Request) -> Option<Snapshot> {
     look(request, &BTreeSet::new())
 }
@@ -113,6 +114,13 @@ fn look(request: &Request, known: &BTreeSet<PathBuf>) -> Option<Snapshot> {
     }
     let project = request.project.as_ref()?;
     let mut places = vec![project.top.clone()];
+    // The repository's folder where it is taken from outside the project and is no .git's is walked as the project is: it
+    // may be a folder an agent was started in before (sandbox.rs, Project::beside). One that holds the project stands for it
+    match project.beside() {
+        Some(beside) if project.top.starts_with(beside) => places = vec![beside.clone()],
+        Some(beside) => places.push(beside.clone()),
+        None => {}
+    }
     places.extend(request.allow.iter().filter_map(|permission| match permission {
         Permission::Write(path) => Some(path.clone()),
         _ => None,
@@ -795,6 +803,8 @@ mod tests {
             run: home.join(".cache/amethystora/agent-sandbox/1-x"),
             dir: project.to_path_buf(),
             hosts: None,
+            offline: false,
+            place: None,
         }
     }
 

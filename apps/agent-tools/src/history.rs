@@ -156,11 +156,12 @@ impl Jobs {
 /// number, there while it runs. The live pill reads it to tell the agent's session from the ones before, and Stop
 /// (amethystora-agent stop) ends the servers it names.
 pub fn sessions_dir() -> PathBuf {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
-    runtime.join("amethystora/agent-sessions")
+    runtime_dir().join("amethystora/agent-sessions")
+}
+
+/// The account's runtime folder: the session's sockets, and Amethystora's own marks
+pub fn runtime_dir() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR").filter(|dir| !dir.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })))
 }
 
 /// This tool server's file in sessions_dir(), taken away when it ends: at the end of its input, and when a signal ends

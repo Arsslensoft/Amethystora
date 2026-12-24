@@ -194,6 +194,10 @@ grep -A1 'pam_unix.so' /etc/pam.d/system-auth | grep -q amethystora-duress-pam &
 check "the drift check takes the duress setup for the image's own" "${DURESS}" authselect
 check "nothing keeps the action from running" "${DURESS}" check
 check "an action handed over on standard input is stored as it came, and still holds" sh -c "'${DURESS}' action password - <'${WORK}/action' && cmp '${WORK}/action' /etc/amethystora/duress.d/action-password && '${DURESS}' check password"
+# What a terminal would not show as it is, is not kept: a carriage return here (audit 2026-12-23, E-4)
+printf '#!/usr/bin/bash\ntrue\rfalse\n' >"${WORK}/hidden"
+check "an action that could hide a part of itself on the terminal is refused, and the one kept stays" \
+    sh -c "! '${DURESS}' action password - <'${WORK}/hidden' && cmp '${WORK}/action' /etc/amethystora/duress.d/action-password && '${DURESS}' check password"
 
 # --- 3. Where it is let in, and where refused ---------------------------------------------------------------
 

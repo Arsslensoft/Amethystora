@@ -4,7 +4,7 @@
 // A failure throws, which makes either exit with an error.
 
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {classify, classifyText, webAddress, ways, command, fileUri, copiedFiles, baseName, fitsQr, fitsMail, pathAllowed, MAX_ITEMS, MAX_PATH, MAX_TEXT, MAIL_BODY} =
+const {classify, classifyText, webAddress, ways, command, fileUri, copiedFiles, baseName, fitsQr, fitsMail, pathAllowed, walkLinks, MAX_ITEMS, MAX_PATH, MAX_TEXT, MAIL_BODY} =
     await import(`${UI}/tools/shareways.js`);
 const {flatpakOf, snapOf} = await import(`${UI}/lib/cgroup.js`);
 
@@ -100,6 +100,25 @@ same('mail with a long note', command('mail', 'text', ['x'.repeat(MAIL_BODY + 1)
 same('anyone', command('anyone', 'files', ['/a'], []),
     ['/usr/libexec/amethystora-in-terminal', '/usr/libexec/amethystora-send-anyone', 'send', '--', '/a']);
 same('anyone with a link', command('anyone', 'link', ['https://x.org'], []), null);
+// xdg-email puts a Thunderbird's attachments into one comma-separated field, and reads a backslash as an escape (H-3)
+same('mail never takes a comma in a path', command('mail', 'files', ["/a/b',bcc='x@y"], []), null);
+same('...of any of the files', command('mail', 'files', ['/a/b', '/a/c,d'], []), null);
+same('...nor a backslash, which can spell one', command('mail', 'files', ['/a/x\\x2Cy'], []), null);
+same('mail takes a space, a quote and other letters', command('mail', 'files', ["/a/it's \u00e9t\u00e9.pdf"], []),
+    ['/usr/bin/xdg-email', '--attach', "/a/it's \u00e9t\u00e9.pdf"]);
+same('the other ways take a comma', command('anyone', 'files', ['/a,b'], []),
+    ['/usr/libexec/amethystora-in-terminal', '/usr/libexec/amethystora-send-anyone', 'send', '--', '/a,b']);
+
+// --- A folder's real path, as the kernel walks it (what Mail is handed, and what the path rule looks at) -----------------
+const links = {'/h/plain': 'a,b', '/h/out': '/proc/self', '/h/s': '/proc/self', '/h/up': 's/../self', '/h/loop': 'loop'};
+const look = async path => links[path] ?? null;
+same('no link', await walkLinks('/h/a/b', look), '/h/a/b');
+same('a link to a folder beside it', await walkLinks('/h/plain/c', look), '/h/a,b/c');
+same('an absolute link', await walkLinks('/h/out', look), '/proc/self');
+same('.. goes up from where a link led, not from its name', await walkLinks('/h/up', look), '/proc/self');
+same('a loop ends', await walkLinks('/h/loop', look), null);
+same('a part that cannot be read', await walkLinks('/h/x', async () => { throw new Error('no'); }), null);
+same('the root', await walkLinks('/', look), '/');
 same('copy has no command', command('copy', 'files', ['/a'], []), null);
 same('an unknown way has none', command('burn', 'files', ['/a'], []), null);
 same('no argument is a shell string', command('mail', 'files', ['/a b; ls'], []).every(part => typeof part === 'string'), true);

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use amethystora_vault_core::slots::fake::FakeChip;
+use amethystora_vault_service::outside::Event;
 use amethystora_vault_service::peer::Peer;
 use amethystora_vault_service::service::{Config, Next, Service};
 use common::{b64, fake, Folder};
@@ -155,6 +156,104 @@ fn a_list_does_not_keep_a_vault_open() {
     }
     service.tick(start);
     assert!(!service.is_open(1000));
+}
+
+/// Audit 2026-12-23, V-3: a logo is set and read without a question and holds no secret, so neither is the person's use, and a
+/// program that sets or reads one again and again does not keep the vault from closing
+#[test]
+fn a_logo_does_not_keep_a_vault_open() {
+    let Fixture { mut service, peer, _folder } = open_vault();
+    assert_eq!(ask(&mut service, &peer, json!({"op": "set-idle", "minutes": 1}))["ok"], json!(true));
+    let start = service.deadline().unwrap();
+    let logo = json!({"op": "put", "kind": "logo", "id": "example-test", "name": "example.test", "meta": {"picture": false}, "value": {}});
+    // New the first time, written over the second
+    for _ in 0..2 {
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(ask(&mut service, &peer, logo.clone())["ok"], json!(true));
+        assert_eq!(service.deadline().unwrap(), start, "setting a logo");
+        assert_eq!(ask(&mut service, &peer, json!({"op": "get", "kind": "logo", "id": "example-test"}))["ok"], json!(true));
+        assert_eq!(service.deadline().unwrap(), start, "reading a logo");
+    }
+    service.tick(start - Duration::from_secs(1));
+    assert!(service.is_open(1000));
+    service.tick(start);
+    assert!(!service.is_open(1000), "the minute passed with nothing but logos");
+}
+
+/// Review of the audit of 2026-12-23 (V-3): the idle time set to what it already is, and a vault's name changed, ask nobody and
+/// read no secret, so a program that does either again and again does not keep the vault from closing. A lower idle time is a
+/// change, and the minutes then run from it
+#[test]
+fn setting_the_same_idle_time_or_a_name_does_not_keep_a_vault_open() {
+    let Fixture { mut service, peer, _folder } = open_vault();
+    assert_eq!(ask(&mut service, &peer, json!({"op": "set-idle", "minutes": 2}))["ok"], json!(true));
+    let start = service.deadline().unwrap();
+    for name in ["Mine", "Ours", "Mine"] {
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(ask(&mut service, &peer, json!({"op": "set-idle", "minutes": 2}))["ok"], json!(true));
+        assert_eq!(service.deadline().unwrap(), start, "the same minutes again");
+        assert_eq!(ask(&mut service, &peer, json!({"op": "rename", "name": name}))["ok"], json!(true));
+        assert_eq!(service.deadline().unwrap(), start, "a name changed to {name}");
+    }
+    let status = ask(&mut service, &peer, json!({"op": "status"}));
+    assert_eq!((status["idle_minutes"].clone(), status["vaults"][0]["name"].clone()), (json!(2), json!("Mine")), "{status}");
+    std::thread::sleep(Duration::from_millis(5));
+    assert_eq!(ask(&mut service, &peer, json!({"op": "set-idle", "minutes": 1}))["ok"], json!(true));
+    assert!(service.deadline().unwrap() < start, "fewer minutes, from now");
+    service.tick(start);
+    assert!(!service.is_open(1000));
+}
+
+/// Review of the audit of 2026-12-23 (V-1): nothing opens behind the lock screen, and a second vault does not either beside one
+/// that stays open there. Its password was typed just before the screen locked, and its key is worked out after
+#[test]
+fn a_vault_still_being_opened_when_the_screen_locks_stays_closed_beside_one_that_stays_open() {
+    let Fixture { mut service, peer, _folder } = open_vault();
+    let open = |service: &mut Service, peer: &Rc<Peer>| ask(service, peer, json!({"op": "status"}))["vaults"].as_array().unwrap().iter().filter(|vault| vault["open"] == json!(true)).count();
+    let second = ask(&mut service, &peer, json!({"op": "new", "name": "Second", "hidden": false, "secret": b64("another password")}));
+    let recovery = second["recovery"].as_str().unwrap().to_string();
+    assert_eq!(ask(&mut service, &peer, json!({"op": "confirm", "recovery": b64(&recovery)}))["ok"], json!(true));
+    // Only the first open, and set to stay open behind the lock screen
+    assert_eq!(ask(&mut service, &peer, json!({"op": "lock"}))["ok"], json!(true));
+    assert_eq!(ask(&mut service, &peer, json!({"op": "unlock", "method": "password", "secret": b64("a good password")}))["ok"], json!(true));
+    assert_eq!(ask(&mut service, &peer, json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    assert_eq!(open(&mut service, &peer), 1);
+    let unlock = json!({"v": 1, "op": "unlock", "method": "password", "secret": b64("another password")});
+    // The screen was unlocked when it was asked, the key is worked out, and the screen locks before the vault is opened with it
+    let Next::WhenUnlocked { then } = service.request(&peer, unlock.to_string().as_bytes()) else { panic!("opening looks at the lock first") };
+    let Next::Work { job, then } = then(&mut service, &peer, true) else { panic!("a password is worked out off the loop") };
+    let done = job();
+    service.event(&Event::Locked(1000));
+    let next = then(&mut service, &peer, done);
+    assert_eq!(carry_out(&mut service, &peer, next)["why"], json!("closed"));
+    assert_eq!(open(&mut service, &peer), 1, "the first stays open, and the second did not open behind the lock screen");
+    // Unlocked again, the same password opens it
+    let next = service.request(&peer, unlock.to_string().as_bytes());
+    assert_eq!(carry_out(&mut service, &peer, next)["ok"], json!(true));
+    assert_eq!(open(&mut service, &peer), 2);
+}
+
+/// Audit 2026-12-23, V-1: a lock that leaves a vault open is said of the account that locked and of no other, and once
+#[test]
+fn a_lock_that_leaves_a_vault_open_is_one_accounts() {
+    let Fixture { mut service, peer, _folder } = open_vault();
+    let other = Rc::new(Peer { uid: 1001, pid: 2, pidfd: None });
+    let answer = ask(&mut service, &other, json!({"op": "setup", "method": "password", "secret": b64("the other's password")}));
+    let recovery = answer["recovery"].as_str().unwrap().to_string();
+    assert_eq!(ask(&mut service, &other, json!({"op": "confirm", "recovery": b64(&recovery)}))["ok"], json!(true));
+    for peer in [&peer, &other] {
+        assert_eq!(ask(&mut service, peer, json!({"op": "set-open-when-locked", "on": true}))["ok"], json!(true));
+    }
+    service.event(&Event::Locked(1001));
+    assert_eq!(service.take_locked(), [1001]);
+    assert!(service.take_locked().is_empty() && service.take_closed().is_empty());
+    assert!(service.is_open(1000) && service.is_open(1001));
+    // Without the switch the lock closes, and is said as a close
+    assert_eq!(ask(&mut service, &peer, json!({"op": "set-open-when-locked", "on": false}))["ok"], json!(true));
+    service.event(&Event::Locked(1000));
+    assert!(service.take_locked().is_empty());
+    assert_eq!(service.take_closed(), [Some(1000)]);
+    assert!(!service.is_open(1000) && service.is_open(1001));
 }
 
 /// F9: a backup being brought in is held for one account at a time, and only while it keeps coming: each account with a session

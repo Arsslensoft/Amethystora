@@ -44,7 +44,7 @@ or `amethystora-plugin-root`: they are refused, and they are the person's. A plu
   (`{"action": "x", "accel": "<Super><Alt>g"}`: Super, or Control and Alt both; never one already bound; needs `key`), `panel` (`{"action": "x"}`: that action opens a window
   of its own, GTK 4 in Python is in the image, drawn in software, open until closed; needs `window`, which can never be asked for with `network`) and `tool` (`{"action": "x", "description": "..."}`: the AI agent's
   `plugin` tool runs it, no click, and gets what it printed as data). One format, every place.
-- `needs` is **what it reaches**, each with a `why` the person reads: `network` (named hosts only, `*.example.org` allowed, never an address), `files` (`~/Documents/x`, read-only
+- `needs` is **what it reaches**, each with a `why` the person reads: `network` (named hosts only, `*.example.org` allowed, never an address, and refused with a 403 where a name leads to this computer or its own network: that is `network-local`), `files` (`~/Documents/x`, read-only
   unless `"mode": "rw"`, no dot-folders), `state` (`{"names": ["clock","disk","media","do-not-disturb"], "why"}`), `control` (`media`, `do-not-disturb`; only after a click), `notify`,
   `open`, `clipboard-write` (both only after a click), `pick` (one file the person chooses, after a click), `events` (`{"names": ["network","power","screen","theme","focused-app"], "why"}`:
   each runs it once, with no click), `network-local` (`[{"host": "ha.home.arpa", "port": 8123, "why"}]`, a service on the home network, only while on a network named home),
@@ -71,7 +71,7 @@ bar or desktop (a tile and a search answer stay). A card has at most 20 elements
 
 ## Inside the sandbox
 
-There is no bus, so `gsettings`, `busctl`, `gdbus` and `notify-send` find nothing: ask the host with `plugin state clock|disk|media|do-not-disturb`, `plugin control media next` (only
+There is no bus (and the desktop's own methods on it answer no sandboxed app), so `gsettings`, `busctl`, `gdbus` and `notify-send` find nothing: ask the host with `plugin state clock|disk|media|do-not-disturb`, `plugin control media next` (only
 in an action run), `plugin notify TITLE [BODY [ACTION LABEL]]` (once a minute; with an action of the manifest's, the notice has that button, and pressing it runs the action as a
 click), `plugin open URL` and `plugin clipboard TEXT` (only after a click), `plugin pick FILE` (the file the person chooses, or gave it in Files, written to FILE in `/tmp`; its
 name is printed), `plugin event` (what started this run: `{"name","value"}`, or nothing for its timer) and `plugin change ENTRY VALUE` (after a click). In a draft they answer from

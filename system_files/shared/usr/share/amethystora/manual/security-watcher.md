@@ -84,6 +84,16 @@ A fake `sudo` or `ssh` there can catch a password, so those are said loudest.
 Anything new is a notification, and waits in the report until you read it. If you made the change, or installed
 something that did, there is nothing to do.
 
+It is said all the same when what the watcher reads may not be what was written: the file was written more than once
+since the last check, it has gone or changed since, or it is older than the write and a folder above it has changed,
+which is what putting another folder in its place looks like.
+
+A startup file over 1 MiB is said as critical, since none is that long and the watcher reads no further. One it could not
+read, or one written through a link of yours, is said each time and never taken for one seen before: a link can be moved
+after the write. If your dotfiles are links into a folder of their own, expect a line in the events at each change. The
+same goes for a file only `root` can read, such as `/etc/shadow`: it is not summed, so each write of it is said. A write
+the system refused is never read.
+
 ```bash
 ame security events       # what was found, marked read
 ame security events now   # look first

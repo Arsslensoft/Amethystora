@@ -6,7 +6,7 @@
 export const TOOLS = ['search', 'read', 'state', 'logs', 'history'];
 // `state`'s topics, as the tools list them (apps/agent-tools/src/state.rs TOPICS)
 export const TOPICS = ['overview', 'health', 'settings', 'security', 'security-settings', 'app-permissions', 'software', 'updates',
-    'backups', 'disks', 'setup-diff', 'units', 'crashes'];
+    'backups', 'disks', 'setup-diff', 'units', 'crashes', 'agent-sandbox'];
 // Seconds a finished step stays in the pill with its tick, so that the line does not flicker between two calls
 export const LINGER = 4;
 // Steps older than this many seconds are not a thing it is doing: a server that died unseen leaves its file behind
@@ -28,19 +28,19 @@ export function profileOf(value) {
     return typeof value === 'string' && /^[a-z0-9-]{1,32}$/.test(value) ? value : null;
 }
 
-// Whether a sandbox is open or closed, else null
+// Whether a sandbox is open, closed or a container, else null
 function sandboxOf(value) {
-    return value === 'open' || value === 'closed' ? value : null;
+    return ['open', 'closed', 'container'].includes(value) ? value : null;
 }
 
 // Who a session or a question is, in a line: the agent's name (`fallback` when the file does not name one), the profile unless
-// it is the default, and "sandboxed". `_` is the shell's gettext.
+// it is the default, and "sandboxed" or "in a container". `_` is the shell's gettext.
 export function who({agent, profile, sandboxed}, fallback, _) {
     const parts = [AGENT_TITLES[agent] ?? fallback];
     if (profile && profile !== 'default')
         parts.push(profile);
     if (sandboxed)
-        parts.push(_('sandboxed'));
+        parts.push(sandboxed === 'container' ? _('in a container') : _('sandboxed'));
     return parts.join(' · ');
 }
 
@@ -114,6 +114,7 @@ export function phrase(item, present, _) {
         'setup-diff': [_('Comparing your setup'), _('Compared your setup')],
         units: [_('Checking the services'), _('Checked the services')],
         crashes: [_('Looking at the crashes'), _('Looked at the crashes')],
+        'agent-sandbox': [_('Checking the sandbox'), _('Checked the sandbox')],
     };
     const tool = {
         search: [_('Searching the manual'), _('Searched the manual')],

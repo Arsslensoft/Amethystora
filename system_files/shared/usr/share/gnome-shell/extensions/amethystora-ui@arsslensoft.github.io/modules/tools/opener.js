@@ -15,6 +15,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
+import {Callers, hostOnly} from '../lib/caller.js';
 import {run} from './run.js';
 
 const HELPER = '/usr/libexec/amethystora-open-anything';
@@ -188,6 +189,7 @@ class OpenerDialog extends ModalDialog.ModalDialog {
 export class Opener {
     constructor(settings) {
         this._settings = settings;
+        this._answer = hostOnly(new Callers(16), path => this._show(path));
     }
 
     enable() {
@@ -218,8 +220,15 @@ export class Opener {
         this._dialog = null;
     }
 
-    // org.amethystora.Tools.Opener.Show: only ever handed to the helper, as a path
-    Show(path) {
+    // org.amethystora.Tools.Opener.Show, for the account's own programs (Files' launcher runs the helper, which calls this): an app in
+    // a sandbox is refused, since a card on a file a stranger names, one click from handing that file to an app, is not the
+    // person's question (lib/caller.js)
+    ShowAsync(params, invocation) {
+        return this._answer(params, invocation);
+    }
+
+    // Only ever handed to the helper, as a path
+    _show(path) {
         if (!this._dbus || typeof path !== 'string' || !path.startsWith('/') || path.length > LONGEST_PATH || path.includes('\0'))
             return;
         this._dialog?.close();

@@ -195,6 +195,8 @@ duress ACTION="":
         content="$(cat "${file}"; printf x)"
         content="${content%x}"
         rm -f "${file}"
+        # Nothing in it may hide a part of it on the terminal that shows it (a carriage return, an escape sequence)
+        printf '%s' "${content}" | "${duress}" readable || exit 1
         echo "$(gettext "The action, which runs as root:")"
         echo
         printf '%s' "${content}"

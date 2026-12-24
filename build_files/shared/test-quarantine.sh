@@ -44,6 +44,14 @@ chmod 0755 "${T}/bin/clamdscan" "${T}/bin/sigtool"
 export PATH="${T}/bin:${PATH}"
 M="${T}/home/mallory"
 plant() { echo malware >"${M}/dir/evil.bad"; chown 4400:4400 "${M}/dir/evil.bad"; chmod 0640 "${M}/dir/evil.bad"; }
+# A folder swapped for a link and back while bash goes into it can leave the shell elsewhere while bash's pwd -P says
+# what was asked: stand-ins for both, so that going into FOOL_AT lands in FOOL_TO
+cat >"${T}/fool" <<'EOF'
+cd() {
+    if [[ -n "${FOOL_AT:-}" && "${!#}" == "${FOOL_AT}" ]]; then builtin cd -- "${FOOL_TO}" && FOOLED=1; else builtin cd "$@"; fi
+}
+pwd() { if [[ -n "${FOOLED:-}" ]]; then printf '%s\n' "${FOOL_AT}"; else builtin pwd "$@"; fi; }
+EOF
 
 for mode in quarantine delete; do
     echo "ON_DETECTION=${mode}" >"${AMETHYSTORA_SECURITY_CONF}"
@@ -55,6 +63,12 @@ for mode in quarantine delete; do
     system_untouched "${mode} through a folder"
     rm -f "${M}/dir"
     mv "${M}/dir.real" "${M}/dir"
+
+    # ...and where the shell is, is what the kernel says, not bash's pwd -P
+    plant
+    out="$(BASH_ENV="${T}/fool" FOOL_AT="${M}/dir" FOOL_TO="${T}/system" "${HELPER}" act "${M}/dir/evil.bad")"
+    [[ "${out}" == failed* ]] || fail "${mode}: bash was believed over the kernel: ${out}"
+    system_untouched "${mode} through a fooled pwd"
 
     # The file becomes a link to the system's file
     plant
@@ -117,5 +131,42 @@ ALLOWED="${T}/root/var/lib/clamav/amethystora-restored.sfp"
 grep -q secret "${ALLOWED}" && fail "the allow list copied what a planted link pointed to"
 system_untouched "trust"
 [[ "$(stat -c '%u:%g %a' "${M}/dir/evil.bad")" == "4400:4400 640" ]] || fail "the restored file lost its owner or mode"
+
+# The allow list's folder is clamupdate's, which can swap a name in it between two of root's steps (audit 2026-12-23,
+# S-2): the file root has just made there, or the list it has just looked at. Stand-ins swap at exactly those moments
+cat >"${T}/bin/mktemp" <<EOF
+#!/usr/bin/bash
+made="\$(/usr/bin/mktemp "\$@")" || exit 1
+if [[ -n "\${SWAP_LIST:-}" && "\${made}" == "${T}/root/var/lib/clamav/"* ]]; then ln -sfn "${T}/system/passwd" "\${made}"; fi
+echo "\${made}"
+EOF
+for read in cat dd; do
+    cat >"${T}/bin/${read}" <<EOF
+#!/usr/bin/bash
+[[ -n "\${SWAP_LIST:-}" && "\$*" == *"${ALLOWED}"* ]] && /usr/bin/ln -sfn "${T}/system/passwd" "${ALLOWED}"
+exec /usr/bin/${read} "\$@"
+EOF
+done
+plant
+"${HELPER}" act "${M}/dir/evil.bad" >/dev/null
+id="$("${HELPER}" list | cut -f1 | tail -n1)"
+chmod 0755 "${T}/bin/mktemp" "${T}/bin/cat" "${T}/bin/dd"
+SWAP_LIST=1 "${HELPER}" restore "${id}" trust >/dev/null || fail "a restore with trust while the list's folder changes"
+rm -f "${T}/bin/mktemp" "${T}/bin/cat" "${T}/bin/dd"
+system_untouched "trust while the folder changes"
+[[ "$(cat "${T}/system/passwd")" == secret ]] || fail "trusting wrote through a link swapped into the list's folder"
+[[ -f "${ALLOWED}" && ! -L "${ALLOWED}" ]] || fail "the allow list is not a plain file after a swap"
+grep -q secret "${ALLOWED}" && fail "the allow list copied what a link swapped in pointed to"
+[[ "$(stat -c '%u:%g %a' "${ALLOWED}")" == "0:0 644" ]] || fail "the allow list is $(stat -c '%u:%g %a' "${ALLOWED}")"
+# A list made huge (a sparse one, which takes clamupdate nothing) is not copied whole into /var
+truncate -s 64M "${ALLOWED}"
+plant
+"${HELPER}" act "${M}/dir/evil.bad" >/dev/null
+id="$("${HELPER}" list | cut -f1 | tail -n1)"
+rm -f "${M}/dir/evil.bad"
+"${HELPER}" restore "${id}" trust >/dev/null || fail "a restore with trust over a huge list"
+[[ "$(stat -c %s "${ALLOWED}")" -le $((16 * 1024 * 1024 + 4096)) ]] || fail "a huge allow list was copied whole: $(stat -c %s "${ALLOWED}") bytes"
+# ...and cut in the middle of a line, the new entry starts its own
+tail -n 1 "${ALLOWED}" | grep -qax '0000:1:.*' || fail "the trusted file is not a line of its own at the end of the list"
 
 echo "test-quarantine: no swapped link takes root anywhere"

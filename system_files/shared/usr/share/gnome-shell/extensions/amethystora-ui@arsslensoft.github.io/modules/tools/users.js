@@ -18,6 +18,7 @@ import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/ext
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 
+import {Callers, hostOnly} from '../lib/caller.js';
 import {run} from './run.js';
 
 const HELPER = '/usr/libexec/amethystora-what-uses';
@@ -229,6 +230,7 @@ class UsersDialog extends ModalDialog.ModalDialog {
 
 export class Users {
     enable() {
+        this._answer = hostOnly(new Callers(16), paths => this._showUsers(paths));
         this._dbus = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._dbus.export(Gio.DBus.session, PATH);
         // GNOME's busy dialog: the line is added as it opens
@@ -256,9 +258,16 @@ export class Users {
         this._dialog = null;
     }
 
-    // org.amethystora.Tools.ShowUsers: the paths are checked, and only ever handed to the helper as paths
-    ShowUsers(paths) {
-        if (!Array.isArray(paths) || paths.length === 0 || paths.length > MOST_PATHS)
+    // org.amethystora.Tools.ShowUsers, for the account's own programs (Files' menu): an app in a sandbox is refused, which would
+    // otherwise put a list of the account's programs, each with a Quit button, over the desktop for any path it names
+    // (lib/caller.js)
+    ShowUsersAsync(params, invocation) {
+        return this._answer?.(params, invocation);
+    }
+
+    // The paths are checked, and only ever handed to the helper as paths
+    _showUsers(paths) {
+        if (!this._dbus || !Array.isArray(paths) || paths.length === 0 || paths.length > MOST_PATHS)
             return;
         const wanted = paths.filter(path => typeof path === 'string' && path.startsWith('/') &&
             path.length <= LONGEST_PATH && !path.includes('\0'));

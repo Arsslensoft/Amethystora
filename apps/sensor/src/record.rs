@@ -61,6 +61,8 @@ pub struct Record {
     pub own_mnt: u32,
     /// The host's mount namespace, to tell whether `own_mnt` is it (0 when not known).
     pub host_mnt: u32,
+    /// The actor's SELinux context, where the loop asked for it (a secret read from another mount namespace); empty when not known
+    pub subject: Vec<u8>,
     /// Wall-clock time of the event, in nanoseconds since the epoch.
     pub time_ns: u128,
 }
@@ -225,7 +227,11 @@ egid={} sgid={} fsgid={} tty=",
     enc(&mut line, "comm", &r.comm);
     line.push(b' ');
     enc(&mut line, "exe", &r.exe);
-    line.extend_from_slice(b" subj=? ");
+    // Written plain, as audit writes it: a context has no blank and no quote in it
+    line.extend_from_slice(b" subj=");
+    let subject = if r.subject.iter().all(|b| b.is_ascii_alphanumeric() || b"_:.,-".contains(b)) { &r.subject[..] } else { b"" };
+    line.extend_from_slice(if subject.is_empty() { b"?" } else { subject });
+    line.push(b' ');
     let key_names = keys::names_of(r.keys);
     enc(&mut line, "key", key_names.join("\x01").as_bytes());
     // Whether the actor ran in the host's mount namespace, so that the program above is a path of the host's and
@@ -414,6 +420,18 @@ mod tests {
         // Not known on either side: no field, as in a record auditd writes
         assert!(!line(&open(0, 4026531841)).contains("hostmnt"));
         assert!(!line(&open(4026532900, 0)).contains("hostmnt"));
+    }
+
+    #[test]
+    fn says_the_readers_context_only_where_it_is_one() {
+        let subj = |subject: &[u8]| {
+            let r = Record { op: SOP_OPEN, syscall: 257, keys: 1 << 9, exe: b"/usr/bin/cat".to_vec(), subject: subject.to_vec(), ..Default::default() };
+            written(&r).lines().next().unwrap().split(" subj=").nth(1).unwrap().split(' ').next().unwrap().to_string()
+        };
+        assert_eq!(subj(b"system_u:system_r:amethystora_agent_box_t:s0"), "system_u:system_r:amethystora_agent_box_t:s0");
+        assert_eq!(subj(b"unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023"), "unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023");
+        assert_eq!(subj(b""), "?");
+        assert_eq!(subj(b"a b\" key=\"x"), "?");
     }
 
     #[test]

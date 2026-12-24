@@ -990,7 +990,20 @@ msgstr ""
 
 #: usr/libexec/amethystora-security-status
 #, sh-format
+msgid "${WHERE}, where the snapshots are kept, is no longer root's alone since ${SINCE}"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+#, sh-format
 msgid "${WHERE}, where the snapshots are kept, is not there since ${SINCE}"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "No snapshot is taken until it, and every folder above it, is root's and writable by root alone again. Put that right, or choose where they are kept with:"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "They are kept on the home folders' disk meanwhile, and moved there once it, and every folder above it, is root's and writable by root alone again. Put that right, or choose where they are kept with:"
 msgstr ""
 
 #: usr/libexec/amethystora-security-status
@@ -6470,6 +6483,30 @@ msgid "Closed"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
+msgid "Container"
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "The agent runs in a container: it sees this project and nothing else of your home, and keeps its login and tools in a volume of its own."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "It has no network."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "It reaches the internet and nothing of your home network."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "It uses your profile %s."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
+msgid "It uses your profile %s and shares its memory."
+msgstr ""
+
+#: usr/libexec/amethystora-control-list
 msgid "The agent writes in the project and its own folder, and sees nothing of your logins and keys."
 msgstr ""
 
@@ -6513,7 +6550,7 @@ msgid "Add a rule for a folder"
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
-msgid "In a terminal in the project, type ame agent sandbox use, or ame agent sandbox use FOLDER closed for a stricter one. What a folder may be allowed on top, it says first and asks."
+msgid "In a terminal in the project, type ame agent sandbox use, or ame agent sandbox use FOLDER closed for a stricter one, or ame agent sandbox use FOLDER container to give the agent a container of its own. What a folder may be allowed on top, such as another folder, one of your accounts or a secret from the Vault, it says first and asks."
 msgstr ""
 
 #: usr/libexec/amethystora-control-list
@@ -9843,6 +9880,14 @@ msgid "The translator was built on this computer once, from a Fedora container (
 msgstr ""
 
 #: usr/libexec/amethystora-sends
+msgid "The AI agent's container"
+msgstr ""
+
+#: usr/libexec/amethystora-sends
+msgid "The system in it was built on this computer, from a Fedora container (registry.fedoraproject.org) and its packages (Fedora's mirrors), when a folder's sandbox first needed it, and is built again when an update of Amethystora changes it. An agent in it reaches what its folder's rule allows: the internet, a list of hosts, or nothing."
+msgstr ""
+
+#: usr/libexec/amethystora-sends
 msgid "Camera effects"
 msgstr ""
 
@@ -12171,6 +12216,11 @@ msgstr ""
 #: usr/share/amethystora/just/agent.just
 #, sh-format
 msgid "Allow it for agents started in ${folder}? [y/N] "
+msgstr ""
+
+#: usr/share/amethystora/just/agent.just
+#, sh-format
+msgid "Delete the volume ${volume}, with its agent's login, history and everything else in it? [y/N] "
 msgstr ""
 
 #: usr/share/amethystora/just/agent.just
@@ -19713,6 +19763,10 @@ msgid "It could not be undone."
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "in a container"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
 msgid "sandboxed"
 msgstr ""
 
@@ -19818,6 +19872,14 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
 msgid "Looked at the crashes"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checking the sandbox"
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
+msgid "Checked the sandbox"
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/agent/doingmodel.js
@@ -25462,6 +25524,10 @@ msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
 msgid "Share takes files, a web address or a note."
+msgstr ""
+
+#: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js
+msgid "Mail cannot attach a file with a comma or a backslash in its name or in a folder's."
 msgstr ""
 
 #: usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules/tools/share.js

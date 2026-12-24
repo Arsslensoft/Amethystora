@@ -14,8 +14,8 @@ and pin the ones you keep coming back to. It is also the clipboard icon in the t
 The ⋯ button of a text in the history (or `A` on it) opens **Make a new copy** and counts the text's characters and
 words. Each choice puts a new item on the clipboard, ready to paste; the original stays as it was.
 
-- **Pretty JSON**, **UPPER CASE**, **lower case**, **Title Case** or **One line**, with its spaces trimmed, or with a web
-  address's `%20`s decoded.
+- **Pretty JSON** (nested up to 32 levels deep), **UPPER CASE**, **lower case**, **Title Case** or **One line**, with its
+  spaces trimmed, or with a web address's `%20`s decoded.
 - **Show as QR code**, for a link or a short text: a code any phone's camera reads, for a phone that is not paired or is
   somebody else's. It is not shown while the screen is shared or recorded.
 

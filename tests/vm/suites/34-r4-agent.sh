@@ -12,8 +12,9 @@
 #   - a failed scan's notice offering the agent only while it is on;
 #   - a dialog over the card keeping the keyboard, servers ended by SIGTERM, SIGHUP and SIGKILL, a refused undo, a
 #     way back that is not its inverse, a command line built to close the data block;
+#   - the desktop told of changed routines by the account's own programs alone;
 #   - ten disables and enables with everything open, with and without animations, Control and the setup file.
-# vmlab-paths: @ui/extension.js @ui/*agent* @ui/*quit* @ui/*pill* @sf/*themed/shell-agent* @sf/*themed/shell-quit* @sf/usr/bin/amethystora-agent @sf/usr/libexec/amethystora-agent-* @sf/usr/libexec/amethystora-in-terminal @sf/usr/libexec/amethystora-notify-users @sf/usr/libexec/amethystora-scan-alert @sf/usr/libexec/amethystora-driver-status @sf/*just/agent.just @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list apps/agent-tools/*
+# vmlab-paths: @ui/extension.js @ui/*agent* @ui/*quit* @ui/*pill* @sf/*themed/shell-agent* @sf/*themed/shell-quit* @sf/usr/bin/amethystora-agent @sf/usr/libexec/amethystora-agent-* @sf/usr/libexec/amethystora-in-terminal @sf/usr/libexec/amethystora-notify-users @sf/usr/libexec/amethystora-scan-alert @sf/usr/libexec/amethystora-driver-status @sf/*just/agent.just @sf/*just/desktop.just @sf/usr/libexec/amethystora-control-list apps/agent-tools/* @ui/modules/lib/caller.js @ui/modules/lib/cgroup.js
 source "$(dirname "$0")/lib.sh"
 
 UUID=amethystora-ui@arsslensoft.github.io
@@ -195,6 +196,14 @@ rm -f "${PROMPT}"
 tester "amethystora-agent tools on" >/dev/null
 watching() { [[ "$(ast '.watching')" == true ]]; }
 check "7 level 2 on: the record and the tool servers are watched" wait_for 4 watching
+# The desktop is told that routines changed by the account's own programs alone (audit 2026-12-23, H-1): a scope named as
+# a Flatpak's is one of the things lib/caller.js tells a sandbox by
+routines=(gdbus call --session --timeout 5 --dest org.gnome.Shell --object-path /org/amethystora/Agent
+    --method org.amethystora.Agent.RoutinesChanged)
+same "7 RoutinesChanged answers the account's own program" "$(user_bus "${routines[@]}" 2>&1)" "()"
+boxed="$(user_bus systemd-run --user --scope --quiet --collect --unit="app-flatpak-org.example.Probe-${RANDOM}" \
+    "${routines[@]}" 2>&1)"
+check "7 RoutinesChanged refuses an app in a sandbox" like "${boxed}" '*Not for an app in a sandbox*'
 # A change, not a no-op: the transition as the image ships it (Grow), whatever a run before left; and no name left by a
 # server a run before killed outright
 gs reset org.gnome.shell.extensions.amethystora-transitions style

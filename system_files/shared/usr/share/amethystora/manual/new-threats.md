@@ -67,7 +67,8 @@ them out and exit. The audit log records each read of where secrets are kept.
 ![One program sweeping the secrets](media/threat-secrets.webm)
 
 - **What it watches:** SSH's keys, npm's, PyPI's, git's, GitHub's, the clouds' and the container registries' tokens, the
-  keyring, the browsers' passwords and cookies, and the AI agents' tokens.
+  keyring, the browsers' passwords and cookies, and the AI agents' tokens, those in the volumes of
+  [an agent's containers](agent-container.md) too.
 - **A program reading one that is not its own is said**, and one process reading several kinds is critical: that is the
   sweep a stealer makes.
 - **Allowed already:** SSH, git, the browsers, the agents, the backup, the virus scans and the file indexer.
@@ -119,6 +120,10 @@ the next time you ask it anything.
   load, and a permission mode that turns their checks off. Folders and tools you trust are recorded.
 - **Only your own settings are read:** read a repository's agent files (`.claude/`, `.mcp.json`, `.vscode/tasks.json`)
   before you open it with an agent.
+
+At most 200 of these are looked at for each account, and 1000 of [developer tools' hooks](#startup-hooks-in-developer-tools)
+and of app permissions. More than that is said as critical, once a day while it lasts: hardly
+anyone has that many, and a flood of harmless ones is a way to hide one that is not.
 
 ## Programs in the kernel
 

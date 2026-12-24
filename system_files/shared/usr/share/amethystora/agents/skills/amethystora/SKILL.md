@@ -5,6 +5,9 @@ description: How to inspect and change an Amethystora desktop (Fedora atomic, GN
 
 # Amethystora
 
+If `AMETHYSTORA_AGENT_SANDBOX` is `container`, you are not on this system but in a container on it, with no `ame` command: read only
+`references/sandbox.md` beside this file, and nothing below applies.
+
 Amethystora is an image-based Fedora desktop with GNOME, built as a bootc container. The whole OS
 is replaced at once on update; the user's changes live in `$HOME`, `/etc` and `/var`.
 
@@ -86,6 +89,7 @@ Read the one you need, when you need it:
 
 | Topic | File |
 | --- | --- |
+| Not sure the desktop can do it, or how: every feature, its page and commands | `/usr/share/amethystora/agents/skills/amethystora/references/features.md` |
 | Software: Flatpak and its override, Homebrew, games, Android, containers (amepkg), Notes | `/usr/share/amethystora/agents/skills/amethystora/references/software.md` |
 | The setup file (`ame setup`) | `/usr/share/amethystora/agents/skills/amethystora/references/setup.md` |
 | Themes, wallpapers and transitions | `/usr/share/amethystora/agents/skills/amethystora/references/themes.md` |
@@ -93,7 +97,7 @@ Read the one you need, when you need it:
 | Updates, deployments, firmware, logs, backups and earlier versions of files | `/usr/share/amethystora/agents/skills/amethystora/references/updates.md` |
 | Security: switches, the watcher, network protection, logins, DNS, disks | `/usr/share/amethystora/agents/skills/amethystora/references/security.md` |
 | A routine for something the desktop should do by itself (when I join a network, at a time) | `/usr/share/amethystora/agents/skills/amethystora/references/routines.md` |
-| Running inside an agent sandbox (`AMETHYSTORA_AGENT_SANDBOX` is set), and agent profiles | `/usr/share/amethystora/agents/skills/amethystora/references/sandbox.md` |
+| Running inside an agent sandbox (`AMETHYSTORA_AGENT_SANDBOX` is set), isolating an agent in a container, giving it a secret, a profile or limits | `/usr/share/amethystora/agents/skills/amethystora/references/sandbox.md` |
 
 To find out why something crashed or stopped working, follow the `amethystora-diagnose` skill. For
 something in the top bar, follow the `amethystora-plugins` skill.

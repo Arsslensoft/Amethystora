@@ -199,7 +199,7 @@ The repository uses mandatory pre-commit validation:
 - `reusable-build.yml` - Core build logic for all image variants, and on the stable stream the sealed images (see Sealed images)
 - `generate-release.yml` - Generates release artifacts and changelogs
 - `build-iso.yml` - Builds the installer ISO of a stable image, `<image>-non-uefi.iso` (the only one that starts computers without UEFI), with bootc-image-builder and uploads it, with its checksum signed by cosign, to Cloudflare R2 (a Release asset is limited to 2 GiB). Both of its ISOs are built from one digest of the published image, resolved and checked against `cosign.pub` once (the `image` job), so that the image cannot change between the check and either build. The builders run privileged and hold no secret: each hands its ISO, as an artifact, to the `publish` job on a runner of its own, which works out the checksum again, signs and uploads, and only on main. `Stable Images` runs it after scheduled and dispatched builds for each of the six images, each upload replacing the last under the same name, and the workflow fails on any other image. bootc-image-builder picks the installer's packages by os-release `ID` and has no definition for `amethystora`, so the workflow runs its container by hand and writes Fedora's definition out under that name, with `generic-logos` and `generic-release` added so that the installer carries neither `fedora-logos` nor `fedora-release`; do not switch back to its GitHub action, which cannot. Its solver reads the image's repositories from `/etc/yum.repos.d` alone, where Fedora 45 keeps none (osbuild/image-builder#2704): `iso/builder-repos.py` patches it, inside the pinned builder, to read what the image's dnf5 reads, `repos.override.d` included, so the installer still comes from Fedora's repositories only, and fails on any other build of the solver. `iso/installer-packages.py` then lists the installer's packages from the builder's manifest for the ISO to carry beside `LICENSE` and `NOTICE`, and fails the workflow before the upload if one of Fedora's two is among them. Both kickstarts (`iso/iso.toml`, `iso/live/installer.ks`) switch the installed machine with `--enforce-container-sigpolicy`, which only rewrites the origin and needs no network, and both ISO builds fail on a switch without it. The live ISO's `%post` runs outside the chroot (`--nochroot`): after the `bootc` kickstart command, Anaconda gives the deployment neither the physical root at `/sysroot`, which the switch needs, nor SELinux's file system, without which its closing relabel changes nothing, so the script binds both, switches and relabels `/etc` and `/var` itself (never `/usr`, whose files are the ostree repository's). Anaconda's bootc path also hands bootc only the kernel arguments it collected before the image was on the disk, so the same script adds what its ostree path would: `rhgb quiet` and `vconsole.keymap=` from the keymap Anaconda wrote, without which an encrypted disk asks for its passphrase in text, on a US keyboard. Their `%post` runs under `set -e`, since Anaconda goes by its last exit status only, and on an NVIDIA image with Secure Boot on queues the image's certificates for the MOK manager (password `amethystora`), since the kernel refuses NVIDIA's driver until its key is enrolled and the image's kernel arguments turn off the display driver that would stand in. The builder is pinned by digest to its last build that reads definitions from a folder; its successor compiles them in, so moving to it means rewriting that step. Its second job, `live-iso`, builds the live ISO of the image, `<image>.iso` (`amethystora.iso` is https://download.amethystora.org/amethystora.iso): it builds `iso/live` `FROM` the checked digest with `podman build --cap-add sys_admin` (`iso/live/build.sh` pulls the offline copy by the same digest), and has Titanoboa (`ublue-os/titanoboa`, Apache-2.0, pinned to a commit of its main branch from the first that takes only an image) squash it into a UEFI-only ISO, then lists the live system's packages, fails on Fedora's logo or release package, adds `LICENSE`, `NOTICE` and the list, and hands it to `publish` as the installer job does. The offline copy goes into `/usr/lib/containers/storage`, which Fedora 45's containers-common lists as root's additional image store and podman 6 then refuses to write into (ublue-os/titanoboa#151): `build.sh` replaces that drop-in for the pull only, and fails unless the live session sees the image there read-only
-- `bump-base-images.yml` - Daily on main: resolves every tag in `image-versions.yml` to its digest, checks each against `keys/ublue-os-cosign.pub`, and proposes the changed digests in one pull request from `automation/base-images`. Its pull requests start their checks only with a `BASE_BUMP_TOKEN` secret (a token with Contents and Pull requests write on this repository); `20-tests.sh` warns when the base is more than 10 days older than the build
+- `bump-base-images.yml` - Daily on main: resolves every tag in `image-versions.yml` to its digest, checks each against `keys/ublue-os-cosign.pub`, and proposes the changed digests in one pull request from `automation/base-images`. Its pull requests start their checks only with a `BASE_BUMP_TOKEN` secret (a token with Contents and Pull requests write on this repository); `20-tests.sh` warns when the base is more than 10 days older than the build. It approves only its own commit: the pull request is the one from this repository's branch (never a fork's branch of the same name), and the approval and the merge both name the commit the run pushed. `image-versions.yml` is data: the workflow, `security-rebuild.yml` and the Justfile hold every value to its shape before using it (a digest is `sha256:` and 64 hex digits, an image is under `ghcr.io/ublue-os/`), `verify-container` takes its arguments from the environment, and the file holds nothing but `name`, `image`, `tag` and `digest` lines. Keep it so: the file has no code owner, so whatever a reader does with a value is done for anyone who gets a line merged (`test-ci-chain.sh` holds all of this)
 - `security-rebuild.yml` - Daily on main, read-only but for the dispatch: compares the published stable image's source packages (its SBOM) with Fedora's security updates in Bodhi, and starts `Stable Images` when one was pushed after the published image's base was built and before the pinned base was. The kernel is left to the weekly build. Images carry `org.amethystora.base-created` for it
 - `checks.yml` - The quick checks the `main` ruleset requires of a pull request and a merge group: `Lint` (pre-commit and ShellCheck on the files the change touches, `just check`, `check-translations.js` and `check-manual.js` as `20-tests.sh` runs them, actionlint), `Title` (a Conventional Commits title, which squash-merging makes the commit's), `Dependencies` (`dependency-review-action`), `DCO` (every commit's `Signed-off-by:` its author's, `build_files/shared/check-dco.sh`; bots passed over), `Licences` (cargo-deny on the apps' crates: the licences, sources and bans of `apps/deny.toml`) and `Security` (zizmor's workflow findings that the base does not have, `build_files/shared/zizmor-new.mjs`; gitleaks on the change's commits, `.gitleaks.toml`; RustSec's advisories, blocking only when `apps/Cargo.lock` changes). Renaming a job means changing the ruleset with it. CodeQL scans the code and the workflows from `codeql.yml`, not the default setup (which is off: GitHub refuses a workflow's uploads while it is on), so that test code is left out: `.github/codeql/codeql-config.yml` ignores test folders and `.github/codeql/filter-tests.mjs` drops what is left in test code, Rust's `#[cfg(test)]` modules included, before the upload. CodeRabbit reviews each push (`.coderabbit.yaml`): it requests changes while a blocking finding or one of its pre-merge checks (licences and credits, tests with the change, security defaults) is open and approves once they are settled, and the ruleset has every review thread resolved
 - `lab.yml` - The VM lab on GitHub's runners: the smoke suites (`shards.json`) for every pull request, every suite for one labelled `lab` (from its next push; the long ones are `lab-long.yml`'s then) or by hand, none for Markdown alone or a merge group. One job builds the image, installs it onto the lab's disks and signs in, and the suites run in up to twelve lanes at once, each on a runner of its own, from what it handed them as artifacts; the job named Lab merges their results (`tests/vm/README.md`, On GitHub). No secret, throwaway keys, nothing published
@@ -217,7 +217,7 @@ The repository uses mandatory pre-commit validation:
   as `build-iso.yml` makes them (`iso/build-installer-iso.sh`, which that workflow runs too; `iso/live` with
   `LIVE_COPY_FROM`, the lab's archive, never set by a published build), the live ISO's forensic start, and each ISO
   installed and the installed machine started under Secure Boot (`tests/vm/iso.sh`); the job named ISOs sums them up
-- Renovate (`.github/renovate.json5`) runs as Mend's hosted Renovate app, installed on the organization with this repository selected: its pull requests come from `renovate[bot]`, and `renovate-approve.yml` approves those with auto-merge on as the code owner, as `dependabot-auto-merge.yml` does Dependabot's, so they merge once the required checks pass, majors included; one with a commit that is not Renovate's waits for the code owner
+- Renovate (`.github/renovate.json5`) runs as Mend's hosted Renovate app, installed on the organization with this repository selected: its pull requests come from `renovate[bot]`, and `renovate-approve.yml` approves those with auto-merge on as the code owner, as `dependabot-auto-merge.yml` does Dependabot's, so they merge once the required checks pass, majors included; one with a commit that is not Renovate's, or whose last commit Renovate did not push (the repository's activity record, since a commit's own author and signature can be GitHub's squash of anything), waits for the code owner. The approving token is read in the `automation` environment, which admits `main` alone: keep `DEPENDABOT_APPROVE_TOKEN` there and as a Dependabot secret, never as a repository-wide Actions secret, which a workflow on any pushed branch can read. Both workflows ask the same question the same way (who pushed the head commit) and approve that commit by name (`commit_id`), so a push that lands after the check is not approved with it; `test-ci-chain.sh` runs each workflow's own step against a stand-in `gh`
 - `validate-renovate.yml` - Validates the Renovate configuration on pull requests
 - `check-windows-programs.yml` - Weekly, and on a change to the map: every Flatpak ID in `windows-programs.json` is still on Flathub (see Windows programs)
 - `scorecard.yml` - OpenSSF Scorecard supply-chain checks (weekly)
@@ -456,7 +456,13 @@ both and requires skill names to be unique across them, so the launcher starts i
 the image ships no account with it. The update that made them so left every account off;
 `user-setup.hooks.d/13-agentic-off.sh`, which runs before `13-agentic.sh` unlinks the skills it looks for,
 takes away the old `no-agentic` marker and tells an account that had them on, once. Keep the skill
-accurate when you change a command, path or recipe that it names. The main skill is a short core (under
+accurate when you change a command, path or recipe that it names. `references/features.md` is its map of the whole desktop: every
+page of the manual, with the commands that go with it and which are the person's to run. A new page gets its row there, or the
+build fails, and a new feature's command goes into its page's row. `test-agent-skills.sh` holds the map to `pages.json`, and every
+`ame` command and helper a skill or a page names to the ones that exist, and its
+"(theirs)" marks to what the tools refuse (`amethystora-agent-tools feature-map`, asked in the finished image: the map is not among the apps
+layer's files, or each new row would build every app again). What the tools can answer by themselves (`state.rs`'s topics, a tool's description) is
+updated with it. The main skill is a short core (under
 7 KB, `20-tests.sh`) and `references/<topic>.md` files it names, read only when needed.
 
 **Two levels, and the tools** (`plans/done/PLAN-agentic-os.md`). Level 1, "Agentic features", is the agent, its
@@ -482,9 +488,15 @@ agent cleaned and marked as data. Off costs nothing: no daemon, timer or service
   agent's `--help` first, as these were on 2026-10-19.
 - **The never list** (`apps/agent-tools/src/never.rs`) is refused by the tools and again by the root helper:
   the duress feature, a security command that loosens protection or sends something away (only reads and
-  turning protection on pass), deleting from a backup or a snapshot, erasing disks, the AUR, sudoers, polkit,
+  turning protection on pass), deleting from a backup or a snapshot, erasing disks (pools, and since the documentation review of
+  audit 2026-12-23 `erases_a_disk`: mkfs, wipefs, the partition tools unless they only list, `dd` onto a device, lvm, mdadm, nvme
+  format, `bootc install`, with `ame system powerwash` and `reset-settings`; by each program's documentation, not whole), the AUR, sudoers, polkit,
   PAM, the agent's own lock and root mode, the update boot guard and the lost-computer line, the Notes data, the Vault, and shells or wrappers that would run commands out
-  of sight. It judges `ame`'s old names (`00-entry.just`'s aliases, read from the image) as the recipes they run, a path in
+  of sight (a shell or an interpreter given its commands as text is refused wherever in the line it stands, audit 2026-12-23:
+  each of its own options is judged up to the first word that is none (its script, whose own options are the script's), a shell's
+  by `-c` alone, a later word counting as a program by its bare name or in a `bin` folder, and never behind a program that only
+  looks for the names it is given (`READERS`: `find`, `grep`, `journalctl`...);
+  no list of wrappers is whole, and as root only an allow-list would be, which is the maintainer's D1 to decide). It judges `ame`'s old names (`00-entry.just`'s aliases, read from the image) as the recipes they run, a path in
   any spelling (relative from `/`, `//`, `/./`, `..`, after an `=`), and options of just it does not know as refused. The root
   helper also runs only programs under `/usr`, by the name they resolve to, judges each path word by where its links lead,
   and refuses programs that run a command in a container or on another machine. A list of words cannot see a link the
@@ -514,8 +526,11 @@ agent cleaned and marked as data. Off costs nothing: no daemon, timer or service
   account through `/proc/PID/fd`), one polkit action per mode in `org.amethystora.agent.policy` (picked by
   `exec.argv1`), no rule letting anyone through. It reads agent.conf itself, runs only for the tool server of
   an account allowed to act, `env -i`, ten minutes at most, and says every command in a notification and the
-  journal (`amethystora-agent-root`). In `session` it serves until the agent ends, the screen locks, an hour
-  passes or agent.conf changes. `amethystora-in-terminal --agent --report` is the hand-off to a terminal.
+  journal (`amethystora-agent-root`); a command its journal line would not hold whole (1200 characters as it is shown) or
+  not show as it is (a line break, a tab, a control character or one that takes no room in a word) is refused, and the notification says how much
+  more of a long one the journal has (audit 2026-12-23). In `session` it serves until the agent ends, the screen locks, an hour
+  passes or agent.conf changes, the lock and the hour looked at again before each request, which is then refused and not run; the
+  other modes look at the lock before their one request too, and a lock that `loginctl` does not say counts as locked. `amethystora-in-terminal --agent --report` is the hand-off to a terminal.
 - **Control's AI agent page** shows the root mode and the lock, each an `ame agent` command in a terminal:
   the maintainer's exception of 2026-10-18 to Security keeping every security setting, since they govern
   the agent, not a security feature.
@@ -531,6 +546,12 @@ folder, `hidden` with `*` within a name), which the launcher, `apps/agent-tools`
 `/usr/share/amethystora/credential-files`, which the watcher watches and a sandbox hides with the table's `hidden` lines. A new
 secret file gets a `hidden` line, a `credential-files` pattern and a place in the Vault's `USUAL` lists (`apps/vault-service/src/protect.rs`,
 `apps/vault/src/page/protect.rs`). A new agent, or a new place an agent writes, gets its lines there, checked on the installed agent first.
+An agent's folder is writable whole but for those lines, so each place in it where the agent keeps programs that its next plain start
+runs needs a `layer` or `program` line (audit 2026-12-23, A-4: Antigravity CLI's seen on a machine; Opencode's, Copilot CLI's and
+Claude Code's older installer's from memory, marked unverified; a `program` line holds nothing while its place is not there, so a
+place the agent makes itself, as Copilot CLI's `pkg`, is a `layer`); turning the folder around, read-only but for the places named as
+written, is not decided (maintainer). A `write=` or `show=` permission is the real path that was allowed: one that has become a
+link since is refused where the rule is read (`Permission::stored`), with the two commands that allow the path as it is now.
 - **A profile belongs to a launch, never to a file**: worked out when the launch starts (`--profile`, the terminal's pin, the folder's
   in `~/.config/amethystora/agent-profiles.json`, else `default`, the home's) and kept in its environment (`CLAUDE_CONFIG_DIR`,
   `CODEX_HOME`, seen on Claude Code 2.1.311 and Codex 0.169.0) or its own mount namespace (bubblewrap, the profile's folders over
@@ -566,11 +587,40 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
   refused, never given the cache (maintainer, 2026-11-26). In the agent's folder, every script its settings run (status line, hooks,
   MCP servers, key helpers) and every file its instructions import (`@file`) is read-only with the `ro` lines; `layer` places are
   throwaway layers, `keep` places real, `empty` places empty; a link on a path that must be read-only refuses the launch
-  (maintainer: keep refusing). In `.git`, `commondir`, `gitdir`, `config.worktree` and `info/attributes` are read-only too, and each
+  (maintainer: keep refusing), and so does a link in the project or its repository's folder at, or on the way to, any path the
+  recipe mounts there (`link_on`, audit 2026-12-23: bubblewrap mounts where a link on the way leads, over what is hidden), a
+  repository's `worktrees` and `modules` among them, which are never read through a link. That look and the mount are two
+  moments: a second sandbox running in the same project, or on the same agent's folder, can put a link there in between, so
+  the mounts are looked at again from inside before the command starts (`planned` notes, with no link followed, what each
+  source under a place the agent can write is, `run` passes that list on descriptor 8 and `amethystora-agent-tools mounted 8 --`,
+  the first thing inside, holds each mount to it by `/proc/self/mountinfo` or starts nothing; `sandbox show` prints the recipe
+  without it; third review: 0 of 300 raced launches wrote outside, 101 of 300 before). Left, and said in the manual: a layer is
+  known by its names, a place mounted twice by the mount on top, and a file held read-only that something outside replaces by
+  a rename is no longer held. **What a launch made empty to hold a place is taken back only when no other launch is alive**
+  (`begin`, `prepare`, `take_back`, `sweep`: removing a folder drops every mount on it in every other sandbox): a launch holds a
+  flock on its mark under `$XDG_RUNTIME_DIR/amethystora/agent-sandbox`, which no sandbox sees and which goes by itself when the
+  launcher dies, a lock beside it is held only while one looks and makes or takes back, and a launch that ends while another
+  lives leaves its list as `left-NAME` for the last one. Nothing in it asks what the launch runs under. In `.git`, `commondir`, `gitdir`, `config.worktree` and `info/attributes` are read-only too, and each
   worktree's and submodule's repository is bound in place; what a mount cannot stop (a new `.git` in a subfolder, a new `commondir`,
   a repository in `.git/modules`) is `gitguard.rs`'s: it marks git's settings, hooks and pointers before the launch (12 folders deep,
   bounded, never running git or following a link) and names every new or changed one when it ends, and removes nothing (maintainer:
-  warn on all, never delete). The environment loses every variable whose name says secret (`sandbox.rs`'s rules, with
+  warn on all, never delete). **A repository folder outside the project is taken only on the far side's word, and only where that
+  word gives nothing away** (`project_of`, `shared_of`, audit 2026-12-23 and its second review): the project's `.git` file and
+  `commondir` are the agent's to write, so a `.git` folder shares nothing with another, a `.git` file that names a repository inside
+  the project (the `.bare` layout) adds nothing writable, a worktree's folder is `REPOSITORY/worktrees/NAME` whose own `gitdir`
+  names this project's `.git` and whose `REPOSITORY` is a repository itself (`HEAD`, `objects`, `refs`), and a submodule's names
+  this project in its own `core.worktree` (in `config`, or in `config.worktree` where `config` turns `extensions.worktreeConfig`
+  on). That word lies in the folder it speaks for, so an agent sandboxed earlier in a project that is or holds the folder could
+  have written it, and it proves no more than that. The folder is therefore refused when it has a `.git` of its own (a project's
+  top), when it holds this project by `core.worktree`, when it holds it as a worktree unless its `config` says `bare = true` and
+  nothing is in it but what git makes, its worktrees and the table's project names (`stranger_in`, in `recipe`), and when it lies
+  in another repository's work tree whose `.git` names neither it nor a folder that holds it; and where it is taken and is no `.git`'s (`Project::beside`: a bare repository, one kept apart) the project's settings
+  lines are held in it too and gitguard walks it. A `.git` file that was there below such a folder is only said when it changed,
+  not held. Git writes no such word for `--separate-git-dir`, so that layout is refused until the person runs once the
+  `git --git-dir=GIT config core.worktree TOP` the refusal gives (only there: not for a bare repository or a worktree's folder,
+  which the command would break). A repository folder that is in, or holds, an agent's own folder, the profiles or a hidden place is refused in
+  every mode and on every profile; anything else refuses the launch,
+  and `in_project` still counts it as a project so that `SANDBOX=always` never falls back to no sandbox. The environment loses every variable whose name says secret (`sandbox.rs`'s rules, with
   `MYSQL_PWD`, `DATABASE_URL`, `BW_SESSION`, `OP_SESSION_*`...) and every value with a password in an address (`secret_value`:
   `scheme://user:pass@`), but a `*_PROXY`'s and the agent's own key.
   Amethystora's tools start inside read-only (`AMETHYSTORA_READ_ONLY=1`); a sandbox's runner writes its session's file. The
@@ -583,6 +633,29 @@ secret file gets a `hidden` line, a `credential-files` pattern and a place in th
   off inside one. `build_files/shared/test-agent-sandbox.sh`, `test-agent-gitguard.sh` (the recipe's git mounts, and gitguard's
   warnings where the build has namespaces), `test-agent-profiles-hook.sh` (the dropped keys, a gone profile, the hook through
   `agent-run`) and `tests/vm/suites/77-agent-sandbox.sh` hold all of it.
+- **The third mode is a container** (`use FOLDER container`, `apps/agent-tools/src/container.rs`, manual `agent-container.md`): rootless podman, from nothing, where the
+  other two start from the machine. `sandbox.rs` still plans the launch, finds the project, and holds its hooks and settings (`hold_project`, one
+  code for every mode, and `gitguard.rs` after it); `container::boxed` turns that into podman's options, printed by `sandbox show`, which never
+  runs podman (the image's build runs it, and must leave no podman state). Keep these: no option taken from the account's `containers.conf`; `--log-driver=none`
+  (the default driver would write the agent's screen to the journal); no secret in `--env`, not even by name, since podman writes the values to its
+  database and the container's `config.json`: the Vault's secrets and the agent's own keys are files in the runtime folder that the first command reads
+  (`with_secrets`); a place to
+  mount on in the volume made by the runner without following a link (`make_point`), since podman makes it as root's and an agent can leave a
+  link there; no `:z`, `:Z` or `label=disable`, which relabel a project or turn SELinux off for it. Its SELinux type is the image's own module
+  (`amethystora-agent-box.cil`, installed and checked in `08-hardening.sh`), asked about before anything starts (`check_labels`). A list network is
+  `--network none` with a forwarder of ours started in it through `nsenter` between `podman init` and `podman start`, so an image needs nothing
+  of ours. The internet without the home network (`network FOLDER internet`) is nft rules put there the same way, by `podman unshare nsenter` (a plain
+  `nsenter --user` may not write them), and `--ipv4-only`; no rules, no start. In that same moment the container's mounts are compared from outside
+  with what was planned (`look_again`: no link on the way, the same folder, read-only where it must be), since podman opens the paths itself after
+  this program looked. No volume without a name: podman's `--rm` leaves those behind, so a throwaway home has the container's name and the watcher
+  removes it, and `--image-volume=ignore` keeps an image's own in the container. Killing `podman run` leaves the container up, so a watcher process (`container-watch`) holds a pipe and removes it. Each volume has a login of its
+  own, unless the person gives the folder a profile (`profile FOLDER NAME`, `container_profile.rs`): then `sandbox::recipe` works out what of the profile is
+  read-only or a copy, and its options are read back as mounts, an unknown option stopping the launch. What an agent keeps of every project is the table's `own`
+  lines, its memory of this one the `memory` lines, shared only on the person's word; a new agent needs both kinds looked at (whether it renames its login into
+  place decides which of the two ways it gets). A login the Vault protects is refused in the launcher (`given_login`). The default image is built on the person's computer from `/usr/share/amethystora/agent-box/Containerfile`, its tag
+  that file's hash. The agent is told all this by the MCP `state` topic `agent-sandbox` and `references/sandbox.md` of its skill, which is mounted in every container.
+  **Secrets** (`secret=[VARIABLE=]NAME`, `secrets.rs`) are for every mode: taken by the Vault's own command at each start, never kept in a rule, a log or
+  `sandbox show`, and never given to `sandbox run`. `test-agent-sandbox.sh` holds the options, `tests/vm/suites/77-agent-container.sh` runs it under SELinux.
 
 **The knowledge and the index.** `system_files/shared/usr/share/amethystora/agents/knowledge` is written for
 agents: `architecture.md`, `by-design.md` (each default the image hardens, its symptom, how to confirm it and
@@ -695,7 +768,8 @@ the look when you change one.
   written in JavaScript (`check-manual.js`, `check-translations.js`) from where the layer is mounted, `/apps-stage`,
   and Notes' compatibility tests: the image carries no Node. The tests that compare the apps with `system_files`
   (Control's contrast, two of the Vault's) read the files `layers/apps.Containerfile` copies, through
-  `AMETHYSTORA_ROOT`: a test that reads another file needs a COPY line there, or it skips.
+  `AMETHYSTORA_ROOT`: a test that reads another file needs a COPY line there, or it fails there and nowhere else. A test
+  that skips instead passes for ever with nothing looked at.
 - The VM lab drives a window as a person would, through its accessibility tree
   (`tests/vm/suites/atspi.py`).
 
@@ -795,8 +869,11 @@ it and the app asks it for `--json`, so a check added or changed there reaches b
 check into the recipe or the app. The app runs only the commands that script names, in a terminal
 (`amethystora-in-terminal`). What a scan finds is only reported unless `ON_DETECTION` in
 `/etc/amethystora/security.conf` (default `report`) says quarantine or delete, and then only through
-`/usr/libexec/amethystora-quarantine`, which scans each file again first; never add `--move` or
-`--remove` to a scan. `/usr/libexec/amethystora-security-config` is the one reader of that file.
+`/usr/libexec/amethystora-quarantine`, which scans each file again first and asks the kernel which folder it went into
+(`readlink /proc/self/cwd`, as `amethystora-snapshot-exclude` does; bash's `pwd -P` can be fooled); never add `--move` or
+`--remove` to a scan. `/usr/libexec/amethystora-security-config` is the one reader of that file. The allow list for a
+file put back and trusted is written in the quarantine's store and moved into ClamAV's folder, and the old one read
+without following a link, since that folder is `clamupdate`'s.
 Starting the whole-machine scan without a password is all `50-amethystora-virus-scan.rules` allows.
 clamd runs only while something scans: `clamd@scan.socket` starts it, in the foreground so that it keeps
 the socket it is handed, and `amethystora-clamd-idle.timer` stops it when no scan and no real-time
@@ -821,7 +898,8 @@ report and the recipe call it `locked` whenever `usbguard.service` is enabled an
 masked. Under `on`, nobody needs the terminal to answer for a device: `/usr/libexec/amethystora-usb` (Python) is
 the one way the desktop reaches USBGuard, whose socket stays root's (`IPCAllowedGroups=` empty), through pkexec and
 `org.amethystora.usb.policy`, one action per first argument: `list` (every device plugged in and every rule with a
-hash, as JSON; without a password for the active local session, since it says no more than /sys), and `allow ID HASH`,
+hash, as JSON; without a password for the active local session: anyone not in `wheel` gets only what is plugged in,
+which /sys says too), and `allow ID HASH`,
 `block ID HASH` and `forget HASH` with `auth_admin_keep`. A change happens only in `on`, only if USBGuard's number still
 names the device of that hash, never blocks a hub (code 78), and writes the rule with `-p`; names a device gives itself
 are cleaned as `amethystora-sleep-report` cleans them. The shell's USB question (`modules/privacy/usb.js`, no key: it
@@ -956,7 +1034,8 @@ set, since one rule ClamAV cannot load can stop its whole database) and `NETWORK
 (`amethystora-ips due`). What only an account can see is read as that account by
 `/usr/libexec/amethystora-security-reader` (`APP_PERMISSIONS`, `DEV_HOOKS`, `AGENT_CONFIG`), run with
 `setpriv` and `timeout` for the accounts with a session in the last day, root keeping what it saw, and said to
-that account alone (`amethystora-notify-users --user`). The account's own programs can stop or kill that run, so it gets no
+that account alone (`amethystora-notify-users --user`). jq reads `~/.jq` before its program, so the reader and
+`amethystora-app-permissions` run every `jq` with `HOME=/nonexistent`. The account's own programs can stop or kill that run, so it gets no
 standard input, its output is a file of root's (never a pipe the account can open again through `/proc`), and one that fails, is timed out
 or killed twice running is a finding of its own (the integrity check's account mode the same, `NAME:check-cut`); `notify-users` hands its caller only the key of an offered button, on one line, since the answer comes
 through a pipe the account can write to. A forged `allow` is made harmless where it is written: the watcher keeps `\ * ? [` in an
@@ -1062,6 +1141,26 @@ time no later than two seconds after, `unchanged_since`): a content it held befo
 each account's files once, `startup_seed`) is recorded, a new one is said, and a new line outside a comment that
 downloads and runs, decodes, opens a connection, preloads, puts a temporary, download or app-data folder first in PATH,
 starts something from one in the background, or takes sudo's, su's or passwd's place is critical (`STARTUP_CRITICAL`).
+A startup file over 1 MiB is not read and is critical for it (an extension's own files aside), and `content_sum` of any
+large file outside /usr changes with each writing. Root reads a file an account can change itself, with no process of the
+account's to stop or kill: `plain_head` enters its folder, asks the kernel where that is (`/proc/self/cwd`, never bash's
+`pwd -P`) and opens the name there, never through a link. A read that fails or is cut is no hash and never a repeat
+(`unread`). Nothing an account can move after an event may choose what root reads or decide that a finding is quiet.
+An audit path is judged where it really is (slashes squeezed, `/home/` as `/var/home/`, links and `/proc/self/root`
+resolved), but a name that leads elsewhere is followed only into the home of the account the sentence names, or
+within the system for a system's name (`system_name`); otherwise it is not read and is `unread`. What was found
+through an account's link is `unread` too, so neither content held before nor a repeat quiets it, and a written file
+that is gone by the run is `unread`. In a home, only a file of the home's account, or one every account may read, is
+read; elsewhere outside /usr only one every account may read (`home_reader`), so /etc/shadow is never summed. A name
+holds any words its account likes: a sentence with a second verb, or a rename with a second ` to /`, is ambiguous and
+gives no path, program or account but its first word, and is `unread`, as a refused (`unsuccessfully`) one is; every
+pattern over a sentence starts at its actor or requires it unambiguous. Content seen before is still said, `unread`,
+when it may not be what was written: written more than once in the run, gone or changed since, a file older than the
+event under a folder changed since (`put_in_place`), or a folder renamed into place. A path in the record is the
+program's own words too (one given beside a folder it holds open is joined with a working folder it chose), so what an
+account's own program wrote is read only in that account's home; a name with `\012` in it is ambiguous, since ausearch
+writes a newline the same way; and a link's sentence, which names no file, is never a repeat. What is judged is still
+found by its name: only the audit record's inode, or a hash taken at the write, would tie it to the write itself.
 A write to a name this very run renamed away or deleted is a temporary (`TRANSIENT`, read from anchored sentences). A
 build's own output counts as one only by its project's manifest in a snapshot older than the process or event
 (`build_output`), never under /tmp, /var/tmp, /dev/shm, ~/.cache or ~/Downloads (`where_downloads_land`). Files gone
@@ -1069,9 +1168,15 @@ from a git work tree are git's only by their names in the tree of the commit the
 the newer snapshot's repository by git as the account with no config, hooks or fsmonitor (`repo_held`, `git_read`), and
 never in an hour that wrote half as many new files. A command in ~/.local/bin, a link too, is judged by its name. An
 agent's hook is said once per definition (the reader's digest, and for a project-relative command its folder and what
-its script holds, whatever path names it). `allow.d/selinux-denials` names Fedora's harmless denials exactly. A key says at
+its script holds, whatever path names it: that script is read only when it is the account's own or /usr's, through a
+link only where it stays in the home). At most `HOOKS_MOST` of an account's agent entries, and `ENTRIES_MOST` of its
+app permissions and of its developer hooks, are looked at a run; more is critical.
+`allow.d/selinux-denials` names Fedora's harmless denials exactly. A key says at
 most `AUDIT_CAP` findings that are said a run (quiet ones do not count), reads at most `AUDIT_READ_MOST` different
-sentences while they stream, and counts the rest for each account. The baseline is what each startup file held at its
+sentences while they stream, and counts the rest for each account. A sentence about a startup file itself
+(`AUDIT_FIRST`) has a count of its own and is judged first, judging has four minutes (`AUDIT_SECONDS`) so that a run
+ends inside the service's time, and what was left unread of persistence, privilege or modules is said as
+critical. The baseline is what each startup file held at its
 first seeding: content present then is not news, a line that downloads and runs is critical whenever it comes back
 after being gone (`p:` present lines, apart from `c:` contents). git never reads a snapshot's repository: `git_tree`
 runs on a repository of root's in `/run/amethystora-git` (0711, never given away, never in /tmp: empty config, HEAD read
@@ -1164,7 +1269,9 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   `tests/vm/suites/83-logins.sh` makes each login as a person would.
 - **`ame security duress`** (off by default) sets up a duress password: one more password that unlocks at
   the login and lock screens, is refused at sudo, polkit and the text consoles like a wrong password, and runs
-  the owner's action as root either way, once per boot. The per-machine switch `with-duress-password` adds one
+  the owner's action as root either way, once per boot. An action holding a control character other than newline and
+  tab, or a mark that turns text round, is refused (`amethystora-duress readable`, checked again as it is kept), so that
+  what the terminal shows before it is kept is what runs. The per-machine switch `with-duress-password` adds one
   `pam_exec.so ... /usr/libexec/amethystora-duress-pam` line after `pam_unix` (before faillock's authfail) in
   `system-auth` and `password-auth`, in the vendor `local`, `sssd` and `winbind` profiles, marked
   `{include if}` so that with it off authselect writes the same bytes as before (a false `{if}` leaves an empty
@@ -1178,7 +1285,14 @@ find accounts by their folders in `/var/home` as well, and never filter on `uid 
   It is reported under its own check (`duress-password`). Fingerprint login itself is Fedora's own fprintd and
   pam_fprintd, unchanged: Amethystora once rebuilt fprintd for a duress finger and no longer does, and the
   service's `ExecStartPre` (`amethystora-duress retire-finger`) takes away what that finger left on a machine
-  that had one (its authselect feature `with-duress-fingerprint`, its fingers and action). **Nothing may reveal
+  that had one (its authselect feature `with-duress-fingerprint`, its fingers and action). **Fedora's pam_fprintd
+  does not check who sent fprintd's "the finger matched" signal** (audits 2026-11-16 L-1 and 2026-12-23 L-1: a
+  signal sent straight to its connection arrives whoever sent it, and the system bus lets every account send
+  signals), and the rebuild that went carried that check as a patch. So the bus refuses the message:
+  `/usr/share/dbus-1/system.d/org.amethystora.FprintSignals.conf` lets only root, which fprintd runs as, send a
+  signal of fprintd's two interfaces. Keep that file for as long as the image's pam_fprintd is one without the
+  check (`20-tests.sh` holds its shape, `83-logins.sh` asks the running bus); `pam_amethystora_any.so` runs the
+  same pam_fprintd and is covered by it. **Nothing may reveal
   whether an account has a duress password**: no key in `security.conf`, nothing in the journal
   (`LogLevelMax=emerg`), one file for every account, the report and `status.json` silent until something keeps
   an action from running, and the agent skills told never to touch or mention it.
@@ -1391,7 +1505,7 @@ approval**: those two halves are the whole design, and every rule below serves o
   that connected and pass the sentence: `polkit.message` with `$(program)`, `$(item)`, `$(detail)`), `allow_any` and `allow_inactive` no,
   `auth_self` (`auth_admin` for `.admin`), **no `yes`, no `keep`, no rule that lets anyone through**. A forced ask records no yes, so the item
   asks again; the service never asks while the account's session is locked (the dialog would show over the lock screen) and cancels what is pending on
-  lock, sleep and a client hanging up. The name in a prompt is what the program calls itself (`comm` and `cmdline[0]`, a Flatpak's app id from its
+  lock, sleep and a client hanging up, on a lock that leaves the vault open too (`take_locked`, audit 2026-12-23). A question taken back or never put is a no to what waited on it (`Server::unanswered`: the SSH access page keeps such a request as refused), and a vault whose key was still being worked out at such a lock stays closed (`stops_so_far`). The name in a prompt is what the program calls itself (`comm` and `cmdline[0]`, a Flatpak's app id from its
   cgroup): it proves nothing and is never used to skip an approval, with one exception the person makes (the maintainer's choice of
   2026-11-30): **an SSH key's trusted programs** (below). Every `# N_` line of `vault.just` must equal a `say` sentence, which is how the
   prompts are translated (the service says them in English, polkit's gettext domain `amethystora` translates).
@@ -1427,7 +1541,7 @@ approval**: those two halves are the whole design, and every rule below serves o
   with one SSH key (`ssh-trust`, always asked, `say::TRUST_PROGRAM`; `ssh-untrust` takes it away and asks nothing); the key's view lists and
   removes them. Trust is kept in the vault's sealed `Meta::trust`, never in an item, so no `put` writes it and sync never carries it,
   and removing the key removes it. **It lets through a login from this computer and nothing else**: never a message (SSHSIG), never
-  something that is not a login, never a forwarded connection, and only while the account's sessions are unlocked (`WhenUnlocked`). A
+  something that is not a login, never a forwarded connection, and only while the account's sessions are unlocked (`WhenUnlocked`). A forwarded connection's request waits on `WhenUnlocked` too, whatever the key's setting, so a key set to never ask signs nothing behind the lock screen for a connection that says it is forwarded (audit 2026-12-23, V-4). The mark is set by `bind` before any limit: a bind that is refused or cannot be read marks the connection all the same, unless it says "not forwarded". What sends no bind is still taken for this computer: OpenSSH before 8.9, other SSH clients, a socket forwarded with `ssh -R`. A
   trusted chain is the program and its parent, or the program alone when the parent is a shell (`ssh::STARTERS`). It is matched by
   name, which any program of the account can fake: the manual, the page and the key's view say so, and nothing else may skip an
   approval by name.
@@ -1479,7 +1593,7 @@ approval**: those two halves are the whole design, and every rule below serves o
   wrapper's `--done`, never by polling), copies as a secret (`x-kde-passwordManagerHint`, cleared after 30 s), hides a revealed secret after 30 s and on focus loss, sets
   `PR_SET_DUMPABLE` 0 (so its portal helper is the same program started again) and is in `share-guard-apps`. Its icon is the door of `branding/icons/glyphs.mjs`
   in all eight packs, with the tile `generate.mjs` draws (`amethystora-vault.svg`); the logos switch is a marker file (`~/.config/amethystora/vault-logos`) that
-  `ame vault logos` writes.
+  `ame vault logos` writes. A logo (kind `logo`) is set and read with no question and is not use: it never moves the idle close, in the service or in the window's `rpc::is_use` (audit 2026-12-23, V-3). Neither is a vault's `rename`, nor `set-idle` with the minutes it already has, and fewer minutes never put the close off (`apply_idle`).
 - **Backup and moving**: `ame vault backup` writes `~/.local/share/amethystora/vault-backup/vault-DATE.avb`, the sealed items and the key under the **recovery slot
   alone**, which needs no open vault; `amethystora-backup` runs it before each restic run, seven kept; `ame vault restore FILE` asks for the recovery key. There is one
   recovery key a vault, never split, and nobody (not Amethystora) can make another.
@@ -1578,7 +1692,12 @@ report's `backup-runs` check reads `status`. Never work out a point, a path or a
   rule of 2026-12-01): nothing is moved, copied or converted, and adding or removing changes only the list. A btrfs
   snapshot cannot skip a path, so `amethystora-home-snapshot` takes it writable in `.snapshots/.taking` (root's,
   0700), empties each listed folder there without following a link on the way, keeps a read-only snapshot of that
-  one at its name (a read-only subvolume cannot be renamed) and deletes the writable one. Earlier versions made the
+  one at its name (a read-only subvolume cannot be renamed) and deletes the writable one. **On another drive each snapshot is
+  received in the folder's `.receiving` (root's, 0700, as `.taking` is here), and what is kept is a read-only snapshot of
+  it** (`send_one`, audit 2026-12-23): `btrfs receive` writes a subvolume that accounts could change until its stream
+  ends, and the folder itself is the view at `/var/home/.snapshots`, which stays readable throughout and never holds
+  anything writable. What a run cut short left in `.receiving` is deleted by the next; a `.receiving` that is not root's
+  own refuses the send. Earlier versions made the
   folder a subvolume by moving it into `/var/home/.amethystora-snapshot-exclude` while they copied it, and one
   stopped half way left it there: `recover` (`amethystora-snapshot-exclude-recover.service` at every start while
   that folder or the list is there, and `add`/`remove` first) renames each thing back into its owner's home, to the
@@ -1612,6 +1731,10 @@ report's `backup-runs` check reads `status`. Never work out a point, a path or a
   drive each is taken in `/var/home/.snapshots-sending` and sent (`btrfs send -p` the one before | `receive`), and only
   the latest stays there as the next one's parent (a read-only subvolume cannot be moved between folders, so the
   parent never moves); one received half (not read-only) is deleted and sent again, one the drive cannot match whole.
+  A link on the drive by a snapshot's name is neither thinned out, deleted nor sent through, since the drive is known by
+  its file system's UUID, which another drive can carry, and a folder that is no longer root's and written by root alone
+  all the way (`own_way`) counts as not there (`unsafe` in the state). One run at a time takes and sends (`/run/amethystora-home-snapshot.lock`):
+  a second waits for it, `--place` does not.
   While the folder is away (another UUID at its path, gone, or a send failing), `fallback` keeps taking them in
   `.snapshots-sending`, shown at `.snapshots` and thinned out but for the oldest, and `skip` takes none;
   `/var/lib/amethystora/snapshot-location-state` says so, and the report's `snapshot-location` check with it. A folder
@@ -1797,6 +1920,11 @@ and the colours that follow the theme in `/usr/share/amethystora/themed/shell-<m
 and loaded by the `theme` module. A module carries only what was on in the image: no preferences window, and a key
 only where an `ame` command, Control, the theme or the setup file writes it. The tiling is the exception, by the
 maintainer's choice of 2026-10-24: it is to be as customizable as PaperWM was (below).
+
+**A bus object of the shell asks who calls.** An app in a sandbox that may talk to any name the shell's connection holds
+(a tray icon's) reaches every object the four extensions export, so each exported method `X` is `XAsync` bound to
+`hostOnly` (`modules/lib/caller.js`) with no plain `X` beside it, which GJS would call instead; `build_files/shared/test-bus-guards.mjs`
+holds that and names the few that ask in a way of their own, and `test-bus-callers.sh` asks a real object over a bus.
 
 **It is a clean-room rewrite, and must stay one.** The extensions it replaces are GPL. Their behaviour was written down
 as specs by agents who read them (`plans/amethystora-ui/spec-*.md`), and the code is written from those specs and
@@ -2379,7 +2507,7 @@ crate (no GTK; only the host's `service.rs` links GLib) with two programs: `amet
 - **The network is a proxy** (`proxy.rs`, in `apps/net-proxy`, the crate an AI agent's sandbox uses too): the sandbox has only loopback, so a plugin with a `network=` permission gets a socket
   bound at `/proxy/proxy.sock` and `amethystora-plugin-host shim` (started inside the sandbox) forwards `HTTPS_PROXY`'s connections to
   it. It takes `CONNECT host:443` for granted, unblocked hosts, resolves the name itself and refuses if any address is private,
-  loopback, link-local or reserved (`forbidden_ip`, IPv4-in-IPv6 judged by the IPv4 it carries), counts bytes sent per allowed entry, so a wildcard's hosts share one allowance (default
+  loopback, link-local or reserved (`forbidden_ip`, IPv4-in-IPv6 judged by the IPv4 it carries) or is one of this machine's own or a neighbour's inside the prefix of one, a global one too (`own_addresses` reads `/usr/bin/ip -o address show`, kept for a second, and nothing is let through when it cannot be read; an address from DHCPv6 is a /128 and covers no neighbour). The proxy runs outside the sandbox with its caller's PATH, so every program it starts is named by its full path with an empty environment (`run`). It counts bytes sent per allowed entry, so a wildcard's hosts share one allowance (default
   1 MiB an hour), blocks and cuts the connection past the limit, and a block set by the person cuts open connections within a
   quarter of a second. Every refusal is the same 403. At most 16 connections a plugin. A limit block is also tried through `pkexec amethystora-plugin-root block`, which the host's `NoNewPrivileges=yes` makes fail: it holds in the host's memory only and goes with the host (a block that stays is the person's).
 - **The host** (`org.amethystora.Plugins`, `dbus/org.amethystora.Plugins.xml`, `amethystora-plugin-host.service`, enabled for nobody) runs
@@ -2620,11 +2748,11 @@ The pill shows progress through `ame pill` (`/usr/libexec/amethystora-pill`, the
 free. `build_files/shared/test-move-in.sh` (stand-in disks, the unlock and the pill swapped in by loading the helper as a module) and `tests/vm/suites/79-move-in.sh` (an NTFS disk on SPARE-1,
 the disk's SHA-256 unchanged) hold it. By hand: a BitLocker disk, a really hibernated disk, real OneDrive placeholders, polkit's password for an internal disk.
 
-**From another computer, over the network (R9-02)**: `ame system move-in share [--standard-port]` (`/usr/libexec/amethystora-move-in-share`, Python, run as the account in a terminal; `move-in` execs it) opens a Samba share for as long as its window is open and no longer than four hours. Nothing runs until then. It starts, in this order: a **guard** (the same file with `--guard DIR`, in a session of its own, waiting on a pipe), the **firewall helper** (`pkexec amethystora-hardening hold-port move-in-share [standard]`, polkit action `org.amethystora.hardening.hold-port`, `auth_admin`, never kept, since a kept authorisation would let any program of the session reopen the firewall: runtime-only rich rules for the one port 44599 and the subnets of the default route's interface, none wider than a /16, each with firewalld's own timeout, removed when its standard input closes or it is told to stop; `standard` adds 445 to 44599 and is refused when 445 is taken; it prints `open IFACE SUBNET...`), then a user-run `smbd -F -s CONF` bound to that interface only (`hosts allow` the same subnets, SMB 3 with encryption required, no guest, no links followed, one share `Move-in` of `~/Moved in`) and `avahi-publish -s HOST _smb._tcp 44599`. The code (20 characters from an alphabet without look-alikes, in five groups of four: a recording of the NTLM login can be attacked offline, so about 99 bits) is random, goes to `pdbedit -t` on standard input and is shown once; Samba keeps its hash in `$XDG_RUNTIME_DIR/amethystora/move-in-share` (0700, refused unless that is tmpfs or ramfs), which is deleted when the share closes. smbd's standard input is a pipe we hold and it has a parent-death signal; Samba's `samba-dcerpcd` and `rpcd_*` daemons `setsid` away and outlive it, so the guard, on its pipe's end however the helper ended, kills the processes whose arguments name the share's `smb.conf` and deletes the folder. The wait is one `selectors` call on Enter, a signal pipe, two pidfds and the time limit: nothing polls. After the close, what was dropped (the folders, or one home folder whole) moves into the account's folders by hard link and unlink (a name that is there stays, the new file lands as `NAME (from your old computer).EXT`, an identical file is dropped, links and unknown things stay), and fonts of `Library/Fonts` go to `~/.local/share/fonts/Moved in`. `allow.d/listeners` has `/usr/bin/smbd 44599`; Control's Moving group has the entry `move-in-share` and the first look a card, once (`move-in-share-offered`, only when no Windows disk is found). It also ends when the kernel says the interface's IPv4 address, link or route changed (a netlink socket in the same wait, looked at two seconds later and only a different address counts), when logind says the computer sleeps or wakes (`gdbus monitor` as a child), and by a CLOCK_BOOTTIME timer that counts the sleep. The firewall helper refuses a way out that is not Ethernet or Wi-Fi (a VPN, a tunnel, a bridge). The share's folder must be a real folder of the account's (never a link: a link to the home would share it all), and a file that is its own destination is never unlinked. `build_files/shared/test-move-in-share.sh` (+ `.py`, as root, stubs for smbd, pdbedit, pkexec, avahi, ip, ss and firewall-cmd) holds it. A real `smbd` with the helper's configuration was tried on a private loopback (`podman unshare unshare --net`): SMB 3 and the code let in, SMB 2, a wrong code and anonymous are refused, a link out of the share stops. By hand: a real Mac's Finder on the port (and `--standard-port`), a second network.
+**From another computer, over the network (R9-02)**: `ame system move-in share [--standard-port]` (`/usr/libexec/amethystora-move-in-share`, Python, run as the account in a terminal; `move-in` execs it) opens a Samba share for as long as its window is open and no longer than four hours. Nothing runs until then. It starts, in this order: a **guard** (the same file with `--guard DIR`, in a session of its own, waiting on a pipe), the **firewall helper** (`pkexec amethystora-hardening hold-port move-in-share [standard]`, started as `/usr/bin/pkexec` and never looked up on the account's `PATH`, which `20-tests.sh` holds; polkit action `org.amethystora.hardening.hold-port`, `auth_admin`, never kept, since a kept authorisation would let any program of the session reopen the firewall: runtime-only rich rules for the one port 44599 and the subnets of the default route's interface, none wider than a /16, each with firewalld's own timeout, removed when its standard input closes or it is told to stop; `standard` adds 445 to 44599 and is refused when 445 is taken; it prints `open IFACE SUBNET...`), then a user-run `smbd -F -s CONF` bound to that interface only (`hosts allow` the same subnets, SMB 3 with encryption required, no guest, no links followed, one share `Move-in` of `~/Moved in`) and `avahi-publish -s HOST _smb._tcp 44599`. The code (20 characters from an alphabet without look-alikes, in five groups of four: a recording of the NTLM login can be attacked offline, so about 99 bits) is random, goes to `pdbedit -t` on standard input and is shown once; Samba keeps its hash in `$XDG_RUNTIME_DIR/amethystora/move-in-share` (0700, refused unless that is tmpfs or ramfs), which is deleted when the share closes. smbd's standard input is a pipe we hold and it has a parent-death signal; Samba's `samba-dcerpcd` and `rpcd_*` daemons `setsid` away and outlive it, so the guard, on its pipe's end however the helper ended, kills the processes whose arguments name the share's `smb.conf` and deletes the folder. The wait is one `selectors` call on Enter, a signal pipe, two pidfds and the time limit: nothing polls. After the close, what was dropped (the folders, or one home folder whole) moves into the account's folders by hard link and unlink (a name that is there stays, the new file lands as `NAME (from your old computer).EXT`, an identical file is dropped, links and unknown things stay), and fonts of `Library/Fonts` go to `~/.local/share/fonts/Moved in`. `allow.d/listeners` has `/usr/bin/smbd 44599`; Control's Moving group has the entry `move-in-share` and the first look a card, once (`move-in-share-offered`, only when no Windows disk is found). It also ends when the kernel says the interface's IPv4 address, link or route changed (a netlink socket in the same wait, looked at two seconds later and only a different address counts), when logind says the computer sleeps or wakes (`gdbus monitor` as a child), and by a CLOCK_BOOTTIME timer that counts the sleep. The firewall helper refuses a way out that is not Ethernet or Wi-Fi (a VPN, a tunnel, a bridge). The share's folder must be a real folder of the account's (never a link: a link to the home would share it all), and a file that is its own destination is never unlinked. `build_files/shared/test-move-in-share.sh` (+ `.py`, as root, stubs for smbd, pdbedit, pkexec, avahi, ip, ss and firewall-cmd) holds it. A real `smbd` with the helper's configuration was tried on a private loopback (`podman unshare unshare --net`): SMB 3 and the code let in, SMB 2, a wrong code and anonymous are refused, a link out of the share stops. By hand: a real Mac's Finder on the port (and `--standard-port`), a second network.
 
 **Bring your dotfiles (R9-09)**: `ame setup dotfiles [FILE]` (`/usr/libexec/amethystora-dotfiles`, Python, as the account, in a terminal; `--json` shows without asking, `--yes` applies and keeps what is here on a clash) reads the person's own old tiling configuration, in two text formats read from their public descriptions (a `bindsym KEYS COMMAND` / `set $v x` / `{ }` one, and a `bind = MODS, KEY, ACTION` / `$v = x` / `section { }` one; no product is named in anything shown), follows `include`/`source` only inside the home (depth 3, 20 files, 1 MiB each), and maps focus, move, workspace, send-to-workspace, close, full screen, float and resize onto the tiling's and GNOME's keys (`TARGETS` in the file), gaps (`gaps_in` is doubled: it is per window) and the frame onto the tiling's keys within the schema's ranges, and the frame colour to the accent of the nearest hue. The image's own keys are read with `gsettings` (the six key schemas, the one-key schemas the setup file allows, the custom bindings); a key another action has is a clash, asked and never overwritten (a clash with a custom binding is only kept). **Commands are never written**: a key that starts a program and the start-up lines are shown, because a setup file may hold no command. Nothing is written until Apply; then `~/.config/amethystora/setup-from-old.json` (0600) is applied with `amethystora-setup apply --yes`, and `setup-before-old.json` holds the replaced values (`ame setup apply` of it puts them back). `build_files/shared/test-dotfiles.sh` (+ `.py`, the real schemas with GSettings in memory, fuzz and nesting cases) holds it.
 
-**Set up with your phone (R9-14)**: `ame system phone-setup` (or Control's entry, or the first look's card, once; `apps/phone-setup`, the window `amethystora-phone-setup`, a hard link of the apps' one program) is a step of the image's first look and of Control, not of GNOME's initial setup (`vendor.conf` is unchanged). Page one reads the phone's **Wi-Fi share code** with the camera (`apps/qr`, the crate the Vault's camera reading moved into: `rqrr`, the `--portal-camera` helper that is the program again by its own name, a 5-fps greyscale stream; `qr::wifi::parse` is strict: 32-byte name, a password of the length its kind allows, WEP and enterprise refused, `Debug` never prints the password), asks "Join NAME?", and joins through NetworkManager's `AddAndActivateConnection` over D-Bus (the password in that one call, then in NM's own store; a profile that did not activate in 40 s is deleted). Page two serves a page on `ADDR:44598` (ADDR from `ip route get`, never all addresses) after `pkexec amethystora-hardening hold-port phone-setup` (same polkit action as R9-02; closes when the window's pipe does): four workers over one locked state, a 2-s deadline for a whole request and 1.5 s for its first byte, 8-KiB requests, a 128-bit token in the path (constant-time compare), a nonce'd content-security-policy, the answer taken once, twenty wrong requests end it, ten minutes at most. The phone's language tag becomes a locale this computer has (`localectl list-locales`), its zone one of `timedatectl list-timezones`; **Use these** calls AccountsService `SetLanguage` and timedated `SetTimezone`. No hotspot fallback and no keyboard layout (said in the spec). Unit tests are in `apps/qr` (the code's parser, fuzzed) and `apps/phone-setup` (the server over loopback, the language and zone mapping); a camera, a phone and Wi-Fi are by hand (`64-r9-movein.md`).
+**Set up with your phone (R9-14)**: `ame system phone-setup` (or Control's entry, or the first look's card, once; `apps/phone-setup`, the window `amethystora-phone-setup`, a hard link of the apps' one program) is a step of the image's first look and of Control, not of GNOME's initial setup (`vendor.conf` is unchanged). Page one reads the phone's **Wi-Fi share code** with the camera (`apps/qr`, the crate the Vault's camera reading moved into: `rqrr`, the `--portal-camera` helper that is the program again by its own name, a 5-fps greyscale stream; `qr::wifi::parse` is strict: 32-byte name, a password of the length its kind allows, WEP and enterprise refused, `Debug` never prints the password), asks "Join NAME?", and joins through NetworkManager's `AddAndActivateConnection` over D-Bus (the password in that one call, then in NM's own store; a profile that did not activate in 40 s is deleted). Page two serves a page on `ADDR:44598` (ADDR from `ip route get`, never all addresses) after `/usr/bin/pkexec amethystora-hardening hold-port phone-setup` (by its full path, never found through the account's PATH; same polkit action as R9-02; closes when the window's pipe does): four workers over one locked state, a 2-s deadline for a whole request and 1.5 s for its first byte, 8-KiB requests, a 128-bit token in the path (constant-time compare), a nonce'd content-security-policy, the answer taken once, twenty wrong requests end it, ten minutes at most. The phone's language tag becomes a locale this computer has (`localectl list-locales`), its zone one of `timedatectl list-timezones`; **Use these** calls AccountsService `SetLanguage` and timedated `SetTimezone`. No hotspot fallback and no keyboard layout (said in the spec). Unit tests are in `apps/qr` (the code's parser, fuzzed) and `apps/phone-setup` (the server over loopback, the language and zone mapping); a camera, a phone and Wi-Fi are by hand (`64-r9-movein.md`).
 
 ### For developers: services and the graphics card (ame dev)
 
@@ -3137,7 +3265,7 @@ In the image (`build.sh`):
 13. `14-security.sh` - What Amethystora Security reports on, beside its window: derives network protection's Suricata configuration (`/usr/share/amethystora/ips/suricata.yaml`) from the one the suricata package ships, with `build_files/shared/ips-config.py`, so that it fits Suricata 7 and 8 alike, and compiles `po/*.po`, the report's and the app permissions' translations, into `/usr/share/locale/<language>/LC_MESSAGES/amethystora.mo` with `msgfmt --check`
 14. `07-debrand.sh` - Renames every remaining Universal Blue file, command, service and reference to Amethystora (logic in `build_files/shared/debrand.py`; `20-tests.sh` fails the build if any is left). Licence files, copyright lines and the comments that credit an author keep upstream's names
 15. `08-hardening.sh` - Signature-verified updates, firewall default zone, account lockout, Parental Controls' allowed hours at the text consoles and over SSH (see Logins), kernel lockdown, and the sudo PATH that `ublue-os/main` leaves open. The polkit and udev fixes are made in the files themselves (`org.amethystora.privileged.user.setup.policy`; `50-zsa.rules`, `60-arduino-mbed.rules`, `88-neutron_hifi_dac.rules` and `92-viia.rules`, which give their devices to the user at the seat with `uaccess` instead of to every account: a keyboard's hidraw device carries every key typed on it (`71-amethystora-keyboard-interfaces.rules` takes the grant back, for ZSA, Wooting and V-USB/Teensy keyboards, from every hidraw node whose report descriptor is not vendor-defined only, as `amethystora-hid-vendor-only` reads it, so that the keyboard interfaces, NKRO included, lose it and the configuration ones keep it; their USB device nodes, which usbfs would let an app read the keys from, are given only to the bootloaders in `50-zsa.rules`: Teensy's HalfKay, STM32's DFU and a ZSA device with a DFU interface; `72-amethystora-keyboards-not-shared.rules`, which has to sort after the game controller files, does the same for every vendor: a hidraw node whose descriptor declares a keyboard or keypad (or cannot be read), a keyboard's input nodes and the USB device node of a boot keyboard among HID interfaces only lose `uaccess`, security keys and joysticks excepted, and an owner's own rule for a keyboard goes in `72-zz-keyboard.rules`; `08-hardening.sh` takes OpenRGB's lines for every i2c bus and `/dev/port` out of `60-openrgb.rules`, failing the build if they changed, and `test-hid-keyboards.sh` holds all of it), and `20-tests.sh` fails on a rule the image adds that gives a hidraw device or a vendor's devices to everyone). Lockdown is skipped on the NVIDIA images, whose driver is an akmods build signed with the machine owner key: forcing lockdown on a machine with Secure Boot off would leave it without a graphics driver. With Secure Boot on, Fedora's kernel locks itself down whatever the arguments say (`20-tests.sh` checks its config), so the argument only matters without; `ame security lockdown` adds or takes it off per machine. It takes setuid root off what a desktop never runs (`chfn`, `chage`, `gpasswd`, `newgrp`, `ksu`, `mount.davfs`, `pam_timestamp_check` and, without the `lxc` package, `lxc-user-nic`) and the file capabilities off `suexec`, masks systemd's SSH-over-vsock generator in `/etc` (`ame security ssh-settings off` unmasks it) and sets BlueZ's privacy and 30-second visibility in its own `main.conf`, which reads no drop-ins (`ame security bluetooth-privacy`). The settings that are plain files live in `system_files/shared` (`usr/lib/sysctl.d`, `usr/lib/modprobe.d`, `usr/lib/bootc/kargs.d`, `etc/ssh/sshd_config.d`, `etc/security/faillock.conf`, `etc/flatpak/overrides/global`, `etc/audit/rules.d`)
-16. `17-cleanup.sh` - Cleanup operations, and the systemd units the image enables, the per-user ones with `systemctl --global` (`amethystora-pkg-upgrade.timer`, `amethystora-update-alert.service`, `amethystora-dns-portal.service`). It also makes the `amepkg` link, since the build's rsync skips links in `system_files`. Two things here are deliberately *disabled*: `input-remapper.service`, which runs as root and reads every input device, and `usbguard.service`, which would block the keyboard on a machine where nobody had allowed it yet. Both are turned on per machine by an `ame security` command (`usb`, `input-remapper`). So is `scx_loader.service` (`ame system scheduler`). `waydroid-container.service` and `usbguard-dbus.service` are *masked*, not disabled, since D-Bus activation would start them: Waydroid's container manager as root for any account, and USBGuard, where GNOME's USB protection plugin would then allow every new device while the screen is unlocked. Only `ame apps android` unmasks the first and `ame security usb locked` the second. It enables `fwupd-refresh.timer`, which Fedora leaves to GNOME Software, the pools of disks' `amethystora-raid-check.timer`, `amethystora-raid-scrub.timer`, `amethystora-raid-boot.service` and `amethystora-raid-mirror.service`, and `clamd@scan.socket` with `amethystora-clamd-idle.timer` in place of clamd itself. Nothing enabled at boot may want `network-online.target` (`NetworkManager-wait-online` would hold `multi-user.target` back, and a timer's `Wants=` count even when its condition fails): it takes the line out of `uupd.timer`, whose service waits instead (`uupd.service.d/54-amethystora-network.conf`), and masks `dnf-makecache.timer`, which never runs on an ostree system and which Fedora's preset would enable again
+16. `17-cleanup.sh` - Cleanup operations, and the systemd units the image enables, the per-user ones with `systemctl --global` (`amethystora-pkg-upgrade.timer`, `amethystora-update-alert.service`, `amethystora-dns-portal.service`; the last two and `amethystora-security-alert.service` carry `amethystora-user-setup.service`'s `ExecCondition`, so none of the three runs for the login screen's account; it hands `%u` to sh as an argument, never as part of its text). It also makes the `amepkg` link, since the build's rsync skips links in `system_files`. Two things here are deliberately *disabled*: `input-remapper.service`, which runs as root and reads every input device, and `usbguard.service`, which would block the keyboard on a machine where nobody had allowed it yet. Both are turned on per machine by an `ame security` command (`usb`, `input-remapper`). So is `scx_loader.service` (`ame system scheduler`). `waydroid-container.service` and `usbguard-dbus.service` are *masked*, not disabled, since D-Bus activation would start them: Waydroid's container manager as root for any account, and USBGuard, where GNOME's USB protection plugin would then allow every new device while the screen is unlocked. Only `ame apps android` unmasks the first and `ame security usb locked` the second. It enables `fwupd-refresh.timer`, which Fedora leaves to GNOME Software, the pools of disks' `amethystora-raid-check.timer`, `amethystora-raid-scrub.timer`, `amethystora-raid-boot.service` and `amethystora-raid-mirror.service`, and `clamd@scan.socket` with `amethystora-clamd-idle.timer` in place of clamd itself. Nothing enabled at boot may want `network-online.target` (`NetworkManager-wait-online` would hold `multi-user.target` back, and a timer's `Wants=` count even when its condition fails): it takes the line out of `uupd.timer`, whose service waits instead (`uupd.service.d/54-amethystora-network.conf`), and masks `dnf-makecache.timer`, which never runs on an ostree system and which Fedora's preset would enable again
 17. `18-workarounds.sh` - Temporary fixes/workarounds
 18. `19-initramfs.sh` - Regenerates initramfs, adding dracut's `tpm2-tss` module where dracut has it so that `ame security disk-unlock` can hand the disk key to the TPM, and without what changes with every build, so that two builds of the same packages make the same initramfs and an update between them can finish with a soft reboot (see The Updates app)
 19. `build_files/shared/build-dx.sh` - dx only: copies `system_files/dx`, enables the units dx's packages (the packages-dx layer, `00-dx.sh`) need from it, and runs `01-tests-dx.sh`. Before it, `build.sh` takes the build tools out (`tools.list`)

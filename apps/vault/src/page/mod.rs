@@ -375,7 +375,7 @@ impl Vault {
     /// One operation of the service. When it says the vault has closed, the window goes to the closed screen. Only what the service
     /// counts as use keeps the vault open, so only that moves the window's deadline.
     pub async fn call(&self, request: Value) -> Result<Answer, Trouble> {
-        let used = rpc::is_use(&request);
+        let used = rpc::is_use_now(&request, &self.status.borrow());
         let answer = rpc::ask(request).await;
         match &answer {
             Err(Trouble::Closed | Trouble::NotSetUp) => self.check(),

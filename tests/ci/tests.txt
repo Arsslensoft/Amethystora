@@ -15,8 +15,10 @@ unit	$NODE $CTX/build_files/shared/test-app-shortcuts.mjs /usr/share/amethystora
 unit	$NODE $CTX/build_files/shared/test-bars-edge.mjs
 unit	$NODE $CTX/build_files/shared/test-screens-settle.mjs
 unit	$NODE $CTX/build_files/shared/test-charge-by.mjs
+unit	$NODE $CTX/build_files/shared/test-bus-guards.mjs /usr/share/gnome-shell/extensions
 unit	$NODE $CTX/build_files/shared/test-edges.mjs "$UI"
 unit	$NODE $CTX/build_files/shared/test-clipboard-pictures.mjs
+unit	$NODE $CTX/build_files/shared/test-clipboard-actions.mjs
 unit	$NODE $CTX/build_files/shared/test-desk-layouts.mjs
 unit	$NODE $CTX/build_files/shared/test-screen-sizes.mjs
 unit	timeout 60 gjs -m $CTX/build_files/shared/test-screen-sizes-dbus.mjs
@@ -60,6 +62,7 @@ integration	bash $CTX/build_files/shared/test-record.sh
 integration	bash $CTX/build_files/shared/test-agent-gitguard.sh
 integration	bash $CTX/build_files/shared/test-agent-profiles-hook.sh
 integration	bash $CTX/build_files/shared/test-agent-sandbox.sh
+integration	bash $CTX/build_files/shared/test-agent-skills.sh
 integration	bash $CTX/build_files/shared/test-agent-text.sh
 integration	bash $CTX/build_files/shared/test-app-integrity.sh
 integration	bash $CTX/build_files/shared/test-audit-home-rules.sh
@@ -71,6 +74,7 @@ integration	bash $CTX/build_files/shared/test-clock-sync.sh
 integration	bash $CTX/build_files/shared/test-boot-perf.sh
 integration	bash $CTX/build_files/shared/test-boot-stamp.sh
 integration	bash $CTX/build_files/shared/test-brand.sh
+integration	bash $CTX/build_files/shared/test-bus-callers.sh
 integration	bash $CTX/build_files/shared/test-bring-over.sh /usr/libexec/amethystora-bring-over
 integration	bash $CTX/build_files/shared/test-browser-policy.sh
 integration	bash $CTX/build_files/shared/test-camera.sh
@@ -154,4 +158,5 @@ integration	bash $CTX/build_files/shared/test-yara.sh
 integration	bash $CTX/build_files/shared/test-your-year.sh
 integration	bash $CTX/build_files/shared/test-zram-recompress.sh
 lint	bash $CTX/build_files/shared/test-ci-chain.sh
+helper	gjs -m $CTX/build_files/shared/test-bus-callers.js
 helper	gjs -m $CTX/build_files/shared/test-clipboard-store.js

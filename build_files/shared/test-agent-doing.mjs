@@ -48,6 +48,8 @@ const words = (s, fallback = 'Agent') => who(s, fallback, t => t);
 same('an agent alone', words({agent: 'claude', profile: null, sandboxed: null}), 'Claude Code');
 same('an agent on a profile', words({agent: 'claude', profile: 'work', sandboxed: null}), 'Claude Code · work');
 same('the default profile is not said', words({agent: 'codex', profile: 'default', sandboxed: null}), 'Codex');
+same('a container is a sandbox too', mine({sandboxed: 'container'}).sandboxed, 'container');
+same('one in a container', words({agent: 'claude', profile: null, sandboxed: 'container'}), 'Claude Code · in a container');
 same('a sandboxed one on a profile', words({agent: 'claude', profile: 'work', sandboxed: 'open'}), 'Claude Code · work · sandboxed');
 same('a closed one says the same', words({agent: 'agy', profile: null, sandboxed: 'closed'}), 'Antigravity CLI · sandboxed');
 same('with no agent named the chosen one is said', words({agent: null, profile: 'work', sandboxed: null}, 'Opencode'), 'Opencode · work');

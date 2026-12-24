@@ -8,4 +8,4 @@ set -euo pipefail
 
 echo "Running all privileged units"
 
-pkexec /usr/bin/amethystora-privileged-setup
+/usr/bin/pkexec /usr/bin/amethystora-privileged-setup

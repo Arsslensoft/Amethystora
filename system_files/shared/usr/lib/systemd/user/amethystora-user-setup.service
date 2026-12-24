@@ -10,8 +10,9 @@ Type=simple
 # (Fedora 45) numbered in its name as well (gnome-initial-setup-2): the manual's welcome page opened behind it.
 # Nor the login screen's own account (GDM's gdm-greeter, uid 60578 and up, gdm-greeter-2 on a second seat): its
 # home is under /run, so every boot was its first login, and all the hooks ran again while the greeter started
-# (the welcome page, VSCodium installing an extension: ~2.9 s of CPU and ~550 MB on a measured boot)
-ExecCondition=/usr/bin/sh -c 'case %u in gnome-initial-setup|gnome-initial-setup-*|gdm|gdm-greeter|gdm-greeter-*) exit 1;; esac'
+# (the welcome page, VSCodium installing an extension: ~2.9 s of CPU and ~550 MB on a measured boot). The name is an
+# argument of the shell's, never part of its text, where a quote, a space or a bracket in it would skip a person
+ExecCondition=/usr/bin/sh -c 'case "$$1" in gnome-initial-setup|gnome-initial-setup-*|gdm|gdm-greeter|gdm-greeter-*) exit 1;; esac' sh %u
 ExecStart=/usr/bin/amethystora-user-setup
 
 [Install]

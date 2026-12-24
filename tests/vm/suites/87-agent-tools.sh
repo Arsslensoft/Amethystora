@@ -7,7 +7,8 @@
 #   - level 2: a setting changed and undone, a Flatpak installed and removed, a hand-off answered in a terminal
 #   - root in the session mode: one password for two commands, the helper ends when the screen locks and when
 #     the agent ends, its socket out of reach of another process, a notification and a journal line each time;
-#     then the minutes, each and terminal modes once each
+#     a command its journal line would not hold or not show as it is refused, and one asked for right behind the lock,
+#     in the minutes mode too; then the minutes, each and terminal modes once each
 #   - the lock (know, off, one account's own), an agent started with its own checks off, the health check on a
 #     unit broken on purpose, the watcher quiet about the tools' own entry, and everything off again
 # vmlab-paths: apps/agent-tools/* @sf/usr/bin/amethystora-agent @sf/usr/libexec/amethystora-agent* @sf/usr/share/amethystora/agents/* @sf/usr/libexec/amethystora-doctor @sf/usr/libexec/amethystora-changes
@@ -81,6 +82,20 @@ as_tester rm -f "${HOME_DIR}/.claude/skills/amethystora"
 
 tester_ame "ame agent toggle on" >/dev/null
 check "ame agent toggle on writes the marker" test -e "${CONFIG}/agentic"
+# The skills the account's agents read, linked, lead to every feature: the map is there, and the tools read every page it
+# names under the name it gives
+MAP="${HOME_DIR}/.claude/skills/amethystora/references/features.md"
+check "the skill's feature map is there for the account's agents" as_tester test -r "${MAP}"
+mapped="$(as_tester grep '^| `' "${MAP}" | cut -d'|' -f2 | grep -oE '[a-z0-9-]+\.md' | sed 's/\.md$//' | sort -u)"
+calls=()
+for page in ${mapped}; do calls+=("read {\"id\": \"manual/${page}\"}"); done
+out="$(mcp "${calls[@]}")"
+unread=""; n=0
+for page in ${mapped}; do
+    { ! failed "${out}" read "${n}" && [[ -n "$(answer "${out}" read "${n}")" ]]; } || unread+=" ${page}"
+    n=$((n + 1))
+done
+if ((n > 90)) && [[ -z "${unread}" ]]; then ok "the tools read all ${n} pages the map names"; else not_ok "the tools do not read every page the map names (${n} asked):${unread}"; fi
 calls=(list 'search {"query": "roll back an update"}' 'read {"id": "manual/rolling-back"}'
     'read {"id": "playbook/update-fails"}' 'logs {"unit": "NetworkManager.service", "lines": 10}' 'history {}')
 for topic in overview health settings security security-settings app-permissions software updates backups disks setup-diff units crashes; do
@@ -178,6 +193,36 @@ in_terminal 60 'Run it\? \[y/N\]' $'n\r' -- runuser -u "${TEST_USER}" -- \
 same "a declined hand-off runs nothing" "$(cat "${REPORT2}/status" 2>/dev/null)$([[ -e ${OWN}/should-not-exist ]] && echo ran)" declined
 out="$(mcp 'run {"argv": ["bash", "-c", "id"], "reason": "x", "root": true}' 'run {"argv": ["ame", "security", "firewall", "off"], "reason": "x", "root": true}')"
 failed "${out}" run 0 && failed "${out}" run 1 && ok "run refuses shells and loosening security" || not_ok "run's never list" "$(answer "${out}" run 0)"
+# Erasing a disk or making one anew is the person's, as the manual says (the documentation review of audit 2026-12-23): refused
+# by the tools with root asked for and without, here on a device that is not there, so that a miss could lose nothing; what
+# only reads or writes nowhere is still run
+out="$(mcp 'run {"argv": ["wipefs", "-a", "/dev/vmlab-not-there"], "reason": "x"}' \
+    'run {"argv": ["dd", "if=/dev/zero", "of=/dev/vmlab-not-there", "count=1"], "reason": "x", "root": true}' \
+    'run {"argv": ["ame", "system", "powerwash"], "reason": "x"}' \
+    'run {"argv": ["dd", "if=/dev/zero", "of=/dev/null", "count=1"], "reason": "x"}')"
+if failed "${out}" run 0 && failed "${out}" run 1 && failed "${out}" run 2 && ! failed "${out}" run 3 &&
+    answer "${out}" run 0 | grep -q "erases a disk" && answer "${out}" run 1 | grep -q "the user runs it" &&
+    answer "${out}" run 2 | grep -q "the user runs it"; then
+    ok "run refuses what erases a disk or starts the system over, with root and without, and says the person runs it"
+else
+    not_ok "run and what erases a disk" "$(answer "${out}" run 0 | head -c 300)" "$(answer "${out}" run 1 | head -c 300)" "$(answer "${out}" run 2 | head -c 300)" "$(answer "${out}" run 3 | head -c 300)"
+fi
+# ...and a shell given its text behind another program, one the never list names as running the rest of its line and one it
+# does not name (logger, which would only log the words), the shell's own options between its name and -c (audit 2026-12-23,
+# A-2): each refused by the tools themselves, so that no password is asked for it
+mcp 'pause 4' 'run {"argv": ["systemd-inhibit", "sh", "-c", "id"], "reason": "x", "root": true}' \
+    'run {"argv": ["logger", "--", "bash", "--norc", "-c", "id"], "reason": "x", "root": true}' >"${OWN}/wrapped.out" &
+client=$!
+sleep 2
+server="$(jq -r 'select(.server_pid?) | .server_pid' "${OWN}/wrapped.out" 2>/dev/null | head -1)"
+asked="$(as_tester python3 "${OWN}/pkagent.py" "${server:-1}" "${PASSWORD}" 12 2>/dev/null)"
+wait "${client}"
+out="$(cat "${OWN}/wrapped.out")"
+if failed "${out}" run 0 && failed "${out}" run 1 && answer "${out}" run 1 | grep -q "bash given its commands as text" && [[ "${asked}" == 0 ]]; then
+    ok "run refuses a shell given its text behind another program, listed or not, with no password asked"
+else
+    not_ok "a shell given its text behind another program" "passwords asked: ${asked}" "$(answer "${out}" run 0 | head -c 300)" "$(answer "${out}" run 1 | head -c 300)"
+fi
 
 # --- Root, in the session mode: one password for two commands ----------------------------------------------
 
@@ -187,8 +232,17 @@ started="$(date '+%F %T')"
 user_bus timeout 90 busctl --user monitor org.freedesktop.Notifications >"${OWN}/notify.log" 2>&1 &
 monitor=$!
 sleep 1
+# With them, in the same session (audit 2026-12-23, A-5): a long command that its journal line still holds whole, one it would
+# not, and one with a line break in a word, which no line would show as it is
+many="$(for n in $(seq -w 1 40); do printf ', "/usr/lib/vmlab-%s-not-there"' "${n}"; done)"
+long="$(printf 'x%.0s' $(seq 1 1300))"
+rm -f /var/tmp/vmlab-unrecorded /var/tmp/vmlab-two*
 mcp 'pause 6' 'run {"argv": ["id", "-u"], "reason": "the first root command", "root": true}' \
-    'run {"argv": ["ls", "/root"], "reason": "the second, same session", "root": true}' 'pause 25' >"${OWN}/session.out" &
+    'run {"argv": ["ls", "/root"], "reason": "the second, same session", "root": true}' \
+    "run {\"argv\": [\"ls\", \"-d\"${many}], \"reason\": \"a long one\", \"root\": true}" \
+    "run {\"argv\": [\"touch\", \"/var/tmp/vmlab-unrecorded\", \"${long}\"], \"reason\": \"too long for its line\", \"root\": true}" \
+    'run {"argv": ["touch", "/var/tmp/vmlab-two\nlines"], "reason": "a line break in a word", "root": true}' \
+    'run {"argv": ["touch", "/var/tmp/vmlab-two\u200bwords"], "reason": "a character that is not shown", "root": true}' 'pause 25' >"${OWN}/session.out" &
 client=$!
 server=""
 for _ in $(seq 20); do
@@ -248,13 +302,41 @@ journalctl -t amethystora-agent-root --since "${started}" --no-pager -o cat | gr
 kill "${monitor}" 2>/dev/null
 grep -q "The AI agent ran a command as root" "${OWN}/notify.log" &&
     ok "and its notification" || not_ok "the notification" "$(tail -c 600 "${OWN}/notify.log")"
+# The long command's line read back: all of it is there, to its last word and the reason after it, and its notification says
+# how much more of it the journal has
+journalctl -t amethystora-agent-root --since "${started}" --no-pager -o cat | grep "ran as root: ls -d /usr/lib/vmlab-01-not-there" |
+    grep -q "/usr/lib/vmlab-40-not-there (its reason: a long one)" &&
+    ok "a long root command is whole in its journal line" || not_ok "the long command's journal line" "$(journalctl -t amethystora-agent-root --since "${started}" --no-pager -o cat | tail -5 | cut -c1-300)"
+grep -q "more characters: journalctl -t amethystora-agent-root has all of it" "${OWN}/notify.log" &&
+    ok "and its notification says how much more the journal has" || not_ok "the long command's notification" "$(tail -c 600 "${OWN}/notify.log")"
+if answer "${out}" run 3 | grep -q "characters as it is recorded" && [[ ! -e /var/tmp/vmlab-unrecorded ]] &&
+    journalctl -t amethystora-agent-root --since "${started}" --no-pager -o cat | grep -q "as root, refused: the command is"; then
+    ok "a root command its journal line would not hold whole is refused, and the refusal is recorded"
+else
+    not_ok "a root command too long for its journal line" "$(answer "${out}" run 3 | head -c 400)" "$(ls -la /var/tmp/vmlab-unrecorded 2>&1)"
+fi
+if answer "${out}" run 4 | grep -q "line break" && ! ls /var/tmp/vmlab-two* >/dev/null 2>&1; then
+    ok "a root command with a line break in a word is refused"
+else
+    not_ok "a root command with a line break in a word" "$(answer "${out}" run 4 | head -c 400)"
+fi
+if answer "${out}" run 5 | grep -q "not shown" && ! ls /var/tmp/vmlab-two* >/dev/null 2>&1; then
+    ok "a root command with a zero-width character in a word is refused"
+else
+    not_ok "a root command with a zero-width character in a word" "$(answer "${out}" run 5 | head -c 400)"
+fi
+rm -f /var/tmp/vmlab-unrecorded /var/tmp/vmlab-two*
 
-# The screen locked ends the session's helper
-mcp 'pause 4' 'run {"argv": ["true"], "reason": "before the lock", "root": true}' 'pause 40' >"${OWN}/lock.out" &
+# The screen locked ends the session's helper, and a request that comes right behind the lock is not run (audit 2026-12-23,
+# A-6): by the helper that is still there, which looks at the lock before each request, or by a new one, which does too (the
+# password is still answered here, as no person could with the screen locked)
+rm -f /var/tmp/vmlab-ran-locked
+mcp 'pause 4' 'run {"argv": ["true"], "reason": "before the lock", "root": true}' 'pause 18' \
+    'run {"argv": ["touch", "/var/tmp/vmlab-ran-locked"], "reason": "behind the lock", "root": true}' 'pause 16' >"${OWN}/lock.out" &
 client=$!
 sleep 2
 server="$(jq -r 'select(.server_pid?) | .server_pid' "${OWN}/lock.out" 2>/dev/null | head -1)"
-as_tester python3 "${OWN}/pkagent.py" "${server:-1}" "${PASSWORD}" 20 >/dev/null 2>&1 &
+as_tester python3 "${OWN}/pkagent.py" "${server:-1}" "${PASSWORD}" 45 >/dev/null 2>&1 &
 sleep 15
 # The account's desktop session, not one of the sessions runuser opens
 session="$(loginctl show-user "${TEST_USER}" -p Display --value)"
@@ -268,11 +350,45 @@ if ! helper_gone; then
         not_ok "the helper outlived the lock" "session ${session}: $(loginctl show-session "${session}" -p Type -p LockedHint 2>&1 | paste -sd ' ')" \
             "$(journalctl -t amethystora-agent-root --since "${locking}" --no-pager -o cat | tail -3)"
     fi
+    # The request behind the lock is answered while the screen is still locked
+    answered() { [[ -n "$(answer "$(cat "${OWN}/lock.out")" run 1)" ]]; }
+    wait_for 30 answered
     loginctl unlock-session "${session}"
+    if answer "$(cat "${OWN}/lock.out")" run 1 | grep -q "the screen locked" && [[ ! -e /var/tmp/vmlab-ran-locked ]]; then
+        ok "a root command asked for right behind the lock is refused, not run"
+    else
+        not_ok "a root command behind the lock" "$(answer "$(cat "${OWN}/lock.out")" run 1 | head -c 400)" "$(ls -la /var/tmp/vmlab-ran-locked 2>&1)"
+    fi
 else
     not_ok "a helper to lock out" "$(cat "${OWN}/lock.out" | tail -c 400)"
 fi
 wait "${client}"
+rm -f /var/tmp/vmlab-ran-locked
+# Every mode looks at the lock before a request: the session says it is unlocked again before the next cases ask
+unlocked() { [[ "$(loginctl show-session "${session}" -p LockedHint --value 2>/dev/null)" == no ]]; }
+wait_for 30 unlocked || true
+
+# In the minutes mode a second request needs no password within polkit's minutes: asked for with the screen locked, it is
+# not run (the second review of audit 2026-12-23, A-6)
+"${TOOLS}" conf root minutes >/dev/null
+mcp 'pause 6' 'run {"argv": ["true"], "reason": "before the lock", "root": true}' 'pause 16' \
+    'run {"argv": ["touch", "/var/tmp/vmlab-ran-locked"], "reason": "behind the lock, within the minutes", "root": true}' 'pause 4' >"${OWN}/minutes-lock.out" &
+client=$!
+sleep 2
+server="$(jq -r 'select(.server_pid?) | .server_pid' "${OWN}/minutes-lock.out" 2>/dev/null | head -1)"
+as_tester python3 "${OWN}/pkagent.py" "${server:-1}" "${PASSWORD}" 45 >/dev/null 2>&1 &
+sleep 10
+loginctl lock-session "${session}"
+wait "${client}"
+loginctl unlock-session "${session}"
+wait_for 30 unlocked || true
+if answer "$(cat "${OWN}/minutes-lock.out")" run 0 | grep -q "It worked" && answer "$(cat "${OWN}/minutes-lock.out")" run 1 | grep -q "the screen locked" &&
+    [[ ! -e /var/tmp/vmlab-ran-locked ]]; then
+    ok "the minutes mode: a root command asked for with the screen locked is refused, not run"
+else
+    not_ok "the minutes mode behind the lock" "$(answer "$(cat "${OWN}/minutes-lock.out")" run 1 | head -c 400)" "$(ls -la /var/tmp/vmlab-ran-locked 2>&1)"
+fi
+rm -f /var/tmp/vmlab-ran-locked
 
 # The other modes, once each
 for mode in minutes each; do

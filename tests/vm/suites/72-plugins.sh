@@ -93,6 +93,14 @@ for verb in commit grant unblock rollback; do
     refused "${verb} through pkexec needs an administrator, and a script has none" \
         as_tester setsid timeout 30 pkexec "${ROOT}" "${verb}" "${ID}" "${DIGEST}" notify </dev/null
 done
+# PATH is the account's: the command starts /usr/bin/pkexec, never one found there (audit 2026-12-23, E-2)
+PLANTED=/tmp/vmlab-72-pkexec.ran
+rm -f "${PLANTED}"
+install -d -m 0755 "${WORK}/path"
+printf '#!/usr/bin/bash\n: >%s\nexit 126\n' "${PLANTED}" >"${WORK}/path/pkexec"
+chmod 0755 "${WORK}/path/pkexec"
+as_tester setsid timeout 30 env PATH="${WORK}/path:/usr/bin" /usr/libexec/amethystora-plugins revoke "${ID}" notify </dev/null >/dev/null 2>&1
+if [[ ! -e "${PLANTED}" ]]; then ok "ame plugin starts /usr/bin/pkexec, not one planted on PATH"; else not_ok "ame plugin started the pkexec found on PATH"; fi
 refused "the helper does not run as a plain account" as_tester "${ROOT}" prepare </dev/null
 refused "the helper does not run as root with no account behind it" "${ROOT}" prepare </dev/null
 

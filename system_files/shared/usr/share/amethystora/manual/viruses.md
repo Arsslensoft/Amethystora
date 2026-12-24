@@ -107,6 +107,10 @@ only the latest.
 - **The drive must be btrfs and mounted by the system at every start**, with an `/etc/fstab` line (with `nofail`), never
   by Files for you: ransomware running as you could unmount or format a drive Files mounted. Once named, it becomes a
   system disk that only an administrator can unmount or format.
+- **The folder, and every folder above it, must be root's** and writable by root alone, or a program running as you could
+  change what arrives there. A folder that no longer is counts as away, and the report says so. An administrator puts it
+  right with `sudo chown root: FOLDER` and `sudo chmod go-w FOLDER`.
+- **A snapshot on its way** is in `.receiving` there, which only root can open, and shows once it is whole.
 - **While the drive is away**, **fallback** (the default) keeps taking them on the home folders' disk and sends them once
   it is back; **skip** takes none until then. The report says when the drive is away.
 - **Backups finds them as before**, and so does `ame security ransomware restore`: `/var/home/.snapshots` shows them

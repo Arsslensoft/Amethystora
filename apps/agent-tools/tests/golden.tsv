@@ -78,10 +78,10 @@ turn on do not disturb	knowledge/desktop#notifications-and-do-not-disturb|manual
 what does ame security dns do	ame/security/dns|manual/network-security#encrypted-dns
 which service runs network protection	unit/amethystora-ips.service|manual/network-security#network-protection*|playbook/wifi-dns#network-protection
 change the network protection setting	setting/NETWORK|manual/network-security#network-protection*|knowledge/by-design#network-protection-blocks-a-connection-only-with-network-block|skill/amethystora/security#the-network
-change the window layout setting	control/layout|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
+change the window layout setting	control/layout|skill/amethystora/features#windows-and-workspaces|manual/tiling#classic-windows|knowledge/desktop#the-dock-and-windows
 what is amethystora-restore	helper/amethystora-restore|playbook/backups#*|manual/backups*|skill/amethystora/updates#earlier-versions-of-the-users-files
 xbox wireless adapter does not work	manual/devices#game-controllers|manual/devices#microsofts-wireless-adapter|playbook/device-does-nothing#*
-broadcom wifi card has no driver	manual/wireless#wi-fi
+broadcom wifi card has no driver	manual/wireless#broadcom-cards-without-a-driver|manual/wireless#wi-fi
 firewire audio interface not detected	manual/devices#sound-cards|knowledge/by-design#firewire-does-not-load|playbook/no-sound#*
 which nvidia image for a gtx 1060	manual/hardware#graphics|playbook/nvidia#*
 an encrypted folder that locks with the screen	manual/disk-encryption#a-private-folder-that-locks-with-the-screen|helper/amethystora-private-folder#*
@@ -135,6 +135,16 @@ cannot open /dev/ttyUSB0 permission denied serial adapter	knowledge/by-design#a-
 use two accounts of claude code at the same time	manual/agent-profiles*|knowledge/agent#several-accounts-of-one-agent
 keep the agent inside my project and away from my ssh keys	manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 the agent says read-only file system	manual/agent-sandbox#when-the-agent-says-read-only-file-system|manual/agent-sandbox#what-it-can-write|knowledge/agent#an-agent-held-to-its-project
+run my agent in a container with its own home and choose which folders it sees	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+give my agent a token from the vault for one project	manual/agent-sandbox#a-secret-from-the-vault|manual/vault-secrets*|knowledge/agent#an-agent-held-to-its-project|knowledge/vault#*
+should the agent in the container share my memory	manual/agent-container#your-account-and-its-memory|knowledge/agent#an-agent-held-to-its-project
+limit how much memory the agent container can use	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+stop the agent from reaching my home network	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+my agent will not start in its sandbox, it says the folder has a .git of its own	manual/agent-sandbox#when-a-launch-stops*|skill/amethystora/sandbox#when-something-is-refused*
+the sandbox refused to launch my agent	manual/agent-sandbox#when-a-launch-stops*|skill/amethystora/sandbox#when-something-is-refused*
+why did the agent's root session end	manual/agent-control#root-commands|knowledge/agent#root-commands|ame/agent/root
+does my SSH key still work over a forwarded agent when the screen is locked	manual/vault-secrets#the-ssh-agent*|manual/vault#ssh-access*|knowledge/vault#questions-you-will-get*
+can a plugin reach other computers on my network	manual/plugin-safety#what-a-plugin-may-ask-for*
 my computer freezes completely when it is busy, how do I unfreeze it	manual/common-problems#the-computer-freezes*|playbook/slow-machine#*
 an app stands still and a notification says it is paused	knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|manual/common-problems#the-computer-freezes*|playbook/slow-machine#*|playbook/app-wont-start#*
 which SysRq keys restart a frozen computer	knowledge/by-design#only-some-sysrq-keys-work|manual/common-problems#when-not-even-the-rescue-key-answers|manual/common-problems#the-computer-freezes*

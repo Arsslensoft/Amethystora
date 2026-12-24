@@ -58,6 +58,99 @@ fn forbidden_v6(a: Ipv6Addr) -> bool {
         // NAT64's 64:ff9b::/96 and 6to4's 2002::/16
         || (s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0; 4] && embedded([o[12], o[13], o[14], o[15]]))
         || (s[0] == 0x2002 && embedded([o[2], o[3], o[4], o[5]]))
+        // The local-use NAT64 prefix 64:ff9b:1::/48 and Teredo's 2001::/32 carry one too, where only their own network knows or
+        // scrambled: refused whole
+        || (s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1)
+        || (s[0] == 0x2001 && s[1] == 0)
+}
+
+/// The programs the proxy starts, each by its full path and with nothing of the caller's environment: the proxy runs outside the
+/// sandbox (for an agent, in its runner, with the PATH of the terminal that started it), where a folder of the project may come
+/// first (an activated `.venv/bin`, a `node_modules/.bin`) and is the sandbox's to write in. A program found there would run as
+/// the account, outside the sandbox, and a library path into the project would do the same (audit 2026-12-23, N-1)
+const TIMEOUT: &str = "/usr/bin/timeout";
+const IP: &str = "/usr/bin/ip";
+const BUSCTL: &str = "/usr/bin/busctl";
+
+/// What one of them prints, given two seconds. `None`: it could not be started, failed, or took longer
+fn run(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(TIMEOUT).env_clear().arg("2").arg(program).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// This machine's own addresses, each with the length of the prefix it is in on its network. `None`: they could not be read
+pub type Own = Option<Vec<(IpAddr, u8)>>;
+pub type OwnAddresses = Box<dyn Fn() -> Own + Send + Sync>;
+
+/// How long what was read is kept: a burst of connections (an agent's build opens hundreds) then costs one read, not two
+/// processes each. For that second after the machine joins a network a new neighbour can still pass, which is accepted
+const OWN_KEPT: Duration = Duration::from_secs(1);
+
+/// `ip -o address show`. Anything that cannot be asked or read is `None`, and the connection is then refused
+pub fn own_addresses() -> Option<Vec<(IpAddr, u8)>> {
+    parse_addresses(&run(IP, &["-o", "address", "show"])?)
+}
+
+/// One line an address: `2: eth0    inet 192.0.2.5/24 brd ...`, and for a link with one far end `inet 192.0.2.5 peer 192.0.2.1/32`,
+/// where the far end's prefix is on the link too. A line that does not read as one makes the whole answer unreadable, and so does
+/// an answer with no address in it: loopback's is always there
+fn parse_addresses(text: &str) -> Option<Vec<(IpAddr, u8)>> {
+    let prefix = |word: &str| -> Option<(IpAddr, u8)> {
+        let (address, length) = word.split_once('/').map_or((word, None), |(address, length)| (address, Some(length)));
+        let address: IpAddr = address.parse().ok()?;
+        let most = if address.is_ipv4() { 32 } else { 128 };
+        let length = length.map_or(Some(most), |length| length.parse().ok())?;
+        (length <= most).then_some((address, length))
+    };
+    let mut found = Vec::new();
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let mut words = line.split_whitespace().skip(2);
+        if !matches!(words.next(), Some("inet" | "inet6")) {
+            return None;
+        }
+        found.push(prefix(words.next()?)?);
+        if words.next() == Some("peer") {
+            found.push(prefix(words.next()?)?);
+        }
+    }
+    (!found.is_empty()).then_some(found)
+}
+
+/// Whether an address is one of this machine's own, or inside the prefix one of them is in, whatever range that is: a connection
+/// from here to the machine's own address never passes the firewall, and a neighbour with a global address (a router's page, a
+/// NAS, over IPv6) is the home network all the same. It goes by the machine's own addresses and nothing else, so it does not see
+/// every neighbour: an address DHCPv6 gave is a /128 and covers itself alone, and a second network of the home in another prefix
+/// or the router's public address are not the machine's. The other way, a machine with a public address in a wide prefix (a
+/// campus /16, a provider's /22) is refused that prefix's other hosts, with a reason of its own in `Proxy::refused`.
+fn near(ip: IpAddr, own: &[(IpAddr, u8)]) -> bool {
+    let within = |ip: IpAddr| {
+        own.iter().any(|(address, length)| match (ip, address) {
+            (IpAddr::V4(a), IpAddr::V4(b)) => {
+                let mask = u32::MAX.checked_shl(32 - u32::from(*length)).unwrap_or(0);
+                u32::from(a) & mask == u32::from(*b) & mask
+            }
+            (IpAddr::V6(a), IpAddr::V6(b)) => {
+                let mask = u128::MAX.checked_shl(128 - u32::from(*length)).unwrap_or(0);
+                u128::from(a) & mask == u128::from(*b) & mask
+            }
+            _ => false,
+        })
+    };
+    // An IPv6 address that carries an IPv4 one is that one too: ::ffff:a.b.c.d, NAT64's 64:ff9b::/96 and 6to4's 2002::/16
+    let carried = match ip {
+        IpAddr::V6(a) => {
+            let (s, o) = (a.segments(), a.octets());
+            if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0; 4] {
+                Some(Ipv4Addr::new(o[12], o[13], o[14], o[15]))
+            } else if s[0] == 0x2002 {
+                Some(Ipv4Addr::new(o[2], o[3], o[4], o[5]))
+            } else {
+                a.to_ipv4_mapped()
+            }
+        }
+        IpAddr::V4(_) => None,
+    };
+    within(ip) || carried.is_some_and(|v4| within(IpAddr::V4(v4)))
 }
 
 /// What the person and the machine allow one plugin to reach, read again whenever it is asked
@@ -118,17 +211,13 @@ pub fn local_ip(ip: IpAddr) -> bool {
 pub type HomeCheck = Box<dyn Fn(&IpAddr) -> bool + Send + Sync>;
 
 pub fn at_home(ip: &IpAddr) -> bool {
-    let run = |program: &str, args: &[&str]| -> Option<String> {
-        let out = std::process::Command::new("timeout").arg("2").arg(program).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    };
-    let Some(route) = run("ip", &["-o", "route", "get", &ip.to_string()]) else { return false };
+    let Some(route) = run(IP, &["-o", "route", "get", &ip.to_string()]) else { return false };
     let mut words = route.split_whitespace();
     let Some(dev) = words.by_ref().skip_while(|w| *w != "dev").nth(1) else { return false };
     if !dev.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b)) {
         return false;
     }
-    run("busctl", &["--system", "call", "org.fedoraproject.FirewallD1", "/org/fedoraproject/FirewallD1", "org.fedoraproject.FirewallD1.zone", "getZoneOfInterface", "s", dev])
+    run(BUSCTL, &["--system", "call", "org.fedoraproject.FirewallD1", "/org/fedoraproject/FirewallD1", "org.fedoraproject.FirewallD1.zone", "getZoneOfInterface", "s", dev])
         .is_some_and(|out| out.trim() == "s \"amethystora-home\"")
 }
 
@@ -164,6 +253,10 @@ pub struct Proxy {
     over: Mutex<HashSet<String>>,
     /// Whether an address of the home network is reached through a network named home (network-local)
     home: HomeCheck,
+    /// This machine's own addresses and the networks it is on, which no allowed name may lead to
+    own: OwnAddresses,
+    /// What `own` last said, and when
+    own_kept: Mutex<Option<(Instant, Own)>>,
     /// The last few refusals, for a log: a plugin that is refused over and over must not grow the host
     pub refused: Mutex<Vec<String>>,
     active: AtomicUsize,
@@ -189,6 +282,9 @@ impl Proxy {
             sent: Mutex::new(HashMap::new()),
             over: Mutex::new(HashSet::new()),
             home: Box::new(|_| false),
+            // Nothing is let through until whoever makes the proxy says how the machine's addresses are read
+            own: Box::new(|| None),
+            own_kept: Mutex::new(None),
             refused: Mutex::new(Vec::new()),
             active: AtomicUsize::new(0),
             max_connections: AtomicUsize::new(MAX_CONNECTIONS),
@@ -202,10 +298,11 @@ impl Proxy {
         Arc::new(proxy)
     }
 
-    /// The real one: the system's resolver (which refuses nothing itself) and a connection with a 10 second limit
+    /// The real one: the system's resolver (which refuses nothing itself), a connection with a 10 second limit, and this machine's
+    /// own addresses as `ip` gives them
     pub fn system(load: Loader, over_limit: Told) -> Arc<Proxy> {
         use std::net::ToSocketAddrs;
-        Proxy::with_home(
+        let proxy = Proxy::with_home(
             load,
             Box::new(|host, port| Ok((host, port).to_socket_addrs()?.map(|a| a.ip()).collect())),
             Box::new(|ips, port| {
@@ -220,7 +317,23 @@ impl Proxy {
             }),
             over_limit,
             Box::new(at_home),
-        )
+        );
+        let mut proxy = Arc::into_inner(proxy).expect("just made");
+        proxy.own = Box::new(own_addresses);
+        Arc::new(proxy)
+    }
+
+    /// The machine's own addresses, read at most once in `OWN_KEPT`: whoever comes while they are being read waits for that answer
+    fn own_now(&self) -> Own {
+        let mut kept = self.own_kept.lock().unwrap();
+        match &*kept {
+            Some((at, answer)) if at.elapsed() < OWN_KEPT => answer.clone(),
+            _ => {
+                let answer = (self.own)();
+                *kept = Some((Instant::now(), answer.clone()));
+                answer
+            }
+        }
     }
 
     /// Counts what went out to the allowed entry `entry` (a wildcard's hosts share one allowance); true when this passes the hour's limit
@@ -292,10 +405,17 @@ Connection: close
             return refuse(&mut client, format!("{host}:{port} is not allowed"));
         }
         // Resolved here, once, and the connection goes to what was checked: a host that answers with a private address is refused, and
-        // a home service that answers with anything but the home network's, or is not reached through a network named home
+        // a home service that answers with anything but the home network's, or is not reached through a network named home. So is
+        // a host that answers with one of this machine's own addresses or a neighbour's, which a global address is not kept from
+        // being (audit 2026-12-23, N-1), and every host when the machine's addresses cannot be read
         let ips = match (self.resolve)(&host, port) {
             Ok(ips) if local && !ips.is_empty() && ips.iter().all(|ip| local_ip(*ip) && (self.home)(ip)) => ips,
-            Ok(ips) if !local && !ips.is_empty() && !ips.iter().any(|ip| forbidden_ip(*ip)) => ips,
+            Ok(ips) if !local && !ips.is_empty() && !ips.iter().any(|ip| forbidden_ip(*ip)) => match self.own_now() {
+                Some(own) if !ips.iter().any(|ip| near(*ip, &own)) => ips,
+                // Said apart in the log, since a real host in the prefix of the machine's public address is refused by this too
+                Some(_) => return refuse(&mut client, format!("{host} resolves to this machine or to its own network")),
+                None => return refuse(&mut client, format!("{host}: this machine's addresses could not be read, so nothing is let through")),
+            },
             _ => return refuse(&mut client, format!("{host} does not resolve where it may")),
         };
         let Ok(upstream) = (self.dial)(&ips, port) else {
@@ -383,10 +503,12 @@ mod tests {
         for bad in [
             "127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.1", "169.254.1.1", "0.0.0.0", "100.64.0.1", "224.0.0.1", "255.255.255.255", "198.18.0.1", "240.0.0.1",
             "::1", "::", "fe80::1", "fc00::1", "fd12::1", "ff02::1", "::ffff:192.168.1.1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:c0a8:101::1", "2001:db8::1", "fec0::1",
+            // Audit 2026-12-23, N-1: the local-use NAT64 prefix and Teredo, whatever they carry
+            "64:ff9b:1::808:808", "64:ff9b:1:808:8:800::", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001::1",
         ] {
             assert!(forbidden_ip(bad.parse().unwrap()), "{bad}");
         }
-        for good in ["8.8.8.8", "140.82.112.5", "2606:4700::1111", "::ffff:8.8.8.8", "2001:4860:4860::8888"] {
+        for good in ["8.8.8.8", "140.82.112.5", "2606:4700::1111", "::ffff:8.8.8.8", "2001:4860:4860::8888", "64:ff9b::808:808", "2001:200::1"] {
             assert!(!forbidden_ip(good.parse().unwrap()), "{good}");
         }
     }
@@ -443,7 +565,14 @@ mod tests {
             Box::new(move |h| t.lock().unwrap().push(h.to_string())),
             Box::new(move |_| home),
         );
-        (proxy, told)
+        (owning(proxy, Some(Vec::new())), told)
+    }
+
+    /// A proxy just made, on a machine whose own addresses are these (none, for the tests that are about something else)
+    fn owning(proxy: Arc<Proxy>, own: Option<Vec<(IpAddr, u8)>>) -> Arc<Proxy> {
+        let mut proxy = Arc::into_inner(proxy).expect("just made");
+        proxy.own = Box::new(move || own.clone());
+        Arc::new(proxy)
     }
 
     fn ask(proxy: &Arc<Proxy>, request: &str) -> (UnixStream, String) {
@@ -474,6 +603,139 @@ mod tests {
         assert!(ask(&rebinding, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"), "DNS pointing at the router");
         let (v6, _) = rig(allowing("a.example.com"), "::ffff:10.0.0.1");
         assert!(ask(&v6, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"));
+    }
+
+    /// What `ip -o address show` prints on a machine with a public IPv4 address, a global IPv6 one and a link with one far end
+    const ADDRESSES: &str = "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever
+1: lo    inet6 ::1/128 scope host noprefixroute \\       valid_lft forever preferred_lft forever
+2: eno1    inet 140.82.112.5/24 brd 140.82.112.255 scope global dynamic noprefixroute eno1\\       valid_lft 28445sec preferred_lft 28445sec
+2: eno1    inet6 2606:4700:10:20::5/64 scope global dynamic mngtmpaddr noprefixroute \\       valid_lft 86393sec preferred_lft 14393sec
+2: eno1    inet6 fe80::1/64 scope link noprefixroute \\       valid_lft forever preferred_lft forever
+5: ppp0    inet 8.8.4.4 peer 8.8.4.1/32 scope global ppp0\\       valid_lft forever preferred_lft forever
+";
+
+    #[test]
+    fn reads_the_machines_addresses_as_ip_prints_them_or_nothing_at_all() {
+        let read = parse_addresses(ADDRESSES).unwrap();
+        let expected: Vec<(IpAddr, u8)> = [("127.0.0.1", 8), ("::1", 128), ("140.82.112.5", 24), ("2606:4700:10:20::5", 64), ("fe80::1", 64), ("8.8.4.4", 32), ("8.8.4.1", 32)].iter().map(|(a, l)| (a.parse().unwrap(), *l)).collect();
+        assert_eq!(read, expected);
+        assert_eq!(parse_addresses(""), None, "no address at all is not what a machine has: loopback's is always there");
+        // One line that does not read and nothing is known: the proxy then refuses, since it cannot tell what is the machine's
+        for bad in [
+            "2: eno1    link/ether 00:11:22:33:44:55 brd ff:ff:ff:ff:ff:ff",
+            "2: eno1    inet 300.1.1.1/24 scope global eno1",
+            "2: eno1    inet 1.2.3.4/33 scope global eno1",
+            "2: eno1    inet6 ::1/129 scope host",
+            "2: eno1    inet 1.2.3.4/ scope global eno1",
+            "2: eno1    inet",
+            "inet 1.2.3.4/24",
+            "5: ppp0    inet 1.2.3.4 peer",
+            "5: ppp0    inet 1.2.3.4 peer there/32",
+        ] {
+            assert_eq!(parse_addresses(&format!("{ADDRESSES}{bad}\n")), None, "{bad}");
+        }
+    }
+
+    /// `rig`, on a machine whose own addresses are these
+    fn rig_own(answer: &'static str, own: Option<Vec<(IpAddr, u8)>>) -> Arc<Proxy> {
+        owning(rig(allowing("a.example.com"), answer).0, own)
+    }
+
+    /// Audit 2026-12-23, N-1: an allowed name that answers with this machine's own global address, or a neighbour's, is refused as one
+    /// that answers with a private address is
+    #[test]
+    fn refuses_a_name_that_leads_to_the_machine_itself_or_to_a_neighbour_by_a_global_address() {
+        let connect = "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n";
+        for (answer, what) in [
+            ("140.82.112.5", "the machine's own address"),
+            ("140.82.112.77", "a neighbour"),
+            ("::ffff:140.82.112.77", "a neighbour, as IPv6 carries it"),
+            ("2606:4700:10:20::5", "the machine's own IPv6 address"),
+            ("2606:4700:10:20:1::9", "a neighbour over IPv6"),
+            ("8.8.4.4", "its own end of a link"),
+            ("8.8.4.1", "the far end of a link"),
+            ("64:ff9b::8c52:7005", "the machine's own address, as NAT64 carries it"),
+            ("2002:8c52:704d::1", "a neighbour, as 6to4 carries it"),
+        ] {
+            let proxy = rig_own(answer, parse_addresses(ADDRESSES));
+            assert!(ask(&proxy, connect).1.starts_with("HTTP/1.1 403"), "{what}");
+            // With a reason of its own, since a real host beside a public address is refused by this too
+            assert_eq!(proxy.refused.lock().unwrap().last().map(String::as_str), Some("a.example.com resolves to this machine or to its own network"), "{what}");
+            // The same answer on a machine that is not there is a public host like any other
+            let elsewhere = rig_own(answer, Some(vec![("192.168.1.5".parse().unwrap(), 24)]));
+            assert!(ask(&elsewhere, connect).1.starts_with("HTTP/1.1 200"), "{what}, from elsewhere");
+        }
+        for public in ["140.82.113.1", "2606:4700:10:21::1", "8.8.4.2", "8.8.8.8", "64:ff9b::8c52:7105", "2002:8c52:7105::1"] {
+            let proxy = rig_own(public, parse_addresses(ADDRESSES));
+            assert!(ask(&proxy, connect).1.starts_with("HTTP/1.1 200"), "{public} is neither");
+        }
+        // What the machine's addresses are could not be read: nothing is let through
+        let unknown = rig_own("8.8.8.8", None);
+        assert!(ask(&unknown, connect).1.starts_with("HTTP/1.1 403"));
+        assert_eq!(unknown.refused.lock().unwrap().last().map(String::as_str), Some("a.example.com: this machine's addresses could not be read, so nothing is let through"));
+    }
+
+    /// Review of the audit of 2026-12-23 (N-1): a proxy nobody told how to read the machine's addresses lets nothing through, and
+    /// the real one is told. Without the second half, a `system` that forgot would only show as an agent with no network
+    #[test]
+    fn a_proxy_that_cannot_tell_the_machines_addresses_refuses_and_the_real_one_is_told_how() {
+        let bare = Proxy::new(
+            Box::new(|| allowing("a.example.com")),
+            Box::new(|_, _| Ok(vec!["8.8.8.8".parse().unwrap()])),
+            Box::new(|_, _| Err(std::io::Error::other("never reached"))),
+            Box::new(|_| {}),
+        );
+        assert!(ask(&bare, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"));
+        assert!(bare.refused.lock().unwrap().last().unwrap().contains("could not be read"));
+        // The real one reads them as `own_addresses` does, here and now, whatever that is in the place the tests run
+        let real = Proxy::system(Box::new(Policy::default), Box::new(|_| {}));
+        assert_eq!((real.own)(), own_addresses());
+        let code = include_str!("proxy.rs").split("#[cfg(test)]").next().unwrap();
+        let system = code.split("pub fn system(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+        assert!(system.contains("proxy.own = Box::new(own_addresses);"), "{system}");
+    }
+
+    /// Review of the audit of 2026-12-23 (N-1): the proxy runs outside the sandbox with its caller's PATH, so every program it
+    /// starts is named by its full path and gets an empty environment. `shim.rs` starts the sandboxed command itself, inside the
+    /// sandbox, which is no program of this crate's choosing
+    #[test]
+    fn every_program_is_started_by_its_full_path_with_an_empty_environment() {
+        let code = include_str!("proxy.rs").split("#[cfg(test)]").next().unwrap();
+        let lines = || code.lines().filter(|line| !line.trim_start().starts_with("//"));
+        let started: Vec<&str> = lines().filter(|line| line.contains("Command::new(")).collect();
+        assert_eq!(started.len(), 1, "{started:?}");
+        assert!(started[0].contains("Command::new(TIMEOUT).env_clear().arg(\"2\").arg(program)"), "{}", started[0]);
+        for program in [TIMEOUT, IP, BUSCTL] {
+            assert!(program.starts_with("/usr/bin/"), "{program}");
+        }
+        // ...and `run` is given one of those names and nothing else
+        let asked: Vec<&str> = lines().filter(|line| line.contains("run(") && !line.contains("fn run(")).collect();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert!(asked.iter().all(|line| line.contains("run(IP, &[") || line.contains("run(BUSCTL, &[")), "{asked:?}");
+        assert!(!include_str!("lib.rs").contains("Command"));
+    }
+
+    /// The machine's addresses are read once for a burst of connections, and again after a second
+    #[test]
+    fn a_burst_of_connections_reads_the_machines_addresses_once() {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let counted = reads.clone();
+        let mut proxy = Arc::into_inner(rig(allowing("a.example.com"), "8.8.8.8").0).expect("just made");
+        proxy.own = Box::new(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Some(Vec::new())
+        });
+        let proxy = Arc::new(proxy);
+        for _ in 0..5 {
+            assert!(ask(&proxy, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 200"));
+        }
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // A name that is not allowed, or that answers with a private address, costs no read at all
+        assert!(ask(&proxy, "CONNECT b.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 403"));
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        std::thread::sleep(OWN_KEPT + Duration::from_millis(100));
+        assert!(ask(&proxy, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n").1.starts_with("HTTP/1.1 200"));
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
     }
 
     #[test]
@@ -549,11 +811,14 @@ mod tests {
             }
         });
         let load = shared.clone();
-        let proxy = Proxy::new(
-            Box::new(move || load.lock().unwrap().clone()),
-            Box::new(|_, _| Ok(vec!["8.8.8.8".parse().unwrap()])),
-            Box::new(move |_, _| TcpStream::connect(("127.0.0.1", port))),
-            Box::new(|_| {}),
+        let proxy = owning(
+            Proxy::new(
+                Box::new(move || load.lock().unwrap().clone()),
+                Box::new(|_, _| Ok(vec!["8.8.8.8".parse().unwrap()])),
+                Box::new(move |_, _| TcpStream::connect(("127.0.0.1", port))),
+                Box::new(|_| {}),
+            ),
+            Some(Vec::new()),
         );
         let (mut c, head) = ask(&proxy, "CONNECT a.example.com:443 HTTP/1.1\r\n\r\n");
         assert!(head.starts_with("HTTP/1.1 200"));
