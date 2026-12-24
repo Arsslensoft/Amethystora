@@ -10,6 +10,7 @@ import re
 import select
 import signal
 import sys
+import termios
 import time
 
 
@@ -39,6 +40,10 @@ def main():
         # One answer for each prompt shown since the last one
         while re.search(rb"[Pp]assword[^:\n]*:", shown):
             shown = re.split(rb"[Pp]assword[^:\n]*:", shown, maxsplit=1)[1]
+            # pkttyagent throws away what is typed between its prompt and the echo going off, and then waits for ever
+            quiet = time.time() + 5
+            while termios.tcgetattr(fd)[3] & termios.ECHO and time.time() < quiet:
+                time.sleep(0.01)
             os.write(fd, password.encode() + b"\n")
             answered += 1
     os.kill(child, signal.SIGTERM)
