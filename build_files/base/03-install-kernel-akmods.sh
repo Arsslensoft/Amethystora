@@ -124,7 +124,7 @@ for package in kmod-xpadneo xpadneo-kmod-common; do
     [[ -s "${tarball}" ]] || curl --fail --silent --show-error --location --retry 8 --retry-all-errors -o "${tarball}" \
         "https://github.com/atar-axis/xpadneo/archive/v${release%-*}.tar.gz"
     sha256sum --check <<<"${XPADNEO_SHA256}  ${tarball}"
-    rpmbuild -bs --nodeps --define "_sourcedir /tmp/kept" --define "_srcrpmdir ${SOURCES_DIR}" "${recipe}"
+    rpmbuild -bs --nodeps --define "_topdir /tmp/kept" --define "_sourcedir /tmp/kept" --define "_srcrpmdir ${SOURCES_DIR}" "${recipe}"
     test -s "${SOURCES_DIR}/${source}.src.rpm"
 done
 rm -rf /tmp/kept
