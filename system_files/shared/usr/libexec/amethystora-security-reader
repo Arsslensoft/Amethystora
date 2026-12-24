@@ -29,9 +29,11 @@ LEAVES='["session-bus","system-bus","flatpak","systemd","autostart","installatio
 TYPING='["x11","input"]'
 CODE='["code"]'
 
+# jq reads ~/.jq before the program it is given, and a `def select(f): empty;` there would have it report nothing and
+# end well, so it is run with no home: the account's files are what is read here, never what reads them
 app_permissions() {
     /usr/libexec/amethystora-app-permissions --json 2>/dev/null |
-        jq -c --argjson leaves "${LEAVES}" --argjson typing "${TYPING}" --argjson code "${CODE}" '
+        HOME=/nonexistent jq -c --argjson leaves "${LEAVES}" --argjson typing "${TYPING}" --argjson code "${CODE}" '
         .[]
         # Flatpak refuses any other id, and only such an id reaches a notification
         | select(.app | test("^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)+$"))
@@ -50,7 +52,7 @@ app_permissions() {
 
 # One thing found: item ID LEVEL TACTIC TEXT [ALLOW [WITHIN]]
 item() {
-    jq -nc --arg id "$1" --arg level "$2" --arg tactic "$3" --arg text "$4" --arg allow "${5:-}" --arg within "${6:-}" \
+    HOME=/nonexistent jq -nc --arg id "$1" --arg level "$2" --arg tactic "$3" --arg text "$4" --arg allow "${5:-}" --arg within "${6:-}" \
         '{$id, $level, $tactic, $text} + (if $allow != "" then {$allow} else {} end) + (if $within != "" then {$within} else {} end)'
 }
 # A file of the account's, read no further than its first 4 MiB, and for no longer than five seconds
@@ -153,7 +155,7 @@ dev_hooks() {
     for dir in "${HOME}"/.vscode-oss/extensions/*/ "${HOME}"/.vscode/extensions/*/; do
         [[ -f "${dir}package.json" ]] || continue
         IFS=$'\t' read -r publisher name version < <(head_of "${dir}package.json" |
-            jq -r '[.publisher, .name, .version] | map(tostring | gsub("[^A-Za-z0-9._+-]"; "?")) | @tsv' 2>/dev/null)
+            HOME=/nonexistent jq -r '[.publisher, .name, .version] | map(tostring | gsub("[^A-Za-z0-9._+-]"; "?")) | @tsv' 2>/dev/null)
         [[ -n "${name}" ]] || continue
         item "extension:${publisher}.${name}" normal Persistence \
             "An editor extension was added: ${publisher}.${name} ${version}, in $(tilde "${dir%/}")" "${dir%/}"

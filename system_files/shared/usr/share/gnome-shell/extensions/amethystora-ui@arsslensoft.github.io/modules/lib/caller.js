@@ -1,5 +1,5 @@
-// Who is calling: what the bus and /proc say a sender is, for the shell's bus objects that do something for whoever calls (the share
-// sheet's, Plugged's Forget). Any program on the session bus may call a method of the shell's object, and a Flatpak app may reach it
+// Who is calling: what the bus and /proc say a sender is, for the shell's bus objects, which do something for whoever calls (every
+// one the extensions export but the tray's asks here, through hostOnly or Callers). Any program on the session bus may call a method of the shell's object, and a Flatpak app may reach it
 // too: the bus proxy filters by the names an app may talk to, and a call goes by object path, so an app allowed to talk to any name
 // the shell's connection holds (a browser's, for its idle monitor) reaches every object the extension exports. Such a method must say
 // no to a sandboxed caller. Never blocks: the bus's and the files' async calls.
@@ -41,6 +41,9 @@ export async function callerOf(sender, cancellable = null) {
         } catch (e) {
             if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                 throw e;
+            // Any other failure leaves the scope to answer. A root that cannot be read is also that of a program of the account's
+            // own that closed itself to other processes (PR_SET_DUMPABLE, as the vault does), and a Flatpak's call comes from a
+            // process in its app's scope whatever its root shows: the app cannot leave that scope or rename it
         }
         // Still the same process: the connection was there for the whole look
         if (await processOf(sender, cancellable) !== pid)
@@ -50,6 +53,35 @@ export async function callerOf(sender, cancellable = null) {
     } catch {
         return null;
     }
+}
+
+// A bus method that is for the account's own programs only, as the handler Gio.DBusExportedObject.wrapJSObject takes for it:
+// `NameAsync: hostOnly(callers, (...args) => ...)`, or a class's `NameAsync(params, invocation)` that calls one. There must be no
+// plain `Name` beside it, which GJS would call instead, unguarded. A sandboxed caller, or one that cannot be told, gets AccessDenied
+// and the method is never run (audit 2026-12-23, H-1: every object the shell exports is reachable by an app that may talk to any name
+// the shell's connection holds, a tray icon's among them). What the method returns is answered in `signature`: '()' for nothing,
+// '(b)' for one boolean.
+export function hostOnly(callers, method, signature = '()') {
+    return async (params, invocation) => {
+        let refused;
+        try {
+            refused = await callers.refused(invocation.get_sender());
+        } catch {
+            refused = true;
+        }
+        if (refused) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Not for an app in a sandbox');
+            return;
+        }
+        try {
+            const value = method(...params);
+            invocation.return_value(new GLib.Variant(signature, signature === '()' ? [] : [value]));
+        } catch (e) {
+            // Said in the journal too, as GJS says of a method it calls itself
+            console.warn(`Amethystora UI: a method asked for over the bus failed: ${e.message}\n${e.stack ?? ''}`);
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', `${e.message}`);
+        }
+    };
 }
 
 // The verdicts on senders, kept for their connection's life (a bus name is not given to another connection), at most so many: a

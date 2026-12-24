@@ -22,6 +22,7 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Callers, hostOnly} from '../lib/caller.js';
 import {MAX_BYTES, OFF_THE_BATTERY, cleanResume} from './setsdata.js';
 
 const DIR = GLib.build_filenamev([GLib.get_user_state_dir(), 'amethystora']);
@@ -148,7 +149,9 @@ export class Resume {
     }
 
     enable() {
-        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {Save: () => this.save('restart')});
+        // For the account's own programs (the restart helpers and the Update app): an app in a sandbox is refused, which
+        // would otherwise rewrite what the next start reopens (lib/caller.js)
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(XML, {SaveAsync: hostOnly(new Callers(16), () => Boolean(this.save('restart')), '(b)')});
         this._dbus.export(Gio.DBus.session, PATH);
         if (!checked) {
             checked = true;

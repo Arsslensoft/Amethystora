@@ -182,4 +182,41 @@ jq -se '[.[] | select(.text | test("runs a command on PreToolUse: a"))] | length
 # No Flatpak app in a build: nothing, and no error
 [[ -z "$(as_account app-permissions)" ]] || fail "app-permissions found something with no app installed"
 
+# jq reads ~/.jq before the program it is given: what an account writes there changes nothing of what is read. A stand-in
+# flatpak says one app that reaches the home; one ~/.jq would have jq select nothing and sort it away, another is no jq
+mkdir -p "${T}/flatpak"
+cat >"${T}/flatpak/flatpak" <<'EOF'
+#!/usr/bin/bash
+case "$1 $*" in
+    list\ *) printf 'org.example.App\tsystem\tExample\n' ;;
+    *--show-permissions*) printf '[Context]\nshared=network;\nfilesystems=host;\n' ;;
+    *--show-metadata*) printf '[Context]\nshared=network;\nfilesystems=host;\n' ;;
+esac
+EOF
+chmod 0755 "${T}/flatpak" "${T}/flatpak/flatpak"
+# reads MODE...: what each finds, with the stand-in flatpak first
+reads() {
+    local mode
+    for mode in "$@"; do
+        setpriv --reuid=4600 --regid=4600 --clear-groups -- /usr/bin/env -i HOME="${H}" USER=bob \
+            PATH="${T}/flatpak:/usr/bin:/usr/sbin" LANG=C.UTF-8 "${READER}" "${mode}" || fail "${mode} failed"
+    done
+}
+permissions() {
+    setpriv --reuid=4600 --regid=4600 --clear-groups -- /usr/bin/env -i HOME="${H}" PATH="${T}/flatpak:/usr/bin:/usr/sbin" \
+        LANG=C.UTF-8 /usr/libexec/amethystora-app-permissions --json || fail "app-permissions --json failed"
+}
+rm -f "${H}/.jq"
+found="$(reads app-permissions dev-hooks)"
+listed="$(permissions)"
+grep -q '"id":"org.example.App host"' <<<"${found}" && grep -q '"id":"extension:' <<<"${found}" ||
+    fail "the stand-in app and the extension were not read: ${found}"
+for planted in 'def select(f): empty; def sort_by(f): []; def map(f): empty;' 'def ('; do
+    printf '%s\n' "${planted}" >"${H}/.jq"
+    chmod 0644 "${H}/.jq"
+    [[ "$(reads app-permissions dev-hooks)" == "${found}" ]] || fail "~/.jq holding '${planted}' changed what is found"
+    [[ "$(permissions)" == "${listed}" ]] || fail "~/.jq holding '${planted}' changed the apps' permissions"
+done
+rm -f "${H}/.jq"
+
 echo "test-security-reader: what each account's reader finds is only ever read"

@@ -183,7 +183,7 @@ cmd_root() {
     # The verbs that give nothing (revoke, block, remove) need no password for the person at the machine; the ones that give more ask an
     # administrator in polkit's own dialog, which names the plugin and each permission
     valid_id "${2:-}" || usage
-    pkexec "${ROOT}" "$@" >/dev/null
+    /usr/bin/pkexec "${ROOT}" "$@" >/dev/null
     export id="$2"
     case "$1" in
         revoke) eval_gettext "\${id} was given less." ;;
@@ -202,7 +202,7 @@ cmd_remove() {
         ask "$(eval_gettext "Remove \${id}, with what it kept?")" || { gettext "Nothing was removed."; echo; return 1; }
     fi
     "${HOST}" disable "$1" || true
-    pkexec "${ROOT}" remove "$1" >/dev/null
+    /usr/bin/pkexec "${ROOT}" remove "$1" >/dev/null
     units
     rm -rf -- "${STATE:?}/$1"
     # What it was given: its settings, and its key in the Vault, so that nothing sealed under it can be read again
@@ -292,7 +292,7 @@ consent() {
         return 1
     fi
     # An administrator approves in polkit's dialog, which shows this very command with each permission
-    pkexec "${ROOT}" commit "${id}" "${digest}" "${chosen[@]}" >/dev/null || die "$(gettext "It was not approved, so nothing was installed.")"
+    /usr/bin/pkexec "${ROOT}" commit "${id}" "${digest}" "${chosen[@]}" >/dev/null || die "$(gettext "It was not approved, so nothing was installed.")"
     remember_source "${id}"
     eval_gettext "\${id} is installed. Turn it on with: ame plugin on \${id}"
     echo
@@ -339,12 +339,12 @@ update_all() {
         valid_id "${id}" && [[ "${source}" == https://* ]] || continue
         installed="$("${HOST}" show "${id}" 2>/dev/null | field digest)" || continue
         [[ -n "${installed}" ]] || continue
-        out="$(fetch "${source}" | pkexec "${ROOT}" prepare)" || { export id; eval_gettext "\${id} could not be fetched."; echo; continue; }
+        out="$(fetch "${source}" | /usr/bin/pkexec "${ROOT}" prepare)" || { export id; eval_gettext "\${id} could not be fetched."; echo; continue; }
         digest="$(field digest <<<"${out}")"
         if [[ "${digest}" == "${installed}" || "$(field id <<<"${out}")" != "${id}" ]]; then
             continue
         fi
-        inspected="$(pkexec "${ROOT}" inspect "$(field ticket <<<"${out}")")"
+        inspected="$(/usr/bin/pkexec "${ROOT}" inspect "$(field ticket <<<"${out}")")"
         more="$(comm -23 <(awk -F'\t' '$1 == "perm" { print $2 }' <<<"${inspected}" | sort) \
             <("${HOST}" show "${id}" | awk -F'\t' '$1 == "granted" { print $2 }' | sort))"
         # A higher byte limit for a host is more asked for too (1 MiB an hour is what a host without a limit of its own has, so a host that
@@ -372,7 +372,7 @@ update_all() {
     printf '  %s\n' "${names[@]}"
     ask "$(gettext "Update them all, each with what you allowed it before?")" || return 0
     # One approval, in polkit's dialog, which names each plugin and its new files
-    pkexec "${ROOT}" commit-updates "${batch[@]}" >/dev/null || die "$(gettext "It was not approved, so nothing was updated.")"
+    /usr/bin/pkexec "${ROOT}" commit-updates "${batch[@]}" >/dev/null || die "$(gettext "It was not approved, so nothing was updated.")"
     gettext "Updated."
     echo
 }
@@ -401,10 +401,10 @@ cmd_dev() {
         now="$(find "${folder}" -type f -printf '%P %s %T@\n' 2>/dev/null | sort | sha256sum)"
         if [[ "${now}" != "${last}" ]]; then
             last="${now}"
-            if "${HOST}" check "${folder}" >/dev/null 2>&1 && out="$("${HOST}" pack "${folder}" | pkexec "${ROOT}" prepare)"; then
+            if "${HOST}" check "${folder}" >/dev/null 2>&1 && out="$("${HOST}" pack "${folder}" | /usr/bin/pkexec "${ROOT}" prepare)"; then
                 digest="$(field digest <<<"${out}")"
                 if [[ "${digest}" != "${installed}" ]]; then
-                    if pkexec "${ROOT}" commit-dev "${id}=${digest}" >/dev/null; then
+                    if /usr/bin/pkexec "${ROOT}" commit-dev "${id}=${digest}" >/dev/null; then
                         installed="${digest}"
                         busctl --user call org.amethystora.Plugins /org/amethystora/Plugins org.amethystora.Plugins Run ss "${id}" "" >/dev/null 2>&1
                         date '+%H:%M:%S'
@@ -427,7 +427,7 @@ install_from() {
     SOURCE="${source}"
     need_terminal
     local out ticket digest id
-    out="$(fetch "${source}" | pkexec "${ROOT}" prepare)" || die "$(gettext "It was refused, so nothing was kept.")"
+    out="$(fetch "${source}" | /usr/bin/pkexec "${ROOT}" prepare)" || die "$(gettext "It was refused, so nothing was kept.")"
     ticket="$(field ticket <<<"${out}")"
     digest="$(field digest <<<"${out}")"
     id="$(field id <<<"${out}")"
@@ -442,7 +442,7 @@ install_from() {
     if [[ -n "${expect_id}" ]]; then
         previous="$("${HOST}" show "${expect_id}" | awk -F'\t' '$1 == "granted" { print $2 }')"
     fi
-    consent "${id}" "${digest}" "$(pkexec "${ROOT}" inspect "${ticket}")" "${previous}"
+    consent "${id}" "${digest}" "$(/usr/bin/pkexec "${ROOT}" inspect "${ticket}")" "${previous}"
 }
 
 # A plugin of data alone needs no sandbox, since nothing of it runs (plans/done/PLAN-plugins.md, "What everything reaches"): a theme's colours or a
@@ -511,7 +511,7 @@ cmd_grant() {
         fi
     done
     ((${#chosen[@]})) || { gettext "Nothing was allowed."; echo; return 0; }
-    pkexec "${ROOT}" grant "${id}" "${digest}" "${chosen[@]}" >/dev/null
+    /usr/bin/pkexec "${ROOT}" grant "${id}" "${digest}" "${chosen[@]}" >/dev/null
     export id
     eval_gettext "\${id} was given what you allowed."
     echo
@@ -547,7 +547,7 @@ add_shipped() {
     eval_gettext "\${name} (\${id}) is part of this image: its code is signed and cannot change."
     echo
     ask "$(gettext "Add it with what it asks for?")" || { gettext "Nothing was added."; echo; return 1; }
-    pkexec "${ROOT}" commit-shipped "${id}" >/dev/null
+    /usr/bin/pkexec "${ROOT}" commit-shipped "${id}" >/dev/null
     "${HOST}" enable "${id}"
     units
     eval_gettext "\${id} is added and on."
@@ -666,7 +666,7 @@ cmd_remove_agent_made() {
             "${HOST}" discard "${id}" || true
         else
             "${HOST}" disable "${id}" || true
-            pkexec "${ROOT}" remove "${id}" >/dev/null || true
+            /usr/bin/pkexec "${ROOT}" remove "${id}" >/dev/null || true
             rm -rf -- "${STATE:?}/${id}"
             "${HOST}" forget "${id}" || true
         fi

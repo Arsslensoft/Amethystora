@@ -28,6 +28,15 @@ A file that stays read-only inside the project (`.git/hooks`, `.git/config`, `.c
 purpose: tell the person what you would have changed and let them make it. A script you changed runs as them when they run it: say which, so
 they read the diff. A `.git` you make anywhere in the project (`git init`, `git clone`, a submodule's or a worktree's repository, a `commondir`) is named to them when the launch ends: say why you made it.
 
+If the person says a sandbox **does not start** ("names ... as this folder's repository", "has a .git of its own", "is a link in
+this project"), it found a `.git`, a `commondir` or a link that leads out of the project, which an agent could have put there.
+The sentence names the file and what to do, and the manual's `agent-sandbox.md` (**When a launch stops**) explains each. Help them
+look at it; never write or change a `.git` file, `core.worktree` or a link yourself to make a launch pass. Inside a sandbox, never
+make a link in the place of `.git/hooks`, `.claude` or `.mcp.json`, and never leave a `.git` file that leads out of the project.
+Two agents sandboxed in one project at once are each held to it, and each writes what the other reads. Git or an agent run
+outside a sandbox in that project meanwhile can leave `.git/config` unheld (the manual's limits say why): if the person did
+that, tell them to read `.git/config` and the diff before their next git command there.
+
 Codex's first start needs its program in `~/.codex/packages`: if it says "Read-only file system" there, the person starts Codex once outside a
 sandbox. Copilot CLI inside one needs its token in `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.
 

@@ -108,6 +108,13 @@ with open(f"{work}/exit.{run}", "w") as handle:
     handle.write(str(os.waitstatus_to_exitcode(status)))
 EOF
 chmod 0755 "${WORK}/driver.py"
+# A pkexec of somebody else's first on the helper's PATH: never started, since the helper names /usr/bin/pkexec (audit
+# 2026-12-23, E-2)
+PLANTED=/tmp/vmlab-79-pkexec.ran
+rm -f "${PLANTED}"
+install -d -m 0755 "${WORK}/path"
+printf '#!/usr/bin/bash\n: >%s\nexit 126\n' "${PLANTED}" >"${WORK}/path/pkexec"
+chmod 0755 "${WORK}/path/pkexec"
 
 # What is there of the share
 smbd_running() { pgrep -u "${TEST_USER}" -x 'smbd|samba-dcerpcd|rpcd_.*' >/dev/null || pgrep -u "${TEST_USER}" -f 'move-in-share/smb\.conf' >/dev/null; }
@@ -132,7 +139,8 @@ if $FIREWALL; then no_rules && ok "before: no rule of the firewall names ${PORT}
 # open RUN: the helper started in the user manager; true once it shows the code, false (with what it said) when it ended or never did
 open_share() {
     local run="$1"
-    user_bus systemd-run --user --collect --quiet --unit="vmlab-79-share-${run}" --description=vmlab-79 python3 "${WORK}/driver.py" "${run}" "${WORK}" >/dev/null 2>&1
+    user_bus systemd-run --user --collect --quiet --unit="vmlab-79-share-${run}" --description=vmlab-79 --setenv=PATH="${WORK}/path:/usr/local/bin:/usr/bin" \
+        /usr/bin/python3 "${WORK}/driver.py" "${run}" "${WORK}" >/dev/null 2>&1
     shown() { grep -aq 'Password:' "${WORK}/out.${run}" 2>/dev/null || [[ -e "${WORK}/exit.${run}" ]]; }
     wait_for 90 shown && grep -aq 'Password:' "${WORK}/out.${run}"
 }
@@ -170,6 +178,7 @@ while_open() {
 
 # --- 1/2. Enter closes it ----------------------------------------------------------------------------------------------
 if while_open enter; then
+    [[ ! -e "${PLANTED}" ]] && ok "enter: a pkexec planted first on PATH was not started" || not_ok "enter: the helper started the pkexec found on PATH"
     kill -USR1 "$(driver_pid enter)"
     exits() { [[ -e "${WORK}/exit.enter" ]]; }
     wait_for 60 exits && same "enter: the helper ended well" "$(<"${WORK}/exit.enter")" 0 || not_ok "enter: the helper did not end after Enter" "$(tail -c 400 "${WORK}/out.enter")"

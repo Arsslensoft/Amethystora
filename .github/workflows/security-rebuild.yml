@@ -55,6 +55,11 @@ jobs:
             published="$(date -u -d "$(jq -r '.Labels["org.opencontainers.image.created"]' <<<"${inspect}")" '+%Y-%m-%d %H:%M:%S')"
           fi
           base_digest="$(yq -r ".images[] | select(.name == \"silverblue-main-${fedora}\") | .digest" image-versions.yml)"
+          # image-versions.yml is data (test-ci-chain.sh): the digest is held to its shape before it is used
+          if ! [[ "${base_digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error title=Security rebuild::image-versions.yml has no sha256 digest for silverblue-main-${fedora}"
+            exit 1
+          fi
           pinned="$(date -u -d "$(skopeo inspect --retry-times 3 "docker://ghcr.io/ublue-os/silverblue-main@${base_digest}" | jq -r .Created)" '+%Y-%m-%d %H:%M:%S')"
           echo "Fedora ${fedora}: published image's base built ${published}, pinned base built ${pinned}"
 

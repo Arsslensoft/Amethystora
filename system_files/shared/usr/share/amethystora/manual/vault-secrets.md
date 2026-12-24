@@ -13,7 +13,10 @@ vault ssh status` says how it is).
 - **A key set to While open** asks again after 15 minutes. A closed vault gives an empty list of keys, so a program
   moves on to its next way.
 - **A message that is not a login** (`git` signing a commit, `ssh-keygen -Y`) always asks, and says what it signs for.
-- **A forwarded agent** (`ssh -A`) always asks, names the other computer's host key, and shows no key names there.
+- **A forwarded agent** (`ssh -A`) always asks, names the other computer's host key, and shows no key names there. While
+  the screen is locked it signs nothing for the other computer, whatever the key is set to.
+- **What the Vault cannot tell**: OpenSSH before 8.9, some other SSH programs and a socket forwarded with `ssh -R` do not
+  say that they are forwarded.
 - `ssh-add -L` lists public keys only; `ssh-add` cannot add or delete anything.
 - **A Flatpak** given `--socket=ssh-auth` reaches it like any program, and the prompt names the app.
 

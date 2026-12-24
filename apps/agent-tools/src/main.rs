@@ -30,6 +30,7 @@
 //!                                                    the index, when the image is built
 //!   amethystora-agent-tools eval GOLDEN [--dir DIR] [--min RECALL]
 //!                                                    recall@3 of the golden questions, for each ranking
+//!   amethystora-agent-tools feature-map FILE         the commands the skill's map gives the agent that the tools refuse
 
 use std::io::{BufReader, Write};
 use std::path::PathBuf;
@@ -40,6 +41,7 @@ use amethystora_agent_tools::history;
 use amethystora_agent_tools::index::build::{self, Sources};
 use amethystora_agent_tools::index::{self, Index, Ranking};
 use amethystora_agent_tools::mcp;
+use amethystora_agent_tools::never;
 use amethystora_agent_tools::policy::{self, Policy};
 use amethystora_agent_tools::server::Server;
 use serde_json::{Value, json};
@@ -48,7 +50,7 @@ fn usage() -> ExitCode {
     eprintln!("usage: amethystora-agent-tools mcp | search QUERY... | read ID | state TOPIC [FILTER] | history [ID] | undo ID | policy [--json]");
     eprintln!("       amethystora-agent-tools manual-search [-k N] (-- WORDS... | --stdin --)");
     eprintln!("       amethystora-agent-tools files-index [--dir DIR] [--model DIR] | files-search [-k N] [--dir DIR] [--model DIR] (-- WORDS... | --stdin --)");
-    eprintln!("       amethystora-agent-tools index --write DIR [--root ROOT] [--sources-only] [--model DIR] | eval GOLDEN [--dir DIR] [--min R]");
+    eprintln!("       amethystora-agent-tools index --write DIR [--root ROOT] [--sources-only] [--model DIR] | eval GOLDEN [--dir DIR] [--min R] | feature-map FILE");
     ExitCode::from(64)
 }
 
@@ -188,6 +190,7 @@ fn main() -> ExitCode {
         // the account's two maps
         "agent-run" => ExitCode::from(amethystora_agent_tools::sandbox::agent_run(rest).clamp(0, 255) as u8),
         "net-shim" => ExitCode::from(amethystora_agent_tools::sandbox::net_shim(rest).clamp(0, 255) as u8),
+        "mounted" => ExitCode::from(amethystora_agent_tools::sandbox::mounted(rest).clamp(0, 255) as u8),
         "agent-plan" => ExitCode::from(amethystora_agent_tools::sandbox::agent_plan(rest, false).clamp(0, 255) as u8),
         "profile" => ExitCode::from(amethystora_agent_tools::agentcli::profile(rest).clamp(0, 255) as u8),
         "sandbox" => ExitCode::from(amethystora_agent_tools::agentcli::sandbox_cmd(rest).clamp(0, 255) as u8),
@@ -271,6 +274,22 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        "feature-map" => {
+            let Some(file) = rest.first() else { return usage() };
+            let map = match std::fs::read_to_string(file) {
+                Ok(map) => map,
+                Err(error) => {
+                    eprintln!("{file}: {error}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let (count, unmarked) = never::unmarked(&map);
+            for command in &unmarked {
+                println!("{file} gives the agent `{command}`, which the tools refuse: mark it (theirs)");
+            }
+            println!("feature-map: {count} commands, {} to mark", unmarked.len());
+            if count == 0 || !unmarked.is_empty() { ExitCode::FAILURE } else { ExitCode::SUCCESS }
         }
         "eval" => {
             let Some(golden) = rest.first() else { return usage() };

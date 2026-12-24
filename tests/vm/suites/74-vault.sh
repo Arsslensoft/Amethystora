@@ -11,7 +11,8 @@
 #      question in GNOME Shell's own dialog, left on the screen for the lab's screenshot
 #   2. the dialog's text and picture checked and answered, the ways it opens (the account's password through polkit, the TPM, no
 #      prompt, the fingerprint on a virtual reader), what closes it (the screen, a suspend, idle, the service killed, no core), what
-#      is idle (the service, an open vault), the authenticator, SSH
+#      is idle (the service, an open vault), the authenticator, SSH; and with Stay open while the screen is locked on, a question
+#      that was up when the screen locks taken back, and no signature for a forwarded agent behind the lock screen
 #   3. protected files, the machine's root and a signed PDF, a hidden vault, the sealed backup, forgetting and restoring, the
 #      network, SELinux's denials
 #   4. after a restart: closed, the files and the root still there, and everything given back
@@ -19,7 +20,7 @@
 # Not run, and said so where each would be: a FIDO2 security key (cargo holds the slot against stand-ins), the camera, a picture's QR
 # through the window's file chooser, a second account with a seat of its own, and a Kemlock Server
 # (cargo's sync tests hold it against the fake one). BackMyCodes' own app reading what this writes is done by hand when a format changes.
-# vmlab-paths: apps/vault* @sf/usr/libexec/amethystora-vault* @sf/usr/lib/systemd/system/amethystora-vault* @sf/usr/share/polkit-1/actions/org.amethystora.vault.policy @sf/usr/share/amethystora/just/vault.just @sf/usr/bin/amethystora-vault @sf/usr/lib/sysusers.d/amethystora-vault* @sf/usr/share/amethystora/vault/* @sf/usr/libexec/amethystora-backup apps/qr/*
+# vmlab-paths: apps/vault* @sf/usr/libexec/amethystora-vault* @sf/usr/lib/systemd/system/amethystora-vault* @sf/usr/share/polkit-1/actions/org.amethystora.vault.policy @sf/usr/share/amethystora/just/vault.just @sf/usr/bin/amethystora-vault @sf/usr/lib/sysusers.d/amethystora-vault* @sf/usr/share/amethystora/vault/* @sf/usr/libexec/amethystora-backup apps/qr/* @sf/usr/share/dbus-1/system.d/org.amethystora.FprintSignals.conf
 source "$(dirname "$0")/lib.sh"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -472,6 +473,56 @@ loginctl unlock-session "${SESSION}"
 sleep 2
 if is_closed; then ok "unlocking does not open it again by itself"; else not_ok "the vault was open after the unlock"; fi
 open_by_password
+# Stay open while the screen is locked (off as shipped): the lock then leaves the vault open, and takes back the question that was up
+# all the same, so that nothing of it is left over the lock screen for a touch meant to unlock (audit 2026-12-23, V-1). The question
+# is GNOME Shell's own dialog, as in 6: a plain program of the account asks for the item set to ask every time, and nobody answers
+KEPT_OUT="${HOME_DIR}/.cache/vmlab-vault-kept.out"
+kept_open() { [[ "$(sock '{"v":1,"op":"status"}')" == *'"open_when_locked":true'* ]]; }
+kept_asking() { user_systemctl is-active --quiet vmlab-vault-kept.service; }
+kept_dialog() { user_bus python3 "${WORK}/atspi.py" gnome-shell has "asks to use" >/dev/null 2>&1; }
+# What the service goes by for "the screen is locked" when something new is asked: logind's word for the session, which the shell sets
+locked_hint() { [[ "$(loginctl show-session "${SESSION}" -p LockedHint --value 2>/dev/null)" == yes ]]; }
+av 90 "${PW[@]}" -- methods open-when-locked on >/dev/null
+if kept_open && [[ -n "${ITEM:-}" ]]; then
+    rm -f "${KEPT_OUT}"
+    user_bus systemd-run --user --unit vmlab-vault-kept --collect --quiet -p "StandardOutput=file:${KEPT_OUT}" -p "StandardError=file:${KEPT_OUT}" \
+        -- /usr/bin/python3 "${WORK}/vaultsock.py" "{\"v\":1,\"op\":\"get\",\"kind\":\"password\",\"id\":\"${ITEM}\"}"
+    if [[ "${DIALOG:-no}" == yes ]]; then wait_for 30 kept_dialog; else sleep 6; fi
+    if kept_asking; then
+        loginctl lock-session "${SESSION}"
+        if wait_for 30 test -s "${KEPT_OUT}"; then
+            like "kept open behind the lock screen, a question that is up when the screen locks is answered closed" "$(cat "${KEPT_OUT}")" '"why":"closed"'
+        else
+            not_ok "the question was still waiting thirty seconds after the screen locked"
+        fi
+        unlike "...and nothing of the secret is given" "$(cat "${KEPT_OUT}" 2>/dev/null)" "${LAB_SECRET}"
+        if is_open; then ok "...and the vault stays open, as the person chose"; else not_ok "the vault closed at the lock with Stay open while the screen is locked on"; fi
+        if [[ "${DIALOG:-no}" == yes ]]; then
+            sleep 2
+            if kept_dialog; then not_ok "the Vault's question is still drawn with the screen locked"; else ok "...and no question of the Vault's is left on the screen"; fi
+        else
+            skip "whether the dialog is gone from the lock screen: GNOME Shell's dialog is not in the accessibility tree here"
+        fi
+        # A request that comes while the screen is locked puts no question at all, and is answered the same
+        if wait_for 20 locked_hint; then
+            like "...and a program that asks behind the lock screen is answered closed, with no question put" \
+                "$(sock "{\"v\":1,\"op\":\"get\",\"kind\":\"password\",\"id\":\"${ITEM}\"}")" '"why":"closed"'
+        else
+            skip "what is asked behind the lock screen: logind does not say this session is locked (LockedHint) in this VM"
+        fi
+        loginctl unlock-session "${SESSION}"
+        sleep 2
+    else
+        skip "the question did not stay up in this VM, so there was none to take back at the lock (it said: $(head -c 200 "${KEPT_OUT}" 2>/dev/null))"
+    fi
+    user_systemctl stop vmlab-vault-kept.service >/dev/null 2>&1
+    rm -f "${KEPT_OUT}"
+else
+    not_ok "Stay open while the screen is locked could not be turned on, or the item of phase 1 is not known" "$(sock '{"v":1,"op":"status"}' | head -c 300)"
+fi
+av 90 "${PW[@]}" -- methods open-when-locked off >/dev/null
+if kept_open; then not_ok "Stay open while the screen is locked could not be turned off again"; fi
+is_open || open_by_password
 # A suspend, by the kernel's own test of one, which wakes it after a few seconds (the lab's VM has no sleep a timer could end). Its
 # freezer level: logind's PrepareForSleep, which is what closes the vault, comes all the same, and no device is suspended (with the
 # devices level, the lab's virtio port gave the answer to this phase's request to the next one, on 7.3)
@@ -491,8 +542,17 @@ fi
 open_by_password
 # Idle: after the setting's minutes without use. One minute is the shortest
 av 90 "${PW[@]}" -- methods idle 1 >/dev/null
-sleep 80
-if is_closed; then ok "an open vault that nobody uses closes by itself after its minute"; else not_ok "the vault was still open eighty seconds after its last use"; fi
+# A logo is set and read with no question, and neither is a person's use (audit 2026-12-23, V-3): a program that reads one every
+# twenty seconds keeps nothing open. Nor one that sets the idle time to what it is, or gives the vault the name it has
+like "a logo is kept without a question" "$(sock '{"v":1,"op":"put","kind":"logo","id":"vmlab-logo","name":"lab.example","meta":{"picture":false},"value":{}}')" '"ok":true'
+VAULT_NAME="$(sock '{"v":1,"op":"status"}' | jq -r '.vaults[0].name // empty' 2>/dev/null)"
+for _ in 1 2 3 4; do
+    sleep 20
+    sock '{"v":1,"op":"get","kind":"logo","id":"vmlab-logo"}' >/dev/null
+    sock '{"v":1,"op":"set-idle","minutes":1}' >/dev/null
+    [[ -z "${VAULT_NAME}" ]] || sock "$(jq -cn --arg name "${VAULT_NAME}" '{v: 1, op: "rename", name: $name}')" >/dev/null
+done
+if is_closed; then ok "an open vault that nobody uses closes by itself after its minute, with a logo read, the same idle time set and the same name given every twenty seconds"; else not_ok "the vault was still open eighty seconds after its last use"; fi
 open_by_password
 av 90 "${PW[@]}" -- methods idle 15 >/dev/null
 # The service killed, however it dies: nothing of the key is left to open, and no core file is written
@@ -574,6 +634,55 @@ if [[ -n "${PUBLIC}" ]]; then
     ACCESS="$(sock '{"v":1,"op":"ssh-access"}')"
     like "SSH access lists the login, allowed by the person" "${ACCESS}" '"outcome":"allowed"'
     like "...as a login from this computer, which may be trusted" "${ACCESS}" '"trustable":true'
+    # A forwarded agent is another computer's: with the key set to never ask and the vault kept open behind the lock screen, the far
+    # side still gets no signature while the screen is locked (audit 2026-12-23, V-4). The far side is this machine's own sshd, which
+    # logs in onward with the forwarded agent, once before the lock and once behind it; nothing is asked at any point
+    KEY_ID="$(jq -r '[.events[]? | select(.key == "lab-ssh") | .id][0] // empty' <<<"${ACCESS}" 2>/dev/null)"
+    KEY_WAS="$(sock '{"v":1,"op":"list","kind":"key"}' | jq -r --arg id "${KEY_ID}" '[.items[]? | select(.id == $id) | .approval][0] // empty' 2>/dev/null)"
+    FAR_OUT="${WORK}/forwarded.out"
+    HOP="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PasswordAuthentication=no -o LogLevel=ERROR -o ConnectTimeout=20 ${TEST_USER}@127.0.0.1"
+    if [[ -n "${KEY_ID}" && -n "${KEY_WAS}" ]]; then
+        av 90 "${PW[@]}" -- item approval key "${KEY_ID}" never >/dev/null
+        av 90 "${PW[@]}" -- methods open-when-locked on >/dev/null
+        : >"${FAR_OUT}"
+        # shellcheck disable=SC2086
+        as_tester env SSH_AUTH_SOCK="${AGENT}" ssh -A ${HOP} \
+            "echo \"agent \$SSH_AUTH_SOCK\"; ssh ${HOP} true; echo \"before \$?\"; sleep 30; ssh ${HOP} true; echo \"behind \$?\"" >"${FAR_OUT}" 2>&1 </dev/null &
+        far=$!
+        wait_for 60 grep -q '^before ' "${FAR_OUT}"
+        # Only if the far side's agent is the forwarded one (sshd's socket), not this computer's own
+        if grep -q '^before 0$' "${FAR_OUT}" && grep -q '^agent /' "${FAR_OUT}" && ! grep -qxF "agent ${AGENT}" "${FAR_OUT}" && kept_open; then
+            ok "a forwarded agent logs in onward unasked while the screen is unlocked, with a key set to never ask"
+            loginctl lock-session "${SESSION}"
+            if wait_for 20 locked_hint; then
+                if wait_for 90 grep -q '^behind ' "${FAR_OUT}"; then
+                    if grep -q '^behind 0$' "${FAR_OUT}"; then
+                        not_ok "a forwarded connection was given a signature behind the lock screen, by a key that never asks"
+                    else
+                        ok "...and gets no signature behind the lock screen, though the key never asks and the vault stays open"
+                    fi
+                else
+                    not_ok "the far side did not try again behind the lock screen" "$(tail -n 4 "${FAR_OUT}")"
+                fi
+                if is_open; then ok "...and the vault is still open then"; else not_ok "the vault closed at the lock with Stay open while the screen is locked on"; fi
+            else
+                skip "a forwarded connection behind the lock screen: logind does not say this session is locked (LockedHint) in this VM"
+            fi
+            loginctl unlock-session "${SESSION}"
+            sleep 2
+        else
+            skip "a forwarded agent could not log in onward here, so there was nothing to refuse behind the lock screen (it said: $(tr '\n' ' ' <"${FAR_OUT}" | head -c 200))"
+        fi
+        kill "${far}" 2>/dev/null
+        wait "${far}" 2>/dev/null
+        rm -f "${FAR_OUT}"
+        av 90 "${PW[@]}" -- methods open-when-locked off >/dev/null
+        if kept_open; then not_ok "Stay open while the screen is locked could not be turned off again"; fi
+        av 90 "${PW[@]}" -- item approval key "${KEY_ID}" "${KEY_WAS}" >/dev/null
+    else
+        skip "the SSH key's id or setting was not found, so a forwarded connection behind the lock screen was not tried"
+    fi
+    is_open || open_by_password
     lock_it
     unlike "closing the vault forgets what asked" "$(sock '{"v":1,"op":"ssh-access"}')" '"events"'
     like "a closed vault gives an empty list" "$(as_tester env SSH_AUTH_SOCK="${AGENT}" ssh-add -L 2>&1)" "The agent has no identities"

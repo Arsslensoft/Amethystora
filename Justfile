@@ -114,7 +114,13 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
     # Image Name
     image_name=$({{ just }} image_name {{ image }} {{ tag }} {{ flavor }})
 
+    # image-versions.yml is data: a pinned digest is a sha256 digest or the build stops here, before the
+    # value reaches a registry reference, a build argument or another recipe (audit 2026-12-23, C-2)
     brew_image_sha=$(yq -r '.images[] | select(.name == "brew") | .digest' image-versions.yml)
+    if ! [[ "${brew_image_sha}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        echo "The digest pinned for brew in image-versions.yml is not a sha256 digest." >&2
+        exit 1
+    fi
 
     # Base Image
     base_image_name="silverblue"
@@ -142,6 +148,10 @@ build $image="amethystora" $tag="latest" $flavor="main" rechunk="0" ghcr="0" pip
     if [[ -z "${base_image_sha}" || "${base_image_sha}" == "null" ]]; then
         echo "No digest pinned for ${base_image_entry} in image-versions.yml." >&2
         echo "Add an entry for Fedora ${fedora_version} before building." >&2
+        exit 1
+    fi
+    if ! [[ "${base_image_sha}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+        echo "The digest pinned for ${base_image_entry} in image-versions.yml is not a sha256 digest." >&2
         exit 1
     fi
 
@@ -647,9 +657,12 @@ changelogs $branch="stable" $handwritten="":
 
 # Verify Container with Cosign
 [group('Utility')]
-verify-container container="" registry="ghcr.io/ublue-os" key="keys/ublue-os-cosign.pub":
+verify-container $container="" $registry="ghcr.io/ublue-os" $key="keys/ublue-os-cosign.pub":
     #!/usr/bin/bash
     set -eou pipefail
+
+    # The arguments come from the environment, never written into this script: what names an image is
+    # read from image-versions.yml and from a registry's answer, and stays a name
 
     # cosign checks everything else, so it comes from a pinned release (CI: sigstore/cosign-installer),
     # never from a container image that would have to be trusted to check itself
@@ -659,11 +672,8 @@ verify-container container="" registry="ghcr.io/ublue-os" key="keys/ublue-os-cos
     fi
 
     # Universal Blue's public key, kept in the repository (keys/): ublue-os/main and ublue-os/brew
-    # publish the same one
-    key="{{ key }}"
-
-    # Verify Container using cosign public key
-    if ! cosign verify --key "${key}" "{{ registry }}"/"{{ container }}" >/dev/null; then
+    # publish the same one. Verify Container using cosign public key
+    if ! cosign verify --key "${key}" "${registry}/${container}" >/dev/null; then
         echo "NOTICE: Verification failed. Please ensure your public key is correct."
         exit 1
     fi

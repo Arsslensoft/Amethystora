@@ -28,6 +28,8 @@
 #   amethystora-duress action password FILE  FILE (or - for standard input, which `ame security duress` uses so
 #                                            that what the person was shown is what is kept) becomes the
 #                                            action (root)
+#   amethystora-duress readable              whether the action on standard input can be shown as it is: nothing in
+#                                            it that could hide a part of it on a terminal (exit 0 or 1)
 #   amethystora-duress check [password]      what no longer holds, a line each: action-missing,
 #                                            action-changed, service-stopped, folder-open; exit 1 when
 #                                            anything (root)
@@ -62,6 +64,16 @@ die() {
 need_root() {
     [[ ${EUID} -eq 0 ]] || die "this needs root: sudo ${0##*/} $*"
 }
+
+# Whether nothing in an action (on standard input, or FILE) could hide a part of it on the terminal that shows it before
+# it is kept: no control character but newline and tab (a carriage return or an escape sequence rewrites what is on the
+# screen), no C1 one, none of the marks that turn text round. Only grep finding nothing (1) is a yes
+readable() {
+    local found=0
+    LC_ALL=C grep -qaP '[\x00-\x08\x0b-\x1f\x7f]|\xc2[\x80-\x9f]|\xe2\x80[\x8e\x8f\xaa-\xae]|\xe2\x81[\xa6-\xa9]|\xd8\x9c' "$@" || found=$?
+    [[ ${found} -eq 1 ]]
+}
+UNREADABLE="the action holds a control character (a carriage return or an escape sequence, say) or a mark that turns text round, which could hide part of it on a terminal, so it is not kept"
 
 # Written beside the file and moved over it, root's and readable by nobody else
 write() {
@@ -191,9 +203,14 @@ case "${1:-}" in
         prepare
         new="$(mktemp "${DIR}/.new.XXXXXX")"
         if [[ "$3" == - ]]; then cat >"${new}"; else cat -- "$3" >"${new}"; fi
+        # Held here, the one way every caller's action comes: what is kept is what a terminal shows
+        readable "${new}" || { rm -f "${new}"; die "${UNREADABLE}"; }
         chmod 0700 "${new}"
         mv -f "${new}" "${DIR}/action-${source}"
         { sums_without "${DIR}/action-${source}"; sha256sum "${DIR}/action-${source}"; } | write "${DIR}/sums"
+        ;;
+    readable)
+        readable || die "${UNREADABLE}"
         ;;
     check)
         need_root "$@"
