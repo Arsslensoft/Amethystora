@@ -145,6 +145,8 @@ else
 fi
 real="$(ip -n "${NS}" -br link show lan0 | awk '{ print $3 }')"
 nft list table arp amethystora-guard >/dev/null 2>&1 && ok "the pin's filters are loaded" || not_ok "no arp table"
+# It is started again for the pin, which takes a moment
+wait_for 20 systemctl is-active --quiet amethystora-net-hold.service
 same "the service that keeps it runs" "$(systemctl is-active amethystora-net-hold.service)" active
 ip -n "${NS}" link set lan0 address 02:66:66:66:66:66
 ip netns exec "${NS}" arping -U -c 2 -I lan0 "${ROUTER}" >/dev/null 2>&1

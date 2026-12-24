@@ -1,0 +1,5 @@
+; systemd-resolved asks each socket in /run/systemd/resolve.hook/ about a name before it sends anything, and the hold of
+; lookalike names (amethystora-lookalike-hold.service) answers there. Fedora's policy lets resolved connect to systemd's own
+; services alone, not to one that runs as unconfined_service_t, as the image's do. Without this resolved is refused, says so in
+; its own log and in no audit record (the rule is a dontaudit one), and passes every lookup: the hold would hold nothing.
+(allow systemd_resolved_t unconfined_service_t (unix_stream_socket (connectto)))

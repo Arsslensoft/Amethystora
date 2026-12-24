@@ -258,6 +258,10 @@ grep -qx "type_transition sshd_session_t user_home_dir_t:file auth_home_t;" /tmp
 semodule -i /usr/share/selinux/packages/amethystora-clamd.cil
 POLICY="$(echo /etc/selinux/targeted/policy/policy.*)"
 [[ -n "$(sesearch -A -s antivirus_t -t pidfs_t -c filesystem -p getattr "${POLICY}")" ]]
+# resolved asks the hold of lookalike names, whose service runs unconfined, before it sends a lookup (amethystora-resolve-hook.cil)
+semodule -i /usr/share/selinux/packages/amethystora-resolve-hook.cil
+POLICY="$(echo /etc/selinux/targeted/policy/policy.*)"
+[[ -n "$(sesearch -A -s systemd_resolved_t -t unconfined_service_t -c unix_stream_socket -p connectto "${POLICY}")" ]]
 rm /tmp/transitions
 # ...which are the domains the two programs run in
 [[ "$(matchpathcon -n /usr/bin/login)" == *:login_exec_t:* ]]
