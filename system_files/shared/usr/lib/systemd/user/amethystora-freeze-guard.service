@@ -1,0 +1,42 @@
+[Unit]
+Description=Amethystora freeze guard, which keeps the desktop answering under a heavy load
+Documentation=file:///usr/share/amethystora/manual/common-problems.md
+# Enabled for every account (17-cleanup.sh); `ame system freeze-guard off` masks it for the account that asks
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionUser=!@system
+# Started again however often it was killed, a little more slowly each time: what kills it is a computer short of memory
+StartLimitIntervalSec=0
+
+# As the account, on its own programs' control groups (systemd gave them to it): never root, no network
+[Service]
+# Not at the login screen, nor in GNOME's first-run setup (as amethystora-user-setup.service)
+ExecCondition=/usr/bin/sh -c 'case %u in gnome-initial-setup|gnome-initial-setup-*|gdm|gdm-greeter|gdm-greeter-*) exit 1;; esac'
+ExecStart=/usr/libexec/amethystora-freeze-guard
+# Resumes what it had paused, whatever ended it
+ExecStopPost=/usr/libexec/amethystora-freeze-guard thaw
+# Always: GLib ends a program cleanly when it loses the bus
+Restart=always
+RestartPreventExitStatus=78
+RestartSec=1
+RestartSteps=6
+RestartMaxDelaySec=10
+# Nothing from the disk that is not needed: gvfs would be loaded for the file monitor
+Environment=GIO_USE_VFS=local
+# Beside GNOME Shell, in the slice whose memory is kept (uresourced), with a little of it for itself alone: it has to run when
+# nothing else can. 100 is the lowest an account may ask for; an app has 200
+Slice=session.slice
+MemoryMin=16M
+OOMScoreAdjust=100
+TasksMax=16
+# No namespace settings: in a user's manager they need a user namespace, in which the control groups are not the account's
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

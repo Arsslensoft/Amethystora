@@ -140,3 +140,7 @@ give my agent a token from the vault for one project	manual/agent-sandbox#a-secr
 should the agent in the container share my memory	manual/agent-container#your-account-and-its-memory|knowledge/agent#an-agent-held-to-its-project
 limit how much memory the agent container can use	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
 stop the agent from reaching my home network	manual/agent-container*|manual/agent-sandbox*|knowledge/agent#an-agent-held-to-its-project
+my computer freezes completely when it is busy, how do I unfreeze it	manual/common-problems#the-computer-freezes*|playbook/slow-machine#*
+an app stands still and a notification says it is paused	knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|manual/common-problems#the-computer-freezes*|playbook/slow-machine#*|playbook/app-wont-start#*
+which SysRq keys restart a frozen computer	knowledge/by-design#only-some-sysrq-keys-work|manual/common-problems#when-not-even-the-rescue-key-answers|manual/common-problems#the-computer-freezes*
+pause or resume a program that takes all of the memory	ame/system/freeze-guard|control/freeze-guard|manual/common-problems#the-computer-freezes*|knowledge/by-design#an-app-is-paused-when-the-memory-runs-out|playbook/slow-machine#*

@@ -8,6 +8,8 @@
 /// Commands of `ame security` the agent may hand over: those that read, and those that turn protection on.
 /// Anything that loosens it or sends something away is the user's to run.
 const SECURITY_READS: &[&str] = &["status", "events", "apps", "connections", "addresses", "audit", "home-networks", "sends"];
+/// Why the freeze guard's key is not the agent's, by its command and by its signal
+const RESCUE_KEY: &str = "the rescue key pauses an app, then force quits it, and may end the session: the user presses it";
 /// Switches whose `on` tightens what the image enforces or adds a watch
 const SECURITY_ON: &[&str] = &[
     "app-sandbox", "audit-locked", "block-automount", "block-bluetooth", "block-user-extensions", "block-webcam",
@@ -241,6 +243,17 @@ pub fn refusal(argv: &[String]) -> Option<String> {
     // Lab devices' helper: giving the seat the probes, adapters and analysers is the person's; the root helper would otherwise run it
     if program == "amethystora-lab-devices" && !matches!(argv.get(1).map(String::as_str), Some("list" | "status" | "what")) {
         return Some("giving the person at the machine access to debug probes, serial adapters and analysers loosens a protection: the user turns it on".into());
+    }
+    // The freeze guard takes a signal for a press of the rescue key (`ame system freeze-guard now`, below): not by its name, a part
+    // of it or a pattern. Its number says nothing of whose it is, so `kill PID` is left to the person who is asked
+    if matches!(program, "pkill" | "killall") || (program == "systemctl" && argv.iter().any(|arg| arg == "kill")) {
+        let names_it = |arg: &String| {
+            let part = arg.trim_end_matches(".service").trim_matches('*');
+            !arg.starts_with('-') && (part.contains("freeze-guard") || part.contains("amethystora-fre") || "amethystora-freeze-guard".contains(part))
+        };
+        if argv[1..].iter().any(names_it) {
+            return Some(RESCUE_KEY.into());
+        }
     }
     if program == "amethystora-raid" && argv.get(1).map(String::as_str) != Some("status") {
         return Some("pools of disks are made, changed and erased only by the user, in a terminal".into());
@@ -647,6 +660,8 @@ fn ame_refusal(args: &[String]) -> Option<String> {
             Some("the agent's own shortcuts are the user's to change".into())
         }
         ["system", "move" | "bring-over" | "move-in", ..] => Some("moving a person's folders between computers is the user's, with their eyes on both screens".into()),
+        // The rescue key: it may force quit an app with what is not saved in it, and end the session
+        ["system", "freeze-guard", "now", ..] => Some(RESCUE_KEY.into()),
         // Seat access to debug probes, serial adapters and logic analysers loosens what the image keeps root's: only reading which are plugged in
         ["system", "lab-devices", rest @ ..] if rest.first() != Some(&"list") => {
             Some("giving the person at the machine access to debug probes, serial adapters and analysers loosens a protection: the user turns it on".into())
@@ -882,6 +897,13 @@ mod tests {
             "ame security settings pull-key off",
             "ame security settings pull-key lock",
             "/usr/libexec/amethystora-pull-key apply",
+            "ame system freeze-guard now",
+            "ame system::freeze-guard now",
+            "systemctl --user kill --signal=USR1 amethystora-freeze-guard.service",
+            "pkill -USR1 amethystora-fre",
+            "pkill -USR1 -f freeze-guard",
+            "killall -USR1 amethystora",
+            "systemctl --user kill amethystora-f*",
             "ame system lab-devices on",
             "/usr/libexec/amethystora-lab-devices on",
             "amethystora-lab-devices off",
@@ -1154,6 +1176,11 @@ mod tests {
             "ame security walk-away on",
             "ame security pull-key lock",
             "ame security pull-key poweroff",
+            "ame system freeze-guard",
+            "ame system freeze-guard status",
+            "systemctl --user status amethystora-freeze-guard.service",
+            "systemctl --user kill firefox.service",
+            "pkill firefox",
             "ame system lab-devices list",
             "/usr/libexec/amethystora-lab-devices status",
             "amethystora-lab-devices list",

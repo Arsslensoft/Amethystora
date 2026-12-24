@@ -592,6 +592,65 @@ disk-warning STATE="status":
             ;;
     esac
 
+# The freeze guard (amethystora-freeze-guard.service, the account's own): what pauses the program that takes all of the memory
+# before the desktop stops answering. now does what the rescue key does (Ctrl+Alt+Shift+Esc), for a computer reached over
+# SSH, and resume lets everything it paused go on
+[positional-arguments]
+freeze-guard ACTION="status":
+    #!/usr/bin/bash
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    source gettext.sh
+    UNIT=amethystora-freeze-guard.service
+    LIST="${XDG_RUNTIME_DIR:-/run/user/${UID}}/amethystora/freeze-guard"
+    running() {
+        systemctl --user is-active --quiet "${UNIT}" && return
+        echo "$(gettext "The freeze guard is off. To turn it on: ame system freeze-guard on")"
+        exit 1
+    }
+    paused() {
+        if [[ -s "${LIST}" ]]; then
+            echo "$(gettext "Paused now:")"
+            sed 's/^/  /' "${LIST}"
+        else
+            echo "$(gettext "Nothing is paused.")"
+        fi
+    }
+    case "${1:-status}" in
+        status)
+            running
+            echo "$(gettext "The freeze guard is on.")"
+            paused
+            ;;
+        on)
+            systemctl --user unmask --quiet "${UNIT}"
+            systemctl --user reset-failed "${UNIT}" 2>/dev/null || true
+            systemctl --user start "${UNIT}"
+            echo "$(gettext "When a program takes all of the memory, it is paused before the desktop stops answering, and a notification asks what to do with it.")"
+            ;;
+        off)
+            systemctl --user mask --now --quiet "${UNIT}"
+            echo "$(gettext "Nothing is paused any more, and Ctrl+Alt+Shift+Esc does nothing.")"
+            ;;
+        now)
+            running
+            systemctl --user kill --kill-whom=main --signal=USR1 "${UNIT}"
+            # A second or two to look at the programs, and five for a desktop that hangs to answer
+            sleep 8
+            paused
+            echo "$(gettext "Once more within half a minute force quits the paused program that keeps the memory. If the desktop hangs, it ends the session.")"
+            ;;
+        resume)
+            running
+            systemctl --user kill --kill-whom=main --signal=USR2 "${UNIT}"
+            echo "$(gettext "What was paused goes on.")"
+            ;;
+        *)
+            echo "usage: ame system freeze-guard on|off|status|now|resume"
+            exit 64
+            ;;
+    esac
+
 # Which devices may wake the computer: list (the ones kept from it, by ID), off ID, on ID. An ID is what the notice about
 # a night's battery acts on, usb:VVVV:PPPP or pci:VVVV:DDDD: lsusb and lspci print the two numbers
 [positional-arguments]

@@ -85,6 +85,8 @@ cargo build --release --locked -p amethystora-clipboard-seal
 cargo build --release --locked -p amethystora-connect
 # Move to this computer: the two ends of a move over the home network (no GTK)
 cargo build --release --locked -p amethystora-move
+# The freeze guard (no GTK): it pauses the program that takes all of the memory, and answers the rescue key
+cargo build --release --locked -p amethystora-freeze-guard
 # The plugin system (plans/done/PLAN-plugins.md): the host that runs plugins in a sandbox, the root helper that is the only writer of
 # their store, and the sandbox's seccomp filter, written by a small C program with libseccomp (the version the image has)
 cargo build --release --locked -p amethystora-plugin-host
@@ -113,7 +115,7 @@ ldd "${CARGO_TARGET_DIR}/release/libamethystora_glass.so" | grep -q "libmutter-c
 mkdir -p /out/licenses
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-apps" /out/amethystora-apps
 install -Dpm0755 "${CARGO_TARGET_DIR}/release/amethystora-sensor" /out/amethystora-sensor
-for program in amethystora-agent-tools amethystora-agent-root amethystora-clipboard-seal amethystora-connect amethystora-move amethystora-plugin-host amethystora-plugin-root \
+for program in amethystora-agent-tools amethystora-agent-root amethystora-clipboard-seal amethystora-connect amethystora-freeze-guard amethystora-move amethystora-plugin-host amethystora-plugin-root \
     amethystora-vault-service amethystora-vault-cli amethystora-vault-work amethystora-vault-net \
     git-credential-amethystora docker-credential-amethystora; do
     install -Dpm0755 "${CARGO_TARGET_DIR}/release/${program}" "/out/${program}"
@@ -136,14 +138,14 @@ ldd "${CARGO_TARGET_DIR}/release/amethystora-sensor" | grep -q 'libbpf\.so\.1' |
 # Every crate built into the program (its normal dependencies: build tools and test-only crates are not in
 # it), with its licence, and the licence and notice files it ships: most are MIT or Apache-2.0, whose
 # terms ask for their notices to travel with the program
-cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-move -p amethystora-plugin-host \
+cargo tree --locked -p amethystora-apps -p amethystora-sensor -p amethystora-agent-tools -p amethystora-clipboard-seal -p amethystora-connect -p amethystora-freeze-guard -p amethystora-move -p amethystora-plugin-host \
     -p amethystora-vault-service -p amethystora-vault-pkcs11 -p amethystora-vault-net -p amethystora-glass -p amethystora-pam-any -e normal --prefix none --format '{p}' |
     sed -n 's/^\([^ ]*\) v\([^ ]*\)\( (\*)\)\{0,1\}$/\1\t\2/p' | sort -u >/tmp/built.tsv
 cargo metadata --locked --format-version 1 >/tmp/metadata.json
 jq -r '.packages[] | select(.source != null)
     | [.name, .version, (.license // "see its licence file"), (.repository // ""), (.manifest_path | sub("/Cargo.toml$"; ""))]
     | @tsv' /tmp/metadata.json | sort -u >/tmp/packages.tsv
-printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the move, the plugin host, the Vault, the glass and the polkit PAM module: name, version, licence, source\n' \
+printf '# The Rust crates built into the Amethystora apps, amethystora-sensor, the agent tools, the clipboard seal, the phone link, the freeze guard, the move, the plugin host, the Vault, the glass and the polkit PAM module: name, version, licence, source\n' \
     >/out/licenses/CRATES
 missing=()
 while IFS=$'\t' read -r name version licence repository folder; do

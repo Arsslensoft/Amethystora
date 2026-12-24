@@ -114,6 +114,12 @@ fn memory() -> String {
     )
 }
 
+/// What the freeze guard paused: it stands still, and answers nobody, until it is resumed
+fn paused(list: &str) -> Option<String> {
+    let units: Vec<String> = list.lines().map(|unit| text::field(unit, 120)).collect();
+    (!units.is_empty()).then(|| format!("Problem: paused by the freeze guard, so not answering: {} (read playbook/slow-machine)", units.join(", ")))
+}
+
 fn secure_boot() -> String {
     let path = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
     match std::fs::read(path) {
@@ -189,6 +195,8 @@ pub fn overview(cache: &Cache) -> String {
     ));
     out.push(format!("Disk: {}", df(cache, &["/", "/var", "/var/home"]).join("; ")));
     out.push(memory());
+    let runtime = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default());
+    out.extend(paused(&std::fs::read_to_string(runtime.join("amethystora/freeze-guard")).unwrap_or_default()));
     out.push(secure_boot());
     out.push(gpus());
     let policy = Policy::current();
@@ -677,6 +685,12 @@ mod tests {
         assert_eq!(said, "/home/a/code: container; uses the profile work with its memory shared; internet, not the local network; limits memory=4G cpus=none; \
             image the system's own; allowed the secret GITHUB_TOKEN (from the Vault, asked at each start); allowed port=5173");
         assert_eq!(sandbox_rule("/x", &serde_json::json!({"mode": "closed", "network": "list"})), "/x: closed; network held to a list of hosts");
+    }
+
+    #[test]
+    fn says_what_is_paused_and_nothing_otherwise() {
+        assert_eq!(paused(""), None);
+        assert!(paused("app.slice/app-gnome-firefox-1.scope\n").unwrap().contains("app-gnome-firefox-1.scope"));
     }
 
     #[test]
