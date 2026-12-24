@@ -221,7 +221,7 @@ fi
 in_session "ame desktop keyboard per-window on" >/dev/null 2>&1
 same "7 each window keeps its layout" "$(gs get "${INPUT}" per-window)" "true"
 STATES="$(user_bus /usr/libexec/amethystora-control-list --json 2>/dev/null | jq -r '[.items[] | select(.page == "keyboard" and .kind != "keybindings") | "\(.id)=\(.state)"] | join(" ")')"
-same "7 Control says each as set" "${STATES}" "keyboard-preset=off keyboard-caps=normal keyboard-compose=off keyboard-super=overview keyboard-middle-paste=off keyboard-numlock=on keyboard-repeat-delay=400 keyboard-per-window=on keyboard-accents=off"
+same "7 Control says each as set" "${STATES}" "keyboard-preset=off keyboard-caps=normal keyboard-compose=off keyboard-super=overview keyboard-letters=on keyboard-look-up=on keyboard-middle-paste=off keyboard-numlock=on keyboard-repeat-delay=400 keyboard-per-window=on keyboard-accents=off"
 for key in remember-numlock-state numlock-state delay; do gs reset "${KEYBOARD}" "${key}"; done
 gs reset "${INPUT}" per-window
 gs reset "${INPUT}" xkb-options
@@ -354,7 +354,8 @@ press esc
 in_session "ame desktop keyboard super overview" >/dev/null 2>&1
 in_session "ame desktop keyboard preset off" >/dev/null 2>&1
 same "13 off puts the options back" "$(gs get "${INPUT}" xkb-options)" "@as []"
-check "13 ...and takes the terminal's lines away" test ! -e "${KITTY_CONF}"
+# The file itself stays, with the comment alone (kitty includes it); a word of its own there is not the preset's to take
+same "13 ...and takes the terminal's lines away" "$(grep -c 'copy_or_interrupt\|paste_from_clipboard' "${KITTY_CONF}" 2>/dev/null)" "0"
 
 # --- 14: a letter for every app (R9-07) -------------------------------------------------------------------------------
 same "14 Super+; is the leader, as the image ships it" "$(gs get "${KEYS}" leader)" "['<Super>semicolon']"
@@ -395,6 +396,7 @@ wait_for 30 keys_ready
 # --- 12: the setup file -----------------------------------------------------------------------------------------------
 gs set "${INPUT}" xkb-options "\"['caps:escape']\""
 in_session "ame desktop keyboard repeat-delay 350" >/dev/null 2>&1
+in_session "ame desktop keyboard super search" >/dev/null 2>&1
 saved="$(in_session "ame setup save -" 2>/dev/null)"
 same "12 the setup file keeps the keyboard" "$(jq -c '[.settings.input, .settings.keyboard, .settings.keys]' <<<"${saved}")" \
     '[{"xkb-options":["caps:escape"]},{"delay":350},{"super-alone":"search"}]'
