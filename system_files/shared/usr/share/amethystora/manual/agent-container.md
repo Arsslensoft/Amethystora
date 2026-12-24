@@ -141,11 +141,11 @@ uncompressed.
 
 While its network is on `list`, you are told when something is refused, once for each site:
 
-- **Allow until it ends** lets the site through for this start.
-- **Always allow here** adds it to the folder's rule, as `allow FOLDER network=HOST` does.
-- **Don't ask again** keeps it blocked, and quiet. `ame agent sandbox disallow FOLDER quiet=HOST` asks again.
+- **Allow for now** lets the site through until this agent ends.
+- **Always allow** adds it to the folder's rule, as `allow FOLDER network=HOST` does.
+- **Stop asking** keeps it blocked, and quiet. `ame agent sandbox disallow FOLDER quiet=HOST` asks again.
 
-Closing the notification allows nothing. What you allow holds at once, with no new start, and so does what you take away. The agent chooses what it
+Closing the notification allows nothing, and it goes away when the agent ends. What you allow holds at once, with no new start, and so does what you take away. The agent chooses what it
 asks for, so read the name of the site: `githib.com` is not GitHub.
 
 ```bash

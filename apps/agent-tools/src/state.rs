@@ -718,6 +718,10 @@ mod tests {
         assert_eq!(said, "/home/a/code: container; uses the profile work with its memory shared; internet, not the local network; limits memory=4G cpus=none; \
             image the system's own; allowed the secret GITHUB_TOKEN (from the Vault, asked at each start); allowed port=5173");
         assert_eq!(sandbox_rule("/x", &serde_json::json!({"mode": "closed", "network": "list"})), "/x: closed; network held to a list of hosts");
+        let rule = serde_json::json!({"mode": "container", "network": "list", "allow": ["token=GH_TOKEN=me@home private@api.github.com,github.com", "network=github.com,read"]});
+        let said = sandbox_rule("/x", &rule);
+        assert!(said.contains("allowed the token GH_TOKEN for api.github.com,github.com (the agent has a placeholder, never the token); allowed network=github.com,read"), "{said}");
+        assert!(!said.contains("private"), "{said}");
     }
 
     #[test]

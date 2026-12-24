@@ -204,7 +204,7 @@ cd ~/vmlab-code/site && exec ${TOOLS} agent-run --agent claude --sandbox open --
 EOF
 sleep 4
 runner="$(cd "/run/user/$(id -u "${TEST_USER}")/amethystora/agent-sessions" 2>/dev/null && for f in [0-9]*; do
-    jq -e '.sandboxed == "open" and .agent == "claude"' "${f}" >/dev/null 2>&1 && echo "${f}"; done | head -n 1)"
+    [[ -d "/proc/${f}" ]] && jq -e '.sandboxed == "open" and .agent == "claude"' "${f}" >/dev/null 2>&1 && echo "${f}"; done | head -n 1)"
 if [[ -n "${runner}" ]]; then
     ok "a sandbox's runner names its session: agent, profile and sandboxed"
     if as_account "${TOOLS}" profile running | grep -q 'Claude Code · sandboxed'; then
@@ -576,7 +576,7 @@ mkdir -p ~/vmlab-code/site
 cd ~/vmlab-code/site || exit 1
 # Only what this makes is taken away again
 made=""
-for folder in .gemini .copilot .cache/opencode .local/share/opencode .local/state/opencode .config/opencode .claude/local; do
+for folder in .gemini .copilot .copilot/pkg .cache/opencode .local/share/opencode .local/state/opencode .config/opencode .claude/local; do
     test -e ~/"${folder}" || made="${made} ${folder}"
 done
 place() {

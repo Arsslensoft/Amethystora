@@ -82,8 +82,8 @@ sudo, no session bus and no keyring inside. The person turns it on for a folder,
   a token made for the project, with few rights, is the one to give. The agent never asks the Vault itself.
 - **Closer than a list, in a container held to one:** `network=HOST,read` (fetched and read, never changed), `network=HOST,by=PROGRAM` (that program alone), and
   `token=[VARIABLE=]NAME[@HOST]`: the agent has a placeholder, and the Vault's token goes into its requests to those sites alone, outside the container.
-  Prefer it to `secret=`. In any other sandbox such a rule starts nothing. A refused site raises a notification with **Allow until it ends** and
-  **Always allow here**, which hold at once.
+  Prefer it to `secret=`. In any other sandbox such a rule starts nothing. A refused site raises a notification with **Allow for now** and
+  **Always allow**, which hold at once.
 - `state` `agent-sandbox` (filter: a folder) says what is set for each folder and which volumes there are.
 - It is not a virtual machine, does not make what you wrote safe to run (a changed build script runs as the person when they run it), and
   does not hide the project's own `.env`. Codex must have run once outside a sandbox; Copilot CLI needs its token in `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.

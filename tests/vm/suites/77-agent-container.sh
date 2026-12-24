@@ -516,7 +516,7 @@ allow network=github.com,read
 for word in network=lab-read.example.com network=lab-one.example.com network=lab-new.example.com network=github.com token=LAB_TOKEN quiet=lab-quiet.example.com; do
     "${TOOLS}" sandbox disallow "${SITE}" "${word}" >/dev/null
 done
-rule | grep -cE 'lab-|github|LAB_' | sed 's/^/rules-left=/'
+rule | grep -cE '[="]lab-|github|LAB_' | sed 's/^/rules-left=/'
 "${TOOLS}" sandbox network "${SITE}" open >/dev/null
 EOF
 )"

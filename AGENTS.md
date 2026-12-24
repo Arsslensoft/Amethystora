@@ -660,6 +660,17 @@ link since is refused where the rule is read (`Permission::stored`), with the tw
   that file's hash. The agent is told all this by the MCP `state` topic `agent-sandbox` and `references/sandbox.md` of its skill, which is mounted in every container.
   **Secrets** (`secret=[VARIABLE=]NAME`, `secrets.rs`) are for every mode: taken by the Vault's own command at each start, never kept in a rule, a log or
   `sandbox show`, and never given to `sandbox run`. `test-agent-sandbox.sh` holds the options, `tests/vm/suites/77-agent-container.sh` runs it under SELinux.
+  **Closer than a list** (`guard.rs`, `opened.rs`, `caller.rs`): the runner's proxy is given a guard (`Proxy::guarded`), which is asked for every
+  connection and told of every refusal. `network=HOST,read` and `token=[VARIABLE=]NAME[@HOST]` have the proxy open that site: it answers with a
+  certificate of the launch's own authority, whose key never leaves the runner, and the container alone trusts it (`/run/amethystora-trust.pem`, by the
+  variables in `TRUST_VARIABLES`). The person's machine is never told to trust it. Keep these in `opened.rs`: one reading of a request and no other (a head
+  that could be read in two ways is refused, never put right); the real site's certificate checked by the system's authorities; a token put only in a
+  header that carries one, where the placeholder is the whole value, and only for the exact hosts the person named; `Accept-Encoding: identity` with it, so that
+  an answer that sends it back is seen and cut; no upgrade to another protocol. A rule by program believes `caller.rs`, which looks from outside the container, and
+  only at a program the agent's account could not have written: that is why the other two modes, whose forwarder is inside, name no program and start
+  nothing with such a rule (`guard::needs`). The folder's rule is read again while the agent runs, so an allowance holds at once; a rule that cannot be read
+  changes nothing. The question is `notify-send --wait`, at most 3 open and 12 a launch, with names cut to plain characters, since the agent chooses them.
+  The same suite runs it against sites of the lab's own; `opened_tests.rs` holds the reading of requests: a new header or method goes there first.
 
 **The closed run** (`/usr/libexec/amethystora-closed-run`, developer image; manual `untrusted-code.md`): a program nobody trusts, held.
 It is the agent sandbox's Closed recipe (`apps/agent-tools/src/closed_run.rs`, a child module of `sandbox.rs`) with `--net

@@ -16,6 +16,7 @@ use std::io::Read;
 use std::net::TcpStream;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -249,6 +250,8 @@ struct Times {
 /// A launch's questions on the screen at once, and in all: past them a refusal is in the list alone
 const ASKED_AT_ONCE: usize = 3;
 const ASKED_IN_ALL: usize = 12;
+/// In the count's place once the launch has ended: nothing is asked any more
+const ENDED: usize = usize::MAX;
 const MAX_BLOCKED: usize = 200;
 /// How long the folder's rule is believed before it is read again
 const KEPT: Duration = Duration::from_millis(800);
@@ -426,16 +429,32 @@ impl Keeper {
         let kept = why == Why::List && rule_now(&self.dir, &self.home).is_some();
         let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
         let mut command = Command::new("/usr/bin/notify-send");
-        command.args(["--app-name=Amethystora", "--icon=amethystora-security-status", "--wait", "--action=once=Allow until it ends"]);
+        command.args(["--app-name=Amethystora", "--icon=amethystora-security-status", "--wait", "--action=once=Allow for now"]);
         if kept {
-            command.args(["--action=always=Always allow here", "--action=quiet=Don't ask again"]);
+            command.args(["--action=always=Always allow", "--action=quiet=Stop asking"]);
         }
         command.args(["--", &title, &escape(&body)]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        // Ctrl+C in the agent's terminal is not for it, and an interrupt that comes before it is ready for one does not end it
+        // with its notice left on the screen: it hears the next one (end)
+        command.process_group(0);
+        unsafe {
+            command.pre_exec(|| {
+                libc::signal(libc::SIGINT, libc::SIG_IGN);
+                Ok(())
+            })
+        };
         let (keeper, host, by) = (self.clone(), host.to_string(), (why != Why::List && !asker.is_empty()).then(|| asker.to_string()));
         let _ = std::thread::Builder::new().spawn(move || {
-            let Ok(child) = command.spawn() else { return };
+            let child = {
+                let mut asked = keeper.asked.lock().unwrap();
+                if asked.0 == ENDED {
+                    return;
+                }
+                let Ok(child) = command.spawn() else { return };
+                asked.1.push(child.id());
+                child
+            };
             let number = child.id();
-            keeper.asked.lock().unwrap().1.push(number);
             let said = child.wait_with_output().map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default();
             keeper.asked.lock().unwrap().1.retain(|other| *other != number);
             keeper.answered(&said, &host, by);
@@ -461,16 +480,25 @@ impl Keeper {
 
     /// The end of the launch: no question stays that nobody would hear the answer of, and what was refused is said
     pub fn end(&self) -> Vec<String> {
-        {
-            let mut asked = self.asked.lock().unwrap();
-            asked.0 = ASKED_IN_ALL;
-            for number in asked.1.drain(..) {
-                unsafe { libc::kill(number as i32, libc::SIGTERM) };
+        self.asked.lock().unwrap().0 = ENDED;
+        // An interrupt is the one signal at which notify-send takes its notice off the screen, whose buttons would do nothing now.
+        // Said until each is gone, and off the list, for two seconds; then they are ended with their notices
+        for turn in 0..60 {
+            {
+                let asked = self.asked.lock().unwrap();
+                if asked.1.is_empty() {
+                    break;
+                }
+                let signal = if turn < 40 { libc::SIGINT } else { libc::SIGTERM };
+                asked.1.iter().for_each(|number| unsafe {
+                    libc::kill(*number as i32, signal);
+                });
             }
+            std::thread::sleep(Duration::from_millis(50));
         }
         let blocked = self.blocked.lock().unwrap();
         self.write_last(&blocked);
-        summary(&blocked, &self.dir)
+        summary(&blocked, &self.dir, &|host| self.said(host, &Caller::default()) != Say::Unlisted)
     }
 
     fn write_last(&self, blocked: &BTreeMap<(String, Why), Times>) {
@@ -492,8 +520,8 @@ impl Keeper {
     }
 }
 
-/// What is said of the refusals when an agent ends
-fn summary(blocked: &BTreeMap<(String, Why), Times>, dir: &Path) -> Vec<String> {
+/// What is said of the refusals when an agent ends. A site the person ALLOWED since is no news to them
+fn summary(blocked: &BTreeMap<(String, Why), Times>, dir: &Path, allowed: &dyn Fn(&str) -> bool) -> Vec<String> {
     let mut lines = Vec::new();
     let one = |host: &str, times: &Times| {
         let port = if times.port == 443 { String::new() } else { format!(":{}", times.port) };
@@ -507,7 +535,7 @@ fn summary(blocked: &BTreeMap<(String, Why), Times>, dir: &Path) -> Vec<String> 
         (Why::Distrust, "Programs could not use sites the sandbox opens, since they do not take its certificate: "),
         (Why::Shown, "Sites sent the token itself back, which was cut: "),
     ] {
-        let mut rows: Vec<(&String, &Times)> = blocked.iter().filter(|((_, own), _)| *own == why).map(|((host, _), times)| (host, times)).collect();
+        let mut rows: Vec<(&String, &Times)> = blocked.iter().filter(|((host, own), _)| *own == why && !(why == Why::List && allowed(host))).map(|((host, _), times)| (host, times)).collect();
         if rows.is_empty() {
             continue;
         }

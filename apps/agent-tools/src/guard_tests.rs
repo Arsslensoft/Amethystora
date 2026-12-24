@@ -126,7 +126,7 @@ fn a_refusal_is_kept_counted_and_said_and_an_answer_holds_at_once() {
     held.refused("git.example.org", 443, CURL);
     held.refused("\x1b]0;x\x07evil", 25, "own /tmp/\x1b[31mred");
     held.0.note("read.example.org", 443, &caller(GIT), Why::Change);
-    let lines = summary(&held.0.blocked.lock().unwrap(), Path::new("/home/a/my code"));
+    let lines = summary(&held.0.blocked.lock().unwrap(), Path::new("/home/a/my code"), &|_| false);
     assert_eq!(lines, [
         "It was refused sites that are not on its list: new.example.org (curl), ]0;xevil:25 ([31mred).",
         "To allow one: ame agent sandbox allow '/home/a/my code' network=new.example.org",
@@ -139,6 +139,9 @@ fn a_refusal_is_kept_counted_and_said_and_an_answer_holds_at_once() {
     assert!(held.way("new.example.org", "") == Way::Through && held.0.hosts().contains(&"new.example.org".to_string()));
     held.0.answered("once", "git.example.org", Some("curl".into()));
     assert_eq!((held.way("git.example.org", CURL), held.way("git.example.org", "fixed /usr/bin/node")), (Way::Through, Way::Refused));
+    // What was allowed since is not said again at the end. The question's own kill is of nobody here
+    let said = held.0.end();
+    assert!(said.len() == 3 && said[0].contains("]0;xevil:25") && !said.iter().any(|line| line.contains("new.example.org")), "{said:?}");
     // A notification that was closed, or gone, allows nothing
     held.0.answered("", "other.example.org", None);
     assert_eq!(held.way("other.example.org", CURL), Way::Refused);
@@ -151,7 +154,7 @@ fn many_refusals_are_not_kept_for_ever() {
         held.note(&format!("h{number}.example.org"), 443, &caller(CURL), Why::List);
     }
     assert_eq!(held.blocked.lock().unwrap().len(), MAX_BLOCKED);
-    assert!(summary(&held.blocked.lock().unwrap(), Path::new("/x"))[0].contains(&format!("and {} more", MAX_BLOCKED - 6)));
+    assert!(summary(&held.blocked.lock().unwrap(), Path::new("/x"), &|_| false)[0].contains(&format!("and {} more", MAX_BLOCKED - 6)));
 }
 
 #[test]
