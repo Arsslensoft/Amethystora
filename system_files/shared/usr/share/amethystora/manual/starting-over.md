@@ -33,26 +33,30 @@ of those changed.
 
 ### Undoing a reset
 
-What a reset replaced is saved first, your account's in `~/.local/state/amethystora/reset-settings` and the
-machine's in `/var/lib/amethystora/reset-settings`. **Undo** brings the last one back:
-`ame system reset-settings undo`, which asks whose, or `undo account` and `undo machine`.
+What a reset replaced is saved first, your account's in `~/.local/state/amethystora/reset-settings` and the machine's
+in `/var/lib/amethystora/reset-settings`. **Undo** brings the last one back: `ame system reset-settings undo`, which
+asks whose, or `undo account` and `undo machine`.
+
+![Reset, and back again](media/settings-reset-undo.webm)
 
 ## Starting over
 
-When a machine has collected more changes than are worth undoing one by one, and
-[resetting the settings](#resetting-settings) was not enough, it can start again as a new installation of
-the image it runs. **Start over** on [Control](control.md)'s **System** page opens the same command:
+When [resetting the settings](#resetting-settings) was not enough, the machine can start again as a new installation
+of the image it runs. **Start over** on [Control](control.md)'s **System** page opens the same command:
 
 ```bash
 ame system powerwash
 ```
 
-It asks twice, then makes a new installation beside the current one, which starts at the next restart: the
-image's own settings in `/etc`, an empty `/var`, and no accounts, home folders or settings of yours.
+![A new system beside the old](media/start-over-beside.webm)
+
+It asks twice, then makes a new installation beside the current one, which starts at the next restart: **the image's
+own settings in `/etc`, an empty `/var`, and no accounts, home folders or settings of yours.**
 
 ### Nothing is erased
 
-The old system stays on the disk, taking up its space, and the boot menu can still start it, so nothing is
-lost if you change your mind; getting rid of it for good is a job for an administrator in a terminal. It is
-experimental, and not offered on a [sealed](streams.md#sealed-images) machine. To give a machine away,
-install it again from the ISO instead, which erases the disk.
+The old system stays on the disk, taking up its space, and the boot menu can still start it, so nothing is lost if you
+change your mind; getting rid of it for good is a job for an administrator in a terminal.
+
+- **It is experimental**, and not offered on a [sealed](streams.md#sealed-images) machine.
+- **To give a machine away**, install it again from the ISO instead, which erases the disk.

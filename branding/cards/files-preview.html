@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Look at a file with Space: Space opens the chosen picture large over the folder, and Space again closes it */
+.art { --loop: 4s; --poster: 0.5; }
+.f { left: 12px; top: 8px; width: 126px; height: 70px; }
+.sel { position: absolute; left: 42px; top: 20px; width: 30px; height: 28px; border-radius: 5px; background: rgba(179, 125, 249, 0.55); }
+.big { position: absolute; left: 27px; top: 4px; width: 96px; height: 76px; border-radius: 8px; background: #3b2a5c; border: 1.5px solid #b37df9; box-sizing: border-box; transform-origin: 30% 38%; animation-name: big; }
+@keyframes big { 0%, 18% { opacity: 0; transform: scale(0.25); } 26%, 68% { opacity: 1; transform: none; } 76%, 100% { opacity: 0; transform: scale(0.25); } }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+.keys .cap { width: 70px; }
+@keyframes press { 0%, 12% { transform: none; background: rgba(255, 255, 255, 0.14); } 15%, 19% { transform: translateY(2px); background: #9148f0; } 25%, 62% { transform: none; background: rgba(255, 255, 255, 0.14); } 65%, 69% { transform: translateY(2px); background: #9148f0; } 75%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win f"><i class="sq" style="position: absolute; left: 8px; top: 16px; width: 18px; height: 18px; background: #e8c06a"></i><i class="sq" style="position: absolute; left: 66px; top: 16px; width: 18px; height: 18px; background: #dcbcff"></i><i class="sq" style="position: absolute; left: 95px; top: 16px; width: 18px; height: 18px; background: #7fd99a"></i><i class="line" style="left: 8px; top: 44px; width: 18px"></i><i class="line" style="left: 37px; top: 44px; width: 18px"></i><i class="line" style="left: 66px; top: 44px; width: 18px"></i><i class="line" style="left: 95px; top: 44px; width: 18px"></i></div><i class="sel"></i><svg viewBox="0 0 60 40" preserveAspectRatio="none" style="position: absolute; left: 47px; top: 25px; width: 20px; height: 17px"><rect width="60" height="40" rx="3" fill="#6fd3e0"/><circle cx="45" cy="11" r="5" fill="#e8c06a"/><path d="M0 40L20 16 34 32 43 23 60 40Z" fill="#9148f0"/></svg>
+<div class="big"><svg viewBox="0 0 60 40" preserveAspectRatio="none" style="position: absolute; left: 8px; top: 8px; width: 77px; height: 57px"><rect width="60" height="40" rx="3" fill="#6fd3e0"/><circle cx="45" cy="11" r="5" fill="#e8c06a"/><path d="M0 40L20 16 34 32 43 23 60 40Z" fill="#9148f0"/></svg></div><div class="keys"><span class="cap">Space</span></div>
+</div>
+</body>
+</html>

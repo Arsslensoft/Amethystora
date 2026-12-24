@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The first login with a key is asked about and allowed; the next goes straight through to the server */
+.art { --loop: 4.8s; --poster: 0.86; }
+.safe { position: absolute; box-sizing: border-box; border-radius: 10px; background: #2b2140; border: 2.5px solid #b37df9; }
+.t { left: 6px; top: 40px; width: 36px; height: 36px; }
+.t svg { position: absolute; left: 0; top: 0; width: 34px; height: 34px; }
+.safe { left: 57px; top: 38px; width: 36px; height: 40px; }
+.key { position: absolute; left: 3px; top: 12px; }
+.srv { left: 108px; top: 38px; width: 36px; height: 40px; border-radius: 6px; animation-name: srv; }
+@keyframes srv { 0%, 44% { border-color: rgba(255, 255, 255, 0.2); } 48%, 56% { border-color: #7fd99a; } 62%, 78% { border-color: rgba(255, 255, 255, 0.2); } 82%, 94% { border-color: #7fd99a; } 100% { border-color: rgba(255, 255, 255, 0.2); } }
+
+.go { left: 44px; top: 53px; width: 10px; height: 10px; background: #6fd3e0; animation-name: go; }
+@keyframes go { 0%, 4% { transform: translateX(-6px); opacity: 0; } 8% { transform: none; opacity: 1; } 12%, 38% { transform: translateX(4px); opacity: 1; } 48% { transform: translateX(52px); opacity: 1; } 52% { transform: translateX(56px); opacity: 0; } 53%, 64% { transform: translateX(-6px); opacity: 0; } 68% { transform: none; opacity: 1; } 82% { transform: translateX(52px); opacity: 1; } 86%, 100% { transform: translateX(56px); opacity: 0; } }
+.ask { left: 47px; top: 4px; width: 56px; height: 28px; background: #3a2c55; animation-name: ask; }
+@keyframes ask { 0%, 12% { opacity: 0; transform: translateY(6px); } 18%, 36% { opacity: 1; transform: none; } 42%, 100% { opacity: 0; transform: none; } }
+.yes { position: absolute; left: 27px; top: 8px; width: 22px; height: 11px; border-radius: 4px; background: #9148f0; animation-name: yes; }
+@keyframes yes { 0%, 26% { background: #9148f0; } 30%, 36% { background: #7fd99a; } 44%, 100% { background: #9148f0; } }
+.tick { position: absolute; left: 84px; top: 70px; width: 16px; animation-name: tk; }
+@keyframes tk { 0%, 32% { transform: scale(0); } 38%, 94% { transform: scale(1); } 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win t"><svg viewBox="0 0 34 34"><path d="M7 16L13 21 7 26M16 27H24" fill="none" stroke="#6fd3e0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div class="safe"><svg class="key" viewBox="0 0 26 14" width="26"><circle cx="6" cy="7" r="4.5" fill="none" stroke="#e8c06a" stroke-width="3"/><path d="M10.5 7H24M19 7V12M23.5 7V11" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round"/></svg></div>
+<div class="pane srv"><i class="line" style="left: 8px; top: 9px; width: 18px"></i><i class="line" style="left: 8px; top: 19px; width: 18px"></i><i class="line" style="left: 8px; top: 29px; width: 18px"></i></div>
+<i class="dot go"></i><div class="pane ask"><i class="line" style="left: 7px; top: 11px; width: 15px"></i><b class="yes"></b></div><svg class="tick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5L8.8 13.6 14.5 7" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

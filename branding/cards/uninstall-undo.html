@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Removing an app: it drops into the trash with its folder, and Undo brings both back */
+.art { --loop: 4.2s; --poster: 0.44; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes app { 0%, 12%, 100% { transform: none; opacity: 1; } 28% { transform: translate(-13px, 52px) scale(0.35); opacity: 1; } 32%, 62% { transform: translate(-13px, 56px) scale(0.2); opacity: 0; } 64% { transform: translate(-13px, 52px) scale(0.35); opacity: 1; } 78% { transform: none; opacity: 1; } }
+@keyframes bin { 0%, 26%, 100% { transform: none; } 30% { transform: scale(1.18); } 36% { transform: none; } }
+@keyframes note { 0%, 34%, 100% { opacity: 0; transform: translateY(8px); } 40%, 70% { opacity: 1; transform: none; } 78% { opacity: 0; transform: none; } }
+@keyframes btn { 0%, 54%, 100% { background: rgba(255, 255, 255, 0.18); } 58%, 62% { background: #9148f0; } 70% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes hand { 0%, 40%, 100% { transform: translate(22px, 18px); opacity: 0; } 46% { transform: translate(14px, 12px); opacity: 1; } 54%, 64% { transform: none; opacity: 1; } 72% { transform: none; opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane" style="left: 8px; top: 8px; width: 134px; height: 46px"><i class="b" style="left: 12px; top: 11px; width: 22px; height: 22px; background: #9148f0; border-radius: 6px"></i><i class="b" style="left: 43px; top: 11px; width: 22px; height: 22px; background: #6fd3e0; border-radius: 6px"></i><i class="b" style="left: 105px; top: 11px; width: 22px; height: 22px; background: #dcbcff; border-radius: 6px"></i></div>
+  <svg class="b" style="left: 56px; top: 74px; width: 28px; height: 28px; animation-name: bin" viewBox="0 0 24 24"><path d="M4 7H20L18.5 22H5.5Z" fill="rgba(239, 228, 255, 0.55)"/><path d="M2.5 5H21.5M9 3H15" stroke="rgba(239, 228, 255, 0.55)" stroke-width="2.4" stroke-linecap="round"/></svg>
+  <div class="b" style="left: 82px; top: 19px; width: 28px; height: 28px; animation-name: app"><i class="b" style="left: 0px; top: 0px; width: 22px; height: 22px; background: #e8c06a; border-radius: 6px"></i><svg class="b" style="left: 12px; top: 11px; width: 16px; height: 16px" viewBox="0 0 24 24"><path d="M1 6A2 2 0 0 1 3 4H9L11 7H21A2 2 0 0 1 23 9V19A2 2 0 0 1 21 21H3A2 2 0 0 1 1 19Z" fill="#efe4ff"/></svg></div>
+  <div class="pane" style="left: 96px; top: 74px; width: 46px; height: 26px; animation-name: note"><i class="b" style="left: 24px; top: 4px; width: 16px; height: 16px; background: rgba(255, 255, 255, 0.18); border-radius: 5px; animation-name: btn"><svg class="b" style="left: 2.5px; top: 2.5px; width: 11px; height: 11px" viewBox="0 0 24 24"><path d="M8 4L3 9 8 14M4 9H14A6 6 0 0 1 14 21H9" fill="none" stroke="#efe4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></i><i class="line" style="left: 6px; top: 10px; width: 13px"></i></div>
+  <svg class="b" style="left: 128px; top: 90px; width: 16px; height: 16px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

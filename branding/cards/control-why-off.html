@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Why is this off: a grey setting has the step beside its reason, which goes to the setting it waits for; once that is on, the grey one can be used */
+.art { --loop: 5s; --poster: 0.24; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+.tog { position: absolute; width: 28px; height: 16px; border-radius: 8px; background: #54456f; }
+.tog b { position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #efe4ff; }
+.ta { animation-name: ta; } .tab { animation-name: tab; }
+@keyframes ta { 0%, 52% { background: #54456f; } 58%, 92% { background: #b37df9; } 100% { background: #54456f; } }
+@keyframes tab { 0%, 52% { transform: none; } 58%, 92% { transform: translateX(12px); } 100% { transform: none; } }
+
+.c { left: 14px; width: 122px; background: #33264d; }
+.c1 { top: 8px; height: 38px; animation-name: glow; }
+@keyframes glow { 0%, 28% { border-color: rgba(255, 255, 255, 0.2); box-shadow: none; } 34%, 56% { border-color: #e8c06a; box-shadow: 0 0 0 1.500px #e8c06a; } 64%, 100% { border-color: rgba(255, 255, 255, 0.2); box-shadow: none; } }
+.c2 { top: 54px; height: 50px; }
+.top { position: absolute; left: 0; top: 0; width: 120px; height: 26px; animation-name: grey; }
+@keyframes grey { 0%, 60% { opacity: 0.32; } 68%, 92% { opacity: 1; } 100% { opacity: 0.32; } }
+.ta, .tb { right: 9px; top: 10px; }
+.why { position: absolute; left: 9px; top: 30px; width: 102px; height: 14px; animation-name: why; }
+@keyframes why { 0%, 58% { opacity: 1; } 65%, 93% { opacity: 0; } 100% { opacity: 1; } }
+.why b { position: absolute; right: 0; top: 0; width: 32px; height: 14px; border-radius: 7px; background: #e8c06a; }
+.why b::after { content: ""; position: absolute; left: 11px; top: 4px; width: 4px; height: 4px; border: solid #1a1226; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.why i { position: absolute; left: 0; top: 5px; width: 52px; height: 4px; border-radius: 2px; background: #e8c06a; }
+@keyframes hand { 0% { transform: translate(84px, 104px); opacity: 0; } 8% { opacity: 1; } 20% { transform: translate(106px, 90px); } 25% { transform: translate(106px, 90px) scale(0.8); } 31% { transform: translate(106px, 90px); } 46% { transform: translate(110px, 26px); } 51% { transform: translate(110px, 26px) scale(0.8); } 58%, 66% { transform: translate(110px, 26px); opacity: 1; } 76%, 99% { transform: translate(122px, 46px); opacity: 0; } 100% { transform: translate(84px, 104px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="pane c c1"><i class="line" style="left: 9px; top: 12px; width: 48px; background: #efe4ff"></i><i class="line" style="left: 9px; top: 21px; width: 36px"></i><i class="tog ta"><b class="tab"></b></i></div>
+  <div class="pane c c2"><div class="top"><i class="line" style="left: 9px; top: 11px; width: 56px; background: #efe4ff"></i><i class="line" style="left: 9px; top: 20px; width: 40px"></i><i class="tog tb"><b class="tbb"></b></i></div><div class="why"><i></i><b></b></div></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

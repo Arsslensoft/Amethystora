@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Asking about a picture: drop it on the pill, press send, and only then is it read and answered */
+.art { --loop: 4.6s; --poster: 0.52; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes pic { 0%, 6%, 100% { transform: none; opacity: 1; } 24% { transform: translate(50px, -62px) scale(0.6); opacity: 1; } 28% { transform: translate(50px, -62px) scale(0.3); opacity: 0; } 97% { transform: none; opacity: 0; } }
+@keyframes hand { 0%, 6%, 100% { transform: none; opacity: 1; } 24% { transform: translate(50px, -62px); opacity: 1; } 32% { transform: translate(56px, -50px); opacity: 1; } 46%, 56% { transform: translate(90px, -40px); opacity: 1; } 66% { transform: translate(98px, -30px); opacity: 0; } 97% { transform: none; opacity: 0; } }
+@keyframes pl { 0%, 14%, 100% { width: 40px; left: 55px; height: 18px; border-color: rgba(179, 125, 249, 0.55); } 20%, 25% { width: 56px; left: 47px; height: 22px; border-color: #6fd3e0; } 34%, 90% { width: 116px; left: 17px; height: 66px; border-color: rgba(179, 125, 249, 0.55); } 97% { width: 40px; left: 55px; height: 18px; border-color: rgba(179, 125, 249, 0.55); } }
+@keyframes in { 0%, 30%, 100% { opacity: 0; transform: none; } 36%, 89% { opacity: 1; transform: none; } 95% { opacity: 0; transform: none; } }
+@keyframes ok { 0%, 48%, 100% { background: rgba(255, 255, 255, 0.18); } 52%, 60% { background: #9148f0; } 66% { background: rgba(255, 255, 255, 0.18); } }
+@keyframes a1 { 0%, 62%, 100% { width: 0; } 70%, 88% { width: 54px; } 92% { width: 0; } }
+@keyframes a2 { 0%, 68%, 100% { width: 0; } 76%, 88% { width: 42px; } 92% { width: 0; } }
+@keyframes a3 { 0%, 74%, 100% { width: 0; } 82%, 88% { width: 50px; } 92% { width: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="top: 6px; border-radius: 9px; background: #0f0918; border: 1px solid rgba(179, 125, 249, 0.55); overflow: hidden; animation-name: pl"><div class="b" style="left: 0px; top: 0px; width: 114px; height: 64px; animation-name: in"><svg class="b" style="left: 7px; top: 7px; width: 32px; height: 32px" viewBox="0 0 24 24"><rect x="1" y="3" width="22" height="18" rx="3" fill="#6fd3e0"/><circle cx="7.5" cy="8.5" r="2.4" fill="#e8c06a"/><path d="M2 19L9 12 13 16 17 11 22 17V20H3Z" fill="#9148f0"/></svg><i class="line" style="left: 47px; top: 12px; height: 4px; background: #dcbcff; animation-name: a1"></i><i class="line" style="left: 47px; top: 21px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a2"></i><i class="line" style="left: 47px; top: 30px; height: 4px; background: rgba(239, 228, 255, 0.4); animation-name: a3"></i><i class="b" style="left: 74px; top: 42px; width: 34px; height: 17px; background: rgba(255, 255, 255, 0.18); border-radius: 6px; animation-name: ok"><svg class="b" style="left: 12px; top: 3px; width: 10px; height: 10px" viewBox="0 0 24 24"><path d="M12 20V5M5 11L12 4 19 11" fill="none" stroke="#efe4ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i></div></div>
+  <svg class="b" style="left: 10px; top: 68px; width: 34px; height: 34px; animation-name: pic" viewBox="0 0 24 24"><rect x="1" y="3" width="22" height="18" rx="3" fill="#6fd3e0"/><circle cx="7.5" cy="8.5" r="2.4" fill="#e8c06a"/><path d="M2 19L9 12 13 16 17 11 22 17V20H3Z" fill="#9148f0"/></svg>
+  <svg class="b" style="left: 34px; top: 90px; width: 15px; height: 15px; animation-name: hand" viewBox="0 0 24 24"><path d="M4 1L20 14 12.6 15.3 8.7 22Z" fill="#fff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

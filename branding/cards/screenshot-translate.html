@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Read it in your language: a box is drawn round the words, and a card shows them in other words */
+.art { --loop: 4.4s; --poster: 0.7; }
+.pic { position: absolute; left: 8px; top: 10px; width: 134px; height: 92px; border-radius: 6px; background: linear-gradient(135deg, #2b2140, #46306e); }
+.sign { position: absolute; left: 24px; top: 24px; width: 56px; height: 28px; border-radius: 4px; background: #e8c06a; color: #1a1226; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.box { position: absolute; left: 18px; top: 18px; width: 68px; height: 40px; box-sizing: border-box; border: 2px dashed #fff; border-radius: 3px; animation-name: box; }
+@keyframes box { 0%, 10% { width: 0; height: 0; opacity: 0; } 12% { width: 0; height: 0; opacity: 1; } 30%, 90% { width: 68px; height: 40px; opacity: 1; } 96% { width: 68px; height: 40px; opacity: 0; } 100% { width: 0; height: 0; opacity: 0; } }
+.scan { position: absolute; left: 20px; top: 20px; width: 64px; height: 3px; background: #6fd3e0; animation-name: scan; }
+@keyframes scan { 0%, 32% { opacity: 0; transform: none; } 35% { opacity: 1; transform: none; } 48% { opacity: 1; transform: translateY(33px); } 51%, 99% { opacity: 0; transform: translateY(33px); } 100% { opacity: 0; transform: none; } }
+.tr { position: absolute; left: 62px; top: 62px; width: 74px; height: 34px; border-radius: 8px; background: #3b2a5c; border: 1.5px solid #b37df9; box-sizing: border-box; color: #efe4ff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; animation-name: tr; }
+@keyframes tr { 0%, 50% { opacity: 0; transform: translateY(10px) scale(0.8); } 56%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: translateY(10px) scale(0.8); } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 4% { transform: translate(18px, 18px) scale(1); opacity: 0; } 10%, 12% { transform: translate(18px, 18px) scale(1); opacity: 1; } 30% { transform: translate(84px, 56px) scale(1); opacity: 1; } 38%, 100% { transform: translate(96px, 70px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="pic"></div><div class="sign">Ωλψ</div><i class="box"></i><i class="scan"></i><div class="tr">Abc</div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

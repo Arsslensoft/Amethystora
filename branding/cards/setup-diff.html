@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Comparing: the file and this machine side by side, and a plus, a wave or a minus where they differ */
+.art { --loop: 4.2s; --poster: 0.8; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes m0 { 0%, 14%, 100% { opacity: 0; transform: scale(0.2); } 20%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: scale(0.2); } }
+@keyframes m1 { 0%, 32%, 100% { opacity: 0; transform: scale(0.2); } 38%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: scale(0.2); } }
+@keyframes m2 { 0%, 50%, 100% { opacity: 0; transform: scale(0.2); } 56%, 92% { opacity: 1; transform: none; } 98% { opacity: 0; transform: scale(0.2); } }
+@keyframes h0 { 0%, 8%, 100% { background: rgba(255, 255, 255, 0); } 14%, 24% { background: rgba(179, 125, 249, 0.3); } 30% { background: rgba(255, 255, 255, 0); } }
+@keyframes h1 { 0%, 26%, 100% { background: rgba(255, 255, 255, 0); } 32%, 42% { background: rgba(179, 125, 249, 0.3); } 48% { background: rgba(255, 255, 255, 0); } }
+@keyframes h2 { 0%, 44%, 100% { background: rgba(255, 255, 255, 0); } 50%, 60% { background: rgba(179, 125, 249, 0.3); } 66% { background: rgba(255, 255, 255, 0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <i class="b" style="left: 6px; top: 31px; width: 138px; height: 20px; background: transparent; border-radius: 6px; animation-name: h0"></i>
+  <i class="b" style="left: 6px; top: 53px; width: 138px; height: 20px; background: transparent; border-radius: 6px; animation-name: h1"></i>
+  <i class="b" style="left: 6px; top: 75px; width: 138px; height: 20px; background: transparent; border-radius: 6px; animation-name: h2"></i>
+  <i class="b" style="left: 12px; top: 8px; width: 46px; height: 96px; background: rgba(239, 228, 255, 0.12); border-radius: 6px; border: 1px solid rgba(239, 228, 255, 0.35)"></i>
+  <i class="line" style="left: 20px; top: 17px; width: 24px; background: #dcbcff"></i>
+  <i class="b" style="left: 92px; top: 20px; width: 50px; height: 74px; background: transparent; border-radius: 5px; border: 2px solid rgba(220, 188, 255, 0.7)"></i>
+  <i class="b" style="left: 107px; top: 95px; width: 20px; height: 4px; background: rgba(220, 188, 255, 0.7); border-radius: 2px"></i>
+  <i class="b" style="left: 20px; top: 34px; width: 14px; height: 14px; background: #7fd99a; border-radius: 4px"></i>
+  <i class="line" style="left: 38px; top: 39px; width: 12px"></i>
+  <i class="b" style="left: 20px; top: 56px; width: 14px; height: 14px; background: #9148f0; border-radius: 4px"></i>
+  <i class="line" style="left: 38px; top: 61px; width: 12px"></i>
+  <i class="b" style="left: 100px; top: 56px; width: 14px; height: 14px; background: #e8c06a; border-radius: 4px"></i>
+  <i class="line" style="left: 118px; top: 61px; width: 14px"></i>
+  <i class="b" style="left: 100px; top: 76px; width: 14px; height: 14px; background: #6fd3e0; border-radius: 4px"></i>
+  <i class="line" style="left: 118px; top: 81px; width: 14px"></i>
+  <svg class="b" style="left: 66px; top: 33px; width: 17px; height: 17px; animation-name: m0" viewBox="0 0 24 24"><path d="M12 4V20M4 12H20" fill="none" stroke="#7fd99a" stroke-width="4" stroke-linecap="round"/></svg>
+  <svg class="b" style="left: 66px; top: 55px; width: 17px; height: 17px; animation-name: m1" viewBox="0 0 24 24"><path d="M3 14C7 6 11 9 13 12S18 17 21 10" fill="none" stroke="#e8c06a" stroke-width="3.5" stroke-linecap="round"/></svg>
+  <svg class="b" style="left: 66px; top: 76px; width: 17px; height: 17px; animation-name: m2" viewBox="0 0 24 24"><path d="M4 12H20" fill="none" stroke="#ff6b81" stroke-width="4" stroke-linecap="round"/></svg>
+</div>
+</body>
+</html>

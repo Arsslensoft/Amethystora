@@ -301,6 +301,8 @@ holds device '.state == "fine"' "nothing keeping a device out"
 clear_says
 says amethystora-doctor_--json '{"findings":[{"id":"selinux","level":"info","evidence":"x"},{"id":"update-failed","level":"problem","evidence":"uupd"}]}'
 holds other '.fix.command == ["ame","update"] and .fix.terminal == true' "a failed update"
+says amethystora-doctor_--json '{"findings":[{"id":"paused","level":"warning","evidence":"x"},{"id":"memory","level":"warning","evidence":"x"}]}'
+holds other '.fix.command == ["ame","system","freeze-guard","resume"]' "an app the freeze guard paused"
 says amethystora-doctor_--json '{"findings":[{"id":"security","level":"warning","evidence":"x"}]}'
 holds other '.security.page == "events"' "the watcher's finding goes to Security"
 says amethystora-doctor_--json '{"findings":[]}'

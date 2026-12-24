@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A fake command in your own folder: it stands in front of the real one, the shell takes it first, and the watcher says so */
+.art { --loop: 4.2s; --poster: 0.66; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.fk { animation-name: fk; }
+@keyframes fk { 0%, 10% { transform: translate(0px, -46px); opacity: 0; } 20%, 90% { transform: translate(0px, 0px); opacity: 1; } 97%, 100% { transform: translate(0px, -46px); opacity: 0; } }
+.run { animation-name: run; }
+@keyframes run { 0%, 4% { transform: translate(0px, 0px); opacity: 1; } 12%, 16% { transform: translate(82px, 0px); opacity: 1; } 20% { transform: translate(82px, 0px); opacity: 0; } 28% { transform: translate(0px, 0px); opacity: 0; } 32% { transform: translate(0px, 0px); opacity: 1; } 46%, 60% { transform: translate(34px, 0px); opacity: 1; } 66%, 96% { transform: translate(34px, 0px); opacity: 0; } 100% { transform: translate(0px, 0px); opacity: 1; } }
+.rg { animation-name: rg; }
+@keyframes rg { 0%, 46% { opacity: 0; transform: scale(.8); } 52% { opacity: 1; transform: scale(1); } 60% { opacity: .3; transform: scale(1.12); } 68%, 90% { opacity: 1; transform: scale(1); } 96%, 100% { opacity: 0; transform: scale(1); } }
+.al { animation-name: al; }
+@keyframes al { 0%, 50% { opacity: 0; transform: scale(0.5); } 56%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="48" y="34" width="42" height="48" rx="7" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <rect x="98" y="34" width="42" height="48" rx="7" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <path d="M10 62H44M94 62H96" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 5"/>
+  <g transform="translate(119 58)"><rect x="-12" y="-12" width="24" height="24" rx="6.24" fill="#b37df9"/><g transform="translate(0 0) scale(0.9)"><rect x="-7" y="-1" width="14" height="10" rx="2.5" fill="#1a1226"/><path d="M-4 -1V-4A4 4 0 0 1 4 -4V-1" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="fk"><g transform="translate(69 58)"><rect x="-12" y="-12" width="24" height="24" rx="6.24" fill="#ff6b81"/><g transform="translate(0 0) scale(0.9)"><rect x="-7" y="-1" width="14" height="10" rx="2.5" fill="#1a1226"/><path d="M-4 -1V-4A4 4 0 0 1 4 -4V-1" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>
+  <g class="rg"><rect x="46" y="32" width="46" height="52" rx="9" fill="none" stroke="#ff6b81" stroke-width="2.6"/></g>
+  <g class="al"><g transform="translate(90 34) scale(1.05)"><circle cx="0" cy="0" r="8" fill="#e8c06a"/><path d="M0 -4V0.8" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="0" cy="4" r="1.5" fill="#1a1226"/></g></g>
+  <g class="run"><path d="M12 54L20 62L12 70" fill="none" stroke="#6fd3e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(119 96) scale(0.6)"><path d="M0 -14L12 -9V0C12 8 6 12 0 15C-6 12 -12 8 -12 0V-9Z" fill="#b37df9"/><path d="M-5 0L-1.4 3.6L5.4 -4" fill="none" stroke="#1a1226" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </svg>
+</div>
+</body>
+</html>

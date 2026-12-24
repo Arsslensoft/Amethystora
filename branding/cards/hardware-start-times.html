@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* One bar for each start, all as short as the first; the one that took longer is pointed at */
+.art { --loop: 4.2s; --poster: 0.78; }
+.b { position: absolute; bottom: 20px; width: 11px; border-radius: 3px 3px 0 0; transform-origin: 50% 100%; }
+.base { position: absolute; left: 10px; bottom: 17px; width: 130px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.day { position: absolute; left: 10px; top: 48px; width: 130px; border-top: 2px dashed #7fd99a; animation-name: day; }
+@keyframes day { 0%, 6% { opacity: 0; } 14%, 92% { opacity: 0.9; } 98%, 100% { opacity: 0; } }
+.q { position: absolute; left: 86px; top: 7px; width: 24px; height: 24px; animation-name: q; }
+@keyframes q { 0%, 58% { transform: scale(0); } 66% { transform: scale(1.2); } 70%, 92% { transform: scale(1); } 98%, 100% { transform: scale(0); } }
+.b0 { animation-name: b0; }
+@keyframes b0 { 0%, 3% { transform: scaleY(0); } 11%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b1 { animation-name: b1; }
+@keyframes b1 { 0%, 9% { transform: scaleY(0); } 17%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b2 { animation-name: b2; }
+@keyframes b2 { 0%, 15% { transform: scaleY(0); } 23%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b3 { animation-name: b3; }
+@keyframes b3 { 0%, 21% { transform: scaleY(0); } 29%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b4 { animation-name: b4; }
+@keyframes b4 { 0%, 27% { transform: scaleY(0); } 35%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b5 { animation-name: b5; }
+@keyframes b5 { 0%, 33% { transform: scaleY(0); } 41%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b6 { animation-name: b6; }
+@keyframes b6 { 0%, 39% { transform: scaleY(0); } 47%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+.b7 { animation-name: b7; }
+@keyframes b7 { 0%, 45% { transform: scaleY(0); } 53%, 92% { transform: scaleY(1); } 99%, 100% { transform: scaleY(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+<i class="b b0" style="left: 15.0px; height: 40px; background: #9148f0"></i><i class="b b1" style="left: 30.5px; height: 42px; background: #9148f0"></i><i class="b b2" style="left: 46.0px; height: 39px; background: #9148f0"></i><i class="b b3" style="left: 61.5px; height: 41px; background: #9148f0"></i><i class="b b4" style="left: 77.0px; height: 40px; background: #9148f0"></i><i class="b b5" style="left: 92.5px; height: 58px; background: #e8c06a"></i><i class="b b6" style="left: 108.0px; height: 41px; background: #9148f0"></i><i class="b b7" style="left: 123.5px; height: 40px; background: #9148f0"></i><i class="base"></i><i class="day"></i><svg class="q" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#e8c06a"/><path d="M12 6V12.5L16 15" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

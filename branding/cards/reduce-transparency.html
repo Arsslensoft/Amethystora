@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Reduce transparency: a switch, and the glass that showed the wallpaper turns solid */
+.art { --loop: 4s; --poster: 0.6; }
+.solid { animation-name: solid; }
+@keyframes solid { 0%, 28% { opacity: 0; } 40%, 84% { opacity: 1; } 95%, 100% { opacity: 0; } }
+.sw { animation-name: sw; }
+@keyframes sw { 0%, 22% { background: rgba(255,255,255,0.18); } 28%, 84% { background: #b37df9; } 92%, 100% { background: rgba(255,255,255,0.18); } }
+.knob { animation-name: knob; }
+@keyframes knob { 0%, 22% { transform: none; } 28%, 84% { transform: translateX(13px); } 92%, 100% { transform: none; } }
+.hand { animation-name: hand; }
+@keyframes hand { 0%, 8% { transform: translate(16px, 14px); opacity: 0; } 18%, 30% { transform: none; opacity: 1; } 40% { transform: none; opacity: 0; } 100% { transform: translate(16px, 14px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 8px; top: 6px; width: 134px; height: 78px; border-radius: 8px; background: #1f1530; box-sizing: border-box; overflow: hidden;"><div class="" style="position: absolute; left: 14px; top: 10px; width: 44px; height: 44px; border-radius: 22px; background: #b37df9; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 74px; top: 30px; width: 40px; height: 40px; border-radius: 20px; background: #e8c06a; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 52px; top: 46px; width: 26px; height: 26px; border-radius: 13px; background: #6fd3e0; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 0px; top: 0px; width: 134px; height: 78px; border-radius: 0px; background: none; box-sizing: border-box; backdrop-filter: blur(5px); background: rgba(31,21,48,0.25); clip-path: inset(6px 6px 60px 6px round 6px);"></div><div class="" style="position: absolute; left: 20px; top: 22px; width: 94px; height: 44px; border-radius: 9px; background: rgba(255,255,255,0.14); box-sizing: border-box; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.35);"><i class="line" style="left: 12px; top: 14px; width: 66px; "></i><i class="line" style="left: 12px; top: 22px; width: 59px; "></i><i class="line" style="left: 12px; top: 30px; width: 65px; "></i></div><div class="" style="position: absolute; left: 6px; top: 5px; width: 122px; height: 11px; border-radius: 6px; background: rgba(255,255,255,0.14); box-sizing: border-box; border: 1px solid rgba(255,255,255,0.3);"></div><div class="solid"><div class="" style="position: absolute; left: 20px; top: 22px; width: 94px; height: 44px; border-radius: 9px; background: #2b2140; box-sizing: border-box; border: 1px solid #b37df9;"><i class="line" style="left: 12px; top: 14px; width: 66px; "></i><i class="line" style="left: 12px; top: 22px; width: 59px; "></i><i class="line" style="left: 12px; top: 30px; width: 65px; "></i></div><div class="" style="position: absolute; left: 6px; top: 5px; width: 122px; height: 11px; border-radius: 6px; background: #2b2140; box-sizing: border-box; border: 1px solid #b37df9;"></div></div></div>
+  <div class="sw" style="position: absolute; left: 60px; top: 91px; width: 30px; height: 16px; border-radius: 8px; background: none; box-sizing: border-box; "><div class="knob" style="position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 6px; background: #fff; box-sizing: border-box; "></div></div>
+  <svg class="hand" style="position: absolute; left: 82px; top: 96px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

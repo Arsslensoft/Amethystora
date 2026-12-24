@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A package file: it is scanned, gets its tick, goes into a container, and its app joins the dock */
+.art { --loop: 4.4s; --poster: 0.44; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes pkg { 0%, 38%, 100% { transform: none; opacity: 1; } 54% { transform: translateX(74px); opacity: 1; } 60%, 92% { transform: translateX(74px) scale(0.3); opacity: 0; } }
+@keyframes beam { 0%, 8%, 100% { transform: none; opacity: 0; } 10% { transform: none; opacity: 1; } 28% { transform: translateY(38px); opacity: 1; } 30% { transform: translateY(38px); opacity: 0; } }
+@keyframes ok { 0%, 28%, 100% { transform: scale(0); opacity: 1; } 35% { transform: scale(1.2); opacity: 1; } 38% { transform: none; opacity: 1; } 54% { transform: translateX(74px); opacity: 1; } 60% { transform: translateX(74px) scale(0); opacity: 1; } 61%, 99% { transform: scale(0); opacity: 1; } }
+@keyframes app { 0%, 58%, 100% { transform: scale(0.3); opacity: 0; } 64% { transform: none; opacity: 1; } 76%, 92% { transform: translate(-9px, 53px); opacity: 1; } 98% { transform: translate(-9px, 53px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="b" style="left: 82px; top: 10px; width: 60px; height: 58px; border: 1.5px dashed #b37df9; border-radius: 9px"></div>
+  <i class="b" style="left: 20px; top: 24px; width: 30px; height: 28px; background: #e8c06a; border-radius: 4px; animation-name: pkg"><i class="b" style="left: 12px; top: 0px; width: 6px; height: 28px; background: rgba(0, 0, 0, 0.18); border-radius: 0px"></i></i>
+  <i class="b" style="left: 12px; top: 18px; width: 46px; height: 3px; background: #6fd3e0; border-radius: 2px; box-shadow: 0 0 7px #6fd3e0; animation-name: beam"></i>
+  <i class="b" style="left: 40px; top: 42px; width: 17px; height: 17px; background: #3f9d61; border-radius: 17px; animation-name: ok"><svg class="b" style="left: 3.74px; top: 3.74px; width: 9.5px; height: 9.5px" viewBox="0 0 24 24"><path d="M4 12.5L10 18 20 6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>
+  <div class="pane" style="left: 30px; top: 82px; width: 90px; height: 24px"><i class="b" style="left: 8px; top: 4px; width: 14px; height: 14px; background: #9148f0; border-radius: 4px"></i><i class="b" style="left: 27px; top: 4px; width: 14px; height: 14px; background: #dcbcff; border-radius: 4px"></i><i class="b" style="left: 46px; top: 4px; width: 14px; height: 14px; background: #6fd3e0; border-radius: 4px"></i></div>
+  <i class="b" style="left: 104px; top: 34px; width: 16px; height: 16px; background: #7fd99a; border-radius: 5px; animation-name: app"></i>
+</div>
+</body>
+</html>

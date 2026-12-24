@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Rest reminders: the screen fades, the eyes leave it for something far away while a ring runs down, and the work comes back */
+.art { --loop: 5s; --poster: 0.5; }
+.scr { left: 8px; top: 12px; width: 60px; height: 44px; background: #3b2a5c; }
+.fade { position: absolute; left: 8px; top: 12px; width: 60px; height: 44px; border-radius: 6px; background: #100a1c; animation-name: fade; }
+@keyframes fade { 0%, 16% { opacity: 0; } 28%, 72% { opacity: 0.82; } 84%, 100% { opacity: 0; } }
+.far { position: absolute; left: 82px; top: 12px; width: 60px; height: 44px; border-radius: 6px; overflow: hidden; background: linear-gradient(#5a3490, #c98a6a); animation-name: far; }
+@keyframes far { 0%, 18% { opacity: 0.3; } 30%, 72% { opacity: 1; } 84%, 100% { opacity: 0.3; } }
+.far svg { position: absolute; left: 0; top: 0; }
+.eyes { position: absolute; left: 39px; top: 72px; }
+.pu { animation-name: pu; }
+@keyframes pu { 0%, 18% { transform: translate(-4px, -2px); } 30%, 72% { transform: translate(4px, -2px); } 84%, 100% { transform: translate(-4px, -2px); } }
+.ring { position: absolute; left: 63px; top: 22px; animation-name: ring; }
+.ring { left: 26px; }
+@keyframes ring { 0%, 22% { opacity: 0; } 30%, 72% { opacity: 1; } 80%, 100% { opacity: 0; } }
+.left { animation-name: left; animation-timing-function: linear; }
+@keyframes left { 0%, 28% { stroke-dashoffset: 0; } 72%, 99% { stroke-dashoffset: 56.500; } 100% { stroke-dashoffset: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win scr"><i class="line" style="left: 7px; top: 14px; width: 44px"></i><i class="line" style="left: 7px; top: 22px; width: 37px"></i><i class="line" style="left: 7px; top: 30px; width: 40px"></i></div><i class="fade"></i><div class="far"><svg width="60" height="44"><circle cx="42" cy="15" r="7" fill="#ffd98a"/><path d="M0 34L18 16 34 32 46 22 60 34V44H0Z" fill="#2a1a4a"/></svg></div>
+  <svg class="ring" width="24" height="24" fill="none" stroke-width="3"><circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,0.2)"/><circle class="left" cx="12" cy="12" r="9" stroke="#7fd99a" stroke-dasharray="56.500" transform="rotate(-90 12 12)"/></svg>
+  <svg class="eyes" width="72" height="30"><g transform="translate(16 15)"><path d="M-14 0Q0 -17 14 0Q0 17 -14 0Z" fill="#efe4ff"/><circle class="pu" r="5" fill="#9148f0"/></g><g transform="translate(56 15)"><path d="M-14 0Q0 -17 14 0Q0 17 -14 0Z" fill="#efe4ff"/><circle class="pu" r="5" fill="#9148f0"/></g></svg>
+</div>
+</body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Drawing on the screen: a ring and an arrow are drawn over the windows, and Esc wipes them */
+.art { --loop: 4.6s; --poster: 0.6; }
+.keys { position: absolute; left: 0; right: 0; bottom: 6px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 73% { transform: none; background: rgba(255, 255, 255, 0.14); } 76%, 84% { transform: translateY(2px); background: #9148f0; } 88%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+.win { top: 8px; height: 72px; }
+.ink { position: absolute; left: 0; top: 0; width: 150px; height: 84px; fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; animation-name: wipe; }
+@keyframes wipe { 0%, 79% { opacity: 1; } 85%, 99% { opacity: 0; } 100% { opacity: 1; } }
+.o { stroke: #ff6b81; stroke-dasharray: 100 300; animation-name: o; }
+.v { stroke: #e8c06a; stroke-dasharray: 100 300; animation-name: v; }
+@keyframes o { 0%, 6% { stroke-dashoffset: 106; } 32%, 86% { stroke-dashoffset: 0; } 87%, 100% { stroke-dashoffset: 106; } }
+@keyframes v { 0%, 38% { stroke-dashoffset: 106; } 58%, 86% { stroke-dashoffset: 0; } 87%, 100% { stroke-dashoffset: 106; } }
+.pic { position: absolute; left: 8px; top: 20px; width: 42px; height: 28px; border-radius: 4px; background: rgba(111, 211, 224, 0.5); }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win " style="left: 6px; width: 66px"><i class="line" style="left: 6px; top: 14px; width: 50px"></i><i class="line" style="left: 6px; top: 22px; width: 43px"></i><i class="line" style="left: 6px; top: 30px; width: 49px"></i><i class="line" style="left: 6px; top: 38px; width: 42px"></i><i class="line" style="left: 6px; top: 46px; width: 48px"></i><i class="line" style="left: 6px; top: 54px; width: 50px"></i></div><div class="win " style="left: 78px; width: 66px"><i class="pic"></i><i class="line" style="left: 8px; top: 56px; width: 36px"></i></div>
+<svg class="ink" viewBox="0 0 150 84"><path class="o" pathLength="100" d="M124 24C108 14 80 20 80 42S104 66 122 58 138 32 118 22"/><path class="v" pathLength="100" d="M20 66C30 70 48 62 67 47L54 46 67 47 64 60"/></svg>
+<div class="keys"><span class="cap">Esc</span></div>
+</div>
+</body>
+</html>

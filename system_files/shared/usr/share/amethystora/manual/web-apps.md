@@ -1,15 +1,16 @@
 # Web apps
 
-Plenty of the apps you use are websites: mail, chat, music, a calendar. A web app puts one in a
-window of its own, with no tabs or address bar, its own icon in the app grid and the dock, and its
-own place in `Alt+Tab`.
+A web app puts a website (mail, chat, music, a calendar) in a window of its own, with no tabs or address bar, its own
+icon in the app grid and the dock, and its own place in `Alt+Tab`.
 
 ## Install one
 
-From the Amethystora menu (`Super+Alt+Space`), choose **Web apps**, then **Install a web app**, and
-answer three questions: a name, the address, and an icon. Leave the icon empty and the site's own is
-fetched. From a terminal, `amethystora-webapp install` alone asks the same three questions, or takes
-the answers:
+From the Amethystora menu (`Super+Alt+Space`), choose **Web apps**, then **Install a web app**, and answer three
+questions: a name, the address, and an icon. Leave the icon empty and the site's own is fetched.
+
+![A site becomes an app](media/webapp-install.webm)
+
+From a terminal, `amethystora-webapp install` alone asks the same three questions, or takes the answers:
 
 ```bash
 amethystora-webapp install "Proton Mail" mail.proton.me

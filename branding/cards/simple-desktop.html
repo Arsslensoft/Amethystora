@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A simple desktop: four big tiles; one opens an app over the whole screen, and the Home button brings the tiles back */
+.art { --loop: 4.8s; --poster: 0.12; }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 18px; background: rgba(255, 255, 255, 0.08); }
+.home { position: absolute; left: 5px; top: 3px; width: 26px; height: 12px; border-radius: 6px; background: #9148f0; animation-name: home; }
+.home svg { position: absolute; left: 8px; top: 1px; }
+@keyframes home { 0%, 62% { transform: none; background: #9148f0; } 66% { transform: scale(0.85); background: #dcbcff; } 72%, 100% { transform: none; background: #9148f0; } }
+.t { position: absolute; width: 58px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+.t1 { animation-name: t1; }
+@keyframes t1 { 0%, 20% { transform: none; } 24% { transform: scale(0.92); } 30%, 100% { transform: none; } }
+.app { left: 4px; top: 21px; width: 142px; height: 88px; border-color: #6fd3e0; transform-origin: 26% 22%; animation-name: app; }
+@keyframes app { 0%, 26% { opacity: 0; transform: scale(0.35); } 34%, 66% { opacity: 1; transform: none; } 74%, 100% { opacity: 0; transform: scale(0.35); } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0% { transform: translate(100px, 100px) scale(1); opacity: 0; } 8% { transform: translate(96px, 92px) scale(1); opacity: 1; } 20% { transform: translate(52px, 48px) scale(1); opacity: 1; } 24% { transform: translate(52px, 48px) scale(0.82); opacity: 1; } 28%, 44% { transform: translate(52px, 48px) scale(1); opacity: 1; } 60% { transform: translate(18px, 9px) scale(1); opacity: 1; } 66% { transform: translate(18px, 9px) scale(0.82); opacity: 1; } 72% { transform: translate(18px, 9px) scale(1); opacity: 1; } 84%, 100% { transform: translate(50px, 60px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="bar"></div>
+<div class="t t1" style="left: 14px; top: 23px; background: #6fd3e0"><svg class="" style="" width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#1a1226" stroke-width="2"/><path d="M3 12H21M12 3Q5 12 12 21Q19 12 12 3" fill="none" stroke="#1a1226" stroke-width="1.700"/></svg></div><div class="t t2" style="left: 78px; top: 23px; background: #e8c06a"><svg class="" style="" width="26" height="26" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="#1a1226" stroke-width="2"/><path d="M3 7L12 13 21 7" fill="none" stroke="#1a1226" stroke-width="2"/></svg></div><div class="t t3" style="left: 14px; top: 67px; background: #7fd99a"><svg class="" style="" width="26" height="26" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="#1a1226" stroke-width="2"/><path d="M3 18L9 10 14 16 17 13 21 18Z" fill="#1a1226"/></svg></div><div class="t t4" style="left: 78px; top: 67px; background: #dcbcff"><svg class="" style="" width="26" height="26" viewBox="0 0 24 24"><path d="M3 6H10L12 8H21V19H3Z" fill="#1a1226"/></svg></div><div class="win app"><i class="sq" style="position: absolute; left: 10px; top: 16px; width: 120px; height: 26px; background: #6fd3e0"></i><i class="line" style="left: 10px; top: 50px; width: 110px"></i><i class="line" style="left: 10px; top: 59px; width: 92.4px"></i><i class="line" style="left: 10px; top: 68px; width: 110px"></i><i class="line" style="left: 10px; top: 77px; width: 92.4px"></i></div><div class="home"><svg class="" style="" width="10" height="10" viewBox="0 0 10 10"><path d="M1 5L5 1 9 5V9H1Z" fill="#fff"/></svg></div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

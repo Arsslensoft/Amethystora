@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Next to Windows: the disk makes room, Amethystora fills it, and each start asks which of the two */
+.art { --loop: 4.6s; --poster: 0.66; }
+.old { animation-name: old; }
+@keyframes old { 0%, 10% { width: 118px; } 28%, 92% { width: 68px; } 100% { width: 118px; } }
+.new { animation-name: new; }
+@keyframes new { 0%, 30% { width: 0; } 46%, 92% { width: 46px; } 98%, 100% { width: 0; } }
+.hand { animation-name: hand; }
+@keyframes hand { 0% { transform: translate(10px, 14px); opacity: 0; } 8%, 10% { transform: none; opacity: 1; } 28% { transform: translateX(-50px); opacity: 1; } 34% { transform: translate(-46px, 10px); opacity: 0; } 100% { transform: translate(10px, 14px); opacity: 0; } }
+.menu { animation-name: menu; }
+@keyframes menu { 0%, 48% { opacity: 0; transform: translateY(6px); } 55%, 92% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: none; } }
+.hl { animation-name: hl; }
+@keyframes hl { 0%, 64% { transform: none; } 71%, 82% { transform: translateY(17px); } 90%, 100% { transform: none; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 13px; top: 14px; width: 124px; height: 28px; border-radius: 7px; background: rgba(255,255,255,0.08); box-sizing: border-box; border: 2px solid rgba(255,255,255,0.25);"><div class="old" style="position: absolute; left: 2px; top: 2px; width: 118px; height: 20px; border-radius: 5px; background: #6fd3e0; box-sizing: border-box; "></div><div class="new" style="position: absolute; left: 74px; top: 2px; width: 46px; height: 20px; border-radius: 5px; background: #b37df9; box-sizing: border-box; "></div></div>
+  <svg class="hand" style="position: absolute; left: 127px; top: 28px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+  <div class="menu" style="position: absolute; left: 32px; top: 54px; width: 86px; height: 44px; border-radius: 7px; background: #120c1c; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.25);"><div class="hl" style="position: absolute; left: 4px; top: 4px; width: 76px; height: 15px; border-radius: 4px; background: rgba(179,125,249,0.4); box-sizing: border-box; "></div><div class="" style="position: absolute; left: 10px; top: 8px; width: 7px; height: 7px; border-radius: 2px; background: #b37df9; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 10px; top: 25px; width: 7px; height: 7px; border-radius: 2px; background: #6fd3e0; box-sizing: border-box; "></div><i class="line" style="left: 24px; top: 10px; width: 46px; "></i><i class="line" style="left: 24px; top: 27px; width: 36px; "></i></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Emoji where you type: Super and the full stop open the picker under the cursor, and the one picked lands in the text */
+.art { --loop: 4.2s; --poster: 0.45; }
+.w { left: 10px; top: 6px; width: 130px; height: 74px; }
+.cur { position: absolute; left: 66px; top: 22px; width: 2px; height: 12px; background: #b37df9; animation-name: cur; }
+@keyframes cur { 0%, 58% { transform: none; } 64%, 92% { transform: translateX(16px); } 99%, 100% { transform: none; } }
+.got { position: absolute; left: 66px; top: 21px; animation-name: got; }
+@keyframes got { 0%, 56% { opacity: 0; transform: scale(0.2); } 62%, 90% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: scale(0.2); } }
+.pick { position: absolute; left: 50px; top: 38px; width: 78px; height: 40px; border-radius: 8px; background: #3b2a5c; border: 1px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; transform-origin: 20% 0; animation-name: pick; }
+@keyframes pick { 0%, 18% { opacity: 0; transform: scale(0.4); } 24%, 54% { opacity: 1; transform: none; } 60%, 100% { opacity: 0; transform: scale(0.4); } }
+.pick svg, .pick i { position: absolute; }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 24% { transform: translate(128px, 84px) scale(1); opacity: 0; } 30% { transform: translate(120px, 84px) scale(1); opacity: 1; } 44% { transform: translate(100px, 58px) scale(1); opacity: 1; } 48% { transform: translate(100px, 58px) scale(0.82); opacity: 1; } 53% { transform: translate(100px, 58px) scale(1); opacity: 1; } 60%, 100% { transform: translate(118px, 84px) scale(1); opacity: 0; } }
+.keys { position: absolute; left: 0; right: 0; bottom: 7px; display: flex; justify-content: center; gap: 4px; }
+.keys .cap { position: relative; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: press; }
+@keyframes press { 0%, 11% { transform: none; background: rgba(255, 255, 255, 0.14); } 14%, 18% { transform: translateY(2px); background: #9148f0; } 24%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="win w"><i class="line" style="left: 8px; top: 20px; width: 42px; background: #efe4ff"></i></div><i class="cur"></i>
+<svg class="got" style="" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.500" fill="#e8c06a"/><circle cx="4.800" cy="5.500" r="1" fill="#1a1226"/><circle cx="9.200" cy="5.500" r="1" fill="#1a1226"/><path d="M3.800 8.500Q7 12 10.200 8.500" stroke="#1a1226" stroke-width="1.300" fill="none"/></svg><div class="pick"><svg class="" style="left: 7px; top: 12px" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.500" fill="#e8c06a"/><circle cx="4.800" cy="5.500" r="1" fill="#1a1226"/><circle cx="9.200" cy="5.500" r="1" fill="#1a1226"/><path d="M3.800 8.500Q7 12 10.200 8.500" stroke="#1a1226" stroke-width="1.300" fill="none"/></svg><svg style="left: 26px; top: 12px" width="14" height="14" viewBox="0 0 14 14"><path d="M7 13L1.500 7.200A3.300 3.300 0 0 1 7 3.300 3.300 3.300 0 0 1 12.500 7.200Z" fill="#ff6b81"/></svg><svg class="" style="left: 45px; top: 12px" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.500" fill="#e8c06a"/><circle cx="4.800" cy="5.500" r="1" fill="#1a1226"/><circle cx="9.200" cy="5.500" r="1" fill="#1a1226"/><path d="M3.800 8.500Q7 12 10.200 8.500" stroke="#1a1226" stroke-width="1.300" fill="none"/></svg><svg style="left: 61px; top: 12px" width="12" height="14" viewBox="0 0 12 14"><path d="M1 7H10M6.500 3L10.500 7 6.500 11" stroke="#6fd3e0" stroke-width="2" fill="none" stroke-linecap="round"/></svg><i class="line" style="left: 7px; top: 5px; width: 30px; height: 3px"></i></div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg><div class="keys"><span class="cap">Super</span><span class="cap">.</span></div>
+</div>
+</body>
+</html>

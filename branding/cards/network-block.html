@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Network protection: ordinary connections go through, and the one to a known bad address is cut */
+.art { --loop: 4.2s; --poster: 0.55; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.m1 { animation-name: m1; }
+@keyframes m1 { 0%, 2% { transform: translate(0px, 0px); opacity: 0; } 6% { transform: translate(2px, -0.78px); opacity: 1; } 36% { transform: translate(56px, -26px); opacity: 1; } 40%, 100% { transform: translate(58px, -26px); opacity: 0; } }
+.m2 { animation-name: m2; }
+@keyframes m2 { 0%, 30% { transform: translate(0px, 0px); opacity: 0; } 34% { transform: translate(2px, 0px); opacity: 1; } 64% { transform: translate(56px, 0px); opacity: 1; } 68%, 100% { transform: translate(58px, 0px); opacity: 0; } }
+.m3 { animation-name: m3; }
+@keyframes m3 { 0%, 20% { transform: translate(0px, 0px); opacity: 0; } 24% { transform: translate(2px, 1px); opacity: 1; } 40% { transform: translate(30px, 15px); opacity: 1; } 50%, 100% { transform: translate(26px, 13px); opacity: 0; } }
+.m4 { animation-name: m4; }
+@keyframes m4 { 0%, 52% { transform: translate(0px, 0px); opacity: 0; } 56% { transform: translate(2px, -0.78px); opacity: 1; } 86% { transform: translate(56px, -26px); opacity: 1; } 90%, 100% { transform: translate(58px, -26px); opacity: 0; } }
+.x { animation-name: x; }
+@keyframes x { 0%, 38% { opacity: 0; transform: scale(0.5); } 44%, 91% { opacity: 1; transform: none; } 96%, 100% { opacity: 0; transform: none; } }
+.l3 { animation-name: l3; }
+@keyframes l3 { 0%, 38% { opacity: 1; } 44%, 92% { opacity: .15; } 100% { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(8 40)"><rect x="0" y="0" width="36" height="28" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 29H42L39 34H-3Z" fill="#6c5f86"/></g>
+  <g transform="translate(26 53) scale(0.62)"><path d="M0 -14L12 -9V0C12 8 6 12 0 15C-6 12 -12 8 -12 0V-9Z" fill="#b37df9"/><path d="M-5 0L-1.4 3.6L5.4 -4" fill="none" stroke="#1a1226" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <path d="M52 56L112 28M52 56H112" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="l3"><path d="M52 56L112 86" fill="none" stroke="#ff6b81" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(126 22) scale(0.95)"><circle cx="0" cy="0" r="12" fill="none" stroke="#6fd3e0" stroke-width="2.2"/><path d="M-12 0H12M0 -12C-7 -5 -7 5 0 12M0 -12C7 -5 7 5 0 12" fill="none" stroke="#6fd3e0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(126 55) scale(0.95)"><circle cx="0" cy="0" r="12" fill="none" stroke="#6fd3e0" stroke-width="2.2"/><path d="M-12 0H12M0 -12C-7 -5 -7 5 0 12M0 -12C7 -5 7 5 0 12" fill="none" stroke="#6fd3e0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(126 89) scale(1.45)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M0 -4V0.8" fill="none" stroke="#1a1226" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="0" cy="4" r="1.5" fill="#1a1226"/></g>
+  <g class="m1"><circle cx="52" cy="56" r="4.4" fill="#6fd3e0"/></g>
+  <g class="m2"><circle cx="52" cy="56" r="4.4" fill="#6fd3e0"/></g>
+  <g class="m3"><circle cx="52" cy="56" r="4.4" fill="#ff6b81"/></g>
+  <g class="m4"><circle cx="52" cy="56" r="4.4" fill="#6fd3e0"/></g>
+  <g class="x"><g transform="translate(84 72) scale(1.35)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

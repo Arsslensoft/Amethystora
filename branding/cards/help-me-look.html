@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Help from someone you trust: they see the whole screen, their pointer is stopped until you allow it, and then it moves */
+.art { --loop: 4.8s; --poster: 0.74; }
+.s { position: absolute; left: 6px; top: 12px; width: 90px; height: 64px; border-radius: 7px; background: #2b2140; border: 2px solid rgba(255, 255, 255, 0.25); box-sizing: border-box; }
+.s .win { left: 8px; top: 8px; width: 46px; height: 40px; background: #46306e; }
+.ft { position: absolute; left: 36px; top: 78px; width: 30px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.eye { position: absolute; left: 110px; top: 56px; animation-name: eye; }
+@keyframes eye { 0%, 100% { transform: none; opacity: 1; } 8% { transform: scale(1.15); opacity: 1; } 16% { transform: none; opacity: 1; } }
+.bar { position: absolute; left: 11px; top: 88px; width: 80px; height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.1); }
+.tg { position: absolute; left: 49px; top: 3px; width: 23px; height: 12px; border-radius: 6px; background: #6d6288; animation-name: tg; }
+.tg b { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation-name: kn; }
+@keyframes tg { 0%, 48% { background: #6d6288; } 54%, 92% { background: #7fd99a; } 100% { background: #6d6288; } }
+@keyframes kn { 0%, 48% { transform: none; } 54%, 92% { transform: translateX(11px); } 100% { transform: none; } }
+.their { position: absolute; left: 0; top: 0; width: 13px; height: 17px; animation-name: their; }
+@keyframes their { 0%, 16% { transform: translate(112px, 38px); opacity: 1; } 26% { transform: translate(97px, 38px); opacity: 1; } 30% { transform: translate(103px, 38px); opacity: 1; } 38%, 58% { transform: translate(108px, 38px); opacity: 1; } 72%, 90% { transform: translate(66px, 40px); opacity: 1; } 100% { transform: translate(112px, 38px); opacity: 1; } }
+.no { position: absolute; left: 91px; top: 34px; width: 10px; height: 18px; border-radius: 4px; background: #ff6b81; animation-name: no; }
+@keyframes no { 0%, 22% { opacity: 0; } 26%, 34% { opacity: 1; } 42%, 100% { opacity: 0; } }
+.hit { position: absolute; left: 55px; top: 40px; width: 24px; height: 12px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); animation-name: hit; }
+@keyframes hit { 0%, 72% { background: #5b4486; } 78%, 92% { background: #6fd3e0; } 100% { background: #5b4486; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="s"><div class="win"><i class="line" style="left: 6px; top: 14px; width: 32px"></i><i class="line" style="left: 6px; top: 22px; width: 26.88px"></i><i class="line" style="left: 6px; top: 30px; width: 32px"></i></div></div><i class="hit" style="left: 66px; top: 32px"></i><i class="ft"></i>
+<svg class="" style="position: absolute; left: 110px; top: 10px" width="28.8" height="31.68" viewBox="0 0 40 44"><circle cx="20" cy="13" r="10" fill="#6fd3e0"/><path d="M2 44C2 30 10 26 20 26S38 30 38 44Z" fill="#6fd3e0"/></svg><svg class="eye" style="" width="26" height="16" viewBox="0 0 26 16"><path d="M1 8Q13 -5 25 8 13 21 1 8Z" fill="#efe4ff"/><circle cx="13" cy="8" r="4.500" fill="#9148f0"/></svg><div class="bar"><svg style="position: absolute; left: 10px; top: 3px" width="10" height="12" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#6fd3e0"/></svg><i class="line" style="left: 24px; top: 7px; width: 18px"></i><i class="tg"><b></b></i></div><i class="no"></i><svg class="their" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#6fd3e0" stroke="#1a1226" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

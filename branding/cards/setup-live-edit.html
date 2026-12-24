@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The setup file as text: a value changes, the file is saved, and the desktop follows at once */
+.art { --loop: 4.4s; --poster: 0.7; }
+.b { position: absolute; display: block; box-sizing: border-box; }
+@keyframes val { 0%, 12%, 100% { width: 10px; background: #b37df9; } 26%, 88% { width: 26px; background: #6fd3e0; } 96% { width: 10px; background: #b37df9; } }
+@keyframes p { 0%, 33%, 100% { transform: none; background: rgba(255, 255, 255, 0.14); } 36%, 40% { transform: translateY(2px); background: #9148f0; } 45% { transform: none; background: rgba(255, 255, 255, 0.14); } }
+@keyframes w1 { 0%, 42%, 100% { width: 27px; } 52%, 88% { width: 23px; } 97% { width: 27px; } }
+@keyframes w2 { 0%, 42%, 100% { left: 34px; width: 27px; } 52%, 88% { left: 38px; width: 23px; } 97% { left: 34px; width: 27px; } }
+@keyframes acc { 0%, 42%, 100% { background: #b37df9; } 52%, 88% { background: #6fd3e0; } 97% { background: #b37df9; } }
+@keyframes go { 0%, 38%, 100% { transform: none; opacity: 0; } 41% { transform: none; opacity: 1; } 50% { transform: translateX(12px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="win" style="left: 6px; top: 10px; width: 60px; height: 70px"><i class="line" style="left: 8px; top: 15px; width: 14px; background: #e8c06a"></i><i class="line" style="left: 14px; top: 25px; width: 30px"></i><i class="line" style="left: 14px; top: 35px; width: 12px"></i><i class="b" style="left: 29px; top: 33px; height: 8px; border-radius: 3px; animation-name: val"></i><i class="line" style="left: 14px; top: 45px; width: 26px"></i><i class="line" style="left: 8px; top: 55px; width: 14px; background: #e8c06a"></i></div>
+  <svg class="b" style="left: 67px; top: 40px; width: 9px; height: 9px; animation-name: go" viewBox="0 0 24 24"><path d="M6 3L21 12 6 21Z" fill="#efe4ff"/></svg>
+  <i class="b" style="left: 78px; top: 10px; width: 66px; height: 70px; background: #3a2560; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.25); overflow: hidden"><i class="b" style="left: 4px; top: 4px; width: 56px; height: 4px; background: rgba(255, 255, 255, 0.2); border-radius: 2px"></i><i class="b" style="left: 3px; top: 13px; height: 38px; border-radius: 4px; background: #2b2140; animation-name: w1"><i class="b" style="left: 3px; top: 4px; width: 14px; height: 6px; border-radius: 2px; animation-name: acc"></i></i><i class="b" style="top: 13px; height: 38px; border-radius: 4px; background: #2b2140; animation-name: w2"><i class="b" style="left: 3px; top: 4px; width: 14px; height: 6px; border-radius: 2px; animation-name: acc"></i></i><i class="b" style="left: 14px; top: 56px; width: 36px; height: 8px; border-radius: 4px; animation-name: acc"></i></i>
+  <span class="cap" style="left: 10px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">Ctrl</span>
+  <span class="cap" style="left: 47px; top: 88px; height: 18px; padding: 0 6px; font-size: 9px; border-radius: 5px; animation-name: p">S</span>
+</div>
+</body>
+</html>

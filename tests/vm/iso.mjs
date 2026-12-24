@@ -278,6 +278,30 @@ while True:
     for a, b in ((client, upstream), (upstream, client)):
         threading.Thread(target=pipe, args=(a, b), daemon=True).start()
 `;
+// The installer's own window is a second copy of the same page, and one Anaconda does not serve two: on the installer ISO it
+// stays open on the review, and an open review applies whatever partitioning appears (anaconda-webui 90, usePageComplete.jsx,
+// useApplyStorageOnReview), without the passphrase, while the lab's browser applies the one it has just made. That left the
+// storage page's Next off for good. A person has the one window, so its Firefox is stopped (SIGSTOP), once Anaconda is ready
+// for a page. Stopped, not ended: Anaconda ends with webui-desktop, which waits for it, and which the page's Reboot kills by
+// its own pid. By its executable, since the installer's system has no pgrep, and webui-desktop's wrappers name Firefox too.
+// Again until a look finds none running: it can still be starting its processes
+const HOLD_WINDOW = `for i in $(seq 120); do [ -e /run/anaconda/backend_ready ] && break; sleep 5; done
+[ -e /run/anaconda/backend_ready ] || { echo 'Anaconda is not ready for its web interface after 10 minutes'; exit 1; }
+held=0; quiet=0
+for i in $(seq 60); do
+  found=0; running=0
+  for p in /proc/[0-9]*; do
+    case "$(readlink "$p/exe" 2>/dev/null)" in */firefox/*) ;; *) continue ;; esac
+    state="$(sed -n 's/^State:[[:space:]]*\\(.\\).*/\\1/p' "$p/status" 2>/dev/null)"
+    case "$state" in ''|Z|X) continue ;; esac
+    found=$((found + 1))
+    [ "$state" = T ] || { running=$((running + 1)); kill -STOP "\${p#/proc/}" 2>/dev/null; }
+  done
+  if [ "$found" -gt 0 ] && [ "$running" -eq 0 ]; then quiet=$((quiet + 1)); held=$found; else quiet=0; fi
+  [ "$quiet" -ge 3 ] && { echo "$held processes"; exit 0; }
+  sleep 1
+done
+echo "Firefox: $found processes, $running of them running"; exit 1`;
 const onPage = (id) => `location.hash === '#/anaconda-screen-${id}'`;
 // What the installer was doing when a step failed: its own log, and, for an installation that hangs (one stopped on the live
 // ISO at "Setting disklabel on /dev/vda" with nothing in anaconda.log to say why), what storage and the programs it ran
@@ -319,6 +343,10 @@ async function webInstall() {
   const forwarding = await sh(`systemd-run --unit=lab-webui-forward /usr/bin/python3 /run/lab/forward.py ${WEBUI_PORT} ${port} && ` +
     `if firewall-cmd --state >/dev/null 2>&1; then firewall-cmd -q --add-port=${WEBUI_PORT}/tcp; fi`, 30);
   if (!say(forwarding.rc === 0, 'the web interface is forwarded to the lab', forwarding.err)) return false;
+
+  const held = await sh(HOLD_WINDOW, 720);
+  await shot('2-own-window');
+  if (!say(held.rc === 0, "the installer's own window is held still, for the lab's browser to be the only one", `${held.out}${held.err}`)) return false;
 
   const b = await browser(`${DIR}/browser`);
   let shots = 0;
@@ -471,8 +499,9 @@ async function webInstall() {
         }
         const language = await b.evaluate("document.querySelector('#anaconda-screen-review-target-system-language')?.textContent || ''");
         if (!/United Kingdom/.test(language)) throw new Error(`the review's language is ${JSON.stringify(language)}`);
-        const review = await b.evaluate("(document.querySelector('[class*=\"wizard__main\"]') || document.body).innerText");
-        if (!/\bvda\b/.test(review)) throw new Error('the review does not name the disk vda');
+        // The disk's row is drawn only once the planned devices have been read again, a moment after the rest of the review
+        await b.until("/\\bvda\\b/.test((document.querySelector('[class*=\"wizard__main\"]') || document.body).innerText)",
+          'the disk vda on the review', 60);
         const shown = (await b.evaluate('labPages')).filter((h) => HIDDEN.some((page) => h === `#/anaconda-screen-${page}`));
         if (shown.length) throw new Error(`it showed ${shown.join(', ')}`);
       })

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A plugin whose file changed after you approved it: it stops at once, and waits for you */
+.art { --loop: 4s; --poster: 0.66; }
+.spin { animation-name: spin; }
+@keyframes spin { 0% { transform: none; } 44%, 92% { transform: rotate(540deg); } 93%, 100% { transform: rotate(720deg); } }
+.run { animation-name: run; }
+@keyframes run { 0%, 46% { opacity: 1; } 51%, 92% { opacity: 0; } 99%, 100% { opacity: 1; } }
+.stop { animation-name: stop; }
+@keyframes stop { 0%, 46% { transform: scale(0); } 53%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+.f { animation-name: f; }
+@keyframes f { 0%, 30% { background: #dcbcff; transform: none; } 35% { background: #ff6b81; transform: rotate(-6deg); } 40%, 90% { background: #ff6b81; transform: none; } 97%, 100% { background: #dcbcff; transform: none; } }
+.card { animation-name: card; }
+@keyframes card { 0%, 46% { border-color: rgba(255,255,255,0.25); } 52%, 90% { border-color: #ff6b81; } 97%, 100% { border-color: rgba(255,255,255,0.25); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="card" style="position: absolute; left: 12px; top: 18px; width: 126px; height: 76px; border-radius: 10px; background: #2b2140; box-sizing: border-box; border: 1.5px solid;"></div>
+  <div class="" style="position: absolute; left: 22px; top: 42px; width: 17px; height: 24px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "><i class="line" style="left: 3px; top: 6px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 13px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 18px; width: 7px; background: #5a4a78; height: 3px;"></i></div>
+  <div class="f" style="position: absolute; left: 44px; top: 42px; width: 17px; height: 24px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "><i class="line" style="left: 3px; top: 6px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 13px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 18px; width: 7px; background: #5a4a78; height: 3px;"></i></div>
+  <div class="" style="position: absolute; left: 66px; top: 42px; width: 17px; height: 24px; border-radius: 3px; background: #dcbcff; box-sizing: border-box; "><i class="line" style="left: 3px; top: 6px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 13px; width: 11px; background: #5a4a78; height: 3px;"></i><i class="line" style="left: 3px; top: 18px; width: 7px; background: #5a4a78; height: 3px;"></i></div>
+  <div class="run" style="position: absolute; left: 0px; top: 0px; width: 150px; height: 112px; border-radius: 0px; background: none; box-sizing: border-box; "><svg class="spin" style="position: absolute; left: 96px; top: 40px; width: 30px; height: 30px; " viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="11" stroke="rgba(255,255,255,0.18)" stroke-width="4.5"/><path d="M15 4a11 11 0 0 1 11 11" stroke="#7fd99a" stroke-width="4.5" stroke-linecap="round"/></svg></div>
+  <div class="stop" style="position: absolute; left: 96px; top: 40px; width: 30px; height: 30px; border-radius: 15px; background: #ff6b81; box-sizing: border-box; "><div class="" style="position: absolute; left: 9px; top: 8px; width: 4px; height: 14px; border-radius: 1px; background: #1a1226; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 17px; top: 8px; width: 4px; height: 14px; border-radius: 1px; background: #1a1226; box-sizing: border-box; "></div></div>
+</div>
+</body>
+</html>

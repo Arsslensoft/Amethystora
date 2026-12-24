@@ -24,8 +24,12 @@ every theme, grey while the window is not the one you are using. Each shows its 
 ## Keep a copy in view
 
 **Keep a copy in view**, in a window's menu (right-click its title bar, or `Alt+Space`), puts the window out of sight
-and keeps a small live copy of it on top of every workspace, in a corner. Drag it to another corner; click it to
-bring the real window back. Some apps stop drawing while out of sight, and the copy then shows their last picture.
+and keeps a small live copy of it in a corner, on top of every workspace.
+
+![A live copy in the corner](media/windows-copy.webm)
+
+Drag it to another corner; click it to bring the real window back. Some apps stop drawing while out of sight, and the
+copy then shows their last picture.
 
 ## Dimming
 
@@ -46,26 +50,36 @@ window.
 
 ### Any app as a drop-down
 
-Put any app on the key in the terminal's place: a calculator, a notes app, a music player. `ame desktop windows drop-down-app
-org.gnome.Calculator.desktop` (or **An app on the drop-down key**, **Choose…**, on Control's Windows page). `Super+Alt+Return` then drops that
-app down from the top of the screen, centred, over the strip without taking a place on it, and puts it away on the same key, where you left it.
-An app that is open already comes down as its window is; one that is not open is opened by the key. Closing the app is like `exit` in the
-terminal: the next press opens it again. `ame desktop windows drop-down-app terminal` brings the terminal back, and so does an empty answer.
-It is off until you choose an app, and the app is given back to the strip as an ordinary window when you change or turn it off.
+Put any app on the key in the terminal's place, such as a calculator. `Super+Alt+Return` then drops it down from the top
+of the screen, over the strip without taking a place on it, and the same key puts it away.
+
+![A calculator on the key](media/windows-drop-down-app.webm)
+
+Choose it in Control's Windows page (**An app on the drop-down key**, **Choose…**) or in a terminal. It is off until you
+choose an app.
+
+```bash
+ame desktop windows drop-down-app org.gnome.Calculator.desktop
+ame desktop windows drop-down-app terminal      # the terminal again; so does an empty answer
+```
+
+An app already open comes down as its window is; one that is not, or that you closed, is opened by the key. Change it or
+turn it off, and the app goes back to the strip as an ordinary window.
 
 ### The scratchpad
 
 In the classic layout any window can join the terminal: **Move to the scratchpad** in the window's menu puts it out
 of sight, and `Super+Alt+Return` then shows and hides it with the terminal, each where it was left, on every
-workspace and above the rest. **Take out of the scratchpad** gives it back as it was. The tiling has its floating
-windows for this instead (`Super+Alt+Esc`). `ame desktop windows scratchpad off` turns the scratchpad off.
+workspace and above the rest. **Take out of the scratchpad** gives it back as it was.
+
+The tiling has its floating windows for this instead (`Super+Alt+Esc`). `ame desktop windows scratchpad off` turns the
+scratchpad off.
 
 ## Keep on top
 
-`Super+Alt+P` keeps the window you are using above every other window, and again lets it go. Such a window has a thin
-ring in the theme's accent and a pin on its top corner, which you click to let it go. **Always on Top** in the
-window's menu does the same. `ame desktop windows keep-on-top off` turns the key and the ring off; windows already on
-top stay so.
+`Super+Alt+P` keeps the window you are using above every other window, and again lets it go, as **Always on Top** in the
+window's menu does. Such a window has a thin ring in the theme's accent and a pin on its top corner, which you click to
+let it go. `ame desktop windows keep-on-top off` turns the key and the ring off; windows already on top stay so.
 
 ## See-through windows
 
@@ -89,9 +103,9 @@ one kept on top, have none.
 ## Sizes for recording
 
 **Size for recording**, in a window's menu, makes the window exactly 1280 × 720, 1920 × 1080, 1080 × 1080 or
-1080 × 1920 and centres it on its screen, for screencasts and screenshots that line up. The sizes are the screen's own
-pixels, whatever its scale; one that does not fit is greyed out. In the tiling it is offered for floating windows
-only. `ame desktop windows recording-sizes off` takes it out of the menu.
+1080 × 1920 of the screen's own pixels, whatever its scale, and centres it, for screencasts and screenshots that line
+up. A size that does not fit is greyed out. In the tiling it is offered for floating windows only.
+`ame desktop windows recording-sizes off` takes it out of the menu.
 
 ## Reopen
 
@@ -105,16 +119,24 @@ forgotten when you log out. `ame desktop windows reopen off` turns it off and fo
 
 ## Come back to this
 
-A half-finished email five windows back is easy to forget. Open its window menu (right-click the title bar, or
-`Alt+Space`), **Remind me**, and pick **In an hour**, **Tonight** or **Tomorrow morning** (the same times as a
-notification's **Later**). At that time the window comes back, the strip gliding to it, and a notification says why,
-with **Later** (an hour more) and **Done**. While you are typing in another window it does not take the keyboard: the
-notification offers **Go there** instead. If the window was closed meanwhile, it offers to open the app again.
+Have a half-finished email come back by itself: open its window menu (right-click the title bar, or `Alt+Space`),
+**Remind me**, and pick **In an hour**, **Tonight** or **Tomorrow morning**, the same times as a notification's
+**Later**. At that time the strip glides to the window.
 
-Its menu then shows **Reminder at 15:32 · Cancel**. A reminder is kept across a restart as the app and the time, never
-a title, in `~/.local/state/amethystora/comeback.json` (yours alone to read). After a restart it offers to open the app,
-since the window is gone (a window of that app can cancel it from its menu); one that came due while the computer was off comes when you log in, unless it is more than a
-day and a half old. `ame desktop windows come-back off` takes **Remind me** away and forgets, the file too.
+![A window comes back by itself](media/windows-come-back.webm)
+
+- **A notification says why**, with **Later** (an hour more) and **Done**. While you type in another window it offers
+  **Go there** instead, and does not take the keyboard.
+- **If the window was closed**, or the computer restarted, it offers to open the app.
+- **To cancel**, open the window's menu again (after a restart, that of any window of the app): **Reminder at 15:32 ·
+  Cancel**.
+- **Due while the computer was off**, it comes when you log in, unless it is more than a day and a half old.
+
+Only the app and the time are kept, never a title, in `~/.local/state/amethystora/comeback.json` (yours alone to read).
+
+```bash
+ame desktop windows come-back off   # takes Remind me away and forgets, the file too
+```
 
 ## Window settings
 
@@ -135,37 +157,42 @@ With `Alt` as the drag key, apps no longer see a click made with `Alt` held.
 ## Force quit
 
 `Super+Ctrl+Shift+Esc` lists the running apps, with how much processor and memory each uses now, counting everything
-it started (a terminal's commands, a browser's helpers). An app that does not respond comes first, marked **Not
-responding**. Pick one and press **Force quit**: the card asks once more, naming it, since anything not saved in it is
-lost. It ends only that app's own processes. `ame desktop force-quit off` turns the key off.
+it started (a terminal's commands, a browser's helpers). One that does not respond comes first, marked **Not
+responding**.
+
+Pick one and press **Force quit**: the card asks once more, naming it, since **anything not saved in it is lost**. It
+ends only that app's own processes. `ame desktop force-quit off` turns the key off.
 
 ### When an app stops responding
 
-The desktop asks over its window whether to **Wait** or **Force quit**. Waiting is often enough, and is what `Esc` and
-`Enter` do. While the agentic features are on, **Ask the agent why** opens the agent on that app, to find out what it
-is waiting for without ending it (see [the AI agent](ai-agent.md)). `ame desktop frozen-dialog off` brings back
-GNOME's own question.
+Most apps come back by themselves, so the window first only greys a little, under a chip that counts: **Waiting for
+Image Editor · 6 s**, with **Quit** beside it. Nothing takes the keyboard, and the other windows on the strip work as
+usual.
 
-The question waits half a minute first, since most apps come back by themselves: the window only greys a little, and a
-chip over its top counts, **Waiting for Image Editor · 6 s**, with **Quit** beside it. Nothing takes the keyboard, so
-the other windows on the strip work as usual. After 30 seconds the question shows. `ame desktop frozen-gentle off`
-asks at once.
+![The app greys, the rest works on](media/windows-not-responding.webm)
+
+After 30 seconds the desktop asks over the window whether to **Wait** or **Force quit**. Waiting is often enough, and is
+what `Esc` and `Enter` do. While the agentic features are on, **Ask the agent why** opens the agent on that app, to find
+out what it is waiting for without ending it (see [the AI agent](ai-agent.md)).
+
+```bash
+ame desktop frozen-gentle off     # ask at once
+ame desktop frozen-dialog off     # GNOME's own question
+```
 
 ## Nothing unsaved at shutdown
 
-Power off, Restart and Log out ask first when an app is holding things up, and GNOME's question lists them by name.
-On a long strip, "Text Editor" does not say which window, and it may be off the screen. Under that list the question
-now shows, for each such app, the reason it gave in its own words (**Download in progress**), its windows as small
-pictures, even one far along the strip, and **Show**. Show cancels the question, as **Cancel** would, so nothing is
-closed and nothing is lost, and the strip glides to the app's most recently used window; press **Show** the next time
-and it goes to the next window. Pressing a picture goes to that window.
+Power off, Restart and Log out ask first when an app is holding things up. Under GNOME's list of them, each app
+now has the reason it gave (**Download in progress**), its windows as small pictures, and **Show**.
 
-- It is by app, never by window: an app tells GNOME that it holds the session, not which window does, so the sheet
-  says "Text Editor", not "this letter". The reason is the app's, so it may be "Playing audio" as well as an unsaved
-  file.
-- It shows up to four apps with four windows each. An app with no window is only in GNOME's list.
-- Nothing is kept, and nothing waits: the question's own countdown and buttons are not touched, so a logout is never
-  later because of it.
+![Go to the window that holds it up](media/windows-unsaved.webm)
+
+- **Show** cancels the question, as **Cancel** would, so nothing is closed or lost, and the strip glides to the app's
+  most recently used window; the next time, to its next one. **Press a picture** to go to that window.
+- **It is by app, never by window**: an app does not say which window it is. Its reason may be "Playing audio" as well
+  as an unsaved file.
+- **It shows up to four apps** with four windows each. An app with no window is only in GNOME's list.
+- **It never delays a logout**: the question's own countdown and buttons are not touched. Nothing is kept.
 
 ```bash
 ame desktop unsaved-shutdown on|off
@@ -173,15 +200,13 @@ ame desktop unsaved-shutdown on|off
 
 ## Motion
 
-Minimise a window and it gathers into a drop of glass that arcs down into its icon in the dock, where a ring ripples
-out. Bring it back, from the dock, `Alt+Tab` or anywhere else, and the drop rises and swells back into the window. An
-app opened from the dock grows out of its icon the same way; click the icon again half-way and the window turns round
-from where it is.
+Minimise a window and it gathers into a drop of glass that arcs down into its icon in the dock. Bring it back and
+the drop swells into the window again. An app opened from the dock grows out of its icon the same way; click the icon
+again half-way and the window turns round.
 
 ![Minimise into the dock](media/minimise-droplet.webm)
 
-Changing workspace has depth: the windows travel a whole screen, the wallpaper only a third of the way, and the
-windows step back a little as they go.
+Changing workspace has depth: the windows travel a whole screen, the wallpaper only a third of the way.
 
 ```bash
 ame desktop minimize shrink          # GNOME's own: the window shrinks into its icon

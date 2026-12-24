@@ -1,18 +1,28 @@
 # The security watcher
 
 Every 15 minutes, or as things happen with [real-time watching](security-settings.md) on, the
-watcher looks at what is listed below and tells you what changed and which program changed it.
+watcher looks at what is listed below and tells you what changed and which program changed it. It is **off as shipped**:
+a [profile](security-switches.md#profiles-for-new-threats) turns it on, with the audit log it reads, or the command below
+turns it on alone.
 
-On battery, its runs every 15 minutes wait for mains power, and the next one reads the audit log and the
-journal from where the last one stopped; `ame security settings on-battery run` keeps them going on
-battery too.
+![A change, and which program made it](media/watcher-names-program.webm)
+
+On battery, its runs wait for mains power, and the next one reads the audit log and the journal from where the last one
+stopped.
+
+```bash
+ame security settings watcher on       # off as shipped
+ame security settings on-battery run   # keep it going on battery too
+```
 
 ## The audit log
 
-Accounts, `sudo` rules, what starts by itself (services, autostart entries, the shell startup files,
-`~/.ssh`, GNOME Shell extensions, top-bar widgets, D-Bus services, udev rules, git's settings), the
-security settings, SELinux's, and kernel modules loaded from a login, each with the program that made the
-change.
+Each of these, with the program that made the change:
+
+- accounts and `sudo` rules;
+- what starts by itself: services, autostart entries, the shell startup files, `~/.ssh`, GNOME Shell extensions, top-bar
+  widgets, D-Bus services, udev rules, git's settings;
+- the security settings, SELinux's, and kernel modules loaded from a login.
 
 A program opening the keyboard directly is said the first time that program does it; games and key
 remappers do it too. When too many events come at once, the kernel drops some rather than slow the
@@ -30,25 +40,32 @@ that replaces one of the image's in `/usr/lib`, shows as **Image settings** in t
 
 ## What should not exist
 
-**Rootkit checks** in the report: a setuid program outside `/usr` (searched for once a day),
-`/etc/ld.so.preload`, a plain file in `/dev`, a file or folder in `/etc` or `/usr/local` that belongs to a
-login account rather than to root, a kernel module that did not come with the image or is not signed, and
-a network interface reading every packet.
+**Rootkit checks** in the report look for:
+
+- a setuid program outside `/usr` (searched for once a day), and `/etc/ld.so.preload`;
+- a plain file in `/dev`, and a file or folder in `/etc` or `/usr/local` that belongs to a login account rather than to
+  root;
+- a kernel module that did not come with the image or is not signed;
+- a network interface reading every packet.
 
 ## What accepts connections
 
-Each program that listens on the network, which every device on your tailnet can reach. A new one is
-said once. The image's own services are known by the file they run, in the system's own folders, never by the name a program gives itself.
+Each program that listens on the network, which every device on your tailnet can reach. A new one is said once. The
+image's own services are known by the file they run, in the system's own folders, never by the name a program gives
+itself.
 
 ## What your session finds first
 
-A program in `~/.local/bin`, `~/bin` or Homebrew's folder named like one of the system's commands, which
-your shell runs in place of the real one. A fake `sudo` or `ssh` there is an old way to catch a password,
-so those are said loudest; Homebrew's folder only counts for those. Also a launcher in your app grid that
-no container export made. Each is said when it appears, and again if it changes.
+A program named like one of the system's commands, in a folder your shell looks in first, runs in place of the real one.
+A fake `sudo` or `ssh` there can catch a password, so those are said loudest.
 
-A folder the audit log watches, such as `~/.config`, made a link to somewhere outside your home folder is
-said too, once: the audit log stops watching it.
+![A fake command in front of the real one](media/watcher-fake-command.webm)
+
+- **Where it looks:** `~/.local/bin`, `~/bin` and Homebrew's folder, which only counts for `sudo`, `ssh` and the like.
+- **Launchers too:** one in your app grid that no container export made.
+- **Each is said** when it appears, and again if it changes.
+- **A watched folder made a link** to somewhere outside your home folder, such as `~/.config`, is said once: the audit
+  log stops watching it.
 
 ## Network protection and the report
 
@@ -64,28 +81,30 @@ said too, once: the audit log stops watching it.
 
 ## Events
 
-Anything new is a notification, and waits in the report until you read it. `ame security events now`
-looks first. If you made the change, or installed something that did, there is nothing to do.
-
-The same finding is said once: again within 30 days (a day, for a critical one) it is only recorded, marked as a
-repeat. A file written again with something else in it is a new finding, and a change to the accounts, to `sudo` or
-to the kernel's modules is said every time. A notification comes at most once an hour, with everything found since;
-a critical finding comes at once. What starts nothing (a key written in `~/.ssh`, a file taken away from your home,
-a program rebuilt from a project, the Vault's own SSH settings, files a git checkout took away) is recorded, not
-said. A startup file written with what it held before is recorded, with anything new said; a new line in one that
-downloads and runs something, or takes the place of `sudo`, is critical whoever wrote it, and again each time it comes
-back. What your startup files held when the watcher first read them is where it starts from.
+Anything new is a notification, and waits in the report until you read it. If you made the change, or installed
+something that did, there is nothing to do.
 
 ```bash
-ame security events
+ame security events       # what was found, marked read
+ame security events now   # look first
 ```
 
-Each finding keeps when it happened, which part of the watcher found it, the account it is about and the
-kind of attack it would belong to, in `/var/log/amethystora-security-events.jsonl`. The newest 200 are on
-the Security app's **Events** page, which only administrators see. **Mark them read, in a terminal** there
-does what `ame security events` does, and **Open in Backups**, on an event about your own files, opens
+- **How often:** a notification comes at most once an hour, with everything found since. A critical finding comes at
+  once.
+- **Repeats:** the same finding within 30 days (a day, for a critical one) is only recorded, marked as a repeat.
+- **Said every time:** a change to the accounts, to `sudo` or to the kernel's modules. A file written again with
+  something else in it is a new finding.
+- **Recorded, not said:** what starts nothing, such as a key written in `~/.ssh`, a file taken away from your home, a
+  program rebuilt from a project, the Vault's own SSH settings, or files a git checkout took away.
+- **Startup files** start from what they held when the watcher first read them. One written with what it held before is
+  recorded, with anything new said. A new line that downloads and runs something, or takes the place of `sudo`, is
+  critical whoever wrote it, and again each time it comes back.
+
+The newest 200 are on the Security app's **Events** page, which only administrators see. **Mark them read, in a
+terminal** there does what `ame security events` does. **Open in Backups**, on an event about your own files, opens
 Backups at the snapshot before it.
 
-What it reads that somebody else wrote (a file name, a program's name, a launcher's command, a host name
-from the network) is shown as plain text everywhere: a name cannot write over a terminal or a
-notification, or pretend to be another line of the history.
+Each finding is kept in `/var/log/amethystora-security-events.jsonl`: when it happened, which part of the watcher found
+it, the account it is about and the kind of attack it would belong to. Names that somebody else wrote (a file's, a
+program's, a launcher's command, a host's) are shown as plain text everywhere, so a name cannot pretend to be another
+line of the history.

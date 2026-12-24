@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Over a fullscreen window: the pointer pushes the top edge, the bar comes down over the film, and goes when it moves away */
+.art { --loop: 4s; --poster: 0.5; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.film { position: absolute; inset: 0; background: linear-gradient(#241640, #5a3490); }
+.sun { position: absolute; left: 92px; top: 34px; width: 24px; height: 24px; border-radius: 50%; background: #e8c06a; }
+.film svg { position: absolute; left: 0; top: 0; }
+.track { position: absolute; left: 12px; top: 100px; width: 126px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+.track b { position: absolute; left: 0; top: 0; height: 4px; border-radius: 2px; background: #b37df9; animation-name: play; animation-timing-function: linear; }
+@keyframes play { 0% { width: 30px; } 96% { width: 70px; } 100% { width: 30px; } }
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 20px; background: #1a1226; animation-name: bar; }
+@keyframes bar { 0%, 28% { transform: translateY(-21px); } 38%, 68% { transform: none; } 78%, 100% { transform: translateY(-21px); } }
+.bar i { position: absolute; top: 6px; height: 8px; border-radius: 4px; background: rgba(239, 228, 255, 0.4); }
+.edge { position: absolute; left: 40px; top: -8px; width: 70px; height: 14px; border-radius: 50%; background: #dcbcff; filter: blur(4px); animation-name: edge; }
+@keyframes edge { 0%, 20% { opacity: 0; } 27% { opacity: 0.9; } 38%, 100% { opacity: 0; } }
+@keyframes hand { 0% { transform: translate(60px, 72px); } 24%, 60% { transform: translate(72px, 1px); } 74%, 100% { transform: translate(60px, 72px); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="film"><i class="sun"></i><svg width="150" height="112"><path d="M0 84L34 48 62 78 92 52 150 90V112H0Z" fill="#2a1a4a"/><path d="M0 98L50 76 98 96 150 80V112H0Z" fill="#1c1133"/></svg></div>
+  <div class="track"><b></b></div>
+  <i class="edge"></i><div class="bar"><i style="left: 6px; width: 8px; background: #b37df9"></i><i style="left: 20px; width: 26px"></i><i style="left: 60px; width: 30px; background: #efe4ff"></i><i style="left: 122px; width: 22px"></i></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

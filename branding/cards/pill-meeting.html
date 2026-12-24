@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Meetings in the pill: the pill counts down to a meeting, Join is pressed, and the call opens */
+.art { --loop: 4.6s; --poster: 0.36; }
+.pointer { position: absolute; left: 0; top: 0; width: 14px; height: 18px; animation-name: hand; }
+
+.bar { position: absolute; left: 0; top: 0; width: 150px; height: 28px; background: rgba(255, 255, 255, 0.07); }
+.pill { position: absolute; top: 4px; height: 20px; border-radius: 10px; background: #3b2a5c; overflow: hidden; animation-name: pill; }
+@keyframes pill { 0%, 4% { left: 57px; width: 36px; } 14%, 50% { left: 20px; width: 110px; } 60%, 100% { left: 57px; width: 36px; } }
+.in { animation-name: in; }
+@keyframes in { 0%, 10% { opacity: 0; } 17%, 48% { opacity: 1; } 54%, 100% { opacity: 0; } }
+.pill svg { position: absolute; left: 6px; top: 3px; } .pill .line { left: 27px; top: 8px; width: 34px; background: #efe4ff; }
+.left { animation-name: left; animation-timing-function: linear; }
+@keyframes left { 0%, 14% { stroke-dashoffset: 0; } 40%, 98% { stroke-dashoffset: 26; } 100% { stroke-dashoffset: 0; } }
+.join { position: absolute; left: 82px; top: 4px; width: 24px; height: 12px; border-radius: 6px; animation-name: in; background: #b37df9; }
+.d { left: 8px; top: 36px; width: 134px; height: 68px; }
+.call { left: 22px; top: 36px; width: 106px; height: 68px; border: 1.5px solid #b37df9; background: #221836; animation-name: call; }
+@keyframes call { 0%, 50% { opacity: 0; transform: translateY(-18px) scale(0.6); } 62%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes hand { 0%, 18% { transform: translate(96px, 84px); opacity: 0; } 24% { opacity: 1; } 42% { transform: translate(112px, 13px); } 47% { transform: translate(112px, 13px) scale(0.8); } 52% { transform: translate(112px, 13px); opacity: 1; } 62%, 100% { transform: translate(124px, 24px); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="bar"></div><div class="win d"><i class="line" style="left: 9px; top: 16px; width: 104px"></i><i class="line" style="left: 9px; top: 24px; width: 97px"></i><i class="line" style="left: 9px; top: 32px; width: 100px"></i><i class="line" style="left: 9px; top: 40px; width: 104px"></i><i class="line" style="left: 9px; top: 48px; width: 97px"></i><i class="line" style="left: 9px; top: 56px; width: 100px"></i></div>
+  <div class="pill"><svg class="in" width="16" height="14" fill="#efe4ff"><rect x="0" y="2" width="10" height="10" rx="2.500"/><path d="M11 6L15 3.500V10.500L11 8Z"/></svg><i class="line in"></i><svg class="in" style="left: 65px" width="14" height="14" fill="none" stroke-width="3"><circle cx="7" cy="7" r="4.200" stroke="rgba(255,255,255,0.2)"/><circle class="left" cx="7" cy="7" r="4.200" stroke="#e8c06a" stroke-dasharray="26.400" transform="rotate(-90 7 7)"/></svg><i class="join"></i></div>
+  <div class="win call"><svg width="104" height="66" style="position: absolute; left: 0; top: 0"><g transform="translate(9 0)"><rect x="0" y="12" width="40" height="36" rx="5" fill="#6fd3e0" opacity="0.28"/><circle cx="20" cy="26" r="6.500" fill="#6fd3e0"/><path d="M8 46A12 11 0 0 1 32 46Z" fill="#6fd3e0"/></g><g transform="translate(54 0)"><rect x="0" y="12" width="40" height="36" rx="5" fill="#b37df9" opacity="0.28"/><circle cx="20" cy="26" r="6.500" fill="#b37df9"/><path d="M8 46A12 11 0 0 1 32 46Z" fill="#b37df9"/></g><circle cx="52" cy="57" r="5" fill="#ff6b81"/></svg></div>
+  <svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

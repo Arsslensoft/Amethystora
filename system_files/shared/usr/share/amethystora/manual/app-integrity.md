@@ -1,10 +1,13 @@
 # Your apps and the system's own files
 
-An update is checked before it installs: the system's must carry Amethystora's signature, and an app's its
-maker's or Flathub's. After that, on an ordinary image, nothing checks those files again as they are read;
-a [sealed image](streams.md#sealed-images) does. With **App integrity** on
-(`ame security settings app-integrity on`, and in every profile), they are compared with what their
-updates installed once a day, and again after each change to the apps installed for everyone:
+With **App integrity** on (off as shipped, on in every profile), your apps' and the system's files are compared with what
+their updates installed, once a day and again after each change to the apps installed for everyone.
+
+![A changed app, found and put back](media/app-integrity-repair.webm)
+
+An update is checked before it installs: the system's must carry Amethystora's signature, and an app's its maker's or
+Flathub's. After that, on an ordinary image, nothing else checks those files again as they are read; a
+[sealed image](streams.md#sealed-images) does.
 
 - **The system's own files**, and the kernel and initramfs it starts with. One changed there means
   something with administrator rights changed this system, and the system cannot vouch for its own
@@ -16,19 +19,17 @@ updates installed once a day, and again after each change to the apps installed 
 - **The apps installed for you alone**, read as you, for the accounts used in the last day. What changed
   there is said to you and to the administrators.
 
-Only what changed since the last check is read, so a check with nothing new costs a walk of the files'
-details.
-
 ```bash
+ame security settings app-integrity on                    # off as shipped
 ame security app-integrity                                # what the last check found
 ame security app-integrity check                          # check now
 ame security app-integrity repair                         # fetch each app it named again
 ame security app-integrity repair org.mozilla.firefox     # only that app, named or not
 ```
 
-A repair puts an app back as its update installed it; what the app keeps in `~/.var/app` stays. Homebrew,
-`~/.local/bin`, the AI agents, editor and browser extensions and containers keep no signed record of what
-they installed, so they are not checked this way: the watcher looks at where they start from instead.
+- **A repair** puts an app back as its update installed it; what the app keeps in `~/.var/app` stays.
+- **Not checked this way:** Homebrew, `~/.local/bin`, the AI agents, editor and browser extensions and containers, which
+  keep no signed record of what they installed. The watcher looks at where they start from instead.
 
 ## Plugins
 

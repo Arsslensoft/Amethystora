@@ -46,6 +46,9 @@ Then:
 10. **A container's app** ("(on debian)"): a container removed or made again leaves its launcher pointing
     at nothing.
 
+11. **It is paused.** An app that was open and stands still, or a second window of it that never comes: the freeze guard
+    stopped it when memory ran out. Tell: `state overview` names it. The fix is in `playbook/slow-machine`, under Memory.
+
 ## Fix
 
 ### X11

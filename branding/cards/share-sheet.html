@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Share, one sheet: a file is shared, one sheet rises with every way to send, and one of them is picked */
+.art { --loop: 4.2s; --poster: 0.5; }
+.f { position: absolute; left: 60px; top: 10px; width: 30px; height: 38px; border-radius: 4px; background: #efe4ff; }
+.f .line { background: #8d7bb5; }
+.sheet { left: 13px; top: 58px; width: 124px; height: 62px; border-radius: 12px 12px 0 0; background: #3b2a5c; animation-name: sheet; }
+@keyframes sheet { 0%, 12% { transform: translateY(58px); } 21%, 84% { transform: none; } 93%, 100% { transform: translateY(58px); } }
+.w { position: absolute; top: 14px; width: 22px; height: 22px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.w0 { animation-name: pick; }
+@keyframes pick { 0%, 46% { transform: none; box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } 50% { transform: scale(0.88); box-shadow: 0 0 0 2px #fff; } 56%, 82% { transform: scale(1.12); box-shadow: 0 0 0 2px #fff; } 94%, 100% { transform: none; box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+.go { position: absolute; left: 65px; top: 20px; width: 20px; height: 26px; border-radius: 3px; background: #6fd3e0; animation-name: go; }
+@keyframes go { 0%, 54% { transform: none; opacity: 0; } 57% { transform: none; opacity: 1; } 72% { transform: translate(-40px, 46px) scale(0.3); opacity: 1; } 75%, 99% { transform: translate(-40px, 46px) scale(0.3); opacity: 0; } 100% { transform: none; opacity: 0; } }
+.pointer { position: absolute; width: 14px; height: 18px; left: 0; top: 0; z-index: 9; animation-name: hand; }
+@keyframes hand { 0%, 22% { transform: translate(100px, 100px) scale(1); opacity: 0; } 28% { transform: translate(90px, 96px) scale(1); opacity: 1; } 44%, 47% { transform: translate(36px, 86px) scale(1); opacity: 1; } 50% { transform: translate(36px, 86px) scale(0.82); opacity: 1; } 56% { transform: translate(36px, 86px) scale(1); opacity: 1; } 66%, 100% { transform: translate(60px, 100px) scale(1); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="f"><i class="line" style="left: 5px; top: 8px; width: 20px"></i><i class="line" style="left: 5px; top: 15px; width: 16.8px"></i><i class="line" style="left: 5px; top: 22px; width: 20px"></i><i class="line" style="left: 5px; top: 29px; width: 16.8px"></i></div><i class="go"></i>
+<div class="pane sheet"><b class="w w0" style="left: 9px; background: #6fd3e0"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="4" y="1" width="8" height="14" rx="2" fill="none" stroke="#1a1226" stroke-width="1.800"/></svg></b><b class="w w1" style="left: 37px; background: #e8c06a"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.500" y="3.500" width="13" height="9" rx="1.500" fill="none" stroke="#1a1226" stroke-width="1.800"/><path d="M2 4.500L8 9 14 4.500" fill="none" stroke="#1a1226" stroke-width="1.600"/></svg></b><b class="w w2" style="left: 65px; background: #efe4ff"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2H7V7H2ZM9 2H14V7H9ZM2 9H7V14H2ZM10 10H14V14H10Z" fill="#1a1226"/></svg></b><b class="w w3" style="left: 93px; background: #b37df9"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="2" y="2" width="8" height="9" rx="1.500" fill="none" stroke="#1a1226" stroke-width="1.700"/><rect x="6" y="5.500" width="8" height="9" rx="1.500" fill="#1a1226"/></svg></b></div><svg class="pointer" viewBox="0 0 24 30"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

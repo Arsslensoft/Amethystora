@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* The repository only grows: each backup lands on the pile, and what tries to delete from it is turned away */
+.art { --loop: 4.4s; --poster: 0.68; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.b1 { animation-name: b1; }
+@keyframes b1 { 0%, 4% { transform: translate(-76px, -16px); opacity: 0; } 8% { transform: translate(-66px, -16px); opacity: 1; } 24%, 93% { transform: translate(0px, 0px); opacity: 1; } 98%, 100% { transform: translate(0px, 0px); opacity: 0; } }
+.b2 { animation-name: b2; }
+@keyframes b2 { 0%, 26% { transform: translate(-76px, -3px); opacity: 0; } 30% { transform: translate(-66px, -3px); opacity: 1; } 46%, 93% { transform: translate(0px, 0px); opacity: 1; } 98%, 100% { transform: translate(0px, 0px); opacity: 0; } }
+.er { animation-name: er; }
+@keyframes er { 0%, 50% { transform: translate(-40px, 0px); opacity: 0; } 56% { transform: translate(-30px, 0px); opacity: 1; } 66% { transform: translate(0px, 0px); opacity: 1; } 72% { transform: translate(-16px, 0px); opacity: 1; } 84%, 100% { transform: translate(-34px, 0px); opacity: 0; } }
+.x { animation-name: x; }
+@keyframes x { 0%, 64% { opacity: 0; transform: scale(0.5); } 69%, 86% { opacity: 1; transform: none; } 92%, 100% { opacity: 0; transform: none; } }
+.sh { animation-name: sh; }
+@keyframes sh { 0%, 64% { opacity: 0; } 67%, 78% { opacity: 1; } 88%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <g transform="translate(8 34)"><rect x="0" y="0" width="40" height="30" rx="4" fill="#2b2140" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/><path d="M-6 31H46L43 36H-3Z" fill="#6c5f86"/></g>
+  <rect x="92" y="14" width="48" height="84" rx="8" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.24)" stroke-width="1.2"/>
+  <rect x="98" y="80" width="36" height="12" rx="3" fill="#b37df9"/><circle cx="104" cy="86" r="2" fill="#1a1226"/><path d="M109.0 86H128.0" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="98" y="65" width="36" height="12" rx="3" fill="#b37df9"/><circle cx="104" cy="71" r="2" fill="#1a1226"/><path d="M109.0 71H128.0" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <g class="b1"><rect x="98" y="50" width="36" height="12" rx="3" fill="#6fd3e0"/><circle cx="104" cy="56" r="2" fill="#1a1226"/><path d="M109.0 56H128.0" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="b2"><rect x="98" y="35" width="36" height="12" rx="3" fill="#dcbcff"/><circle cx="104" cy="41" r="2" fill="#1a1226"/><path d="M109.0 41H128.0" fill="none" stroke="#1a1226" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g class="sh"><rect x="90" y="12" width="52" height="88" rx="9" fill="none" stroke="#b37df9" stroke-width="3"/></g>
+  <g class="er"><g transform="translate(74 83)"><rect x="-10" y="-10" width="20" height="20" rx="5.2" fill="#ff6b81"/><path d="M-5 0H5" fill="none" stroke="#1a1226" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <g class="x"><g transform="translate(92 64) scale(1.1)"><circle cx="0" cy="0" r="8" fill="#ff6b81"/><path d="M-3 -3L3 3M3 -3L-3 3" fill="none" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  </svg>
+</div>
+</body>
+</html>

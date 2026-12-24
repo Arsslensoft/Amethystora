@@ -1,14 +1,18 @@
 # Getting around
 
-The desktop is GNOME, arranged for the keyboard. Everything also works with the mouse, but once the keys are in your
-fingers you will rarely reach for it.
+The desktop is GNOME, arranged for the keyboard. Everything also works with the mouse.
 
 ## Show me, on my screen
 
-Where the manual has **Show me**, it rings the real button on your screen and walks you through it, a step at a time:
-**Next** when you are ready, or the step moves on when you do what it says. It presses nothing for you, and a step it
-cannot find says its words and leads back to the page. The manual steps aside while a guide runs and comes back however
-it ends. Turn it off in Control (**Desktop**, **Help**) or with `ame desktop show-me off`; the manual's words stay.
+Where the manual has **Show me**, it rings the real button on your screen and walks you through, a step at a time.
+
+![The real button, ringed](media/show-me-ring.webm)
+
+- **It moves on** at **Next**, or when you do what the step says. It presses nothing for you.
+- **A step it cannot find** says its words and leads back to the page.
+- **The manual steps aside** meanwhile, and comes back however the guide ends.
+
+Turn it off in Control (**Desktop**, **Help**) or with `ame desktop show-me off`; the manual's words stay.
 
 ## Gestures and keys
 
@@ -36,16 +40,22 @@ ame desktop hints reset    # the tips you have seen can come again
 
 ### The short way
 
-Do the same thing the long way three times in a day and a tip shows the key that does it, once ever for that thing:
+Do the same thing the long way three times in a day and a tip shows the key that does it, once ever for that thing.
 
-- resizing a window on the strip by dragging its edge: `Super+R` gives it the next width (a floating window or a
-  dialog does not count);
-- finding a window by opening the overview and clicking it among the windows there: `Alt+Tab` goes straight to one,
-  and `Super+Space` finds one by its name (the dock, the app grid or a search in the overview do not count).
+![Three times, then the key](media/short-way-tip.webm)
 
-The keys shown are the ones set now, if you changed them. Only what the desktop itself did is counted, never a key you
-type. The day's counts are kept in memory and start again each day; what is written down is how many days each long
-way reached three, and nothing else. The tips' rules above hold. `ame desktop hints-short-way off` stops the counting.
+| The long way | The short way | Does not count |
+| --- | --- | --- |
+| Dragging the edge of a window on the strip | `Super+R` gives it the next width | A floating window or a dialog |
+| Finding a window by clicking it in the overview | `Alt+Tab` goes straight to one, `Super+Space` finds one by its name | The dock, the app grid or a search in the overview |
+
+- **The keys shown** are the ones set now, if you changed them. The tips' rules above hold.
+- **Never counted**: a key you type. The day's counts are in memory only; what is written down is how many days each
+  long way reached three.
+
+```bash
+ame desktop hints-short-way off      # stops the counting
+```
 
 ## Extensions
 
@@ -58,11 +68,10 @@ These GNOME Shell extensions come with the image:
 | Logo menu | The Amethystora logo at the top left and [its menu](top-bar.md) of the system's tools |
 | Amethystora Transitions | The animation that reveals a new theme or wallpaper ([Transitions](wallpapers.md#transitions)) |
 
-Turn any of them off, or change their settings, in **Extensions**. Extension Manager is for finding new ones on
-extensions.gnome.org, which has none of these: its **See Details** says "An Error Occurred: No extension details
-available" for them, and nothing is wrong. Each one's description and version are in Extension Manager's row, under the
-arrow, and in **Extensions**, under the three dots.
-
-After every image update the image's own extensions are switched back on, so that one turned off by accident or by a
-crash does not stay off for good: turning one off lasts until the next update. The
-[classic layout](tiling.md#classic-windows) is not an extension turned off, so it stays as you set it.
+- **Turn one off, or change its settings**, in **Extensions**. Off lasts until the next image update, which switches
+  the image's own back on. The [classic layout](tiling.md#classic-windows) is not an extension turned off, so it stays
+  as you set it.
+- **Find new ones** with Extension Manager, from extensions.gnome.org. For the image's own its **See Details** says
+  "An Error Occurred: No extension details available", and nothing is wrong.
+- **Each one's description and version** are in Extension Manager's row, under the arrow, and in **Extensions**, under
+  the three dots.

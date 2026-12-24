@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* A new, empty system appears beside the old one and starts at the next restart; the old one stays */
+.art { --loop: 4.6s; --poster: 0.8; }
+.s { position: absolute; top: 30px; width: 54px; height: 56px; box-sizing: border-box; border-radius: 9px; background: #2b2140; border: 2.5px solid rgba(255, 255, 255, 0.25); }
+.o { left: 14px; animation-name: o; } .n { left: 82px; animation-name: n; }
+@keyframes o { 0%, 50% { border-color: #b37df9; opacity: 1; } 60%, 92% { border-color: rgba(255, 255, 255, 0.25); opacity: 0.65; } 100% { border-color: #b37df9; opacity: 1; } }
+@keyframes n { 0%, 14% { opacity: 0; transform: scale(0.6); border-color: rgba(255, 255, 255, 0.25); } 26%, 50% { opacity: 1; transform: none; border-color: rgba(255, 255, 255, 0.25); } 60%, 90% { opacity: 1; transform: none; border-color: #7fd99a; } 98%, 100% { opacity: 0; transform: scale(0.6); border-color: #7fd99a; } }
+.q { position: absolute; width: 11px; height: 11px; border-radius: 3px; }
+.a { position: absolute; left: 32px; top: 8px; width: 18px; height: 16px; animation-name: a; }
+@keyframes a { 0%, 46% { transform: none; } 60%, 90% { transform: translateX(68px); } 99%, 100% { transform: none; } }
+.re { position: absolute; left: 66px; top: 90px; width: 18px; height: 18px; animation-name: re; }
+@keyframes re { 0%, 38% { opacity: 0; transform: none; } 43% { opacity: 1; transform: rotate(40deg); } 57% { opacity: 1; transform: rotate(360deg); } 63%, 100% { opacity: 0; transform: rotate(360deg); } }
+.sp { position: absolute; left: 15px; top: 16px; width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<div class="art">
+<div class="s o"><i class="q" style="left: 6.0px; top: 6px; background: #9148f0"></i><i class="q" style="left: 19.5px; top: 6px; background: #dcbcff"></i><i class="q" style="left: 33.0px; top: 6px; background: #e8c06a"></i><i class="q" style="left: 6.0px; top: 20px; background: #e8c06a"></i><i class="q" style="left: 19.5px; top: 20px; background: #6fd3e0"></i><i class="q" style="left: 33.0px; top: 20px; background: #9148f0"></i><i class="q" style="left: 6.0px; top: 34px; background: #9148f0"></i><i class="q" style="left: 19.5px; top: 34px; background: #dcbcff"></i><i class="q" style="left: 33.0px; top: 34px; background: #e8c06a"></i></div><div class="s n"><svg class="sp" viewBox="0 0 20 20"><path d="M10 1L12.4 7.6 19 10 12.4 12.4 10 19 7.6 12.4 1 10 7.6 7.6Z" fill="#dcbcff"/></svg></div><svg class="a" viewBox="0 0 18 16"><path d="M2 3H16L9 14Z" fill="#e8c06a" stroke="#e8c06a" stroke-width="2" stroke-linejoin="round"/></svg><svg class="re" viewBox="0 0 24 24"><path d="M19.5 9A8.5 8.5 0 1 0 20.5 13.5M20 3.5V9.5H14" fill="none" stroke="#efe4ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

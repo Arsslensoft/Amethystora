@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Make a theme: a colour is picked, the preview takes it, and a contrast that falls short is put right */
+.art { --loop: 4.6s; --poster: 0.8; }
+.hand { animation-name: hand; }
+@keyframes hand { 0%, 6% { transform: translate(20px, 30px); opacity: 0; } 14%, 22% { transform: none; opacity: 1; } 38%, 46% { transform: translateY(21px); opacity: 1; } 58% { transform: translateY(21px); opacity: 0; } 100% { transform: translate(20px, 30px); opacity: 0; } }
+.gr { animation-name: gr; }
+@keyframes gr { 0%, 18% { background: #2b2140; } 26%, 90% { background: #0f3340; } 98%, 100% { background: #2b2140; } }
+.ac { animation-name: ac; }
+@keyframes ac { 0%, 42% { background: #b37df9; } 50%, 90% { background: #e8c06a; } 98%, 100% { background: #b37df9; } }
+.tx { animation-name: tx; }
+@keyframes tx { 0%, 60% { background: #3d6673; } 68%, 90% { background: #eaf7fa; } 98%, 100% { background: #3d6673; } }
+.r1 { animation-name: r1; }
+@keyframes r1 { 0%, 18% { box-shadow: 0 0 0 0 #efe4ff; } 22%, 40% { box-shadow: 0 0 0 2px #efe4ff; } 44%, 100% { box-shadow: 0 0 0 0 #efe4ff; } }
+.r2 { animation-name: r2; }
+@keyframes r2 { 0%, 42% { box-shadow: 0 0 0 0 #efe4ff; } 46%, 90% { box-shadow: 0 0 0 2px #efe4ff; } 96%, 100% { box-shadow: 0 0 0 0 #efe4ff; } }
+.bad { animation-name: bad; }
+@keyframes bad { 0%, 28% { transform: scale(0); } 34%, 60% { transform: scale(1); } 65%, 100% { transform: scale(0); } }
+.g { animation-name: g; }
+@keyframes g { 0%, 65% { transform: scale(0); } 71%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 10px; top: 12px; width: 34px; height: 88px; border-radius: 9px; background: rgba(255,255,255,0.08); box-sizing: border-box; "></div>
+  <div class="r1" style="position: absolute; left: 19px; top: 19px; width: 16px; height: 14px; border-radius: 5px; background: #0f6a86; box-sizing: border-box; "></div>
+  <div class="r2" style="position: absolute; left: 19px; top: 40px; width: 16px; height: 14px; border-radius: 5px; background: #e8c06a; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 19px; top: 61px; width: 16px; height: 14px; border-radius: 5px; background: #ff6b81; box-sizing: border-box; "></div>
+  <div class="" style="position: absolute; left: 19px; top: 82px; width: 16px; height: 12px; border-radius: 5px; background: #7fd99a; box-sizing: border-box; "></div>
+  <div class="gr" style="position: absolute; left: 54px; top: 18px; width: 86px; height: 66px; border-radius: 8px; background: none; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.3);"><div class="ac" style="position: absolute; left: 8px; top: 8px; width: 70px; height: 8px; border-radius: 4px; background: none; box-sizing: border-box; "></div><div class="tx" style="position: absolute; left: 10px; top: 25px; width: 60px; height: 4px; border-radius: 2px; background: none; box-sizing: border-box; "></div><div class="tx" style="position: absolute; left: 10px; top: 35px; width: 48px; height: 4px; border-radius: 2px; background: none; box-sizing: border-box; "></div><div class="ac" style="position: absolute; left: 10px; top: 47px; width: 30px; height: 12px; border-radius: 6px; background: none; box-sizing: border-box; "></div></div>
+  <svg class="hand" style="position: absolute; left: 30px; top: 28px; width: 14px; height: 18px; " viewBox="0 0 24 30" fill="none"><path d="M4 3L20 16 12.6 17.3 8.7 24Z" fill="#ffffff" stroke="#9148f0" stroke-width="2" stroke-linejoin="round"/></svg>
+  <svg class="bad" style="position: absolute; left: 126px; top: 74px; width: 20px; height: 20px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#ff6b81"/><path d="M6.5 6.5l7 7m0-7l-7 7" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round"/></svg>
+  <svg class="g" style="position: absolute; left: 126px; top: 74px; width: 20px; height: 20px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</body>
+</html>

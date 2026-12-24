@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Your old configuration file: each line of it becomes the same keys here */
+.art { --loop: 4.4s; --poster: 0.66; }
+.h0 { animation-name: h0; }
+@keyframes h0 { 0%, 10% { background: rgba(239,228,255,0.35); } 14%, 90% { background: #b37df9; } 97%, 100% { background: rgba(239,228,255,0.35); } }
+.p0 { animation-name: p0; }
+@keyframes p0 { 0%, 14% { transform: translateX(-24px) scale(0.3); opacity: 0; } 24%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } 100% { transform: translateX(-24px) scale(0.3); opacity: 0; } }
+.h1 { animation-name: h1; }
+@keyframes h1 { 0%, 28% { background: rgba(239,228,255,0.35); } 32%, 90% { background: #e8c06a; } 97%, 100% { background: rgba(239,228,255,0.35); } }
+.p1 { animation-name: p1; }
+@keyframes p1 { 0%, 32% { transform: translateX(-24px) scale(0.3); opacity: 0; } 42%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } 100% { transform: translateX(-24px) scale(0.3); opacity: 0; } }
+.h2 { animation-name: h2; }
+@keyframes h2 { 0%, 46% { background: rgba(239,228,255,0.35); } 50%, 90% { background: #7fd99a; } 97%, 100% { background: rgba(239,228,255,0.35); } }
+.p2 { animation-name: p2; }
+@keyframes p2 { 0%, 50% { transform: translateX(-24px) scale(0.3); opacity: 0; } 60%, 90% { transform: none; opacity: 1; } 96% { transform: none; opacity: 0; } 100% { transform: translateX(-24px) scale(0.3); opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 10px; top: 16px; width: 46px; height: 80px; border-radius: 3px; background: #2b2140; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.25);"></div>
+  <i class="line h0" style="left: 17px; top: 30px; width: 32px"></i><i class="line" style="left: 17px; top: 38px; width: 20px; opacity: 0.5"></i>
+  <i class="line h1" style="left: 17px; top: 54px; width: 26px"></i><i class="line" style="left: 17px; top: 62px; width: 28px; opacity: 0.5"></i>
+  <i class="line h2" style="left: 17px; top: 78px; width: 30px"></i><i class="line" style="left: 17px; top: 86px; width: 16px; opacity: 0.5"></i>
+  <div class="p0"><span class="cap" style="left: 68px; top: 19px; height: 21px">Super</span><span class="cap" style="left: 119px; top: 19px; height: 21px; padding: 0 8px">1</span></div>
+  <div class="p1"><span class="cap" style="left: 68px; top: 45px; height: 21px">Super</span><span class="cap" style="left: 119px; top: 45px; height: 21px; padding: 0 8px">2</span></div>
+  <div class="p2"><span class="cap" style="left: 68px; top: 71px; height: 21px">Super</span><span class="cap" style="left: 119px; top: 71px; height: 21px; padding: 0 8px">3</span></div>
+</div>
+</body>
+</html>

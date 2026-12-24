@@ -24,21 +24,30 @@ amethystora-manual --list          # the pages there are
 
 ### Keys in the manual
 
-`Ctrl+K`, `Ctrl+F` or `/` searches for the sections that have every word you type; `Up`, `Down` and
-`Enter` pick one and `Esc` goes back to the page. `Alt+Left` and `Alt+Right` go back and forward, `Ctrl+=`
-and `Ctrl+-` change the text size, and `Ctrl+0` resets it. Every command has a **Copy** button.
+![Type, and pick a section](media/manual-search.webm)
+
+| Keys | Do |
+| --- | --- |
+| `Ctrl+K`, `Ctrl+F` or `/` | Search for the sections that have every word you type |
+| `Up`, `Down`, `Enter` | Pick one |
+| `Esc` | Back to the page |
+| `Alt+Left`, `Alt+Right` | Go back and forward |
+| `Ctrl+=`, `Ctrl+-`, `Ctrl+0` | Change the text size, and reset it |
+
+Every command has a **Copy** button.
 
 ### Languages
 
-A page shows in the session's language where it has been translated, and in English otherwise. French,
-Arabic, Spanish and German were first translated by machine, and no person has read them all yet: until a
-reader has approved the security report and the welcome page in a language, take a doubtful sentence there
-as a question and check it against the English.
+A page shows in the session's language where it has been translated, and in English otherwise. So does what the `ame`
+commands say and ask, and the text of a notification. What the security watcher found, the names of files and
+programs, and what other programs print stay as they were written.
 
-What the `ame` commands say and ask, and the text of a notification, show in your language where there is
-a translation and in English where there is not yet; what the security watcher found, the names of files
-and programs, and what other programs print stay as they were written. To read, correct or add a language,
-see [CONTRIBUTING.md](https://github.com/arsslensoft/amethystora/blob/main/CONTRIBUTING.md#translating).
+**French, Arabic, Spanish and German were first translated by machine, and no person has read them all yet.** Until a
+reader has approved the security report and the welcome page in a language, take a doubtful sentence there as a
+question and check it against the English.
+
+To read, correct or add a language, see
+[CONTRIBUTING.md](https://github.com/arsslensoft/amethystora/blob/main/CONTRIBUTING.md#translating).
 
 ## Standing on the shoulders of
 

@@ -72,6 +72,9 @@ num-workspaces=6
 button-layout=':minimize,maximize,close'
 
 [org.gnome.desktop.wm.keybindings]
+# Ctrl+Alt+Shift+Esc is the rescue key, which systemd-logind reads (amethystora-freeze-guard); Ctrl+Alt+Esc still goes through
+# the panels
+cycle-panels-backward=@as []
 close=['<Super>w']
 maximize=['<Super>Up']
 unmaximize=['<Super>Down']

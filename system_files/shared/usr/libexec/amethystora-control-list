@@ -3792,6 +3792,15 @@ item system zram choice "${ gettext "Swapped-out memory"; }" \
     "${ gettext "How what programs are not using is compressed when RAM runs short. From the next restart."; }" \
     "${ZRAM:-default}" hardware#memory
 
+# The freeze guard, the account's own service: on for everybody, and masked by who does not want it
+if [[ -L "${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user/amethystora-freeze-guard.service" ]]; then FREEZE_GUARD=off; else FREEZE_GUARD=on; fi
+switch_choices false ame system freeze-guard
+GROUP="${ gettext "Hardware"; }"
+USAGE="ame system freeze-guard on|off"
+item system freeze-guard switch "${ gettext "Freeze guard"; }" \
+    "${ gettext "Pauses a program that takes all of the memory, before the desktop stops answering. Ctrl+Alt+Shift+Esc does it by hand."; }" \
+    "${FREEZE_GUARD}" common-problems#the-computer-freezes
+
 # How long it takes to start, one number a start: what was measured and its graph, whatever they say, and whether to go
 # on measuring. The words and the numbers are the helper's: title, text, the points of the graph, whether it got slower.
 # What changed is not read here, for the list never waits on the deployments: a button asks for it, once it did get slower.

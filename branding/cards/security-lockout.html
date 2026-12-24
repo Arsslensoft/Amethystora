@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Wrong passwords: the field shakes, the tenth try locks the account, and a clock runs before it opens again */
+.art { --loop: 4.2s; --poster: 0.7; }
+svg { position: absolute; inset: 0; }
+g[class] { transform-box: fill-box; transform-origin: center; }
+.shake { animation-name: shake; }
+@keyframes shake { 0%, 3% { transform: none; } 6% { transform: translateX(-5px); } 9% { transform: translateX(5px); } 12% { transform: none; } 18% { transform: translateX(-5px); } 21% { transform: translateX(5px); } 24% { transform: none; } 30% { transform: translateX(-5px); } 33% { transform: translateX(5px); } 36%, 100% { transform: none; } }
+.fld { animation-name: fld; }
+@keyframes fld { 0%, 44% { opacity: 1; } 50%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.lk { animation-name: lk; }
+@keyframes lk { 0%, 44% { opacity: 0; transform: scale(0.5); } 51%, 90% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; transform: none; } }
+.tick { animation-name: tick; }
+@keyframes tick { 0%, 50% { transform: rotate(0deg); } 88%, 100% { transform: rotate(360deg); } }
+.p0 { animation-name: p0; }
+@keyframes p0 { 0%, 4% { opacity: 0; } 6%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p1 { animation-name: p1; }
+@keyframes p1 { 0%, 8% { opacity: 0; } 10%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p2 { animation-name: p2; }
+@keyframes p2 { 0%, 12% { opacity: 0; } 14%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p3 { animation-name: p3; }
+@keyframes p3 { 0%, 16% { opacity: 0; } 18%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p4 { animation-name: p4; }
+@keyframes p4 { 0%, 20% { opacity: 0; } 22%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p5 { animation-name: p5; }
+@keyframes p5 { 0%, 24% { opacity: 0; } 26%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p6 { animation-name: p6; }
+@keyframes p6 { 0%, 28% { opacity: 0; } 30%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p7 { animation-name: p7; }
+@keyframes p7 { 0%, 32% { opacity: 0; } 34%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p8 { animation-name: p8; }
+@keyframes p8 { 0%, 36% { opacity: 0; } 38%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+.p9 { animation-name: p9; }
+@keyframes p9 { 0%, 40% { opacity: 0; } 42%, 90% { opacity: 1; } 96%, 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="art">
+  <svg viewBox="0 0 150 112">
+  <rect x="22" y="10" width="106" height="62" rx="8" fill="#120c1c" stroke="rgba(255,255,255,0.24)" stroke-width="1"/>
+  <g class="fld"><g class="shake"><rect x="41" y="34" width="68" height="15" rx="7.5" fill="rgba(255,255,255,0.14)" stroke="#ff6b81" stroke-width="1.4"/><circle cx="54" cy="41.5" r="2" fill="#efe4ff"/><circle cx="61" cy="41.5" r="2" fill="#efe4ff"/><circle cx="68" cy="41.5" r="2" fill="#efe4ff"/><circle cx="75" cy="41.5" r="2" fill="#efe4ff"/><circle cx="82" cy="41.5" r="2" fill="#efe4ff"/><circle cx="89" cy="41.5" r="2" fill="#efe4ff"/><circle cx="96" cy="41.5" r="2" fill="#efe4ff"/></g></g>
+  <g class="lk"><g transform="translate(58 42) scale(1.5)"><path d="M-5 -1V-5A5 5 0 0 1 5 -5V-1" fill="none" stroke="#b37df9" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="-8" y="-1" width="16" height="12" rx="3" fill="#b37df9"/><rect x="-1.2" y="2.5" width="2.4" height="5" rx="1.2" fill="#1a1226"/></g><circle cx="94" cy="41" r="14" fill="none" stroke="#e8c06a" stroke-width="3"/></g>
+  <g class="lk"><g class="tick"><circle cx="94" cy="41" r="11" fill="transparent"/><path d="M94 41V33" fill="none" stroke="#e8c06a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+  <circle cx="30" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="40" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="50" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="60" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="70" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="80" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="90" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="100" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="110" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/><circle cx="120" cy="86" r="3.4" fill="rgba(255,255,255,0.14)"/>
+  <g class="p0"><circle cx="30" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p1"><circle cx="40" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p2"><circle cx="50" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p3"><circle cx="60" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p4"><circle cx="70" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p5"><circle cx="80" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p6"><circle cx="90" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p7"><circle cx="100" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p8"><circle cx="110" cy="86" r="3.4" fill="#ff6b81"/></g><g class="p9"><circle cx="120" cy="86" r="3.4" fill="#ff6b81"/></g>
+  </svg>
+</div>
+</body>
+</html>

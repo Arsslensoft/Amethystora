@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="card.css">
+<style>
+/* Secure Boot: at the blue screen the key is chosen, goes into the lock, and the computer trusts it */
+.art { --loop: 4.4s; --poster: 0.72; }
+.hl { animation-name: hl; }
+@keyframes hl { 0%, 12% { transform: none; } 22%, 90% { transform: translateY(13px); } 98%, 100% { transform: none; } }
+.menu { animation-name: menu; }
+@keyframes menu { 0%, 34% { opacity: 1; } 40%, 94% { opacity: 0; } 100% { opacity: 1; } }
+.part { animation-name: part; }
+@keyframes part { 0%, 38% { opacity: 0; } 44%, 90% { opacity: 1; } 95%, 100% { opacity: 0; } }
+.key { animation-name: key; }
+@keyframes key { 0%, 46% { transform: translateX(-12px); opacity: 1; } 60%, 62% { transform: translateX(19px); opacity: 1; } 66%, 96% { transform: translateX(19px); opacity: 0; } 97%, 100% { transform: translateX(-12px); opacity: 0; } }
+.good { animation-name: good; }
+@keyframes good { 0%, 64% { transform: scale(0); } 71%, 90% { transform: scale(1); } 96%, 100% { transform: scale(0); } }
+</style>
+</head>
+<body>
+<div class="art">
+  <div class="" style="position: absolute; left: 10px; top: 9px; width: 130px; height: 94px; border-radius: 8px; background: #2447b0; box-sizing: border-box; "><div class="menu" style="position: absolute; left: 26px; top: 17px; width: 78px; height: 56px; border-radius: 4px; background: #c9d3ee; box-sizing: border-box; "><div class="hl" style="position: absolute; left: 6px; top: 8px; width: 66px; height: 11px; border-radius: 2px; background: #2447b0; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 12px; top: 12px; width: 34px; height: 3px; border-radius: 2px; background: #7f8db5; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 12px; top: 25px; width: 44px; height: 3px; border-radius: 2px; background: #7f8db5; box-sizing: border-box; "></div><div class="" style="position: absolute; left: 12px; top: 38px; width: 28px; height: 3px; border-radius: 2px; background: #7f8db5; box-sizing: border-box; "></div></div><div class="part"><svg class="" style="position: absolute; left: 47px; top: 24px; width: 36px; height: 36px; " viewBox="0 0 20 20" fill="none"><path d="M6 9V6.5a4 4 0 0 1 8 0V9" stroke="#efe4ff" stroke-width="2.2"/><rect x="3.5" y="9" width="13" height="9.5" rx="2.5" fill="#efe4ff"/></svg><svg class="key" style="position: absolute; left: 18px; top: 42px; width: 26px; height: 12px; " viewBox="0 0 26 12" fill="none"><circle cx="6" cy="6" r="4.4" stroke="#e8c06a" stroke-width="3"/><path d="M10.5 6H24M19 6v4M23 6v3" stroke="#e8c06a" stroke-width="3"/></svg></div><svg class="good" style="position: absolute; left: 74px; top: 48px; width: 20px; height: 20px; " viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="10" fill="#7fd99a"/><path d="M5.5 10.5l3 3 6-6.5" stroke="#1a1226" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+</body>
+</html>
