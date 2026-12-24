@@ -16,7 +16,8 @@ skip() { echo "::warning::test-closed-run.sh: $*"; exit 0; }
 
 [[ -x "${RUN}" ]] || skip "there is no ${RUN} (the developer image has it)"
 "${RUN}" --help >/dev/null 2>&1 || skip "waits for an image whose amethystora-agent-tools has the closed run"
-/usr/bin/bwrap --unshare-user --unshare-net --ro-bind / / true 2>/dev/null || skip "no namespaces here"
+# A /proc of its own too: a container that keeps parts of /proc covered, as an image build does, refuses that one
+/usr/bin/bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc true 2>/dev/null || skip "no namespaces here"
 
 BASE="${CLOSED_TEST_BASE:-/var/lib/amethystora-closed-test}"
 [[ -d /var/lib ]] && MADE_VAR_LIB=false || MADE_VAR_LIB=true

@@ -84,7 +84,11 @@ state() { echo "${XDG_DATA_HOME}/amethystora/vm/$1"; }
 gone() {
     local pid wait
     pid="$(cat "${SAYS}/$1.pid" 2>/dev/null || echo 999999)"
-    for ((wait = 0; wait < 50; wait++)); do kill -0 "${pid}" 2>/dev/null || return 0; sleep 0.1; done
+    for ((wait = 0; wait < 50; wait++)); do
+        # One that ended and that nobody has collected yet, as in a container, is gone too
+        [[ "$(ps -o stat= -p "${pid}" 2>/dev/null)" == [!Z]* ]] || return 0
+        sleep 0.1
+    done
     return 1
 }
 qemu_line() { grep '^qemu-system-x86_64 ' "${CALLS}" | tail -n1; }

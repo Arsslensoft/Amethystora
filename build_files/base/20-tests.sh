@@ -547,7 +547,7 @@ test -x /usr/libexec/amethystora-advisories
 [[ "$(/usr/libexec/amethystora-security-config ADVISORIES)" == off ]]
 grep -q "^ExecCondition=/usr/libexec/amethystora-security-config --is ADVISORIES on$" \
     /usr/lib/systemd/system/amethystora-advisories.service
-ame --show advisories | grep -F "amethystora-advisories status" >/dev/null
+ame --show security advisories | grep -F "amethystora-advisories status" >/dev/null
 bash /ctx/build_files/shared/test-advisories.sh
 # Sign a PDF (R7-42): Files' entry over the Vault's own `pdf sign`, with a card that says a reader calls the signer unknown. It
 # reads argv only, runs no shell on a path and never signs without the card
@@ -1550,7 +1550,7 @@ test -s /usr/share/amethystora/themed/shell-quit.css.tpl
 # In order, not side by side: other groups' modules may come between (focus is last, checked with Focus profiles)
 [[ "$(grep -oE "^    \['(bezel|agent|quit|focus)'," "${UI_EXTENSION}/extension.js" | paste -sd ' ')" == \
     "    ['bezel',     ['agent',     ['quit',     ['focus'," ]]
-grep -q "'ask', 'agent', 'routine', 'waiting'" "${UI_EXTENSION}/modules/pill/activities.js"
+grep -q "'connect', 'ask', 'agent', 'crash', 'routine', 'waiting'" "${UI_EXTENSION}/modules/pill/activities.js"
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/agent.js" "${UI_EXTENSION}/modules/agent" \
     "${UI_EXTENSION}/modules/quit.js" "${UI_EXTENSION}/modules/quit")" ]]
 # The selection reaches the agent only as the one argument after --, from a read with a size, never the clipboard's
@@ -1632,7 +1632,7 @@ grep -q '^walk-away ACTION="":' /usr/share/amethystora/just/security.just
 [[ -z "$(grep -rnE 'use_markup = true|use_markup: true|set_markup\(' "${UI_EXTENSION}/modules/privacy.js" \
     "${UI_EXTENSION}/modules/privacy")" ]]
 [[ "$(grep -rhoE "Util\.spawn\([^)]*\)|Subprocess\.new\(\[[A-Z_]+" "${UI_EXTENSION}/modules/privacy" | LC_ALL=C sort -u | paste -sd ' ')" == \
-    "Subprocess.new([CONFIG Subprocess.new([PKEXEC Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/devices']) Util.spawn([SECURITY, 'settings/network']) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
+    "Subprocess.new([CONFIG Subprocess.new([PKEXEC Util.spawn([SECURITY, 'apps']) Util.spawn([SECURITY, 'settings/devices']) Util.spawn([SECURITY, 'settings/network']) Util.spawn([SECURITY]) Util.spawn(page ? [SECURITY, page] : [SECURITY])" ]]
 grep -q "^const SECURITY = '/usr/bin/amethystora-security';" "${UI_EXTENSION}/modules/privacy/shield.js"
 grep -q "^const CONFIG = '/usr/libexec/amethystora-security-config';" "${UI_EXTENSION}/modules/privacy/away.js"
 [[ "$(/usr/libexec/amethystora-security-config WALK_AWAY)" == off ]]
