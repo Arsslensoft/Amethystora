@@ -287,29 +287,33 @@ function wallpaperSvg(theme) {
 
 // ------------------------------------------------------- boot splash --
 
-// The splash has two parts, on plain black: a picture over the whole screen made every frame slow on a
-// machine still drawing without its graphics driver. In the first the mark grows: the sides of its bowl
-// appear one after another and settle, then the stem rises from its foot to its point. The flash that
-// marks it whole is the first beat of the second part, which lasts until the login screen takes over:
-// the glow breathes down from that height and up again, for as long as the boot takes. BOOT_TIMELINE drives the browser preview
-// (node branding/generate.mjs --preview) and bootScript() ports it to Plymouth's script language, so
-// both play the same animation. It sticks to the maths that language has: no exp, pow or floor.
+// The splash is one stroke, on plain black: a picture over the whole screen made every frame slow on a
+// machine still drawing without its graphics driver. A point of light draws the outline of the mark without
+// lifting. As it passes a corner the cut there starts inward, and each facet fills once the light is past it.
+// Then the light keeps running round the edge, waking each facet it passes, until the login screen takes over.
+//
+// It comes in two versions. The full one runs at 50 frames a second, with facets that flash as they fill and
+// catch the light. The light one, for machines that cannot keep up with that, takes 20 steps a second, a
+// smaller point of light and no flashes. The script times the machine while the screen is still black and picks one.
+//
+// splashFrame() drives the browser preview (node branding/generate.mjs --preview) and bootScript() ports it to
+// Plymouth's script language, so both play the same animation. It sticks to the maths that language has: no exp,
+// pow or floor.
 //
 // The mark is drawn in its 256-unit box; BOOT.unit converts that to pixels on a 1080p screen.
 const BOOT = {
   unit: 280 / BOUNDS[3], // the mark stands 280px tall at 1080p
   centerY: 0.46, // of the screen height
-  // s of plain sky before anything appears: when the graphics driver takes over, a monitor can take a second or
-  // two to show a picture again, and the mark would grow before anyone could see it
+  // s of black before anything appears: when the graphics driver takes over, a monitor can take a second or
+  // two to show a picture again, and the mark would be drawn before anyone could see it
   hold: 2,
-  first: 0.2, // s before the first side of the bowl appears
-  each: 0.13, // s from one side to the next
-  fadeIn: 0.22, // s a side takes to appear
-  settle: [14, 0.3], // how far out a side starts, in units, and the s it takes to come in
-  stem: 1.0, // s at which the stem starts to grow
-  whole: 1.7, // s at which it reaches its point: the flash, and the start of the second part
-  cycle: 3.2, // s per glow cycle
-  halo: 760, // px across at 1080p
+  start: 0.3, // s before the light appears
+  drawing: 1.9, // s it takes to draw the outline
+  lap: 4.6, // s a lap takes afterwards
+  tail: 500, // px of line that glow behind the light
+  piece: 12, // px, about, of each piece the lines are cut into
+  cut: 0.38, // s a cut takes to run inward
+  halo: 520, // px across at 1080p
   sky: "#000000",
 };
 // The violet night of the dark wallpapers and of the installer, under its crown
@@ -325,26 +329,64 @@ function random(seed) {
   };
 }
 
-// The bowl comes in one side at a time, clockwise from the left, each from a little way out along the
-// line from the bowl's centre through its own. c is the middle of its picture, a square with room to spare.
-const SIDES = [4, 0, 1, 2, 3].map((i) => {
-  const facet = FACETS[i];
-  const xs = facet.pts.map(([x]) => x);
-  const ys = facet.pts.map(([, y]) => y);
-  const c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-  const side = Math.ceil(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))) + 8;
-  const [mx, my] = centroid(facet.pts);
-  const out = Math.hypot(mx - HUB[0], my - HUB[1]);
-  return { facet, c, side, dirx: (mx - HUB[0]) / out, diry: (my - HUB[1]) / out };
-});
+const ease = (u) => { u = clamp01(u); return u * u * (3 - 2 * u); };
+// 1 at 0, falling smoothly to 0 at 1 and beyond
+const bell = (d) => { const c = Math.max(0, 1 - d * d); return c * c; };
+// How far the light has come t seconds in, in px along the outline, or -1 before it appears: it eases into the
+// first lap and leaves it at the speed it keeps afterwards
+const travel = (t, S) => {
+  const u = (t - S.start) / S.drawing;
+  const m = (S.speed * S.drawing) / S.around;
+  if (u <= 0) return -1;
+  if (u < 1) return S.around * ((m - 2) * u * u * u + (3 - m) * u * u);
+  return S.around + S.speed * (t - S.start - S.drawing);
+};
 
-// The stem is one piece, both its facets, in a picture that ends at its foot, so that it can grow from there
-const STEM = (() => {
-  const pts = FACETS.filter((f) => f.part === "stem").flatMap((f) => f.pts);
-  const xs = pts.map(([x]) => x);
-  const ys = pts.map(([, y]) => y);
-  const [x, y] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
-  return { x, y, width: Math.max(...xs) + 1 - x, height: Math.max(...ys) - y };
+// The splash's geometry in 1080p pixels from the heart, and when each part of the mark appears
+const SPLASH = (() => {
+  const at = (name) => placed([MARK[name]])[0].map((v, i) => (v - CENTER[i]) * BOOT.unit);
+  const apart = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  // The corners of the outline from the lower left, clockwise, each with how far along it stands
+  const names = ["LL", "UL", "T", "notch", "tip", "footR", "footL", "join", "B"];
+  let around = 0;
+  const corners = names.map((name, i) => {
+    const corner = { name, p: at(name), along: around };
+    around += apart(corner.p, at(names[(i + 1) % names.length]));
+    return corner;
+  });
+  const S = { start: BOOT.start, drawing: BOOT.drawing, around, speed: around / BOOT.lap, tail: BOOT.tail };
+  const along = (name) => (name === "UR" ? along("tip") + apart(at("tip"), at("UR")) : corners.find((c) => c.name === name).along);
+  const passed = (distance) => {
+    let t = S.start;
+    while (travel(t, S) < distance) t += 0.005;
+    return t;
+  };
+  const pieces = (a, b) => Math.max(1, Math.round(apart(a, b) / BOOT.piece));
+  S.corners = corners.map(({ p, along }, i) => ({ x: p[0], y: p[1], along, pieces: pieces(p, corners[(i + 1) % corners.length].p) }));
+  // Seven cuts from the outline to the counter, then the six sides of the counter, each once a cut has reached it
+  const cuts = [["UL", "ul"], ["T", "t"], ["notch", "ur"], ["UR", "ur"], ["join", "lr"], ["B", "b"], ["LL", "ll"]]
+    .map(([from, to]) => ({ from, to, at: passed(along(from)) }));
+  const rim = ["t", "ur", "lr", "b", "ll", "ul"];
+  S.cuts = [
+    ...cuts,
+    ...rim.map((from, i) => ({ from, to: rim[(i + 1) % 6], at: Math.min(...cuts.filter((c) => c.to === from).map((c) => c.at)) + BOOT.cut })),
+  ].map(({ from, to, at: when }) => ({ a: at(from), b: at(to), at: when, pieces: pieces(at(from), at(to)) }));
+  // For each of FACETS: when it fills, half a second after the light has passed its last corner, and the middle of
+  // its stretch of the outline, for the light to wake it from
+  const ends = [["UL", "T"], ["T", "notch"], ["join", "B"], ["B", "LL"], ["LL", "UL"], ["notch", "UR"], ["UR", "footL"]];
+  S.facets = FACETS.map((f, i) => {
+    const [from, to] = [along(ends[i][0]), along(ends[i][1]) || around];
+    const xs = f.pts.map(([x]) => (x - CENTER[0]) * BOOT.unit);
+    const ys = f.pts.map(([, y]) => (y - CENTER[1]) * BOOT.unit);
+    const [x, y] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
+    return { at: passed(to) + 0.5, middle: (from + to) / 2, x, y, width: Math.max(...xs) + 1 - x, height: Math.max(...ys) + 1 - y };
+  });
+  S.end = Math.max(...S.facets.map((f) => f.at)); // the last facet starts to fill
+  S.ready = S.end + 0.9; // the mark is whole and the light on its laps
+  // The box all the mark's pictures share, with room round it for the lines
+  const margin = 3;
+  S.box = [BOUNDS[0] - margin, BOUNDS[1] - margin, BOUNDS[2] + 2 * margin, BOUNDS[3] + 2 * margin];
+  return S;
 })();
 
 // The installer's background: the crown of the gem this mark took the place of, seen from above and laid over the whole 1920x1080
@@ -400,12 +442,17 @@ const crownSvg = (() => {
 `;
 })();
 
-// One side of the bowl, drawn exactly as in the logo, in a square around it
-const sideSvg = (s) => gemSvg(false, [s.c[0] - s.side / 2, s.c[1] - s.side / 2, s.side, s.side].join(" "), [s.facet]);
-const stemSvg = gemSvg(false, [STEM.x, STEM.y, STEM.width, STEM.height].join(" "), FACETS.filter((f) => f.part === "stem"));
+const splashPicture = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SPLASH.box.map((v) => +v.toFixed(3)).join(" ")}">
+  ${body}
+</svg>
+`;
+const px = (v) => +(v / BOOT.unit).toFixed(3); // 1080p pixels in the mark's units
+const strokes = (paths, color, width) =>
+  `<path d="${paths}" fill="none" stroke="${color}" stroke-width="${px(width)}" stroke-linejoin="round" stroke-linecap="round"/>`;
+const named = (...names) => pointList(placed(names.map((n) => MARK[n])));
 
 // The light that wells up inside the mark as it glows
-const lightSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+const lightOf = (viewBox) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">
   <defs>
     <radialGradient id="light" cx="${CENTER[0]}" cy="${CENTER[1]}" r="120" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.9"/>
@@ -417,6 +464,7 @@ const lightSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <rect x="0" y="0" width="256" height="256" fill="url(#light)" clip-path="url(#gem)"/>
 </svg>
 `;
+const lightSvg = lightOf("0 0 256 256");
 
 const mix = (a, b, s) =>
   "#" + [1, 3, 5].map((i) => {
@@ -464,113 +512,167 @@ const haloSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
 </svg>
 `;
 
+// The splash's pictures of the mark, all in the same box, so that they fall on the same pixels at any size: the
+// stone before the light reaches it, the lines, and each facet lit and with the light on it
+const SPLASH_PICTURES = {
+  dark: () => splashPicture(FACETS.map((f) => {
+    const c = mix("#0b0316", SHADES[2], f.shade / 9);
+    return `<polygon points="${pointList(f.pts)}" fill="${c}" stroke="${c}" stroke-width="0.6" stroke-linejoin="round"/>`;
+  }).join("\n  ")),
+  outline: () => splashPicture(strokes(`M${pointList(OUTLINE)}Z`, "#f4ebff", 2.2)),
+  cuts: () => splashPicture(strokes(
+    `M${pointList(COUNTER)}Z ` + [["UL", "ul"], ["T", "t"], ["notch", "ur"], ["UR", "ur"], ["join", "lr"], ["B", "b"], ["LL", "ll"]].map((c) => `M${named(...c)}`).join(" "),
+    "#eadcff", 1.7)),
+  light: () => lightOf(SPLASH.box.map((v) => +v.toFixed(3)).join(" ")),
+  ...Object.fromEntries(FACETS.flatMap((f, i) => [
+    [`facet-${i}`, () => splashPicture(gemPolygons(false, [f]))],
+    [`lit-${i}`, () => {
+      const [x, y] = centroid(f.pts);
+      const away = Math.hypot(x - CENTER[0], y - CENTER[1]);
+      const [dx, dy] = [x - CENTER[0], y - CENTER[1]].map((v) => (v / away) * px(70));
+      return splashPicture(`<linearGradient id="lit" gradientUnits="userSpaceOnUse" x1="${x + dx}" y1="${y + dy}" x2="${x - dx}" y2="${y - dy}">
+    <stop offset="0" stop-color="#fff8ff"/><stop offset="0.55" stop-color="#e9c9ff" stop-opacity="0.53"/><stop offset="1" stop-color="${SHADES[8]}" stop-opacity="0"/>
+  </linearGradient>
+  <polygon points="${pointList(f.pts)}" fill="url(#lit)" stroke="#ffffff" stroke-opacity="0.8" stroke-width="${px(1.4)}"/>`);
+    }],
+  ])),
+};
+
+// The glow behind the mark, softer than the tour's halo and without an edge
+const splashHaloSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs><radialGradient id="halo">${stops(SHADES[7], SHADES[6], (o) => 0.62 * Math.exp(-4 * o * o) * (1 - o * o) ** 2)}</radialGradient></defs>
+  <circle cx="100" cy="100" r="100" fill="url(#halo)"/>
+</svg>
+`;
+
+// The point of light, of the full version and of the light one, in 1080p pixels
+const HEADS = {
+  head: { size: 76, stops: [[0, "#ffffff", 1], [0.06, "#ffffff", 1], [0.13, "#e3c8ff", 0.53], [0.4, SHADES[6], 0.18], [1, SHADES[6], 0]] },
+  "head-light": { size: 26, stops: [[0, "#ffffff", 1], [0.2, "#ffffff", 1], [0.42, SHADES[8], 0.4], [1, SHADES[6], 0]] },
+};
+const headSvg = ({ stops }) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs><radialGradient id="head">${stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join("")}</radialGradient></defs>
+  <circle cx="50" cy="50" r="50" fill="url(#head)"/>
+</svg>
+`;
+
 // ----------------------------------------------------- boot animation --
 
-// Where everything is t seconds into the splash: the sides in 1080p pixels from the heart, the stem as a
-// share of its height. The Plymouth script is a line-for-line port of this function.
-const BOOT_TIMELINE = String.raw`
-function clamp(u) {
-  return Math.min(1, Math.max(0, u));
-}
-function frame(t, B, SIDES) {
-  t = Math.max(0, t - B.hold);
-  const whole = t >= B.whole ? 1 : 0;
-  // Part 1: the sides of the bowl, each coming in from a little way out as it appears
-  const sides = SIDES.map((s, i) => {
-    const start = B.first + B.each * i;
-    const v = 1 - clamp((t - start) / B.settle[1]);
-    const out = B.settle[0] * v * v * v;
+// How brightly everything shows t seconds after the hold. dim runs from 1 to 0 as the machine shuts down and the
+// light goes out. The Plymouth script is a port of this function.
+function splashFrame(t, full, S, dim = 1) {
+  const x = travel(t, S);
+  const coarse = (v) => (full ? v : Math.round(v * 5) / 5);
+  const wrap = (d) => ((d % S.around) + S.around) % S.around;
+  const near = (a, b) => Math.abs(wrap(a - b + S.around / 2) - S.around / 2);
+  const calm = 0.85 * (1 - 0.88 * ease((t - S.end - 0.1) / 0.9)); // the lines sink back once the mark is whole
+  const facets = S.facets.map((f) => {
+    const wake = t > S.end ? bell(near(f.middle, x - 40) / (S.around * 0.17)) * ease((t - S.end) / 0.8) : 0;
     return {
-      x: (s.c[0] - 128 + s.dirx * out) * B.unit,
-      y: (s.c[1] - 128 + s.diry * out) * B.unit,
-      opacity: whole ? 0 : clamp((t - start) / B.fadeIn),
+      filled: coarse(ease((t - f.at) / 0.6)) * coarse(0.74 + 0.26 * wake) * (0.28 + 0.72 * coarse(dim)),
+      lit: full ? Math.max(0.75 * bell((t - f.at - 0.3) / 0.42), 0.5 * wake) * dim : 0,
     };
   });
-  // ...then the stem from its foot, a little past its height and back
-  const v = clamp((t - B.stem) / (B.whole - B.stem)) - 1;
-  const stem = {
-    height: 0.12 + 0.88 * (1 + 1.9 * v * v * v + 0.9 * v * v),
-    opacity: whole ? 0 : clamp((t - B.stem) / 0.12),
-  };
-  // The flash, and the glow of part 2, which starts at its height, where the flash leaves it
-  const rise = clamp((t - 0.3) / B.whole);
-  const since = (t - B.whole) / 0.75;
-  const flash = since >= 0 && since < 1 ? (1 - since) * (1 - since) * (1 - since) : 0;
-  const g = whole ? 0.5 + 0.5 * Math.cos((2 * Math.PI * (t - B.whole)) / B.cycle) : 0;
   return {
-    sides, stem, gem: whole,
-    halo: Math.min(1, rise * (0.3 + 0.7 * g) + 0.5 * flash),
-    light: whole * Math.min(1, 0.45 * g + 0.9 * flash),
+    x, facets,
+    dark: coarse(ease((t - S.start - 0.5) / 1.2)),
+    // A piece of the outline, at its distance along it, and of a cut, at its share of the way
+    outline: (along) => {
+      if (x < along) return 0;
+      const e = Math.max(0, 1 - wrap(x - along) / S.tail);
+      return Math.max(calm, e * Math.sqrt(e)) * dim;
+    },
+    cut: (at, share) => (t >= at + 0.38 * share ? calm * dim : 0),
+    head: x < 0 ? 0 : clamp01((t - S.start) / 0.15) * (full ? 0.7 + 0.3 * bell(Math.min(...S.corners.map((c) => near(c.along, x))) / 26) : 1) * dim,
+    light: coarse(0.55 * bell((t - S.end - 0.55) / 0.6) * dim),
+    halo: Math.round(0.5 * ease(t - S.end + 0.5) * dim * 16) / 16,
   };
 }
-`;
 
 const svgData = (svg) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 
-// An animated preview of the splash on a 1920x1080 stage, scaled to the window
+// An animated preview of the splash on a 1920x1080 stage, scaled to the window. It cuts the pictures up as the
+// script does, and has both versions
 function bootPreviewHtml() {
   const k = BOOT.unit;
-  const img = (id, svg, w, h, extra = "") =>
-    `<img id="${id}" src="${svgData(svg)}" style="width:${w}px;height:${h}px;margin:${-h / 2}px 0 0 ${-w / 2}px${extra}">`;
+  const pictures = {
+    ...Object.fromEntries(Object.entries(SPLASH_PICTURES).map(([name, svg]) => [name, svg()])),
+    halo: splashHaloSvg, ...Object.fromEntries(Object.entries(HEADS).map(([name, h]) => [name, headSvg(h)])),
+  };
+  // Drawn at twice their size, as the PNGs are; an SVG without a size has none in a canvas
+  const sizes = { halo: [BOOT.halo, BOOT.halo], ...Object.fromEntries(Object.entries(HEADS).map(([n, h]) => [n, [h.size, h.size]])) };
+  const mark = [SPLASH.box[2] * k, SPLASH.box[3] * k];
+  const sourced = Object.fromEntries(Object.entries(pictures).map(([name, svg]) => {
+    const [w, h] = sizes[name] ?? mark;
+    return [name, { w, h, src: svgData(svg.replace("<svg ", `<svg width="${w * 2}" height="${h * 2}" `)) }];
+  }));
   return `<!doctype html><html><head><meta charset="utf-8"><title>Amethystora boot splash</title><style>
     ${wordmarkFace}
-    html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"${WORDMARK_FONT}",sans-serif}
-    #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
-      background:${BOOT.sky}}
-    #heart{position:absolute;left:960px;top:${1080 * BOOT.centerY}px}
-    #heart img{position:absolute;left:0;top:0;will-change:transform,opacity}
-    /* The stem keeps its place in the mark and grows from its foot */
-    #heart #stem{left:${(STEM.x - 128) * k}px;top:${(STEM.y - 128) * k}px;width:${STEM.width * k}px;height:${STEM.height * k}px;
-      transform-origin:50% 100%}
-    #mark{position:absolute;left:0;right:0;top:${Math.round(1080 * 0.94) - 18}px;text-align:center;color:#fff;
-      font-weight:${WORDMARK_WEIGHT};letter-spacing:-0.015em;font-size:34px;line-height:36px}
-    #mark img.a{${GEM_CSS};${glowCss(WORDMARK.glow)}}
-    /* The author credit under the name, faint, so that it only shows when looked for */
-    #credit{position:absolute;left:0;right:0;top:${Math.round(1080 * 0.94) + 26}px;text-align:center;color:${SHADES[7]};
-      opacity:0.22;font-weight:500;letter-spacing:0.04em;font-size:13px;line-height:16px}
+    ${makerFace}
+    html,body{margin:0;height:100%;background:#000;overflow:hidden}
+    #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:${BOOT.sky}}
+    #stage>*{position:absolute;left:0}
+    #name{right:0;text-align:center;color:#fff;font-family:"${WORDMARK_FONT}";font-weight:${WORDMARK_WEIGHT};letter-spacing:-0.015em;
+      font-size:31px;line-height:36px;top:${1080 * BOOT.centerY + NAME_BELOW - 18}px}
+    #name img.a{${GEM_CSS};${glowCss(WORDMARK.glow)}}
+    #maker{right:0;top:${1080 * FOOT_Y - MAKER.box[1] / 2}px;text-align:center;${makerCss(1)};line-height:${MAKER.box[1]}px}
     #bar{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;color:#cdb8ec;font:13px system-ui}
     button{background:#2a1740;color:#eadcff;border:1px solid #4a2d70;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
   </style></head><body>
-  <div id="stage"><div id="heart">
-    ${img("halo", haloSvg, BOOT.halo, BOOT.halo)}
-    ${SIDES.map((s, i) => img(`side${i}`, sideSvg(s), s.side * k, s.side * k)).join("")}
-    <img id="stem" src="${svgData(stemSvg)}">
-    ${img("gem", gemSvg(), 256 * k, 256 * k)}
-    ${img("light", lightSvg, 256 * k, 256 * k)}
-  </div><div id="mark">${wordmark(true)}</div><div id="credit">by Arsslensoft</div></div>
-  <div id="bar"><button id="replay">Replay</button><button id="slow">Slow motion: off</button><span id="clock"></span></div>
+  <div id="stage"><canvas id="mark" width="1920" height="1080"></canvas><div id="name">${wordmark(true)}</div><div id="maker">${MAKER.text}</div></div>
+  <div id="bar"><button id="replay">Replay</button><button id="version">Full version</button><button id="slow">Slow motion: off</button><span id="clock"></span></div>
   <script>
-    ${BOOT_TIMELINE}
-    const B = ${JSON.stringify(BOOT)}, SIDES = ${JSON.stringify(SIDES.map(({ c, dirx, diry }) => ({ c, dirx, diry })))};
+    const clamp01 = ${clamp01}, ease = ${ease}, bell = ${bell}, travel = ${travel};
+    ${splashFrame}
+    const S = ${JSON.stringify(SPLASH)}, HOLD = ${BOOT.hold}, PICTURES = ${JSON.stringify(sourced)};
+    const [CX, CY, U] = [960, ${1080 * BOOT.centerY}, ${k}], LEFT = CX + (S.box[0] - ${CENTER[0]}) * U, TOP = CY + (S.box[1] - ${CENTER[1]}) * U;
     const $ = (id) => document.getElementById(id);
-    const stage = $("stage");
-    const fit = () => {
-      const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-      stage.style.transform = "scale(" + s + ") translate(-960px,-540px)";
-    };
+    const stage = $("stage"), g = $("mark").getContext("2d");
+    const fit = () => { const s = Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = "scale(" + s + ") translate(-960px,-540px)"; };
     addEventListener("resize", fit); fit();
-    let t0 = performance.now(), t = 0, last = t0, speed = 1;
-    $("replay").onclick = () => { t = 0; };
-    $("slow").onclick = () => { speed = speed === 1 ? 0.25 : 1; $("slow").textContent = "Slow motion: " + (speed === 1 ? "off" : "on"); };
-    const put = (el, x, y, opacity) => {
-      el.style.transform = "translate(" + x + "px," + y + "px)";
-      el.style.opacity = opacity;
+    for (const p of Object.values(PICTURES)) { p.img = new Image(); p.img.src = p.src; }
+    const draw = (name, o, x, y) => { const p = PICTURES[name]; if (o > 0) { g.globalAlpha = o; g.drawImage(p.img, x, y, p.w, p.h); } };
+    // Piece n of a line, as a box round it cut out of the picture of all of them
+    const piece = (name, o, a, b, n, of) => {
+      if (o <= 0) return;
+      const at = (s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s].map((v, i) => Math.round(v + [CX, CY][i]));
+      const [p, q] = [at(n / of), at((n + 1) / of)], pad = 3, upright = Math.abs(b[0] - a[0]) < 1;
+      const x = Math.min(p[0], q[0]) - (upright ? pad : 0), y = Math.min(p[1], q[1]) - (upright ? 0 : pad);
+      const w = Math.abs(p[0] - q[0]) + (upright ? 2 * pad : 0), h = Math.abs(p[1] - q[1]) + (upright ? 0 : 2 * pad);
+      g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); draw(name, o, LEFT, TOP); g.restore();
     };
+    let last = performance.now(), t = 0, speed = 1, full = true;
+    $("replay").onclick = () => { t = 0; };
+    $("version").onclick = () => { full = !full; $("version").textContent = full ? "Full version" : "Light version"; };
+    $("slow").onclick = () => { speed = speed === 1 ? 0.25 : 1; $("slow").textContent = "Slow motion: " + (speed === 1 ? "off" : "on"); };
     function tick(now) {
       t += ((now - last) / 1000) * speed; last = now;
-      // #t=1.5 in the address holds the animation at that moment
+      // #t=1.5 in the address holds the animation at that moment, #light shows the light version
       const hold = /t=([\\d.]+)/.exec(location.hash);
       if (hold) t = +hold[1];
-      const f = frame(t, B, SIDES);
-      f.sides.forEach((s, i) => put($("side" + i), s.x, s.y, s.opacity));
-      $("stem").style.transform = "scaleY(" + f.stem.height + ")";
-      $("stem").style.opacity = f.stem.opacity;
-      put($("gem"), 0, 0, f.gem); put($("light"), 0, 0, f.light);
-      put($("halo"), 0, 0, f.halo);
+      if (/light/.test(location.hash)) full = false;
+      const u = (full ? t : Math.floor(t * 20) / 20) - HOLD, f = splashFrame(u, full, S);
+      g.clearRect(0, 0, 1920, 1080);
+      draw("halo", f.halo, CX - PICTURES.halo.w / 2, CY - PICTURES.halo.h / 2);
+      draw("dark", f.dark, LEFT, TOP);
+      f.facets.forEach((o, i) => { draw("facet-" + i, o.filled, LEFT, TOP); draw("lit-" + i, o.lit, LEFT, TOP); });
+      draw("light", f.light, LEFT, TOP);
+      S.cuts.forEach((c) => { for (let n = 0; n < c.pieces; n++) piece("cuts", f.cut(c.at, (n + 0.5) / c.pieces), c.a, c.b, n, c.pieces); });
+      S.corners.forEach((c, i) => {
+        const to = S.corners[(i + 1) % S.corners.length], length = (i + 1 < S.corners.length ? to.along : S.around) - c.along;
+        for (let n = 0; n < c.pieces; n++) piece("outline", f.outline(c.along + (length * (n + 0.5)) / c.pieces), [c.x, c.y], [to.x, to.y], n, c.pieces);
+      });
+      const d = ((f.x % S.around) + S.around) % S.around, i = S.corners.findLastIndex((c) => c.along <= d), to = S.corners[(i + 1) % S.corners.length];
+      const share = (d - S.corners[i].along) / ((i + 1 < S.corners.length ? to.along : S.around) - S.corners[i].along), head = full ? "head" : "head-light";
+      draw(head, f.head, CX + S.corners[i].x + (to.x - S.corners[i].x) * share - PICTURES[head].w / 2, CY + S.corners[i].y + (to.y - S.corners[i].y) * share - PICTURES[head].h / 2);
+      $("name").style.opacity = ease((u - S.ready + 1.3) / 0.8);
+      const e = clamp01((u - S.ready + 1.7) / 0.8), wipe = clamp01((u - S.ready + 1.7) / 1.05) * 100;
+      $("maker").style.transform = "translateY(" + 8 * (1 - e) ** 3 + "px)";
+      $("maker").style.clipPath = "inset(0 " + (100 - wipe) + "% 0 0)";
       $("clock").textContent = t.toFixed(2) + " s";
       requestAnimationFrame(tick);
     }
-    document.fonts.load('${WORDMARK_WEIGHT} 16px "${WORDMARK_FONT}"').finally(() => requestAnimationFrame(tick));
+    Promise.all([...document.fonts].map((f) => f.load())).finally(() => requestAnimationFrame(tick));
   </script></body></html>`;
 }
 
@@ -776,30 +878,24 @@ function logoHtml({ width, height, text, white = false, gem = true, glow = 0, fi
 // sharp up to 4K, and the script scales each one once at start-up to fit the screen. The halo is soft
 // enough to be drawn smaller and stretched.
 const THEME = "usr/share/plymouth/themes/amethystora";
-const GEM_PX = 256 * BOOT.unit; // the gem's 256-unit box, in 1080p pixels
-// The name at the foot of the splash is the login screen's logo, the gem glowing as the "a", so the splash hands
-// over to GDM with the same mark in both. Its box has the proportions of amethystora-wordmark-glow.png and the
-// glow is scaled with it, so the lettering comes out at the 34px the credit below is spaced for.
+// The name under the mark is the login screen's logo, the gem glowing as the "a", so the splash hands over to GDM
+// with the same mark in both. Its box has the proportions of amethystora-wordmark-glow.png and the glow is scaled
+// with it, so the lettering comes out 34px tall.
 const WORDMARK = { box: [276, 90], glow: 6, fit: 0.66 };
-const TEXT = {
-  credit: { text: "by Arsslensoft", size: 13, weight: 500, spacing: "0.04em", color: SHADES[7], box: [130, 18], opacity: 0.22 },
-};
-// Centre of the name, as a share of the screen height, and of the credit below it, in 1080p pixels
-const WORDMARK_Y = 0.94;
-const CREDIT_BELOW = 34;
+const NAME_BELOW = 222; // px from the heart to the middle of the name
+const FOOT_Y = 0.926; // of the screen height: the maker's name, or the system's while something else has its place
+// Who makes it, at the foot of the screen, only while the machine starts. The Arsslensoft name on its own, set as that
+// company's design chart sets it: Inter at weight 650, tracking -3 %, light grey, no colour and no effect
+const MAKER = { text: "Arsslensoft", size: 21, color: "#f5f5f7", box: [160, 40], slice: 8 };
+const makerFace = `@font-face{font-family:"Maker";font-weight:100 900;src:url(data:font/woff2;base64,${readFileSync(
+  join(ROOT, "branding/fonts/InterVariable-latin.woff2"),
+).toString("base64")}) format("woff2")}`;
+const makerCss = (k) => `font-family:"Maker";font-weight:650;font-size:${MAKER.size * k}px;letter-spacing:-0.03em;color:${MAKER.color};white-space:nowrap`;
 
 const svgPage = (svg, width, height) => `<!doctype html><html><head><style>
     html,body{margin:0;background:transparent;overflow:hidden}
     svg{display:block;width:${width}px;height:${height}px}
   </style></head><body>${svg}</body></html>`;
-
-// A line of text in the wordmark font, centred in its box, at twice its 1080p size
-const textPage = ({ text, size, weight, spacing, color, box }) => `<!doctype html><html><head><style>
-    ${wordmarkFace}
-    html,body{margin:0;width:${box[0] * 2}px;height:${box[1] * 2}px;background:transparent;overflow:hidden}
-    body{display:flex;align-items:center;justify-content:center;font-family:"${WORDMARK_FONT}";font-weight:${weight};
-      letter-spacing:${spacing};font-size:${size * 2}px;line-height:1;color:${color};white-space:nowrap}
-  </style></head><body>${text}<script>document.fonts.load('${weight} 16px "${WORDMARK_FONT}"');</script></body></html>`;
 
 // The password field: a pill in the colours of the splash with the lock inside it, on the left; the typed
 // characters show as dots after the lock. In 1080p pixels.
@@ -814,29 +910,31 @@ const fieldSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FIELD.w
 const dotSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#efe3ff"/></svg>
 `;
 
+// A PNG of a picture given its size in 1080p pixels, at twice that
+const splashPng = (name, svg, width, height, k = 2) => {
+  const [w, h] = [Math.round(width * k), Math.round(height * k)];
+  return { out: `${THEME}/${name}.png`, width: w, height: h, html: () => svgPage(svg(), w, h) };
+};
 const BOOT_PNGS = [
-  { out: `${THEME}/field.png`, width: FIELD.width * 2, height: FIELD.height * 2, html: () => svgPage(fieldSvg, FIELD.width * 2, FIELD.height * 2) },
-  { out: `${THEME}/dot.png`, width: FIELD.dot * 2, height: FIELD.dot * 2, html: () => svgPage(dotSvg, FIELD.dot * 2, FIELD.dot * 2) },
-  { out: `${THEME}/halo.png`, width: BOOT.halo / 2, height: BOOT.halo / 2, html: () => svgPage(haloSvg, BOOT.halo / 2, BOOT.halo / 2) },
-  ...[["gem", gemSvg()], ["light", lightSvg]].map(([name, svg]) => {
-    const px = Math.round(GEM_PX * 2);
-    return { out: `${THEME}/${name}.png`, width: px, height: px, html: () => svgPage(svg, px, px) };
-  }),
-  ...SIDES.map((s, i) => {
-    const px = Math.round(s.side * BOOT.unit * 2);
-    return { out: `${THEME}/side-${i}.png`, width: px, height: px, html: () => svgPage(sideSvg(s), px, px) };
-  }),
-  (() => {
-    const [width, height] = [STEM.width, STEM.height].map((v) => Math.round(v * BOOT.unit * 2));
-    return { out: `${THEME}/stem.png`, width, height, html: () => svgPage(stemSvg, width, height) };
-  })(),
+  splashPng("field", () => fieldSvg, FIELD.width, FIELD.height),
+  splashPng("dot", () => dotSvg, FIELD.dot, FIELD.dot),
+  splashPng("halo", () => splashHaloSvg, BOOT.halo, BOOT.halo, 0.5),
+  ...Object.entries(SPLASH_PICTURES).map(([name, svg]) => splashPng(name, svg, SPLASH.box[2] * BOOT.unit, SPLASH.box[3] * BOOT.unit)),
+  ...Object.entries(HEADS).map(([name, h]) => splashPng(name, () => headSvg(h), h.size, h.size)),
+  // Black on black: what the script moves about, unseen, to time the machine
+  splashPng("probe", () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>`, 32, 32, 1),
   {
     out: `${THEME}/wordmark.png`, width: WORDMARK.box[0] * 2, height: WORDMARK.box[1] * 2,
     html: () => logoHtml({ width: WORDMARK.box[0] * 2, height: WORDMARK.box[1] * 2, text: "white", glow: WORDMARK.glow * 2, fit: WORDMARK.fit }),
   },
-  ...Object.entries(TEXT).map(([name, t]) => ({
-    out: `${THEME}/${name}.png`, width: t.box[0] * 2, height: t.box[1] * 2, html: () => textPage(t),
-  })),
+  {
+    out: `${THEME}/maker.png`, width: MAKER.box[0] * 2, height: MAKER.box[1] * 2,
+    html: () => `<!doctype html><html><head><style>
+    ${makerFace}
+    html,body{margin:0;width:${MAKER.box[0] * 2}px;height:${MAKER.box[1] * 2}px;background:transparent;overflow:hidden}
+    body{display:flex;align-items:center;justify-content:center;line-height:1;${makerCss(2)}}
+  </style></head><body>${MAKER.text}<script>document.fonts.load('650 16px "Maker"');</script></body></html>`,
+  },
 ];
 
 // Numbers for the script: plain decimals, never exponents
@@ -846,34 +944,20 @@ const num = (v) => {
 };
 const rgb01 = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2), 16) / 255)).join(", ");
 
-// The splash as a Plymouth script: the same timeline as BOOT_TIMELINE, plus the password prompt, messages and
-// update progress, which the script plugin leaves to the theme.
+// The splash as a Plymouth script: a port of splashFrame(), plus the password prompt, messages and update progress,
+// which the script plugin leaves to the theme.
 function bootScript() {
   const B = BOOT;
-  const K = num(B.unit);
-  // Set a sprite's opacity only when it changes by a step the eye can tell, so sprites that hold still are not
-  // redrawn: the plugin blends the halo and the light in software on every screen, and redrawing them on nearly
-  // every frame (a step of 0.004) kept plymouthd at 60% of a core all through the boot and the password prompt.
-  // 0.015 redraws them less than half as often, in steps too small to see in a glow. Within a step of none or full
-  // every frame is drawn again, so a fade still ends exactly there: the light goes out, the halo comes up whole.
-  const fade = (name, expr) => `  o = ${expr};
-  if (Math.Abs(o - global.${name}.opacity) > 0.015 || (o != global.${name}.opacity && (o < 0.015 || o > 0.985))) {
-    global.${name}.sprite.SetOpacity(o);
-    global.${name}.opacity = o;
-  }`;
-  const sides = SIDES.map((s, i) => `side[${i}].source = Image("side-${i}.png");
-side[${i}].size = ${num(s.side * B.unit)};
-side[${i}].sprite = Sprite();
-side[${i}].sprite.SetZ(3);
-side[${i}].sprite.SetOpacity(0);
-side[${i}].x = ${num(s.c[0] - 128)};
-side[${i}].y = ${num(s.c[1] - 128)};
-side[${i}].dirx = ${num(s.dirx)};
-side[${i}].diry = ${num(s.diry)};`).join("\n");
+  const S = SPLASH;
+  const list = (name, items) => items.map((item, i) => Object.entries(item).map(([k, v]) => `${name}[${i}].${k} = ${num(v)};`).join(" ")).join("\n");
+  const [boxW, boxH] = [S.box[2] * B.unit, S.box[3] * B.unit];
 
   return `# The Amethystora boot splash, for Plymouth's script plugin.
-# Generated by branding/generate.mjs from the same timeline as its browser preview
+# Generated by branding/generate.mjs from the same numbers as its browser preview
 # (node branding/generate.mjs --preview): change it there, not here.
+#
+# A name that is set out here, outside a function, is the one a function changes when it uses the same name, so
+# the names below are kept apart from those the functions use for themselves.
 
 Window.SetBackgroundTopColor(${rgb01(B.sky)});
 Window.SetBackgroundBottomColor(${rgb01(B.sky)});
@@ -890,45 +974,85 @@ fun clamp01(v) {
   return v;
 }
 
+fun ease(u) {
+  u = clamp01(u);
+  return u * u * (3 - 2 * u);
+}
+
+# 1 at 0, falling smoothly to 0 at 1 and beyond
+fun bell(d) {
+  d = 1 - d * d;
+  if (d < 0) { return 0; }
+  return d * d;
+}
+
 # ------------------------------------------------------------------- scene --
 
-# The pictures are loaded once and the sprites made once; layout() below sizes and places them for the
-# screens Plymouth has, and runs again when that changes.
+# Everything drawn is a sprite with the opacity it was last given. Plymouth draws in software on every screen, and
+# draws again whatever lies under a sprite that changes, so one is only given a new opacity in steps the eye can
+# tell. Within a step of none or full every one counts, so a fade still ends exactly there.
+fun part(z) {
+  made.sprite = Sprite();
+  made.sprite.SetZ(z);
+  made.sprite.SetOpacity(0);
+  made.opacity = 0;
+  return made;
+}
+
+fun show(item, o) {
+  if (Math.Abs(o - item.opacity) > 0.015 || (o != item.opacity && (o < 0.015 || o > 0.985))) {
+    item.sprite.SetOpacity(o);
+    item.opacity = o;
+  }
+}
+
+# The pictures of the mark share one box and are scaled as one, so that they fall on the same pixels at any size;
+# a sprite then holds only the part of a picture it needs. layout() below does that for the screens Plymouth has,
+# and again when they change.
+halo = part(1);
 halo.source = Image("halo.png");
-halo.sprite = Sprite();
-halo.sprite.SetZ(1);
-halo.sprite.SetOpacity(0);
-halo.opacity = 0;
+dark = part(2);
+dark.source = Image("dark.png");
+glow = part(5);
+glow.source = Image("light.png");
+outline_source = Image("outline.png");
+cuts_source = Image("cuts.png");
 
-side_count = ${SIDES.length};
-${sides}
+# The seven facets: when each fills, the middle of its stretch of the outline, and its box round the heart
+${list("facet", S.facets)}
+fun load_facets() {
+  for (i = 0; i < ${S.facets.length}; i++) {
+    global.facet[i].source = Image("facet-" + i + ".png");
+    global.facet[i].body = part(3);
+    global.facet[i].shine = part(4);
+  }
+}
+load_facets();
 
-# The stem keeps its place in the mark and grows from its foot
-stem.source = Image("stem.png");
-stem.height = 0;
-stem.sprite = Sprite();
-stem.sprite.SetZ(3);
-stem.sprite.SetOpacity(0);
+# The corners of the outline, clockwise from the lower left, and how far along it each stands
+${list("corner", S.corners)}
+corner[${S.corners.length}].x = corner[0].x; corner[${S.corners.length}].y = corner[0].y; corner[${S.corners.length}].along = ${num(S.around)};
 
-gem.source = Image("gem.png");
-gem.sprite = Sprite();
-gem.sprite.SetZ(4);
-gem.sprite.SetOpacity(0);
+# The cuts, from (x, y) to (tox, toy), and when each starts to run
+${list("cut", S.cuts.map((c) => ({ x: c.a[0], y: c.a[1], tox: c.b[0], toy: c.b[1], at: c.at, pieces: c.pieces })))}
 
-light.source = Image("light.png");
-light.sprite = Sprite();
-light.sprite.SetZ(5);
-light.sprite.SetOpacity(0);
-light.opacity = 0;
+# The lines are cut into short pieces, so that a light with a tail along them is only how bright each piece is
+line_count = 0;
+nick_count = 0;
 
+head = part(8);
+
+wordmark = part(6);
 wordmark.source = Image("wordmark.png");
-wordmark.sprite = Sprite();
-wordmark.sprite.SetZ(6);
+# Where it stands: 0 under the mark, 1 at the foot of the screen
+wordmark.foot = 0;
 
-credit.source = Image("credit.png");
-credit.sprite = Sprite();
-credit.sprite.SetZ(6);
-credit.sprite.SetOpacity(${TEXT.credit.opacity});
+# The maker's name comes in from left to right, a slice at a time
+maker_source = Image("maker.png");
+fun load_maker() {
+  for (i = 0; i < ${MAKER.box[0] / MAKER.slice}; i++) { global.maker[i] = part(6); }
+}
+load_maker();
 
 # The password field under the gem, the lock drawn inside it, and the prompt above
 field_source = Image("field.png");
@@ -957,8 +1081,117 @@ if (mode == "updates" || mode == "system-upgrade" || mode == "firmware-upgrade")
   status.progress.SetZ(10);
 }
 progress_seen = -1;
+leaving = 0;
+if (mode == "shutdown" || mode == "reboot") { leaving = 1; }
+
+# ------------------------------------------------------------ two versions --
+
+# The full version draws 50 frames a second. The light one takes 20 steps a second, with a smaller point of light
+# and no flashes, for a machine that cannot keep up: an old one, one still without its graphics driver, a virtual
+# one, or a very large screen. Which it is shows in the first second and a half, on a black screen: a black square
+# as large as the halo is moved to and fro there. Plymouth asks for the next frame before it draws this one, so frames come 50 a second unless drawing one takes longer than that allows.
+full = 0;
+step = 1 / 50;
+seconds = -1;
+probe = part(0);
+probe.source = Image("probe.png");
+probe.frames = 0;
+probe.total = 0;
+probe.from = -1;
+probe.over = 0;
+
+fun boot_progress_callback(time, progress) {
+  global.seconds = time;
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+fun time_machine() {
+  probe = global.probe;
+  probe.total++;
+  probe.sprite.SetX(probe.x + probe.total % 2);
+  # The first frames also load and scale the pictures
+  if (probe.total < 6 || global.seconds < 0) { return; }
+  if (probe.from < 0) {
+    probe.from = global.seconds;
+    probe.before = global.clock;
+    probe.frames = 0;
+    return;
+  }
+  probe.frames++;
+  taken = global.seconds - probe.from;
+  if (taken < 1.2 && probe.total < 110) { return; }
+  rate = 0;
+  if (taken > 0) { rate = probe.frames / taken; }
+  # Plymouth's clock can be stopped, while it waits for someone: then nothing was measured, so start again
+  if (rate > 60 && probe.total < 110) {
+    probe.from = -1;
+    return;
+  }
+  probe.over = 1;
+  probe.sprite.SetOpacity(0);
+  # The black goes on by the clock, however few frames were drawn in it
+  global.clock = Math.Max(global.clock, probe.before + Math.Min(taken, 5));
+  if (rate >= 42 && rate <= 60) {
+    global.full = 1;
+    load_shine();
+  } else {
+    global.step = 1 / 20;
+    Plymouth.SetRefreshRate(20);
+  }
+  load_head();
+}
+
+# What only the full version has: the facets with the light on them
+fun load_shine() {
+  for (i = 0; i < ${S.facets.length}; i++) {
+    if (!global.facet[i].lit) { global.facet[i].lit = Image("lit-" + i + ".png"); }
+    scaled = sized(global.facet[i].lit, global.mark.width, global.mark.height);
+    place_facet(global.facet[i], global.facet[i].shine, scaled);
+  }
+}
+
+fun load_head() {
+  if (global.full) {
+    global.head.image = sized(Image("head.png"), ${HEADS.head.size} * global.scale, ${HEADS.head.size} * global.scale);
+  } else {
+    global.head.image = sized(Image("head-light.png"), ${HEADS["head-light"].size} * global.scale, ${HEADS["head-light"].size} * global.scale);
+  }
+  global.head.sprite.SetImage(global.head.image);
+}
 
 # ------------------------------------------------------------------ layout --
+
+# A sprite's place in the mark: the part of a picture of the whole mark in the box given, in pixels of this screen
+fun place(item, picture, left, top, width, height) {
+  if (width < 1) { width = 1; }
+  if (height < 1) { height = 1; }
+  item.image = picture.Crop(left, top, width, height);
+  item.sprite.SetImage(item.image);
+  item.sprite.SetX(global.mark.x + left);
+  item.sprite.SetY(global.mark.y + top);
+}
+
+fun place_facet(of, item, picture) {
+  left = Math.Int((of.x + ${num(-(S.box[0] - CENTER[0]) * B.unit)}) * global.scale);
+  top = Math.Int((of.y + ${num(-(S.box[1] - CENTER[1]) * B.unit)}) * global.scale);
+  place(item, picture, left, top, Math.Int(of.width * global.scale) + 2, Math.Int(of.height * global.scale) + 2);
+}
+
+# Piece n of the line from (x, y) to (tox, toy), one of a number of them, all as long: a box round it
+fun place_piece(item, picture, x, y, tox, toy, n, of) {
+  ox = ${num(-(S.box[0] - CENTER[0]) * B.unit)};
+  oy = ${num(-(S.box[1] - CENTER[1]) * B.unit)};
+  pad = Math.Int(2 * global.scale + 1);
+  ax = Math.Int((ox + x + (tox - x) * n / of) * global.scale + 0.5);
+  ay = Math.Int((oy + y + (toy - y) * n / of) * global.scale + 0.5);
+  bx = Math.Int((ox + x + (tox - x) * (n + 1) / of) * global.scale + 0.5);
+  by = Math.Int((oy + y + (toy - y) * (n + 1) / of) * global.scale + 0.5);
+  if (Math.Abs(tox - x) < 1) {
+    place(item, picture, Math.Min(ax, bx) - pad, Math.Min(ay, by), 2 * pad + 1, Math.Abs(by - ay));
+  } else {
+    place(item, picture, Math.Min(ax, bx), Math.Min(ay, by) - pad, Math.Abs(bx - ax), Math.Abs(by - ay) + 2 * pad);
+  }
+}
 
 # The mark and everything round it are laid out for a 1920x1080 screen and scaled to fit this one.
 # Plymouth can start on one screen and gain others later, as a dock's or a second GPU's screens come up
@@ -980,36 +1213,79 @@ fun layout() {
   global.halo.sprite.SetImage(global.halo.image);
   global.halo.sprite.SetPosition(origin_x - global.halo.image.GetWidth() / 2, origin_y - global.halo.image.GetHeight() / 2, 1);
 
-  # The sides are placed by the timeline while they come in
-  for (i = 0; i < global.side_count; i++) {
-    global.side[i].image = sized(global.side[i].source, global.side[i].size * scale, global.side[i].size * scale);
-    global.side[i].sprite.SetImage(global.side[i].image);
+  # The mark's box, on whole pixels
+  global.mark.x = Math.Int(origin_x + ${num((S.box[0] - CENTER[0]) * B.unit)} * scale);
+  global.mark.y = Math.Int(origin_y + ${num((S.box[1] - CENTER[1]) * B.unit)} * scale);
+  global.mark.width = ${num(boxW)} * scale;
+  global.mark.height = ${num(boxH)} * scale;
+  global.dark.image = sized(global.dark.source, global.mark.width, global.mark.height);
+  global.dark.sprite.SetImage(global.dark.image);
+  global.dark.sprite.SetPosition(global.mark.x, global.mark.y, 2);
+  global.glow.image = sized(global.glow.source, global.mark.width, global.mark.height);
+  global.glow.sprite.SetImage(global.glow.image);
+  global.glow.sprite.SetPosition(global.mark.x, global.mark.y, 5);
+  for (i = 0; i < ${S.facets.length}; i++) {
+    place_facet(global.facet[i], global.facet[i].body, sized(global.facet[i].source, global.mark.width, global.mark.height));
   }
 
-  global.stem.image = sized(global.stem.source, ${num(STEM.width * B.unit)} * scale, ${num(STEM.height * B.unit)} * scale);
-  global.stem.foot = origin_y + ${num((STEM.y + STEM.height - 128) * B.unit)} * scale;
-  global.stem.sprite.SetImage(global.stem.image);
-  global.stem.sprite.SetX(origin_x + ${num((STEM.x - 128) * B.unit)} * scale);
-  global.stem.sprite.SetY(global.stem.foot - global.stem.image.GetHeight());
-  # Makes the timeline grow it again from this size
-  global.stem.height = 0;
-
-  global.gem.image = sized(global.gem.source, ${num(GEM_PX)} * scale, ${num(GEM_PX)} * scale);
-  global.gem.sprite.SetImage(global.gem.image);
-  global.gem.sprite.SetPosition(origin_x - global.gem.image.GetWidth() / 2, origin_y - global.gem.image.GetHeight() / 2, 4);
-
-  global.light.image = sized(global.light.source, ${num(GEM_PX)} * scale, ${num(GEM_PX)} * scale);
-  global.light.sprite.SetImage(global.light.image);
-  global.light.sprite.SetPosition(origin_x - global.light.image.GetWidth() / 2, origin_y - global.light.image.GetHeight() / 2, 5);
+  picture = sized(global.outline_source, global.mark.width, global.mark.height);
+  count = 0;
+  for (i = 0; i < ${S.corners.length}; i++) {
+    from = global.corner[i];
+    to = global.corner[i + 1];
+    for (n = 0; n < from.pieces; n++) {
+      if (!global.line[count]) {
+        global.line[count] = part(7);
+        global.line[count].along = from.along + (to.along - from.along) * (n + 0.5) / from.pieces;
+      }
+      place_piece(global.line[count], picture, from.x, from.y, to.x, to.y, n, from.pieces);
+      count++;
+    }
+  }
+  global.line_count = count;
+  picture = sized(global.cuts_source, global.mark.width, global.mark.height);
+  count = 0;
+  for (i = 0; i < ${S.cuts.length}; i++) {
+    from = global.cut[i];
+    for (n = 0; n < from.pieces; n++) {
+      if (!global.nick[count]) {
+        global.nick[count] = part(7);
+        global.nick[count].at = from.at + ${num(B.cut)} * (n + 0.5) / from.pieces;
+      }
+      place_piece(global.nick[count], picture, from.x, from.y, from.tox, from.toy, n, from.pieces);
+      count++;
+    }
+  }
+  global.nick_count = count;
 
   global.wordmark.image = sized(global.wordmark.source, ${WORDMARK.box[0]} * scale, ${WORDMARK.box[1]} * scale);
-  wordmark_y = global.screen_y + global.screen_h * ${WORDMARK_Y};
   global.wordmark.sprite.SetImage(global.wordmark.image);
-  global.wordmark.sprite.SetPosition(origin_x - global.wordmark.image.GetWidth() / 2, wordmark_y - global.wordmark.image.GetHeight() / 2, 6);
+  global.foot_y = global.screen_y + global.screen_h * ${num(FOOT_Y)};
+  place_wordmark();
 
-  global.credit.image = sized(global.credit.source, ${TEXT.credit.box[0]} * scale, ${TEXT.credit.box[1]} * scale);
-  global.credit.sprite.SetImage(global.credit.image);
-  global.credit.sprite.SetPosition(origin_x - global.credit.image.GetWidth() / 2, wordmark_y + ${CREDIT_BELOW} * scale - global.credit.image.GetHeight() / 2, 6);
+  picture = sized(global.maker_source, ${MAKER.box[0]} * scale, ${MAKER.box[1]} * scale);
+  global.maker_x = Math.Int(origin_x - picture.GetWidth() / 2);
+  global.maker_y = Math.Int(global.foot_y - picture.GetHeight() / 2);
+  for (i = 0; global.maker[i]; i++) {
+    left = Math.Int(${MAKER.slice} * i * scale + 0.5);
+    right = Math.Min(Math.Int(${MAKER.slice} * (i + 1) * scale + 0.5), picture.GetWidth());
+    global.maker[i].image = picture.Crop(left, 0, Math.Max(right - left, 1), picture.GetHeight());
+    global.maker[i].sprite.SetImage(global.maker[i].image);
+    global.maker[i].sprite.SetPosition(global.maker_x + left, global.maker_y, 6);
+  }
+
+  if (global.probe.over) {
+    if (global.full) { load_shine(); }
+    load_head();
+  } else {
+    # Time it afresh for the screens there are now
+    global.probe.image = sized(global.probe.source, ${B.halo} * scale, ${B.halo} * scale);
+    global.probe.sprite.SetImage(global.probe.image);
+    global.probe.x = Math.Int(origin_x - global.probe.image.GetWidth() / 2);
+    global.probe.sprite.SetY(origin_y - global.probe.image.GetHeight() / 2);
+    global.probe.sprite.SetOpacity(0.5);
+    global.probe.from = -1;
+  }
 
   global.field_image = sized(global.field_source, ${FIELD.width} * scale, ${FIELD.height} * scale);
   global.dot_image = sized(global.dot_source, ${FIELD.dot} * scale, ${FIELD.dot} * scale);
@@ -1048,74 +1324,160 @@ fun screens_changed() {
     Window.GetWidth() != global.screen_w || Window.GetHeight() != global.screen_h;
 }
 
+fun place_wordmark() {
+  y = global.origin_y + ${NAME_BELOW} * global.scale;
+  if (global.wordmark.foot) { y = global.foot_y; }
+  global.wordmark.sprite.SetX(Math.Int(global.origin_x - global.wordmark.image.GetWidth() / 2));
+  global.wordmark.sprite.SetY(Math.Int(y - global.wordmark.image.GetHeight() / 2));
+}
+
 # ---------------------------------------------------------------- timeline --
 
-# Shutdown and reboot skip the first part and start in the second, with the mark whole and the glow at
-# its height
-tick = 0;
-if (mode == "shutdown" || mode == "reboot") {
-  tick = Math.Int(${num(B.hold + B.whole + B.cycle)} * 50);
+# clock is the time since the black ended. Shutdown and reboot start with the mark whole and let its light go out;
+# there is no black to time the machine in then, and the full version costs little for so short a time.
+clock = -${num(B.hold)};
+if (leaving) {
+  full = 1;
+  probe.over = 1;
+  clock = ${num(S.ready)};
 }
-grown = 0;
 
-# Called 50 times a second
+# How far along the outline the light has come, or -1 before it appears
+fun travel(t) {
+  u = (t - ${num(S.start)}) / ${num(S.drawing)};
+  if (u <= 0) { return -1; }
+  if (u < 1) { return ${num(S.around)} * (${num((S.speed * S.drawing) / S.around - 2)} * u * u * u + ${num(3 - (S.speed * S.drawing) / S.around)} * u * u); }
+  return ${num(S.around)} + ${num(S.speed)} * (t - ${num(S.start + S.drawing)});
+}
+
+# The shorter way round between two points of the outline
+fun apart(a, b) {
+  d = Math.Abs(a - b);
+  if (d > ${num(S.around / 2)}) { d = ${num(S.around)} - d; }
+  return d;
+}
+
+# The light version has five steps of brightness, so that it draws seldom
+fun coarse(v) {
+  if (global.full) { return v; }
+  return Math.Int(v * 5 + 0.5) / 5;
+}
+
+fun draw_mark(t, dim) {
+  x = travel(t);
+  d = x;
+  while (d >= ${num(S.around)}) { d = d - ${num(S.around)}; }
+  calm = 0.85 * (1 - 0.88 * ease((t - ${num(S.end + 0.1)}) / 0.9));
+
+  show(global.dark, coarse(ease((t - ${num(S.start + 0.5)}) / 1.2)));
+  show(global.halo, Math.Int(ease(t - ${num(S.end - 0.5)}) * dim * 8 + 0.5) / 16);
+  show(global.glow, coarse(0.55 * bell((t - ${num(S.end + 0.55)}) / 0.6) * dim));
+
+  waking = ease((t - ${num(S.end)}) / 0.8);
+  for (i = 0; i < ${S.facets.length}; i++) {
+    stone = global.facet[i];
+    wake = 0;
+    if (waking > 0) {
+      behind = d - 40;
+      if (behind < 0) { behind = behind + ${num(S.around)}; }
+      wake = waking * bell(apart(stone.middle, behind) / ${num(S.around * 0.17)});
+    }
+    show(stone.body, coarse(ease((t - stone.at) / 0.6)) * coarse(0.74 + 0.26 * wake) * (0.28 + 0.72 * coarse(dim)));
+    if (global.full) {
+      show(stone.shine, Math.Max(0.75 * bell((t - stone.at - 0.3) / 0.42), 0.5 * wake) * dim);
+    }
+  }
+
+  # The lines: a piece shows once the light has passed it, brightest just behind the light
+  for (i = 0; i < global.line_count; i++) {
+    piece = global.line[i];
+    o = 0;
+    if (x >= piece.along) {
+      o = calm;
+      behind = d - piece.along;
+      if (behind < 0) { behind = behind + ${num(S.around)}; }
+      if (behind < ${S.tail}) {
+        behind = 1 - behind / ${S.tail};
+        o = Math.Max(calm, behind * Math.Sqrt(behind));
+      }
+    }
+    show(piece, o * dim);
+  }
+  # The cuts keep still once they have sunk back
+  if (t < ${num(S.end + 1.2)} || dim < 1 || global.leaving) {
+    for (i = 0; i < global.nick_count; i++) {
+      o = 0;
+      if (t >= global.nick[i].at) { o = calm * dim; }
+      show(global.nick[i], o);
+    }
+  }
+
+  # The point of light, a little brighter as it turns a corner
+  if (x < 0) { return; }
+  n = 0;
+  while (n < ${S.corners.length - 1} && global.corner[n + 1].along <= d) { n++; }
+  from = global.corner[n];
+  to = global.corner[n + 1];
+  share = (d - from.along) / (to.along - from.along);
+  global.head.sprite.SetX(Math.Int(global.origin_x + (from.x + (to.x - from.x) * share) * global.scale - global.head.image.GetWidth() / 2 + 0.5));
+  global.head.sprite.SetY(Math.Int(global.origin_y + (from.y + (to.y - from.y) * share) * global.scale - global.head.image.GetHeight() / 2 + 0.5));
+  o = 1;
+  if (global.full) { o = 0.7 + 0.3 * bell(Math.Min(d - from.along, to.along - d) / 26); }
+  show(global.head, o * clamp01((t - ${num(S.start)}) / 0.15) * dim);
+}
+
+# The system's name comes in under the mark, or straight away at the foot of the screen while a question or the
+# state of an update has its place. The maker's name has the foot while the machine starts, and leaves it to those.
+wordmark.level = leaving;
+maker_clock = -1;
+fun draw_names(t, dim) {
+  foot = 0;
+  if (global.updating || global.dialog.shown != "") { foot = 1; }
+  if (foot != global.wordmark.foot) {
+    global.wordmark.level = global.wordmark.level - global.step / 0.2;
+    if (global.wordmark.level <= 0) {
+      global.wordmark.level = 0;
+      global.wordmark.foot = foot;
+      place_wordmark();
+    }
+  } else if (foot || t >= ${num(S.ready - 1.3)}) {
+    global.wordmark.level = Math.Min(1, global.wordmark.level + global.step / 0.8);
+  }
+  show(global.wordmark, ease(global.wordmark.level) * (0.4 + 0.6 * dim));
+
+  if (global.mode != "boot") { return; }
+  if (foot) {
+    if (global.maker_clock >= 0) {
+      global.maker_clock = -1;
+      for (i = 0; global.maker[i]; i++) { show(global.maker[i], 0); }
+    }
+  } else if (t >= ${num(S.ready - 1.7)} && global.maker_clock < 2 && !global.wordmark.foot) {
+    global.maker_clock = Math.Max(global.maker_clock, 0) + global.step;
+    for (i = 0; global.maker[i]; i++) {
+      since = global.maker_clock - 0.032 * i;
+      left = 1 - clamp01(since / 0.8);
+      global.maker[i].sprite.SetY(global.maker_y + Math.Int(8 * global.scale * left * left * left + 0.5));
+      show(global.maker[i], ease(since / 0.45));
+    }
+  }
+}
+
 fun refresh_callback() {
   if (screens_changed()) {
     layout();
   }
-
-  t = global.tick / 50 - ${num(B.hold)};
-  if (t < 0) { t = 0; }
-  global.tick = global.tick + 1;
-
-  if (t < ${num(B.whole)}) {
-    # Part 1: the sides of the bowl, each coming in from a little way out as it appears
-    for (i = 0; i < global.side_count; i++) {
-      start = ${num(B.first)} + ${num(B.each)} * i;
-      v = 1 - clamp01((t - start) / ${num(B.settle[1])});
-      out = ${num(B.settle[0])} * v * v * v;
-      x = global.origin_x + (global.side[i].x + global.side[i].dirx * out) * ${K} * global.scale;
-      y = global.origin_y + (global.side[i].y + global.side[i].diry * out) * ${K} * global.scale;
-      global.side[i].sprite.SetX(x - global.side[i].image.GetWidth() / 2);
-      global.side[i].sprite.SetY(y - global.side[i].image.GetHeight() / 2);
-      global.side[i].sprite.SetOpacity(clamp01((t - start) / ${num(B.fadeIn)}));
-    }
-    # ...then the stem from its foot, a little past its height and back
-    v = clamp01((t - ${num(B.stem)}) / ${num(B.whole - B.stem)}) - 1;
-    height = Math.Int(global.stem.image.GetHeight() * (0.12 + 0.88 * (1 + 1.9 * v * v * v + 0.9 * v * v)) + 0.5);
-    if (height < 1) { height = 1; }
-    if (height != global.stem.height) {
-      global.stem.grown = global.stem.image.Scale(global.stem.image.GetWidth(), height);
-      global.stem.sprite.SetImage(global.stem.grown);
-      global.stem.sprite.SetY(global.stem.foot - height);
-      global.stem.height = height;
-    }
-    global.stem.sprite.SetOpacity(clamp01((t - ${num(B.stem)}) / 0.12));
-  } else if (!global.grown) {
-    # The mark is whole: one picture takes the place of its pieces
-    for (i = 0; i < global.side_count; i++) {
-      global.side[i].sprite.SetOpacity(0);
-    }
-    global.stem.sprite.SetOpacity(0);
-    global.gem.sprite.SetOpacity(1);
-    global.grown = 1;
+  if (!global.probe.over) { time_machine(); }
+  global.clock = global.clock + global.step;
+  t = global.clock;
+  if (t < 0) { return; }
+  if (!global.probe.over) {
+    global.clock = 0;
+    return;
   }
-
-  # The flash, and the glow of part 2, which starts at its height, where the flash leaves it
-  rise = clamp01((t - 0.3) / ${num(B.whole)});
-  flash = 0;
-  since = (t - ${num(B.whole)}) / 0.75;
-  if (since >= 0 && since < 1) { flash = (1 - since) * (1 - since) * (1 - since); }
-  glow = 0;
-  whole = 0;
-  if (t >= ${num(B.whole)}) {
-    glow = 0.5 + 0.5 * Math.Cos(6.2831853 * (t - ${num(B.whole)}) / ${num(B.cycle)});
-    whole = 1;
-  }
-
-${fade("halo", "Math.Min(1, rise * (0.3 + 0.7 * glow) + 0.5 * flash)")}
-${fade("light", "whole * Math.Min(1, 0.45 * glow + 0.9 * flash)")}
-
+  dim = 1;
+  if (global.leaving) { dim = 1 - ease((t - ${num(S.ready)}) / 2.4); }
+  draw_mark(t, dim);
+  draw_names(t, dim);
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 
@@ -2265,13 +2627,11 @@ const logo = (spec) => ({ ...spec, html: () => logoHtml(spec) });
 // ------------------------------------------------------------ GNOME Tour --
 
 // The picture on the first page of GNOME Tour. Fedora builds the Tour with its own in place of GNOME's,
-// a backpack with Fedora's logo on it, and 12-tour.sh puts this one in its place: the boot splash at the
-// top of its first glow, cut to the Tour's 600x300 frame around the
-// mark, as a card with the window's rounded corners. Plain shapes and gradients only, and nothing ahead
+// a backpack with Fedora's logo on it, and 12-tour.sh puts this one in its place: the gem of the
+// boot splash, glowing, cut to the Tour's 600x300 frame around the mark, as a card with the window's rounded corners. Plain shapes and gradients only, and nothing ahead
 // of the <svg> tag: GTK draws it, not a browser.
-const TOUR = { width: 600, height: 300, crop: 1280, radius: 12 };
+const TOUR = { width: 600, height: 300, crop: 1280, radius: 12, halo: 760, light: 0.45 };
 const tourSvg = (() => {
-  const f = new Function(`${BOOT_TIMELINE}\nreturn frame;`)()(BOOT.hold + BOOT.whole + BOOT.cycle, BOOT, SIDES);
   const [x0, y0] = [HEART[0] - TOUR.crop / 2, HEART[1] - TOUR.crop / 4];
   const inner = (svg) => svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")).trim();
   // A picture's box of the given units, px across and centred on the heart, as the splash places it
@@ -2282,9 +2642,9 @@ const tourSvg = (() => {
   </defs>
   <g clip-path="url(#card)"><g transform="scale(${num(TOUR.width / TOUR.crop)}) translate(${num(-x0)} ${num(-y0)})">
   <rect x="${num(x0)}" y="${num(y0)}" width="${TOUR.crop}" height="${TOUR.crop / 2}" fill="${BOOT.sky}"/>
-  <g opacity="${num(f.halo)}" transform="${around(200, BOOT.halo)}">${inner(haloSvg)}</g>
+  <g opacity="1" transform="${around(200, TOUR.halo)}">${inner(haloSvg)}</g>
   <g transform="${around(256, 256 * BOOT.unit)}">${inner(gemSvg())}</g>
-  <g opacity="${num(f.light)}" transform="${around(256, 256 * BOOT.unit)}">${inner(lightSvg)}</g>
+  <g opacity="${num(TOUR.light)}" transform="${around(256, 256 * BOOT.unit)}">${inner(lightSvg)}</g>
   </g></g>
 </svg>
 `;
