@@ -10,7 +10,7 @@ set -eoux pipefail
 # logo on it, compiled into the resource bundle the Tour reads all of its pictures from. An image
 # built from Fedora carries none of Fedora's logos, so the bundle is unpacked, the picture swapped for
 # Amethystora's, and the bundle built again, as 12-login-screen.sh does with GNOME Shell's theme.
-# branding/generate.mjs draws the picture: the boot splash at the top of its glow.
+# branding/generate.mjs draws the picture: the gem of the boot splash, glowing.
 
 GRESOURCE=/usr/share/gnome-tour/resources.gresource
 WELCOME=/usr/share/amethystora/tour/welcome.svg

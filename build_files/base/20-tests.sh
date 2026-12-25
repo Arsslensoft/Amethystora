@@ -372,7 +372,7 @@ rm -rf "${MISSING_HOME}"
 [[ "$(plymouth-set-default-theme)" == "amethystora" ]]
 rpm -q plymouth-plugin-script >/dev/null
 test -f /usr/share/plymouth/themes/amethystora/amethystora.script
-for image in halo gem light side-0 stem wordmark credit field dot; do
+for image in halo dark outline cuts light facet-{0..6} lit-{0..6} head head-light probe wordmark maker field dot; do
     test -f "/usr/share/plymouth/themes/amethystora/${image}.png"
 done
 INITRAMFS_FILES="$(lsinitrd /lib/modules/*/initramfs.img)"
