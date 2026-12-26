@@ -110,6 +110,14 @@ for hashed in no yes; do
     echo "github.com ssh-ed25519 ${OTHER}" >>"${HOME}/.ssh/known_hosts"
     [[ -z "$(said github.com "${OTHER}")" ]] || fail "long file (hashed: ${hashed}): a shipped host's saved key was said"
 done
+# A file with Windows line endings, which ssh reads as any other: a saved key is not said, a changed one still is
+for lines in 3 300; do
+    { for ((i = 1; i <= lines; i++)); do echo "h${i}.example ssh-ed25519 ${OTHER}"; done
+      echo "github.com ssh-ed25519 ${OTHER}"; } | sed 's/$/\r/' >"${HOME}/.ssh/known_hosts"
+    [[ -z "$(said h2.example "${OTHER}")" ]] || fail "Windows line endings, ${lines} lines: a saved key was said"
+    [[ -z "$(said github.com "${OTHER}")" ]] || fail "Windows line endings, ${lines} lines: a shipped host's saved key was said"
+    [[ "$(said h2.example "${CHANGED}")" == *'not the one you saved'* ]] || fail "Windows line endings, ${lines} lines: a changed key"
+done
 
 # --- `ame security known-hosts check`, with stand-ins for the host and the page it publishes on --------------
 CHECK="${ROOT}/usr/libexec/amethystora-known-hosts-check"
