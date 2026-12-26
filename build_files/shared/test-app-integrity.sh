@@ -397,6 +397,30 @@ chmod 0755 "${OBJECTS}"
 touch "${OWN}/.changed"
 check
 grep -qE "^bob:(active|object|not-read)" <<<"${FOUND}" && fail "all put back, yet still said: ${FOUND}"
+# An app seen for the first time while a folder of it cannot be read, or the list of that folder in its commit: said, and
+# looked at again once it can be, not passed over for good. Its active link gone for one run is what makes it new
+anew() {
+    mv "${BOBS%/*}/active" "${T}/active"
+    touch "${OWN}/.changed"
+    check
+    mv "${T}/active" "${BOBS%/*}/active"
+    touch "${OWN}/.changed"
+}
+printf evil >"${BOBS}/files/share/data"
+LIST="$(ostree ls -C -d --repo="${OWN}/repo" "${BOBS##*/}" /files/share | awk '{print $5}')"
+LIST="${OWN}/repo/objects/${LIST:0:2}/${LIST:2}.dirtree"
+anew
+mv "${LIST}" "${T}/list"
+found "a folder whose list cannot be read" $'^bob:file:account:app/org.example.Bobs/x86_64/stable:files/share\t'
+mv "${T}/list" "${LIST}"
+touch "${OWN}/.changed"
+found "a change in a folder whose list can be read again" "^bob:file:account:.*:files/share/data"
+anew
+chmod 0000 "${BOBS}/files/share"
+found "a folder that cannot be read" $'^bob:file:account:app/org.example.Bobs/x86_64/stable:files/share\t'
+chmod 0755 "${BOBS}/files/share"
+touch "${OWN}/.changed"
+found "a change in a folder that can be read again" "^bob:file:account:.*:files/share/data"
 # So that what follows has a finding of the account's to look for
 printf evil >"${BOBS}/files/share/data"
 touch "${OWN}/.changed"

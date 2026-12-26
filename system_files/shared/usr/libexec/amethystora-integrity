@@ -763,6 +763,8 @@ class Installation:
         self.bad = set()
         self.said = {}
         self.kept = {}
+        # Whether a part of the deploy being seen for the first time could not be read
+        self.partial = False
 
     def where(self):
         return "your" if self.own else "the system's"
@@ -818,8 +820,9 @@ class Installation:
             if notes is None:
                 notes = signature_notes(self.repo, remotes, dep, self.trusted, self.account)
                 self.first_sight(dep)
-                # A signature that could not be checked is kept as no folder at all, so the next run looks again
-                self.store.put_deploy(dep.path, notes or [], now if notes is not None else None)
+                # A signature that could not be checked, or a part that could not be read, is kept as no folder at all,
+                # so the next run looks again
+                self.store.put_deploy(dep.path, notes or [], now if notes is not None and not self.partial else None)
                 notes = notes or []
             else:
                 self.recheck(dep)
@@ -833,10 +836,20 @@ class Installation:
 
     # A deploy the first time: its tree against its commit, as Flatpak checks it out
 
+    def unseen(self, dep, rel):
+        """A folder of a deploy that could not be read, or whose list could not: it has no rows, so nothing would ever
+        look at it again. It is said, and the deploy is looked at as for the first time at the next run"""
+        self.partial = True
+        # An update or an uninstall under way is not a change
+        if still_active(dep):
+            self.changed(dep, rel, "could not be read, and may have changed")
+
     def first_sight(self, dep):
+        self.partial = False
         commit = load(self.repo, OSTree.ObjectType.COMMIT, dep.commit)
         tree = None if commit is None else tree_of(self.repo, raw(commit.get_child_value(6)))
         if tree is None:
+            self.partial = True
             self.changed(dep, "", "cannot be checked: its commit is not in the repository, and")
             return
         self.walk(dep, tree, "")
@@ -849,6 +862,7 @@ class Installation:
         try:
             names = sorted(os.listdir(folder))
         except OSError:
+            self.unseen(dep, rel)
             return
         # What is wrong is kept dirty, so that the next run looks at it again and says it again until it is put back
         stray = False
@@ -883,7 +897,9 @@ class Installation:
                 self.store.put(folder, name, row_of(st, "dir", dirty=True))
             else:
                 subtree = tree_of(self.repo, csum)
-                if subtree is not None:
+                if subtree is None:
+                    self.unseen(dep, sub)
+                else:
                     self.walk(dep, subtree, sub)
         st = lstat(folder)
         if st is not None:
