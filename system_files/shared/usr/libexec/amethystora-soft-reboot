@@ -30,6 +30,7 @@
 set -euo pipefail
 
 SELF=/usr/libexec/amethystora-soft-reboot
+LOCK=/run/amethystora-soft-reboot.lock
 EFI_GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
 
 usage() {
@@ -117,19 +118,26 @@ do_status() {
 # /run/nextroot require the device and go with it, and the system comes up without /etc and /var
 # (ostreedev/ostree#3503). systemd-cryptsetup-generator(8) asks for the option on the device the root is on
 # anyway, which is then detached only after the root is unmounted; Anaconda leaves it out. As amethystora-raid
-# makes the same lines nofail.
+# makes the same lines nofail. The file is replaced whole, and only by one with as many lines: a crypttab cut short opens
+# no disk at the next start.
 attach_root() {
-    local part uuid changed=false
+    local part uuid new changed=false
     [[ -e /etc/crypttab ]] || return 0
     for part in $(/usr/libexec/amethystora-raid root-luks 2>/dev/null); do
         uuid="$(cryptsetup luksUUID "${part}" 2>/dev/null)" || continue
         awk -v id="UUID=${uuid}" '!/^[[:space:]]*#/ && $2 == id && $4 !~ /(^|,)x-initrd\.attach(,|$)/ { found = 1 }
             END { exit !found }' /etc/crypttab || continue
-        awk -v id="UUID=${uuid}" '!/^[[:space:]]*#/ && $2 == id && $4 !~ /(^|,)x-initrd\.attach(,|$)/ {
+        new="$(mktemp /etc/.crypttab.XXXXXX)"
+        if ! awk -v id="UUID=${uuid}" '!/^[[:space:]]*#/ && $2 == id && $4 !~ /(^|,)x-initrd\.attach(,|$)/ {
             $4 = (NF < 4 || $4 == "" || $4 == "-") ? "x-initrd.attach" : $4 ",x-initrd.attach" } { print }' \
-            /etc/crypttab >/etc/crypttab.new
-        chmod --reference=/etc/crypttab /etc/crypttab.new
-        mv -f /etc/crypttab.new /etc/crypttab
+            /etc/crypttab >"${new}" ||
+            [[ "$(awk 'END { print NR }' "${new}")" != "$(awk 'END { print NR }' /etc/crypttab)" ]]; then
+            rm -f -- "${new}"
+            echo "/etc/crypttab could not be written whole, so it stays as it was, and the update waits for a full restart." >&2
+            exit 1
+        fi
+        chmod --reference=/etc/crypttab "${new}"
+        mv -f -- "${new}" /etc/crypttab
         changed=true
     done
     if [[ "${changed}" == true ]]; then
@@ -138,8 +146,17 @@ attach_root() {
     fi
 }
 
+# prepare and reset one at a time: any program of the person's session may ask for either, and two at once would write
+# crypttab and mount /run/nextroot over each other. The lock's file is root's alone, so that no account can hold it.
+alone() {
+    (umask 077 && : >>"${LOCK}")
+    exec {lock}<>"${LOCK}"
+    flock -w 120 "${lock}" || { echo "Another restart is being prepared: try again." >&2; exit 1; }
+}
+
 do_prepare() {
-    local why
+    local why lock
+    alone
     why="$(why_not)"
     if [[ -n "${why}" ]]; then
         say "${why}" >&2
@@ -151,10 +168,14 @@ do_prepare() {
         ostree admin prepare-soft-reboot --reset
     fi
     ostree admin prepare-soft-reboot 0
+    exec {lock}>&-
 }
 
 do_reset() {
+    local lock
+    alone
     ostree admin prepare-soft-reboot --reset
+    exec {lock}>&-
 }
 
 # What GNOME's restart dialog would name: an app that asks not to end the session, for work not saved

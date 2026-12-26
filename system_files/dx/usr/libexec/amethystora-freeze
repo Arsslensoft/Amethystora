@@ -46,8 +46,13 @@ MOST_FILE = 100 * 1024 * 1024
 MOST_PROGRAM = 1024 * 1024 * 1024
 MOST_FDS = 512
 STARTUP_MOST = 256 * 1024
-STARTUP_FILES = (".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".ssh/authorized_keys", ".ssh/rc")
-STARTUP_FOLDERS = (".config/autostart", ".config/systemd/user", ".config/environment.d", ".local/bin")
+# Names of one folder that are copied, and drop-ins of one home: what is over is said
+MOST_NAMES = 200
+MOST_DROPINS = 400
+STARTUP_FILES = (".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshenv", ".zshrc", ".zprofile", ".zlogin",
+                 ".zlogout", ".config/fish/config.fish", ".ssh/authorized_keys", ".ssh/rc")
+STARTUP_FOLDERS = (".config/autostart", ".config/systemd/user", ".config/systemd/user.control", ".local/share/systemd/user", ".config/environment.d", ".bashrc.d",
+                   ".config/fish/conf.d", ".config/fish/functions", ".local/bin")
 
 COMMANDS = (
     ("network/sockets.txt", ["ss", "-tunap"]),
@@ -250,9 +255,44 @@ def open_below(root_fd, relative):
     return fd
 
 
+def link_below(root_fd, relative):
+    """The first part of relative that is a link, with where it leads, or None: what open_below does not follow."""
+    parts = relative.split("/")
+    for index in range(len(parts)):
+        fd = os.dup(root_fd) if index == 0 else open_below(root_fd, "/".join(parts[:index]))
+        if fd is None:
+            return None
+        try:
+            return "/".join(parts[:index + 1]), os.readlink(parts[index], dir_fd=fd)
+        except OSError:
+            continue
+        finally:
+            os.close(fd)
+    return None
+
+
+def names_below(root_fd, relative):
+    """The names in a folder under root_fd; none when it is not there or not a folder."""
+    fd = open_below(root_fd, relative)
+    if fd is None:
+        return []
+    try:
+        return os.listdir(fd) if stat.S_ISDIR(os.fstat(fd).st_mode) else []
+    finally:
+        os.close(fd)
+
+
+def first(bundle, what, names, most=MOST_NAMES):
+    """The first names in order. A cut is said: names made to sort first must not hide the others."""
+    names = sorted(names)
+    if len(names) > most:
+        bundle.failed.append(f"{clean(what)}: {len(names) - most} more names not copied")
+    return names[:most]
+
+
 def home_startup(bundle, homes):
-    """What starts by itself in each home: listed with hashes and copied, never through a link the account made."""
-    records = []
+    """What starts by itself in each home: listed with hashes and copied, never through a link the account made, which is said."""
+    records, enabled = [], []
     for home in homes:
         account = os.path.basename(home)
         try:
@@ -261,19 +301,26 @@ def home_startup(bundle, homes):
             continue
         # What one home does wrong is said, and costs nothing of what comes after it
         try:
-            wanted = list(STARTUP_FILES)
+            wanted, dropins, turned, links = list(STARTUP_FILES), [], [], {}
             for folder in STARTUP_FOLDERS:
-                fd = open_below(root, folder)
-                if fd is None:
-                    continue
-                try:
-                    if stat.S_ISDIR(os.fstat(fd).st_mode):
-                        wanted += [f"{folder}/{name}" for name in sorted(os.listdir(fd))[:200]]
-                finally:
-                    os.close(fd)
+                names = names_below(root, folder)
+                # A unit's drop-ins (UNIT.d/*.conf) change what it starts. They have a count of their own
+                for name in names:
+                    if name.endswith(".d"):
+                        dropins += [f"{folder}/{name}/{inner}" for inner in names_below(root, f"{folder}/{name}")]
+                    # What a unit is enabled by is a link in here: its name and where it leads
+                    if name.endswith((".wants", ".requires", ".upholds")):
+                        turned += [f"{folder}/{name}/{inner}" for inner in names_below(root, f"{folder}/{name}")]
+                wanted += [f"{folder}/{name}" for name in first(bundle, f"startup of {account}: {folder}", names)]
+                if not names:
+                    links.update([link_below(root, folder) or ("", "")])
+            wanted += first(bundle, f"startup of {account}: drop-ins", dropins, MOST_DROPINS)
+            for relative in first(bundle, f"startup of {account}: enabled units", turned, MOST_DROPINS):
+                enabled.append({"account": account, "path": relative, "to": (link_below(root, relative) or ("", ""))[1]})
             for relative in wanted:
                 fd = open_below(root, relative)
                 if fd is None:
+                    links.update([link_below(root, relative) or ("", "")])
                     continue
                 # A folder is ordinary here (UNIT.d, UNIT.wants)
                 opened = regular(fd)
@@ -286,11 +333,15 @@ def home_startup(bundle, homes):
                                 "changed": int(info.st_mtime), "sha256": hashlib.sha256(data).hexdigest(),
                                 "whole": info.st_size <= STARTUP_MOST})
                 bundle.write(f"startup/homes/{len(records):04d}", data)
+            for relative, target in links.items():
+                if relative:
+                    bundle.failed.append(f"startup of {clean(account)}: {clean(relative)} is a link to {clean(target)[:200]}, not followed")
         except OSError as error:
             bundle.failed.append(f"startup of {clean(account)}: {error.strerror}")
         finally:
             os.close(root)
     bundle.lines("startup/homes.jsonl", records)
+    bundle.lines("startup/enabled.jsonl", enabled)
 
 
 def homes():
@@ -429,9 +480,9 @@ def collect(environments, program, evidence=EVIDENCE):
     bundle.copy("watcher/events.jsonl", EVENTS)
     bundle.copy("watcher/status.json", STATUS)
     if os.path.isdir(NET_EVIDENCE) and not os.path.islink(NET_EVIDENCE):
-        for entry in sorted(os.scandir(NET_EVIDENCE), key=lambda e: e.name)[:200]:
-            if entry.is_file(follow_symlinks=False):
-                bundle.copy(f"net-guard/{entry.name}", entry.path, most=10 * 1024 * 1024)
+        proof = [entry.name for entry in os.scandir(NET_EVIDENCE) if entry.is_file(follow_symlinks=False)]
+        for name in first(bundle, "net-guard", proof):
+            bundle.copy(f"net-guard/{name}", os.path.join(NET_EVIDENCE, name), most=10 * 1024 * 1024)
     step("A read-only snapshot of the homes")
     snapshot(bundle)
     if program:

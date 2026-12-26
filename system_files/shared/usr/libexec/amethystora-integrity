@@ -366,11 +366,8 @@ def check_objects(store, repo, objects, own, changed):
     count moved; an account's are checked by their content then too. Gives the checksums of those that no longer
     match, and how many there are."""
     bad, count = set(), 0
-    try:
-        subs = sorted(os.listdir(objects))
-    except OSError:
-        return bad, 0
-    for sub in subs:
+    # Objects that cannot be listed are a check that failed, and are said as one, not a repository with none
+    for sub in sorted(os.listdir(objects)):
         if not re.fullmatch(r"[0-9a-f]{2}", sub):
             continue
         folder = objects + "/" + sub
@@ -378,7 +375,9 @@ def check_objects(store, repo, objects, own, changed):
         present = set()
         try:
             entries = list(os.scandir(folder))
-        except OSError:
+        except OSError as error:
+            if error.errno != errno.ENOENT:
+                changed(folder)
             continue
         for entry in entries:
             rest, _, ext = entry.name.partition(".")
@@ -536,19 +535,24 @@ def deploy_data(path):
         return "", []
 
 
-def deploys_of(base):
-    """The active deploy of each installed ref"""
+def deploys_of(base, odd=None):
+    """The active deploy of each installed ref. ODD, a list, gets each active link that is there and leads to
+    something else than a commit's own folder: Flatpak may start what is there, and nothing here can check it"""
     found = []
     for kind in ("app", "runtime"):
         for active in sorted(glob.glob(f"{glob.escape(base)}/{kind}/*/*/*/active")):
-            try:
-                commit = os.readlink(active)
-            except OSError:
+            commit, folder = readlink(active), os.path.dirname(active)
+            if commit is None and lstat(active) is None:
                 continue
-            folder = os.path.dirname(active)
-            path = folder + "/" + commit
+            path = f"{folder}/{commit}"
             st = lstat(path)
-            if not re.fullmatch(r"[0-9a-f]{64}", commit) or st is None or not stat.S_ISDIR(st.st_mode):
+            named = commit is not None and re.fullmatch(r"[0-9a-f]{64}", commit)
+            if named and st is None:
+                # An update or an uninstall under way: there is nothing to start
+                continue
+            if not named or not stat.S_ISDIR(st.st_mode):
+                if odd is not None:
+                    odd.append(active)
                 continue
             rest = folder[len(f"{base}/{kind}/"):].split("/")
             origin, subpaths = deploy_data(path)
@@ -759,6 +763,8 @@ class Installation:
         self.bad = set()
         self.said = {}
         self.kept = {}
+        # Whether a part of the deploy being seen for the first time could not be read
+        self.partial = False
 
     def where(self):
         return "your" if self.own else "the system's"
@@ -783,7 +789,15 @@ class Installation:
         self.bad, self.counts["objects"] = check_objects(self.store, self.repo, self.objects, self.own,
                                                          self.object_changed)
         remotes = remotes_of(self.base)
-        deploys = deploys_of(self.base)
+        odd = []
+        deploys = deploys_of(self.base, odd)
+        for active in odd:
+            if is_text(active):
+                kind, app, arch, branch = active[len(self.base) + 1:].split("/")[:4]
+                finding(f"active:{self.account}:{kind}/{app}/{arch}/{branch}", "critical", "Persistence",
+                        f"The Flatpak {app} cannot be checked: {active} does not lead to a version an update installed. "
+                        "Uninstall it and install it again.", within=app, app=app,
+                        ref=f"{kind}/{app}/{arch}/{branch}", account=self.account)
         current = {dep.path for dep in deploys}
         for path in self.store.deploys():
             if path not in current:
@@ -806,8 +820,9 @@ class Installation:
             if notes is None:
                 notes = signature_notes(self.repo, remotes, dep, self.trusted, self.account)
                 self.first_sight(dep)
-                # A signature that could not be checked is kept as no folder at all, so the next run looks again
-                self.store.put_deploy(dep.path, notes or [], now if notes is not None else None)
+                # A signature that could not be checked, or a part that could not be read, is kept as no folder at all,
+                # so the next run looks again
+                self.store.put_deploy(dep.path, notes or [], now if notes is not None and not self.partial else None)
                 notes = notes or []
             else:
                 self.recheck(dep)
@@ -821,10 +836,20 @@ class Installation:
 
     # A deploy the first time: its tree against its commit, as Flatpak checks it out
 
+    def unseen(self, dep, rel):
+        """A folder of a deploy that could not be read, or whose list could not: it has no rows, so nothing would ever
+        look at it again. It is said, and the deploy is looked at as for the first time at the next run"""
+        self.partial = True
+        # An update or an uninstall under way is not a change
+        if still_active(dep):
+            self.changed(dep, rel, "could not be read, and may have changed")
+
     def first_sight(self, dep):
+        self.partial = False
         commit = load(self.repo, OSTree.ObjectType.COMMIT, dep.commit)
         tree = None if commit is None else tree_of(self.repo, raw(commit.get_child_value(6)))
         if tree is None:
+            self.partial = True
             self.changed(dep, "", "cannot be checked: its commit is not in the repository, and")
             return
         self.walk(dep, tree, "")
@@ -837,6 +862,7 @@ class Installation:
         try:
             names = sorted(os.listdir(folder))
         except OSError:
+            self.unseen(dep, rel)
             return
         # What is wrong is kept dirty, so that the next run looks at it again and says it again until it is put back
         stray = False
@@ -871,7 +897,9 @@ class Installation:
                 self.store.put(folder, name, row_of(st, "dir", dirty=True))
             else:
                 subtree = tree_of(self.repo, csum)
-                if subtree is not None:
+                if subtree is None:
+                    self.unseen(dep, sub)
+                else:
                     self.walk(dep, subtree, sub)
         st = lstat(folder)
         if st is not None:
@@ -1093,8 +1121,10 @@ def account_mode(args):
         os.environ["TMPDIR"] = own_tmp
     counts = {}
     try:
-        if os.path.isdir(base + "/repo"):
-            counts = Installation(store, base, "account", trusted).check()
+        # Root saw the installation before it started this: gone since, it is a run that did not finish
+        if not os.path.isdir(base + "/repo"):
+            return 1
+        counts = Installation(store, base, "account", trusted).check()
     finally:
         if own_tmp:
             shutil.rmtree(own_tmp, ignore_errors=True)
@@ -1143,20 +1173,54 @@ def accounts():
     return [(uid, *found[uid]) for uid in sorted(uids) if uid >= 1000 and uid != 65534 and uid in found]
 
 
+def unread(name, reason):
+    return {"id": f"{name}:not-read", "level": "normal", "tactic": "Persistence", "account": name, "installation": "user",
+            "text": f"{name}'s own Flatpak apps are not being checked: {reason}"}
+
+
+def not_read(home, base, before):
+    """Why an account's own installation cannot be read, in words, or None when it can, or when there is none and was
+    none BEFORE. Flatpak follows a link where a folder of it was, and the apps go on working, so a link is said, whoever
+    put it there and why; root does not follow it, nor look where it leads."""
+    for path in (home, home + "/.local", home + "/.local/share", base, base + "/repo"):
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            # A home that is not there is one not mounted now, which its account cannot do
+            return f"{path} is gone" if before and path != home else None
+        except OSError as error:
+            return f"{path} cannot be looked at ({error.strerror})"
+        if stat.S_ISLNK(st.st_mode):
+            return f"{path} is a link, which this check does not follow (a bind mount in its place would be read)"
+        if not stat.S_ISDIR(st.st_mode):
+            return f"{path} is not a folder"
+    return None
+
+
 def check_account(uid, name, gid, home, trusted):
     """One account's own installation, read as the account when it changed or once a day; its findings and
     counts. Root only ever looks at the account's folders with lstat."""
     base = home + "/.local/share/flatpak"
-    for path in (home, home + "/.local", home + "/.local/share", base, base + "/repo"):
-        st = lstat(path)
-        if st is None or not stat.S_ISDIR(st.st_mode):
-            return [], None
+    before = os.path.exists(f"{STATE}/{uid}.db")
+    reason = not_read(home, base, before)
+    if not before and (reason or lstat(base + "/repo") is None):
+        return ([unread(name, reason)] if reason else []), None
     con = sqlite3.connect(f"{STATE}/{uid}.db")
     store = Store(con)
     con.commit()
+    if reason or lstat(home) is None:
+        # What was found before still stands, and the installation is read in full once it is back
+        store.set_meta("checked", "0")
+        con.commit()
+        return (json.loads(store.meta("findings", "[]")) + ([unread(name, reason)] if reason else []),
+                json.loads(store.meta("counts", "null")))
     last = float(store.meta("checked", "0"))
+    # Flatpak touches .changed at each change. It is compared with what it was before the last run began, and not with
+    # the time that run ended: a change made during the run, a clock that was set back and a file given an old date
+    # would all look read already. The ctime is the one an account cannot choose
     changed = lstat(base + "/.changed")
-    if time.time() - last < ACCOUNT_EVERY and (changed is None or changed.st_mtime <= last):
+    seen = "" if changed is None else f"{changed.st_ino} {changed.st_ctime_ns} {changed.st_mtime_ns}"
+    if 0 <= time.time() - last < ACCOUNT_EVERY and store.meta("changed") == seen:
         return json.loads(store.meta("findings", "[]")), json.loads(store.meta("counts", "null"))
     groups = "--init-groups"
     if subprocess.run(["id", "-nu", str(uid)], capture_output=True).returncode != 0:
@@ -1215,6 +1279,7 @@ def check_account(uid, name, gid, home, trusted):
     store.set_meta("cut", "0")
     store.tidy()
     store.set_meta("checked", str(time.time()))
+    store.set_meta("changed", seen)
     store.set_meta("findings", json.dumps(findings))
     store.set_meta("counts", json.dumps(counts))
     con.commit()

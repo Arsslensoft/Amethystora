@@ -76,6 +76,7 @@ grep -q '"--bind-fd"' "${SRC}/plugin-host/src/sandbox.rs" && grep -q 'files::ope
 grep -q 'AF_VSOCK' "${SRC}/plugin-host/seccomp/gen.c" || fail "the filter lets a plugin open a vsock"
 # A window cannot be asked for with the network: it can read what was copied
 grep -q 'never asked for together' "${SRC}/plugin-host/src/manifest.rs" || fail "a manifest may ask for a window and the network"
+grep -q '"window\\" and \\"open\\" are never asked for together' "${SRC}/plugin-host/src/manifest.rs" || fail "a manifest may ask for a window and to open an address"
 if sed '/<action id="org.amethystora.plugins.commit-dev">/,/<\/action>/d' "${POLICY}" | grep -qE '_keep|<allow_active>(yes|no)</allow_active>|<allow_any>(auth|yes)|<allow_inactive>(auth|yes)'; then
     fail "the policy keeps an answer, or lets someone through, or asks someone who is not at the machine"
 fi

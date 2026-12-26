@@ -115,5 +115,5 @@ seen="$(through "ps -a" 2>&1)" && [[ "${seen}" == *"CONTAINER ID"* && "${seen}" 
 through "inspect vm-mine" >/dev/null 2>&1 && not_ok "another container cannot be read" || ok "another container cannot be read"
 through "rm -f vm-mine" >/dev/null 2>&1 && not_ok "another container cannot be removed" || ok "another container cannot be removed"
 user_bus systemctl --user stop vm-ci-filter >/dev/null 2>&1
-in_session "podman rm -f vm-mine; podman volume rm act-vm" >/dev/null 2>&1
+in_session "podman rm -f vm-mine; podman volume ls -q | grep '^act-vm\\.' | xargs -r podman volume rm" >/dev/null 2>&1
 finish

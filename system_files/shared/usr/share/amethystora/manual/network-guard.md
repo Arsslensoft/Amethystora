@@ -48,7 +48,11 @@ ame security settings net-response away     # disconnect on networks not named h
 ame security settings net-response always   # disconnect everywhere
 ```
 
-A network it disconnected joins again by itself at your next login, or with **Reconnect** on the notice. Name your home
+Somebody on a network can make up any number of such things. One notice for each switch and network is open at a time,
+and after eight findings of a kind in an hour one line in the history says that there are more. An address server that
+answers a question this computer did not ask is kept in the history as an ordinary finding, not a certain one.
+
+A network it disconnected joins again by itself the next time somebody logs in at the computer, or with **Reconnect** on the notice. Name your home
 networks with `ame security home-networks`.
 
 **This is expected** allows that one thing for that one network. See and undo what is allowed with
@@ -58,7 +62,8 @@ networks with `ame security home-networks`.
 
 With `net-evidence` on `away` (as the guard's own switch sets it) or `on`, the few packets that showed an attack are kept
 where only an administrator can read them: at most 50 files or 50 MB, for 30 days. They name other devices on that
-network, so `away` keeps them only on networks you have not named home.
+network, so `away` keeps them only on networks you have not named home. When there are too many, the switch and network
+with the most files loses some that came close together, so that a flood does not take older proof away.
 
 ```bash
 ame security network evidence list

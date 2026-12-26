@@ -10,8 +10,9 @@
   <!-- USB protection's devices (amethystora-usb), for the desktop's question when a blocked device is plugged in and
        Security's list. pkexec picks the action by the helper's path and its first argument. Listing tells the person at
        the machine only what their own /sys says (the helper gives what is remembered and not plugged in to
-       administrators alone), so it asks nothing; each change asks for an administrator's password,
-       kept for a few minutes so that a dock's devices are allowed with one. Nobody away from the machine, and no rule
+       administrators alone), so it asks nothing; each change asks for an administrator's password.
+       Allowing a device asks every time: a kept password would rest with GNOME Shell's process, which also starts the
+       account's own launchers, and one of those could then let another device through. Nobody away from the machine, and no rule
        lets anyone through without it (20-tests.sh). -->
   <action id="org.amethystora.usb.list">
     <description>See which USB devices USB protection allows and blocks</description>
@@ -33,7 +34,7 @@
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/amethystora-usb</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">allow</annotate>

@@ -28,6 +28,21 @@ export TEXTDOMAIN=amethystora
 # shellcheck source=/dev/null
 source gettext.sh
 
+# What the check of the apps said of this account's own, where it is not of one app: in words, for `ame security app-integrity` too.
+# The status that anybody may read holds no more than the kind
+own_apps() {
+    case "$1" in
+        not-read) gettext "Your own apps are not being read: their folder is a link, or is gone" ;;
+        not-finished) gettext "The check of your own apps did not finish, so their changes are not being read" ;;
+        *) gettext "Something among your own apps changed outside an update" ;;
+    esac
+}
+if [[ "${1:-}" == own-apps ]]; then
+    own_apps "${2:-}"
+    echo
+    exit 0
+fi
+
 JSON=false
 [[ "${1:-}" == "--json" ]] && JSON=true
 
@@ -406,16 +421,20 @@ else
         [[ -n "${line}" ]] && CHANGED+=("${line}")
     done < <(jq -r '.integrity.findings // [] | .[] | select(.account == "-" and .level != "quiet") | .text | gsub("[\r\n]"; " ")' \
         "${WATCH_STATUS}" 2>/dev/null | /usr/libexec/amethystora-security-text --lines --max 400)
-    while IFS= read -r app; do
-        [[ "${app}" =~ ^[A-Za-z0-9_.-]{1,255}$ ]] && CHANGED+=("$(eval_gettext "A file of your own app \${app} changed outside an update")")
-    done < <(jq -r --arg me "${ME}" '[.integrity.findings // [] | .[] | select(.account == $me and .level != "quiet") | .app // "-"]
-        | unique[]' "${WATCH_STATUS}" 2>/dev/null)
+    while IFS=$'\t' read -r kind app; do
+        if [[ "${kind}" != app ]]; then
+            CHANGED+=("$(own_apps "${kind}")")
+        elif [[ "${app}" =~ ^[A-Za-z0-9_.-]{1,255}$ ]]; then
+            CHANGED+=("$(eval_gettext "A file of your own app \${app} changed outside an update")")
+        fi
+    done < <(jq -r --arg me "${ME}" '[.integrity.findings // [] | .[] | select(.account == $me and .level != "quiet")
+        | if .app then ["app", .app] else [.kind // "other", "-"] end] | unique[] | @tsv' "${WATCH_STATUS}" 2>/dev/null)
     APPS="$(jq -r '.integrity.flatpak.apps // 0' "${WATCH_STATUS}" 2>/dev/null)"
     WHEN="$(date -d "@${INTEGRITY_TIME}" '+%a %-d %b, %H:%M')"
     if [[ ${#CHANGED[@]} -gt 0 ]]; then
         N="${#CHANGED[@]}"
         # Only an app can be put back: the system's own files mean reinstalling, which each of those says
-        if jq -e --arg me "${ME}" '.integrity.findings // [] | any(.[]; (.account == "-" or .account == $me)
+        if jq -e --arg me "${ME}" '.integrity.findings // [] | any(.[]; .app and (.account == "-" or .account == $me)
             and (.installation == "system" or .installation == "user"))' "${WATCH_STATUS}" >/dev/null 2>&1; then
             COMMAND="ame security app-integrity repair"
             CHANGED+=("$(gettext "Put the apps back as their updates installed them with:")")

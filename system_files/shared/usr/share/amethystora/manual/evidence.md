@@ -39,7 +39,8 @@ ame security freeze export ID evidence.tar
 
 It takes, in the order it disappears: processes with their program's hash, what they hold open, connections, routes and
 neighbours, sessions, loaded modules and BPF programs, what starts by itself and differs from the image, the journal and
-audit log of the last hours, the watcher's events, and a read-only snapshot of the homes. The bundle stays in
+audit log of the last hours, the watcher's events, and a read-only snapshot of the homes. Where a folder of start-up files holds
+too many names, or a link that is not followed, the bundle's `summary.json` says so under `failed`. The bundle stays in
 `/var/lib/amethystora/evidence`, readable by administrators only, and nothing sends it anywhere. If the disk
 fills up or the freeze is stopped, the bundle is marked unfinished.
 

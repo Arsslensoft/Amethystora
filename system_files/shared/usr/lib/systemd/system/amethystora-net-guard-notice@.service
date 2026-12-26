@@ -6,6 +6,8 @@ CollectMode=inactive-or-failed
 [Service]
 Type=exec
 ExecStart=/usr/libexec/amethystora-net-guard-notice %i
+# The guard shows one notice of a kind at a time: this one is over, however it ended
+ExecStopPost=/usr/bin/rm -f /run/amethystora-net-guard/notice/%i.open
 # It waits for its buttons as long as a person takes, within reason
 RuntimeMaxSec=12h
 ProtectSystem=full

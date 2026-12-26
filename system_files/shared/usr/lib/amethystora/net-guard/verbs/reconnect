@@ -1,7 +1,19 @@
 #!/usr/bin/bash
-# Back onto a network disconnect left. Called by amethystora-net-guard-apply, which checked the UUID.
+# Back onto a network disconnect left. Called by amethystora-net-guard-apply, which checked the UUID. Anybody at the
+# machine may ask, and root may join what NetworkManager would refuse them: so only a network the
+# account asking may join by itself, which another account's own is not, whoever disconnected it.
 
 set -uo pipefail
 
+# pkexec always says who asks; without it, it is root itself
+if [[ -n "${PKEXEC_UID:-}" ]]; then
+    allowed="$(LC_ALL=C nmcli --escape no -g connection.permissions connection show uuid "$1")" || exit 66
+    # "user:NAME", one or more; none is every account's
+    if [[ -n "${allowed}" ]]; then
+        user="$(id -nu "${PKEXEC_UID}" 2>/dev/null)"
+        [[ -n "${user}" && " ${allowed//[,;]/ } " =~ \ user:"${user}":?\  ]] ||
+            { echo "That network is another account's own." >&2; exit 77; }
+    fi
+fi
 /usr/lib/amethystora/net-guard/verbs/restore "$1"
 exec nmcli connection up uuid "$1"

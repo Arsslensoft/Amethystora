@@ -105,12 +105,20 @@ def checksum(data):
 
 
 def offers():
-    """Two address servers answering one exchange, the second handing out itself as the router"""
-    wire = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+    """Two address servers answering one exchange, the second handing out itself as the router. The exchange is the
+    client's own, heard as it asks: an answer to any other is no certain thing"""
+    wire = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
     wire.bind((interface, 0))
     mac = wire.getsockname()[4]
     everyone = b"\xff" * 6
-    xid = int.from_bytes(os.urandom(4), "big")
+    wire.settimeout(60)
+    while True:
+        # A request (option 53, 3), past which the client takes no more offers and so keeps its real server
+        heard = wire.recv(2048)
+        if heard[12:14] == b"\x08\x00" and heard[23] == 17 and heard[34:38] == struct.pack("!HH", 68, 67):
+            if bytes([53, 1, 3]) in heard[282:]:
+                break
+    xid = int.from_bytes(heard[46:50], "big")
     for server in ("10.66.0.1", ME):
         bootp = struct.pack("!BBBBIHH", 2, 1, 6, 0, xid, 0, 0x8000)
         bootp += bytes(4) + ip("10.66.0.177") + ip(server) + bytes(4)
@@ -318,7 +326,11 @@ ip -n "${EVIL}" addr del "${ROUTER}/32" dev e0
 ip netns exec "${NS}" arping -U -c 2 -I br0 "${ROUTER}" >/dev/null 2>&1
 
 since
-ip netns exec "${EVIL}" python3 "${DIR}/attack.py" offers
+ip netns exec "${EVIL}" python3 "${DIR}/attack.py" offers &
+offers=$!
+sleep 1
+join
+wait "${offers}"
 speaks "a second address server, which hands out another router" 20 net-router "address server" critical
 [[ "$(nmcli -t -f GENERAL.STATE connection show "${NET}" 2>/dev/null)" == *activated* ]] &&
     ok "NET_RESPONSE ask: a critical finding does not disconnect by itself" ||

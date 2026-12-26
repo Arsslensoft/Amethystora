@@ -205,6 +205,12 @@ same('GNOME\'s folder for an app\'s settings', [logic.canonicalId('org.gnome.Fra
 same('Reply, in any case and with its stops', ['Reply', 'reply…', 'REPLY:', ' Reply '].map(w => logic.isReply(w)), [true, true, true, true]);
 same('Reply to ..., Respond; not Answer (it takes a call)', ['Reply to Sam', 'Respond', 'Answer'].map(w => logic.isReply(w)), [true, true, false]);
 same('not a reply', ['Open', 'Replying later', 'Mark as read', '', '   ', null, 5].map(w => logic.isReply(w)), [false, false, false, false, false, false, false]);
+{
+    // In the compositor, for every button of a notification an app sends (audit 2026-12-26, H-4)
+    const began = Date.now();
+    same('a label with no end is no reply', [logic.isReply(`${'!'.repeat(100000)}a`), logic.isReply(`Reply ${'.'.repeat(100000)}`)], [false, false]);
+    same('and is not walked over and over', Date.now() - began < 200, true);
+}
 same('our own words count', [logic.isReply('Antworten', ['Antworten']), logic.isReply('Antworten', [])], [true, false]);
 
 // --- R9-12: the order of the list, the steps, the keys --------------------------------------------------------------------

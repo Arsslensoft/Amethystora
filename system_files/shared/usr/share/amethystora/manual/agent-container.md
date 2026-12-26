@@ -123,8 +123,8 @@ ame agent sandbox disallow ~/code/bot token=GITHUB_TOKEN
 ```
 
 The agent finds a placeholder in `GITHUB_TOKEN`, worth nothing anywhere and another one at each start. The Vault asks you as the agent starts, and the
-token itself stays outside the container. When a request to one of its sites carries the placeholder where a token goes, the sandbox puts the
-token in its place. If a site sends the token back in an answer, the answer is cut. So it is not in the agent's history, in what its model's maker
+token itself stays outside the container. When a request to one of its sites carries the placeholder in a header that services sign in by (`Authorization`, `X-Api-Key`, `Private-Token`,
+`X-Goog-Api-Key`, `X-Figma-Token` and the like), the sandbox puts the token in its place, and in no other header. If a site sends the token back in an answer, the answer is cut. So it is not in the agent's history, in what its model's maker
 sees, or in a file it leaves behind.
 
 What the agent can **do** with it stays: whatever the token allows, on those sites. Make one with few rights, or let the site only be read as well.
@@ -141,7 +141,8 @@ uncompressed.
 
 While its network is on `list`, you are told when something is refused, once for each site:
 
-- **Allow for now** lets the site through until this agent ends.
+- **Allow for now** lets the site through until this agent ends. Where the folder's rule names programs, that is for the very program that asked,
+  and the question says if the agent could have written that program itself.
 - **Always allow** adds it to the folder's rule, as `allow FOLDER network=HOST` does.
 - **Stop asking** keeps it blocked, and quiet. `ame agent sandbox disallow FOLDER quiet=HOST` asks again.
 

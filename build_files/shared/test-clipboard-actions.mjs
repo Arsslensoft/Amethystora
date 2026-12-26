@@ -1,7 +1,8 @@
 // Amethystora Clipboard's text actions (textActions.js), which run in the compositor on a copy somebody else may have made:
 // what Trim spaces and One line answer, that a text at the limit made of long runs of spaces or line breaks does not
 // hold the screen, and that Pretty JSON is not offered for brackets nested deep, whose indented text is huge. The file
-// is loaded as it is, its imports taken out and stand-ins given in their place.
+// is loaded as it is, its imports taken out and stand-ins given in their place. And, of extension.js loaded the same way, that
+// the dialogs that show a copy go when the extension stops, as a lock stops it (audit 2026-12-26, H-3).
 //   node build_files/shared/test-clipboard-actions.mjs
 // A failure throws, which makes node exit with an error.
 
@@ -96,6 +97,66 @@ for (const [what, text] of [
     actionsFor(text);
     const taken = performance.now() - start;
     assert.ok(taken < 5000, `${what}: ${Math.round(taken)} ms`);
+}
+
+// --- The dialogs that show a copy, at a lock -------------------------------------------------------------------------------
+{
+    const extension = fs.readFileSync(new URL('../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-clipboard@arsslensoft.github.io/extension.js', import.meta.url), 'utf8');
+    // Every dialog made here goes through the one place that keeps it for destroy()
+    assert.equal(extension.match(/new ModalDialog\.ModalDialog\(/g).length, 1, 'a dialog of extension.js that nothing keeps');
+    const still = () => new Proxy(function () {}, {get: () => still(), set: () => true, apply: () => still(), construct: () => still()});
+    const open = [];
+    class Dialog {
+        constructor() {
+            this.contentLayout = still();
+            this.buttons = {};
+            this.closed = [];
+        }
+        connect(signal, heard) { if (signal === 'closed') this.closed.push(heard); }
+        addButton({label, action}) { this.buttons[label] = action; }
+        open() { open.push(this); }
+        close() {
+            if (!open.includes(this))
+                return;
+            open.splice(open.indexOf(this), 1);
+            this.closed.forEach(heard => heard());
+        }
+    }
+    const stands = {Clutter: still(), Cogl: still(), Gio: still(), GLib: still(), Meta: still(), Shell: still(), St: still(),
+        GObject: {registerClass: (...given) => given.at(-1)}, AnimationUtils: still(), MessageTray: still(), Main: still(),
+        ModalDialog: {ModalDialog: Dialog}, PanelMenu: {Button: class { destroy() {} }}, PopupMenu: still(), Extension: class {},
+        _: text => text, Registry: class {}, ClipboardEntry: class {}, copyFits: still(), DialogManager: class {},
+        PrefsFields: still(), Keyboard: class {}, TextActionsDialog: class {}, MAX_PICTURE_BYTES: 1, MAX_TEXT_BYTES: 1};
+    const code = extension.replace(/^import [^;]*;$/gm, '').replace('export default class', 'class')
+        .replaceAll('#showEditDialog', '_showEditDialog').replaceAll('#showTagDialog', '_showTagDialog');
+    // eslint-disable-next-line no-new-func
+    const Indicator = new Function('stands', `const {${Object.keys(stands).join(', ')}} = stands;\n${code}\nreturn ClipboardIndicator;`)(stands);
+    for (const show of ['_showEditDialog', '_showTagDialog']) {
+        const indicator = new Indicator();
+        const did = [];
+        Object.assign(indicator, {
+            menu: {open: () => did.push('menu'), close() {}}, dialogManager: {destroy() {}}, keyboard: {destroy() {}}, _cursorActor: {destroy() {}},
+            _updateTagLabel() {}, _setEntryLabel() {}, _updateCache: () => did.push('cache'),
+        });
+        for (const own of ['_disconnectSettings', '_unbindShortcuts', '_disconnectSelectionListener', '_clearDelayedSelectionTimeout', '_removeHistoryLabel', '_destroyNotifSource'])
+            indicator[own] = () => {};
+        const item = {entry: {getTag: () => '', getStringValue: () => 'a password', setText: () => did.push('text'), setTag: () => did.push('tag')}};
+        indicator[show](item, true);
+        const dialog = open[0];
+        dialog.buttons.Save();
+        assert.ok(did.includes('cache') && did.includes('menu') && open.length === 0, `${show}: Save works`);
+        // One at a time
+        indicator[show](item, true);
+        indicator[show](item, true);
+        assert.equal(open.length, 1, `${show}: a dialog left behind another`);
+        const left = open[0];
+        did.length = 0;
+        indicator.destroy();
+        assert.equal(open.length, 0, `${show}: still open over the lock screen`);
+        left.buttons.Save();
+        left.buttons.Discard();
+        assert.deepEqual(did, [], `${show}: a button did something after the lock`);
+    }
 }
 
 console.log('test-clipboard-actions: passed');

@@ -1,18 +1,25 @@
 #!/usr/bin/bash
 # amethystora-usb, against a stand-in usbguard and systemctl: what `list` reads of USBGuard's devices and rules, that a
 # change happens only in `on` and only for the device the number and hash both name, that a hub is never blocked, that
-# `forget` takes away every rule of a device, and that nothing changes without root.
+# `forget` takes away every rule of a device, and that nothing changes without root. Allowing a device asks for the password
+# every time (audit 2026-12-26, R-4): kept, it would be GNOME Shell's process's, and any launcher's that it starts.
+#
+#   test-usb.sh [HELPER [POLICY]]
 
 set -euo pipefail
 
 USB="${1:-/usr/libexec/amethystora-usb}"
 T="$(mktemp -d)"
 trap 'rm -rf "${T}"' EXIT
+POLICY="${2:-/usr/share/polkit-1/actions/org.amethystora.usb.policy}"
 mkdir -p "${T}/bin"
 export PATH="${T}/bin:${PATH}" AMETHYSTORA_USB_TEST=1 STATE="${T}"
 unset PKEXEC_UID AMETHYSTORA_USB_ADMINS
 
 fail() { echo "test-usb: $*" >&2; exit 1; }
+
+[[ "$(sed -n '/<action id="org.amethystora.usb.allow">/,/<\/action>/s/.*<allow_active>\(.*\)<\/allow_active>.*/\1/p' "${POLICY}")" == auth_admin ]] ||
+    fail "the password for allowing a device is kept, or not asked for"
 
 cat >"${T}/bin/systemctl" <<'EOF'
 #!/usr/bin/bash

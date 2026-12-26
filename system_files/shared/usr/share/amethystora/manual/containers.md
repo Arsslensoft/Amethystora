@@ -60,7 +60,8 @@ template if there is none yet.
 ### What it checks first
 
 - **A virus scan.** Nothing is installed if the file matches known malware. With the scanner turned off, it says the
-  file was not scanned.
+  file was not scanned. A file larger than the scanner reads (100 MB, or something that large inside it) is said too, and
+  you are asked whether to go on; with `--yes` it is not installed.
 - **What the file says about itself:** name, version, maker, whether it is signed, and whether it runs scripts as it
   installs.
 - **Its signature.** An `.rpm` whose signature does not check out is refused. A `.deb` normally carries none (Debian
@@ -122,8 +123,9 @@ Yours are kept in `~/.local/share/amethystora/pkg`; the built-in ones cannot be 
 ### Import only what you would run
 
 A definition is a program: a package manager's commands run in every container made with it, and a
-template chooses the image they start from. `import` shows what the file defines and asks before it keeps
-it, and `ame restore-setup` does the same for each one a backup brings. `import` also reads the YAML files
+template chooses the image they start from. `import` shows all of what the file defines and asks before it keeps
+it, and `ame restore-setup` does the same for each one a backup brings. One that cannot be shown whole (a command of more
+than 500 characters, or with characters a terminal does not show) is refused. `import` also reads the YAML files
 Apx writes for its stacks and package managers.
 
 ### Pinned and checked images
