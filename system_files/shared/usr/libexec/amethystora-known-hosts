@@ -71,7 +71,8 @@ changed=0
 for file in "${named[@]}"; do
     while read -r first second third _; do
         [[ "${first}" == @* || "${second}" != "${type}" ]] && continue
-        [[ "${third}" == "${key}" ]] && exit 0
+        # A file with Windows line endings leaves a carriage return on the key, which ssh does not mind
+        [[ "${third%$'\r'}" == "${key}" ]] && exit 0
         changed=1
     done < <(ssh-keygen -F "${host}" -f "${file}" 2>/dev/null)
 done
