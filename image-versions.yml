@@ -6,7 +6,7 @@ images:
   - name: layers
     image: ghcr.io/arsslensoft/amethystora-layers
     tag: "45"
-    digest: sha256:49897bea9325a0039e542abc1840d665b34210417bb54ab79882f3d533e03cac
+    digest: sha256:756b0120cffb1d933cc44537b5bf8289aa2f05a38803ee09cc6f115bd0f900ea
   # The apps, built, tested and published by https://github.com/Arsslensoft/Amethystora-Apps whenever they change (layers/lib.sh).
   # The tag is the Fedora release they are built on, which moves with the layers.
   - name: apps
