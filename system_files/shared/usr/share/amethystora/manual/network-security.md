@@ -113,7 +113,7 @@ wired network handed out are taken off it when it connects and when its lease ch
   `.corp`, `.localdomain`), and a VPN's or Tailscale's domains, which are never touched.
 - **To keep another**, say it yourself in that connection's DNS search domains (in Settings, or `ipv4.dns-search` and
   `ipv6.dns-search`): with a `~` in front to send only its names there (`~corp.example.com`), or plain to also complete
-  short names.
+  short names. A `~` that the network itself put in front of a domain does not keep it.
 - **To see** what each network has now, run `resolvectl domain`.
 
 ### Login pages
@@ -200,7 +200,8 @@ check off.
 ## Adapters plugged in while locked
 
 A small device in a port of a locked computer can present itself as a network card and become the machine's
-network. So a network adapter on a USB or Thunderbolt port that appears while every screen is locked is not used.
+network. So a network adapter on a USB or Thunderbolt port, or another computer at the end of a Thunderbolt or USB4
+cable, that appears while every screen is locked is not used.
 When you unlock, an adapter this machine has used before is used at once, and for a new one a notice asks:
 **Use it** or **Leave it off**. Unplugging it and plugging it in again while unlocked uses it too. A text console you
 are logged in to counts as unlocked, and a machine with nothing on screen holds nothing. An adapter you were using that
@@ -208,7 +209,8 @@ drops out and is back in the same port within 15 seconds, as after a driver rese
 computer you reach over the network stays reachable.
 `ame security adapter-hold off` turns it off and lets go of every adapter held.
 
-To know which adapters you have used, the machine keeps their maker, model and hardware address in a list only root
+To know which adapters you have used, the machine keeps their maker, model and hardware address (for another computer on a
+cable, that computer's own number) in a list only root
 can read; one not seen for a year is dropped from it, and turning the switch off deletes it.
 
 ## Network protection
@@ -337,8 +339,11 @@ does not answer, a notice says so and offers to reconnect, to leave the network,
 to turn the tunnel off.
 
 **Login pages.** Hotels and trains often want a login before anything goes through. **Open login page** in the notice,
-or `ame security tunnel pause`, lets GNOME's login window, and name lookups, out for ten minutes. The tunnel is down
-meanwhile, nothing else gets out, and the pause ends by itself.
+or `ame security tunnel pause`, lets GNOME's login window, and name lookups, out for ten minutes: the window reaches
+web sites, and any port of the network's own machines. The tunnel is down meanwhile, and the pause ends by itself. It
+needs no password once for each time you join a network, and three times in six hours; after that it asks for an
+administrator's. What keeps other programs in is weaker for those ten minutes: one that runs as you and means to can
+put itself beside the login window and get out as it does.
 
 **Home.** A network named home lifts the block, but only while every wired and wireless connection you have is one you
 named home, and only for the addresses it gave you.

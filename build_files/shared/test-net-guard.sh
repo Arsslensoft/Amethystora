@@ -91,6 +91,27 @@ PATH="${BIN}:${PATH}" "${T}/copy/restore"
 said "nmcli connection modify --temporary uuid ${UUID} connection.autoconnect yes" || fail "autoconnect is not put back"
 said "nmcli device set wlan0 autoconnect yes" || fail "the device is not put back"
 [[ ! -e "${T}/run/aside/${UUID}" ]] || fail "the note stays after putting back"
+# Joined again: a network the account asking may join by itself, and never another account's, put aside or not
+stand_in nmcli "case \"\$*\" in *connection.permissions*) cat '${T}/permissions' ;; esac"
+stand_in id 'case "$*" in "-nu 1000") echo bob ;; "-nu 0") echo root ;; esac'
+reconnect() { PKEXEC_UID="$1" PATH="${BIN}:${PATH}" "${T}/copy/reconnect" "${UUID}" 2>/dev/null; }
+for allowed in user:alice user:bobby: 'user:alice,user:bob2'; do
+    echo "${allowed}" >"${T}/permissions"
+    : >"${LOG}"
+    reconnect 1000 && fail "a network of ${allowed} is joined for bob"
+    said "connection up" && fail "a network of ${allowed} is brought up for bob"
+done
+for allowed in '' user:bob 'user:alice,user:bob:'; do
+    echo "${allowed}" >"${T}/permissions"
+    : >"${LOG}"
+    reconnect 1000 && said "nmcli connection up uuid ${UUID}" || fail "bob's own network (${allowed}) is not joined: $(cat "${LOG}")"
+done
+echo user:alice >"${T}/permissions"
+printf 'wlan0\nyes\n' >"${T}/run/aside/${UUID}"
+: >"${LOG}"
+reconnect 1000 && fail "another account's network is joined for bob once it was put aside"
+said "connection up" && fail "another account's network is brought up for bob once it was put aside"
+PATH="${BIN}:${PATH}" "${T}/copy/reconnect" "${UUID}" && said "nmcli connection up uuid ${UUID}" || fail "root cannot join a network"
 
 # --- The notice's buttons go through polkit, never straight to root -----------------------------------------------
 
@@ -99,8 +120,8 @@ printf '{"id":"5-1","key":"net-router","allow":"%s","uuid":"%s","iface":"wlan0",
     "${UUID}" "${UUID}" >"${T}/notice/5-1.json"
 stand_in notify 'echo "bob disconnect"; echo "bob expected"; echo "bob nonsense"'
 stand_in runuser 'shift 2; while [[ "$1" != -- ]]; do shift; done; shift; exec "$@"'
-stand_in systemd-run 'while [[ "$1" != -- ]]; do shift; done; shift; "$@"'
-stand_in pkexec ''
+# What would run in the session is written down, never run: it is named by its full path
+stand_in systemd-run "while [[ \"\$1\" != -- ]]; do shift; done; shift; echo \"session \$*\" >>'${LOG}'"
 stand_in id 'case "$1" in -u) echo 1000 ;; -un | -nu) echo bob ;; -nG) echo "bob wheel" ;; esac'
 # The runuser stand-in runs what follows "env ... systemd-run"
 cat >"${BIN}/runuser" <<EOF
@@ -112,8 +133,8 @@ EOF
 : >"${LOG}"
 AMETHYSTORA_NET_NOTICES="${T}/notice" AMETHYSTORA_NET_NOTIFY="${BIN}/notify" PATH="${BIN}:${PATH}" \
     bash "${LIBEXEC}/amethystora-net-guard-notice" 5-1
-said "pkexec /usr/libexec/amethystora-net-guard-apply disconnect wlan0" || fail "Disconnect does not go through pkexec"
-said "pkexec /usr/libexec/amethystora-net-guard-apply expected 5-1" || fail "This is expected does not go through pkexec"
+said "session /usr/bin/pkexec /usr/libexec/amethystora-net-guard-apply disconnect wlan0" || fail "Disconnect does not go through the system's pkexec"
+said "session /usr/bin/pkexec /usr/libexec/amethystora-net-guard-apply expected 5-1" || fail "This is expected does not go through the system's pkexec"
 said "amethystora-net-guard-apply nonsense" && fail "an unknown answer was acted on"
 said "--private" || fail "the notice's body, which names the network, goes to the journal"
 # What --private keeps out of the journal

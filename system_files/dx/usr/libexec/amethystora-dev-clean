@@ -161,11 +161,13 @@ def measure(folder_fd, device, budget):
 def tracked(project, path):
     """Whether git tracks a file in the folder, which makes it the person's work rather than a build's. Unknown counts as yes"""
     relative = os.path.relpath(path, project)
+    # The project's own settings are somebody else's: a tree it says is missing would be fetched with a program they name
+    environment = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}
     try:
         done = subprocess.run(
             ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-optional-locks", "-C", project,
              "ls-files", "-z", "--", f":(literal){relative}"],
-            stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
+            env=environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
         return True
     return done.returncode != 0 or bool(done.stdout)

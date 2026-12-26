@@ -73,7 +73,7 @@ ask() {
 answer="$(ask --action "what=$(N_ 'What it does')")" || exit 0
 answer="${answer##* }"
 if [[ "${answer}" == what ]]; then
-    runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${UID_ASKED}/bus" \
+    timeout -k 2 20 runuser -u "${user}" -- env "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${UID_ASKED}/bus" \
         "XDG_RUNTIME_DIR=/run/user/${UID_ASKED}" systemd-run --user --collect --quiet -- \
         /usr/bin/amethystora-manual network-guard 9>&- || true
     answer="$(ask)" || exit 0

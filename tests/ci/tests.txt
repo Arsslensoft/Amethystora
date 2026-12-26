@@ -59,6 +59,7 @@ unit	$NODE $CTX/build_files/shared/test-truth.mjs
 unit	$NODE $CTX/build_files/shared/test-your-year.mjs
 unit	$NODE $CTX/build_files/shared/check-guides.mjs "$UI" /usr/share/amethystora/manual /usr/lib /usr/share/applications
 unit	python3 -I $CTX/build_files/shared/check-documented.py $CTX
+unit	python3 -I $CTX/build_files/shared/check-flatpak-overrides.py $CTX/system_files/shared/etc/skel/.local/share/flatpak/overrides
 integration	HELPER=/usr/libexec/amethystora-charge-limit bash $CTX/build_files/shared/test-charge-limit.sh
 integration	bash $CTX/build_files/shared/test-agent-ask-here.sh
 integration	bash $CTX/build_files/shared/test-net-tunnel.sh
@@ -148,6 +149,7 @@ integration	bash $CTX/build_files/shared/test-move-in.sh /usr/libexec/amethystor
 integration	bash $CTX/build_files/shared/test-move-in-share.sh /usr/libexec/amethystora-move-in-share /usr/libexec/amethystora-hardening
 integration	bash $CTX/build_files/shared/test-notify-users.sh
 integration	bash $CTX/build_files/shared/test-open-safely.sh
+integration	bash $CTX/build_files/shared/test-package-files.sh
 integration	bash $CTX/build_files/shared/test-advisories.sh
 integration	bash $CTX/build_files/shared/test-erase.sh $CTX/system_files/dx/usr/libexec/amethystora-erase
 integration	bash $CTX/build_files/shared/test-freeze.sh $CTX/system_files/dx/usr/libexec/amethystora-freeze
@@ -186,6 +188,7 @@ integration	bash $CTX/build_files/shared/test-tidy-downloads.sh
 integration	bash $CTX/build_files/shared/test-translate.sh
 integration	bash $CTX/build_files/shared/test-update-check.sh
 integration	bash $CTX/build_files/shared/test-usb.sh
+integration	bash $CTX/build_files/shared/test-soft-reboot.sh
 integration	bash $CTX/build_files/shared/test-vault-keep.sh
 integration	bash $CTX/build_files/shared/test-vault.sh $CTX
 integration	bash $CTX/build_files/shared/test-local-ca.sh

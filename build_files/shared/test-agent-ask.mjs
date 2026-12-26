@@ -4,7 +4,7 @@
 // A failure throws, which makes node exit with an error.
 
 const UI = '../../system_files/shared/usr/share/gnome-shell/extensions/amethystora-ui@arsslensoft.github.io/modules';
-const {ANSWER_SHOWN, COMMAND_SHOWN, PICTURE_MAX, aboutFiles, askInput, commandLine, isId, kindOfName, outcome, parseQuestion, pictureEnd, tidy} =
+const {ANSWER_SHOWN, COMMAND_SHOWN, PICTURE_MAX, SETTLE, aboutFiles, askInput, commandLine, isId, kindOfName, outcome, parseQuestion, pictureEnd, placed, settled, tidy} =
     await import(`${UI}/agent/askmodel.js`);
 
 const say = globalThis.print ?? console.log;
@@ -30,6 +30,12 @@ same('trailing space goes', tidy('a   \nb  '), 'a\nb');
 same('a long answer is cut with a mark', [...tidy('x'.repeat(ANSWER_SHOWN + 50))].length, ANSWER_SHOWN);
 same('and says so', tidy('x'.repeat(ANSWER_SHOWN + 50)).endsWith('…'), true);
 same('not a string is nothing', tidy(null), '');
+// It runs in the compositor (audit 2026-12-26, H-4): a long run of spaces inside a line, and an answer with no end to it
+for (const [what, text] of [['a run of spaces', `a${' '.repeat(100000)}b`], ['an endless answer', 'x \n'.repeat(4000000)]]) {
+    const began = Date.now();
+    tidy(text);
+    same(`${what} is read in no time`, Date.now() - began < 200, true);
+}
 
 // --- A command is read whole -----------------------------------------------------------------------------------------------------
 same('plain words stay', commandLine(['flatpak', 'install', '--user', 'org.inkscape.Inkscape']), 'flatpak install --user org.inkscape.Inkscape');
@@ -62,6 +68,65 @@ same('an agent or profile of the wrong shape is dropped, the question stays',
     [parseQuestion(ask({agent: 'evil', profile: '<b>x</b>'}))?.agent, parseQuestion(ask({agent: 'evil', profile: '<b>x</b>'}))?.profile,
         parseQuestion(ask({agent: 'evil', profile: '<b>x</b>'}))?.line], [null, null, 'ls -l']);
 same('an id is eight hex digits', [isId('ab12cd34'), isId('AB12CD34'), isId('../../etc'), isId('ab12cd3'), isId(12345678)], [true, false, false, false, false]);
+
+// --- Allow counts from when its button came to its place (audit 2026-12-26, H-1) ----------------------------------------------------
+{
+    const [a, b, c] = [{id: 'a'}, {id: 'b'}, {id: 'c'}];
+    const ms = 1000;
+    let shown = placed([a, b], [], 0);
+    same('both are new', shown.map(row => row.since), [0, 0]);
+    shown = placed([a, b, c], shown, 100 * ms);
+    same('one that comes below moves nothing', shown.map(row => row.since), [0, 0, 100 * ms]);
+    // The first is answered: the second's Allow is where the first's was
+    shown = placed([b, c], shown, 5000 * ms);
+    same('the second starts again', shown.map(row => [row.question.id, row.since]), [['b', 5000 * ms], ['c', 5000 * ms]]);
+    same('its Allow does not count at once', settled(shown[0].since, 5001 * ms), false);
+    same('and does after the wait', settled(shown[0].since, (5000 + SETTLE) * ms), true);
+    same('a card filled again as it was starts nothing again', placed([b, c], shown, 9000 * ms).map(row => row.since), [5000 * ms, 5000 * ms]);
+    same('one gone from the middle leaves the ones above', placed([a, c], placed([a, b, c], [], 0), 7).map(row => row.since), [0, 7]);
+}
+
+// ...and the card itself (ask.js, its imports taken out and stand-ins given in their place): the button that is where the first
+// question's Allow was allows nothing at once, and Not now is taken at once
+{
+    const {default: fs} = await import('node:fs');
+    const model = await import(`${UI}/agent/askmodel.js`);
+    const source = fs.readFileSync(new URL(`${UI}/agent/ask.js`, import.meta.url), 'utf8');
+    let now = 0;
+    // A widget, or a namespace of them, of which nothing is asked
+    const still = () => new Proxy(function () {}, {get: (of, key) => key === 'destroy_all_children' ? () => { buttons = {}; } : still(), set: () => true,
+        apply: () => still(), construct: () => still()});
+    let buttons = {};
+    const stands = {
+        ...model, Clutter: still(), Pango: still(), St: still(), _: text => text,
+        Gio: {_promisify() {}, Subprocess: {}, File: {}, DBusConnection: {}, InputStream: {}},
+        GLib: {get_monotonic_time: () => now, build_filenamev: parts => parts.join('/'), get_user_runtime_dir: () => '/run', Variant: class { constructor(type, value) { this.value = value; } }},
+        Callers: class {}, hostOnly: () => null, retire() {}, plain: text => text, pictureFits: () => true, AGENT_TITLES: {}, who: () => '',
+        buttonRow: () => still(), cardButton: (label, action) => { (buttons[label] ??= []).push(action); return still(); },
+    };
+    const code = `const {${Object.keys(stands).filter(name => /^\w+$/.test(name) && name !== 'default').join(', ')}} = stands;\n${
+        source.replace(/^import [^;]*;$/gm, '').replace('export class', 'return class')}`;
+    // eslint-disable-next-line no-new-func
+    const AgentAsk = new Function('stands', code)(stands);
+    String.prototype.format ??= function () { return String(this); };
+    const ask = new AgentAsk({agentName: 'Agent', pill: null});
+    const said = [];
+    const question = id => ({id, kind: 'run', line: id, invocation: {return_value: answer => said.push([id, answer.value[0]])}});
+    ask._questions.push(question('a'), question('b'), question('c'));
+    ask.card({});
+    buttons.Allow[0]();
+    same('an Allow on a card that has just opened', said, []);
+    now = 5e6;
+    buttons.Allow[0]();
+    buttons.Allow[0]();
+    same('one press allows one command, whatever comes to its place', said, [['a', true]]);
+    now += 800 * 1000;
+    ask._sync();
+    buttons.Allow[0]();
+    same('the next is allowed once it has been there', said, [['a', true], ['b', true]]);
+    buttons['Not now'][0]();
+    same('Not now is taken at once', said.at(-1), ['c', false]);
+}
 
 // --- What goes to the launcher ----------------------------------------------------------------------------------------------------
 same('a question alone', JSON.parse(askInput('why is it slow?')), {question: 'why is it slow?'});

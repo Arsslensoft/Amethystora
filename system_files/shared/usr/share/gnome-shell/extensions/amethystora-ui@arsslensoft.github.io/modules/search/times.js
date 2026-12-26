@@ -39,6 +39,9 @@ function wordsOf(list) {
 // The question, or null: {kind: 'now', place} or {kind: 'at', hour, minute, from, to} (from or to null for the
 // session's own zone). words: {before, after, joins}, each a "|" list.
 export function readTimeQuestion(text, words) {
+    // Cut to size before the pattern below, which looks at a long run of dots over and over
+    if (text.length > 1000)
+        return null;
     const typed = text.trim().replace(/[?!.]+$/u, '').replace(/\s+/gu, ' ');
     if (!typed || typed.length > 120)
         return null;

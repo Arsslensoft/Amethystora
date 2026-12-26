@@ -117,7 +117,9 @@ the next time you ask it anything.
 - **Whose:** Claude Code's, Codex's, Antigravity CLI's, Gemini CLI's, Opencode's, Cursor's and Copilot's, read as each
   account, like app permissions.
 - **What else is read:** the commands their settings run (a status line, a key helper), the plugins and extensions they
-  load, and a permission mode that turns their checks off. Folders and tools you trust are recorded.
+  load, and a permission mode that turns their checks off. Folders and tools you trust are recorded. For Claude Code, also
+  the plugin marketplaces you added, and the hooks, servers and monitors its plugins bring.
+- **A settings file that cannot be read** is said: what it has the agent run is then not known.
 - **Only your own settings are read:** read a repository's agent files (`.claude/`, `.mcp.json`, `.vscode/tasks.json`)
   before you open it with an agent.
 

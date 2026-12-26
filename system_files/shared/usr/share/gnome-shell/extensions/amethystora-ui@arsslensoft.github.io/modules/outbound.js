@@ -22,14 +22,12 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Callers, hostOnly} from './lib/caller.js';
 import {buttonRow, cardButton, retire} from './pill/clock.js';
 import {plain} from './pill/text.js';
-import {answerLine, parseLine, reduce} from './outbound/model.js';
+import {answerLine, parseLine, reduce, shownAt, taken} from './outbound/model.js';
 
 const FOLDER = '/run/amethystora-outbound';
 const SOCKET = `${FOLDER}/socket`;
 const PATH = '/org/amethystora/UI/Connect';
 const XML = '<node><interface name="org.amethystora.UI.Connect"><method name="Look"/></interface></node>';
-// Milliseconds a new question's Allow and Always ignore a click, so that one meant for what was there is not taken
-const SETTLE = 700;
 
 Gio._promisify(Gio.SocketClient.prototype, 'connect_async');
 Gio._promisify(Gio.OutputStream.prototype, 'write_all_async');
@@ -200,15 +198,16 @@ export class Outbound {
     }
 
     _answer(question, verdict) {
-        // A click right after the question came is one meant for what was under the pointer before it
-        if (!question || verdict !== 'block' && (GLib.get_monotonic_time() - question.since) / 1000 < SETTLE)
+        // A click right after the question came to the card is one meant for what was under the pointer before it
+        const now = GLib.get_monotonic_time();
+        if (!question || !taken(question, verdict, now))
             return;
         const connection = this._connection;
         if (!connection)
             return;
         connection.get_output_stream().write_all_async(new TextEncoder().encode(answerLine(question.id, verdict)),
             GLib.PRIORITY_DEFAULT, this._cancellable).catch(e => console.warn(`Amethystora UI: the answer was not sent: ${e.message}`));
-        this._questions = reduce(this._questions, {kind: 'gone', id: question.id}, 0);
+        this._questions = reduce(this._questions, {kind: 'gone', id: question.id}, now);
         if (this._questions.length === 0)
             this._api?.close();
         this._show();
@@ -275,6 +274,7 @@ export class Outbound {
             if (this._body === body)
                 this._body = null;
         });
+        this._questions = shownAt(this._questions, GLib.get_monotonic_time());
         this._fill();
         return body;
     }

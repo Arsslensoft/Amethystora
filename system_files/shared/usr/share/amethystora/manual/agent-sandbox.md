@@ -201,6 +201,9 @@ list leads there.
   sent, so an agent that was talked into it can still send what it reads to its maker, or to somebody's account on a
   code host or a package registry on the list. A container can be held closer: [a site it only
   reads](agent-container.md#a-site-it-only-reads-or-only-one-program-reaches).
+- **A connection must name the site it was allowed for.** One that asks for a listed host and then greets another, or greets
+  nobody, or is not TLS, is closed. What is sealed inside stays unseen: a service that hosts many sites may still go by
+  the name inside the request.
 - **You are told what was refused,** with a button that allows it: see [What was blocked](agent-container.md#what-was-blocked), or run
   `ame agent sandbox blocked`. A site you allow with `network=HOST` is let through at once.
 - **A program that ignores the proxy reaches nothing.** Most tools use it by themselves (the agents, `git` over HTTPS,

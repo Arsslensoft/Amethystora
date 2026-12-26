@@ -19,7 +19,8 @@ The file is opened in its usual app, shut in for this one run:
   close it.
 - **None of your app's settings.** It starts as if it had never run, and keeps nothing.
 - **No X11, no sound, no desktop services.** It draws its window through Wayland only.
-- **Scanned first**, when the [virus scanner](viruses.md) is on. A file that is found is not opened.
+- **Scanned first**, when the [virus scanner](viruses.md) is on. A file that is found is not opened, and you
+  are asked first about one larger than the scanner reads.
 
 It needs a Flatpak app for the kind of file. Where there is none it offers to install one. Web pages are not opened in
 your browser this way. It is a sandbox, not a second computer: a flaw in the kernel or in the sandbox itself would still

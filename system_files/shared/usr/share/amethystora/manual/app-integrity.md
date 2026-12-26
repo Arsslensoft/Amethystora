@@ -17,7 +17,10 @@ Flathub's. After that, on an ordinary image, nothing else checks those files aga
   launcher in the app grid that comes from Flatpak has to be an installed app's. An app installed from a
   source that does not sign it, or signed by a key this machine does not know, is said once.
 - **The apps installed for you alone**, read as you, for the accounts used in the last day. What changed
-  there is said to you and to the administrators.
+  there is said to you and to the administrators. If `~/.local/share/flatpak`, or a folder on the way to it, is a link or
+  is gone after it was checked once, the check says that it does not read your apps, until the folder itself is back. To keep
+  your apps on another disk, mount it there (a bind mount) instead of leaving a link. A program of yours can still put an empty installation in its
+  place: apps that vanish from the list are worth a look.
 
 ```bash
 ame security settings app-integrity on                    # off as shipped

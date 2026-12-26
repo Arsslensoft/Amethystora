@@ -221,7 +221,8 @@ def copy_in(source, folder):
 
 
 def scan(copy, run=subprocess.run):
-    """"clean", "found" or "unscanned"; None when the virus scanner is off."""
+    """"clean", "found", "too-large" (past what ClamAV reads, which it calls OK unless asked) or "unscanned"; None when
+    the virus scanner is off."""
     if run([CONFIG, "--is", "VIRUS_SCAN", "manual", "weekly"], stdout=subprocess.DEVNULL).returncode != 0:
         return None
     progress = None
@@ -234,8 +235,12 @@ def scan(copy, run=subprocess.run):
         except OSError:
             progress = None
     try:
-        code = run(["nice", "clamscan", "--no-summary", "--", copy], stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, timeout=600).returncode
+        done = run(["nice", "clamscan", "--no-summary", "--alert-exceeds-max=yes", "--", copy], stdout=subprocess.PIPE,
+                   stderr=subprocess.DEVNULL, timeout=600)
+        code = done.returncode
+        # Its answer is what follows the last ": ", after the file's name, which can hold anything
+        if code == 1 and done.stdout.rsplit(b": ", 1)[-1].startswith(b"Heuristics.Limits.Exceeded"):
+            return "too-large"
     except (OSError, subprocess.TimeoutExpired):
         code = 2
     finally:
@@ -323,9 +328,10 @@ def open_one(path):
         if verdict == "found":
             say(_("The virus scanner found something in this file, so it was not opened: %s") % shown)
             return 1
-        if verdict == "unscanned" and not zenity(
-                "--question", "--default-cancel", "--ok-label=" + _("Open in the sandbox"),
-                "--text=" + _("The file could not be scanned. Open it anyway?")):
+        doubt = {"unscanned": _("The file could not be scanned. Open it anyway?"),
+                 "too-large": _("The file could not be scanned whole: it, or something in it, is larger than the virus scanner reads. Open it anyway?")}
+        if verdict in doubt and not zenity(
+                "--question", "--default-cancel", "--ok-label=" + _("Open in the sandbox"), "--text=" + doubt[verdict]):
             return 1
         if not welcome_once():
             return 1

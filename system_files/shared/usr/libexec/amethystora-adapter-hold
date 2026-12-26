@@ -19,6 +19,7 @@ STATE="${AMETHYSTORA_ADAPTER_HOLD_STATE:-/run/amethystora/adapter-hold}"
 KNOWN="${AMETHYSTORA_ADAPTER_KNOWN:-/var/lib/amethystora/adapter-hold/known}"
 SESSIONS="${AMETHYSTORA_SESSIONS:-/run/systemd/sessions}"
 NET="${AMETHYSTORA_SYS_NET:-/sys/class/net}"
+DEVICES="${AMETHYSTORA_SYS:-/sys}"
 # The most adapters remembered, the oldest going first, and the days one is remembered unseen
 REMEMBERED=200
 FORGET_AFTER=365
@@ -30,13 +31,19 @@ FORGET_AFTER=365
 RETURNS_WITHIN=15
 
 # What an adapter is called in the known list, in ID: its maker's and model's numbers and its address. The event's
-# way through this file forks as little as it can
-identity() {
-    local vendor="$1" model="$2" address="${3,,}"
+# way through this file forks as little as it can. A computer at the other end of a Thunderbolt cable has no numbers, and
+# the address is made from this computer's port, the same for all of them: the other computer's own number is added.
+identity() { # VENDOR MODEL ADDRESS PORT
+    local vendor="$1" model="$2" address="${3,,}" peer=""
     [[ "${address}" =~ ^([0-9a-f]{2}:){5}[0-9a-f]{2}$ ]] || return 1
     [[ "${vendor}" =~ ^[0-9a-fx]{1,8}$ ]] || vendor=-
     [[ "${model}" =~ ^[0-9a-fx]{1,8}$ ]] || model=-
     ID="${vendor}:${model}:${address}"
+    if [[ "$4" =~ /domain[0-9]+/ ]]; then
+        { read -r peer <"${DEVICES}${4%/*}/unique_id"; } 2>/dev/null
+        # "x": it could not be read, so it is not known now, nor remembered
+        [[ "${peer,,}" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] && ID+=":${peer,,}" || ID+=":x"
+    fi
 }
 
 # The list of adapters used is root's alone, one "ID DAY" a line, DAY the day it was last seen (since 1970). One
@@ -78,6 +85,7 @@ write_known() {
 
 # Written once a day at most for an adapter
 remember() {
+    [[ "$1" != *:x ]] || return 0
     [[ -r "${KNOWN}" && $'\n'"$(<"${KNOWN}")"$'\n' == *$'\n'"$1 ${TODAY}"$'\n'* ]] || write_known "$1"
 }
 
@@ -156,9 +164,9 @@ gone() {
 add() {
     local address="${1:-}" index="${IFINDEX:-}" id label known=0
     [[ -e "${STATE}/armed" && "${index}" =~ ^[0-9]{1,9}$ ]] || return 0
-    identity "${ID_VENDOR_ID:-}" "${ID_MODEL_ID:-}" "${address}" || return 0
-    id="${ID}"
     port_of "${DEVPATH:-}"
+    identity "${ID_VENDOR_ID:-}" "${ID_MODEL_ID:-}" "${address}" "${PORT}" || return 0
+    id="${ID}"
     here "${index}" "${id}" "${PORT}"
     if returned "${id}" "${PORT}" || present; then
         remember "${id}"
@@ -196,8 +204,9 @@ arm() {
                 DEVPATH) port_of "${value}" ;;
             esac
         done < <(udevadm info --query=property --path="${device}" 2>/dev/null)
-        [[ "${bus}" == usb || "$(cat "${device}/device/removable" 2>/dev/null)" == removable ]] || continue
-        identity "${vendor}" "${model}" "$(cat "${device}/address" 2>/dev/null)" || continue
+        [[ "${bus}" == usb || "$(cat "${device}/device/removable" 2>/dev/null)" == removable ||
+            "$(readlink -f "${device}/device/subsystem")" == */thunderbolt ]] || continue
+        identity "${vendor}" "${model}" "$(cat "${device}/address" 2>/dev/null)" "${PORT}" || continue
         remember "${ID}"
         [[ "${index}" =~ ^[0-9]{1,9}$ ]] && here "${index}" "${ID}" "${PORT}"
     done
