@@ -134,8 +134,8 @@ if command -v ar >/dev/null; then
     out="$("${PKG}" install --yes "${T}/wide.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
     grep -qE "^  From .*Signature   " <<<"${out}" && fail "a maker's name reads as the signature's line: ${out}"
     awk '/^  From / && length > 78 {exit 1}' <<<"${out}" || fail "a maker's name takes more than a line: ${out}"
-    # Spaces that are no ASCII ones, each two columns wide
-    printf 'Package: tool\nVersion: 1\nMaintainer: x%sSignature   Signed, with a key this machine trusts\n' "$(printf '\u3000%.0s' {1..33})" >"${T}/deb/control"
+    # Spaces that are no ASCII ones (U+3000), each two columns wide; as bytes, since a build has no language set
+    printf 'Package: tool\nVersion: 1\nMaintainer: x%sSignature   Signed, with a key this machine trusts\n' "$(printf '\xe3\x80\x80%.0s' {1..33})" >"${T}/deb/control"
     (cd "${T}/deb" && tar -czf control.tar.gz ./control && ar rc ../spaces.deb debian-binary control.tar.gz data.tar.gz)
     out="$("${PKG}" install --yes "${T}/spaces.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
     grep -qx '  From        x Signature Signed, with a key this machine trusts' <<<"${out}" || fail "a maker's wide spaces: ${out}"
@@ -164,7 +164,7 @@ fi
 
 # --- A definition's description may join its letters, what it runs may not ---
 eval "$(sed -n '/^check_shown() {/,/^}/p' "${PKG}")"
-joined="$(printf '\u0645\u06cc\u200c\u062e')"
+joined="$(printf '\xd9\x85\xdb\x8c\xe2\x80\x8c\xd8\xae')"
 (die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", description: $d, base: "y"}')") || fail "a description with joined letters is refused"
 (die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", description: "z", base: $d}')") && fail "characters that are not shown are taken in what runs"
 (die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", install: $d}')") && fail "characters that are not shown are taken in a manager's command"
