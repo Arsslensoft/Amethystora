@@ -8991,6 +8991,10 @@ msgid "Viruses: it matches known malware (${found}). Do not run it: delete it."
 msgstr ""
 
 #: usr/libexec/amethystora-windows-program
+msgid "Viruses: it could not be scanned whole: it, or something in it, is larger than the virus scanner reads."
+msgstr ""
+
+#: usr/libexec/amethystora-windows-program
 msgid "Viruses: it could not be scanned, since the virus scanner has no signatures yet, or is not running."
 msgstr ""
 
@@ -10642,6 +10646,10 @@ msgstr ""
 
 #: usr/libexec/amethystora-plugins usr/libexec/amethystora-missing-command
 msgid "Nothing was installed."
+msgstr ""
+
+#: usr/libexec/amethystora-plugins
+msgid "These files and opening addresses are allowed together: an address the plugin opens after your click can carry what those files say."
 msgstr ""
 
 #: usr/libexec/amethystora-plugins
@@ -12589,11 +12597,15 @@ msgid "The virus scanner found something in this file, so it was not opened: %s"
 msgstr ""
 
 #: usr/libexec/amethystora-open-safely
-msgid "Open in the sandbox"
+msgid "The file could not be scanned. Open it anyway?"
 msgstr ""
 
 #: usr/libexec/amethystora-open-safely
-msgid "The file could not be scanned. Open it anyway?"
+msgid "The file could not be scanned whole: it, or something in it, is larger than the virus scanner reads. Open it anyway?"
+msgstr ""
+
+#: usr/libexec/amethystora-open-safely
+msgid "Open in the sandbox"
 msgstr ""
 
 #: usr/libexec/amethystora-open-safely
@@ -19199,6 +19211,10 @@ msgstr ""
 
 #: usr/share/amethystora/just/vault.just
 msgid "A program calling itself $(program) asks to change how often “$(item)” asks you in Amethystora Vault."
+msgstr ""
+
+#: usr/share/amethystora/just/vault.just
+msgid "A program calling itself $(program) asks to change the name of the vault “$(item)”."
 msgstr ""
 
 #: usr/share/amethystora/just/vault.just

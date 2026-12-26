@@ -28,8 +28,11 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/amethystora"
 ENV_FILE="${AMETHYSTORA_BACKUP_ENV:-${CONFIG_DIR}/backup.env}"
 SNAPSHOT="${1:-}"
 
+# The manifest, and restic's list of snapshots, hold what somebody with the repository wrote: every value shown is
+# made safe to show first
+shown() { /usr/libexec/amethystora-security-text --max 300 -- "$*"; }
 die() {
-    printf '%s\n' "$*" >&2
+    printf '%s\n' "$(shown "$*")" >&2
     exit 1
 }
 
@@ -61,8 +64,8 @@ if [[ -n "${SNAPSHOT}" ]]; then
         [[ -n "${ID}" ]] || die "No setup was stored with the snapshot ${SNAPSHOT}."
     fi
 elif [[ -t 0 && "$(jq length <<<"${SETUPS}")" -gt 1 ]]; then
-    CHOICE="$(jq -r 'sort_by(.time) | reverse | .[:12][] | "\(.short_id)  \(.time[:16] | sub("T"; " "))  \(.hostname)"' \
-        <<<"${SETUPS}" | gum choose --header "Which setup? The newest is first.")" || exit 0
+    CHOICE="$(jq -r 'sort_by(.time) | reverse | .[:12][] | "\(.short_id)  \(.time[:16] | sub("T"; " "))  \(.hostname | gsub("[\\n\\r]"; " "))"' \
+        <<<"${SETUPS}" | /usr/libexec/amethystora-security-text --lines | gum choose --header "Which setup? The newest is first.")" || exit 0
     ID="$(jq -r --arg s "${CHOICE%% *}" '[.[] | select(.short_id == $s)][0].id' <<<"${SETUPS}")"
 else
     ID="$(jq -r 'sort_by(.time) | .[-1].id' <<<"${SETUPS}")"
@@ -81,20 +84,20 @@ MISSING_APPS="$(m '[.flatpaks.system[], .flatpaks.user[]] | .[].app' | grep -vxF
 HERE="$(amethystora-pkg containers list --json 2>/dev/null | jq -r '.[].name')"
 
 echo
-echo "The setup of $(m '.user') on $(m '.host'), $(date -d "@$(m '.created')" '+%-d %B %Y, %H:%M'):"
+echo "The setup of $(shown "$(m '.user')") on $(shown "$(m '.host')"), $(date -d "@$(m '.created | tonumber? // 0')" '+%-d %B %Y, %H:%M'):"
 echo
 STEPS=()
 if [[ "${OLD_IMAGE}" != "${CURRENT_IMAGE}" && "${OLD_IMAGE}" != ":" ]]; then
-    STEPS+=("The system: ${OLD_IMAGE}, in place of ${CURRENT_IMAGE}")
+    STEPS+=("The system: $(shown "${OLD_IMAGE}, in place of ${CURRENT_IMAGE}")")
 fi
 [[ "${MISSING_APPS}" -gt 0 ]] && STEPS+=("Apps: ${MISSING_APPS} from Flathub and the other remotes it used")
 if [[ "$(m '[.brew.formulae[]?, .brew.casks[]?] | length')" -gt 0 && -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
     STEPS+=("Homebrew: $(m '[.brew.formulae[]?, .brew.casks[]?] | length') formulae and casks")
 fi
 CONTAINERS="$(m '.containers[].name' | grep -vxF -f <(printf '%s\n' "${HERE}"))"
-[[ -n "${CONTAINERS}" ]] && STEPS+=("Containers: $(paste -sd ' ' <<<"${CONTAINERS}")")
+[[ -n "${CONTAINERS}" ]] && STEPS+=("Containers: $(shown "${CONTAINERS}")")
 [[ "$(m '.extensions | length')" -gt 0 ]] && STEPS+=("GNOME extensions: the $(m '.extensions | length') that were on")
-[[ -n "$(m '.theme')" ]] && STEPS+=("The theme: $(m '.theme')")
+[[ -n "$(m '.theme')" ]] && STEPS+=("The theme: $(shown "$(m '.theme')")")
 if [[ ${#STEPS[@]} -eq 0 ]]; then
     echo "Everything in it is here already."
     exit 0
@@ -194,16 +197,12 @@ if chosen "Containers"; then
             name="$(jq -r .name <<<"${definition}")"
             amethystora-pkg "${kind}" show "${name}" >/dev/null 2>&1 && continue
             # A definition from a backup is a program: a manager's commands run in every container made
-            # with it, and a template names the image they start from. Shown, and imported only when asked.
-            echo "The backup has a ${kind%s} of its own, ${name}:"
-            jq . <<<"${definition}" | /usr/libexec/amethystora-security-text --lines | sed 's/^/  /'
-            if [[ ! -t 0 ]] || ! gum confirm "Import the ${kind%s} ${name}, which runs what it says above?"; then
-                FAILED+=("the ${kind%s} ${name}, not imported")
-                continue
-            fi
+            # with it, and a template names the image they start from. import shows it whole, as it would be kept,
+            # and asks, and refuses one that cannot be shown so.
+            echo "The backup has a ${kind%s} of its own, $(shown "${name}")."
             file="$(mktemp --suffix=.json)"
             printf '%s\n' "${definition}" >"${file}"
-            amethystora-pkg "${kind}" import --yes "${file}" || FAILED+=("the ${kind%s} ${name}")
+            amethystora-pkg "${kind}" import "${file}" || FAILED+=("the ${kind%s} ${name}, not imported")
             rm -f "${file}"
         done 3< <(m -c ".${kind}[]?")
     done
@@ -215,10 +214,10 @@ if chosen "Containers"; then
         grep -qxF "${name}" <<<"${CONTAINERS}" || continue
         template="$(jq -r .template <<<"${container}")"
         if [[ "$(jq -r .manager <<<"${container}")" == paru && "${AUR_ON}" != true ]]; then
-            echo "${name} was built from the AUR, which is off here. Turn it on with ame apps aur, then run this again."
+            echo "$(shown "${name}") was built from the AUR, which is off here. Turn it on with ame apps aur, then run this again."
             continue
         fi
-        echo "Making ${name} from the template ${template}."
+        echo "Making $(shown "${name}") from the template $(shown "${template}")."
         args=(containers new --template "${template}" --name "${name}" --no-prompt --yes)
         [[ "$(jq -r .init <<<"${container}")" == true ]] && args+=(--init)
         # A home folder of its own that was not the one the template gives anyway, moved to this home
@@ -239,7 +238,7 @@ if chosen "Containers"; then
             amethystora-pkg "${name}" install "${packages[@]}" || FAILED+=("packages from the AUR in ${name}")
         fi
         files="$(jq -r '.files[]? | "\(.name) (\(.file))"' <<<"${container}")"
-        [[ -n "${files}" ]] && printf 'Installed from a file, which is not in the backup, in %s: %s\n' "${name}" "$(paste -sd ',' <<<"${files}")"
+        [[ -n "${files}" ]] && printf 'Installed from a file, which is not in the backup, in %s: %s\n' "${name}" "$(shown "$(paste -sd ',' <<<"${files}")")"
     done 3< <(m -c '.containers[]')
 fi
 
@@ -269,13 +268,13 @@ if chosen "The theme"; then
     if amethystora-theme list 2>/dev/null | sed 's/^[*] /  /' | awk '{ print $1 }' | grep -qxF "$(m '.theme')"; then
         amethystora-theme set "$(m '.theme')" || FAILED+=("the theme")
     else
-        echo "There is no theme called $(m '.theme') here."
+        echo "There is no theme called $(shown "$(m '.theme')") here."
     fi
 fi
 
 echo
 if [[ ${#FAILED[@]} -gt 0 ]]; then
-    echo "Done, except: $(printf '%s, ' "${FAILED[@]}" | sed 's/, $//'). Running this again picks up where it stopped."
+    echo "Done, except: $(printf '%s, ' "${FAILED[@]}" | sed 's/, $//' | /usr/libexec/amethystora-security-text --max 4000). Running this again picks up where it stopped."
     exit 1
 fi
 echo "Done. Your files come back with restic: ame backup shows the snapshots."

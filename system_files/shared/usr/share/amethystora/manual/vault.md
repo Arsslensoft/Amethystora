@@ -80,8 +80,10 @@ The vault wipes its key from memory:
 - on **Lock now** or `ame vault lock`;
 - when the service stops, however it stops.
 
-Using an item keeps it open longer, and so does the Authenticator page while codes show; syncing, showing sites' logos
-and renaming a vault never do. Choosing fewer minutes never makes it close later. A vault that failed to close counts as
+Only you put that off: opening a vault, or saying yes to one of its questions, starts the minutes again. Using an item you
+allowed while the vault is open does too, the Authenticator page's codes among them, but never past four times those minutes
+after your last answer, since a program could use it as well. New items count the same way. Nothing else that asks you nothing
+does: items set to never ask, reports, syncing, sites' logos. Choosing fewer minutes never makes it close later. A vault that failed to close counts as
 closed: it fails closed.
 
 ### Open while the screen is locked
@@ -93,7 +95,8 @@ asks you first.
 - **What you allowed goes on working**: a program you trusted with an SSH key logs in, and items that never ask, or
   that you allowed while the vault was open, are given.
 - **Anything that would ask you is refused** until you unlock, since its question would show over the lock screen. A
-  question that is up when the screen locks is taken back and refused.
+  question that is up when the screen locks is taken back and refused. This keeps a question off your lock screen; it does not
+  stop a program running as you, which can tell the system that the screen is unlocked. Such a question still needs an answer.
 - **It still closes** when the computer sleeps, when you log out and after its minutes without use.
 - **Anyone who can use this account while you are away can use what you allowed**, as you could.
 
@@ -194,7 +197,8 @@ It hides a vault from someone looking at the window, and no more:
   backup holds every vault, and its size can say as much.
 - **Not from a program**, which can type a password too.
 - **It never fetches a service logo** and is never offered sync, since both would show.
-- **Removing it** needs it open. `ame vault forget` removes **every** vault of your account and always says "including
+- **Removing it** needs it open. The question says when a vault was made before its name. A new name for a vault is asked about
+  too, with the old one beside it, so that no program swaps two names first. `ame vault forget` removes **every** vault of your account and always says "including
   any you cannot see", so the question never tells whether there is one.
 
 Locking closes them all. The SSH agent, `ame vault run` and the AI agent see only what is open.

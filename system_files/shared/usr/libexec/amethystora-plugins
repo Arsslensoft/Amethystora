@@ -270,14 +270,25 @@ consent() {
             chosen+=("${perm}")
         fi
     done
-    local files=0 network=0 p
+    local files=0 network=0 opens=0 p
     for p in "${chosen[@]}"; do
         [[ "${p}" == files=* ]] && files=1
         [[ "${p}" == network=* ]] && network=1
+        [[ "${p}" == open ]] && opens=1
     done
     if ((files && network)); then
         echo
         gettext "These files and this network are allowed together: the plugin can send those files to those hosts."
+        echo
+        ask "$(gettext "Keep both?")" || {
+            gettext "Nothing was installed."
+            echo
+            return 1
+        }
+    fi
+    if ((files && opens)); then
+        echo
+        gettext "These files and opening addresses are allowed together: an address the plugin opens after your click can carry what those files say."
         echo
         ask "$(gettext "Keep both?")" || {
             gettext "Nothing was installed."

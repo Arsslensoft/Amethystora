@@ -1,8 +1,9 @@
 #!/usr/bin/bash
 # Encrypted DNS and a network's search domains (amethystora-dns domains), against stand-ins for nmcli and resolvectl: a domain a
 # network hands out is a routing domain too and would take every name under it back from the encrypted resolver, so each connected
-# Wi-Fi and wired network keeps only the domains that only a network can have (.local, .lan, .home.arpa...), the ones routed on
-# purpose ("~") and the ones its connection lists itself (its DNS search domains); a VPN's or Tailscale's are never touched, and
+# Wi-Fi and wired network keeps only the domains that only a network can have (.local, .lan, .home.arpa...) and the ones its
+# connection lists itself (its DNS search domains), with the "~" of one routed on purpose or without: a "~" that no connection
+# lists came from the network (audit 2026-12-26, N-1), and goes; a VPN's or Tailscale's are never touched, and
 # nothing is set where there is nothing to take off.
 #
 # The watcher (amethystora-dns domains-watch) is run too, with stand-ins for the signals it listens to: systemd-resolved's change of a
@@ -51,22 +52,22 @@ tailscale0:tun:connected (externally):
 docker0:bridge:connected (externally):
 wlan1:wifi:disconnected:
 EOF
-# wlan0's connection lists corp.example.com itself, in the case it was typed
-printf 'aaaa Corp.Example.com\n' >"${OWN}"
+# wlan0's connection lists corp.example.com itself, in the case it was typed, and routes two on purpose
+printf 'aaaa Corp.Example.com,~routed.example.net,~.\n' >"${OWN}"
 cat >"${STATUS}" <<'EOF'
-Link 2 (wlan0): com example.org lan Home.Arpa ~corp.example.com ~. printer.LAN corp.example.com -evil.lan
-Link 3 (eth0): internal local
+Link 2 (wlan0): com ~com example.org ~example.org lan ~office.lan Home.Arpa ~corp.example.com ~Routed.example.net ~. printer.LAN corp.example.com -evil.lan
+Link 3 (eth0): internal local ~lan
 Link 4 (tun0): evil.com
-Link 5 (enp3s0): notlocal lan.example.com xlan COM local.com
+Link 5 (enp3s0): ~. ~com ~~lan notlocal lan.example.com xlan COM local.com
 Link 6 (tailscale0): tail1234.ts.net
 Link 7 (docker0): corp.test
 Link 8 (wlan1): com
 EOF
 
 "${HELPER}" domains
-# wlan0 keeps what only a network has, what is routed on purpose and what its connection lists, in the order it had them, with no
+# wlan0 keeps what only a network has and what its connection lists, routed on purpose or not, in the order it had them, with no
 # case changed (the stand-in refuses a call without `--`, which stops a domain starting with a dash from being an option)
-grep -qx 'domain wlan0 lan Home.Arpa ~corp.example.com ~. printer.LAN corp.example.com -evil.lan' "${LOG}" || fail "wlan0: $(cat "${LOG}")"
+grep -qx 'domain wlan0 lan ~office.lan Home.Arpa ~corp.example.com ~Routed.example.net ~. printer.LAN corp.example.com -evil.lan' "${LOG}" || fail "wlan0: $(cat "${LOG}")"
 # A network with nothing of its own left has its list cleared with an empty string; a name that only ends like a private one is not one
 grep -qx 'domain enp3s0 ' "${LOG}" || fail "enp3s0 kept a domain a network can claim for a public name: $(cat "${LOG}")"
 # Nothing to take off, or not a Wi-Fi or wired network that is connected: nothing set (a VPN's and Tailscale's domains stay)
@@ -75,7 +76,7 @@ grep -qE '^domain (eth0|tun0|tailscale0|docker0|wlan1|lo)( |$)' "${LOG}" && fail
 
 # Once taken off, a second pass finds nothing to do
 cat >"${STATUS}" <<'EOF'
-Link 2 (wlan0): lan Home.Arpa ~corp.example.com ~. printer.LAN corp.example.com -evil.lan
+Link 2 (wlan0): lan ~office.lan Home.Arpa ~corp.example.com ~Routed.example.net ~. printer.LAN corp.example.com -evil.lan
 Link 5 (enp3s0):
 EOF
 : >"${LOG}"

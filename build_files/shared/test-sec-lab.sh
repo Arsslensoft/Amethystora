@@ -171,6 +171,20 @@ with tempfile.NamedTemporaryFile("w", suffix=".conf") as f:
             f"[Peer]\nPublicKey = {key}\nAllowedIPs = 0.0.0.0/0\nEndpoint = 203.0.113.5:51820\n")
     f.flush()
     vpn = lab.vpn_config(f.name)
+# A literal endpoint is held to what a target's address is, and says why (audit 2026-12-26, F-3); a scope reaches no rule
+def endpoint(host, address="10.7.0.2/32"):
+    with tempfile.NamedTemporaryFile("w", suffix=".conf") as f:
+        f.write(f"[Interface]\nPrivateKey = {key}\nAddress = {address}\n[Peer]\nPublicKey = {key}\nEndpoint = {host}:51820\n")
+        f.flush()
+        try:
+            return lab.vpn_config(f.name)["host"]
+        except lab.Refused as refused:
+            assert str(refused)
+            return None
+for bad in ("[fe80::1%eth0]", "[2001:db8::1%x accept]", "127.0.0.1", "169.254.169.254", "[::1]", "[::ffff:127.0.0.1]", "198.18.255.253", "203.0.113.0/24"):
+    assert endpoint(bad) is None, bad
+assert endpoint("203.0.113.5", "fd00::2%x/64") is None
+assert [endpoint(good) for good in ("203.0.113.5", "10.1.2.3", "[2001:db8::1]", "vpn.example.org")] == ["203.0.113.5", "10.1.2.3", "2001:db8::1", "vpn.example.org"]
 nets = {4: [ipaddress.ip_network("192.0.2.0/24")], 6: []}
 text = lab.wireguard_file(vpn, ipaddress.ip_address("203.0.113.5"), nets)
 assert "PostUp" not in text and "0.0.0.0/0" not in text and "AllowedIPs = 192.0.2.0/24" in text

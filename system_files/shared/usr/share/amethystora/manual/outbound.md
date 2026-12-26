@@ -36,11 +36,14 @@ answer:
 - **Always** lets the app reach anything.
 - **Block** refuses its connections.
 
+When another app's question takes the place of the one you answered, only **Block** works in its first moment.
+
 Without an answer it connects after 30 seconds, and you are asked again later. It also connects whenever nobody can be
 asked: the screen is locked (the question waits for the unlock), the live pill is off, or you are not signed in to the
 desktop. A connection already open is never slowed: only the first packet of a new one is looked at.
 
-A **program in a terminal is recorded and never asked about**. Neither are services of the system or of your session.
+A **program in a terminal is recorded and never asked about**, except a Flatpak app, whose answers hold wherever it was
+started. Neither are services of the system or of your session.
 
 ## What the name on the card is worth
 

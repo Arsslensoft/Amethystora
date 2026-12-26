@@ -524,7 +524,9 @@ app-integrity ACTION="status" APP="":
                     echo "$(gettext "Nothing changed outside an update.")"
                 else
                     jq -r '.integrity.findings[] | select(.account == "-") | "  \(.text)"' "${status}"
-                    jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me) | (.app // "?")' "${status}" |
+                    # What is said of the check itself, not of an app: it could not read them, or did not finish
+                    jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me and (.app | not)) | "  \(.text)"' "${status}"
+                    jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me and .app) | .app' "${status}" |
                         while IFS= read -r own_app; do
                             echo "  $(eval_gettext "A file of your own app \${own_app} changed outside an update")"
                         done

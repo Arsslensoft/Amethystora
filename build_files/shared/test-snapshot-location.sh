@@ -447,4 +447,19 @@ wait "${waiting}" || fail "the run that waited failed: $(cat "${T}/said")"
 wait "${holder}"
 [[ -e "${T}/drive/own/${NAME}/.ro" ]] || fail "the run that waited took no snapshot"
 
+# --- A drive named at its own mount point (audit 2026-12-26, R-5) ------------------------------------------------------------------
+
+# It is asked about itself and not its parent, which is on the home folders' disk: the drive's checks, its UUID and its rule
+refused "is not on btrfs" location "${T}/ext"
+refused "not mounted at every start" location "${T}/loose"
+settings location default >/dev/null
+[[ ! -e "${T}/etc/udev.rules" ]] || fail "default left the udev rule"
+mkdir "${T}/whole"
+echo "${T}/whole whole-uuid btrfs rw,nofail" >>"${T}/mounts"
+echo "${T}/whole rw,nofail" >>"${T}/fstab"
+[[ "$(settings location "${T}/whole")" == *"each is sent there"* ]] || fail "a drive's own mount point was not taken for a drive"
+grep -qx "uuid=whole-uuid" "${T}/etc/snapshot-location" || fail "the mount point's file: $(cat "${T}/etc/snapshot-location")"
+grep -q 'ENV{ID_FS_UUID}=="whole-uuid"' "${T}/etc/udev.rules" || fail "the mount point's drive has no udev rule"
+settings show --json | jq -e '.location.kind == "drive" and .location.reachable' >/dev/null || fail "the mount point: $(settings show --json | jq -c .location)"
+
 echo "test-snapshot-location: ok"

@@ -30,6 +30,8 @@ paired yet. Pairing shows the same key on both screens; accept only if they matc
 1. Ask to pair from KDE Connect on the phone, where this computer is listed, or press **Pair** on a nearby phone here.
 2. A **verification key** of eight characters shows on this computer (in a notification too) and on the phone.
    **Compare them.** If they are the same, the phone in your hand is the one asking: accept on both sides.
+   Pair on a network whose devices you trust: the key is short, so it stops a mix-up, and not a strong attacker on the same
+   network who takes the place of both.
 3. The request lapses after thirty seconds. Nothing here answers for you, and a phone you do not recognise has
    **Reject**.
 

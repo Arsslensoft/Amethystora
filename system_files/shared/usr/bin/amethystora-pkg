@@ -63,9 +63,10 @@ NONINTERACTIVE=false
 FLATHUB_OFFERED=false
 
 say() { printf '%s\n' "$*"; }
-warn() { printf '%s: %s\n' "${PROG}" "$*" >&2; }
+# What these say can hold a name out of somebody's file, a definition's or a backup's
+warn() { printf '%s: %s\n' "${PROG}" "$(/usr/libexec/amethystora-security-text --lines --max 2000 -- "$*")" >&2; }
 die() {
-    printf '%s: %s\n' "${PROG}" "$*" >&2
+    warn "$@"
     exit 1
 }
 
@@ -1103,8 +1104,17 @@ check_manager() {
     name="$(jq -r '.name // ""' <<<"${json}")"
     valid_name "${name}" || die "A manager's name is lower-case letters, digits, - and _, up to 32 of them: ${name}"
     for command in "${COMMANDS[@]}"; do
-        [[ -n "$(jq -r --arg c "${command}" '.[$c] // ""' <<<"${json}")" ]] || die "The manager ${name} has no ${command} command."
+        jq -e --arg c "${command}" '.[$c] | type == "string" and . != ""' <<<"${json}" >/dev/null || die "The manager ${name} has no ${command} command."
     done
+    jq -e '.noconfirm // "" | type == "string"' <<<"${json}" >/dev/null || die "The manager ${name}'s noconfirm is not an option, such as -y."
+}
+
+# A definition is approved by reading it, so all of it has to be there to read: a value too long to be shown
+# whole, or one that holds what a terminal does not show (a control character, an invisible one, one that turns
+# text around), is refused
+check_shown() {
+    jq -e '[.. | strings] | all(length <= 500 and (test("[\\p{Cc}\\p{Cf}\\p{Co}\\p{Zl}\\p{Zp}]") | not))' <<<"$1" >/dev/null ||
+        die "Not imported: it has a value longer than 500 characters, or one with characters that cannot be shown, so what it runs could not be read here first."
 }
 
 # Names given to `new`, `update` and `import` may not be a built-in's
@@ -1211,13 +1221,16 @@ definitions_import() {
     json="$(read_definition "${file}")" || die "${file} is neither JSON nor YAML that can be read."
     if [[ "${kind}" == templates ]]; then
         json="$(jq -c 'if has("base") then {
-            name, description: (.description // ""), base,
+            name, description: (.description // "" | tostring), base,
             manager: (.manager // .pkgmanager // ""),
             packages: ((.packages // []) | if type == "array" then . else [.] end | map(select(. != ""))),
             own_home: ((.own_home // false) | tostring == "true"),
             unshare: (.unshare // [])
         } else empty end' <<<"${json}")"
         [[ -n "${json}" ]] || die "${file} is not a template: it names no base image."
+        # Only ever shown, so what cannot be is left out of it
+        json="$(jq -c --arg d "$(jq -r .description <<<"${json}" | /usr/libexec/amethystora-security-text --max 400)" \
+            '.description = $d' <<<"${json}")"
     else
         json="$(jq -c '(.model // "2" | tostring) as $model | .name as $name |
             def command($key; $old): (.[$key] // .[$old] // "") as $c |
@@ -1237,10 +1250,11 @@ definitions_import() {
     name="$(jq -r '.name // ""' <<<"${json}")"
     user_name "${kind}" "${name}"
     if [[ "${kind}" == templates ]]; then check_template "${json}"; else check_manager "${json}"; fi
+    check_shown "${json}"
     # A definition is a program, and whoever wrote the file chose what it runs and the image it starts
-    # from, pinned or not: shown before it is kept
+    # from, pinned or not: shown before it is kept, and whole (check_shown), so no line is near the cut
     say "The ${kind%s} ${name}:"
-    jq . <<<"${json}" | /usr/libexec/amethystora-security-text --lines | sed 's/^/  /'
+    jq . <<<"${json}" | /usr/libexec/amethystora-security-text --lines --max 4000 | sed 's/^/  /'
     if [[ "${yes}" != true ]]; then
         interactive || die "Importing asks first, which needs a terminal, or --yes."
         confirm "Import the ${kind%s} ${name}, which runs what it says above?" || exit 1
@@ -1439,7 +1453,8 @@ cmd_definitions() {
 # --- A package file ---------------------------------------------------------------------------------
 
 # ClamAV first: clamd when its socket lets this account in, clamscan, which loads the signatures
-# itself, when it does not. 0 clean, 1 found (the signature is printed), 2 could not tell, 3 the owner
+# itself, when it does not. 0 clean, 1 found (the signature is printed), 2 could not tell ("limits" is printed
+# when the file, or something in it, is larger than ClamAV reads, which it otherwise calls OK), 3 the owner
 # turned the virus scanner off (VIRUS_SCAN=off in /etc/amethystora/security.conf). The file goes to clamd on
 # standard input: clamdscan answers OK, without asking clamd, for a path clamd's ExcludePath names, and the
 # copy being installed is in the account's cache, which the whole-machine scans leave out.
@@ -1447,24 +1462,38 @@ scan_file() {
     local output status
     /usr/libexec/amethystora-security-config --is VIRUS_SCAN off 2>/dev/null && return 3
     if command -v clamdscan >/dev/null 2>&1; then
-        output="$(clamdscan --no-summary - <"$1" 2>&1)"
+        output="$(clamdscan --no-summary - <"$1" 2>/dev/null)"
         status=$?
-        [[ ${status} -le 1 ]] && { sed -n 's/^.*: \(.*\) FOUND$/\1/p' <<<"${output}"; return "${status}"; }
+        output="${output##*: }"
+        output="${output% FOUND}"
+        # clamd says OK of what is past its limits, unless its own settings have it say so: then clamscan looks again
+        if [[ ${status} -eq 1 && "${output}" != Heuristics.Limits.Exceeded* ]]; then
+            printf '%s\n' "${output}"
+            return 1
+        fi
+        [[ ${status} -eq 0 ]] && grep -qE '^AlertExceedsMax[[:space:]]+(yes|true|1)[[:space:]]*$' /etc/clamd.d/scan.conf 2>/dev/null && return 0
     fi
     command -v clamscan >/dev/null 2>&1 || return 2
     say "Scanning it with clamscan, which takes a moment to load the virus signatures." >&2
-    output="$(clamscan --no-summary -- "$1" 2>&1)"
+    output="$(clamscan --no-summary --alert-exceeds-max=yes -- "$1" 2>/dev/null)"
     status=$?
-    [[ ${status} -le 1 ]] || return 2
-    sed -n 's/^.*: \(.*\) FOUND$/\1/p' <<<"${output}"
-    return "${status}"
+    [[ ${status} -eq 1 ]] || return $((status == 0 ? 0 : 2))
+    # Its answer is what follows the last ": ", after the file's name, which can hold anything
+    output="${output##*: }"
+    output="${output% FOUND}"
+    if [[ "${output}" == Heuristics.Limits.Exceeded* ]]; then
+        echo limits
+        return 2
+    fi
+    printf '%s\n' "${output}"
+    return 1
 }
 
 # What a package file says about itself, said before it is installed: its name and version, who made
 # it, whether it is signed and whether it runs scripts as it installs. Sets P_NAME and P_VERSION.
 # Returns 1 for a file whose signature is there and does not check out.
 provenance() {
-    local kind="$1" file="$2" from="" signature="" scripts=false bad=false members control flag check
+    local kind="$1" file="$2" from="" signature="" scripts=false bad=false members control flag check status line listing
     P_NAME=""
     P_VERSION=""
     case "${kind}" in
@@ -1475,20 +1504,43 @@ provenance() {
             from="${vendor}"
             [[ "${from}" == "(none)" || -z "${from}" ]] && from="${packager}"
             [[ "${from}" == "(none)" ]] && from=""
-            # -v names each signature and digest with its result: OK, NOKEY (signed with a key this
-            # machine does not trust) or BAD (changed since it was signed)
-            check="$(rpm -Kv "${file}" 2>&1)"
-            if grep -q "BAD" <<<"${check}"; then
+            # -v names each signature and digest with its result: OK, NOKEY (signed with a key this machine does
+            # not trust), NOTFOUND or BAD (changed since it was signed). Only its result lines are read, whole,
+            # and "trusted" is its exit status too: the first line is the file's name, and errors go elsewhere
+            check="$(LC_ALL=C rpm -Kv "${file}" 2>/dev/null)"
+            status=$?
+            local result key="" good="" unknown="" seen=false odd=false
+            result='^    [A-Za-z0-9 /+._-]+ ([Ss]ignature|digest)(, (key (ID|fingerprint):? ?[0-9a-f]+))?: ([A-Z]+)( .*)?$'
+            while IFS= read -r line; do
+                # A result this does not know is not passed over: the file has a fixed name, so nobody else wrote the line
+                if [[ ! "${line}" =~ ${result} ]]; then
+                    [[ "${line}" == "    "* ]] && odd=true
+                    continue
+                fi
+                seen=true
+                key="${BASH_REMATCH[3]}"
+                case "${BASH_REMATCH[1],}:${BASH_REMATCH[5]}" in
+                    *:NOTFOUND | digest:OK) ;;
+                    signature:OK) good="${good:-${key:-no key named}}" ;;
+                    signature:NOKEY | signature:NOTTRUSTED) unknown="${unknown:-${key:-no key named}}" ;;
+                    *) bad=true ;;
+                esac
+            done <<<"${check}"
+            if [[ "${bad}" == true ]]; then
                 signature="Its signature does NOT match its contents: it was changed after it was signed."
+            elif [[ "${seen}" != true || "${odd}" == true ]]; then
+                signature="It could not be read: the file is damaged, or is not what it says it is."
                 bad=true
-            elif grep -qi "Signature.*NOKEY" <<<"${check}"; then
-                signature="Signed, with a key this machine does not know ($(grep -oiE -m1 'key (ID|fingerprint:) [0-9a-f]+' <<<"${check}"))."
-            elif grep -qi "Signature.*: OK" <<<"${check}"; then
-                signature="Signed, with a key this machine trusts ($(grep -oiE -m1 'key (ID|fingerprint:) [0-9a-f]+' <<<"${check}"))."
+            elif [[ -n "${unknown}" ]]; then
+                signature="Signed, with a key this machine does not know (${unknown})."
+            elif [[ -n "${good}" && ${status} -eq 0 ]]; then
+                signature="Signed, with a key this machine trusts (${good})."
+            elif [[ -n "${good}" ]]; then
+                signature="Signed, but this machine could not confirm it (${good})."
             else
                 signature="Not signed."
             fi
-            [[ -n "$(rpm -qp --scripts "${file}" 2>/dev/null)" ]] && scripts=true
+            [[ -n "$(rpm -qp --scripts --triggers --filetriggers "${file}" 2>/dev/null)" ]] && scripts=true
             ;;
         deb)
             members="$(ar t "${file}" 2>/dev/null)"
@@ -1501,13 +1553,16 @@ provenance() {
             esac
             local fields
             # shellcheck disable=SC2086
-            fields="$(ar p "${file}" "${control}" 2>/dev/null | tar -xO ${flag} -f - --wildcards --no-anchored control 2>/dev/null)"
+            fields="$(ar p "${file}" "${control}" 2>/dev/null | tar -xO ${flag} -f - ./control control 2>/dev/null)"
+            # dpkg takes the last of two control files, and field names in any case: one name, or none is believed
+            [[ "$(grep -ciE '^package[[:space:]]*:' <<<"${fields}")" -le 1 ]] || die "This .deb names itself more than once, so what it would install cannot be told."
             P_NAME="$(sed -n 's/^Package: *//p' <<<"${fields}" | head -n1)"
             P_VERSION="$(sed -n 's/^Version: *//p' <<<"${fields}" | head -n1)"
             from="$(sed -n 's/^Maintainer: *//p' <<<"${fields}" | head -n1)"
+            # The whole list first: grep -q would end at its match, and tar, cut off, fail the pipe
             # shellcheck disable=SC2086
-            ar p "${file}" "${control}" 2>/dev/null | tar -t ${flag} -f - 2>/dev/null |
-                grep -qE '(^|/)(preinst|postinst|prerm|postrm)$' && scripts=true
+            listing="$(ar p "${file}" "${control}" 2>/dev/null | tar -t ${flag} -f - 2>/dev/null)"
+            grep -qE '(^|/)(preinst|postinst|prerm|postrm)$' <<<"${listing}" && scripts=true
             if grep -q '^_gpg' <<<"${members}"; then
                 signature="It carries a signature of its own (debsigs), which nothing here checks."
             else
@@ -1521,7 +1576,8 @@ provenance() {
             P_NAME="$(sed -n 's/^pkgname = //p' <<<"${info}" | head -n1)"
             P_VERSION="$(sed -n 's/^pkgver = //p' <<<"${info}" | head -n1)"
             from="$(sed -n 's/^packager = //p' <<<"${info}" | head -n1)"
-            tar -t "${flag}" -f "${file}" 2>/dev/null | grep -qx '\.INSTALL' && scripts=true
+            listing="$(tar -t "${flag}" -f "${file}" 2>/dev/null)"
+            grep -qx '\.INSTALL' <<<"${listing}" && scripts=true
             if [[ -f "${file}.sig" ]]; then
                 signature="A signature is next to it, which pacman checks against the keys it trusts as it installs."
             else
@@ -1530,9 +1586,10 @@ provenance() {
             ;;
     esac
     [[ "${P_NAME}" =~ ^[A-Za-z0-9+_@][A-Za-z0-9+._@-]*$ ]] || die "This does not read as a ${kind} package: no name in it."
-    # Whoever made the file wrote these: an escape sequence in one could rewrite the lines below it
-    P_VERSION="$(/usr/libexec/amethystora-security-text --max 100 -- "${P_VERSION}")"
-    from="$(/usr/libexec/amethystora-security-text --max 200 -- "${from}")"
+    # Whoever made the file wrote these: an escape sequence in one could rewrite the lines below it, and a long
+    # one, or one with many spaces, could look like another line where the terminal wraps it
+    P_VERSION="$(/usr/libexec/amethystora-security-text --max 60 -- "$(printf '%s' "${P_VERSION}" | tr -s '[:space:]' ' ')")"
+    from="$(/usr/libexec/amethystora-security-text --max 60 -- "$(printf '%s' "${from}" | tr -s '[:space:]' ' ')")"
     say ""
     say "${P_NAME} ${P_VERSION}"
     say "  From        ${from:-it does not say}"
@@ -1580,7 +1637,7 @@ repository_has() {
 }
 
 cmd_install_file() {
-    local file="" export=true kind template managers work copy found status name choice
+    local file="" export=true kind template managers work copy found status name choice ending
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --yes | -y) NONINTERACTIVE=true ;;
@@ -1593,9 +1650,9 @@ cmd_install_file() {
     [[ -n "${file}" ]] || die "usage: ${PROG} install [--yes] [--no-export] FILE"
     [[ -f "${file}" ]] || die "There is no file ${file}."
     case "${file,,}" in
-        *.deb) kind=deb template=debian managers="apt" ;;
-        *.rpm) kind=rpm template=fedora managers="dnf zypper" ;;
-        *.pkg.tar.zst | *.pkg.tar.xz) kind=pacman template=arch managers="pacman paru" ;;
+        *.deb) kind=deb ending=deb template=debian managers="apt" ;;
+        *.rpm) kind=rpm ending=rpm template=fedora managers="dnf zypper" ;;
+        *.pkg.tar.zst | *.pkg.tar.xz) kind=pacman ending="pkg.tar.${file##*.}" template=arch managers="pacman paru" ;;
         *) die "${PROG} installs .deb, .rpm and .pkg.tar.zst files. For anything else: amethystora-manual software" ;;
     esac
 
@@ -1604,7 +1661,8 @@ cmd_install_file() {
     work="$(mktemp -d "${CACHE}/install.XXXXXX")" || die "Could not make a folder in ${CACHE}."
     # shellcheck disable=SC2064
     trap "rm -rf -- '${work}'" EXIT
-    copy="${work}/$(basename "${file}")"
+    # Under a name of our own: whoever made the file chose its name, and what the tools below print holds it
+    copy="${work}/package.${ending,,}"
     cp -- "${file}" "${copy}" || die "Could not copy ${file}."
     [[ -f "${file}.sig" ]] && cp -- "${file}.sig" "${copy}.sig"
 
@@ -1616,13 +1674,17 @@ cmd_install_file() {
         3) say "Not scanned: the virus scanner is turned off on this machine (ame security settings virus-scan)." ;;
         1) die "Not installed: it matches known malware (${found:-a ClamAV signature}). Delete it." ;;
         *)
-            warn "It could not be scanned: the virus scanner has no signatures yet, or is not running."
+            if [[ "${found}" == limits ]]; then
+                warn "It could not be scanned whole: it, or something in it, is larger than the virus scanner reads."
+            else
+                warn "It could not be scanned: the virus scanner has no signatures yet, or is not running."
+            fi
             [[ "${NONINTERACTIVE}" != true ]] && interactive || die "Not installed without a scan."
             confirm "Install it without a scan?" || exit 1
             ;;
     esac
 
-    provenance "${kind}" "${copy}" || die "Not installed: a package whose signature is broken has been changed by someone."
+    provenance "${kind}" "${copy}" || die "Not installed: a package whose signature is broken or cannot be read may have been changed by someone."
 
     name="$(file_container "${template}" "${managers}")"
     say ""

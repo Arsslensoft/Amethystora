@@ -12,6 +12,11 @@ export const QUESTION_MAX = 600;
 export const COMMAND_SHOWN = 1200;
 // The answer stays in the pill this many seconds, and no longer
 export const ANSWER_KEPT = 600;
+// Milliseconds a question's Allow ignores a click after its buttons came to where they are, so that one meant for what was under the
+// pointer before is not taken for it
+export const SETTLE = 700;
+// The most of a text that is looked at to show a piece of it
+const TIDY_READ = 65536;
 // A question nobody answered in this many seconds is dropped
 export const QUESTION_KEPT = 3600;
 
@@ -24,8 +29,8 @@ const UNSEEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u20
 export function tidy(text, max = ANSWER_SHOWN) {
     if (typeof text !== 'string')
         return '';
-    const lines = text.replace(/\r\n?|\u0085/g, '\n').replace(/\t/g, ' ').replace(UNSEEN, '').split('\n')
-        .map(line => line.replace(/\s+$/, ''));
+    const lines = text.slice(0, TIDY_READ).replace(/\r\n?|\u0085/g, '\n').replace(/\t/g, ' ').replace(UNSEEN, '').split('\n')
+        .map(line => line.trimEnd());
     const body = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
     const letters = [...body];
     return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : body;
@@ -75,6 +80,22 @@ export function parseQuestion(text) {
         agent: agentOf(body.agent),
         profile: profileOf(body.profile),
     };
+}
+
+// The questions of the card with the time (in microseconds) each one's buttons came to where they are now, from SHOWN, the list before:
+// a question keeps its time only while every one above it is the one that was there. An answered one's place, and its Allow's, goes
+// to the next, which nobody has read yet
+export function placed(questions, shown, now) {
+    let still = true;
+    return questions.map((question, i) => {
+        still &&= shown[i]?.question === question;
+        return still ? shown[i] : {question, since: now};
+    });
+}
+
+// Whether a question placed at SINCE may be allowed at NOW
+export function settled(since, now) {
+    return (now - since) / 1000 >= SETTLE;
 }
 
 // What one pill question sends to `amethystora-agent ask-here`, as the JSON on its standard input

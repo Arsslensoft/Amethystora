@@ -51,6 +51,7 @@ for line in User=amethystora-vault StateDirectory=amethystora/vault StateDirecto
 done
 grep -q '^ExecStart=/usr/libexec/amethystora-vault-service$' "${SERVICE}" || fail "the unit starts something else"
 grep -q '^Sockets=amethystora-vault.socket amethystora-vault-ssh.socket$' "${SERVICE}" || fail "the service is not handed both sockets"
+has "${SERVICE}" MemorySwapMax=0
 # Nothing weakens it: no network, no root, no wider address families, no capabilities
 if grep -qE '^(PrivateNetwork=no|User=root|AmbientCapabilities=.+|CapabilityBoundingSet=.+|RestrictAddressFamilies=.*AF_(INET|NETLINK|PACKET))' "${SERVICE}"; then
     fail "the unit loosens its own sandbox"

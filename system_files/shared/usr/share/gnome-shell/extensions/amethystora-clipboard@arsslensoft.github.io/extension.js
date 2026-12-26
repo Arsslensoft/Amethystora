@@ -192,6 +192,8 @@ const ClipboardIndicator = GObject.registerClass({
         this.#closeImagePreview();
         this._textActionsDialog?.close();
         this._textActionsDialog = null;
+        this._entryDialog?.close();
+        this._entryDialog = null;
         this._removeHistoryLabel();
         this._destroyNotifSource();
         this.dialogManager.destroy();
@@ -1936,11 +1938,23 @@ const ClipboardIndicator = GObject.registerClass({
             console.error('Amethystora Clipboard: failed to load image preview');
     }
 
-    #showTagDialog (menuItem, reopenOnClose = false) {
+    // The dialog that shows an entry's text or tag, one at a time, kept so that destroy() closes it: a lock stops the extension,
+    // and GNOME, which draws dialogs over the lock screen, closes only its own
+    #newEntryDialog () {
+        this._entryDialog?.close();
         const dialog = new ModalDialog.ModalDialog({ destroyOnClose: true });
+        dialog.connect('closed', () => {
+            if (this._entryDialog === dialog) this._entryDialog = null;
+        });
+        this._entryDialog = dialog;
+        return dialog;
+    }
+
+    #showTagDialog (menuItem, reopenOnClose = false) {
+        const dialog = this.#newEntryDialog();
 
         const onDialogClose = () => {
-            if (reopenOnClose) {
+            if (reopenOnClose && !this._destroyed) {
                 this._focusItemOnOpen = menuItem;
                 this.menu.open();
             }
@@ -1968,6 +1982,7 @@ const ClipboardIndicator = GObject.registerClass({
         dialog.addButton({
             label: _('Save'),
             action: () => {
+                if (this._destroyed) return;
                 const tag = textEntry.get_text().trim() || null;
                 menuItem.entry.setTag(tag);
                 this._updateTagLabel(menuItem);
@@ -2001,10 +2016,10 @@ const ClipboardIndicator = GObject.registerClass({
     }
 
     #showEditDialog (menuItem, reopenOnClose = false) {
-        const dialog = new ModalDialog.ModalDialog({ destroyOnClose: true });
+        const dialog = this.#newEntryDialog();
 
         const onDialogClose = () => {
-            if (reopenOnClose) {
+            if (reopenOnClose && !this._destroyed) {
                 this._focusItemOnOpen = menuItem;
                 this.menu.open();
             }
@@ -2060,6 +2075,7 @@ const ClipboardIndicator = GObject.registerClass({
         dialog.addButton({
             label: _('Save'),
             action: () => {
+                if (this._destroyed) return;
                 const newText = clutterText.get_text();
                 menuItem.entry.setText(newText);
                 menuItem.clipContents = newText;

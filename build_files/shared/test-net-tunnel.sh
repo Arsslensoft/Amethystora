@@ -113,6 +113,16 @@ case "$3 ${4:-}" in
     "scan dump") cat "${STATE}/iw-scan" ;;
 esac
 EOF
+# What it is given to wait for runs, with nothing of the caller's: no terminal, no pipe
+cat >"${T}/bin/systemd-run" <<'EOF'
+#!/usr/bin/bash
+echo "systemd-run $*" >>"${STATE}/calls"
+[[ ! -e "${STATE}/systemd-run-fails" ]] || exit 1
+[[ " $* " == *" --wait "* ]] || exit 0
+while [[ "$1" != -- ]]; do shift; done
+shift
+exec setsid -w "$@" </dev/null >>"${STATE}/journal" 2>&1
+EOF
 chmod +x "${T}/bin/"*
 
 connection() { # UUID NAME TYPE [property=value...]
@@ -257,13 +267,39 @@ net_device virbr0 bridge 5
 net_device br0 bridge 6
 net_device eth9 physical 8
 : >"${ROOT}/sys/class/net/br0/lower_eth9"
-: >"${STATE}/active"
+# The tunnel's own port, as WireGuard says it
+printf '#!/usr/bin/bash\necho "wg $*" >>"${STATE}/calls"\n[[ "$*" != "show wg0 listen-port" ]] || echo 40404\n' >"${T}/bin/wg"
+echo "${WG}:wg0" >"${STATE}/active"
 
 away="$(rules)"
 grep -q 'hook output priority filter; policy drop;' <<<"${away}" || fail "no drop policy: ${away}"
 grep -q 'hook forward priority filter; policy drop;' <<<"${away}" || fail "forwarding is not blocked"
-grep -q 'oifname "wg0" accept' <<<"${away}" || fail "the tunnel is not let through"
-grep -q 'meta mark 51873 accept' <<<"${away}" || fail "the tunnel's own packets are not let through"
+grep -q ' oif 4 oifname "wg0" accept' <<<"${away}" || fail "the tunnel is not let through"
+grep -q 'meta mark 51873 udp sport 40404 accept' <<<"${away}" || fail "the tunnel's own packets are not let through"
+grep -qE 'mark 51873 accept|^ *[io]ifname "wg0"' <<<"${away}" && fail "a mark or a name alone is let through: ${away}"
+# An account's own connection on an interface of the tunnel's name is not the tunnel, nor is one that is not up
+for on in "${PLAIN}:wg0" ""; do
+    echo "${on}" >"${STATE}/active"
+    grep -q '"wg0"\|mark' <<<"$(rules)" && fail "taken for the tunnel, with \"${on}\" active: $(rules)"
+done
+# Tailscale's: a tun device that is its program's, and the mark on that program's packets
+printf 'tunnel=tailscale:auto\nlocal=no\n' >"${ROOT}/etc/amethystora/tunnel.conf"
+net_device tailscale0 virtual 40
+mkdir -p "${ROOT}/sys/fs/cgroup/system.slice/tailscaled.service"
+grep -q '"tailscale0"' <<<"$(rules)" && fail "any interface named tailscale0 is taken for Tailscale's"
+echo 0x5801 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
+grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device that stays without a program is taken for Tailscale's"
+echo 0x5001 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
+echo -1 >"${ROOT}/sys/class/net/tailscale0/group"
+echo 1000 >"${ROOT}/sys/class/net/tailscale0/owner"
+grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device an account owns is taken for Tailscale's"
+echo -1 >"${ROOT}/sys/class/net/tailscale0/owner"
+grep -q ' oif 40 oifname "tailscale0" accept' <<<"$(rules)" || fail "Tailscale's interface is not let through: $(rules)"
+grep -qF 'meta mark & 0x00ff0000 == 0x00080000 socket cgroupv2 level 2 "system.slice/tailscaled.service" accept' <<<"$(rules)" ||
+    fail "Tailscale's own packets are not let through, or not by their program: $(rules)"
+rm -r "${ROOT}/sys/class/net/tailscale0" "${ROOT}/sys/fs/cgroup/system.slice"
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${ROOT}/etc/amethystora/tunnel.conf"
+: >"${STATE}/active"
 grep -q 'elements = { .*"virbr0"' <<<"${away}" && grep -q 'oifname @virtual accept' <<<"${away}" || fail "a virtual bridge is not let through"
 grep -qE 'oifname "(eth0|br0)"' <<<"${away}" && fail "a physical link is open away: ${away}"
 grep -q 'udp sport 68 udp dport 67 accept' <<<"${away}" || fail "DHCP is blocked"
@@ -305,12 +341,16 @@ rm "${STATE}/nm/${WG}/GENERAL.STATE"
 portal='user.slice/user-1000.slice/user@1000.service/app.slice/dbus\x2d:1.2\x2dorg.gnome.Shell.PortalHelper@0.service'
 mkdir -p "${ROOT}/sys/fs/cgroup/${portal}" "${ROOT}/run/amethystora/net-hold"
 echo "$(($(date +%s) + 300))" >"${ROOT}/run/amethystora/net-hold/pause-until"
-printf '%s\nuser.slice/evil" accept\n' "${portal}" >"${ROOT}/run/amethystora/net-hold/login-cgroups"
+printf '%s %s\nuser.slice/evil" accept 7\n' "${portal}" "$(stat -c %i "${ROOT}/sys/fs/cgroup/${portal}")" >"${ROOT}/run/amethystora/net-hold/login-cgroups"
 paused="$(rules)"
-grep -qF 'socket cgroupv2 level 5 @login accept' <<<"${paused}" || fail "no pause rule: ${paused}"
+grep -qF 'socket cgroupv2 level 5 @login tcp dport { 80, 443 } accept' <<<"${paused}" || fail "no pause rule: ${paused}"
+grep -qF '@login accept' <<<"${paused}" && fail "the pause opens every port: ${paused}"
 grep -qF "\"${portal}\" timeout " <<<"${paused}" || fail "the login helper is not in the pause: ${paused}"
 grep -q 'evil' <<<"${paused}" && fail "a made-up cgroup reached the rules"
 grep -q 'elements = { 53 timeout [0-9]*s, 853 timeout [0-9]*s }' <<<"${paused}" || fail "the pause's lookups have no end"
+# Another cgroup made later under that name is not the one that was looked at
+echo "${portal} 1" >"${ROOT}/run/amethystora/net-hold/login-cgroups"
+grep -q '@login' <<<"$(rules)" && fail "a cgroup is let out by its name alone"
 echo "$(($(date +%s) + 100000))" >"${ROOT}/run/amethystora/net-hold/pause-until"
 grep -q '@login' <<<"$(rules)" && fail "a pause longer than ten minutes was taken"
 rm -rf "${ROOT}/run/amethystora/net-hold" "${ROOT}/sys/fs/cgroup/user.slice"
@@ -395,7 +435,7 @@ bash -c '
     NOTIFY="${AMETHYSTORA_NET_NOTIFY}" SELF=/usr/libexec/amethystora-net-hold
     N_() { printf "%s" "$1"; }
     mkdir -p "${NET_RUN}"; offer_tunnel; wait'
-grep -q 'pkexec /usr/libexec/amethystora-net-hold off' <<<"$(calls)" || fail "turning off from a notice did not ask for a password: $(calls)"
+grep -q ' -- /usr/bin/pkexec /usr/libexec/amethystora-net-hold off$' <<<"$(calls)" || fail "turning off from a notice did not ask for a password: $(calls)"
 [[ -e "${ROOT}/etc/amethystora/tunnel.conf" ]] || fail "a notice's answer turned the tunnel off by itself"
 
 # "Leave this network" goes through the network guard's one helper, for each uplink that is not home
@@ -424,6 +464,7 @@ connection "${WG2}" "Other" wireguard connection.interface-name=wg1 ipv4.dns=10.
 cat >"${T}/bin/wg" <<'EOF'
 #!/usr/bin/bash
 echo "wg $*" >>"${STATE}/calls"
+[[ "$*" != "show wg0 listen-port" ]] || echo 40404
 [[ "${3:-}" == transfer ]] || exit 0
 n="$(cat "${STATE}/wg-rx" 2>/dev/null || echo 1000)"
 [[ ! -e "${STATE}/wg-answers" ]] || echo $((n + 100)) >"${STATE}/wg-rx"
@@ -454,14 +495,14 @@ never_lifted() {
 fresh
 printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
 printf 'activated' >"${STATE}/nm/${WG}/GENERAL.STATE"
-echo "${PLAIN}:eth0" >"${STATE}/active"
+printf '%s\n' "${PLAIN}:eth0" "${WG}:wg0" >"${STATE}/active"
 "${HOLD}" apply
 await 'Your tunnel is not connected' || fail "a tunnel that was up already, whose other end says nothing, is not checked: $(calls)"
 said "up ${WG}" && fail "a tunnel that is up was brought up again"
 forget
 "${HOLD}" apply
 sleep 0.5
-said 'wg show' && fail "checked twice on one network: $(calls)"
+said 'wg show wg0 transfer' && fail "checked twice on one network: $(calls)"
 fresh
 touch "${STATE}/wg-answers"
 "${HOLD}" apply
@@ -483,11 +524,107 @@ fresh
 
 # The login page's pause takes it down whoever brought it up
 fresh
-portal="${ROOT}/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Shell.PortalHelper@0.service"
-mkdir -p "${portal}"
-out="$(env -u PKEXEC_UID -u SUDO_UID "${HOLD}" pause 1000)" || fail "pause: ${out}"
+slice="${ROOT}/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice"
+portal="${slice}/app-org.gnome.Shell.PortalHelper@0.service"
+other="${slice}/evil-org.gnome.Shell.PortalHelper.service"
+mkdir -p "${portal}" "${other}" "${ROOT}/usr/libexec" "${ROOT}/proc/100" "${ROOT}/proc/200"
+: >"${ROOT}/usr/libexec/gnome-shell-portal-helper"
+ln -s "${ROOT}/usr/libexec/gnome-shell-portal-helper" "${ROOT}/proc/100/exe"
+ln -s /usr/bin/bash "${ROOT}/proc/200/exe"
+echo 200 >"${portal}/cgroup.procs"
+echo 200 >"${other}/cgroup.procs"
+pause() { env -u PKEXEC_UID -u SUDO_UID "${HOLD}" "${1:-pause}" 1000 2>&1; }
+# Units the account named after the window, without its program in them
+out="$(pause)" && fail "a pause for a unit that only has the window's name"
+[[ ! -e "${RUN}/pause-until" && ! -e "${RUN}/pauses" ]] || fail "a refused pause began"
+echo 100 >"${portal}/cgroup.procs"
+forget
+out="$(pause)" || fail "pause: ${out}"
 said "down ${WG}" || fail "the pause left a tunnel up that the person brought up: $(calls)"
 grep -q 'nothing else gets out\.$' <<<"${out}" && fail "the pause says nothing else gets out, though name lookups do"
+[[ "$(cat "${RUN}/login-cgroups")" == "${portal#"${ROOT}/sys/fs/cgroup/"} $(stat -c %i "${portal}")" ]] ||
+    fail "let out: $(cat "${RUN}/login-cgroups")"
+# Once for each time a network is joined, and three times in six hours; past that, an administrator's password
+pause >/dev/null
+[[ $? -eq 75 ]] || fail "a second pause on one join asks for no password"
+pause pause-again >/dev/null || fail "an administrator cannot open it again"
+for n in 2 3; do
+    echo "${PLAIN}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/${n}" >"${STATE}/active"
+    pause >/dev/null || fail "no pause on another join (${n})"
+done
+echo "${PLAIN}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/4" >"${STATE}/active"
+pause >/dev/null
+[[ $? -eq 75 ]] || fail "a fourth pause in six hours asks for no password"
+sed -i 's/^[0-9]* /1 /' "${RUN}/pauses"
+pause >/dev/null || fail "pauses of long ago still count"
+grep -A9 'nethold.pause-again"' "${SRC}/usr/share/polkit-1/actions/org.amethystora.nethold.policy" | grep -q '<allow_active>auth_admin<' ||
+    fail "pause-again asks for no password"
+# The command asks for it where the first is refused, by the full path
+grep -c '/usr/bin/pkexec "${SELF}" pause' "${HOLD}" | grep -qx 2 || fail "the command does not go on to pause-again"
+grep -nE '(^|[^/])\bpkexec "' "${HOLD}" | grep -v '/usr/bin/pkexec' && fail "pkexec by its bare name"
+
+# A program of the account that never ends holds nobody up: it has no lock, and is waited for so long at most
+fresh
+echo "${PLAIN}:eth0" >"${STATE}/active"
+cp "${T}/bin/runuser" "${T}/runuser-kept"
+cat >"${T}/bin/runuser" <<'STUB'
+#!/usr/bin/bash
+for fd in /proc/$$/fd/*; do [[ "$(readlink "${fd}")" != */net-hold/lock ]] || echo "runuser has the lock" >>"${STATE}/calls"; done
+echo "runuser waits" >>"${STATE}/calls"
+trap '' TERM
+for ((i = 0; i < 200; i++)); do sleep 0.1; done
+STUB
+AMETHYSTORA_NET_SESSION_WAIT=2 pause >/dev/null &
+stuck=$!
+await 'runuser waits' || fail "the pause asked nothing of the session"
+timeout 2 "${HOLD}" apply || fail "a program of the account keeps the lock"
+begin="${EPOCHSECONDS}"
+wait "${stuck}" && fail "a window that never came is a pause"
+((EPOCHSECONDS - begin < 8)) || fail "the account's program was waited for without end"
+said 'runuser has the lock' && fail "the account's program was handed the lock"
+mv "${T}/runuser-kept" "${T}/bin/runuser"
+
+# Nor can the caller's terminal stop it while it has the lock: Ctrl+Z comes as the tunnel is taken down
+fresh
+rm -f "${RUN}/pauses" "${RUN}/pause-until"
+echo "${PLAIN}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/9" >"${STATE}/active"
+cp "${T}/bin/nmcli" "${T}/nmcli-kept"
+sed -i '2i [[ "$*" != *"connection down"* ]] || { echo "going down" >>"${STATE}/calls"; sleep 2; }' "${T}/bin/nmcli"
+python3 -I - "${HOLD}" "${STATE}/calls" <<'PY' || fail "a terminal's Ctrl+Z keeps the lock from everybody"
+import os, pty, signal, subprocess, sys, time
+for name in ("PKEXEC_UID", "SUDO_UID"):
+    os.environ.pop(name, None)
+pid, tty = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[1], [sys.argv[1], "pause", "1000"])
+end = time.monotonic() + 15
+while "going down" not in open(sys.argv[2]).read():
+    if time.monotonic() > end:
+        sys.exit("the pause did not begin")
+    time.sleep(0.05)
+os.write(tty, b"\x1a")
+try:
+    done = subprocess.run([sys.argv[1], "apply"], timeout=20, stdout=subprocess.DEVNULL).returncode
+except subprocess.TimeoutExpired:
+    done = 1
+os.killpg(pid, signal.SIGKILL)
+sys.exit(done)
+PY
+mv "${T}/nmcli-kept" "${T}/bin/nmcli"
+said "systemd-run --quiet --wait --collect -- ${HOLD} pause-begin 1000 once" || fail "the pause takes the lock itself: $(calls)"
+
+# A service started again has another cgroup under the same path, which the rules must be loaded anew for
+fresh
+"${HOLD}" apply
+resolved="${ROOT}/sys/fs/cgroup/system.slice/systemd-resolved.service"
+mkdir -p "${resolved}"
+"${HOLD}" apply
+rm -rf "${STATE}/loads"
+mv "${resolved}" "${resolved}.old" && mkdir "${resolved}"
+"${HOLD}" apply
+grep -q 'chain output' "${STATE}"/loads/* || fail "the rules still name the cgroup of the service that ended"
+rmdir "${resolved}.old"
+rm -r "${ROOT:?}/proc" "${ROOT:?}/usr"
 rm -rf "${ROOT}/sys/fs/cgroup/user.slice"
 
 # `tunnel on` takes a profile that is up down and up behind the block, so that it has the mark
@@ -984,7 +1121,8 @@ ip link set wg0 up; ip link set far1 up
 ip addr add 10.9.0.2/24 dev wg0
 for dev in eth0 wg0; do
     mkdir -p "${NET_SYS}/${dev}"
-    cat "/sys/class/net/${dev}/ifindex" >"${NET_SYS}/${dev}/ifindex" 2>/dev/null || echo 2 >"${NET_SYS}/${dev}/ifindex"
+    # /sys here is still the machine's own
+    ip -o link show "${dev}" | cut -d: -f1 >"${NET_SYS}/${dev}/ifindex"
     cp "${NET_SYS}/${dev}/ifindex" "${NET_SYS}/${dev}/iflink"
 done
 mkdir -p "${NET_SYS}/eth0/device"
@@ -1016,7 +1154,7 @@ pin_load || fail "the filters do not go"
 # The tunnel: nothing but address setup leaves a link that is not home; the tunnel's interface does
 mkdir -p "${TUNNEL_CONF%/*}"
 printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TUNNEL_CONF}"
-: >"${STATE}/active"
+echo "${WG}:wg0" >"${STATE}/active"
 send() { python3 -c 'import socket,sys; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b"x", (sys.argv[1], int(sys.argv[2])))' "$1" "$2" 2>/dev/null; }
 grep -q 'socket ' <<<"$(tunnel_ruleset away)" && fail "a socket match would load a kernel module on this machine: not loaded"
 tunnel_load away || fail "the block does not load"
@@ -1035,7 +1173,7 @@ send 10.9.0.1 53 || fail "the tunnel is blocked"
 send 127.0.0.1 9 || fail "the loopback is blocked"
 # The home connection: only its own addresses lift
 echo "${HOMEWIFI}" >"${HOME_NETWORKS}"
-echo "${HOMEWIFI}:eth0" >"${STATE}/active"
+printf '%s\n' "${HOMEWIFI}:eth0" "${WG}:wg0" >"${STATE}/active"
 tunnel_load || fail "the home table does not load"
 send 10.0.0.1 53 || fail "home does not lift"
 ip addr del 10.0.0.2/24 dev eth0; ip addr add 10.0.7.2/24 dev eth0
@@ -1045,6 +1183,11 @@ tunnel_lift_all || fail "the table does not go"
 
 # The pause's table, without the cgroup match, whose kernel module this does not load: its sets are nft's to take
 printf 'table inet t {\n set pause_ports { type inet_service; flags timeout; elements = { 53 timeout 600s } }\n chain o { type filter hook output priority filter; udp dport @pause_ports accept\n }\n}\n' | nft -c -f - || fail "the pause's set does not parse"
+# What the login page may reach, and the tunnel's own packets, as they are but for that match
+pause_rules="$(sed -n 's/.*@login \(.* accept\).*/\1/p' "${AMETHYSTORA_NET_LIB}")"
+[[ "$(wc -l <<<"${pause_rules}")" == 3 ]] || fail "the pause's rules were not found: ${pause_rules}"
+printf 'table inet t {\n chain o { type filter hook output priority filter;\n%s\n }\n}\n' "${pause_rules}" | nft -c -f - || fail "the pause's rules do not parse"
+grep -q 'udp sport 40404 accept' <<<"$(nft list ruleset; tunnel_ruleset away)" || fail "the tunnel's port is not in the rules"
 EOF
 export HOMEWIFI WG T
 unshare -Urn bash "${T}/netns.sh" || exit 1

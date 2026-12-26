@@ -48,29 +48,46 @@ shown="$(/usr/libexec/amethystora-security-text --max 200 -- "${base}")"
 [[ -t 0 && -t 1 ]] || die "$(gettext "This needs a terminal to ask in.")"
 
 # The same scan as a package file's (amethystora-pkg): clamd when its socket lets this account in, clamscan when it
-# does not. 0 clean, 1 found (the signature is printed), 2 could not tell, 3 the owner turned the virus scanner off.
+# does not. 0 clean, 1 found (the signature is printed), 2 could not tell ("limits" is printed when the file, or something
+# in it, is larger than ClamAV reads, which it otherwise calls OK), 3 the owner turned the virus scanner off.
 scan_file() {
     local output status
     /usr/libexec/amethystora-security-config --is VIRUS_SCAN off 2>/dev/null && return 3
     if command -v clamdscan >/dev/null 2>&1; then
-        output="$(clamdscan --no-summary - <"$1" 2>&1)"
+        output="$(clamdscan --no-summary - <"$1" 2>/dev/null)"
         status=$?
-        [[ ${status} -le 1 ]] && { sed -n 's/^.*: \(.*\) FOUND$/\1/p' <<<"${output}"; return "${status}"; }
+        output="${output##*: }"
+        output="${output% FOUND}"
+        # clamd says OK of what is past its limits, unless its own settings have it say so: then clamscan looks again
+        if [[ ${status} -eq 1 && "${output}" != Heuristics.Limits.Exceeded* ]]; then
+            printf '%s\n' "${output}"
+            return 1
+        fi
+        [[ ${status} -eq 0 ]] && grep -qE '^AlertExceedsMax[[:space:]]+(yes|true|1)[[:space:]]*$' /etc/clamd.d/scan.conf 2>/dev/null && return 0
     fi
     command -v clamscan >/dev/null 2>&1 || return 2
-    output="$(clamscan --no-summary -- "$1" 2>&1)"
+    output="$(clamscan --no-summary --alert-exceeds-max=yes -- "$1" 2>/dev/null)"
     status=$?
-    [[ ${status} -le 1 ]] || return 2
-    sed -n 's/^.*: \(.*\) FOUND$/\1/p' <<<"${output}"
-    return "${status}"
+    [[ ${status} -eq 1 ]] || return $((status == 0 ? 0 : 2))
+    # Its answer is what follows the last ": ", after the file's name, which can hold anything
+    output="${output##*: }"
+    output="${output% FOUND}"
+    if [[ "${output}" == Heuristics.Limits.Exceeded* ]]; then
+        echo limits
+        return 2
+    fi
+    printf '%s\n' "${output}"
+    return 1
 }
 
 # Who signed it, from its Authenticode signature, read by osslsigncode against the certificate authorities the
 # machine trusts. Anyone can sign a program with a certificate of their own in any name, so a name is said as the
 # publisher's only when the signature checks out. Returns 1 for a file changed after it was signed.
 signature() {
-    local output subject publisher
-    output="$(osslsigncode verify -in "$1" 2>&1)"
+    local output subject publisher index one verified=false
+    # Whether it checks out is the exit status alone: the output holds text of the signer's (a description, with any
+    # line in it, "Succeeded" too)
+    output="$(LC_ALL=C osslsigncode verify -in "$1" 2>&1)" && verified=true
     # Its words for each kind of file: a PE's, an MSI's and an APPX's
     # A digest that is not the one signed is the file changed, whatever else the output says (osslsigncode 2.13 prints
     # "Calculated message digest : ... MISMATCH!!!" and no signer then; other versions print the signer too, which must not
@@ -90,13 +107,27 @@ signature() {
         say "$(gettext "Signature: it could not be read, so nothing here says who made it.")"
         return 0
     fi
+    # A program can carry several signatures, and that status is good when any one of them is: the name said is the one of a
+    # signature that checks out alone, never of another beside it
+    if [[ "${verified}" == true ]]; then
+        verified=false
+        for index in {0..7}; do
+            one="$(LC_ALL=C osslsigncode verify -index "${index}" -in "$1" 2>&1)" || continue
+            grep -q "^Signer's certificate:" <<<"${one}" || continue
+            output="${one}"
+            verified=true
+            break
+        done
+    fi
     subject="$(sed -n "/^Signer's certificate:/,\$ s/^[[:space:]]*Subject: //p" <<<"${output}" | head -n1)"
-    # The subject is RFC 2253's order, the most specific first: the organisation, else the common name
+    # The subject is RFC 2253's order, the most specific first: the organisation, else the common name. A comma inside a
+    # name is written \, and is no end of it
+    subject="${subject//\\,/$'\x1f'}"
     if [[ ",${subject}" =~ ,O=([^,]*) || ",${subject}" =~ ,CN=([^,]*) ]]; then
-        publisher="${BASH_REMATCH[1]}"
+        publisher="${BASH_REMATCH[1]//$'\x1f'/,}"
     fi
     publisher="$(/usr/libexec/amethystora-security-text --max 120 -- "${publisher:-?}")"
-    if grep -qx "Succeeded" <<<"${output}"; then
+    if [[ "${verified}" == true ]]; then
         say "$(eval_gettext 'Signed by: ${publisher}. The signature checks out.')"
     else
         say "$(eval_gettext 'Signed in the name of ${publisher}, which this machine cannot confirm: the certificate is not from an authority it trusts, or has expired.')"
@@ -124,7 +155,11 @@ case $? in
         die "$(eval_gettext 'Viruses: it matches known malware (${found}). Do not run it: delete it.')"
         ;;
     *)
-        say "$(gettext "Viruses: it could not be scanned, since the virus scanner has no signatures yet, or is not running.")"
+        if [[ "${found}" == limits ]]; then
+            say "$(gettext "Viruses: it could not be scanned whole: it, or something in it, is larger than the virus scanner reads.")"
+        else
+            say "$(gettext "Viruses: it could not be scanned, since the virus scanner has no signatures yet, or is not running.")"
+        fi
         gum confirm "$(gettext "Go on without a scan?")" || exit 1
         ;;
 esac

@@ -66,11 +66,42 @@ bundle = m.Bundle(os.path.join(work, "bundle"))
 os.mkdir(bundle.path, 0o700)
 m.home_startup(bundle, [home])
 kept = [json.loads(line)["path"] for line in open(os.path.join(bundle.path, "startup", "homes.jsonl"))]
-if sorted(kept) != [".bashrc", ".config/autostart/a.desktop"]:
+if sorted(kept) != [".bashrc", ".config/autostart/a.desktop", ".config/autostart/kept.d/override.conf"]:
     fail(f"start-up files: {kept}")
 for name in os.listdir(os.path.join(bundle.path, "startup", "homes")):
     if b"root only" in open(os.path.join(bundle.path, "startup", "homes", name), "rb").read():
         fail("a link was followed")
+
+for link in (".profile", ".config/autostart/b.desktop", ".local"):
+    if not any(f"eve: {link} is a link to {work}" in f for f in bundle.failed):
+        fail(f"a link that was not followed is not said: {link} {bundle.failed}")
+
+# Names made to sort first do not hide the others: the cut is said, and a unit's drop-ins are read
+full = os.path.join(work, "home", "mallory")
+for number in range(201):
+    put(os.path.join(full, ".config", "autostart", f"{number:03d}.desktop"), b"x")
+for wanted in (".config/systemd/user/a.service.d/override.conf", ".local/share/systemd/user/b.service", ".zshenv", ".bash_login",
+               ".config/fish/config.fish", ".bashrc.d/c"):
+    put(os.path.join(full, wanted), b"x")
+os.makedirs(os.path.join(full, ".config/systemd/user/default.target.wants"))
+os.symlink("../a.service", os.path.join(full, ".config/systemd/user/default.target.wants/a.service"))
+put(os.path.join(full, ".config/systemd/user.control/b.service.d/50.conf"), b"x")
+cut = m.Bundle(os.path.join(work, "cut"))
+os.mkdir(cut.path, 0o700)
+m.home_startup(cut, [full])
+kept = [json.loads(line)["path"] for line in open(os.path.join(cut.path, "startup", "homes.jsonl"))]
+if cut.failed != ["startup of mallory: .config/autostart: 1 more names not copied"]:
+    fail(f"the cut: {cut.failed}")
+for wanted in (".config/systemd/user/a.service.d/override.conf", ".local/share/systemd/user/b.service", ".zshenv", ".bash_login",
+               ".config/fish/config.fish", ".bashrc.d/c"):
+    if wanted not in kept:
+        fail(f"not in the bundle: {wanted}")
+
+if ".config/systemd/user.control/b.service.d/50.conf" not in kept:
+    fail("systemctl's own drop-ins are not in the bundle")
+turned = [json.loads(line) for line in open(os.path.join(cut.path, "startup", "enabled.jsonl"))]
+if turned != [{"account": "mallory", "path": ".config/systemd/user/default.target.wants/a.service", "to": "../a.service"}]:
+    fail(f"the units turned on: {turned}")
 
 # A command's output is bounded, one that is missing is said
 bundle.command("logs/endless", ["yes"], seconds=20, most=10000)

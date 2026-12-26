@@ -108,12 +108,18 @@ for argv, targets, count in (
 
 # The scanner off: nothing is scanned. On: found refuses, an error is "unscanned"
 class Done:
-    def __init__(self, code):
-        self.returncode = code
+    def __init__(self, code, stdout=b""):
+        self.returncode, self.stdout = code, stdout
 
 
-def runner(config, scanned):
-    return lambda argv, **_k: Done(config if argv[0].endswith("security-config") else scanned)
+def runner(config, scanned, said=b"/x: Eicar-Signature FOUND\n"):
+    def run(argv, **_k):
+        if argv[0].endswith("security-config"):
+            return Done(config)
+        if "--alert-exceeds-max=yes" not in argv:
+            fail("clamscan is not asked to say what is past its limits, which it calls OK")
+        return Done(scanned, said)
+    return run
 
 
 if m.scan("x", runner(1, 1)) is not None:
@@ -122,6 +128,11 @@ for code, word in ((0, "clean"), (1, "found"), (2, "unscanned"), (40, "unscanned
     os.environ.pop("WAYLAND_DISPLAY", None)
     if m.scan("x", runner(0, code)) != word:
         fail(f"clamscan's {code} is not {word}")
+# Past the scanner's limits is not found, and not clean; a name that says so is only a name
+if m.scan("x", runner(0, 1, b"/x: Heuristics.Limits.Exceeded.MaxFileSize FOUND\n")) != "too-large":
+    fail("a file past the scanner's limits")
+if m.scan("x", runner(0, 1, b"/x: Heuristics.Limits.Exceeded FOUND\ny: Eicar-Signature FOUND\n")) != "found":
+    fail("a file named after the limits hid what was found")
 PY
 
 # It never touches an app's saved permissions and runs no shell

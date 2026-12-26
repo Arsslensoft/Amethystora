@@ -41,8 +41,8 @@ One plugin can ask for several places, and an agent learns one format to reach a
   reads what the plugin printed as data.
 
 **A plugin's window can read what you copied last while it has the focus**, and can look like any other window. It sees
-nothing else of yours but what it was given. So a plugin with a window never has the network, and the system refuses a
-plugin that asks for both. What the window reads can still reach any other plugin that shares a folder with it.
+nothing else of yours but what it was given. So a plugin with a window never has the network and never opens an address, and the
+system refuses a plugin that asks for a window with either. What the window reads can still reach any other plugin that shares a folder with it.
 
 ### What a plugin cannot look like
 

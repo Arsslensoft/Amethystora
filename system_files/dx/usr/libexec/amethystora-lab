@@ -568,10 +568,13 @@ def vpn_config(path):
         preshared = found.get(("peer", "presharedkey"))
         if not all(key.match(k) for k in (private_key, public_key) + ((preshared,) if preshared else ())):
             raise ValueError
+        if "%" in found[("interface", "address")]:
+            raise ValueError
         addresses = [ipaddress.ip_interface(a.strip()) for a in found[("interface", "address")].split(",")]
         host, _sep, port = found[("peer", "endpoint")].rpartition(":")
         host = host.strip("[]")
-        if not 0 < int(port) < 65536 or not (HOSTNAME.match(host) or ipaddress.ip_address(host)):
+        # A literal address is held to what a target's is, and a name to it when it is looked up (resolve)
+        if not 0 < int(port) < 65536 or "/" in host or target_network(host) is None and not HOSTNAME.match(host):
             raise ValueError
         mtu = int(found.get(("interface", "mtu"), "1420"))
         keepalive = int(found.get(("peer", "persistentkeepalive"), "25"))

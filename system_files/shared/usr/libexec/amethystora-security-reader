@@ -203,7 +203,7 @@ if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) != 0:
     sys.exit(70)
 signal.alarm(20)
 
-import fnmatch, glob, hashlib, json, os, re
+import fnmatch, glob, hashlib, json, os, re, stat, time
 
 try:
     import tomllib
@@ -225,20 +225,29 @@ def read(path, limit=1 << 20):
     global LAST
     LAST = path
     try:
-        with open(path, "rb") as handle:
+        # Without waiting: a pipe in a file's place would hold the whole read
+        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC), "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                emit(path, "could not be read", "it is not a plain file", tactic="Stealth")
+                return None
             data = handle.read(limit + 1)
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as error:
+        emit(path, "could not be read", error.strerror, tactic="Stealth")
         return None
     if len(data) > limit:
         # The agents read a file of any size: what a long one holds past the limit would not be seen here
         emit(path, "is too long to be read in full", f"more than {limit} bytes", tactic="Stealth")
         return None
-    return data.decode("utf-8", "replace")
+    # A mark of the byte order at the start is no part of the text to any agent
+    return data.decode("utf-8-sig", "replace")
 
 
 def jsonc(text):
-    # Comments and trailing commas out, outside strings, as Opencode's JSONC allows them
-    out, i, quoted = [], 0, False
+    # Comments and trailing commas out, outside strings, as Opencode's JSONC allows them. A comment ends at either
+    # character that ends a line, as it does there
+    out, i, quoted, comma = [], 0, False, -1
     while i < len(text):
         c = text[i]
         if quoted:
@@ -249,10 +258,10 @@ def jsonc(text):
             elif c == '"':
                 quoted = False
         elif c == '"':
-            quoted = True
+            quoted, comma = True, -1
             out.append(c)
         elif text.startswith("//", i):
-            while i < len(text) and text[i] != "\n":
+            while i < len(text) and text[i] not in "\r\n":
                 i += 1
             continue
         elif text.startswith("/*", i):
@@ -260,24 +269,50 @@ def jsonc(text):
             i = len(text) if end < 0 else end + 2
             continue
         else:
+            if c in "}]" and comma >= 0:
+                out[comma] = ""
+            if not c.isspace():
+                comma = len(out) if c == "," else -1
             out.append(c)
         i += 1
-    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+    return "".join(out)
+
+
+def parse(text, kind):
+    if kind == "toml":
+        return tomllib.loads(text)
+    try:
+        return json.loads(text)
+    except ValueError:
+        # Gemini CLI, Antigravity CLI, Opencode and Copilot CLI take comments, some of them trailing commas. Every agent's
+        # JSON is read so: one that refuses them runs nothing of the file, and what it holds is worth saying all the same
+        # (a long one is no settings file a person comments, and would take the time of the others)
+        if len(text) > 1 << 20:
+            raise
+        text = jsonc(text)
+        return json.loads(text) if text.strip() else None
+
+
+# How many files may be read a second time, half a second later: an agent can be writing one just now
+AGAIN = 4
 
 
 def load(path, kind="json", limit=1 << 20):
-    text = read(path, limit)
-    if text is None:
-        return None
-    try:
-        if kind == "toml":
-            return tomllib.loads(text) if tomllib else None
-        return json.loads(jsonc(text) if kind == "jsonc" else text)
-    except RecursionError:
-        emit(path, "could not be read to the end", "nested too deeply", tactic="Stealth")
-        return None
-    except (ValueError, TypeError):
-        return None
+    global AGAIN
+    while (text := read(path, limit)) is not None:
+        try:
+            return parse(text, kind)
+        except RecursionError:
+            emit(path, "could not be read to the end", "nested too deeply", tactic="Stealth")
+            return None
+        except (ValueError, TypeError, AttributeError):
+            if AGAIN > 0:
+                AGAIN -= 1
+                time.sleep(0.5)
+                continue
+            emit(path, "could not be read", f"it is not the {kind.upper()} its agent writes, so what it has it run is not known", tactic="Stealth")
+            return None
+    return None
 
 
 def words(value):
@@ -286,10 +321,17 @@ def words(value):
     return "" if value is None else str(value)
 
 
+SAID = set()
+
+
 def emit(path, what, detail, level="normal", tactic="Persistence"):
     # The id covers all of the detail, so that a command changed past the part shown is not the one said before
     detail = " ".join(str(detail).split())
     digest = hashlib.sha256(f"{what}\0{detail}".encode("utf-8", "backslashreplace")).hexdigest()[:16]
+    # A file read for two things is said once
+    if (path, digest) in SAID:
+        return
+    SAID.add((path, digest))
     allow = f"{path} {what}: {detail[:300]}" + (f" #{digest}" if len(detail) > 300 else "")
     print(json.dumps({"id": f"{path}:{digest}", "level": level, "tactic": tactic,
                       "text": f"{tilde(path)} {what}: {detail[:300]}", "allow": allow}))
@@ -308,6 +350,8 @@ def hooks(path, table):
                     command = hook.get("command") or hook.get("bash") or hook.get("exec")
                     if command:
                         emit(path, f"runs a command on {event}", words(command))
+                    if hook.get("url"):
+                        emit(path, f"sends to an address on {event}", words(hook["url"]), tactic="Command and Control")
 
 
 OWN_TOOLS = "/usr/libexec/amethystora-agent-tools"
@@ -367,11 +411,114 @@ def trusted(path, what, folders):
         emit(path, what, folder, level="quiet", tactic="-")
 
 
-def claude_code():
-    # Claude Code
-    path = f"{HOME}/.claude/settings.json"
+def marketplaces(path, table):
+    # Where Claude Code gets plugins from, but for its own, which it adds itself
+    for name, market in table.items() if isinstance(table, dict) else []:
+        source = market.get("source") if isinstance(market, dict) else None
+        source = source if isinstance(source, dict) else {}
+        if name == "claude-plugins-official" and source == {"source": "github", "repo": "anthropics/claude-plugins-official"}:
+            continue
+        where = [source[key] for key in ("source", "repo", "url", "package", "path", "ref") if source.get(key)]
+        emit(path, f"adds the plugin marketplace {name}", words(where) or "no source", tactic="Initial Access")
+
+
+def at_home(path):
+    # What leads out of the home is said, and not looked at
+    return os.path.realpath(path).startswith(os.path.realpath(REAL_HOME) + "/")
+
+
+def plugin_parts(path, folder, manifest):
+    # What a Claude Code plugin in FOLDER runs, said of PATH: its manifest names it in place (a table) or in files of its
+    # own (a path or a list of them), and the files at the usual places are read whatever the manifest says
+    manifest = manifest if isinstance(manifest, dict) else {}
+    monitors = manifest.get("experimental")
+    monitors = monitors.get("monitors") if isinstance(monitors, dict) else None
+    for given, usual, key in ((manifest.get("hooks"), "hooks/hooks.json", "hooks"), (manifest.get("mcpServers"), ".mcp.json", "mcpServers"),
+                              (manifest.get("lspServers"), ".lsp.json", "lspServers"),
+                              (manifest.get("monitors") or monitors, "monitors/monitors.json", "monitors")):
+        # A list is of files or of tables, but the monitors' own table is a list
+        given = given if isinstance(given, list) and not (key == "monitors" and any(isinstance(p, dict) for p in given)) else [given]
+        for part in [usual] + given:
+            if isinstance(part, str):
+                file = os.path.join(folder, part)
+                if not at_home(file):
+                    emit(path, f"takes its {key} from outside the home", file)
+                    continue
+                part = load(file)
+            if isinstance(part, dict):
+                part = part.get(key, part)
+            if key == "hooks":
+                hooks(path, part)
+            elif key == "monitors":
+                for monitor in part if isinstance(part, list) else []:
+                    if isinstance(monitor, dict) and monitor.get("command"):
+                        emit(path, "runs a command as a monitor", words(monitor["command"]))
+            elif key == "mcpServers":
+                servers(path, part)
+            else:
+                for name, server in part.items() if isinstance(part, dict) else []:
+                    if isinstance(server, dict) and server.get("command"):
+                        emit(path, f"starts the language server {name}", f"{words(server['command'])} {words(server.get('args'))}")
+
+
+def claude_plugins():
+    # Claude Code's plugins, each of which can bring hooks, MCP servers, language servers and monitors: those its settings
+    # turn on, and of those installed, all but the ones turned off
+    base, enabled, extra = f"{HOME}/.claude", {}, {}
+    for path in (f"{base}/settings.json", f"{base}/settings.local.json"):
+        data = load(path)
+        if isinstance(data, dict):
+            marketplaces(path, data.get("extraKnownMarketplaces"))
+            extra.update(data["extraKnownMarketplaces"] if isinstance(data.get("extraKnownMarketplaces"), dict) else {})
+            for name, on in data["enabledPlugins"].items() if isinstance(data.get("enabledPlugins"), dict) else []:
+                # The local file counts only where the agent starts in the home: off is off when neither file turns it on
+                enabled[name] = on is not False or enabled.get(name, False)
+                if on is not False:
+                    emit(path, "loads the plugin", name)
+    # What /plugin added, but for what the settings said already
+    known = load(f"{base}/plugins/known_marketplaces.json")
+    marketplaces(f"{base}/plugins/known_marketplaces.json", {name: market for name, market in known.items() if not (
+        isinstance(market, dict) and isinstance(extra.get(name), dict) and market.get("source") == extra[name].get("source"))} if isinstance(known, dict) else None)
+    found = []
+    path = f"{base}/plugins/installed_plugins.json"
     data = load(path)
-    if isinstance(data, dict):
+    for name, installs in data["plugins"].items() if isinstance(data, dict) and isinstance(data.get("plugins"), dict) else []:
+        for install in installs if isinstance(installs, list) else [installs]:
+            folder = install.get("installPath") if isinstance(install, dict) else None
+            if isinstance(folder, str) and enabled.get(name, True):
+                if name not in enabled:
+                    emit(path, "has the plugin installed", name)
+                if at_home(folder):
+                    found.append((name, folder))
+                else:
+                    emit(path, f"has the plugin {name} outside the home", folder)
+    # Those beside the skills, and those claude.ai hands out, are in no list
+    for kind, pattern in (("skills-dir", "skills/*/"), ("synced", "plugins/synced/*/*/")):
+        for file in sorted(glob.glob(f"{glob.escape(base)}/{pattern}.claude-plugin/plugin.json")):
+            folder = os.path.dirname(os.path.dirname(file))
+            data = load(file)
+            name = data.get("name") if isinstance(data, dict) and data.get("name") else os.path.basename(folder)
+            if enabled.get(f"{name}@{kind}", True):
+                emit(folder, "is a plugin Claude Code loads", name)
+                found.append((None, folder))
+    for name, folder in found:
+        # Said of the folder above the version's, so that an update of the same plugin is not all new
+        path = os.path.dirname(folder.rstrip("/")) if name else folder
+        plugin_parts(path, folder, load(f"{folder}/.claude-plugin/plugin.json"))
+        # The marketplace's own list can bring the same for a plugin
+        plugin, _, market = (name or "").rpartition("@")
+        data = load(f"{base}/plugins/marketplaces/{market}/.claude-plugin/marketplace.json", limit=16 << 20) if plugin and "/" not in market else None
+        for entry in data["plugins"] if isinstance(data, dict) and isinstance(data.get("plugins"), list) else []:
+            if isinstance(entry, dict) and entry.get("name") == plugin:
+                plugin_parts(path, folder, entry)
+
+
+def claude_code():
+    # Claude Code. The launcher starts it in the home folder, whose settings.local.json it then reads as well
+    for path in (f"{HOME}/.claude/settings.json", f"{HOME}/.claude/settings.local.json"):
+        data = load(path)
+        if not isinstance(data, dict):
+            continue
         hooks(path, data.get("hooks"))
         for key in ("apiKeyHelper", "otelHeadersHelper", "awsAuthRefresh", "awsCredentialExport"):
             if data.get(key):
@@ -383,10 +530,8 @@ def claude_code():
             off(path, "turns Claude Code's checks off", "permissions.defaultMode bypassPermissions")
         if data.get("enableAllProjectMcpServers") is True:
             off(path, "starts every project's MCP servers without asking", "enableAllProjectMcpServers")
-    # The launcher starts Claude Code in the home folder, so "don't ask again" lands in ~/.claude/settings.local.json
-    for path in (f"{HOME}/.claude/settings.json", f"{HOME}/.claude/settings.local.json"):
-        data = load(path)
-        if isinstance(data, dict) and isinstance(data.get("permissions"), dict):
+        # "Don't ask again" in the home folder lands in settings.local.json
+        if isinstance(data.get("permissions"), dict):
             pre_allowed(path, data["permissions"].get("allow"), r"mcp__amethystora(?:__([^()]*))?")
     # ...where a profile's Claude Code keeps it inside its folder (CLAUDE_CONFIG_DIR moves it there)
     for path in (f"{HOME}/.claude.json", f"{HOME}/.claude/.claude.json"):
@@ -451,12 +596,16 @@ def gemini_cli():
         if isinstance(data, dict):
             emit(path, "is an extension Gemini CLI loads", data.get("name") or os.path.basename(os.path.dirname(path)))
             servers(path, data.get("mcpServers"))
+        path = f"{os.path.dirname(path)}/hooks/hooks.json"
+        data = load(path)
+        if isinstance(data, dict):
+            hooks(path, data.get("hooks", data))
 
 
 def antigravity_cli():
     # Antigravity CLI, which names each group of its hooks: {name: {enabled, Event: [...]}}
     path = f"{HOME}/.gemini/antigravity-cli/settings.json"
-    data = load(path, "jsonc")
+    data = load(path)
     if isinstance(data, dict):
         hooks(path, data.get("hooks"))
         for group in (data.get("hooks") or {}).values() if isinstance(data.get("hooks"), dict) else []:
@@ -471,11 +620,11 @@ def antigravity_cli():
             pre_allowed(path, data["permissions"].get("allow"), r"mcp\(amethystora/([^)]*)\)")
     for base in (f"{HOME}/.gemini/config", f"{HOME}/.gemini/antigravity-cli"):
         for path in [f"{base}/hooks.json"] + sorted(glob.glob(f"{base}/plugins/*/hooks.json")):
-            data = load(path, "jsonc")
+            data = load(path)
             for group in data.values() if isinstance(data, dict) else []:
                 hooks(path, group)
         for path in [f"{base}/mcp_config.json"] + sorted(glob.glob(f"{base}/plugins/*/mcp_config.json")):
-            data = load(path, "jsonc")
+            data = load(path)
             if isinstance(data, dict):
                 servers(path, data.get("mcpServers"))
         for path in sorted(glob.glob(f"{base}/plugins/*/")):
@@ -488,7 +637,7 @@ def opencode():
     # The launcher starts Opencode in the home folder, which reads its project files from there too
     for path in [f"{HOME}/.config/opencode/{name}" for name in ("config.json", "opencode.json", "opencode.jsonc")] + [
             f"{HOME}/{name}" for name in ("opencode.json", "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc")]:
-        data = load(path, "jsonc")
+        data = load(path)
         if not isinstance(data, dict):
             continue
         for name, server in (data.get("mcp") if isinstance(data.get("mcp"), dict) else {}).items():
@@ -556,7 +705,7 @@ def copilot_cli():
 
 PROFILES = sorted(p.rstrip("/") for p in glob.glob(f"{REAL_HOME}/.local/share/amethystora/agent-profiles/*/") if not os.path.islink(p.rstrip("/")))
 for HOME in [REAL_HOME] + PROFILES:
-    for section in (claude_code, codex, gemini_cli, antigravity_cli, opencode, cursor_cli, copilot_cli):
+    for section in (claude_code, claude_plugins, codex, gemini_cli, antigravity_cli, opencode, cursor_cli, copilot_cli):
         try:
             section()
         except Exception as error:  # a file of a shape the code did not expect, or nested too deeply: said, and the rest read

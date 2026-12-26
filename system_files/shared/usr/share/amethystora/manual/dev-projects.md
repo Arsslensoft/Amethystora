@@ -45,11 +45,18 @@ The `devcontainer` program would ask containers.dev for Microsoft's list of Feat
 no Feature is refused for being on that list: look at what a repository's Features are before you say yes.
 
 Before anything starts, you see what the files would run or reach on this computer, such as `initializeCommand` (it runs
-on your computer, not in the container), mounts and `runArgs`, and you say yes or no. The question comes back when a file
+on your computer, not in the container), mounts, `runArgs`, the variables of yours they read and any key that is not known
+here, and you say yes or no. The question comes back when a file
 changes, and when the image or a feature asks for more than the files did. It runs with rootless Podman, through the
 [`devcontainer`](https://containers.dev) command. The folder is labelled so that containers may read it, and SELinux stays
 on; `restorecon -RF` on the folder puts the labels back. With a compose file, add `:z` to the folder's volume if the
-container cannot read it. The editor needs an SSH server in the container: add the feature
+container cannot read it.
+
+With a compose file you see what podman-compose makes of it, `include` and `.env` read. Some things are refused, because the
+question could not show them: an image built from a folder outside the project, a link in the project that leads out of it,
+`extends` in a compose file, and `PODMAN_` settings in its `.env`.
+
+The editor needs an SSH server in the container: add the feature
 `ghcr.io/devcontainers/features/sshd`. In Files, **Open in its container** is under Scripts.
 
 ## Run its CI here
@@ -62,7 +69,9 @@ ame dev ci --secret NPM_TOKEN   # a password of your vault named NPM_TOKEN, for 
 
 GitHub workflows run with [act](https://github.com/nektos/act), GitLab pipelines with gitlab-ci-local, in containers. The
 runner program sees the repository and nothing else of your home, and reaches the container engine only through a filter:
-no folder of this computer can be mounted into a job, no job can be privileged or use the computer's network. A secret
+no folder of this computer can be mounted into a job, no job can be privileged or use the computer's network. The runner
+program has a network of its own too: it reaches the internet and your local network, but no service of this computer. Volumes,
+the tool cache among them, belong to one repository and are not shared with another. A secret
 goes into memory for that run and never onto a command line, after you said yes; the workflow you run can read it and send it
 anywhere. While a job runs, Podman holds what the job was given in its own database, and the job's container is removed when
 the run ends. `--secret` is for GitHub workflows only: gitlab-ci-local puts every variable on a command line, where other

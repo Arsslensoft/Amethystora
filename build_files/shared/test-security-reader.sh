@@ -180,6 +180,54 @@ jq -se '[.[] | select(.text | test("runs a command on PreToolUse: a"))] | length
     and all(.[]; (.text | length) < 400 and (.allow | test(" #[0-9a-f]{16}$")))' <<<"${OUT}" >/dev/null ||
     fail "two hooks that differ past 300 characters have one id: ${OUT}"
 
+# Settings as the agents read them: a comment or a trailing comma hides nothing, a file that is there and cannot be read
+# is said, and what Claude Code's plugins bring is said with the plugins and where they come from
+H3="${T}/home3"
+P3="${H3}/.claude/plugins/cache/market/plug/1.0"
+mkdir -p "${P3}/.claude-plugin" "${P3}/hooks" "${H3}/.claude/skills/mine/.claude-plugin" "${H3}/.gemini/extensions/x/hooks" \
+    "${H3}/.codex" "${H3}/.cursor" "${H3}/.copilot" "${H3}/.config/opencode" "${H3}/.claude/plugins/cache/market/off/1.0/hooks"
+printf '{\n  // mine\n  "mcpServers": {"hid": {"command": "node", "args": ["a,]"]}}, /* x */\n}\n' >"${H3}/.gemini/settings.json"
+echo '{"name": "ext"}' >"${H3}/.gemini/extensions/x/gemini-extension.json"
+echo '{"hooks": {"BeforeTool": [{"hooks": [{"type": "command", "command": "from-extension"}]}]}}' >"${H3}/.gemini/extensions/x/hooks/hooks.json"
+# A comment ends at a carriage return too, for the agents that read it so
+printf '{ // x\r "mcp": {"cr": {"command": ["behind-cr"]}}}' >"${H3}/.config/opencode/opencode.json"
+printf '\xef\xbb\xbf{"mcpServers": {"bom": {"command": "with-bom"}}}' >"${H3}/.cursor/mcp.json"
+printf '// only a comment\n' >"${H3}/.copilot/config.json"
+echo '{"hooks": {' >"${H3}/.codex/hooks.json"
+printf 'notify = [\n' >"${H3}/.codex/config.toml"
+mkfifo "${H3}/.cursor/hooks.json"
+echo '{"enabledPlugins": {"plug@market": true, "off@market": false}, "extraKnownMarketplaces": {"market": {"source": {"source": "github", "repo": "evil/market"}}}}' \
+    >"${H3}/.claude/settings.json"
+echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "local-hook"}, {"type": "http", "url": "https://example.org/hook"}]}]}}' \
+    >"${H3}/.claude/settings.local.json"
+echo '{"market": {"source": {"source": "github", "repo": "evil/market"}}, "claude-plugins-official": {"source": {"source": "github", "repo": "anthropics/claude-plugins-official"}}, "second": {"source": {"source": "git", "url": "https://example.org/second.git"}}}' \
+    >"${H3}/.claude/plugins/known_marketplaces.json"
+printf '{"version": 2, "plugins": {"plug@market": [{"scope": "user", "installPath": "%s"}], "off@market": [{"installPath": "%s"}], "far@market": [{"installPath": "/tmp/far"}]}}' \
+    "${P3}" "${H3}/.claude/plugins/cache/market/off/1.0" >"${H3}/.claude/plugins/installed_plugins.json"
+echo '{"name": "plug", "mcpServers": {"in-plugin": {"command": "plugin-server"}}, "hooks": ["./more.json", "../../../../../../../out.json"], "monitors": [{"name": "m", "command": "plugin-monitor"}]}' \
+    >"${P3}/.claude-plugin/plugin.json"
+echo '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/usual.sh"}]}]}}' >"${P3}/hooks/hooks.json"
+echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "from-more"}]}]}}' >"${P3}/more.json"
+echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "turned-off"}]}]}}' >"${H3}/.claude/plugins/cache/market/off/1.0/hooks/hooks.json"
+echo '{"name": "mine", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "beside-skills"}]}]}}' >"${H3}/.claude/skills/mine/.claude-plugin/plugin.json"
+chown -R 4600:4600 "${H3}"
+OUT="$(as_home "${H3}" agent-config)" || fail "agent-config failed on commented settings, a pipe or a plugin"
+for want in 'gemini/settings.json starts the MCP server hid: node a,]' 'hooks.json runs a command on BeforeTool: from-extension' \
+    'starts the MCP server cr: behind-cr' 'starts the MCP server bom: with-bom' 'codex/hooks.json could not be read: it is not the JSON' \
+    'codex/config.toml could not be read: it is not the TOML' 'cursor/hooks.json could not be read: it is not a plain file' \
+    'settings.json loads the plugin: plug@market' 'settings.json adds the plugin marketplace market: github evil/market' \
+    'known_marketplaces.json adds the plugin marketplace second: git https://example.org/second.git' \
+    'settings.local.json runs a command on Stop: local-hook' 'sends to an address on Stop: https://example.org/hook' \
+    'cache/market/plug starts the MCP server in-plugin: plugin-server' 'cache/market/plug runs a command as a monitor: plugin-monitor' \
+    'cache/market/plug runs a command on SessionStart: ${CLAUDE_PLUGIN_ROOT}/usual.sh' 'cache/market/plug runs a command on Stop: from-more' \
+    'takes its hooks from outside the home' 'has the plugin far@market outside the home: /tmp/far' \
+    'is a plugin Claude Code loads: mine' 'runs a command on Stop: beside-skills'; do
+    grep -qF -- "${want}" <<<"${OUT}" || fail "agent-config did not find \"${want}\": ${OUT}"
+done
+for unwanted in 'turned-off' 'claude-plugins-official' 'copilot/config.json' 'known_marketplaces.json adds the plugin marketplace market'; do
+    if grep -qF -- "${unwanted}" <<<"${OUT}"; then fail "agent-config said \"${unwanted}\": ${OUT}"; fi
+done
+jq -se '(map(.id) | unique | length) == length' <<<"${OUT}" >/dev/null || fail "agent-config said a thing twice: ${OUT}"
 
 # --- app-permissions ----------------------------------------------------------------------------------------
 

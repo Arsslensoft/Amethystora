@@ -51,6 +51,8 @@ LimitMEMLOCK=1M
 # 134 MB can hold; a hostile sync answer is read within about 200 MB; and the one thing that takes more, Argon2 for an account that
 # asks for up to a gigabyte, is made in a child of this service, which counts here too, and only after the person confirmed it
 MemoryMax=1536M
+# Nothing of it goes to swap, on a disk or compressed: only the keys' own pages are locked in memory, and not every copy of an item
+MemorySwapMax=0
 # It logs next to nothing, and nothing about a vault, a hidden one least of all
 LogLevelMax=warning
 # Closes everything on SIGTERM. An open vault is not worth holding up a shutdown for.

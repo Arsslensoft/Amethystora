@@ -63,6 +63,7 @@ What counts as unlocked, and the limits:
 
 `ame security usb on` allows what is connected when you set it up and blocks anything new, locked or not, until you
 allow it with `ame security usb allow`, which keeps it allowed after a restart too.
+The notification that asks about a new device wants your password for each one you allow.
 
 ![Blocked until you allow it](media/usb-allow-new.webm)
 

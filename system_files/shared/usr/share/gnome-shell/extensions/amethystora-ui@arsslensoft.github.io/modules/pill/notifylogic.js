@@ -52,9 +52,11 @@ export function oldWeekTypes(week, count = 60) {
 // R9-12: a notification's own button that replies, by its label in the app's words or ours
 // (not Answer: on a call it takes the call, which is not a reply)
 const REPLY_WORDS = ['reply', 'respond'];
+// A longer label, as the app sent it, is no reply button's
+const LABEL_MOST = 200;
 
 export function isReply(label, ours = []) {
-    if (typeof label !== 'string')
+    if (typeof label !== 'string' || label.length > LABEL_MOST)
         return false;
     const word = label.trim().toLocaleLowerCase().replace(/[.…:!]+$/u, '');
     if (!word)

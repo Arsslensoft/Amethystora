@@ -1459,8 +1459,20 @@ store_of() {
     esac
 }
 
+# Whether the agent's login at PATH is that of a profile its owner gave a container (ame agent sandbox profile FOLDER NAME,
+# in ~/.config/amethystora/agent-sandbox.json), whose agent reads it there. The default profile is the home itself
+given_to_container() {
+    local home profile=default file
+    [[ "$1" =~ ^(/var/home/[^/]+)/ ]] || return 1
+    home="${ROOT}${BASH_REMATCH[1]}"
+    [[ ! "$1" =~ ^/var/home/[^/]+/\.local/share/amethystora/agent-profiles/([^/]+)/ ]] || profile="${BASH_REMATCH[1]}"
+    file="$(in_home "${home}/.config/amethystora/agent-sandbox.json" "${home}")" || return 1
+    plain_head "${file}" 1048576 5 "$(stat -c %u -- "${home}")" |
+        jq -e --arg name "${profile}" 'any(.. | objects; .mode == "container" and .profile == $name)' >/dev/null 2>&1
+}
+
 read_credentials() {
-    local time pid ppid auid tty exe path ok args host type user key what
+    local time pid ppid auid tty exe path ok args host type user key what level
     local -A said=() kinds=() who=()
     while IFS=$'\x1f' read -r time pid ppid auid tty exe path ok args host type; do
         [[ -n "${exe}" && "${path}" == /* ]] || continue
@@ -1470,18 +1482,28 @@ read_credentials() {
         store_of "${path}"
         [[ "${kinds[${pid}]:-}" == *"|${STORE}|"* ]] || kinds["${pid}"]+="|${STORE}|"
         who["${pid}"]="${exe}"$'\x1f'"${user}"
-        # An agent in a container reads its own login at every start, there under the type its container has and no other program
-        # does. That one kind of secret and no other: whatever else is read in there is said, and counts above
-        [[ "${type}" == amethystora_agent_box_t && "${STORE}" == "an AI agent's token" ]] && continue
-        key="${exe}"$'\x1f'"${path}"
+        # An agent in a container reads its own login at every start. The type its container has does not tell it from another
+        # program, since any account may start a container under it: the place does, the home of an agent's container, a volume
+        # of its own. Only the sensor (host is 0) names the file by its place on this computer. That one kind of secret and no
+        # other: whatever else is read in there is said, and counts above
+        level=normal
+        if [[ "${type}" == amethystora_agent_box_t && "${STORE}" == "an AI agent's token" ]]; then
+            [[ "${host}" == 0 && "${path}" =~ ^/var/home/[^/]+/\.local/share/containers/storage/volumes/amethystora-agent-[^/]+/_data/ ]] && continue
+            # Recorded and not said: the login of a profile given to a container, which the account's own file says, and any
+            # login where the audit rules stand in for the sensor, whose path is the one the container sees
+            if [[ -z "${host}" ]] || given_to_container "${path}"; then level=quiet; fi
+        fi
+        # By its level too: what is only recorded of a container must not hide the same read by a program outside
+        key="${level}"$'\x1f'"${exe}"$'\x1f'"${path}"
         [[ -z "${said[${key}]+set}" ]] || continue
         said["${key}"]=1
         # A test a build made reading the container registries' settings, as Testcontainers does to pull its images: no
         # step of a chain (any other secret a build's output reads still is)
         ROUTINE=0
         [[ "${host}" != 0 ]] && build_output "${exe}" "${time}" && [[ "${path}" =~ ^/var/home/[^/]+/\.docker/config\.json$ ]] && ROUTINE=1
+        [[ "${level}" == quiet ]] && ROUTINE=1
         [[ -n "${LAST_RUN}" ]] &&
-            add normal credentials "${user}" "Credential Access" "${exe} read ${path} (${STORE}), as ${user}" \
+            add "${level}" credentials "${user}" "Credential Access" "${exe} read ${path} (${STORE}), as ${user}" \
                 "allow=${exe} ${path}" "sum=$(content_sum "${exe}")"
     done < <(audit_records credentials host type)
     ROUTINE=0

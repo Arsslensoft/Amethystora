@@ -462,7 +462,7 @@ mounted_for_good() {
 cmd_location() {
     [[ $# -eq 1 && -n "$1" ]] || usage
     need_root location "$1"
-    local want="$1" before="${WHERE}" before_kind uuid fstype target name
+    local want="$1" before="${WHERE}" before_kind uuid fstype target name at
     before_kind="$(kind)"
     if [[ "${want}" == default || "${want}" == "${SNAPSHOTS}" ]]; then
         [[ -n "${before}" ]] || { echo "The snapshots are kept in ${SNAPSHOTS} already."; return 0; }
@@ -494,11 +494,14 @@ cmd_location() {
                 fail "${want} holds other things than snapshots (${name}): name an empty folder, which can be made for them."
         done < <(ls -A -- "${want}")
     fi
-    fstype="$(findmnt -no FSTYPE -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    # A folder that is there is asked about itself, since it may be where a drive is mounted; one to be made, by its parent
+    at="${want%/*}/"
+    [[ ! -d "${want}" ]] || at="${want}"
+    fstype="$(findmnt -no FSTYPE -T "${at}" 2>/dev/null | head -n 1)"
     [[ "${fstype}" == btrfs ]] || fail "${want} is not on btrfs (${fstype:-not known}), which the snapshots need: format that drive as btrfs, or name another."
-    uuid="$(findmnt -no UUID -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    uuid="$(findmnt -no UUID -T "${at}" 2>/dev/null | head -n 1)"
     [[ "${uuid}" =~ ^[0-9A-Za-z-]+$ ]] || fail "The file system of ${want} has no UUID to know it by."
-    target="$(findmnt -no TARGET -T "${want%/*}/" 2>/dev/null | head -n 1)"
+    target="$(findmnt -no TARGET -T "${at}" 2>/dev/null | head -n 1)"
     if [[ "${uuid}" != "$(findmnt -no UUID -T "${HOMES}" 2>/dev/null | head -n 1)" ]]; then
         mounted_for_good "${target}"
     fi
