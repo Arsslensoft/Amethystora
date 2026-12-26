@@ -1134,7 +1134,7 @@ that account alone (`amethystora-notify-users --user`). jq reads `~/.jq` before 
 `amethystora-app-permissions` run every `jq` with `HOME=/nonexistent`. The account's own programs can stop or kill that run, so it gets no
 standard input, its output is a file of root's (never a pipe the account can open again through `/proc`), and one that fails, is timed out
 or killed twice running is a finding of its own (the integrity check's account mode the same, `NAME:check-cut`; an own Flatpak folder that is a link, not a folder, or gone
-once checked is `NAME:not-read`, and what was found before stands); an agent's settings file that is there and does not parse is said, never skipped; `notify-users` hands its caller only the key of an offered button, on one line, since the answer comes
+once checked is `NAME:not-read`, and what was found before stands); an agent's settings file that is there and does not parse is said, never skipped, as is one with a comment that agents end at different places (a lone carriage return); `notify-users` hands its caller only the key of an offered button, on one line, since the answer comes
 through a pipe the account can write to. A forged `allow` is made harmless where it is written: the watcher keeps `\ * ? [` in an
 `allow=` entry escaped (`glob_safe`), and the helper reads such a pair as a plain character. `OSPREY`, `TRIAGE` and `REPUTATION` send something
 away and are in no profile. What turns each agent's checks off is `/usr/share/amethystora/agent-cli-flags`,
@@ -1364,9 +1364,9 @@ out resolved's ports and the cgroup that runs GNOME's login-page helper, to 80, 
 and ends by nftables' own element timeouts; a program of the account can enter that cgroup, so never widen it. Nothing of
 an account's runs under the lock or is waited for without a timeout; and what an account may start without a password never takes
 the lock itself, since pkexec leaves it the caller's terminal (Ctrl+Z stops root's programs), pipes and cgroup: `pause` has the system's
-manager run `pause-begin`; and `pkexec` is `/usr/bin/pkexec` in a session.
+manager run `pause-begin`, in one unit of a fixed name so that a flood of them cannot queue for the lock, and what an administrator's account asks for runs there too (`apart`); and `pkexec` is `/usr/bin/pkexec` in a session.
 Only WireGuard and Tailscale can be the tunnel, told by what an account cannot copy, never by a name or mark alone: the
-device the chosen UUID is active on (by index), the mark with the tunnel's own port (which `amethystora-dns` may change, so it runs `apply` after), or tailscaled's cgroup. `test-net-tunnel.sh` holds these, against stand-ins and real nft rules in a namespace of its own; never give
+device the chosen UUID is active on (by index), the mark with the tunnel's own port (which `amethystora-dns` may change, so it restarts the service after; it never runs `apply`, whose tunnel would go down with its caller), or tailscaled's cgroup. `test-net-tunnel.sh` holds these, against stand-ins and real nft rules in a namespace of its own; never give
 those rules a `socket cgroupv2` match there, which would load a kernel module on the machine running the test.
 
 **Lookalikes** (N8): the Vault's service alone compares (`vault-core/src/lookalike.rs`,
@@ -2965,7 +2965,7 @@ every part that changes something. Tests are `test-dev-*.sh`, VM suite `78-dev-t
 - **`ame dev clean`** deletes only what was ticked in a terminal: each folder is opened component by component with `O_NOFOLLOW` and checked again (same inode, its marker file, no
   mount, no repository inside, nothing git tracks) at that moment, and the deletion never crosses a device or follows a link. Its git call runs in folders nobody chose: `GIT_NO_LAZY_FETCH=1` and an empty `GIT_ALLOW_PROTOCOL`, or a repository's settings name a program to run.
 - **`ame dev ci`** runs act or gitlab-ci-local in bubblewrap, and only through `Network::command` (`apps/dev-project/src/ci/network.rs`): a namespace of its own behind pasta, closed to this computer's loopback, addresses and abstract sockets, or nothing starts. The engine's filter (`docker.rs`) puts the repository's key behind every volume, container and network name (`scope`) and takes it off the answers.
-- **`ame dev container up`** shows every key not in `HARMLESS` and refuses what it cannot show: a build context outside the project, a link out of it, `__proto__`, a variable in a file's name, compose's `extends`. The image's label is asked about for compose too; `podman-compose config`'s output is shown and is part of what the yes covers.
+- **`ame dev container up`** shows every key not in `HARMLESS` and refuses what it cannot show: a build context outside the project, a link out of it, `__proto__`, a variable in a file's name, two things to start from. Compose files are read by one program for the question and the run (`COMPOSE`, in `engine()`'s environment): `podman compose` and podman-compose make different things of the same files. The image's label is asked about for compose too; its `config` output, every profile's, is shown and is part of what the yes covers.
 - **`ame dev profile`** runs `perf record --user-callchains` (works at `perf_event_paranoid` 2) with debuginfod off and draws the page itself, with a CSP that runs its own script only.
 - **`ame dev secrets`** is git's config hook `hook.amethystora-secrets` (git 2.54), so repositories' own hooks still run; the scan is `amethystora-agent-tools secrets`
   (`secrets.rs`, streamed, bounded), never prints a value, and a failure of its own lets the commit through with a warning. What a repository sets must not hide content: the

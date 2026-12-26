@@ -119,8 +119,10 @@ cat >"${T}/bin/systemd-run" <<'EOF'
 echo "systemd-run $*" >>"${STATE}/calls"
 [[ ! -e "${STATE}/systemd-run-fails" ]] || exit 1
 [[ " $* " == *" --wait "* ]] || exit 0
+[[ " $* " != *" --pipe "* ]] || pipe=1
 while [[ "$1" != -- ]]; do shift; done
 shift
+[[ -z "${pipe:-}" ]] || exec env -u PKEXEC_UID -u SUDO_UID setsid -w "$@" </dev/null
 exec setsid -w "$@" </dev/null >>"${STATE}/journal" 2>&1
 EOF
 chmod +x "${T}/bin/"*
@@ -289,11 +291,17 @@ mkdir -p "${ROOT}/sys/fs/cgroup/system.slice/tailscaled.service"
 grep -q '"tailscale0"' <<<"$(rules)" && fail "any interface named tailscale0 is taken for Tailscale's"
 echo 0x5801 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
 grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device that stays without a program is taken for Tailscale's"
-echo 0x5001 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
+echo 0x5101 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
 echo -1 >"${ROOT}/sys/class/net/tailscale0/group"
 echo 1000 >"${ROOT}/sys/class/net/tailscale0/owner"
 grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device an account owns is taken for Tailscale's"
 echo -1 >"${ROOT}/sys/class/net/tailscale0/owner"
+echo 1000 >"${ROOT}/sys/class/net/tailscale0/group"
+grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device a group owns is taken for Tailscale's"
+echo -1 >"${ROOT}/sys/class/net/tailscale0/group"
+echo 0x3081 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
+grep -q '"tailscale0"' <<<"$(rules)" && fail "a tun device of OpenVPN's is taken for Tailscale's"
+echo 0x5101 >"${ROOT}/sys/class/net/tailscale0/tun_flags"
 grep -q ' oif 40 oifname "tailscale0" accept' <<<"$(rules)" || fail "Tailscale's interface is not let through: $(rules)"
 grep -qF 'meta mark & 0x00ff0000 == 0x00080000 socket cgroupv2 level 2 "system.slice/tailscaled.service" accept' <<<"$(rules)" ||
     fail "Tailscale's own packets are not let through, or not by their program: $(rules)"
@@ -590,13 +598,14 @@ rm -f "${RUN}/pauses" "${RUN}/pause-until"
 echo "${PLAIN}:eth0:/org/freedesktop/NetworkManager/ActiveConnection/9" >"${STATE}/active"
 cp "${T}/bin/nmcli" "${T}/nmcli-kept"
 sed -i '2i [[ "$*" != *"connection down"* ]] || { echo "going down" >>"${STATE}/calls"; sleep 2; }' "${T}/bin/nmcli"
+# As a job of a shell's, as in a terminal: the leader of a session of its own is never stopped so
 python3 -I - "${HOLD}" "${STATE}/calls" <<'PY' || fail "a terminal's Ctrl+Z keeps the lock from everybody"
 import os, pty, signal, subprocess, sys, time
 for name in ("PKEXEC_UID", "SUDO_UID"):
     os.environ.pop(name, None)
 pid, tty = pty.fork()
 if pid == 0:
-    os.execv(sys.argv[1], [sys.argv[1], "pause", "1000"])
+    os.execvp("bash", ["bash", "--norc", "-c", 'set -m; "$0" pause 1000 & fg; sleep 30', sys.argv[1]])
 end = time.monotonic() + 15
 while "going down" not in open(sys.argv[2]).read():
     if time.monotonic() > end:
@@ -611,7 +620,38 @@ os.killpg(pid, signal.SIGKILL)
 sys.exit(done)
 PY
 mv "${T}/nmcli-kept" "${T}/bin/nmcli"
-said "systemd-run --quiet --wait --collect -- ${HOLD} pause-begin 1000 once" || fail "the pause takes the lock itself: $(calls)"
+said "systemd-run --quiet --wait --collect --unit=amethystora-net-pause -- ${HOLD} pause-begin 1000 once" ||
+    fail "the pause takes the lock itself, or more than one can wait for it: $(calls)"
+
+# A pause whose window never came asks the system for nothing: no number of them keeps the lock from anybody
+fresh
+rm -f "${RUN}/pauses" "${RUN}/pause-until"
+echo "${PLAIN}:eth0" >"${STATE}/active"
+mv "${ROOT}/usr/libexec/gnome-shell-portal-helper" "${T}/helper-kept"
+pause >/dev/null 2>&1 && fail "a pause without its window"
+said systemd-run && fail "a pause without its window waits for the lock: $(calls)"
+mv "${T}/helper-kept" "${ROOT}/usr/libexec/gnome-shell-portal-helper"
+
+# What an administrator changes from their account runs outside it too, and what it says still comes back
+for asked in "switch tunnel off" reconnect pin-again; do
+    fresh
+    # shellcheck disable=SC2086 # the words of a command
+    PKEXEC_UID=1000 "${HOLD}" ${asked} >/dev/null 2>&1
+    said "systemd-run --quiet --wait --pipe --collect -- ${HOLD} ${asked}" || fail "${asked} takes the lock in the account's cgroup: $(calls)"
+done
+fresh
+out="$(SUDO_UID=1000 "${HOLD}" switch tunnel on nm:nothing-of-that-name 2>&1)" && fail "a tunnel of no connection is on"
+[[ -n "${out}" ]] || fail "why it was refused is not said"
+printf 'tunnel=nm:%s\nlocal=no\n' "${WG}" >"${TCONF}"
+
+# The port the tunnel sends from is in its rule, so the watcher's look depends on it
+seen_with() { # PORT
+    cp "${T}/bin/wg" "${T}/wg-kept"
+    printf '#!/usr/bin/bash\necho "wg0 %s"\n' "$1" >"${T}/bin/wg"
+    bash -c 'source "${AMETHYSTORA_NET_LIB}"; eval "$(sed -n "/^fingerprint() {/,/^}/p" "$1")"; fingerprint' _ "${HOLD}" 2>/dev/null
+    mv "${T}/wg-kept" "${T}/bin/wg"
+}
+[[ -n "$(seen_with 1)" && "$(seen_with 1)" == "$(seen_with 1)" && "$(seen_with 1)" != "$(seen_with 2)" ]] || fail "another port of the tunnel's is no change"
 
 # A service started again has another cgroup under the same path, which the rules must be loaded anew for
 fresh

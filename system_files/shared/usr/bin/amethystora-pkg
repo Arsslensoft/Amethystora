@@ -1113,7 +1113,8 @@ check_manager() {
 # whole, or one that holds what a terminal does not show (a control character, an invisible one, one that turns
 # text around), is refused
 check_shown() {
-    jq -e '[.. | strings] | all(length <= 500 and (test("[\\p{Cc}\\p{Cf}\\p{Co}\\p{Zl}\\p{Zp}]") | not))' <<<"$1" >/dev/null ||
+    # A description is only shown, and its letters or an emoji may be joined by U+200C and U+200D
+    jq -e 'if has("description") then .description |= gsub("[\u200c\u200d]"; "") else . end | [.. | strings] | all(length <= 500 and (test("[\\p{Cc}\\p{Cf}\\p{Co}\\p{Zl}\\p{Zp}]") | not))' <<<"$1" >/dev/null ||
         die "Not imported: it has a value longer than 500 characters, or one with characters that cannot be shown, so what it runs could not be read here first."
 }
 
@@ -1489,6 +1490,14 @@ scan_file() {
     return 1
 }
 
+# Somebody else's words in one short line: spaces of every kind as one, and 60 columns at most, where a letter past the
+# alphabets (a Chinese one, an emoji) takes two
+one_line() {
+    /usr/libexec/amethystora-security-text --max 400 -- "$1" | jq -Rrs 'gsub("[\\s\\p{Z}]+"; " ") as $all |
+        ([foreach ($all | explode[]) as $c ([0, 0]; [.[0] + (if $c < 4352 then 1 else 2 end), $c]; select(.[0] <= 60) | .[1])] | implode) as $cut |
+        if $cut == $all then ($all | sub(" $"; "")) else $cut + "…" end'
+}
+
 # What a package file says about itself, said before it is installed: its name and version, who made
 # it, whether it is signed and whether it runs scripts as it installs. Sets P_NAME and P_VERSION.
 # Returns 1 for a file whose signature is there and does not check out.
@@ -1544,6 +1553,7 @@ provenance() {
             ;;
         deb)
             members="$(ar t "${file}" 2>/dev/null)"
+            [[ "$(grep -c '^control\.tar' <<<"${members}")" -le 1 ]] || die "This .deb describes itself more than once, so what it would install cannot be told."
             control="$(grep -m1 '^control\.tar' <<<"${members}")"
             case "${control}" in
                 *.gz) flag=-z ;;
@@ -1551,18 +1561,23 @@ provenance() {
                 *.zst) flag=--zstd ;;
                 *) flag="" ;;
             esac
-            local fields
+            local fields="" unpacked
+            # Unpacked whole and then read, as dpkg does: what its `control` holds in the end can come from a member of another
+            # name, from a link or from a later one. No file of it is large
+            unpacked="$(mktemp -d)" || die "Could not make a temporary folder."
             # shellcheck disable=SC2086
-            fields="$(ar p "${file}" "${control}" 2>/dev/null | tar -xO ${flag} -f - ./control control 2>/dev/null)"
-            # dpkg takes the last of two control files, and field names in any case: one name, or none is believed
+            (ulimit -f 65536; ar p "${file}" "${control}" 2>/dev/null | tar -x ${flag} --no-same-owner --no-same-permissions -C "${unpacked}" -f - 2>/dev/null)
+            [[ -f "${unpacked}/control" && ! -L "${unpacked}/control" ]] && fields="$(head -c 1048576 "${unpacked}/control" | tr -d '\0')"
+            for line in preinst postinst prerm postrm config; do
+                [[ ! -e "${unpacked}/${line}" && ! -L "${unpacked}/${line}" ]] || scripts=true
+            done
+            chmod -R u+rwX "${unpacked}" 2>/dev/null
+            rm -rf "${unpacked}"
+            # dpkg takes field names in any case: one name, or none is believed
             [[ "$(grep -ciE '^package[[:space:]]*:' <<<"${fields}")" -le 1 ]] || die "This .deb names itself more than once, so what it would install cannot be told."
             P_NAME="$(sed -n 's/^Package: *//p' <<<"${fields}" | head -n1)"
             P_VERSION="$(sed -n 's/^Version: *//p' <<<"${fields}" | head -n1)"
             from="$(sed -n 's/^Maintainer: *//p' <<<"${fields}" | head -n1)"
-            # The whole list first: grep -q would end at its match, and tar, cut off, fail the pipe
-            # shellcheck disable=SC2086
-            listing="$(ar p "${file}" "${control}" 2>/dev/null | tar -t ${flag} -f - 2>/dev/null)"
-            grep -qE '(^|/)(preinst|postinst|prerm|postrm)$' <<<"${listing}" && scripts=true
             if grep -q '^_gpg' <<<"${members}"; then
                 signature="It carries a signature of its own (debsigs), which nothing here checks."
             else
@@ -1573,6 +1588,9 @@ provenance() {
             case "${file}" in *.zst) flag=--zstd ;; *.xz) flag=-J ;; esac
             local info
             info="$(tar -xO "${flag}" -f "${file}" .PKGINFO 2>/dev/null)"
+            # pacman takes the last of two, with any space around the =
+            [[ "$(grep -cE '^[[:space:]]*pkgname[[:space:]]*=' <<<"${info}")" -le 1 && "$(grep -cE '^[[:space:]]*pkgver[[:space:]]*=' <<<"${info}")" -le 1 ]] ||
+                die "This package names itself more than once, so what it would install cannot be told."
             P_NAME="$(sed -n 's/^pkgname = //p' <<<"${info}" | head -n1)"
             P_VERSION="$(sed -n 's/^pkgver = //p' <<<"${info}" | head -n1)"
             from="$(sed -n 's/^packager = //p' <<<"${info}" | head -n1)"
@@ -1588,8 +1606,8 @@ provenance() {
     [[ "${P_NAME}" =~ ^[A-Za-z0-9+_@][A-Za-z0-9+._@-]*$ ]] || die "This does not read as a ${kind} package: no name in it."
     # Whoever made the file wrote these: an escape sequence in one could rewrite the lines below it, and a long
     # one, or one with many spaces, could look like another line where the terminal wraps it
-    P_VERSION="$(/usr/libexec/amethystora-security-text --max 60 -- "$(printf '%s' "${P_VERSION}" | tr -s '[:space:]' ' ')")"
-    from="$(/usr/libexec/amethystora-security-text --max 60 -- "$(printf '%s' "${from}" | tr -s '[:space:]' ' ')")"
+    P_VERSION="$(one_line "${P_VERSION}")"
+    from="$(one_line "${from}")"
     say ""
     say "${P_NAME} ${P_VERSION}"
     say "  From        ${from:-it does not say}"

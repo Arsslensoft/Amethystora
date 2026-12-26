@@ -20,7 +20,7 @@ A plugin reaches only what it asked for and you allowed, and you can see, check 
 
 Never grantable: root, a raw bus, the whole home, another plugin's data, the keyring, the screen or microphone, and input.
 
-**Two permissions together are said aloud:** `files` with `network` means the plugin can send those files to those hosts. An
+**Two permissions together are said aloud,** when you install a plugin and when you allow it more later: `files` with `network` means the plugin can send those files to those hosts. An
 allowed host is a way out, up to its limit of 1 MiB an hour unless it asked for more and you agreed. With `files` and `open`,
 an address it opens after your click can carry what it read.
 

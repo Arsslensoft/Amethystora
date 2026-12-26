@@ -21,7 +21,8 @@ Search is as quick with a thousand as with ten.
 - **A password shown** hides after 30 seconds and when the window loses focus, and the window is covered while the
   whole screen is shared.
 
-In a terminal, `ame vault password` (`generate`, `add`, `new`, `list`, `get`, `remove`). A password is never an
+In a terminal, `ame vault password` (`generate`, `add`, `new`, `list`, `get`, `remove`). When two items have the name you
+type, both are listed with their ids and nothing is done: type `id:` and the id of the one you mean. A password is never an
 argument: `add` asks for it, and `get` prints it after you approve, for a script.
 
 ## Authenticator codes

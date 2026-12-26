@@ -85,6 +85,8 @@ for wanted in (".config/systemd/user/a.service.d/override.conf", ".local/share/s
     put(os.path.join(full, wanted), b"x")
 os.makedirs(os.path.join(full, ".config/systemd/user/default.target.wants"))
 os.symlink("../a.service", os.path.join(full, ".config/systemd/user/default.target.wants/a.service"))
+os.makedirs(os.path.join(full, ".config/systemd/user/default.target.upholds"))
+os.symlink("../b.service", os.path.join(full, ".config/systemd/user/default.target.upholds/b.service"))
 put(os.path.join(full, ".config/systemd/user.control/b.service.d/50.conf"), b"x")
 cut = m.Bundle(os.path.join(work, "cut"))
 os.mkdir(cut.path, 0o700)
@@ -100,7 +102,7 @@ for wanted in (".config/systemd/user/a.service.d/override.conf", ".local/share/s
 if ".config/systemd/user.control/b.service.d/50.conf" not in kept:
     fail("systemctl's own drop-ins are not in the bundle")
 turned = [json.loads(line) for line in open(os.path.join(cut.path, "startup", "enabled.jsonl"))]
-if turned != [{"account": "mallory", "path": ".config/systemd/user/default.target.wants/a.service", "to": "../a.service"}]:
+if sorted(turned, key=lambda one: one["to"]) != [{"account": "mallory", "path": f".config/systemd/user/default.target.{how}/{one}.service", "to": f"../{one}.service"} for how, one in (("wants", "a"), ("upholds", "b"))]:
     fail(f"the units turned on: {turned}")
 
 # A command's output is bounded, one that is missing is said

@@ -87,7 +87,7 @@ signature() {
     local output subject publisher index one verified=false
     # Whether it checks out is the exit status alone: the output holds text of the signer's (a description, with any
     # line in it, "Succeeded" too)
-    output="$(LC_ALL=C osslsigncode verify -in "$1" 2>&1)" && verified=true
+    output="$(LC_ALL=C timeout 60 osslsigncode verify -in "$1" 2>&1)" && verified=true
     # Its words for each kind of file: a PE's, an MSI's and an APPX's
     # A digest that is not the one signed is the file changed, whatever else the output says (osslsigncode 2.13 prints
     # "Calculated message digest : ... MISMATCH!!!" and no signer then; other versions print the signer too, which must not
@@ -112,7 +112,7 @@ signature() {
     if [[ "${verified}" == true ]]; then
         verified=false
         for index in {0..7}; do
-            one="$(LC_ALL=C osslsigncode verify -index "${index}" -in "$1" 2>&1)" || continue
+            one="$(LC_ALL=C timeout 60 osslsigncode verify -index "${index}" -in "$1" 2>&1)" || continue
             grep -q "^Signer's certificate:" <<<"${one}" || continue
             output="${one}"
             verified=true

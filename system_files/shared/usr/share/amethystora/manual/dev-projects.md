@@ -52,9 +52,10 @@ changes, and when the image or a feature asks for more than the files did. It ru
 on; `restorecon -RF` on the folder puts the labels back. With a compose file, add `:z` to the folder's volume if the
 container cannot read it.
 
-With a compose file you see what podman-compose makes of it, `include` and `.env` read. Some things are refused, because the
-question could not show them: an image built from a folder outside the project, a link in the project that leads out of it,
-`extends` in a compose file, and `PODMAN_` settings in its `.env`.
+With a compose file you see what docker-compose, which also runs it, makes of it: `include`, `extends`, `.env` and every
+profile read. Some things are refused, because the question could not show them: a `devcontainer.json` that builds an image from a
+folder outside the project or names two things to start from (an `image` and a compose file), a link in the project that leads
+out of it, and compose files that come from the network. A compose file's own build folder is shown, not refused.
 
 The editor needs an SSH server in the container: add the feature
 `ghcr.io/devcontainers/features/sshd`. In Files, **Open in its container** is under Scripts.

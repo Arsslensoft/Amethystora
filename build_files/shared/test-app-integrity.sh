@@ -539,6 +539,23 @@ touch "${BOB}/.local/share/flatpak/.changed"
 check
 grep -q "^bob:check-cut" <<<"${FOUND}" && fail "a run that ended well still said it: ${FOUND}"
 
+# --- What the status that anybody may read holds of it -------------------------------------------------------------
+
+# Of an account's own apps the kind and never the words, which name its files, and both screens have words for each kind
+mkdir "${T}/status"
+echo '{"time": 1, "sealed": true, "system": null, "flatpak": {"apps": 1, "runtimes": 0}, "accounts": {"bob": 1}}' >"${T}/status/last.json"
+for id in bob:not-read bob:check-cut bob:check-failed stray:bob:x; do
+    printf '{"id": "%s", "level": "normal", "account": "bob", "installation": "user", "text": "secret words"}\n' "${id}"
+done >"${T}/status/findings.jsonl"
+echo '{"id": "x", "level": "critical", "account": "bob", "app": "org.example.App", "installation": "user", "text": "secret words"}' >>"${T}/status/findings.jsonl"
+said="$(INTEGRITY="${T}/status" bash -c 'eval "$(sed -n "/^integrity_status() {/,/^}/p" /usr/libexec/amethystora-security-watch)"; integrity_status')"
+[[ "$(jq -r '[.findings[].kind] | join(" ")' <<<"${said}")" == "not-read not-finished not-finished other app" ]] || fail "the kinds of what was found: ${said}"
+[[ "${said}" != *"secret words"* ]] || fail "an account's findings are in the status for everybody: ${said}"
+for kind in not-read not-finished other; do
+    words="$(/usr/libexec/amethystora-security-status own-apps "${kind}")"
+    [[ "${#words}" -gt 20 && "${words}" != *null* ]] || fail "no words for ${kind}: ${words}"
+done
+
 # --- The program in the image itself -------------------------------------------------------------------------------
 
 python3 -I -c 'import sqlite3, gi; gi.require_version("OSTree", "1.0"); from gi.repository import OSTree'

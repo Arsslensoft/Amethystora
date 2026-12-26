@@ -94,10 +94,14 @@ while True:  # RENAME_EXCHANGE: there is always one of the two
     libc.renameat2(-100, b".claude", -100, b"link", 2)' "${P}" &
 swapper=$!
 listeners+=("${swapper}")
+started=0
 for _ in $(seq "${CLOSED_TEST_SWAPS:-40}"); do
     out="$(held -- cat .claude/id_ed25519 2>&1 || true)"
+    [[ "${out}" != *plain* ]] || started=$((started + 1))
     [[ "${out}" != *SECRETKEY* ]] || fail "a key was read through a link put there while the run started"
 done
+# None started would have proved nothing
+((started > 0)) || fail "no run started while the folder was swapped: ${out}"
 kill "${swapper}"
 wait "${swapper}" 2>/dev/null || true
 rm -rf "${P}/.claude" "${P}/link"

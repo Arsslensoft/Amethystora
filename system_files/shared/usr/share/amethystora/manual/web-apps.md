@@ -46,7 +46,12 @@ when you change it. Only `http` and `https` addresses can become web apps.
 | Any other | In a browser of the two rows above: a Chromium-based one if you have installed one, and otherwise Firefox. |
 
 Chrome from Flathub cannot add web apps by itself (its own **Install page as app**) on a new account: it would have to write
-your launchers, and a launcher runs outside Chrome's sandbox. Install the site as above instead.
+your launchers, and a launcher runs outside Chrome's sandbox. Install the site as above instead. An account made before
+December 2026 may still let Chrome write them; to take that away:
+
+```bash
+flatpak override --user --nofilesystem=~/.local/share/applications com.google.Chrome
+```
 
 A Firefox web app's profile is in `~/.local/share/amethystora-webapp`, or in the browser's folder
 under `~/.var/app` when the browser is a Flatpak. Removing the web app deletes it, sign-ins included.

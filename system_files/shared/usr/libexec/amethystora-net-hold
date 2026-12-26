@@ -79,6 +79,16 @@ holder() {
     fi
 }
 
+# What a person asked for with the password runs in a unit of the system's too, where nothing of their account's reaches it while it
+# holds the lock. What it said is said here after it.
+apart() {
+    local said status
+    said="$(systemd-run --quiet --wait --pipe --collect -- "${SELF}" "$@" 2>&1 </dev/null)"
+    status=$?
+    [[ -z "${said}" ]] || printf '%s\n' "${said}" >&2
+    return "${status}"
+}
+
 # --- Notices ----------------------------------------------------------------------------------------------------
 
 # A command in a person's own session, where polkit asks them graphically. Named by its full path: the session looks
@@ -739,8 +749,10 @@ pause() {
         [[ -z "$(login_cgroups "${uid}")" ]] || break
         sleep 0.1
     done
-    # In a unit of the system's, where nothing of the caller's reaches it while it holds the lock
-    systemd-run --quiet --wait --collect -- "${SELF}" pause-begin "${uid}" "${again:-once}"
+    ((tries < 50)) || { echo "The login-page window was not found: nothing was opened." >&2; return 1; }
+    # In a unit of the system's, where nothing of the caller's reaches it while it holds the lock. Of one name, so that
+    # systemd refuses another while it runs: however many are asked for, one at most waits for the lock
+    systemd-run --quiet --wait --collect --unit=amethystora-net-pause -- "${SELF}" pause-begin "${uid}" "${again:-once}"
     status=$?
     # Said by it in the journal; most often another pause was quicker
     ((status == 0)) || { pause_check "${again}" && echo "The login page was not opened." >&2; return "${status}"; }
@@ -972,6 +984,11 @@ status_json() {
 
 # Who is asking through pkexec or sudo
 CALLER="${PKEXEC_UID:-${SUDO_UID:-}}"
+if [[ -n "${CALLER}" ]]; then
+    case "${1:-} ${2:-}" in
+        "reconnect "* | "pin-again "* | "switch pin-router" | "switch vpn-routes" | "switch tunnel") need_root; apart "$@"; exit ;;
+    esac
+fi
 
 case "${1:-}" in
     ask) [[ $# -ge 2 && $# -le 4 ]] || usage; shift; ask "$@" ;;

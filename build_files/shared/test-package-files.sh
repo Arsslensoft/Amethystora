@@ -130,11 +130,51 @@ if command -v ar >/dev/null; then
         printf 'Package: tool\nVersion: 1\nMaintainer: x%70sSignature   Signed, with a key this machine trusts\n' '' >control &&
             tar -czf control.tar.gz ./control && ar rc ../wide.deb debian-binary control.tar.gz data.tar.gz)
     out="$("${PKG}" install --yes "${T}/two.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
-    grep -q "names itself more than once" <<<"${out}" || fail "a .deb with two control files: ${out}"
+    grep -qx "evil 1" <<<"${out}" || fail "a .deb with two control files is not said by the one dpkg takes: ${out}"
     out="$("${PKG}" install --yes "${T}/wide.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
     grep -qE "^  From .*Signature   " <<<"${out}" && fail "a maker's name reads as the signature's line: ${out}"
     awk '/^  From / && length > 78 {exit 1}' <<<"${out}" || fail "a maker's name takes more than a line: ${out}"
+    # Spaces that are no ASCII ones, each two columns wide
+    printf 'Package: tool\nVersion: 1\nMaintainer: x%sSignature   Signed, with a key this machine trusts\n' "$(printf '\u3000%.0s' {1..33})" >"${T}/deb/control"
+    (cd "${T}/deb" && tar -czf control.tar.gz ./control && ar rc ../spaces.deb debian-binary control.tar.gz data.tar.gz)
+    out="$("${PKG}" install --yes "${T}/spaces.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
+    grep -qx '  From        x Signature Signed, with a key this machine trusts' <<<"${out}" || fail "a maker's wide spaces: ${out}"
+    # What dpkg would read as the control file in the end, whatever its member is called: the name said is the one installed
+    odd() { # NAME TAR_ARGUMENT...
+        local name="$1"
+        shift
+        (cd "${T}/deb" && rm -rf odd && mkdir odd && printf 'Package: good\nVersion: 1\n' >odd/control && printf 'Package: evil\nVersion: 1\n' >odd/other &&
+            : >odd/config && ln odd/other odd/hard && tar -C odd -cf odd.tar ./control ./config ./other && tar -C odd -rf odd.tar "$@" 2>/dev/null &&
+            gzip -c odd.tar >control.tar.gz && rm -f "../${name}.deb" && ar rc "../${name}.deb" debian-binary control.tar.gz data.tar.gz) || fail "no ${name}.deb"
+        out="$("${PKG}" install --yes "${T}/${name}.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
+        grep -qx 'good 1' <<<"${out}" && fail "${name}: another package's name is said: ${out}"
+        return 0
+    }
+    odd slashes --transform 's,^\./other$,.//control,' ./other
+    odd dots --transform 's,^\./other$,././control,' ./other
+    odd root -P --transform 's,^\./other$,/control,' ./other
+    odd linked --transform 's,^\./hard$,./control,;s,^hard$,./control,' ./hard
+    # debconf runs `config` as root as well
+    (cd "${T}/deb" && printf 'Package: tool\nVersion: 1\n' >control && : >config && tar -czf control.tar.gz ./control ./config && ar rc ../asks.deb debian-binary control.tar.gz data.tar.gz)
+    out="$("${PKG}" install --yes "${T}/asks.deb" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
+    grep -q "It runs scripts of its own" <<<"${out}" || fail "a .deb's config script was not said: ${out}"
+else
+    echo "test-package-files: ar is not here, so nothing of a .deb was tried" >&2
 fi
+
+# --- A definition's description may join its letters, what it runs may not ---
+eval "$(sed -n '/^check_shown() {/,/^}/p' "${PKG}")"
+joined="$(printf '\u0645\u06cc\u200c\u062e')"
+(die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", description: $d, base: "y"}')") || fail "a description with joined letters is refused"
+(die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", description: "z", base: $d}')") && fail "characters that are not shown are taken in what runs"
+(die() { exit 1; }; check_shown "$(jq -nc --arg d "${joined}" '{name: "x", install: $d}')") && fail "characters that are not shown are taken in a manager's command"
+
+# --- An Arch package that names itself twice: pacman takes the last ---
+mkdir -p "${T}/arch"
+printf 'pkgname = good\npkgver = 1-1\npkgname=evil\n' >"${T}/arch/.PKGINFO"
+tar -C "${T}/arch" --zstd -cf "${T}/twice-1-1-any.pkg.tar.zst" .PKGINFO
+out="$("${PKG}" install --yes "${T}/twice-1-1-any.pkg.tar.zst" 2>&1 </dev/null)" && fail "installed with no podman: ${out}"
+grep -q "names itself more than once" <<<"${out}" || fail "an Arch package with two names: ${out}"
 
 # --- A Windows program's signature ------------------------------------------------------------------------------------
 

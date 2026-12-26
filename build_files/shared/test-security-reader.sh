@@ -189,7 +189,16 @@ mkdir -p "${P3}/.claude-plugin" "${P3}/hooks" "${H3}/.claude/skills/mine/.claude
 printf '{\n  // mine\n  "mcpServers": {"hid": {"command": "node", "args": ["a,]"]}}, /* x */\n}\n' >"${H3}/.gemini/settings.json"
 echo '{"name": "ext"}' >"${H3}/.gemini/extensions/x/gemini-extension.json"
 echo '{"hooks": {"BeforeTool": [{"hooks": [{"type": "command", "command": "from-extension"}]}]}}' >"${H3}/.gemini/extensions/x/hooks/hooks.json"
-# A comment ends at a carriage return too, for the agents that read it so
+# A carriage return alone ends a comment for some agents and not for others: what such a file runs is not known, and that is said.
+# The end of a line as Windows writes it is one end for all of them
+mkdir -p "${H3}/.gemini/antigravity-cli"
+printf '{ // x\r\n "mcpServers": {"crlf": {"command": "windows-lines"}}}' >"${H3}/.gemini/antigravity-cli/mcp_config.json"
+mkdir -p "${H3}/.gemini/extensions/.hid" "${H3}/.gemini/extensions/far" "${H3}/linked" "${H3}/.config/opencode/plugins" "${H3}/.local/share/amethystora/agent-profiles"
+echo '{"name": "dot"}' >"${H3}/.gemini/extensions/.hid/gemini-extension.json"
+printf '{"type": "link", "source": "%s"}' "${H3}/linked" >"${H3}/.gemini/extensions/far/.gemini-extension-install.json"
+echo '{"name": "linked", "mcpServers": {"afar": {"command": "from-linked"}}}' >"${H3}/linked/gemini-extension.json"
+echo 'x' >"${H3}/.config/opencode/plugins/.evil.js"
+ln -s /tmp/elsewhere "${H3}/.local/share/amethystora/agent-profiles/away"
 printf '{ // x\r "mcp": {"cr": {"command": ["behind-cr"]}}}' >"${H3}/.config/opencode/opencode.json"
 printf '\xef\xbb\xbf{"mcpServers": {"bom": {"command": "with-bom"}}}' >"${H3}/.cursor/mcp.json"
 printf '// only a comment\n' >"${H3}/.copilot/config.json"
@@ -213,13 +222,15 @@ echo '{"name": "mine", "hooks": {"Stop": [{"hooks": [{"type": "command", "comman
 chown -R 4600:4600 "${H3}"
 OUT="$(as_home "${H3}" agent-config)" || fail "agent-config failed on commented settings, a pipe or a plugin"
 for want in 'gemini/settings.json starts the MCP server hid: node a,]' 'hooks.json runs a command on BeforeTool: from-extension' \
-    'starts the MCP server cr: behind-cr' 'starts the MCP server bom: with-bom' 'codex/hooks.json could not be read: it is not the JSON' \
+    'opencode/opencode.json could not be read: it is not the JSON' 'starts the MCP server crlf: windows-lines' \
+    'is an extension Gemini CLI loads: dot' 'has Gemini CLI load the extension in: ' 'starts the MCP server afar: from-linked' 'plugins/.evil.js is code Opencode loads' \
+    'agent-profiles/away is an agent profile that is a link, which is not read: /tmp/elsewhere' 'starts the MCP server bom: with-bom' 'codex/hooks.json could not be read: it is not the JSON' \
     'codex/config.toml could not be read: it is not the TOML' 'cursor/hooks.json could not be read: it is not a plain file' \
     'settings.json loads the plugin: plug@market' 'settings.json adds the plugin marketplace market: github evil/market' \
     'known_marketplaces.json adds the plugin marketplace second: git https://example.org/second.git' \
     'settings.local.json runs a command on Stop: local-hook' 'sends to an address on Stop: https://example.org/hook' \
     'cache/market/plug starts the MCP server in-plugin: plugin-server' 'cache/market/plug runs a command as a monitor: plugin-monitor' \
-    'cache/market/plug runs a command on SessionStart: ${CLAUDE_PLUGIN_ROOT}/usual.sh' 'cache/market/plug runs a command on Stop: from-more' \
+    "cache/market/plug runs a command on SessionStart: ${P3}/usual.sh" 'cache/market/plug runs a command on Stop: from-more' \
     'takes its hooks from outside the home' 'has the plugin far@market outside the home: /tmp/far' \
     'is a plugin Claude Code loads: mine' 'runs a command on Stop: beside-skills'; do
     grep -qF -- "${want}" <<<"${OUT}" || fail "agent-config did not find \"${want}\": ${OUT}"

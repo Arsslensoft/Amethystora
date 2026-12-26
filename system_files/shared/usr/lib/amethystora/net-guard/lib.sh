@@ -228,6 +228,7 @@ tunnel_setting() {
 # The interface the tunnel sends through, while it is there. Never from its name alone: an account may add a connection
 # of its own, and bring up an interface of any name with it. WireGuard's is the one the chosen connection is active on.
 # Tailscale's is a tun device that goes when its program does and that no account owns: an account can be given one of its own.
+# It takes packets with their offload header too, which OpenVPN, whose profile may name any interface, does not.
 tunnel_interface() {
     local tunnel iface flags="" owner="" group=""
     tunnel="$(tunnel_setting tunnel)"
@@ -235,8 +236,8 @@ tunnel_interface() {
         tailscale:*)
             { read -r flags <"${NET_SYS}/tailscale0/tun_flags"; } 2>/dev/null
             { read -r owner <"${NET_SYS}/tailscale0/owner"; read -r group <"${NET_SYS}/tailscale0/group"; } 2>/dev/null
-            # 0x800 is IFF_PERSIST, -1 nobody
-            [[ "${flags}" =~ ^0x[0-9a-fA-F]+$ && "${owner}${group}" == -1-1 ]] && (((flags & 0x800) == 0)) && echo tailscale0
+            # 0x800 is IFF_PERSIST, 0x4000 IFF_VNET_HDR, -1 nobody
+            [[ "${flags}" =~ ^0x[0-9a-fA-F]+$ && "${owner}${group}" == -1-1 ]] && (((flags & 0x4800) == 0x4000)) && echo tailscale0
             ;;
         nm:*)
             iface="$(device_of "${tunnel#nm:}")"

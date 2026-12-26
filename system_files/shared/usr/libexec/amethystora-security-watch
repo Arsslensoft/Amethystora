@@ -1461,14 +1461,19 @@ store_of() {
 
 # Whether the agent's login at PATH is that of a profile its owner gave a container (ame agent sandbox profile FOLDER NAME,
 # in ~/.config/amethystora/agent-sandbox.json), whose agent reads it there. The default profile is the home itself
+declare -A GIVEN=()
 given_to_container() {
     local home profile=default file
     [[ "$1" =~ ^(/var/home/[^/]+)/ ]] || return 1
     home="${ROOT}${BASH_REMATCH[1]}"
     [[ ! "$1" =~ ^/var/home/[^/]+/\.local/share/amethystora/agent-profiles/([^/]+)/ ]] || profile="${BASH_REMATCH[1]}"
+    # Asked for every read an agent makes, and it changes with the file alone, which one look reads once
+    [[ -z "${GIVEN[${home}|${profile}]+set}" ]] || return "${GIVEN[${home}|${profile}]}"
+    GIVEN["${home}|${profile}"]=1
     file="$(in_home "${home}/.config/amethystora/agent-sandbox.json" "${home}")" || return 1
     plain_head "${file}" 1048576 5 "$(stat -c %u -- "${home}")" |
-        jq -e --arg name "${profile}" 'any(.. | objects; .mode == "container" and .profile == $name)' >/dev/null 2>&1
+        jq -e --arg name "${profile}" 'any(.. | objects; .mode == "container" and .profile == $name)' >/dev/null 2>&1 || return 1
+    GIVEN["${home}|${profile}"]=0
 }
 
 read_credentials() {
@@ -3979,7 +3984,9 @@ integrity_status() {
         accounts: (.accounts // {} | keys),
         findings: [$found[] | select(type == "object") | if .account == "-"
             then {id, level, text, account, app, ref, origin, installation}
-            else {level, account, app, ref, origin, installation} end]}' "${INTEGRITY}/last.json" 2>/dev/null || echo null
+            else {level, account, app, ref, origin, installation,
+                kind: (if .app then "app" elif (.id // "" | endswith(":not-read")) then "not-read"
+                    elif (.id // "" | endswith(":check-cut") or endswith(":check-failed") or startswith("check-failed:")) then "not-finished" else "other" end)} end]}' "${INTEGRITY}/last.json" 2>/dev/null || echo null
 }
 
 # --- Plugins against what was approved -----------------------------------------------------------------------

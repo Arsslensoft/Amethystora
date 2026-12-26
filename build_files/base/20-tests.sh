@@ -2720,6 +2720,9 @@ bash /ctx/build_files/shared/test-usb.sh
 # build may make a network namespace, their filters with real packets. Off as shipped, and a password for every way of
 # loosening them but the ten-minute login page.
 bash /ctx/build_files/shared/test-net-tunnel.sh
+# The port a WireGuard tunnel sends from is read with it: without it the tunnel's own packets are kept in
+command -v wg >/dev/null
+grep -qx 'ExecStartPost=-+/usr/bin/systemctl --no-block try-restart amethystora-net-hold.service' /usr/lib/systemd/system/systemd-resolved.service.d/50-amethystora-net-hold.conf
 for unit in amethystora-net-hold amethystora-tunnel-early amethystora-lookalike-hold; do
     systemd-analyze verify --man=no --recursive-errors=no "/usr/lib/systemd/system/${unit}.service"
     systemctl is-enabled "${unit}.service" 2>/dev/null | grep -x enabled >/dev/null && false
@@ -2736,7 +2739,7 @@ for action in ET.parse("/usr/share/polkit-1/actions/org.amethystora.nethold.poli
     notes = {a.get("key"): a.text for a in action.findall("annotate")}
     assert defaults.find("allow_any").text == "no" and defaults.find("allow_inactive").text == "no", action.get("id")
     got[notes["org.freedesktop.policykit.exec.argv1"]] = defaults.find("allow_active").text
-assert got == {"pause": "yes", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
+assert got == {"pause": "yes", "pause-again": "auth_admin", "off": "auth_admin", "pin-off": "auth_admin", "pin-again": "auth_admin", "lookalike-allow": "auth_admin"}, got
 PY
 bash /ctx/build_files/shared/test-disk-health.sh
 # The name looked up is the one NetworkManager's own connectivity check asks, read from its address, and none while that check is off

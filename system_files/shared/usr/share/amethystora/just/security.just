@@ -525,7 +525,8 @@ app-integrity ACTION="status" APP="":
                 else
                     jq -r '.integrity.findings[] | select(.account == "-") | "  \(.text)"' "${status}"
                     # What is said of the check itself, not of an app: it could not read them, or did not finish
-                    jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me and (.app | not)) | "  \(.text)"' "${status}"
+                    jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me and (.app | not)) | .kind // "other"' "${status}" | sort -u |
+                        while IFS= read -r kind; do echo "  $(/usr/libexec/amethystora-security-status own-apps "${kind}")"; done
                     jq -r --arg me "${me}" '.integrity.findings[] | select(.account == $me and .app) | .app' "${status}" |
                         while IFS= read -r own_app; do
                             echo "  $(eval_gettext "A file of your own app \${own_app} changed outside an update")"

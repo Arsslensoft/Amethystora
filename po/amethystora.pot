@@ -10,6 +10,18 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: usr/libexec/amethystora-security-status
+msgid "Your own apps are not being read: their folder is a link, or is gone"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "The check of your own apps did not finish, so their changes are not being read"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
+msgid "Something among your own apps changed outside an update"
+msgstr ""
+
+#: usr/libexec/amethystora-security-status
 msgid "Updates and boot"
 msgstr ""
 
@@ -10587,6 +10599,18 @@ msgid "${id} was removed, with what it kept."
 msgstr ""
 
 #: usr/libexec/amethystora-plugins
+msgid "These files and this network are allowed together: the plugin can send those files to those hosts."
+msgstr ""
+
+#: usr/libexec/amethystora-plugins
+msgid "Keep both?"
+msgstr ""
+
+#: usr/libexec/amethystora-plugins
+msgid "These files and opening addresses are allowed together: an address the plugin opens after your click can carry what those files say."
+msgstr ""
+
+#: usr/libexec/amethystora-plugins
 #, sh-format
 msgid "${name} ${version} (${id}), licence ${license}"
 msgstr ""
@@ -10636,20 +10660,8 @@ msgstr ""
 msgid "Allow it?"
 msgstr ""
 
-#: usr/libexec/amethystora-plugins
-msgid "These files and this network are allowed together: the plugin can send those files to those hosts."
-msgstr ""
-
-#: usr/libexec/amethystora-plugins
-msgid "Keep both?"
-msgstr ""
-
 #: usr/libexec/amethystora-plugins usr/libexec/amethystora-missing-command
 msgid "Nothing was installed."
-msgstr ""
-
-#: usr/libexec/amethystora-plugins
-msgid "These files and opening addresses are allowed together: an address the plugin opens after your click can carry what those files say."
 msgstr ""
 
 #: usr/libexec/amethystora-plugins

@@ -309,7 +309,7 @@ def home_startup(bundle, homes):
                     if name.endswith(".d"):
                         dropins += [f"{folder}/{name}/{inner}" for inner in names_below(root, f"{folder}/{name}")]
                     # What a unit is enabled by is a link in here: its name and where it leads
-                    if name.endswith((".wants", ".requires")):
+                    if name.endswith((".wants", ".requires", ".upholds")):
                         turned += [f"{folder}/{name}/{inner}" for inner in names_below(root, f"{folder}/{name}")]
                 wanted += [f"{folder}/{name}" for name in first(bundle, f"startup of {account}: {folder}", names)]
                 if not names:

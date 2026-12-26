@@ -22,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 fail() { echo "test-dns-domains: $*" >&2; exit 1; }
 
-export PATH="${T}/bin:${PATH}" LOG="${T}/log" STATUS="${T}/status" DEVICES="${T}/devices" OWN="${T}/own"
+export PATH="${T}/bin:${PATH}" LOG="${T}/log" STATUS="${T}/status" DEVICES="${T}/devices" OWN="${T}/own" ACTIVE="${T}/active"
 mkdir -p "${T}/bin"
 : >"${LOG}"
 # nmcli: the devices (DEVICE:TYPE:STATE:CON-UUID) and a connection's own DNS search domains, which comes as two lines, IPv4's and IPv6's
@@ -31,6 +31,8 @@ cat >"${T}/bin/nmcli" <<'EOS'
 case "$*" in
     "-t -f DEVICE,TYPE,STATE,CON-UUID device") cat "${DEVICES}" ;;
     "-g ipv4.dns-search,ipv6.dns-search connection show "*) sed -n "s/^$5 //p" "${OWN}"; echo ;;
+    "-t -f UUID,TYPE connection show --active") cat "${ACTIVE}" 2>/dev/null ;;
+    "-g ipv4.dns-search,ipv6.dns-search,IP4.DOMAIN,"*" connection show vvvv") printf 'Ipsec.example.com,~split.example.com\n\nfirst.example.com | second.example.com\n' ;;
     monitor) exec sleep 600 ;;
     *) exit 1 ;;
 esac
@@ -90,6 +92,20 @@ printf 'Link 9 (wlan2): com lan\n' >"${STATUS}"
 : >"${LOG}"
 "${HELPER}" domains
 grep -qx 'domain wlan2 lan' "${LOG}" || fail "a network still connecting kept its domains: $(cat "${LOG}")"
+
+# An IPsec VPN's domains are put on the network it goes through, and are its own: they stay with it, and go once it is down
+printf 'vvvv:vpn\ndddd:802-11-wireless\n' >"${ACTIVE}"
+printf 'Link 9 (wlan2): com ~split.example.com ipsec.example.com second.example.com lan\n' >"${STATUS}"
+: >"${LOG}"
+"${HELPER}" domains
+grep -qx 'domain wlan2 ~split.example.com ipsec.example.com second.example.com lan' "${LOG}" || fail "a VPN's domains on its network: $(cat "${LOG}")"
+rm "${ACTIVE}"
+: >"${LOG}"
+"${HELPER}" domains
+grep -qx 'domain wlan2 lan' "${LOG}" || fail "domains of a VPN that is down stayed: $(cat "${LOG}")"
+# The block is looked at again by its service, never by what this starts
+grep -q 'net-hold apply' "${HELPER}" && fail "the tunnel's look is run from here"
+grep -qF 'systemctl --no-block try-restart amethystora-net-hold.service' "${HELPER}" || fail "the tunnel's service is not told of a network set again"
 
 # The watcher, on a copy that looks for its switch in the temporary folder
 sed "s|^RESOLVED_DROP_IN=.*|RESOLVED_DROP_IN=${T}/dropin|" "${HELPER}" >"${T}/helper"
