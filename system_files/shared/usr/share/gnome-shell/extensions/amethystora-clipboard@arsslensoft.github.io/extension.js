@@ -1353,7 +1353,7 @@ const ClipboardIndicator = GObject.registerClass({
                 clearInterval(this._timerIntervalId);
                 this._timerIntervalId = null;
             }
-            
+
             const timeoutMs = (NEXT_HISTORY_CLEAR - currentTime) * 1000;
             this._historyClearTimeoutId = setTimeout(() => {
                 this._clearHistory(true);
